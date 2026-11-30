@@ -1,5 +1,7 @@
 package com.qinghui.tasks.data
 
+import com.qinghui.tasks.interaction.QhInteractionRules
+
 data class ExternalCalendarSubscription(
     val id: String,
     val kind: String,
@@ -84,9 +86,7 @@ internal fun calendarTaskLimitForMonth(
     tasks: List<Task>,
     maxTasks: Int,
 ): List<Task> = tasks
-    .sortedWith(
-        compareBy<Task> { it.completed }
-            .thenBy { it.scheduleTime.ifBlank { "00:00" } }
-            .thenBy { it.title },
-    )
+    .sortedBy {
+        QhInteractionRules.calendarMonthEntrySortKey(it.completed, it.scheduleTime, it.title)
+    }
     .take(maxTasks)

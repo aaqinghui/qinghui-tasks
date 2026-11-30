@@ -22,7 +22,8 @@ import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
 import { externalEventsForDate } from '../data/ExternalCalendarLogic';
 import { formatLongDate } from '../data/TaskLogic';
 import {
-  calendarMonthCellTaskCapacity,
+  CalendarMonthCellEntry,
+  calendarMonthCellEntries,
   calendarMonthTaskTitle
 } from '../data/CalendarViewLogic';
 import { QhTaskRow } from './QhTaskRow';
@@ -44,6 +45,7 @@ class CalendarExpansionFrame extends FrameCallback {
 @ComponentV2
 export struct QhCalendarMonthGrid {
   @Param viewportHeight: number = 0;
+  @Param viewportWidth: number = 0;
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param monthData: CalendarMonthData = new CalendarMonthData();
   @Param externalEvents: ExternalCalendarEvent[] = [];
@@ -52,9 +54,9 @@ export struct QhCalendarMonthGrid {
   @Param today: string = '';
   @Param selectedDate: string = '';
   @Param expandedDate: string = '';
-  @Param maxTasksPerDay: number = 5;
-  @Param maxTitleChars: number = 8;
-  @Param calendarTaskFontScale: number = 1;
+  @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
+  @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
+  @Param calendarTaskFontSize: number = QhInteractionRules.calendarTaskTextStandard;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -149,57 +151,97 @@ export struct QhCalendarMonthGrid {
     return externalEventsForDate(this.externalEvents, date);
   }
 
-  private cellCapacity(): number {
-    return Math.min(this.maxTasksPerDay, calendarMonthCellTaskCapacity(
-      Math.max(0, this.rowHeight() - 43),
-      15,
-      2,
-      5
-    ));
+  private totalCount(cell: CalendarCellData): number {
+    return cell.tasks.length + this.externalForDate(cell.date).length;
   }
 
-  private displayedTaskCount(cell: CalendarCellData): number {
-    const capacity = this.cellCapacity();
-    const total = cell.tasks.length + this.externalForDate(cell.date).length;
-    if (capacity <= 0) {
+  private entries(cell: CalendarCellData): CalendarMonthCellEntry[] {
+    return calendarMonthCellEntries(cell.tasks, this.externalForDate(cell.date));
+  }
+
+  private visibleCount(cell: CalendarCellData): number {
+    return QhInteractionRules.calendarMonthVisibleTaskCount(
+      this.totalCount(cell),
+      this.maxTasksPerDay
+    );
+  }
+
+  private overflowCount(cell: CalendarCellData): number {
+    return QhInteractionRules.calendarMonthOverflowCount(
+      this.totalCount(cell),
+      this.maxTasksPerDay
+    );
+  }
+
+  private slotCount(cell: CalendarCellData): number {
+    return this.visibleCount(cell) + (this.overflowCount(cell) > 0 ? 1 : 0);
+  }
+
+  private taskAreaHeight(): number {
+    return Math.max(0, this.rowHeight() - QhInteractionRules.calendarTaskCellDateReserve);
+  }
+
+  private taskGap(): number {
+    return QhInteractionRules.calendarTaskBarGap;
+  }
+
+  private slotHeight(cell: CalendarCellData): number {
+    const count = this.slotCount(cell);
+    if (count <= 0) {
       return 0;
     }
-    return total > capacity
-      ? Math.max(0, capacity - 1)
-      : Math.min(total, capacity);
+    return QhInteractionRules.calendarMonthCellSlotHeight(this.taskAreaHeight(), count, this.taskGap());
   }
 
-  private visibleTasks(cell: CalendarCellData): Task[] {
-    return cell.tasks.slice(0, this.displayedTaskCount(cell));
-  }
-
-  private visibleExternal(cell: CalendarCellData): ExternalCalendarEvent[] {
-    const remaining = Math.max(
-      0,
-      this.displayedTaskCount(cell) - this.visibleTasks(cell).length
+  private textWidth(): number {
+    const cellWidth = this.viewportWidth > 0 ? this.viewportWidth / 7 : 0;
+    return Math.max(
+      1,
+      cellWidth -
+        QhInteractionRules.calendarTaskCellPadding * 2 -
+        QhInteractionRules.calendarTaskBarStripe -
+        QhInteractionRules.calendarTaskBarGap -
+        QhInteractionRules.calendarTaskBarPadding * 2
     );
-    return this.externalForDate(cell.date).slice(0, remaining);
+  }
+
+  private taskFontSize(cell: CalendarCellData): number {
+    return QhInteractionRules.calendarMonthTitleFontSize(
+      this.calendarTaskFontSize,
+      this.textWidth(),
+      this.maxTitleChars,
+      this.slotHeight(cell),
+      QhInteractionRules.calendarTaskTitleMinFont
+    );
+  }
+
+  private visibleEntries(cell: CalendarCellData): CalendarMonthCellEntry[] {
+    return this.entries(cell).slice(0, this.visibleCount(cell));
   }
 
   private combinedOverflow(cell: CalendarCellData): number {
     return Math.max(
       0,
-      cell.tasks.length +
-        this.externalForDate(cell.date).length -
-        this.visibleTasks(cell).length -
-        this.visibleExternal(cell).length
+      this.totalCount(cell) -
+        this.visibleEntries(cell).length
     );
   }
 
   private cellColors(cell: CalendarCellData): string[] {
     const colors: string[] = [];
-    cell.tasks.forEach((task: Task) => {
-      colors.push(this.categoryColor(task.categoryId));
+    this.entries(cell).slice(0, QhInteractionRules.calendarTaskMaxDots).forEach(
+      (entry: CalendarMonthCellEntry) => {
+        if (entry.task !== undefined) {
+          colors.push(this.categoryColor(entry.task.categoryId));
+        } else if (entry.external !== undefined) {
+          colors.push(entry.external.calendarColor);
+        }
     });
-    this.externalForDate(cell.date).forEach((event: ExternalCalendarEvent) => {
-      colors.push(event.calendarColor);
-    });
-    return colors.slice(0, 3);
+    return colors;
+  }
+
+  private showTaskBars(): boolean {
+    return QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent);
   }
 
 
@@ -262,12 +304,12 @@ export struct QhCalendarMonthGrid {
 
   @Builder
   categoryDots(cell: CalendarCellData) {
-    Row({ space: 3 }) {
+    Row({ space: QhInteractionRules.calendarTaskDotSpacing }) {
       ForEach(this.cellColors(cell), (color: string) => {
         Row()
-          .width(5)
-          .height(5)
-          .borderRadius(3)
+          .width(QhInteractionRules.calendarTaskDotSize)
+          .height(QhInteractionRules.calendarTaskDotSize)
+          .borderRadius(QhInteractionRules.calendarTaskDotSize / 2)
           .backgroundColor(color)
       }, (color: string, index: number) => `dot-${cell.date}-${index}-${color}`)
     }
@@ -276,16 +318,17 @@ export struct QhCalendarMonthGrid {
   }
 
   @Builder
-  taskBar(task: Task, cellDate: string) {
-    Row({ space: 3 }) {
+  taskBar(task: Task, cell: CalendarCellData) {
+    Row({ space: QhInteractionRules.calendarTaskBarGap }) {
       Row()
-        .width(2.5)
-        .height(13)
-        .borderRadius(2)
+        .width(QhInteractionRules.calendarTaskBarStripe)
+        .height(Math.max(1, this.slotHeight(cell) - QhInteractionRules.calendarTaskTitleVerticalInset))
+        .borderRadius(QhInteractionRules.calendarTaskStripeCorner)
         .backgroundColor(this.categoryColor(task.categoryId))
       Text(calendarMonthTaskTitle(task.title, this.maxTitleChars))
         .layoutWeight(1)
-        .fontSize(9.5 * this.calendarTaskFontScale)
+        .fontSize(this.taskFontSize(cell))
+        .maxFontScale(1)
         .fontColor(task.completed ? qhColors(this.dark).muted : qhColors(this.dark).ink)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Clip })
@@ -295,39 +338,46 @@ export struct QhCalendarMonthGrid {
         })
     }
     .width('100%')
-    .height(15)
-    .padding({ left: 2, right: 2 })
+    .height(this.slotHeight(cell))
+    .padding({
+      left: QhInteractionRules.calendarTaskBarPadding,
+      right: QhInteractionRules.calendarTaskBarPadding
+    })
     .backgroundColor(qhWithAlpha(this.categoryColor(task.categoryId), '16'))
-    .borderRadius(3)
+    .borderRadius(QhInteractionRules.calendarTaskBarCorner)
     .onClick(() => {
-      this.onSelectDate(cellDate);
+      this.onSelectDate(cell.date);
     })
   }
 
   @Builder
-  externalBar(event: ExternalCalendarEvent, cellDate: string) {
-    Row({ space: 2 }) {
+  externalBar(event: ExternalCalendarEvent, cell: CalendarCellData) {
+    Row({ space: QhInteractionRules.calendarTaskBarGap }) {
       Row()
-        .width(2.5)
-        .height(13)
-        .borderRadius(2)
+        .width(QhInteractionRules.calendarTaskBarStripe)
+        .height(Math.max(1, this.slotHeight(cell) - QhInteractionRules.calendarTaskTitleVerticalInset))
+        .borderRadius(QhInteractionRules.calendarTaskStripeCorner)
         .backgroundColor(event.calendarColor)
       Text(calendarMonthTaskTitle(event.title, this.maxTitleChars))
         .layoutWeight(1)
-        .fontSize(9.5 * this.calendarTaskFontScale)
+        .fontSize(this.taskFontSize(cell))
+        .maxFontScale(1)
         .fontColor(qhColors(this.dark).ink)
         .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .textOverflow({ overflow: TextOverflow.Clip })
     }
     .width('100%')
-    .height(15)
-    .padding({ left: 2, right: 2 })
-    .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
-    .borderRadius(3)
-    .onClick(() => {
-      this.onSelectDate(cellDate);
+    .height(this.slotHeight(cell))
+    .padding({
+      left: QhInteractionRules.calendarTaskBarPadding,
+      right: QhInteractionRules.calendarTaskBarPadding
     })
-    .accessibilityText(`${cellDate}，${event.title}，只读外部日程`)
+    .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
+    .borderRadius(QhInteractionRules.calendarTaskBarCorner)
+    .onClick(() => {
+      this.onSelectDate(cell.date);
+    })
+    .accessibilityText(`${cell.date}，${event.title}，只读外部日程`)
   }
 
   @Builder
@@ -359,30 +409,32 @@ export struct QhCalendarMonthGrid {
       if (cell.inMonth) {
         Stack({ alignContent: Alignment.Top }) {
           Row() { this.categoryDots(cell) }
-            .opacity(this.compactContent ? 1 : 0)
+            .opacity(this.showTaskBars() ? 0 : 1)
             .animation({ duration: QhMotion.emphasizedMs, curve: Curve.EaseInOut })
-          Column({ space: 2 }) {
-            ForEach(this.visibleTasks(cell), (task: Task) => {
-              this.taskBar(task, cell.date)
-            }, (task: Task) => `${cell.date}-${task.id}`)
-            ForEach(this.visibleExternal(cell), (event: ExternalCalendarEvent) => {
-              this.externalBar(event, cell.date)
-            }, (event: ExternalCalendarEvent) =>
-              `${cell.date}-external-${event.subscriptionId}-${event.calendarId}-${event.id}`)
+          Column({ space: this.taskGap() }) {
+            ForEach(this.visibleEntries(cell), (entry: CalendarMonthCellEntry) => {
+              if (entry.task !== undefined) {
+                this.taskBar(entry.task, cell)
+              } else if (entry.external !== undefined) {
+                this.externalBar(entry.external, cell)
+              }
+            }, (entry: CalendarMonthCellEntry) => entry.id)
             if (this.combinedOverflow(cell) > 0) {
               Text(`+${this.combinedOverflow(cell)}`)
                 .width('100%')
-                .fontSize(9)
+                .height(this.slotHeight(cell))
+                .fontSize(this.taskFontSize(cell))
+                .maxFontScale(1)
                 .fontWeight(QhWeights.medium)
                 .fontColor(qhColors(this.dark).mutedStrong)
                 .textAlign(TextAlign.Start)
-                .padding({ left: 2 })
+                .padding({ left: QhInteractionRules.calendarTaskBarPadding })
             }
           }
-          .opacity(this.compactContent ? 0 : 1)
+          .opacity(this.showTaskBars() ? 1 : 0)
           .animation({ duration: QhMotion.emphasizedMs, curve: Curve.EaseInOut })
           .width('100%')
-          .hitTestBehavior(this.compactContent ? HitTestMode.None : HitTestMode.Default)
+          .hitTestBehavior(this.showTaskBars() ? HitTestMode.Default : HitTestMode.None)
           .alignItems(HorizontalAlign.Start)
         }.width('100%').layoutWeight(1)
       } else {
@@ -392,7 +444,12 @@ export struct QhCalendarMonthGrid {
     .alignItems(qhAppearance('calendar').explicitMonthLeft() ? HorizontalAlign.Start : HorizontalAlign.Center)
     .layoutWeight(1)
     .height('100%')
-    .padding({ left: 2, right: 2, top: 2, bottom: 2 })
+    .padding({
+      left: QhInteractionRules.calendarTaskCellPadding,
+      right: QhInteractionRules.calendarTaskCellPadding,
+      top: QhInteractionRules.calendarTaskCellPadding,
+      bottom: QhInteractionRules.calendarTaskCellPadding
+    })
     .backgroundColor(qhColors(this.dark).surface)
     .border({
       width: { bottom: QhBorder.hairline },

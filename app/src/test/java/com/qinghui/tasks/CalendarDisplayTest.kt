@@ -15,13 +15,15 @@ class CalendarDisplayTest {
 
     @Test
     fun titleCharacterLimitIsClampedToSupportedRange() {
-        assertEquals(4, normalizeCalendarTitleChars(1))
+        assertEquals(8, normalizeCalendarTitleChars(1))
         assertEquals(8, normalizeCalendarTitleChars(8))
-        assertEquals(16, normalizeCalendarTitleChars(30))
+        assertEquals(8, normalizeCalendarTitleChars(10))
+        assertEquals(8, normalizeCalendarTitleChars(16))
+        assertEquals(8, normalizeCalendarTitleChars(30))
     }
 
     @Test
-    fun longCalendarTitleUsesSingleEllipsis() {
+    fun longCalendarTitleUsesHardTruncation() {
         assertEquals("完成周报并同", calendarTaskDisplayTitle("完成周报并同步项目进度", 6))
         assertEquals("短标题", calendarTaskDisplayTitle("短标题", 6))
         assertEquals("完成周报", calendarTaskDisplayTitle("完成周报同步", 4))

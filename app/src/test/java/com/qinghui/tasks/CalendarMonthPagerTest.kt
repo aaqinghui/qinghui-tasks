@@ -39,24 +39,9 @@ class CalendarMonthPagerTest {
     }
 
     @Test
-    fun sixWeekMonthShowsFiveCompactRowsWhenSpaceAllows() {
-        assertEquals(
-            5,
-            monthCellVisibleTaskCount(
-                availableHeightPx = 56f,
-                barHeightPx = 10f,
-                gapPx = 0.75f,
-                maximum = 5,
-            ),
-        )
-        assertEquals(
-            4,
-            monthCellVisibleTaskCount(
-                availableHeightPx = 50f,
-                barHeightPx = 10f,
-                gapPx = 0.75f,
-                maximum = 5,
-            ),
-        )
+    fun compactRowsShareTheAvailableCellHeight() {
+        assertEquals(10.4f, calendarMonthCellSlotHeight(56f, 5, 1f), 0.0001f)
+        assertEquals(7.5f, calendarMonthCellSlotHeight(50f, 6, 1f), 0.0001f)
+        assertEquals(0f, calendarMonthCellSlotHeight(0f, 5, 1f), 0.0001f)
     }
 }

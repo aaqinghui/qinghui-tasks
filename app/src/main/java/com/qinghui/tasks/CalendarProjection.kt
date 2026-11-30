@@ -3,6 +3,7 @@ package com.qinghui.tasks
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -43,10 +44,11 @@ internal fun projectMonthTasks(
             }
         }
     }
-    val order = compareBy<Task> { it.completed }
-        .thenBy { it.scheduleTime.ifBlank { "00:00" } }
-        .thenBy { it.title }
-    return buckets.mapValues { (_, value) -> value.sortedWith(order) }
+    return buckets.mapValues { (_, value) ->
+        value.sortedBy {
+            QhInteractionRules.calendarMonthEntrySortKey(it.completed, it.scheduleTime, it.title)
+        }
+    }
 }
 
 internal fun calendarTaskStart(task: Task): LocalDate? =

@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { CompletedTasksMode, TaskPriority } from './TaskModels';
 import { TaskSortMode } from './TaskOrderLogic';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {
   decodeTaskFilterState,
   encodeTaskFilterState,
@@ -96,17 +97,20 @@ export class CalendarTaskTextSize {
     return CalendarTaskTextSize.values().indexOf(value) >= 0;
   }
 
-  static fontScale(value: string): number {
+  static fontSize(value: string): number {
     if (value === CalendarTaskTextSize.small) {
-      return 0.85;
+      return QhInteractionRules.calendarTaskTextSmall;
+    }
+    if (value === CalendarTaskTextSize.standard) {
+      return QhInteractionRules.calendarTaskTextStandard;
     }
     if (value === CalendarTaskTextSize.large) {
-      return 1.15;
+      return QhInteractionRules.calendarTaskTextLarge;
     }
     if (value === CalendarTaskTextSize.extraLarge) {
-      return 1.3;
+      return QhInteractionRules.calendarTaskTextExtraLarge;
     }
-    return 1;
+    return QhInteractionRules.calendarTaskTextStandard;
   }
 }
 
@@ -411,39 +415,48 @@ export class AppPreferences {
 
   async getCalendarMaxTasks(): Promise<number> {
     if (this.store === undefined) {
-      return 5;
+      return QhInteractionRules.calendarTaskLimitDefault;
     }
-    const value = await this.store.get(CALENDAR_MAX_TASKS_KEY, 5);
-    return typeof value === 'number' && value >= 3 && value <= 6 ? Math.floor(value) : 5;
+    const value = await this.store.get(
+      CALENDAR_MAX_TASKS_KEY,
+      QhInteractionRules.calendarTaskLimitDefault
+    );
+    return typeof value === 'number'
+      ? QhInteractionRules.calendarMonthTaskLimit(value)
+      : QhInteractionRules.calendarTaskLimitDefault;
   }
 
   async setCalendarMaxTasks(value: number): Promise<void> {
     if (this.store === undefined) {
       return;
     }
-    await this.store.put(CALENDAR_MAX_TASKS_KEY, Math.max(3, Math.min(6, Math.floor(value))));
+    await this.store.put(
+      CALENDAR_MAX_TASKS_KEY,
+      QhInteractionRules.calendarMonthTaskLimit(value)
+    );
     await this.store.flush();
   }
 
   async getCalendarTitleChars(): Promise<number> {
     if (this.store === undefined) {
-      return 8;
+      return QhInteractionRules.calendarTitleCharsLong;
     }
-    const value = await this.store.get(CALENDAR_TITLE_CHARS_KEY, 8);
-    const allowed = [4, 6, 8, 10, 12, 16];
-    return typeof value === 'number' && allowed.indexOf(Math.floor(value)) >= 0
-      ? Math.floor(value)
-      : 8;
+    const value = await this.store.get(
+      CALENDAR_TITLE_CHARS_KEY,
+      QhInteractionRules.calendarTitleCharsLong
+    );
+    return typeof value === 'number'
+      ? QhInteractionRules.calendarMonthTitleChars(value)
+      : QhInteractionRules.calendarTitleCharsLong;
   }
 
   async setCalendarTitleChars(value: number): Promise<void> {
     if (this.store === undefined) {
       return;
     }
-    const allowed = [4, 6, 8, 10, 12, 16];
     await this.store.put(
       CALENDAR_TITLE_CHARS_KEY,
-      allowed.indexOf(value) >= 0 ? value : 8
+      QhInteractionRules.calendarMonthTitleChars(value)
     );
     await this.store.flush();
   }

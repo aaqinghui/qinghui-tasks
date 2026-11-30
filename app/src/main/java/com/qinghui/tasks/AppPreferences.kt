@@ -69,8 +69,8 @@ internal data class AppSettings(
     val dynamicColor: Boolean = false,
     val mainTabs: List<MainTabId> = MainTabId.entries,
     val completedTasksMode: CompletedTasksMode = CompletedTasksMode.Collapse,
-    val calendarMaxTasksPerDay: Int = 5,
-    val calendarTitleChars: Int = 8,
+    val calendarMaxTasksPerDay: Int = QhInteractionRules.calendarTaskLimitDefault,
+    val calendarTitleChars: Int = QhInteractionRules.calendarTitleCharsLong,
     val calendarTaskTextSize: CalendarTaskTextSize = CalendarTaskTextSize.Standard,
     val appearance: AppearanceConfig = AppearanceConfig(),
 ) {
@@ -177,10 +177,12 @@ internal class AppPreferences(context: Context) {
                     it.name == preferences[Keys.COMPLETED_MODE]
                 } ?: CompletedTasksMode.Collapse,
                 calendarMaxTasksPerDay = normalizeCalendarTaskLimit(
-                    preferences[Keys.CALENDAR_MAX_TASKS_PER_DAY] ?: 5,
+                    preferences[Keys.CALENDAR_MAX_TASKS_PER_DAY]
+                        ?: QhInteractionRules.calendarTaskLimitDefault,
                 ),
                 calendarTitleChars = normalizeCalendarTitleChars(
-                    preferences[Keys.CALENDAR_TITLE_CHARS] ?: 8,
+                    preferences[Keys.CALENDAR_TITLE_CHARS]
+                        ?: QhInteractionRules.calendarTitleCharsLong,
                 ),
                 calendarTaskTextSize = CalendarTaskTextSize.entries.firstOrNull {
                     it.name == preferences[Keys.CALENDAR_TASK_TEXT_SIZE]

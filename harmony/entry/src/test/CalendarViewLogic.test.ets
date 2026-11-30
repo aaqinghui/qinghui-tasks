@@ -9,8 +9,8 @@ import {
   buildCalendarListGroups,
   buildCalendarYear,
   CalendarViewMode,
+  calendarMonthCellEntries,
   calendarHeaderPendingCount,
-  calendarMonthCellTaskCapacity,
   calendarMonthTaskTitle,
   calendarPageSubtitle,
   calendarPageTitle,
@@ -182,19 +182,32 @@ export default function calendarViewLogicTest() {
       )).assertEqual(3);
     });
 
-    it('limitsMonthTitlesAndFillsTasksByCellHeight', 0, () => {
+    it('limitsMonthTitles', 0, () => {
       expect(calendarMonthTaskTitle('整理本周项目计划书', 8))
         .assertEqual('整理本周项目计划');
       expect(calendarMonthTaskTitle('  预约牙科复诊  ', 8))
         .assertEqual('预约牙科复诊');
-      expect(calendarMonthCellTaskCapacity(52, 15, 2, 5))
-        .assertEqual(3);
-      expect(calendarMonthCellTaskCapacity(70, 15, 2, 5))
-        .assertEqual(4);
-      expect(calendarMonthCellTaskCapacity(200, 15, 2, 5))
-        .assertEqual(5);
-      expect(calendarMonthCellTaskCapacity(0, 15, 2, 5))
-        .assertEqual(0);
+      expect(calendarMonthTaskTitle('整理本周项目计划书', 10))
+        .assertEqual('整理本周项目计划');
+    });
+
+    it('ordersMonthCellTasksAndExternalEventsTogether', 0, () => {
+      const laterTask = task('later', 'B 任务', '2026-11-18');
+      laterTask.scheduleTime = '10:00';
+      const earlierExternal = new ExternalCalendarEvent(
+        'external-a', 'sub', 'cal', '工作', '#336699', 'uid-a', 'A 日程', '', '',
+        '2026-11-18', '2026-11-18', '09:00', '10:00'
+      );
+      const entries = calendarMonthCellEntries([laterTask], [earlierExternal]);
+      expect(entries.length).assertEqual(2);
+      expect(entries[0].external === undefined).assertFalse();
+      if (entries[0].external !== undefined) {
+        expect(entries[0].external.id).assertEqual('external-a');
+      }
+      expect(entries[1].task === undefined).assertFalse();
+      if (entries[1].task !== undefined) {
+        expect(entries[1].task.id).assertEqual('later');
+      }
     });
 
     it('filtersCalendarTasksByTitleAndNote', 0, () => {
