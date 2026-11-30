@@ -67,6 +67,13 @@ class QhInteractionRulesTest {
 
     @Test
     fun visualFoundationConstants() {
+        assertEquals("sheetMillis", 280, QhInteractionRules.sheetMillis)
+        assertEquals("standardMillis", 180, QhInteractionRules.standardMillis)
+        assertEquals("emphasizedMillis", 260, QhInteractionRules.emphasizedMillis)
+        assertEquals("shortFeedbackMillis", 4000, QhInteractionRules.shortFeedbackMillis)
+        assertEquals("completionFeedbackMillis", 1500, QhInteractionRules.completionFeedbackMillis)
+        assertEquals("completionHoldMillis", 420, QhInteractionRules.completionHoldMillis)
+        assertEquals("completionTimeoutMillis", 3000, QhInteractionRules.completionTimeoutMillis)
         assertEquals("pullRefreshIndicatorHeight", 32, QhInteractionRules.pullRefreshIndicatorHeight)
         assertEquals("pullRefreshTriggerDistance", 48, QhInteractionRules.pullRefreshTriggerDistance)
         assertEquals("pullRefreshMaxDistance", 96, QhInteractionRules.pullRefreshMaxDistance)
@@ -75,5 +82,6 @@ class QhInteractionRulesTest {
         assertEquals("spinnerStrokeWidth", 2, QhInteractionRules.spinnerStrokeWidth)
         assertEquals("spinnerSweepDegrees", 250, QhInteractionRules.spinnerSweepDegrees)
         assertEquals("spinnerCycleMillis", 900, QhInteractionRules.spinnerCycleMillis)
+        assertEquals("completionBusyLabel", "正在完成", QhInteractionRules.completionBusyLabel)
     }
 }

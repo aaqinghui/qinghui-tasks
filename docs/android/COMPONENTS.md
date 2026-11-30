@@ -95,7 +95,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhMenu` | `QhMenu.kt`、`QhMenus.kt` | 锚定菜单与底部操作表，操作、当前值、选中、禁用与二级菜单，行最小 48dp，文字可换行 |
 | `QhFloatingActionButton` | `QhButtons.kt` | default、pressed、disabled，56dp |
 | `QhChip` | `QhChip.kt` | filter、category、priority、singleChoice。singleChoice 未选项透明，可见高度 36、触控高度 48，有选中勾；支持前置色样，可换行 |
-| `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed |
+| `QhTaskCheckbox` | `QhTaskCheckbox.kt` | unchecked、checked、indeterminate、disabled、pressed；`animateCompletion` 开启任务完成填充动画，`busy` 用于完成停留期 |
 | `QhCheckbox` | `QhSelection.kt` | unchecked、checked、indeterminate、disabled |
 | `QhSwitch` | `QhSelection.kt` | off、on、disabled |
 | `QhRadioButton` | `QhSelection.kt` | unchecked、checked、disabled |
@@ -115,7 +115,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhSpinner` | `QhProgress.kt` | 直径、描边、扫过角度和周期读取 `interaction-rules.json` 生成常量；不自绘第二套规格，也不得直接使用 Material 默认进度环 |
 | `QhPullToRefresh` | `QhPullToRefresh.kt` | 任务主页手动下拉同步；空列表可用；内容随下拉下移，32 高胶囊「同步中…」，阈值与阻尼来自共享交互规则；进度只在图层阶段读取；成功静默，失败主题提示；自动同步不显示 |
 | `QhDivider` | `QhProgress.kt` | full、inset |
-| `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external；完成、点击编辑、长按快捷操作、重复实例菜单；无按压闪烁和长按震动 |
+| `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external、completing；完成停留期保持行、顶部待办数和分区计数，禁止详情/快捷操作，随后收纳并显示撤销；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口。常态卡片用表面与色条分隔 |
 | `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |

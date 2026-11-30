@@ -322,6 +322,7 @@ private fun QinghuiApp(
     val keyboardController = LocalSoftwareKeyboardController.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val completionFeedback = remember(context) { TaskCompletionFeedbackState(qhCompletionHoldMillis(context)) }
     var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
     var categories by remember { mutableStateOf(categoryStore.active()) }
     var projects by remember(workspaceGeneration) { mutableStateOf(TaskProject.defaultProjects) }
@@ -1045,12 +1046,13 @@ private fun QinghuiApp(
         }
         result.value
     }
-    fun toggleTaskCompletion(task: Task) {
+    fun toggleTaskCompletion(task: Task, deferCompletionFeedback: Boolean = false) {
         if (isExternalCalendarTask(task)) {
             requestTaskEdit(task)
             return
         }
         if (task.id in pendingTaskActionIds) return
+        completionFeedback.begin()
         pendingTaskActionIds = pendingTaskActionIds + task.id
         scope.launch {
             var completedTaskForUndo: Task? = null
@@ -1066,13 +1068,7 @@ private fun QinghuiApp(
                 pendingTaskActionIds = pendingTaskActionIds - task.id
             }
             completedTaskForUndo?.let { completedTask ->
-                snackbarHostState.currentSnackbarData?.dismiss()
-                val result = snackbarHostState.showQhSnackbar(
-                    message = "已完成「${completedTask.title}」",
-                    actionLabel = "撤销",
-                    withDismissAction = true,
-                )
-                if (result == SnackbarResult.ActionPerformed) {
+                completionFeedback.show(snackbarHostState, completedTask, deferCompletionFeedback) {
                     toggleTaskCompletion(completedTask)
                 }
             }
@@ -1487,7 +1483,7 @@ private fun QinghuiApp(
                                 currentTab = taskTab,
                                 title = activeSavedFilter?.name
                                     ?: taskPageTitle(taskTab, selectedProjectId, projects, categories.firstOrNull { it.id == selectedCategory }?.name),
-                                pendingCount = currentTasks.count { !it.completed } +
+                                pendingCount = currentTasks.count { !it.completed } + completionFeedback.pendingCount +
                                     if (taskTab == TaskTab.Today) todayOverdueTasks.size else 0,
                                 filterSummary = currentFilterCriteria.summary(projects, categories, taskFilterTags),
                                 filterActive = activeSavedFilter != null ||
@@ -1560,13 +1556,17 @@ private fun QinghuiApp(
                                 completedMode = appSettings.completedTasksMode,
                                 sectionTitleOverride = activeSavedFilter?.name,
                                 filterActive = activeSavedFilter != null,
-                                onTaskToggle = ::toggleTaskCompletion,
+                                onTaskToggle = { task ->
+                                    toggleTaskCompletion(task, deferCompletionFeedback = true)
+                                },
                                 onTaskEdit = ::requestTaskEdit,
                                 onTaskQuickActions = ::requestTaskQuickActions,
                                 onSkipOccurrence = ::skipRepeatOccurrence,
                                 onMoveOverdue = { overdueTasks, targetDate ->
                                     moveOverdueTasks(overdueTasks, LocalDate.parse(targetDate))
                                 },
+                                completionHoldMillis = completionFeedback.holdMillis,
+                                onCompletionTransitionCountChanged = { completionFeedback.pendingCount = it },
                                 modifier = Modifier.fillMaxSize(),
                                 organization = organization,
                                 onManualReorder = (organization::reorder).takeIf {
@@ -1649,7 +1649,7 @@ private fun QinghuiApp(
                                 selectedDate = it
                                 calendarViewMode = CalendarViewMode.Month
                             },
-                            onTaskToggle = ::toggleTaskCompletion,
+                            onTaskToggle = { task -> toggleTaskCompletion(task) },
                             onTaskEdit = ::requestTaskEdit,
                             onTaskQuickActions = ::requestTaskQuickActions,
                             onSkipOccurrence = ::skipRepeatOccurrence,
@@ -2068,7 +2068,7 @@ private fun QinghuiApp(
             projects = projects,
             kanbanStatuses = kanbanStatuses,
             onBack = { showCompletedTasks = false },
-            onToggle = ::toggleTaskCompletion,
+            onToggle = { task -> toggleTaskCompletion(task) },
             onEdit = ::requestTaskEdit,
             onTaskQuickActions = ::requestTaskQuickActions,
             onSkipOccurrence = ::skipRepeatOccurrence,

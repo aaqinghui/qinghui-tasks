@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +51,7 @@ import com.qinghui.tasks.Amber
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Green
+import com.qinghui.tasks.GreenSoft
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
@@ -60,6 +63,7 @@ import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.isExternalCalendarTask
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.kanbanStatusColor
 import com.qinghui.tasks.kanbanStatusLabel
 import com.qinghui.tasks.reminderTimeLabels
@@ -82,6 +86,8 @@ internal fun QhTaskRow(
     selected: Boolean = false,
     selectionChecked: Boolean? = null,
     groupDate: String? = null,
+    completionTransition: Boolean = false,
+    completionPending: Boolean = false,
 ) {
     val context = LocalContext.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
@@ -100,11 +106,17 @@ internal fun QhTaskRow(
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
     val style = qhStyle(QhRole.Row)
-    val rowBackground = when {
+    val rowBackgroundTarget = when {
+        completionTransition -> GreenSoft
         selected || selectionChecked == true -> (style.accent?.soft ?: BlueSoft).copy(alpha = 0.75f)
         style.accent != null -> style.accent.soft.copy(alpha = 0.42f)
         else -> Color.Transparent
     }
+    val rowBackground by animateColorAsState(
+        targetValue = rowBackgroundTarget,
+        animationSpec = tween(QhMotion.Standard),
+        label = "task-row-completion",
+    )
     val checkboxBackground = rowBackground.compositeOver(Surface)
     val shape = style.shape(QhRadius.input)
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
@@ -157,8 +169,14 @@ internal fun QhTaskRow(
                     QhTaskCheckbox(
                         checked = task.completed,
                         tint = Green,
+                        busy = completionPending,
+                        animateCompletion = true,
                         onCheckedChange = { onToggle() },
-                        contentDescription = if (task.completed) "取消完成：${task.title}" else "完成：${task.title}",
+                        contentDescription = when {
+                            completionPending -> QhInteractionRules.completionBusyLabel + "：" + task.title
+                            task.completed -> "取消完成：${task.title}"
+                            else -> "完成：${task.title}"
+                        },
                         adjacent = checkboxBackground,
                     )
                 }
@@ -289,7 +307,7 @@ internal fun QhTaskRow(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (selectionChecked == null && task.url.isNotBlank()) {
+                        if (selectionChecked == null && !completionPending && task.url.isNotBlank()) {
                             QhIcon(
                                 QhIcons.Filled.Link,
                                 contentDescription = "打开任务链接",

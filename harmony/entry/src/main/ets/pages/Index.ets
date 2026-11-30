@@ -1,6 +1,7 @@
 import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhDialogWindow } from '../components/QhDialogWindow';
 import { bundleManager } from '@kit.AbilityKit';
+import { accessibility } from '@kit.AccessibilityKit';
 import { ChildNavigation } from '../components/QhChildNavigation';
 import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
 import { resolveTaskHome } from '../data/TaskHome';
@@ -352,6 +353,7 @@ struct Index {
   @Local tags: TaskTag[] = [];
   @Local selectedView: TaskView = TaskView.todayView();
   @Local viewData: TaskViewData = new TaskViewData();
+  @Local taskCompletionPendingCount: number = 0;
   @Local listRevision: number = 0;
   @Local inboxCount: number = 0;
   @Local todayCount: number = 0;
@@ -1759,14 +1761,24 @@ struct Index {
     }
   }
 
-  private async toggleTask(task: Task): Promise<void> {
+  private async toggleTask(task: Task, deferCompletionFeedback: boolean = false): Promise<void> {
     const repository = TaskRepository.shared();
     const generation = repository.accountGeneration;
     const target = QhInteractionRules.completionTarget(task.id, task.repeatSeriesId, task.repeatInstanceDate);
+    const startedAt = Date.now();
     try {
       const updated = await repository.setCompletionForTarget(target, !task.completed, generation);
       await this.reload();
       if (updated !== undefined && !task.completed && generation === repository.accountGeneration) {
+        if (deferCompletionFeedback) {
+          const remaining = this.completionHoldMillis() - (Date.now() - startedAt);
+          if (remaining > 0) {
+            await this.delay(remaining);
+          }
+        }
+        if (generation !== repository.accountGeneration) {
+          return;
+        }
         this.showSnackbar(`已完成「${task.title}」`, GallerySnackbar.action, {
           target: target, generation: generation, version: updated.version
         }, undefined, QhInteractionRules.completionFeedbackMillis);
@@ -1868,6 +1880,16 @@ struct Index {
     this.pendingScheduleUndo = undefined;
     this.pendingBoardUndo = undefined;
     this.batchUndo = undefined;
+  }
+
+  private delay(millis: number): Promise<void> {
+    return new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve, millis);
+    });
+  }
+
+  private completionHoldMillis(): number {
+    return accessibility.isAnimationReduceEnabledSync() ? 0 : QhInteractionRules.completionHoldMillis;
   }
 
   private showSnackbar(
@@ -2559,6 +2581,7 @@ struct Index {
       }) {
         TaskListView({
         page: this.taskAppearancePage(),
+        viewKey: this.homeKey(),
         data: this.viewData,
         scroller: this.taskViewScroller,
         categories: this.categories,
@@ -2603,7 +2626,7 @@ struct Index {
           if (this.taskSelection.active) {
             this.toggleTaskSelection(task);
           } else {
-            this.toggleTask(task);
+            this.toggleTask(task, true);
           }
         },
         onEditTask: (task: Task) => {
@@ -2615,6 +2638,9 @@ struct Index {
         },
         onQuickActions: (task: Task) => {
           this.quickActionTask = task;
+        },
+        onCompletionPendingCountChanged: (count: number) => {
+          this.taskCompletionPendingCount = count;
         },
         onToggleCompleted: () => {
           this.completedExpanded = !this.completedExpanded;
@@ -3039,7 +3065,7 @@ struct Index {
             : (this.managerOrigin !== undefined ? 'qh-task-back-to-filter-manager' : ''),
           onBackToSearch: () => { if (this.searchJumpActive) { this.returnFromSearchJump(); } else { this.returnToFilterManager(); } },
           dateLabel: formatLongDate(todayIso()),
-          pendingCount: this.viewData.activeCount(),
+          pendingCount: this.viewData.activeCount() + this.taskCompletionPendingCount,
           showTodayMeta: this.selectedView.type === TaskView.today,
           showFilter: this.selectedView.type === TaskView.project ||
             this.selectedView.type === TaskView.all,

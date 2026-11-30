@@ -1,10 +1,12 @@
 import { url } from '@kit.ArkTS';
+import { accessibility } from '@kit.AccessibilityKit';
 import { QhMenu } from './QhMenu';
 import { common } from '@kit.AbilityKit';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder,
   QhControl,
+  QhMotion,
   QhSpacing,
   QhType,
   QhWeights,
@@ -16,6 +18,7 @@ import { ChecklistItem, decodeChecklistItems } from '../data/TaskJson';
 import { QhIcon } from './QhIcon';
 import { QhTaskCheckbox } from './QhPrimitives';
 import { taskDragRowId } from './TaskListReorder';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 @ComponentV2
 export struct QhTaskRow {
@@ -35,6 +38,8 @@ export struct QhTaskRow {
   @Param dragging: boolean = false;
   @Param insertBefore: boolean = false;
   @Param insertAfter: boolean = false;
+  @Param completionTransition: boolean = false;
+  @Param completionPending: boolean = false;
   @Event onReorderStart: (event: GestureEvent) => void = (event: GestureEvent) => {};
   @Event onReorderMove: (event: GestureEvent) => void = (event: GestureEvent) => {};
   @Event onReorderFinish: (event: GestureEvent) => void = (event: GestureEvent) => {};
@@ -44,7 +49,12 @@ export struct QhTaskRow {
   @Event onQuickActions: () => void = () => {};
   @Event onRepeatAction: () => void = () => {};
   @Local repeatMenuOpen: boolean = false;
+  @Local reduceMotion: boolean = false;
   private longPressTriggered: boolean = false;
+
+  aboutToAppear(): void {
+    this.reduceMotion = accessibility.isAnimationReduceEnabledSync();
+  }
 
   private category(): TaskCategory | undefined {
     return this.categories.find((item: TaskCategory) => item.id === this.task.categoryId);
@@ -181,9 +191,13 @@ export struct QhTaskRow {
             checked: this.selectionMode ? this.selected : this.task.completed,
             dark: this.dark,
             primary: this.selectionMode,
+            busy: this.completionPending,
+            animateCompletion: !this.selectionMode,
             accessibilityLabel: this.selectionMode
               ? `${this.selected ? '取消选择' : '选择'}：${this.task.title}`
-              : (this.task.completed ? `取消完成：${this.task.title}` : `完成：${this.task.title}`),
+              : (this.completionPending
+                ? QhInteractionRules.completionBusyLabel + '：' + this.task.title
+                : (this.task.completed ? `取消完成：${this.task.title}` : `完成：${this.task.title}`)),
             onCheckedChange: (checked: boolean) => {
               this.onToggle();
             }
@@ -259,7 +273,7 @@ export struct QhTaskRow {
                 if (this.tagText().length > 0) {
                   this.metaText(this.tagText(), qhRoleColors(this.dark, this.appearancePage, 'row').primary)
                 }
-                if (!this.selectionMode && this.task.url.trim().length > 0) {
+                if (!this.selectionMode && !this.completionPending && this.task.url.trim().length > 0) {
                   Row() {
                     QhIcon({ name: 'link', iconSize: QhControl.iconSm,
                       color: qhRoleColors(this.dark, this.appearancePage, 'row').primary })
@@ -292,7 +306,7 @@ export struct QhTaskRow {
             .borderRadius(8)
             .margin({ left: QhSpacing.xs, top: 6 })
           }
-          if (!this.selectionMode && this.repeatActionLabel) {
+          if (!this.selectionMode && !this.completionPending && this.repeatActionLabel) {
             QhMenu({ triggerId: `repeat-action-${this.task.id}-${this.task.repeatInstanceDate}`, triggerLabel: '重复任务操作',
               triggerIcon: 'more_vertical', anchored: true, open: this.repeatMenuOpen, dark: this.dark,
               items: [{ id: 'skip', label: '跳过本次', action: () => { this.onRepeatAction(); } }],
@@ -316,6 +330,9 @@ export struct QhTaskRow {
         .gesture(
           LongPressGesture({ repeat: false, duration: 500 })
             .onAction(() => {
+              if (this.completionPending) {
+                return;
+              }
               this.longPressTriggered = true;
               if (!this.selectionMode) {
                 this.onQuickActions();
@@ -323,22 +340,30 @@ export struct QhTaskRow {
             })
         )
         .onClick(() => {
+          if (this.completionPending) {
+            return;
+          }
           if (this.longPressTriggered) {
             this.longPressTriggered = false;
             return;
           }
           this.onTap();
         })
-        .accessibilityText(this.selectionMode
-          ? `${this.task.title}，${this.selected ? '已选中' : '未选中'}`
-          : `${this.task.title}，${this.scheduleLabel()}`)
+        .accessibilityText(this.completionPending
+          ? QhInteractionRules.completionBusyLabel + '：' + this.task.title
+          : (this.selectionMode
+            ? `${this.task.title}，${this.selected ? '已选中' : '未选中'}`
+            : `${this.task.title}，${this.scheduleLabel()}`))
         if (this.dragEnabled) {
           this.dragHandle()
         }
       }
       .width('100%')
-      .backgroundColor(this.selected || this.dragging
-        ? qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft : qhColors(this.dark).transparent)
+      .backgroundColor(this.completionTransition
+        ? qhColors(this.dark).greenSoft
+        : (this.selected || this.dragging
+          ? qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft : qhColors(this.dark).transparent))
+      .animation({ duration: this.reduceMotion ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
       if (this.showDivider && qhAppearance(this.appearancePage).layout('divider') === 'inset') {
         Row()
           .width('100%')
@@ -357,6 +382,14 @@ export struct QhTaskRow {
       }
     })
     .borderRadius(qhRole(this.appearancePage, 'row').radius)
+    .transition(this.completionTransition
+      ? TransitionEffect.asymmetric(
+        TransitionEffect.IDENTITY,
+        TransitionEffect.OPACITY
+          .combine(TransitionEffect.translate({ y: 6 }))
+          .animation({ duration: this.reduceMotion ? 0 : QhInteractionRules.emphasizedMillis, curve: Curve.EaseOut })
+      )
+      : TransitionEffect.IDENTITY)
   }
 
   private categoryTint(): string {
