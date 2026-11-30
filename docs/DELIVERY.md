@@ -12,6 +12,8 @@
 
 ## 最近删除生命周期 · Android 1.9.0（56）与 HarmonyOS 0.4.0（24）
 
+功能提交：`cdba76c`。
+
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.9.0（56），`com.qinghui.tasks.trial` | `/private/tmp/qh-artifacts/android/artifacts/qinghui/1.9.0-56/清辉清单试用-1.9.0-56.apk` | `5828278eadb217920ae3147e5a2523c0d375422485eb816238a40faae9c4a8c8` |
