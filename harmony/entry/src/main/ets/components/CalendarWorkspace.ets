@@ -1,4 +1,5 @@
 import { CalendarMonthProjectionCache } from '../data/CalendarMatrixLogic';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { ScheduleEdit } from '../data/CalendarScheduleLogic';
 import { qhColors } from '../theme/QinghuiTheme';
 import {
@@ -40,9 +41,9 @@ export struct CalendarWorkspace {
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
   @Param completedMode: string = CompletedTasksMode.collapse;
-  @Param maxTasksPerDay: number = 5;
-  @Param maxTitleChars: number = 8;
-  @Param calendarTaskFontScale: number = 1;
+  @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
+  @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
+  @Param calendarTaskFontSize: number = QhInteractionRules.calendarTaskTextStandard;
   @Param externalEvents: ExternalCalendarEvent[] = [];
   @Param externalMessage: string = '';
   @Event onSelectDate: (date: string) => void = (date: string) => {};
@@ -167,7 +168,7 @@ export struct CalendarWorkspace {
       styleMode: this.monthStyle,
       maxTasksPerDay: this.maxTasksPerDay,
       maxTitleChars: this.maxTitleChars,
-      calendarTaskFontScale: this.calendarTaskFontScale,
+      calendarTaskFontSize: this.calendarTaskFontSize,
       today: this.today,
       dark: this.dark,
       onStyleChange: (style: string) => {

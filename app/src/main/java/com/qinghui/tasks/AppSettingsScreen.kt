@@ -97,7 +97,7 @@ internal fun SettingsOptionsScreen(
                                 Text("标题最多字数", style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.height(8.dp))
                                 QhSettingsChoiceGrid(
-                                    values = listOf(4, 6, 8, 10, 12, 16),
+                                    values = calendarTitleCharsOptions,
                                     selected = settings.calendarDisplay.maxTitleChars,
                                     label = { "$it 字" },
                                     onSelect = onCalendarTitleCharsChanged,

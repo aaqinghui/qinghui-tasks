@@ -32,6 +32,48 @@
     ["changing weeks keeps the first anchor", ["2026-10-11", "2026-10-11", "2026-10-18"], "2026-10-11"],
     ["closing animation retains anchor", ["2026-10-11", "2026-10-18", ""], "2026-10-11"]
   ],
+  "calendarMonthTaskLimit": [
+    ["below supported range uses the minimum", [2], 3],
+    ["six remains six", [6], 6],
+    ["above supported range uses the maximum", [10], 6]
+  ],
+  "calendarMonthTitleChars": [
+    ["four remains four", [4], 4],
+    ["six remains six", [6], 6],
+    ["eight remains eight", [8], 8],
+    ["legacy ten falls back to eight", [10], 8],
+    ["legacy sixteen falls back to eight", [16], 8]
+  ],
+  "calendarMonthVisibleTaskCount": [
+    ["three tasks under a five-task cap all show", [3, 5], 3],
+    ["five tasks at a five-task cap all show", [5, 5], 5],
+    ["six tasks at a five-task cap show five", [6, 5], 5]
+  ],
+  "calendarMonthOverflowCount": [
+    ["three tasks under a five-task cap do not overflow", [3, 5], 0],
+    ["five tasks at a five-task cap do not overflow", [5, 5], 0],
+    ["six tasks at a five-task cap overflow by one", [6, 5], 1]
+  ],
+  "calendarMonthShowsTaskBars": [
+    ["collapsed month shows task bars", [false], true],
+    ["expanded month uses compact dots", [true], false]
+  ],
+  "calendarMonthCellSlotHeight": [
+    ["five slots share a fifty-six unit area", [56.0, 5, 1.0], 10.4],
+    ["six slots share a fifty unit area", [50.0, 6, 1.0], 7.5],
+    ["empty cell has no slots", [0.0, 5, 1.0], 0.0]
+  ],
+  "calendarMonthTitleFontSize": [
+    ["six characters fit a wide slot", [9.0, 48.0, 6, 10.0, 5.5], 6.6667],
+    ["eight characters shrink further", [9.0, 48.0, 8, 10.0, 5.5], 6.0],
+    ["narrow slot respects the minimum", [9.0, 30.0, 6, 10.0, 5.5], 5.5],
+    ["short title keeps the preferred size", [9.0, 48.0, 4, 20.0, 5.5], 9.0]
+  ],
+  "calendarMonthEntrySortKey": [
+    ["incomplete entries sort before completed", [false, "09:00", "B"], "0|09:00|B"],
+    ["empty time uses midnight", [true, "", "A"], "1|00:00|A"],
+    ["title breaks a time tie", [false, "09:00", "A"], "0|09:00|A"]
+  ],
   "completionTarget": [
     ["normal task targets its id", ["task-a", "", ""], ["task-a", ""]],
     ["repeat occurrence targets its original date", ["task-a-2026-11-26", "task-a", "2026-11-26"], ["task-a", "2026-11-26"]]

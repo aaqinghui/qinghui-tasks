@@ -42,6 +42,7 @@ def definitions(design):
         "expandAdjacentDate": rules["month"]["expandAdjacentDate"],
         "keepExpansionAnchor": rules["month"]["keepExpansionAnchor"],
     }
+    calendar_month = rules["calendarMonth"]
     timings = {
         "sheetMillis": motion["sheetMs"],
         "standardMillis": motion["standardMs"],
@@ -98,6 +99,42 @@ def definitions(design):
         list(settings_home["pages"].values())
     if not all(type(value) is str and value.strip() for value in settings_copy):
         raise ValueError("设置首页标题须为非空文本")
+    calendar_month_keys = {
+        "taskLimitMin", "taskLimitMax", "taskLimitDefault", "titleChars", "barGap", "barPadding",
+        "barStripe", "barCorner", "stripeCorner", "titleMinFont", "titleLineFactor",
+        "titleVerticalInset", "taskTextSmall", "taskTextStandard", "taskTextLarge",
+        "taskTextExtraLarge", "cellDateReserve", "cellPadding", "titleInset",
+        "dotSize", "dotSpacing", "dotGap", "maxDots",
+    }
+    if set(calendar_month) != calendar_month_keys:
+        raise ValueError("月视图显示规则字段不完整")
+    if not all(type(calendar_month[key]) is int for key in ("taskLimitMin", "taskLimitMax", "taskLimitDefault")):
+        raise ValueError("月视图任务数范围应为整数")
+    if not 1 <= calendar_month["taskLimitMin"] < calendar_month["taskLimitMax"] <= 10:
+        raise ValueError("月视图任务数范围应在 1–10 且最小值小于最大值")
+    if not calendar_month["taskLimitMin"] <= calendar_month["taskLimitDefault"] <= calendar_month["taskLimitMax"]:
+        raise ValueError("月视图默认任务数应位于允许范围内")
+    title_chars = calendar_month["titleChars"]
+    if (
+        not isinstance(title_chars, list)
+        or len(title_chars) != 3
+        or not all(type(value) is int for value in title_chars)
+        or title_chars != sorted(set(title_chars))
+        or not all(1 <= value <= 32 for value in title_chars)
+    ):
+        raise ValueError("月视图标题字数须为三个递增且不重复的正整数")
+    numeric_calendar_keys = calendar_month_keys - {
+        "taskLimitMin", "taskLimitMax", "taskLimitDefault", "titleChars",
+    }
+    if not all(
+        type(calendar_month[key]) in (int, float) and 0 < calendar_month[key] <= 100
+        for key in numeric_calendar_keys
+    ):
+        raise ValueError("月视图任务条与标题尺寸应为 0–100")
+    if not 0 < calendar_month["titleMinFont"] <= 20:
+        raise ValueError("月视图标题最小字号超出有效范围")
+    if type(calendar_month["maxDots"]) is not int or not 1 <= calendar_month["maxDots"] <= 9:
+        raise ValueError("月视图圆点数量应为 1–9 的整数")
     detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
     visual_constants = {
         "pullRefreshIndicatorHeight": pull_refresh["indicatorHeight"],
@@ -108,6 +145,31 @@ def definitions(design):
         "spinnerStrokeWidth": spinner["strokeWidth"],
         "spinnerSweepDegrees": spinner["sweepDegrees"],
         "spinnerCycleMillis": spinner["cycleMillis"],
+        "calendarTaskLimitMin": calendar_month["taskLimitMin"],
+        "calendarTaskLimitMax": calendar_month["taskLimitMax"],
+        "calendarTaskLimitDefault": calendar_month["taskLimitDefault"],
+        "calendarTitleCharsShort": title_chars[0],
+        "calendarTitleCharsMedium": title_chars[1],
+        "calendarTitleCharsLong": title_chars[2],
+        "calendarTaskBarGap": float(calendar_month["barGap"]),
+        "calendarTaskBarPadding": float(calendar_month["barPadding"]),
+        "calendarTaskBarStripe": float(calendar_month["barStripe"]),
+        "calendarTaskBarCorner": float(calendar_month["barCorner"]),
+        "calendarTaskStripeCorner": float(calendar_month["stripeCorner"]),
+        "calendarTaskTitleMinFont": float(calendar_month["titleMinFont"]),
+        "calendarTaskTitleLineFactor": float(calendar_month["titleLineFactor"]),
+        "calendarTaskTitleVerticalInset": float(calendar_month["titleVerticalInset"]),
+        "calendarTaskTextSmall": float(calendar_month["taskTextSmall"]),
+        "calendarTaskTextStandard": float(calendar_month["taskTextStandard"]),
+        "calendarTaskTextLarge": float(calendar_month["taskTextLarge"]),
+        "calendarTaskTextExtraLarge": float(calendar_month["taskTextExtraLarge"]),
+        "calendarTaskCellDateReserve": float(calendar_month["cellDateReserve"]),
+        "calendarTaskCellPadding": float(calendar_month["cellPadding"]),
+        "calendarTaskTitleInset": float(calendar_month["titleInset"]),
+        "calendarTaskDotSize": float(calendar_month["dotSize"]),
+        "calendarTaskDotSpacing": float(calendar_month["dotSpacing"]),
+        "calendarTaskDotGap": float(calendar_month["dotGap"]),
+        "calendarTaskMaxDots": calendar_month["maxDots"],
     }
     settings_constants = {"settingsShortcutColumns": settings_shortcut_columns}
     for mode, copy in completed_modes.items():
@@ -200,6 +262,45 @@ internal object QhInteractionRules {
 
     fun settingsShortcutGridColumns(itemCount: Int): Int =
         minOf(settingsShortcutColumns, itemCount).coerceAtLeast(1)
+
+    fun calendarMonthTaskLimit(value: Int): Int =
+        value.coerceIn(calendarTaskLimitMin, calendarTaskLimitMax)
+
+    fun calendarMonthTitleChars(value: Int): Int = when (value) {
+        calendarTitleCharsShort, calendarTitleCharsMedium, calendarTitleCharsLong -> value
+        else -> calendarTitleCharsLong
+    }
+
+    fun calendarMonthVisibleTaskCount(total: Int, maximum: Int): Int =
+        minOf(total.coerceAtLeast(0), calendarMonthTaskLimit(maximum))
+
+    fun calendarMonthOverflowCount(total: Int, maximum: Int): Int =
+        (total.coerceAtLeast(0) - calendarMonthVisibleTaskCount(total, maximum)).coerceAtLeast(0)
+
+    fun calendarMonthShowsTaskBars(expanded: Boolean): Boolean = !expanded
+
+    fun calendarMonthCellSlotHeight(availableHeight: Float, slotCount: Int, gap: Float): Float {
+        if (availableHeight <= 0f || slotCount <= 0) return 0f
+        val safeGap = gap.coerceAtLeast(0f)
+        return ((availableHeight - safeGap * (slotCount - 1)) / slotCount).coerceAtLeast(1f)
+    }
+
+    fun calendarMonthTitleFontSize(
+        preferredFont: Float,
+        textWidth: Float,
+        maxChars: Int,
+        slotHeight: Float,
+        minFont: Float,
+    ): Float {
+        val horizontal = textWidth.coerceAtLeast(1f) / maxChars.coerceAtLeast(1)
+        val vertical = (slotHeight - calendarTaskTitleVerticalInset)
+            .coerceAtLeast(1f) / calendarTaskTitleLineFactor
+        return minOf(preferredFont, horizontal, vertical).coerceAtLeast(minFont)
+    }
+
+    fun calendarMonthEntrySortKey(completed: Boolean, time: String, title: String): String =
+        (if (completed) "1" else "0") + "|" +
+            (if (time.isBlank()) "00:00" else time) + "|" + title
 
     fun settingsHomeSectionTitle(group: String): String =
         if (group == "display") settingsPreferencesTitle else settingsDataTitle
@@ -299,6 +400,65 @@ export class QhInteractionRules {
     return Math.max(1, Math.min(QhInteractionRules.settingsShortcutColumns, itemCount));
   }
 
+  static calendarMonthTaskLimit(value: number): number {
+    return Math.max(
+      QhInteractionRules.calendarTaskLimitMin,
+      Math.min(QhInteractionRules.calendarTaskLimitMax, Math.floor(value))
+    );
+  }
+
+  static calendarMonthTitleChars(value: number): number {
+    const normalized = Math.floor(value);
+    return normalized === QhInteractionRules.calendarTitleCharsShort ||
+      normalized === QhInteractionRules.calendarTitleCharsMedium ||
+      normalized === QhInteractionRules.calendarTitleCharsLong
+      ? normalized
+      : QhInteractionRules.calendarTitleCharsLong;
+  }
+
+  static calendarMonthVisibleTaskCount(total: number, maximum: number): number {
+    return Math.min(
+      Math.max(0, Math.floor(total)),
+      QhInteractionRules.calendarMonthTaskLimit(maximum)
+    );
+  }
+
+  static calendarMonthOverflowCount(total: number, maximum: number): number {
+    return Math.max(
+      0,
+      Math.floor(total) - QhInteractionRules.calendarMonthVisibleTaskCount(total, maximum)
+    );
+  }
+
+  static calendarMonthShowsTaskBars(expanded: boolean): boolean {
+    return !expanded;
+  }
+
+  static calendarMonthCellSlotHeight(availableHeight: number, slotCount: number, gap: number): number {
+    if (availableHeight <= 0 || slotCount <= 0) {
+      return 0;
+    }
+    const safeGap = Math.max(0, gap);
+    return Math.max(1, (availableHeight - safeGap * (slotCount - 1)) / slotCount);
+  }
+
+  static calendarMonthTitleFontSize(
+    preferredFont: number,
+    textWidth: number,
+    maxChars: number,
+    slotHeight: number,
+    minFont: number
+  ): number {
+    const horizontal = Math.max(1, textWidth) / Math.max(1, maxChars);
+    const vertical = Math.max(1, slotHeight - QhInteractionRules.calendarTaskTitleVerticalInset) /
+      QhInteractionRules.calendarTaskTitleLineFactor;
+    return Math.max(minFont, Math.min(preferredFont, horizontal, vertical));
+  }
+
+  static calendarMonthEntrySortKey(completed: boolean, time: string, title: string): string {
+    return `${completed ? '1' : '0'}|${time.trim().length === 0 ? '00:00' : time}|${title}`;
+  }
+
   static settingsHomeSectionTitle(group: string): string {
     return group === 'display'
       ? QhInteractionRules.settingsPreferencesTitle
@@ -372,6 +532,9 @@ def outputs(platform, design):
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
         "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
+        "calendarMonthTaskLimit", "calendarMonthTitleChars", "calendarMonthVisibleTaskCount",
+        "calendarMonthOverflowCount", "calendarMonthShowsTaskBars", "calendarMonthCellSlotHeight",
+        "calendarMonthTitleFontSize", "calendarMonthEntrySortKey",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek",
     }
     if set(cases) != functions:
@@ -383,10 +546,19 @@ def outputs(platform, design):
         if not examples:
             raise ValueError(f"{name} 缺少用例")
         for case, args, expected in examples:
-            float_result = name in {"taskDetailScrimAlpha", "taskDetailCompactCap"}
+            float_result = name in {
+                "taskDetailScrimAlpha", "taskDetailCompactCap",
+                "calendarMonthCellSlotHeight", "calendarMonthTitleFontSize",
+            }
+            float_args = {
+                "taskDetailScrimAlpha": {0, 1},
+                "taskDetailCompactCap": {0, 1},
+                "calendarMonthCellSlotHeight": {0, 2},
+                "calendarMonthTitleFontSize": {0, 1, 3, 4},
+            }.get(name, set())
             arguments = [
-                f"{float(value)}f" if android and float_result and type(value) in (float, int) else literal(value)
-                for value in args
+                f"{float(value)}f" if android and index in float_args else literal(value)
+                for index, value in enumerate(args)
             ]
             call = f"QhInteractionRules.{name}({', '.join(arguments)})"
             expected_kotlin = literal(expected)

@@ -1,4 +1,5 @@
 import { qhOrder, qhRole } from '../theme/AppearanceTheme';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {
   QhControl,
   QhRadius,
@@ -65,9 +66,9 @@ export struct CalendarMonthView {
   @Param expandedDate: string = '';
   @Param pendingCount: number = 0;
   @Param styleMode: string = CalendarMonthStyle.schedule;
-  @Param maxTasksPerDay: number = 5;
-  @Param maxTitleChars: number = 8;
-  @Param calendarTaskFontScale: number = 1;
+  @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
+  @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
+  @Param calendarTaskFontSize: number = QhInteractionRules.calendarTaskTextStandard;
   @Param today: string = '';
   @Param dark: boolean = false;
   @Event onStyleChange: (style: string) => void = (style: string) => {};
@@ -86,6 +87,7 @@ export struct CalendarMonthView {
 
   @Local simpleCompletedExpanded: boolean = false;
   @Local scheduleViewportHeight: number = 0;
+  @Local scheduleViewportWidth: number = 0;
   private readonly monthPages: CalendarMonthPages = new CalendarMonthPages();
 
   private pageData(slot: number): CalendarMonthData {
@@ -265,6 +267,7 @@ export struct CalendarMonthView {
               completedMode: this.completedMode,
               monthData: this.pageData(slot),
               viewportHeight: this.scheduleViewportHeight,
+              viewportWidth: this.scheduleViewportWidth,
               externalEvents: this.externalEvents,
               categories: this.categories,
               dark: this.dark,
@@ -273,7 +276,7 @@ export struct CalendarMonthView {
               expandedDate: slot === calendarMonthPageIndex(this.month) ? this.expandedDate : '',
               maxTasksPerDay: this.maxTasksPerDay,
               maxTitleChars: this.maxTitleChars,
-              calendarTaskFontScale: this.calendarTaskFontScale,
+              calendarTaskFontSize: this.calendarTaskFontSize,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
               },
@@ -351,6 +354,10 @@ export struct CalendarMonthView {
       .width('100%')
       .onAreaChange((_previous: Area, area: Area) => {
         const height = Number(area.height);
+        const width = Number(area.width);
+        if (width > 0 && this.scheduleViewportWidth !== width) {
+          this.scheduleViewportWidth = width;
+        }
         if (height > 0 && this.scheduleViewportHeight !== height) {
           this.scheduleViewportHeight = height;
         }
