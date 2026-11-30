@@ -1,4 +1,5 @@
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
+import { accessibility } from '@kit.AccessibilityKit';
 import { addDaysIso } from '../data/RepeatProjection';
 import { calendarAgendaDateLabel } from '../data/CalendarViewLogic';
 import { QhBorder, QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
@@ -14,6 +15,15 @@ import {
 import { QhEmptyState, QhSectionHeader } from './QhBusiness';
 import { QhTaskRow } from './QhTaskRow';
 import { TASK_LIST_VIEWPORT_ID, TaskDragRect, TaskListReorder } from './TaskListReorder';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import {
+  TaskCompletionSnapshot,
+  completionSnapshot,
+  mergeCompletionSnapshots,
+  shouldReleaseCompletionSnapshot,
+  shouldStartCompletionTransition,
+  withoutCompletionSnapshots
+} from '../data/TaskCompletionTransition';
 import {
   taskViewHasVisibleContent,
   visibleCompletedTasks
@@ -28,6 +38,7 @@ export class TaskListSelection {
 @ComponentV2
 export struct TaskListView {
   @Param page: string = '';
+  @Param viewKey: string = '';
   @Provider('qhAppearancePage') appearancePage: string = '';
 
   @Monitor('page')
@@ -52,11 +63,14 @@ export struct TaskListView {
   @Param scroller: Scroller = new Scroller();
   @Local shownData: TaskViewData = new TaskViewData();
   @Local rebuildTick: number = 0;
+  @Local pendingCompletions: TaskCompletionSnapshot[] = [];
+  private completionTimers: Map<string, number> = new Map<string, number>();
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onQuickActions: (task: Task) => void = (task: Task) => {};
   @Event onToggleCompleted: () => void = () => {};
   @Event onPostponeOverdue: () => void = () => {};
+  @Event onCompletionPendingCountChanged: (count: number) => void = (count: number) => {};
   @Event onReorder: (sourceId: string, targetId: string, before: boolean) => void =
     (sourceId: string, targetId: string, before: boolean) => {};
 
@@ -76,6 +90,14 @@ export struct TaskListView {
 
   aboutToDisappear(): void {
     this.reorder.cancel();
+    this.completionTimers.forEach((timer: number) => clearTimeout(timer));
+    this.completionTimers.clear();
+    this.onCompletionPendingCountChanged(0);
+  }
+
+  @Monitor('viewKey')
+  onViewKeyChanged(): void {
+    this.clearCompletionTransitions();
   }
 
   @Monitor('reorderEnabled', 'selection.active', 'completedExpanded', 'completedMode')
@@ -88,21 +110,23 @@ export struct TaskListView {
     this.reorder.cancel();
     this.shownData = this.data;
     this.rebuildTick += 1;
+    this.notifyCompletionPendingCount();
   }
 
   @Monitor('revision')
   onRevisionChanged(): void {
     this.shownData = this.data;
     this.rebuildTick += 1;
+    this.notifyCompletionPendingCount();
   }
 
   private hasVisibleContent(): boolean {
-    return taskViewHasVisibleContent(this.shownData, this.completedMode);
+    return taskViewHasVisibleContent(this.visibleData, this.completedMode);
   }
 
   private emptyTitleForView(): string {
     if (this.page === 'upcoming' && this.completedMode === CompletedTasksMode.hide &&
-      this.shownData.completed.length > 0) {
+      this.visibleData.completed.length > 0) {
       return '待办都完成了';
     }
     return this.emptyTitle;
@@ -110,10 +134,146 @@ export struct TaskListView {
 
   private emptyBodyForView(): string {
     if (this.page === 'upcoming' && this.completedMode === CompletedTasksMode.hide &&
-      this.shownData.completed.length > 0) {
+      this.visibleData.completed.length > 0) {
       return '可在已完成任务中查看';
     }
     return this.emptyBody;
+  }
+
+  @Computed
+  get visibleData(): TaskViewData {
+    const data = new TaskViewData();
+    data.overdue = mergeCompletionSnapshots(this.shownData.overdue, this.pendingCompletions, 'overdue');
+    data.current = mergeCompletionSnapshots(this.shownData.current, this.pendingCompletions, 'current');
+    data.completed = withoutCompletionSnapshots(this.shownData.completed, this.pendingCompletions);
+    data.futureGroups = this.shownData.futureGroups.map((group: FutureTaskGroup) => {
+      const copy = new FutureTaskGroup(group.date, group.title);
+      copy.active = mergeCompletionSnapshots(group.active, this.pendingCompletions, `future:${group.date}`);
+      copy.completed = withoutCompletionSnapshots(group.completed, this.pendingCompletions);
+      return copy;
+    });
+    const knownFutureDates = new Set<string>();
+    data.futureGroups.forEach((group: FutureTaskGroup) => knownFutureDates.add(group.date));
+    this.pendingCompletions.forEach((snapshot: TaskCompletionSnapshot) => {
+      if (!snapshot.section.startsWith('future:')) {
+        return;
+      }
+      const date = snapshot.section.substring('future:'.length);
+      if (!knownFutureDates.has(date)) {
+        const group = new FutureTaskGroup(date, calendarAgendaDateLabel(date, this.today));
+        group.active = [snapshot.task];
+        data.futureGroups.push(group);
+        knownFutureDates.add(date);
+      }
+    });
+    data.futureGroups.sort((left: FutureTaskGroup, right: FutureTaskGroup) => left.date.localeCompare(right.date));
+    data.taskDepths = this.shownData.taskDepths;
+    data.reorderableIds = this.shownData.reorderableIds;
+    return data;
+  }
+
+  private completionSection(task: Task): string {
+    if (this.shownData.overdue.some((item: Task) => item.id === task.id)) {
+      return 'overdue';
+    }
+    for (let index = 0; index < this.shownData.futureGroups.length; index += 1) {
+      const group = this.shownData.futureGroups[index];
+      if (group.active.some((item: Task) => item.id === task.id)) {
+        return `future:${group.date}`;
+      }
+    }
+    return 'current';
+  }
+
+  private completionSource(section: string): Task[] {
+    if (section === 'overdue') {
+      return this.shownData.overdue;
+    }
+    if (section.startsWith('future:')) {
+      const date = section.substring('future:'.length);
+      const group = this.shownData.futureGroups.find((item: FutureTaskGroup) => item.date === date);
+      return group === undefined ? [] : group.active;
+    }
+    return this.shownData.current;
+  }
+
+  private requestCompletion(task: Task): void {
+    if (task.completed) {
+      this.onToggleTask(task);
+      return;
+    }
+    if (!shouldStartCompletionTransition(this.selection.active, task, this.pendingCompletions)) {
+      if (this.selection.active) {
+        this.onToggleTask(task);
+      }
+      return;
+    }
+    const startedAt = Date.now();
+    const section = this.completionSection(task);
+    const snapshot = completionSnapshot(task, this.completionSource(section), section);
+    this.pendingCompletions = [...this.pendingCompletions, snapshot];
+    this.notifyCompletionPendingCount();
+    this.onToggleTask(task);
+    this.scheduleCompletionRelease(task.id, startedAt);
+  }
+
+  private completingIds(): string[] {
+    return this.pendingCompletions.map((snapshot: TaskCompletionSnapshot) => snapshot.task.id);
+  }
+
+  private taskIsVisibleActive(id: string): boolean {
+    if (this.shownData.overdue.some((task: Task) => task.id === id && !task.completed) ||
+      this.shownData.current.some((task: Task) => task.id === id && !task.completed)) {
+      return true;
+    }
+    return this.shownData.futureGroups.some((group: FutureTaskGroup) =>
+      group.active.some((task: Task) => task.id === id && !task.completed)
+    );
+  }
+
+  private notifyCompletionPendingCount(): void {
+    this.onCompletionPendingCountChanged(
+      this.pendingCompletions.filter((snapshot: TaskCompletionSnapshot) =>
+        !this.taskIsVisibleActive(snapshot.task.id)
+      ).length
+    );
+  }
+
+  private completionHoldMillis(): number {
+    return accessibility.isAnimationReduceEnabledSync() ? 0 : QhInteractionRules.completionHoldMillis;
+  }
+
+  private scheduleCompletionRelease(taskId: string, startedAt: number): void {
+    const timer = setTimeout(() => this.checkCompletionRelease(taskId, startedAt), this.completionHoldMillis());
+    this.completionTimers.set(taskId, timer);
+  }
+
+  private checkCompletionRelease(taskId: string, startedAt: number): void {
+    const elapsed = Date.now() - startedAt;
+    if (shouldReleaseCompletionSnapshot(
+      this.taskIsVisibleActive(taskId),
+      elapsed,
+      this.completionHoldMillis(),
+      QhInteractionRules.completionTimeoutMillis
+    )) {
+      this.pendingCompletions = this.pendingCompletions.filter(
+        (snapshot: TaskCompletionSnapshot) => snapshot.task.id !== taskId
+      );
+      this.completionTimers.delete(taskId);
+      this.notifyCompletionPendingCount();
+      return;
+    }
+    const timer = setTimeout(() => this.checkCompletionRelease(taskId, startedAt), 50);
+    this.completionTimers.set(taskId, timer);
+  }
+
+  private clearCompletionTransitions(): void {
+    this.completionTimers.forEach((timer: number) => clearTimeout(timer));
+    this.completionTimers.clear();
+    if (this.pendingCompletions.length > 0) {
+      this.pendingCompletions = [];
+      this.notifyCompletionPendingCount();
+    }
   }
 
   private futureSlot(group: FutureTaskGroup): string {
@@ -134,8 +294,8 @@ export struct TaskListView {
   private datedTasks(today: boolean): Task[] {
     // Keep an indented task with its visible parent when an entire group changes position.
     let groupToday = false;
-    return this.shownData.current.filter((task: Task) => {
-      if ((this.shownData.taskDepths.get(task.id) ?? 0) === 0) {
+    return this.visibleData.current.filter((task: Task) => {
+      if ((this.visibleData.taskDepths.get(task.id) ?? 0) === 0) {
         groupToday = task.scheduleDate === this.today;
       }
       return groupToday === today;
@@ -144,7 +304,7 @@ export struct TaskListView {
 
   private upcomingSlotTasks(slot: string): Task[] {
     const tomorrow = addDaysIso(this.today, 1);
-    return this.shownData.current.filter((task: Task) => {
+    return this.visibleData.current.filter((task: Task) => {
       if (slot === 'tomorrow') {
         return task.scheduleDate === tomorrow;
       }
@@ -161,7 +321,7 @@ export struct TaskListView {
     if (this.page === 'upcoming') { return this.upcomingSlotTasks(slot); }
     if (slot === 'today') { return this.scheduledToday; }
     if (slot === 'later') { return this.later; }
-    return this.shownData.current;
+    return this.visibleData.current;
   }
 
   private sectionTitle(slot: string): string {
@@ -193,12 +353,13 @@ export struct TaskListView {
       selection: this.selection,
       reorder: this.reorder,
       reorderEnabled: this.reorderEnabled,
-      orderData: this.shownData,
+      orderData: this.visibleData,
+      completingIds: this.completingIds(),
       emptyText: this.sectionTitle(slot) === '今天'
         ? '这一天没有安排'
         : '当前没有待办任务',
       onToggleTask: (task: Task) => {
-        this.onToggleTask(task);
+        this.requestCompletion(task);
       },
       onEditTask: (task: Task) => {
         this.onEditTask(task);
@@ -211,14 +372,14 @@ export struct TaskListView {
 
   @Builder
   completedSection() {
-    if (this.shownData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
+    if (this.visibleData.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
       TaskSectionCard({
         title: '已完成',
         accent: 'green',
-        count: this.shownData.completed.length,
+        count: this.visibleData.completed.length,
         collapsed: this.completedMode === CompletedTasksMode.collapse && !this.completedExpanded,
         collapsible: this.completedMode === CompletedTasksMode.collapse,
-        tasks: this.shownData.completed,
+        tasks: this.visibleData.completed,
         categories: this.categories,
         tags: this.tags,
         today: this.today,
@@ -228,7 +389,7 @@ export struct TaskListView {
         selection: this.selection,
         reorder: this.reorder,
         reorderEnabled: this.reorderEnabled,
-        orderData: this.shownData,
+        orderData: this.visibleData,
         onToggle: () => {
           this.onToggleCompleted();
         },
@@ -257,9 +418,9 @@ export struct TaskListView {
             iconKind: this.emptyIconKind
           })
             .margin({ bottom: 96 })
-        } else if (this.shownData.futureGroups.length > 0) {
+        } else if (this.visibleData.futureGroups.length > 0) {
           ForEach(qhOrder('upcoming'), (slot: string) => {
-            ForEach(this.shownData.futureGroups.filter((group: FutureTaskGroup) => this.futureSlot(group) === slot), (group: FutureTaskGroup) => {
+            ForEach(this.visibleData.futureGroups.filter((group: FutureTaskGroup) => this.futureSlot(group) === slot), (group: FutureTaskGroup) => {
               if (group.active.length > 0 ||
                 (this.completedMode !== CompletedTasksMode.hide && group.completed.length > 0)) {
                 FutureGroupCard({
@@ -273,8 +434,9 @@ export struct TaskListView {
                   completedExpanded: this.completedExpanded,
                   revision: this.revision,
                   selection: this.selection,
+                  completingIds: this.completingIds(),
                   onToggleTask: (task: Task) => {
-                    this.onToggleTask(task);
+                    this.requestCompletion(task);
                   },
                   onEditTask: (task: Task) => {
                     this.onEditTask(task);
@@ -300,12 +462,12 @@ export struct TaskListView {
           }
           this.completedSection()
         } else {
-          if (this.shownData.overdue.length > 0) {
+          if (this.visibleData.overdue.length > 0) {
             TaskSectionCard({
               title: '已过期',
-              count: this.shownData.overdue.length,
+              count: this.visibleData.overdue.length,
               accent: 'red',
-              tasks: this.shownData.overdue,
+              tasks: this.visibleData.overdue,
               categories: this.categories,
               tags: this.tags,
               today: this.today,
@@ -313,12 +475,13 @@ export struct TaskListView {
               largeFont: this.largeFont,
               revision: this.revision,
               selection: this.selection,
+              completingIds: this.completingIds(),
               actionLabel: this.selection.active ? '' : '顺延',
               onAction: () => {
                 this.onPostponeOverdue();
               },
               onToggleTask: (task: Task) => {
-                this.onToggleTask(task);
+                this.requestCompletion(task);
               },
               onEditTask: (task: Task) => {
                 this.onEditTask(task);
@@ -390,6 +553,7 @@ struct TaskSectionCard {
   @Param largeFont: boolean = false;
   @Param revision: number = 0;
   @Param selection: TaskListSelection = new TaskListSelection();
+  @Param completingIds: string[] = [];
   @Param actionLabel: string = '';
   @Param emptyText: string = '当前没有待办任务';
   @Event onAction: () => void = () => {};
@@ -439,7 +603,8 @@ struct TaskSectionCard {
             selectionMode: this.selection.active,
             selected: this.selection.active && this.selection.ids.has(task.id),
             depth: this.orderData.taskDepths.get(task.id) ?? 0,
-            dragEnabled: this.reorderEnabled && this.orderData.reorderableIds.has(task.id) && !this.selection.active,
+            dragEnabled: this.reorderEnabled && this.orderData.reorderableIds.has(task.id) &&
+              !this.selection.active && this.completingIds.indexOf(task.id) < 0,
             dragging: this.reorder.sourceId === task.id,
             insertBefore: this.reorder.targetId === task.id && this.reorder.insertBefore,
             insertAfter: this.reorder.targetId === task.id && !this.reorder.insertBefore,
@@ -461,6 +626,8 @@ struct TaskSectionCard {
             dark: this.dark,
             largeFont: this.largeFont,
             showDivider: index < this.tasks.length - 1,
+            completionTransition: this.completingIds.indexOf(task.id) >= 0,
+            completionPending: this.completingIds.indexOf(task.id) >= 0,
             onToggle: () => {
               this.onToggleTask(task);
             },
@@ -491,6 +658,7 @@ struct FutureGroupCard {
   @Param completedExpanded: boolean = true;
   @Param revision: number = 0;
   @Param selection: TaskListSelection = new TaskListSelection();
+  @Param completingIds: string[] = [];
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onQuickActions: (task: Task) => void = (task: Task) => {};
@@ -517,6 +685,8 @@ struct FutureGroupCard {
             today: this.today,
             dark: this.dark,
             largeFont: this.largeFont,
+            completionTransition: this.completingIds.indexOf(task.id) >= 0,
+            completionPending: this.completingIds.indexOf(task.id) >= 0,
             showDivider: index < this.group.active.length - 1 ||
               (this.group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide),
             onToggle: () => {

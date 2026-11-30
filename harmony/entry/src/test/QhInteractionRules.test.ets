@@ -252,6 +252,13 @@ export default function interactionRulesTest() {
       expect(QhInteractionRules.completedInCurrentWeek(1763913600000, 1764000000000)).assertEqual(false);
     });
     it('visualFoundationConstants', 0, () => {
+      expect(QhInteractionRules.sheetMillis).assertEqual(280);
+      expect(QhInteractionRules.standardMillis).assertEqual(180);
+      expect(QhInteractionRules.emphasizedMillis).assertEqual(260);
+      expect(QhInteractionRules.shortFeedbackMillis).assertEqual(4000);
+      expect(QhInteractionRules.completionFeedbackMillis).assertEqual(1500);
+      expect(QhInteractionRules.completionHoldMillis).assertEqual(420);
+      expect(QhInteractionRules.completionTimeoutMillis).assertEqual(3000);
       expect(QhInteractionRules.pullRefreshIndicatorHeight).assertEqual(32);
       expect(QhInteractionRules.pullRefreshTriggerDistance).assertEqual(48);
       expect(QhInteractionRules.pullRefreshMaxDistance).assertEqual(96);
@@ -285,6 +292,7 @@ export default function interactionRulesTest() {
       expect(Math.abs(QhInteractionRules.calendarTaskDotSpacing - 3.0) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskDotGap - 9.0) < 0.0001).assertTrue();
       expect(QhInteractionRules.calendarTaskMaxDots).assertEqual(3);
+      expect(QhInteractionRules.completionBusyLabel).assertEqual("正在完成");
     });
   });
 }

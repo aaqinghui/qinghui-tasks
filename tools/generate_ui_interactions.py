@@ -46,13 +46,21 @@ def definitions(design):
     timings = {
         "sheetMillis": motion["sheetMs"],
         "standardMillis": motion["standardMs"],
+        "emphasizedMillis": motion["emphasizedMs"],
         "shortFeedbackMillis": rules["feedback"]["shortMillis"],
         "completionFeedbackMillis": rules["feedback"]["completionMillis"],
+        "completionHoldMillis": rules["feedback"]["completionHoldMillis"],
+        "completionTimeoutMillis": rules["feedback"]["completionTimeoutMillis"],
+    }
+    feedback_copy = {
+        "completionBusyLabel": rules["feedback"]["completionBusyLabel"],
     }
     if not all(type(flag) is bool for flag in flags.values()):
         raise ValueError("排期与月历规则应为布尔值")
     if not all(type(value) is int and 0 < value <= 30000 for value in timings.values()):
         raise ValueError("交互动效和提示时长应在 1–30000 毫秒")
+    if not all(type(value) is str and value.strip() for value in feedback_copy.values()):
+        raise ValueError("完成反馈文案须为非空文本")
     if set(pull_refresh) != {"indicatorHeight", "triggerDistance", "maxDistance", "resistance"}:
         raise ValueError("下拉刷新须包含高度、触发距离、最大距离和阻尼")
     if not all(
@@ -184,6 +192,7 @@ def definitions(design):
     return (
         flags,
         timings,
+        feedback_copy,
         detail_constants,
         visual_constants,
         settings_constants,
@@ -527,7 +536,7 @@ export class QhInteractionRules {
 
 
 def outputs(platform, design):
-    flags, timings, detail_constants, visual_constants, settings_constants, cases = definitions(design)
+    flags, timings, feedback_copy, detail_constants, visual_constants, settings_constants, cases = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
@@ -584,6 +593,7 @@ def outputs(platform, design):
         constants = "\n".join(
             [f"    private const val {key} = {literal(value)}" for key, value in flags.items()] +
             [f"    const val {key} = {value}" for key, value in timings.items()] +
+            [f"    const val {key} = {literal(value)}" for key, value in feedback_copy.items()] +
             [f"    private const val {key} = {float(value)}f" for key, value in detail_constants.items()] +
             [
                 f"    const val {key} = {float(value)}f"
@@ -600,7 +610,10 @@ def outputs(platform, design):
             f"        assertEquals({literal(key)}, {float(value)}f, QhInteractionRules.{key}, 0.0001f)"
             if type(value) is float else
             f"        assertEquals({literal(key)}, {value}, QhInteractionRules.{key})"
-            for key, value in visual_constants.items()
+            for key, value in {**timings, **visual_constants}.items()
+        ) + "\n" + "\n".join(
+            f"        assertEquals({literal(key)}, {literal(value)}, QhInteractionRules.{key})"
+            for key, value in feedback_copy.items()
         )
         test = prefix + """package com.qinghui.tasks.interaction
 
@@ -623,6 +636,7 @@ class QhInteractionRulesTest {
     constants = "\n".join(
         [f"  private static readonly {key}: boolean = {literal(value)};" for key, value in flags.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in timings.items()] +
+        [f"  static readonly {key}: string = {literal(value)};" for key, value in feedback_copy.items()] +
         [f"  private static readonly {key}: number = {value};" for key, value in detail_constants.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in visual_constants.items()] +
         [
@@ -635,7 +649,10 @@ class QhInteractionRulesTest {
         f"      expect(Math.abs(QhInteractionRules.{key} - {value}) < 0.0001).assertTrue();"
         if type(value) is float else
         f"      expect(QhInteractionRules.{key}).assertEqual({value});"
-        for key, value in visual_constants.items()
+        for key, value in {**timings, **visual_constants}.items()
+    ) + "\n" + "\n".join(
+        f"      expect(QhInteractionRules.{key}).assertEqual({literal(value)});"
+        for key, value in feedback_copy.items()
     )
     test = prefix + """import { describe, expect, it } from '@ohos/hypium';
 import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';

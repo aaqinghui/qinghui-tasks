@@ -93,6 +93,13 @@ class QhInteractionRulesTest {
 
     @Test
     fun visualFoundationConstants() {
+        assertEquals("sheetMillis", 280, QhInteractionRules.sheetMillis)
+        assertEquals("standardMillis", 180, QhInteractionRules.standardMillis)
+        assertEquals("emphasizedMillis", 260, QhInteractionRules.emphasizedMillis)
+        assertEquals("shortFeedbackMillis", 4000, QhInteractionRules.shortFeedbackMillis)
+        assertEquals("completionFeedbackMillis", 1500, QhInteractionRules.completionFeedbackMillis)
+        assertEquals("completionHoldMillis", 420, QhInteractionRules.completionHoldMillis)
+        assertEquals("completionTimeoutMillis", 3000, QhInteractionRules.completionTimeoutMillis)
         assertEquals("pullRefreshIndicatorHeight", 32, QhInteractionRules.pullRefreshIndicatorHeight)
         assertEquals("pullRefreshTriggerDistance", 48, QhInteractionRules.pullRefreshTriggerDistance)
         assertEquals("pullRefreshMaxDistance", 96, QhInteractionRules.pullRefreshMaxDistance)
@@ -126,5 +133,6 @@ class QhInteractionRulesTest {
         assertEquals("calendarTaskDotSpacing", 3.0f, QhInteractionRules.calendarTaskDotSpacing, 0.0001f)
         assertEquals("calendarTaskDotGap", 9.0f, QhInteractionRules.calendarTaskDotGap, 0.0001f)
         assertEquals("calendarTaskMaxDots", 3, QhInteractionRules.calendarTaskMaxDots)
+        assertEquals("completionBusyLabel", "正在完成", QhInteractionRules.completionBusyLabel)
     }
 }

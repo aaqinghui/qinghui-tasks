@@ -3,6 +3,9 @@ package com.qinghui.tasks
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
+import android.os.SystemClock
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,8 +44,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +76,10 @@ import com.qinghui.tasks.design.qhTopTitleAlign
 import com.qinghui.tasks.design.qhTopTitleColor
 import com.qinghui.tasks.design.QhRowDivider
 import com.qinghui.tasks.data.isExternalCalendarTask
+import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TaskPageHeader(
@@ -265,17 +274,43 @@ internal fun TaskPageContent(
     onTaskQuickActions: (Task) -> Unit,
     onSkipOccurrence: (Task) -> Unit,
     onMoveOverdue: (List<Task>, String) -> Unit,
+    completionHoldMillis: Long = QhInteractionRules.completionHoldMillis.toLong(),
+    onCompletionTransitionCountChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
     organization: TaskOrganizationState? = null,
     onManualReorder: ((TaskReorder) -> Unit)? = null,
 ) {
     val actualToday = Task.today()
-    val (active, completed) = remember(currentTasks) {
+    val (baseActive, baseCompleted) = remember(currentTasks) {
         currentTasks.filterNot { it.completed } to currentTasks.filter { it.completed }
     }
-    val overdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
+    val baseOverdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
+    val completionScope = rememberCoroutineScope()
+    val pendingCompletions = remember { mutableStateMapOf<String, TaskCompletionSnapshot>() }
+    val latestCurrentTasks by rememberUpdatedState(currentTasks)
+    val latestOverdueTasks by rememberUpdatedState(overdueTasks)
+    val pending = pendingCompletions.values.toList()
+    val active = remember(baseActive, pending) {
+        mergeCompletionSnapshots(baseActive, pending, TaskCompletionSection.Active)
+    }
+    val completed = remember(baseCompleted, pending) {
+        withoutCompletionSnapshots(baseCompleted, pending)
+    }
+    val overdue = remember(baseOverdue, pending) {
+        mergeCompletionSnapshots(baseOverdue, pending, TaskCompletionSection.Overdue)
+    }
+    val pendingCount = remember(pending, currentTasks, overdueTasks) {
+        pending.count { snapshot ->
+            currentTasks.none { it.id == snapshot.task.id && !it.completed } &&
+                overdueTasks.none { it.id == snapshot.task.id && !it.completed }
+        }
+    }
+    LaunchedEffect(pendingCount) { onCompletionTransitionCountChanged(pendingCount) }
+    DisposableEffect(Unit) { onDispose { onCompletionTransitionCountChanged(0) } }
     val hasVisibleActiveTask = active.isNotEmpty()
-    if ((currentTasks.isEmpty() && overdue.isEmpty()) || (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())) {
+    if ((currentTasks.isEmpty() && overdue.isEmpty() && pending.isEmpty()) ||
+        (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())
+    ) {
         LazyColumn(modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillParentMaxSize()) {
@@ -329,9 +364,41 @@ internal fun TaskPageContent(
         }
     }
     val rowActions = TaskPageRowActions(onTaskToggle, onTaskEdit, onTaskQuickActions, onSkipOccurrence)
+    fun requestCompletion(task: Task, section: TaskCompletionSection, source: List<Task>) {
+        if (!shouldStartCompletionTransition(
+                selecting = organization?.selecting == true,
+                task = task,
+                pending = pendingCompletions.values,
+            )
+        ) return
+        val startedAt = SystemClock.elapsedRealtime()
+        pendingCompletions[task.id] = completionSnapshot(task, source, section)
+        completionScope.launch {
+            delay(completionHoldMillis)
+            while (!shouldReleaseCompletionSnapshot(
+                    taskId = task.id,
+                    currentTasks = latestCurrentTasks,
+                    overdueTasks = latestOverdueTasks,
+                    elapsedMillis = SystemClock.elapsedRealtime() - startedAt,
+                    holdMillis = completionHoldMillis,
+                    timeoutMillis = QhInteractionRules.completionTimeoutMillis.toLong(),
+                )
+            ) {
+                delay(50)
+            }
+            pendingCompletions.remove(task.id)
+        }
+        onTaskToggle(task)
+    }
+    val activeRowActions = rowActions.copy(
+        onToggle = { task -> requestCompletion(task, TaskCompletionSection.Active, active) },
+    )
+    val overdueRowActions = rowActions.copy(
+        onToggle = { task -> requestCompletion(task, TaskCompletionSection.Overdue, overdue) },
+    )
     val listState = rememberLazyListState()
-    val manualDrag = if (onManualReorder != null && organization?.selecting != true) {
-        rememberTaskManualDrag(currentTasks, listState, onManualReorder)
+    val manualDrag = if (onManualReorder != null && organization?.selecting != true && pending.isEmpty()) {
+        rememberTaskManualDrag(active, listState, onManualReorder)
     } else null
     val direction = LocalLayoutDirection.current
     var completedExpanded by rememberSaveable(currentTab, selectedDate) {
@@ -412,7 +479,12 @@ internal fun TaskPageContent(
                 itemsIndexed(overdue, key = { _, task -> "overdue-${task.id}" }) { index, task ->
                     TaskSectionRow(
                         isLast = index == overdue.lastIndex,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(
+                            fadeOutSpec = tween(
+                                QhInteractionRules.emphasizedMillis,
+                                easing = FastOutSlowInEasing,
+                            ),
+                        ),
                     ) {
                         TaskPageRow(
                             task = task,
@@ -420,9 +492,10 @@ internal fun TaskPageContent(
                             projects = projects,
                             kanbanStatuses = kanbanStatuses,
                             referenceDate = actualToday,
-                            actions = rowActions,
+                            actions = overdueRowActions,
                             organization = organization,
                             showDivider = index != overdue.lastIndex,
+                            completionPending = task.id in pendingCompletions,
                         )
                     }
                 }
@@ -445,10 +518,15 @@ internal fun TaskPageContent(
                             )
                         }
                         if (showCompleted) {
-                            itemsIndexed(completed, key = { _, task -> task.id }) { index, task ->
+                            itemsIndexed(completed, key = { _, task -> "completed-${task.id}" }) { index, task ->
                                 TaskSectionRow(
                                     isLast = index == completed.lastIndex,
-                                    modifier = Modifier.animateItem(),
+                                    modifier = Modifier.animateItem(
+                                        fadeOutSpec = tween(
+                                            QhInteractionRules.emphasizedMillis,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    ),
                                 ) {
                                     TaskPageRow(
                                         task = task,
@@ -491,10 +569,15 @@ internal fun TaskPageContent(
                             )
                         }
                     }
-                    itemsIndexed(groupRows, key = { _, task -> task.id }) { index, task ->
+                    itemsIndexed(groupRows, key = { _, task -> "active-${task.id}" }) { index, task ->
                         TaskSectionRow(
                             isLast = index == groupRows.lastIndex,
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(
+                                fadeOutSpec = tween(
+                                    QhInteractionRules.emphasizedMillis,
+                                    easing = FastOutSlowInEasing,
+                                ),
+                            ),
                         ) {
                             TaskPageRow(
                                 task = task,
@@ -502,10 +585,11 @@ internal fun TaskPageContent(
                                 projects = projects,
                                 kanbanStatuses = kanbanStatuses,
                                 referenceDate = actualToday,
-                                actions = rowActions,
+                                actions = activeRowActions,
                                 organization = organization,
                                 manualDrag = manualDrag,
                                 showDivider = index != groupRows.lastIndex,
+                                completionPending = task.id in pendingCompletions,
                                 groupDate = actualToday.takeIf {
                                     currentTab == TaskTab.Today && selectedDate == actualToday && query.isBlank()
                                 },
@@ -538,9 +622,16 @@ private fun TaskPageRow(
     showDivider: Boolean,
     groupDate: String? = null,
     manualDrag: TaskManualDragState? = null,
+    completionPending: Boolean = false,
 ) {
     val selecting = organization?.selecting == true && !isExternalCalendarTask(task)
-    val activate: () -> Unit = { if (selecting) organization?.toggle(task) else actions.onEdit(task) }
+    val activate: () -> Unit = {
+        when {
+            completionPending -> Unit
+            selecting -> organization?.toggle(task)
+            else -> actions.onEdit(task)
+        }
+    }
     val row: @Composable (Modifier, Boolean) -> Unit = { rowModifier, divider ->
         QhTaskRow(
             task = task,
@@ -549,15 +640,23 @@ private fun TaskPageRow(
             kanbanStatuses = kanbanStatuses,
             referenceDate = referenceDate,
             groupDate = groupDate,
-            onToggle = { if (selecting) organization?.toggle(task) else actions.onToggle(task) },
+            onToggle = {
+                when {
+                    completionPending -> Unit
+                    selecting -> organization?.toggle(task)
+                    else -> actions.onToggle(task)
+                }
+            },
             onEdit = activate,
             onSkipInstance = if (!selecting && !task.completed && task.repeatInstanceDate != null) {
                 { actions.onSkip(task) }
             } else null,
-            onQuickActions = if (selecting) null else ({ actions.onQuickActions(task) }),
+            onQuickActions = if (selecting || completionPending) null else ({ actions.onQuickActions(task) }),
             modifier = rowModifier,
             showDivider = divider,
             selectionChecked = if (selecting) task.selectionId() in organization?.selected.orEmpty() else null,
+            completionTransition = completionPending,
+            completionPending = completionPending,
         )
     }
     if (manualDrag == null) {

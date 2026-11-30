@@ -15,8 +15,12 @@ export class QhInteractionRules {
   private static readonly keepExpansionAnchor: boolean = true;
   static readonly sheetMillis: number = 280;
   static readonly standardMillis: number = 180;
+  static readonly emphasizedMillis: number = 260;
   static readonly shortFeedbackMillis: number = 4000;
   static readonly completionFeedbackMillis: number = 1500;
+  static readonly completionHoldMillis: number = 420;
+  static readonly completionTimeoutMillis: number = 3000;
+  static readonly completionBusyLabel: string = "正在完成";
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;
   private static readonly taskDetailDraftCap: number = 0.95;

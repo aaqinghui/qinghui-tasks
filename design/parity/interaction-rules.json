@@ -34,7 +34,10 @@
   },
   "feedback": {
     "shortMillis": 4000,
-    "completionMillis": 1500
+    "completionMillis": 1500,
+    "completionHoldMillis": 420,
+    "completionTimeoutMillis": 3000,
+    "completionBusyLabel": "正在完成"
   },
   "pullRefresh": {
     "indicatorHeight": 32,
@@ -195,6 +198,18 @@
       [
         "CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen",
         "QhInteractionRules.completedInCurrentWeek("
+      ],
+      [
+        "TaskPage.kt#TaskPageContent",
+        "QhInteractionRules.completionTimeoutMillis"
+      ],
+      [
+        "TaskCompletionMotion.kt",
+        "QhInteractionRules.completionHoldMillis"
+      ],
+      [
+        "design/QhTaskRow.kt",
+        "QhInteractionRules.completionBusyLabel"
       ]
     ],
     "harmony": [
@@ -397,7 +412,7 @@
       [
         "pages/Index.ets#Index.taskListContent",
         "onToggleTask: (task: Task) => {",
-        "else { this.toggleTask(task); }"
+        "else { this.toggleTask(task, true); }"
       ],
       [
         "pages/Index.ets#Index.calendarPage",
@@ -430,6 +445,19 @@
       [
         "pages/CompletedArchivePage.ets#CompletedArchivePage.archiveGroups",
         "QhInteractionRules.completedInCurrentWeek("
+      ],
+      [
+        "components/TaskListView.ets",
+        "QhInteractionRules.completionHoldMillis",
+        "QhInteractionRules.completionTimeoutMillis"
+      ],
+      [
+        "pages/Index.ets",
+        "QhInteractionRules.completionHoldMillis"
+      ],
+      [
+        "components/QhTaskRow.ets",
+        "QhInteractionRules.completionBusyLabel"
       ]
     ]
   }

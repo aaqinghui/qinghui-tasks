@@ -1,4 +1,5 @@
 import { ColorMetrics, LengthMetrics } from '@kit.ArkUI';
+import { accessibility } from '@kit.AccessibilityKit';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
   qhAccentContent, qhContrast, qhSwitchTrack } from '../theme/QinghuiTheme';
@@ -424,10 +425,42 @@ export struct QhTaskCheckbox {
   @Param indeterminate: boolean = false;
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
+  @Param busy: boolean = false;
+  @Param animateCompletion: boolean = false;
   @Param primary: boolean = false;
   @Param accessibilityLabel: string = '';
   @Event onCheckedChange: (checked: boolean) => void = (checked: boolean) => {};
   @Local pressed: boolean = false;
+  @Local visualChecked: boolean = false;
+  @Local checkScale: number = 0.72;
+  @Local checkOpacity: number = 0;
+
+  aboutToAppear(): void {
+    this.visualChecked = this.checked;
+    this.checkScale = this.checked ? 1 : 0.72;
+    this.checkOpacity = this.checked ? 1 : 0;
+  }
+
+  @Monitor('checked')
+  onCheckedVisualChanged(): void {
+    if (this.checked === this.visualChecked) {
+      return;
+    }
+    if (!this.animateCompletion) {
+      this.visualChecked = this.checked;
+      this.checkScale = this.checked ? 1 : 0.72;
+      this.checkOpacity = this.checked ? 1 : 0;
+      return;
+    }
+    this.getUIContext().animateTo({
+      duration: accessibility.isAnimationReduceEnabledSync() ? 0 : QhMotion.standardMs,
+      curve: Curve.EaseOut
+    }, () => {
+      this.visualChecked = this.checked;
+      this.checkScale = this.checked ? 1 : 0.72;
+      this.checkOpacity = this.checked ? 1 : 0;
+    });
+  }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -435,21 +468,23 @@ export struct QhTaskCheckbox {
         .width(QhControl.taskCheckInner)
         .height(QhControl.taskCheckInner)
         .borderRadius(qhRole(this.appearancePage, 'check').radius)
-        .backgroundColor(this.checked || this.indeterminate
+        .backgroundColor(this.visualChecked || this.indeterminate
           ? (this.primary || qhRole(this.appearancePage, 'check').accent.length > 0 ? qhRoleColors(this.dark, this.appearancePage, 'check').primary : qhRoleColors(this.dark, this.appearancePage, 'check').green)
           : qhRoleColors(this.dark, this.appearancePage, 'check').transparent)
         .border({
-          width: this.checked || this.indeterminate ? 0 : QhBorder.focus,
+          width: this.visualChecked || this.indeterminate ? 0 : QhBorder.focus,
           color: this.primary || qhRole(this.appearancePage, 'check').accent.length > 0 ? qhRoleColors(this.dark, this.appearancePage, 'check').primary : qhRoleColors(this.dark, this.appearancePage, 'check').mutedStrong
         })
-      if (this.checked) {
-        QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary, iconSize: 16 })
-      } else if (this.indeterminate) {
+      if (this.indeterminate) {
         Row()
           .width(9)
           .height(2)
           .borderRadius(1)
           .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary)
+      } else {
+        QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.appearancePage, 'check').onPrimary, iconSize: 16 })
+          .scale({ x: this.checkScale, y: this.checkScale })
+          .opacity(this.checkOpacity)
       }
     }
     .width(QhControl.minTouch)
@@ -469,7 +504,7 @@ export struct QhTaskCheckbox {
       }
     })
     .onClick(() => {
-      if (this.isEnabled) {
+      if (this.isEnabled && !this.busy) {
         this.onCheckedChange(!this.checked);
       }
     })

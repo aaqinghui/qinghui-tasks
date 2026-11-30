@@ -9,8 +9,12 @@ internal object QhInteractionRules {
     private const val keepExpansionAnchor = true
     const val sheetMillis = 280
     const val standardMillis = 180
+    const val emphasizedMillis = 260
     const val shortFeedbackMillis = 4000
     const val completionFeedbackMillis = 1500
+    const val completionHoldMillis = 420
+    const val completionTimeoutMillis = 3000
+    const val completionBusyLabel = "正在完成"
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f
     private const val taskDetailDraftCap = 0.95f

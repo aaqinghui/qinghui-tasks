@@ -1,5 +1,6 @@
 import sessionOwnerTest from './SessionOwner.test';
 import interactionRulesTest from './QhInteractionRules.test';
+import taskCompletionTransitionTest from './TaskCompletionTransition.test';
 import remoteBackupMergeTest from './RemoteBackupMerge.test';
 import androidParityTest from './AndroidParity.test';
 import localUnitTest from './LocalUnit.test';
@@ -43,6 +44,7 @@ export default function testsuite() {
   appearanceRulesTests();
   localUnitTest();
   interactionRulesTest();
+  taskCompletionTransitionTest();
   repeatProjectionTest();
   calendarMatrixTest();
   quickAddParserTest();

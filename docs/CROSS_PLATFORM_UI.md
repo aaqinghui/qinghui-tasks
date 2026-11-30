@@ -116,7 +116,7 @@ docs/
 
 | 组件 | 关键状态 | 说明 |
 | --- | --- | --- |
-| `QhTaskRow` | normal/overdue/completed/selected | 左侧完成框、标题、副标题、右侧属性 |
+| `QhTaskRow` | normal/overdue/completed/selected/completing | 左侧完成框、标题、副标题、右侧属性；完成时先显示勾选和浅绿完成态，保持原位置后再收纳 |
 | `QhSectionHeader` | normal/collapsible | 逾期、今天、已完成 |
 | `QhTopBar` | root/detail/search | 标题、返回、搜索、更多 |
 | `QhBottomBar` | 2–5 items | 自定义底栏，不使用系统默认 Tab 皮肤 |

@@ -51,7 +51,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 基础 | `QhIconButton` | default、disabled、48 触控、可访问名称 |
 | 基础 | `QhFloatingActionButton` | 56 圆形品牌按钮 |
 | 选择 | `QhChip` | filter/category/priority/singleChoice；singleChoice 未选项透明，可见高 36、触控高 48，可显示前置色样和选中勾 |
-| 选择 | `QhTaskCheckbox` | unchecked、checked、indeterminate、disabled |
+| 选择 | `QhTaskCheckbox` | unchecked、checked、indeterminate、disabled；`animateCompletion` 开启任务完成填充动画，`busy` 用于完成停留期 |
 | 选择 | `QhCheckbox` | unchecked、checked |
 | 选择 | `QhSwitch` | on、off |
 | 选择 | `QhRadioButton` | selected |
@@ -64,14 +64,14 @@ SDK 声明和生产入口，并按对应动作验收。
 | 反馈 | `QhSpinner` | Canvas + Animator 自绘；直径、描边、扫过角度和周期读取共享交互规则；不得直接使用平台 `LoadingProgress` |
 | 反馈 | `QhPullToRefresh` | 任务主页手动下拉同步；空列表可用；内容随下拉下移，32 高胶囊「同步中…」，阈值与阻尼来自共享交互规则；成功静默，失败主题提示 |
 | 反馈 | `QhBottomSheet` / `QhSheetHandle` | 快速录入、重复设置；自定义底部面板使用 36×4 的居中 `QhSheetHandle` 与主题 Line 色 |
-| 业务 | `QhTaskRow` | normal、overdue、completed、tint 分类 badge、重复实例跳过 |
+| 业务 | `QhTaskRow` | normal、overdue、completed、completing、tint 分类 badge、重复实例跳过；完成停留期禁止详情、链接、快捷操作和拖拽 |
 | 业务 | `QhSearchResultCard` | 全局任务、清单和标签结果，整卡一个打开动作 |
 | 业务 | `QhSectionHeader` | expanded、collapsed、顺延动作 |
 | 业务 | `QhEmptyState` | `iconKind/icon` 语义图标、普通/错误 tone、72 圆底、28 图标 |
 | 日期 | `QhDatePickerDialog` / `QhTimePickerDialog` | 日期时间选择 |
 | 应用壳 | `TaskPageHeader` | 今天日期/计数、收集箱筛选栏、未来 7 天单行页头 |
 | 应用壳 | `TaskDrawer` | 328vp、分类快捷入口、计数、筛选器、清单、居中管理入口 |
-| 任务 | `TaskListView` | 18vp 区段卡、12 间距、今天/收集箱/未来 7 天/清单、已完成折叠 |
+| 任务 | `TaskListView` | 18vp 区段卡、12 间距、今天/收集箱/未来 7 天/清单、已完成折叠；完成快照按视图隔离，等待刷新后释放，支持减少动态效果 |
 | 任务 | `TaskQuickAddSheet` | 分享文字快速捕获、自然语言解析、可编辑/清除 chips、净标题 |
 | 任务 | `TaskEditorPage` | 新建与编辑共用创建/编辑布局；按内容展开阅读、跟手拖动、就地编辑、更多属性及未保存确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
