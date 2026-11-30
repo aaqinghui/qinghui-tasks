@@ -26,6 +26,16 @@
 - 设备截图在 `<artifact-root>/android/artifacts/qinghui/1.9.1-57/evidence/`，分别为设置页、最近删除行、删除确认和删除 Snackbar；截图只含合成数据。
 - HarmonyOS 合并后 Hypium 391/391 通过，Debug HAP 构建、类型检查和共享接线检查通过。当前 HDC 无在线目标，未执行 AGC 调试签名、安装和鸿蒙设备走查；因此本次只交付 unsigned HAP，不能视为鸿蒙设备验收完成。
 
+### 服务端与 Hermes CLI 部署 · 2026-12-01
+
+- 服务端从 `main` 的 `788b8f1` 构建 `qinghui-api:788b8f1`，替换原 `qinghui-api:a7ee00b`；构建时执行了管理后台 typecheck/test/build:embed。
+- 部署前备份 `/home/ubuntu/qinghui/backups/before-788b8f1-20261201-010106`，其中包含 Compose、API 环境文件和 Caddyfile；数据库 `qinghui.sql.gz` 导入临时库校验，`tasks=21` 与生产一致后删除临时库。
+- canary 与正式容器均返回 `health=ok`、`admin=200`、`device=200`；正式容器日志无 `error`/`fatal`/`panic`，`tasks` 仍为 21，GORM AutoMigrate 已新增 `tasks.purged_at`。
+- 公网验收：`https://124.220.183.155/qinghui/health` 返回 `{"status":"ok"}`；`/admin/` 为 200，`/device` 为 200，空设备授权请求为 400，既有聊天接口为 401。本次未修改 Caddy。
+- Hermes 容器 CLI 从 `0.3.0` 更新到 GitHub Release `qinghui-cli-v0.3.1` 的 Linux amd64 资产，SHA-256 为 `16f4876ef1e3da8d5366139ed4ea427324f27883b1a45885cd04274616b98321`；旧二进制备份在 `/home/ubuntu/qinghui/backups/cli-before-0.3.1-20261201-010441`。
+- CLI 更新后 `auth status` 返回已登录（有效期至 2026-12-29），`task list` 可正常读取任务；未覆盖 Hermes 的部署专属 Skill 文件。
+- 服务端新增 `purgedAt` 用例与 `go vet ./...` 通过；全量 `go test ./...` 仍有一个既有日期范围测试 `TestAdminSessionAuditAndDeviceLogin` 失败，该测试在部署前原 `main` 上同样失败，本次未修改。
+
 ## 审查修正与桌面返回来源 · Android 1.8.1（55）与 HarmonyOS 0.3.18（23）
 
 | 平台 | 可安装文件 | SHA-256 |
