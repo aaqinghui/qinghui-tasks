@@ -394,8 +394,8 @@ struct Index {
   @Local editorDiscardOpen: boolean = false;
   @Local completedExpanded: boolean = false;
   @Local completedMode: string = CompletedTasksMode.collapse;
-  @Local calendarMaxTasks: number = 5;
-  @Local calendarTitleChars: number = 8;
+  @Local calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
+  @Local calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
   @Local calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Local taskFilterCriteria: TaskFilterCriteria = new TaskFilterCriteria();
   @Local activeFilterId: string = '';
@@ -2717,7 +2717,7 @@ struct Index {
         weekGrid: this.calendarWeekGrid,
         maxTasksPerDay: this.calendarMaxTasks,
         maxTitleChars: this.calendarTitleChars,
-        calendarTaskFontScale: CalendarTaskTextSize.fontScale(this.calendarTaskTextSize),
+        calendarTaskFontSize: CalendarTaskTextSize.fontSize(this.calendarTaskTextSize),
         expandedDate: this.calendarExpandedDate,
         completedMode: this.completedMode,
         onSelectDate: (date: string) => {

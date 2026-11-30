@@ -117,6 +117,28 @@ class CalendarProjectionTest {
     }
 
     @Test
+    fun externalEventsSortWithTasksByTime() {
+        val task = Task(
+            id = "later-task",
+            title = "B 任务",
+            dueDate = "2026-11-18",
+            dueTime = "10:00",
+        )
+        val external = Task(
+            id = "external::earlier-event",
+            title = "A 日程",
+            dueDate = "2026-11-18",
+            dueTime = "09:00",
+            projectId = "external",
+            categoryId = "external",
+        )
+
+        val result = projectMonthTasks(month, listOf(task, external), false)
+
+        assertEquals(listOf(external, task), result[LocalDate.of(2026, 11, 18)])
+    }
+
+    @Test
     fun changingRepeatJsonInACopyCannotReuseTheOldCache() {
         val task = Task(title = "重复", dueDate = "2026-11-14", repeatJson = """{"enabled":true,"type":"daily"}""")
         assertTrue(task.supportsRepeatExpansion())

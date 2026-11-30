@@ -26,6 +26,31 @@ internal object QhInteractionRules {
     const val spinnerStrokeWidth = 2
     const val spinnerSweepDegrees = 250
     const val spinnerCycleMillis = 900
+    const val calendarTaskLimitMin = 3
+    const val calendarTaskLimitMax = 6
+    const val calendarTaskLimitDefault = 5
+    const val calendarTitleCharsShort = 4
+    const val calendarTitleCharsMedium = 6
+    const val calendarTitleCharsLong = 8
+    const val calendarTaskBarGap = 1.0f
+    const val calendarTaskBarPadding = 1.5f
+    const val calendarTaskBarStripe = 1.5f
+    const val calendarTaskBarCorner = 3.0f
+    const val calendarTaskStripeCorner = 1.0f
+    const val calendarTaskTitleMinFont = 5.5f
+    const val calendarTaskTitleLineFactor = 1.2f
+    const val calendarTaskTitleVerticalInset = 2.0f
+    const val calendarTaskTextSmall = 8.0f
+    const val calendarTaskTextStandard = 9.0f
+    const val calendarTaskTextLarge = 10.0f
+    const val calendarTaskTextExtraLarge = 11.0f
+    const val calendarTaskCellDateReserve = 34.0f
+    const val calendarTaskCellPadding = 2.0f
+    const val calendarTaskTitleInset = 3.0f
+    const val calendarTaskDotSize = 5.0f
+    const val calendarTaskDotSpacing = 3.0f
+    const val calendarTaskDotGap = 9.0f
+    const val calendarTaskMaxDots = 3
     const val settingsShortcutColumns = 3
     private const val settingsCompletedShowTitle = "展开"
     private const val settingsCompletedShowDescription = "已完成任务始终显示在列表中"
@@ -64,6 +89,45 @@ internal object QhInteractionRules {
 
     fun settingsShortcutGridColumns(itemCount: Int): Int =
         minOf(settingsShortcutColumns, itemCount).coerceAtLeast(1)
+
+    fun calendarMonthTaskLimit(value: Int): Int =
+        value.coerceIn(calendarTaskLimitMin, calendarTaskLimitMax)
+
+    fun calendarMonthTitleChars(value: Int): Int = when (value) {
+        calendarTitleCharsShort, calendarTitleCharsMedium, calendarTitleCharsLong -> value
+        else -> calendarTitleCharsLong
+    }
+
+    fun calendarMonthVisibleTaskCount(total: Int, maximum: Int): Int =
+        minOf(total.coerceAtLeast(0), calendarMonthTaskLimit(maximum))
+
+    fun calendarMonthOverflowCount(total: Int, maximum: Int): Int =
+        (total.coerceAtLeast(0) - calendarMonthVisibleTaskCount(total, maximum)).coerceAtLeast(0)
+
+    fun calendarMonthShowsTaskBars(expanded: Boolean): Boolean = !expanded
+
+    fun calendarMonthCellSlotHeight(availableHeight: Float, slotCount: Int, gap: Float): Float {
+        if (availableHeight <= 0f || slotCount <= 0) return 0f
+        val safeGap = gap.coerceAtLeast(0f)
+        return ((availableHeight - safeGap * (slotCount - 1)) / slotCount).coerceAtLeast(1f)
+    }
+
+    fun calendarMonthTitleFontSize(
+        preferredFont: Float,
+        textWidth: Float,
+        maxChars: Int,
+        slotHeight: Float,
+        minFont: Float,
+    ): Float {
+        val horizontal = textWidth.coerceAtLeast(1f) / maxChars.coerceAtLeast(1)
+        val vertical = (slotHeight - calendarTaskTitleVerticalInset)
+            .coerceAtLeast(1f) / calendarTaskTitleLineFactor
+        return minOf(preferredFont, horizontal, vertical).coerceAtLeast(minFont)
+    }
+
+    fun calendarMonthEntrySortKey(completed: Boolean, time: String, title: String): String =
+        (if (completed) "1" else "0") + "|" +
+            (if (time.isBlank()) "00:00" else time) + "|" + title
 
     fun settingsHomeSectionTitle(group: String): String =
         if (group == "display") settingsPreferencesTitle else settingsDataTitle

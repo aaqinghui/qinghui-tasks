@@ -31,8 +31,8 @@ export struct SettingsPlaceholderPage {
   @Param appTextSize: string = AppTextSize.standard;
   @Param dynamicColor: boolean = false;
   @Param completedMode: string = CompletedTasksMode.collapse;
-  @Param calendarMaxTasks: number = 5;
-  @Param calendarTitleChars: number = 8;
+  @Param calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
+  @Param calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
   @Param calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Param mainSections: string[] = MainSection.defaults();
   @Event onClose: () => void = () => {};
@@ -92,6 +92,26 @@ export struct SettingsPlaceholderPage {
       return '特大';
     }
     return '标准';
+  }
+
+  private calendarTitleCharOptions(): number[] {
+    return [
+      QhInteractionRules.calendarTitleCharsShort,
+      QhInteractionRules.calendarTitleCharsMedium,
+      QhInteractionRules.calendarTitleCharsLong
+    ];
+  }
+
+  private calendarTaskLimitOptions(): number[] {
+    const values: number[] = [];
+    for (
+      let value = QhInteractionRules.calendarTaskLimitMin;
+      value <= QhInteractionRules.calendarTaskLimitMax;
+      value += 1
+    ) {
+      values.push(value);
+    }
+    return values;
   }
 
   private selectedThemeModeIndex(): number {
@@ -269,13 +289,13 @@ export struct SettingsPlaceholderPage {
           .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
         QhSettingsChoiceGrid({
           page: 'settings',
-          values: ['3', '4', '5', '6'],
-          labels: ['3 项', '4 项', '5 项', '6 项'],
-          selectedIndex: [3, 4, 5, 6].indexOf(this.calendarMaxTasks),
+          values: this.calendarTaskLimitOptions().map((value: number) => `${value}`),
+          labels: this.calendarTaskLimitOptions().map((value: number) => `${value} 项`),
+          selectedIndex: this.calendarTaskLimitOptions().indexOf(this.calendarMaxTasks),
           columns: 4,
           dark: this.dark,
           onSelect: (index: number) => {
-            this.onCalendarMaxTasksChange([3, 4, 5, 6][index]);
+            this.onCalendarMaxTasksChange(this.calendarTaskLimitOptions()[index]);
           }
         })
         Row().height(QhSpacing.xs)
@@ -283,13 +303,13 @@ export struct SettingsPlaceholderPage {
           .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
         QhSettingsChoiceGrid({
           page: 'settings',
-          values: ['4', '6', '8', '10', '12', '16'],
-          labels: ['4 字', '6 字', '8 字', '10 字', '12 字', '16 字'],
-          selectedIndex: [4, 6, 8, 10, 12, 16].indexOf(this.calendarTitleChars),
+          values: this.calendarTitleCharOptions().map((value: number) => `${value}`),
+          labels: this.calendarTitleCharOptions().map((value: number) => `${value} 字`),
+          selectedIndex: this.calendarTitleCharOptions().indexOf(this.calendarTitleChars),
           columns: 3,
           dark: this.dark,
           onSelect: (index: number) => {
-            this.onCalendarTitleCharsChange([4, 6, 8, 10, 12, 16][index]);
+            this.onCalendarTitleCharsChange(this.calendarTitleCharOptions()[index]);
           }
         })
         Row().height(QhSpacing.xs)

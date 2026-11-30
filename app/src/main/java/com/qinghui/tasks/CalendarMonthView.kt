@@ -1,14 +1,9 @@
 package com.qinghui.tasks
 
-internal fun monthCellVisibleTaskCount(
+import com.qinghui.tasks.interaction.QhInteractionRules
+
+internal fun calendarMonthCellSlotHeight(
     availableHeightPx: Float,
-    barHeightPx: Float,
+    slotCount: Int,
     gapPx: Float,
-    maximum: Int,
-): Int {
-    if (availableHeightPx <= 0f || barHeightPx <= 0f || maximum <= 0) return 0
-    val rowHeight = barHeightPx + gapPx.coerceAtLeast(0f)
-    return ((availableHeightPx + gapPx.coerceAtLeast(0f)) / rowHeight)
-        .toInt()
-        .coerceIn(0, maximum)
-}
+): Float = QhInteractionRules.calendarMonthCellSlotHeight(availableHeightPx, slotCount, gapPx)

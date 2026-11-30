@@ -7,6 +7,31 @@
     "expandAdjacentDate": false,
     "keepExpansionAnchor": true
   },
+  "calendarMonth": {
+    "taskLimitMin": 3,
+    "taskLimitMax": 6,
+    "taskLimitDefault": 5,
+    "titleChars": [4, 6, 8],
+    "barGap": 1,
+    "barPadding": 1.5,
+    "barStripe": 1.5,
+    "barCorner": 3,
+    "stripeCorner": 1,
+    "titleMinFont": 5.5,
+    "titleLineFactor": 1.2,
+    "titleVerticalInset": 2,
+    "taskTextSmall": 8,
+    "taskTextStandard": 9,
+    "taskTextLarge": 10,
+    "taskTextExtraLarge": 11,
+    "cellDateReserve": 34,
+    "cellPadding": 2,
+    "titleInset": 3,
+    "dotSize": 5,
+    "dotSpacing": 3,
+    "dotGap": 9,
+    "maxDots": 3
+  },
   "feedback": {
     "shortMillis": 4000,
     "completionMillis": 1500,
@@ -105,6 +130,26 @@
         "QhInteractionRules.settingsCompletedModeDescription("
       ],
       [
+        "CalendarDisplay.kt",
+        "QhInteractionRules.calendarMonthTaskLimit(",
+        "QhInteractionRules.calendarMonthTitleChars("
+      ],
+      [
+        "design/QhCalendarMonthGrid.kt#QhCalendarTaskMarks",
+        "QhInteractionRules.calendarMonthVisibleTaskCount(",
+        "QhInteractionRules.calendarMonthOverflowCount(",
+        "QhInteractionRules.calendarMonthShowsTaskBars(",
+        "QhInteractionRules.calendarMonthTitleFontSize("
+      ],
+      [
+        "CalendarMonthView.kt#calendarMonthCellSlotHeight",
+        "QhInteractionRules.calendarMonthCellSlotHeight("
+      ],
+      [
+        "CalendarProjection.kt#projectMonthTasks",
+        "QhInteractionRules.calendarMonthEntrySortKey("
+      ],
+      [
         "QuickDateTimeSheet.kt#QuickDateTimeSheet",
         "QhInteractionRules.scheduleEndAfterStart(",
         "QhInteractionRules.scheduleRangeAllowed(",
@@ -192,6 +237,34 @@
       [
         "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.optionsPageTitle",
         "QhInteractionRules.settingsHomeLabel("
+      ],
+      [
+        "data/AppPreferences.ets",
+        "QhInteractionRules.calendarMonthTitleChars("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.visibleCount",
+        "QhInteractionRules.calendarMonthVisibleTaskCount("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.overflowCount",
+        "QhInteractionRules.calendarMonthOverflowCount("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.showTaskBars",
+        "QhInteractionRules.calendarMonthShowsTaskBars("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.slotHeight",
+        "QhInteractionRules.calendarMonthCellSlotHeight("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.taskFontSize",
+        "QhInteractionRules.calendarMonthTitleFontSize("
+      ],
+      [
+        "data/CalendarViewLogic.ets",
+        "QhInteractionRules.calendarMonthEntrySortKey("
       ],
       [
         "pages/AppearancePage.ets",

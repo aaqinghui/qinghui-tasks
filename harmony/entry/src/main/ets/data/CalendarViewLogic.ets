@@ -10,6 +10,7 @@ import {
   calendarTasksForRange
 } from './CalendarMatrixLogic';
 import { addDaysIso, daysInMonth, isValidIsoDate } from './RepeatProjection';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 export class CalendarViewMode {
   static readonly list: string = 'list';
@@ -287,26 +288,65 @@ export function filterCalendarTasksByQuery(tasks: Task[], query: string): Task[]
     task.note.toLocaleLowerCase().includes(normalized));
 }
 
-export function calendarMonthTaskTitle(title: string, maxChars: number = 8): string {
+export function calendarMonthTaskTitle(
+  title: string,
+  maxChars: number = QhInteractionRules.calendarTitleCharsLong
+): string {
   const normalized = title.trim();
-  const limit = Math.max(4, Math.min(16, Math.floor(maxChars)));
+  const limit = QhInteractionRules.calendarMonthTitleChars(maxChars);
   return normalized.length <= limit ? normalized : normalized.substring(0, limit).trimEnd();
 }
 
-export function calendarMonthCellTaskCapacity(
-  availableHeight: number,
-  barHeight: number = 15,
-  gap: number = 2,
-  maximum: number = 5
-): number {
-  if (availableHeight <= 0 || barHeight <= 0 || maximum <= 0) {
-    return 0;
+export class CalendarMonthCellEntry {
+  readonly id: string;
+  readonly task: Task | undefined;
+  readonly external: ExternalCalendarEvent | undefined;
+  readonly key: string;
+
+  constructor(task: Task | undefined, external: ExternalCalendarEvent | undefined) {
+    this.task = task;
+    this.external = external;
+    if (task !== undefined) {
+      this.id = `task-${task.id}`;
+      this.key = QhInteractionRules.calendarMonthEntrySortKey(
+        task.completed,
+        task.scheduleTime,
+        task.title
+      );
+    } else if (external !== undefined) {
+      this.id = `external-${external.subscriptionId}-${external.calendarId}-${external.id}`;
+      this.key = QhInteractionRules.calendarMonthEntrySortKey(
+        false,
+        external.startTime,
+        external.title.length > 0 ? external.title : '未命名日程'
+      );
+    } else {
+      this.id = '';
+      this.key = '';
+    }
   }
-  const safeGap = Math.max(0, gap);
-  return Math.min(
-    Math.floor(maximum),
-    Math.floor((availableHeight + safeGap) / (barHeight + safeGap))
-  );
+}
+
+export function calendarMonthCellEntries(
+  tasks: Task[],
+  events: ExternalCalendarEvent[]
+): CalendarMonthCellEntry[] {
+  const entries: CalendarMonthCellEntry[] = [];
+  tasks.forEach((task: Task) => {
+    entries.push(new CalendarMonthCellEntry(task, undefined));
+  });
+  events.forEach((event: ExternalCalendarEvent) => {
+    entries.push(new CalendarMonthCellEntry(undefined, event));
+  });
+  return entries.sort((left: CalendarMonthCellEntry, right: CalendarMonthCellEntry) => {
+    if (left.key < right.key) {
+      return -1;
+    }
+    if (left.key > right.key) {
+      return 1;
+    }
+    return 0;
+  });
 }
 
 function filterCategory(tasks: Task[], categoryId: string): Task[] {

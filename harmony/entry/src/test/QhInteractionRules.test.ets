@@ -73,6 +73,84 @@ export default function interactionRulesTest() {
     it("closing animation retains anchor", 0, () => {
       expect(QhInteractionRules.monthExpansionAnchor("2026-10-11", "2026-10-18", "")).assertEqual("2026-10-11");
     });
+    it("below supported range uses the minimum", 0, () => {
+      expect(QhInteractionRules.calendarMonthTaskLimit(2)).assertEqual(3);
+    });
+    it("six remains six", 0, () => {
+      expect(QhInteractionRules.calendarMonthTaskLimit(6)).assertEqual(6);
+    });
+    it("above supported range uses the maximum", 0, () => {
+      expect(QhInteractionRules.calendarMonthTaskLimit(10)).assertEqual(6);
+    });
+    it("four remains four", 0, () => {
+      expect(QhInteractionRules.calendarMonthTitleChars(4)).assertEqual(4);
+    });
+    it("six remains six", 0, () => {
+      expect(QhInteractionRules.calendarMonthTitleChars(6)).assertEqual(6);
+    });
+    it("eight remains eight", 0, () => {
+      expect(QhInteractionRules.calendarMonthTitleChars(8)).assertEqual(8);
+    });
+    it("legacy ten falls back to eight", 0, () => {
+      expect(QhInteractionRules.calendarMonthTitleChars(10)).assertEqual(8);
+    });
+    it("legacy sixteen falls back to eight", 0, () => {
+      expect(QhInteractionRules.calendarMonthTitleChars(16)).assertEqual(8);
+    });
+    it("three tasks under a five-task cap all show", 0, () => {
+      expect(QhInteractionRules.calendarMonthVisibleTaskCount(3, 5)).assertEqual(3);
+    });
+    it("five tasks at a five-task cap all show", 0, () => {
+      expect(QhInteractionRules.calendarMonthVisibleTaskCount(5, 5)).assertEqual(5);
+    });
+    it("six tasks at a five-task cap show five", 0, () => {
+      expect(QhInteractionRules.calendarMonthVisibleTaskCount(6, 5)).assertEqual(5);
+    });
+    it("three tasks under a five-task cap do not overflow", 0, () => {
+      expect(QhInteractionRules.calendarMonthOverflowCount(3, 5)).assertEqual(0);
+    });
+    it("five tasks at a five-task cap do not overflow", 0, () => {
+      expect(QhInteractionRules.calendarMonthOverflowCount(5, 5)).assertEqual(0);
+    });
+    it("six tasks at a five-task cap overflow by one", 0, () => {
+      expect(QhInteractionRules.calendarMonthOverflowCount(6, 5)).assertEqual(1);
+    });
+    it("collapsed month shows task bars", 0, () => {
+      expect(QhInteractionRules.calendarMonthShowsTaskBars(false)).assertEqual(true);
+    });
+    it("expanded month uses compact dots", 0, () => {
+      expect(QhInteractionRules.calendarMonthShowsTaskBars(true)).assertEqual(false);
+    });
+    it("five slots share a fifty-six unit area", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthCellSlotHeight(56.0, 5, 1.0) - 10.4) < 0.0001).assertTrue();
+    });
+    it("six slots share a fifty unit area", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthCellSlotHeight(50.0, 6, 1.0) - 7.5) < 0.0001).assertTrue();
+    });
+    it("empty cell has no slots", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthCellSlotHeight(0.0, 5, 1.0) - 0.0) < 0.0001).assertTrue();
+    });
+    it("six characters fit a wide slot", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthTitleFontSize(9.0, 48.0, 6, 10.0, 5.5) - 6.6667) < 0.0001).assertTrue();
+    });
+    it("eight characters shrink further", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthTitleFontSize(9.0, 48.0, 8, 10.0, 5.5) - 6.0) < 0.0001).assertTrue();
+    });
+    it("narrow slot respects the minimum", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthTitleFontSize(9.0, 30.0, 6, 10.0, 5.5) - 5.5) < 0.0001).assertTrue();
+    });
+    it("short title keeps the preferred size", 0, () => {
+      expect(Math.abs(QhInteractionRules.calendarMonthTitleFontSize(9.0, 48.0, 4, 20.0, 5.5) - 9.0) < 0.0001).assertTrue();
+    });
+    it("incomplete entries sort before completed", 0, () => {
+      expect(QhInteractionRules.calendarMonthEntrySortKey(false, "09:00", "B")).assertEqual("0|09:00|B");
+    });
+    it("empty time uses midnight", 0, () => {
+      expect(QhInteractionRules.calendarMonthEntrySortKey(true, "", "A")).assertEqual("1|00:00|A");
+    });
+    it("title breaks a time tie", 0, () => {
+      expect(QhInteractionRules.calendarMonthEntrySortKey(false, "09:00", "A")).assertEqual("0|09:00|A");
+    });
     it("normal task targets its id", 0, () => {
       const target = QhInteractionRules.completionTarget("task-a", "", "");
       expect(target.id).assertEqual("task-a");
@@ -189,6 +267,31 @@ export default function interactionRulesTest() {
       expect(QhInteractionRules.spinnerStrokeWidth).assertEqual(2);
       expect(QhInteractionRules.spinnerSweepDegrees).assertEqual(250);
       expect(QhInteractionRules.spinnerCycleMillis).assertEqual(900);
+      expect(QhInteractionRules.calendarTaskLimitMin).assertEqual(3);
+      expect(QhInteractionRules.calendarTaskLimitMax).assertEqual(6);
+      expect(QhInteractionRules.calendarTaskLimitDefault).assertEqual(5);
+      expect(QhInteractionRules.calendarTitleCharsShort).assertEqual(4);
+      expect(QhInteractionRules.calendarTitleCharsMedium).assertEqual(6);
+      expect(QhInteractionRules.calendarTitleCharsLong).assertEqual(8);
+      expect(Math.abs(QhInteractionRules.calendarTaskBarGap - 1.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskBarPadding - 1.5) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskBarStripe - 1.5) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskBarCorner - 3.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskStripeCorner - 1.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTitleMinFont - 5.5) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTitleLineFactor - 1.2) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTitleVerticalInset - 2.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTextSmall - 8.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTextStandard - 9.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTextLarge - 10.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTextExtraLarge - 11.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskCellDateReserve - 34.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskCellPadding - 2.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTitleInset - 3.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskDotSize - 5.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskDotSpacing - 3.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskDotGap - 9.0) < 0.0001).assertTrue();
+      expect(QhInteractionRules.calendarTaskMaxDots).assertEqual(3);
       expect(QhInteractionRules.completionBusyLabel).assertEqual("正在完成");
     });
   });

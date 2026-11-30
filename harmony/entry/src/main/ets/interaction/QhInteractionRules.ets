@@ -32,6 +32,31 @@ export class QhInteractionRules {
   static readonly spinnerStrokeWidth: number = 2;
   static readonly spinnerSweepDegrees: number = 250;
   static readonly spinnerCycleMillis: number = 900;
+  static readonly calendarTaskLimitMin: number = 3;
+  static readonly calendarTaskLimitMax: number = 6;
+  static readonly calendarTaskLimitDefault: number = 5;
+  static readonly calendarTitleCharsShort: number = 4;
+  static readonly calendarTitleCharsMedium: number = 6;
+  static readonly calendarTitleCharsLong: number = 8;
+  static readonly calendarTaskBarGap: number = 1.0;
+  static readonly calendarTaskBarPadding: number = 1.5;
+  static readonly calendarTaskBarStripe: number = 1.5;
+  static readonly calendarTaskBarCorner: number = 3.0;
+  static readonly calendarTaskStripeCorner: number = 1.0;
+  static readonly calendarTaskTitleMinFont: number = 5.5;
+  static readonly calendarTaskTitleLineFactor: number = 1.2;
+  static readonly calendarTaskTitleVerticalInset: number = 2.0;
+  static readonly calendarTaskTextSmall: number = 8.0;
+  static readonly calendarTaskTextStandard: number = 9.0;
+  static readonly calendarTaskTextLarge: number = 10.0;
+  static readonly calendarTaskTextExtraLarge: number = 11.0;
+  static readonly calendarTaskCellDateReserve: number = 34.0;
+  static readonly calendarTaskCellPadding: number = 2.0;
+  static readonly calendarTaskTitleInset: number = 3.0;
+  static readonly calendarTaskDotSize: number = 5.0;
+  static readonly calendarTaskDotSpacing: number = 3.0;
+  static readonly calendarTaskDotGap: number = 9.0;
+  static readonly calendarTaskMaxDots: number = 3;
   static readonly settingsShortcutColumns: number = 3;
   private static readonly settingsCompletedShowTitle: string = "展开";
   private static readonly settingsCompletedShowDescription: string = "已完成任务始终显示在列表中";
@@ -72,6 +97,65 @@ export class QhInteractionRules {
 
   static settingsShortcutGridColumns(itemCount: number): number {
     return Math.max(1, Math.min(QhInteractionRules.settingsShortcutColumns, itemCount));
+  }
+
+  static calendarMonthTaskLimit(value: number): number {
+    return Math.max(
+      QhInteractionRules.calendarTaskLimitMin,
+      Math.min(QhInteractionRules.calendarTaskLimitMax, Math.floor(value))
+    );
+  }
+
+  static calendarMonthTitleChars(value: number): number {
+    const normalized = Math.floor(value);
+    return normalized === QhInteractionRules.calendarTitleCharsShort ||
+      normalized === QhInteractionRules.calendarTitleCharsMedium ||
+      normalized === QhInteractionRules.calendarTitleCharsLong
+      ? normalized
+      : QhInteractionRules.calendarTitleCharsLong;
+  }
+
+  static calendarMonthVisibleTaskCount(total: number, maximum: number): number {
+    return Math.min(
+      Math.max(0, Math.floor(total)),
+      QhInteractionRules.calendarMonthTaskLimit(maximum)
+    );
+  }
+
+  static calendarMonthOverflowCount(total: number, maximum: number): number {
+    return Math.max(
+      0,
+      Math.floor(total) - QhInteractionRules.calendarMonthVisibleTaskCount(total, maximum)
+    );
+  }
+
+  static calendarMonthShowsTaskBars(expanded: boolean): boolean {
+    return !expanded;
+  }
+
+  static calendarMonthCellSlotHeight(availableHeight: number, slotCount: number, gap: number): number {
+    if (availableHeight <= 0 || slotCount <= 0) {
+      return 0;
+    }
+    const safeGap = Math.max(0, gap);
+    return Math.max(1, (availableHeight - safeGap * (slotCount - 1)) / slotCount);
+  }
+
+  static calendarMonthTitleFontSize(
+    preferredFont: number,
+    textWidth: number,
+    maxChars: number,
+    slotHeight: number,
+    minFont: number
+  ): number {
+    const horizontal = Math.max(1, textWidth) / Math.max(1, maxChars);
+    const vertical = Math.max(1, slotHeight - QhInteractionRules.calendarTaskTitleVerticalInset) /
+      QhInteractionRules.calendarTaskTitleLineFactor;
+    return Math.max(minFont, Math.min(preferredFont, horizontal, vertical));
+  }
+
+  static calendarMonthEntrySortKey(completed: boolean, time: string, title: string): string {
+    return `${completed ? '1' : '0'}|${time.trim().length === 0 ? '00:00' : time}|${title}`;
   }
 
   static settingsHomeSectionTitle(group: string): string {
