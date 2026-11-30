@@ -1,15 +1,25 @@
 # 清辉清单交付说明
 
 GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
-[CI_RELEASE.md](CI_RELEASE.md)。
+[CI_RELEASE.md](CI_RELEASE.md)；分支、版本和更新日志规范见
+[RELEASING.md](RELEASING.md)。
 
 只重新构建并签名当前已有提交时，按纯构建处理：不运行单测、Hypium、Lint 或设备用例。只有源码、资源或行为有改动，或需求方明确要求测试时，才进入 `AGENTS.md` 第 5 节的测试门禁。默认不运行真机或模拟器；设备检查只在需求方当轮明确要求时执行。
 
-## 安卓功能批次的试用包
+## 安卓正式包
 
-在从 `main` 签出的当前功能分支为本批递增版本码，把 `:app:assembleTrial` 加入本批 Gradle 构建；合入 `main` 后从对应提交构建和归档。成品为
-`app/build/outputs/apk/trial/app-trial.apk`。沿用 `com.qinghui.tasks.trial` 和上一试用版签名，方便手机直接覆盖更新。
-默认只构建、验签和归档，不安装到设备。安卓开发以版本码、摘要和归档路径确认成品可外发。只有需求方当轮明确要求设备走查时，才在指定设备上用待发送的签名 APK 覆盖上一版，并从产品正常入口完成本批的主要操作；未做时在交付记录写明“未做设备验收”。是否发送 `清辉清单试用-<版本号>-<版本码>.apk` 按需求执行，设备走查不是发送前提；需要发送时附到原需求飞书话题并核对文件回执。随包写明版本、改了什么和可直接试用的入口。连续两批交付时，把相应改动写在各自的包名旁。原文件与设备证据一同归档，后续内容有变动就递增版本码。其余回归结果可随后补报。
+正式包从 `release/x.y.z` 分支打出的 `vX.Y.Z` tag 构建，GitHub Actions 输出
+`qinghui-android-X.Y.Z-<versionCode>.apk` 和同名 `.sha256`，并同时附带最新 CLI tag 的
+CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qinghui.tasks.trial`
+只保留给本地调试。
+
+`main` 的 push 只运行测试、Lint 和 Debug 构建，不产出发布包。更新日志必须写在
+`docs/releases/<tag>.md`，新增、改进和修复必须标明模块。
+
+默认只构建、验签和归档，不安装到设备。只有需求方当轮明确要求设备走查时，才在指定
+设备上从正常入口完成本次主要操作；未做时在交付记录写明“未做设备验收”。发布记录
+必须写明版本、更新日志、Release 地址、APK 路径、SHA-256 和体验入口。原文件与设备
+证据一同归档，后续内容有变动就递增版本码。
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
@@ -22,7 +32,7 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 | Android 1.9.1（57），`com.qinghui.tasks` 正式 release 签名包 | `<artifact-root>/android/artifacts/qinghui/1.9.1-57-production/清辉清单-1.9.1-57.apk` | `bb2e13862a46fc3663e37d59c49d96cb608a2b307dcf9fce2c4b3aae92bbbc7a` |
 | HarmonyOS 0.4.1（25）unsigned Debug HAP | `<artifact-root>/harmonyos/artifacts/qinghui/0.4.1-25/清辉清单-鸿蒙-0.4.1-25-unsigned.hap` | `189ccac7dfc454248dea13971e9bbed9fc26bbcdcdddb79ff3a7b420e09edcd9` |
 
-- 正式 GitHub Release：[`v1.9.1`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.9.1)，包含 Android `qinghui-android-1.9.1-57.apk`（SHA-256 `d7c5bdbf267cca039ca465f7b77384ea9bd10a1cd718ed5c2fde1ce775531c43`）、CLI `0.3.1` 的 linux/darwin amd64/arm64 包、Skill `qinghui-tasks-skill-0.3.1.tar.gz` 和对应校验文件。本地归档与 CI 构建因 R8/时间戳不同，哈希可能不同；以 Release 资产和同名 `.sha256` 为准。
+- 正式 GitHub Release：[`v1.9.1`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.9.1)，更新日志见 [`docs/releases/v1.9.1.md`](releases/v1.9.1.md)。Release 包含 Android `qinghui-android-1.9.1-57.apk`（SHA-256 `d7c5bdbf267cca039ca465f7b77384ea9bd10a1cd718ed5c2fde1ce775531c43`）、CLI `0.3.1` 的 linux/darwin amd64/arm64 包、Skill `qinghui-tasks-skill-0.3.1.tar.gz` 和对应校验文件。本地归档与 CI 构建因 R8/时间戳不同，哈希可能不同；以 Release 资产和同名 `.sha256` 为准。
 - 最近删除每条记录增加「删除」。确认后写入 `purgedAt` 第二层软删除，任务、检查项、提醒和父子关系仍保留在 SQLite/RDB，普通列表与最近删除不再显示；Snackbar 提供撤销，只把任务放回最近删除。
 - 设置新增「最近删除」保留时间：7 天、30 天、90 天、永久，默认 30 天。应用启动、进入最近删除或改变设置时按删除时间清理；同步 DTO、冲突快照、JSON/S3 备份和服务端 `purged_at` 一并往返。
 - 合入 `main` 后 Android `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleRelease` 通过；JVM 184/184，Lint 0 error。Gradle 构建检查 38 个外观场景、9 个补充入口、3 条归属规则和 50 项生产动作。

@@ -167,6 +167,7 @@ CLI 是服务端面向终端和 Agent 的入口。更多实现细节见
 
 - [设计手册](design/ui-guide.html) · [PDF](design/清辉清单界面设计手册.pdf) · [可操作布局稿](design/layout-preview-v2.html)
 - [产品目标](docs/PRODUCT.md) · [路线图](docs/ROADMAP.md) · [交付记录](docs/DELIVERY.md)
+- [发版规范](docs/RELEASING.md) · [更新日志模板](docs/releases/TEMPLATE.md)
 - [双端界面基础](docs/UI_FOUNDATION.md) · [新页面设计与组件选用](docs/UI_BUILD_GUIDE.md)
 - [同步集成](docs/SYNC_INTEGRATION.md) · [性能说明](docs/PERFORMANCE.md)
 
@@ -174,6 +175,9 @@ CLI 是服务端面向终端和 Agent 的入口。更多实现细节见
 `python3 tools/agent_worktree.py start "<branch>"` 创建独立 worktree，再阅读
 [分支流程](docs/BRANCHING.md) 和仓库级 [开发约定](AGENTS.md)。默认不运行真机或模拟器，
 设备检查只在需求方当轮明确要求时执行。常用检查：
+
+功能先合入 `main`。发版冻结时从最新 `main` 创建短生命周期 `release/x.y.z`，只做版本、
+更新日志和发版阻塞修复；具体步骤见[发版规范](docs/RELEASING.md)。
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug

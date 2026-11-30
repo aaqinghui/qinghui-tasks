@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - "release/**"
     tags:
       - "v*.*.*"
       - "qinghui-cli-v*"
@@ -110,10 +111,15 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           VERSION="${{ steps.package.outputs.version }}"
           OUT="$RUNNER_TEMP/qinghui-cli-release-${VERSION}"
+          NOTES_FILE="docs/releases/${TAG}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            echo "::error::缺少更新日志 ${NOTES_FILE}"
+            exit 1
+          fi
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --title "清辉清单 CLI ${VERSION}" \
-            --generate-notes \
+            --notes-file "$NOTES_FILE" \
             "$OUT"/qinghui-${VERSION}-*.tar.gz \
             "$OUT"/qinghui-tasks-skill-${VERSION}.tar.gz \
             "$OUT"/qinghui-${VERSION}-SHA256SUMS.txt
@@ -123,6 +129,7 @@ jobs:
     if: >-
       github.event_name != 'push' ||
       github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/heads/release/') ||
       startsWith(github.ref, 'refs/tags/v')
     needs: cli-skill
     runs-on: ubuntu-latest
@@ -197,6 +204,7 @@ jobs:
         if: >-
           github.event_name == 'pull_request' ||
           github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/heads/release/') ||
           (startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.available != 'true')
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
@@ -262,10 +270,15 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           ASSET="$RUNNER_TEMP/${{ steps.production.outputs.asset }}"
           CLI_DIR="$RUNNER_TEMP/cli-release"
+          NOTES_FILE="docs/releases/${TAG}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            echo "::error::缺少更新日志 ${NOTES_FILE}"
+            exit 1
+          fi
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --title "清辉清单 ${TAG#v}" \
-            --generate-notes \
+            --notes-file "$NOTES_FILE" \
             "$ASSET" "$ASSET.sha256" \
             "$CLI_DIR"/*.tar.gz \
             "$CLI_DIR"/*SHA256SUMS.txt

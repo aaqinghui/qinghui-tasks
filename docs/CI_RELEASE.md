@@ -6,7 +6,7 @@
 ## 触发方式
 
 - Pull Request：只运行 CLI 测试、Android 单测/Lint/Debug 构建，不产出发布包。
-- push `main`：只运行同一组验证，不产出正式 APK 或 CLI/Skill 归档。
+- push `main` / `release/**`：只运行同一组验证，不产出正式 APK 或 CLI/Skill 归档。
 - tag `vX.Y.Z`：构建 Android 正式 APK，并把当前最新 `qinghui-cli-vX.Y.Z` 的 CLI/Skill
   一起放进同一个 GitHub Release。
 - tag `qinghui-cli-vX.Y.Z`：只构建并发布 CLI 与 Skill。
@@ -18,6 +18,14 @@
 应用 tag 发布前，CLI 和 Skill 必须与最新 `qinghui-cli-vX.Y.Z` 完全一致；如果
 `tools/qinghui-cli/` 或 `.agents/skills/qinghui-tasks/` 有变化，先发布新的 CLI tag，
 否则应用发布 workflow 会直接失败，避免把未发布内容标成旧 CLI 版本。
+
+每个 tag 必须提交对应的更新日志文件：
+
+- 应用：`docs/releases/vX.Y.Z.md`
+- CLI：`docs/releases/qinghui-cli-vX.Y.Z.md`
+
+文件缺失时 workflow 不会创建 Release。更新日志格式和 AI 发版步骤见
+[RELEASING.md](RELEASING.md)。
 
 ## Android 签名 Secrets
 

@@ -1,10 +1,11 @@
-# AI 开发、CLI 与服务端发布 Runbook
+# AI 开发、应用、CLI 与服务端发布 Runbook
 
-本文给继续维护清辉清单的 AI 或开发者使用。它回答三个问题：
+本文给继续维护清辉清单的 AI 或开发者使用。它回答四类问题：
 
-1. 后端功能改完后，CLI 和 Skill 是否必须一起改？
-2. 服务端怎样从当前 `main` 安全升级？
-3. CLI 和 Skill 怎样打包成 GitHub Release，供另一个 AI 直接安装？
+1. 应用怎样从 release 分支和 tag 正式发版？
+2. 后端功能改完后，CLI 和 Skill 是否必须一起改？
+3. 服务端怎样从当前 `main` 安全升级？
+4. CLI 和 Skill 怎样打包成 GitHub Release，供另一个 AI 直接安装？
 
 安装说明属于 README 和 Release；Skill 只负责安装后的任务操作。不要重新把安装或编译
 步骤写回 `.agents/skills/qinghui-tasks/SKILL.md`。
@@ -28,6 +29,18 @@
 - 不为了“版本看起来一致”而修改 CLI；CLI 版本按自身行为兼容性递增。
 - 任何影响现有 Android、HarmonyOS 或 iOS 同步协议的改动，都要按仓库根目录
   `AGENTS.md` 的回归门禁处理。
+
+### 1.1 应用发版流程
+
+应用正式发版使用 `vX.Y.Z` tag，完整步骤、更新日志格式和检查清单见
+[发版规范](RELEASING.md)。
+
+- 功能先合入 `main`；发版冻结时从最新 `main` 切短生命周期 `release/x.y.z`。
+- release 分支只放版本号、`docs/releases/<tag>.md`、交付记录和发版阻塞修复。
+- 更新日志必须按“新增/改进/修复（模块）”写清用户可感知结果；文件缺失时 Actions 不发布。
+- 应用 Release 同时附带最新 `qinghui-cli-vX.Y.Z` 的 CLI/Skill；CLI/Skill 有变化时先发
+  CLI tag。
+- `main` 的 push 只做验证，不产出发布包；tag 才构建和发布。
 
 ## 2. 后端接口变更
 
@@ -355,19 +368,23 @@ rg -n 'qinghui-cli-v|qinghui-[0-9]|qinghui-tasks-skill' \
 VERSION=0.3.1
 TAG="qinghui-cli-v${VERSION}"
 OUT="/tmp/qinghui-cli-release-${VERSION}"
+NOTES="docs/releases/${TAG}.md"
 
 git status --short
+test -f "$NOTES"
 git tag "$TAG"
 git push origin "$TAG"
 
 GH_TOKEN="$GH_TOKEN" gh release create "$TAG" \
   --repo aaqinghui/qinghui-tasks \
   --title "清辉清单 CLI ${VERSION}" \
-  --notes-file /tmp/qinghui-release-notes.md \
+  --notes-file "$NOTES" \
   "$OUT"/qinghui-${VERSION}-*.tar.gz \
   "$OUT"/qinghui-tasks-skill-${VERSION}.tar.gz \
   "$OUT"/qinghui-${VERSION}-SHA256SUMS.txt
 ```
+
+`docs/releases/qinghui-cli-vX.Y.Z.md` 必须随 tag 提交；GitHub Actions 也会检查这个文件。
 
 创建 Release 的执行者需要有 `gh auth login` 或 `GH_TOKEN`；下载安装公开仓库不需要额外权限。
 Release 说明必须同时说明 CLI 和 Skill 是两个独立资产、安装位置和公开下载方式。

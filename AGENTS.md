@@ -288,7 +288,10 @@ Android 按本批改动范围执行以下门禁：
 - 新功能从 `main` 用独立 worktree 建一个短生命周期分支：单端用 `feat(android)/<slug>` 或 `feat(harmony)/<slug>`，双端或共享功能用 `feat(both)/<slug>`；修复用 `fix/...`，文档用 `docs/...`，杂务用 `chore/...`。不再使用 `codex/` 前缀。禁止在主检出直接开分支或编辑。
 - 一个跨端功能在同一个 `feat(both)/<slug>` 分支完成共享契约和两端实现，完成后合回 `main`。
 - 不再从旧的 `android`、`harmony` 分支开发新功能，也不为每个功能建立三条并行主线。旧分支只保留为迁移前的历史记录。
-- 需要冻结发布时使用标签或临时 release 分支；安装包、版本号和交付记录从 `main` 的对应提交构建。
+- 发版时从最新 `main` 创建短生命周期 `release/<version>` 分支；功能仍先合入 `main`，
+  release 分支只放版本号、`docs/releases/<tag>.md`、交付记录和发版阻塞修复。测试通过后
+  在 release 分支打 `vX.Y.Z` tag，发布后把 release 分支合回 `main` 并删除。详细步骤见
+  [`docs/RELEASING.md`](docs/RELEASING.md)。
 - 每个可独立验收的功能或修复单独提交，不把多个无关里程碑混在一起。
 - 标题格式：`类型：中文摘要`，例如 `功能：完善安全区与底部导航`。
 - 类型使用 `功能`、`修复`、`界面`、`测试`、`文档`、`重构`、`构建`。
@@ -310,17 +313,23 @@ Android 按本批改动范围执行以下门禁：
 
 版本号写在 `app/build.gradle.kts` 的 `defaultConfig`：
 
-- 发包时以 `main` 上对应发布提交的构建配置和[已分发试用包](docs/DELIVERY.md)为准。
+- 发包时以 `release/<version>` 分支打出的 `vX.Y.Z` tag、对应构建配置和
+  [交付记录](docs/DELIVERY.md)为准。
 - `versionCode` 是发布计数器：每次对外分发 APK 至少递增 1；只改 `versionName` 不改
   `versionCode` 视为无效发布。内部调试构建可以不升，但不得作为对外更新包发送。
 - `versionName` 使用 `主版本.次版本.修订版本`，按兼容性而不是按提交数量递增。
 
 ### 安卓功能随包交付
 
-安卓交付把手机可安装的试用 APK 列为同一项交付物。独立功能或修复做完即交付，约定合批的需求每批交付一次。
-负责人在独立 worktree 的当前功能分支完成版本递增，合入 `main` 后从对应提交构建试用包，记录可外发的版本、APK 路径、SHA-256 和体验入口。这份归档对应唯一文件，后续更正包使用新的版本码和目录。
-默认只构建、验签和归档，不安装到设备。只有用户当轮明确要求设备走查时，才在指定设备上从正常入口完成本次主要操作；未做时在交付记录写明“未做设备验收”。是否发送 **APK 文件附件** 按用户要求执行，设备检查不是发送前提。
-试用包复用同批构建记录；设备记录仅在用户明确要求时复用，待设备回归的项目随包注明。保留现有试用包名和签名，使下次安装可覆盖更新。
+安卓交付把手机可安装的正式 APK 列为同一项交付物。独立功能或修复做完即交付，约定合批的需求每批交付一次。
+负责人在 `release/<version>` 分支完成版本递增、更新日志和交付记录，测试通过后打 tag；
+GitHub Actions 从 tag 构建正式包，并把最新 CLI tag 的 CLI/Skill 一起放进同一个 Release。
+发布后记录可外发的版本、Release 地址、APK 路径、SHA-256 和体验入口。这份归档对应唯一
+文件，后续更正包使用新的版本码和目录。
+默认只构建、验签和归档，不安装到设备。只有用户当轮明确要求设备走查时，才在指定设备上
+从正常入口完成本次主要操作；未做时在交付记录写明“未做设备验收”。
+正式包使用 `com.qinghui.tasks` 和 release keystore；`com.qinghui.tasks.trial` 只保留给
+本地调试，不作为自动发布包。
 构建命令和产物位置见 [交付说明](docs/DELIVERY.md)。
 
 ### 修订版本（patch）
@@ -354,7 +363,11 @@ Android 按本批改动范围执行以下门禁：
 - 修改 `app/build.gradle.kts` 的 `versionName` 和 `versionCode`。
 - 同步更新 `docs/DELIVERY.md` 的推荐安装包版本和 SHA-256；涉及用户可见变化时更新
   `README.md` 和对应设计文档。
-- 发布提交使用 `发布：0.x.y`，并在同一提交中确认测试门禁和 APK 路径。
+- 在 `docs/releases/<tag>.md` 写更新日志：新增、改进、修复必须标明模块；缺失时
+  GitHub Actions 发布失败。
+- CLI/Skill 有变化时先发布新的 `qinghui-cli-vX.Y.Z`；应用 tag 只附带最新 CLI tag 的
+  CLI/Skill。
+- 发布提交使用 `发布：0.x.y`，并在同一提交中确认测试门禁、更新日志和 APK 路径。
 - 对外发送 APK 时必须写明 `versionName` 和 `versionCode`；同一版本不得反复覆盖
   已发布的 `versionCode`。
 

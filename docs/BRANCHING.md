@@ -13,6 +13,7 @@
 | `feat(harmony)/<slug>` | 只改 HarmonyOS 的功能 |
 | `feat(both)/<slug>` | 同时改两端或包含共享契约的功能 |
 | `fix/<slug>` | 公共修复；只影响一端时可用 `fix(android)/<slug>` 或 `fix(harmony)/<slug>` |
+| `release/<version>` | 从 `main` 切出的短生命周期发版分支，只放版本、更新日志和发版阻塞修复 |
 | `docs/<slug>` | 只改文档、设计说明或交付记录 |
 | `chore/<slug>` | 构建、工具、迁移、清理等杂务 |
 
@@ -53,8 +54,24 @@
 
    合并是主检出唯一允许的写操作；合并前主检出必须干净，不能把开发改动留在主检出。
 
-6. 对外安装包和发布记录从 `main` 上对应提交构建。需要冻结发布时使用标签或临时
-   release 分支，不恢复长期 Android/Harmony 开发线。
+6. 对外安装包和发布记录从 `main` 上对应提交构建。
+
+## 发版流程
+
+功能仍然先合入 `main`，release 分支只负责发版冻结，不承担日常功能集成。
+
+1. 所有计划进入本版的功能合入 `main`，并确认 `main` 的自动检查通过。
+2. 从最新 `main` 创建 `release/<version>`，例如 `release/1.9.2`。
+3. release 分支只允许版本号、`docs/releases/<tag>.md`、`docs/DELIVERY.md` 和发版阻塞
+   修复；不再合入新功能。
+4. 在 release 分支运行双端测试、构建和 CLI 检查。
+5. 在 release 分支打 `vX.Y.Z` tag 并推送；GitHub Actions 构建 Android 正式包，同时
+   附带最新 CLI tag 的 CLI/Skill，发布同一个 Release。
+6. 发版后把 release 分支合回 `main`，推送 `main`，删除 release 分支。
+7. 如果不需要冻结或集中验收，可以直接在 `main` 上打 tag，但仍需完成同样的测试和
+   更新日志。
+
+完整的版本、更新日志和 AI 操作步骤见[发版规范](RELEASING.md)。
 
 ## 边界
 
