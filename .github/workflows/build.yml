@@ -1,0 +1,227 @@
+name: 构建与发布
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+      - "qinghui-cli-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g"
+
+jobs:
+  cli-skill:
+    name: CLI 与 Skill
+    if: >-
+      github.event_name != 'push' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/qinghui-cli-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/qinghui-cli/go.mod
+          cache-dependency-path: tools/qinghui-cli/go.sum
+
+      - name: 测试 CLI
+        working-directory: tools/qinghui-cli
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: 打包 CLI 与 Skill
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/qinghui-cli-v* ]]; then
+            VERSION="${GITHUB_REF_NAME#qinghui-cli-v}"
+          else
+            VERSION="0.3.1-dev.${GITHUB_SHA::7}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          OUT="$RUNNER_TEMP/qinghui-cli-release-${VERSION}"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          for target in linux-amd64 linux-arm64 darwin-arm64 darwin-amd64; do
+            os="${target%%-*}"
+            arch="${target##*-}"
+            stage="$OUT/$target"
+            mkdir -p "$stage"
+            (cd tools/qinghui-cli && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -tags timetzdata -trimpath \
+              -ldflags="-s -w -X main.version=${VERSION}" \
+              -o "$stage/qinghui" ./cmd/qinghui)
+            cp tools/qinghui-cli/README.md "$stage/README.md"
+            cp LICENSE "$stage/LICENSE"
+            cp THIRD_PARTY_NOTICES.md "$stage/THIRD_PARTY_NOTICES.md"
+            (cd "$stage" && COPYFILE_DISABLE=1 tar -czf \
+              "$OUT/qinghui-${VERSION}-${target}.tar.gz" \
+              qinghui README.md LICENSE THIRD_PARTY_NOTICES.md)
+          done
+          SKILL_STAGE="$OUT/skill-stage"
+          mkdir -p "$SKILL_STAGE/qinghui-tasks/agents"
+          cp LICENSE "$SKILL_STAGE/qinghui-tasks/LICENSE"
+          cp THIRD_PARTY_NOTICES.md "$SKILL_STAGE/qinghui-tasks/THIRD_PARTY_NOTICES.md"
+          cp .agents/skills/qinghui-tasks/SKILL.md \
+            "$SKILL_STAGE/qinghui-tasks/SKILL.md"
+          cp .agents/skills/qinghui-tasks/agents/openai.yaml \
+            "$SKILL_STAGE/qinghui-tasks/agents/openai.yaml"
+          (cd "$SKILL_STAGE" && COPYFILE_DISABLE=1 tar -czf \
+            "$OUT/qinghui-tasks-skill-${VERSION}.tar.gz" qinghui-tasks)
+          cd "$OUT"
+          sha256sum qinghui-${VERSION}-*.tar.gz \
+            qinghui-tasks-skill-${VERSION}.tar.gz > qinghui-${VERSION}-SHA256SUMS.txt
+
+      - name: 上传 CLI 与 Skill
+        uses: actions/upload-artifact@v4
+        with:
+          name: qinghui-cli-skill-${{ steps.package.outputs.version }}
+          path: |
+            ${{ runner.temp }}/qinghui-cli-release-${{ steps.package.outputs.version }}/*.tar.gz
+            ${{ runner.temp }}/qinghui-cli-release-${{ steps.package.outputs.version }}/*SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 发布 CLI 与 Skill
+        if: startsWith(github.ref, 'refs/tags/qinghui-cli-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${{ steps.package.outputs.version }}"
+          OUT="$RUNNER_TEMP/qinghui-cli-release-${VERSION}"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "清辉清单 CLI ${VERSION}" \
+            --generate-notes \
+            "$OUT"/qinghui-${VERSION}-*.tar.gz \
+            "$OUT"/qinghui-tasks-skill-${VERSION}.tar.gz \
+            "$OUT"/qinghui-${VERSION}-SHA256SUMS.txt
+
+  android:
+    name: Android 正式包
+    if: >-
+      github.event_name != 'push' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: 安装 Android SDK 组件
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: 检查正式签名 Secrets
+        id: signing
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，主分支只构建 Debug，不产出正式 APK。"
+          fi
+
+      - name: 准备正式签名
+        if: steps.signing.outputs.available == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d \
+            > "$RUNNER_TEMP/android-signing/release.jks"
+          chmod 600 "$RUNNER_TEMP/android-signing/release.jks"
+          echo "QH_ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-signing/release.jks" \
+            >> "$GITHUB_ENV"
+
+      - name: 构建并验证（PR 或无正式签名）
+        if: github.event_name == 'pull_request' || steps.signing.outputs.available != 'true'
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: 构建正式 APK
+        id: production
+        if: github.event_name != 'pull_request' && steps.signing.outputs.available == 'true'
+        shell: bash
+        env:
+          QH_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          QH_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          QH_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+          VERSION="$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)"
+          CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\)/\1/p' app/build.gradle.kts)"
+          ASSET="清辉清单-${VERSION}-${CODE}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$ASSET"
+          (cd "$RUNNER_TEMP" && sha256sum "$ASSET" > "$ASSET.sha256")
+          echo "asset=${ASSET}" >> "$GITHUB_OUTPUT"
+
+      - name: 核对正式 APK
+        if: steps.signing.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/${{ steps.production.outputs.asset }}"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" \
+            -maxdepth 1 -mindepth 1 -type d -name '36.*' | sort -V | tail -1)"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" | head -1
+
+      - name: 上传正式 APK
+        if: steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qinghui-android-production
+          path: |
+            ${{ runner.temp }}/${{ steps.production.outputs.asset }}
+            ${{ runner.temp }}/${{ steps.production.outputs.asset }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Tag 发布必须有正式 APK
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.available != 'true'
+        run: |
+          echo "::error::发布 tag 必须配置 Android 正式签名 Secrets。"
+          exit 1
+
+      - name: 发布 Android 正式包
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          ASSET="$RUNNER_TEMP/${{ steps.production.outputs.asset }}"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "清辉清单 Android ${TAG#v}" \
+            --generate-notes \
+            "$ASSET" "$ASSET.sha256"

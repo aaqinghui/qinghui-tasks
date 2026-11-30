@@ -6,6 +6,25 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseStoreFile = System.getenv("QH_ANDROID_KEYSTORE_PATH")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+    ?: file("${System.getProperty("user.home")}/.qinghui-signing/android/release/qinghui-release.jks")
+val releaseStorePassword = System.getenv("QH_ANDROID_KEYSTORE_PASSWORD")
+    ?.takeIf { it.isNotBlank() }
+    ?: releaseStoreFile.parentFile?.resolve("password.txt")
+        ?.takeIf { it.isFile }
+        ?.readText()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val releaseKeyAlias = System.getenv("QH_ANDROID_KEY_ALIAS")
+    ?.takeIf { it.isNotBlank() }
+    ?: "qinghui-release"
+val releaseKeyPassword = System.getenv("QH_ANDROID_KEY_PASSWORD")
+    ?.takeIf { it.isNotBlank() }
+    ?: releaseStorePassword
+val hasReleaseSigning = releaseStoreFile.isFile && !releaseStorePassword.isNullOrBlank()
+
 android {
     namespace = "com.qinghui.tasks"
     compileSdk = 36
@@ -29,19 +48,46 @@ android {
         compose = true
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
         create("trial") {
             initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".trial"
             matchingFallbacks += "release"
         }
     }
+}
+
+val verifyReleaseSigning by tasks.registering {
+    group = "verification"
+    description = "检查 Android 正式包签名配置"
+    doLast {
+        check(hasReleaseSigning) {
+            "正式包缺少签名配置。请设置 QH_ANDROID_KEYSTORE_PATH 和 QH_ANDROID_KEYSTORE_PASSWORD，" +
+                "或把 keystore 放到 ${releaseStoreFile.absolutePath} 并在同目录提供 password.txt。"
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn(verifyReleaseSigning)
 }
 
 kotlin {
