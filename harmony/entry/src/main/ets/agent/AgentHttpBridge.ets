@@ -60,16 +60,16 @@ export class AgentHttpBridge {
       });
     });
     request.on('dataEnd', () => {
-      this.requests.delete(requestId);
-      this.emit({ 'type': 'end', 'requestId': requestId });
-      request.destroy();
+      // Completion is emitted when requestInStream resolves with the real status code.
     });
     request.requestInStream(url, options).then((status: number) => {
+      this.requests.delete(requestId);
       if (status >= 400) {
-        this.requests.delete(requestId);
         this.emitError(requestId, `模型接口返回 HTTP ${status}`);
-        request.destroy();
+      } else {
+        this.emit({ 'type': 'end', 'requestId': requestId });
       }
+      request.destroy();
     }).catch((error: Object) => {
       this.requests.delete(requestId);
       this.emitError(requestId, error instanceof Error ? error.message : String(error));
