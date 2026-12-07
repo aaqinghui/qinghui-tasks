@@ -18,6 +18,7 @@ node_modules/
 /web/admin/playwright-report/
 /web/admin/test-results/
 /tools/qinghui-cli/bin/
+/tools/agent-runtime/dist/
 /server/internal/adminui/dist/*
 !/server/internal/adminui/dist/.gitkeep
 __pycache__/

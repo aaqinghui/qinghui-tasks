@@ -38,16 +38,21 @@
 - [x] `docs/AGENT_PAGE_UX.md`：入口、布局、状态、审批、失败/取消/返回
 - [x] 第 5 项底栏「助手」、图标、偏好迁移、冷启动恢复
 - [x] Android/Harmony 助手页面空态与未配置模型状态
-- [ ] 会话列表、消息流、输入区、流式回复
+- [x] Android 会话消息流、输入区、流式回复、工具卡和逐次审批
+- [ ] Harmony 会话消息流、输入区、流式回复和审批
+- [ ] 会话列表、历史会话切换
 - [ ] 工具调用卡、审批卡、业务结果卡
 - [ ] 空态、加载、错误、取消、重试、离线、401
 - [ ] 200% 字体、IME、状态栏/导航栏、TalkBack
 
 ### M4 模型与会话
 
-- [ ] Pi Provider 配置、模型选择、API Key 存 Keystore/HUKS
-- [ ] 原生 HTTP/SSE bridge
-- [ ] Pi Durable 会话恢复与多会话
+- [x] Pi Provider 配置与 `deepseek-v4.1-flash` 真实模型验证
+- [x] Android 模型设置、API Key Android Keystore 加密
+- [ ] Harmony 模型设置与 Asset Store 加密
+- [x] Android 原生 HTTP/SSE bridge
+- [ ] Harmony 原生 HTTP/SSE bridge
+- [x] Pi Durable 会话恢复与实时部分消息（`pi.live`）
 - [ ] 移动端工具执行本地优先 + 同步
 
 ### M5 验收与发布
@@ -59,9 +64,10 @@
 
 ## 当前下一步
 
-1. 实现 Harmony 生产 `AgentToolStore` 适配与异步执行器，替换 spike Preferences Store。
-2. 构建生产 Pi runtime bundle，接入模型配置和原生 HTTP/SSE bridge。
-3. 在现有助手空态上接入会话、消息流、工具卡和逐次审批。
+1. 把 Harmony 助手页接到 Host 状态，补齐模型设置、消息流和审批面板。
+2. 实现 Harmony `requestInStream` HTTP/SSE bridge，替换 ArkWeb 直连。
+3. 补齐会话列表、历史切换和 Android/Harmony 两端恢复联调。
+4. 设备验收只在用户明确要求时执行。
 
 ## 验证门禁
 

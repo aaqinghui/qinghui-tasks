@@ -1,0 +1,493 @@
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { createModels, InMemoryCredentialStore } from "@earendil-works/pi-ai";
+import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
+import {
+  Harness,
+  createRegistry,
+  defineExtension,
+  defineTool,
+} from "@earendil-works/pi-durable";
+import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
+import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
+import { arr, bool, num, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+
+const context = BACKGROUND_CONTEXT;
+const DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
+const DEFAULT_MODEL = "deepseek-v4.1-flash";
+const DATABASE_NAME = "qh-agent-v1";
+const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
+
+let state = null;
+let starting = null;
+let requestSequence = 0;
+let httpSequence = 0;
+const pendingApprovals = new Map();
+const httpRequests = new Map();
+
+function dispatchHttp(raw) {
+  const event = JSON.parse(raw);
+  const request = httpRequests.get(event.requestId);
+  if (!request) {
+    return;
+  }
+  if (event.type === "headers") {
+    request.resolve(new Response(request.stream, {
+      status: event.status,
+      headers: event.headers || {},
+    }));
+  } else if (event.type === "chunk") {
+    const binary = atob(event.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    request.controller.enqueue(bytes);
+  } else if (event.type === "end") {
+    httpRequests.delete(event.requestId);
+    request.controller.close();
+  } else if (event.type === "error") {
+    httpRequests.delete(event.requestId);
+    request.controller.error(new Error(event.message || "网络请求失败"));
+  }
+}
+
+function nativeFetch(input, init = {}) {
+  const url = typeof input === "string" ? input : input.url;
+  const method = init.method || (typeof input === "string" ? "GET" : input.method) || "GET";
+  const headers = new Headers(init.headers || (typeof input === "string" ? undefined : input.headers));
+  const headerObject = {};
+  headers.forEach((value, key) => {
+    headerObject[key] = value;
+  });
+  const body = typeof init.body === "string" ? init.body : null;
+  const requestId = `http-${Date.now()}-${++httpSequence}`;
+  return new Promise((resolve, reject) => {
+    let controller = null;
+    const stream = new ReadableStream({
+      start(value) {
+        controller = value;
+      },
+    });
+    httpRequests.set(requestId, { resolve, reject, controller, stream });
+    if (init.signal) {
+      if (init.signal.aborted) {
+        httpRequests.delete(requestId);
+        reject(new DOMException("Aborted", "AbortError"));
+        return;
+      }
+      init.signal.addEventListener("abort", () => {
+        httpRequests.delete(requestId);
+        if (typeof globalThis.QhHost.cancelHttp === "function") {
+          globalThis.QhHost.cancelHttp(requestId);
+        }
+        try {
+          controller.error(new DOMException("Aborted", "AbortError"));
+        } catch (_) {
+          // Stream already closed.
+        }
+        reject(new DOMException("Aborted", "AbortError"));
+      });
+    }
+    globalThis.QhHost.startHttp(
+      requestId,
+      method,
+      url,
+      JSON.stringify(headerObject),
+      body,
+    );
+  });
+}
+
+if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
+    typeof globalThis.QhHost.startHttp === "function") {
+  globalThis.QhHostHttp = { dispatch: dispatchHttp };
+  globalThis.fetch = nativeFetch;
+}
+
+
+function post(message) {
+  const text = JSON.stringify(message);
+  if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
+      typeof globalThis.QhHost.postMessage === "function") {
+    globalThis.QhHost.postMessage(text);
+  }
+  globalThis.__qhLastMessage = message;
+}
+
+function postError(error, code = "RUNTIME_ERROR") {
+  post({
+    type: "agentError",
+    code,
+    message: error instanceof Error ? error.message : String(error),
+  });
+}
+
+function readConfig() {
+  if (globalThis.__QH_AGENT_CONFIG__) {
+    return globalThis.__QH_AGENT_CONFIG__;
+  }
+  if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
+      typeof globalThis.QhHost.getConfig === "function") {
+    const raw = globalThis.QhHost.getConfig();
+    if (typeof raw === "string" && raw.length > 0) {
+      return JSON.parse(raw);
+    }
+  }
+  return {};
+}
+
+function timezone(config) {
+  return config.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
+}
+
+function today(config) {
+  const now = config.now ? new Date(config.now) : new Date();
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone(config),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+function instructions(config) {
+  return [
+    "你是清辉清单的助手。",
+    `当前时间：${config.now || new Date().toISOString()}，时区：${timezone(config)}，今天：${today(config)}。`,
+    "用户要求创建、修改、完成、移动或删除任务时，直接调用对应工具；不要编造任务 ID。",
+    "涉及相对日期（今天、明天、下周）时，按上面的时区换算成 YYYY-MM-DD 和 HH:mm。",
+    "写操作会由宿主逐次审批；用户拒绝后会收到错误结果，请如实说明，不要重试。",
+    "回答使用简洁中文；创建或修改任务后，用业务卡字段复述标题、日期时间和清单。",
+  ].join("\n");
+}
+
+function textOf(message) {
+  if (!message || !Array.isArray(message.content)) {
+    return "";
+  }
+  return message.content
+    .filter((block) => block && block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text)
+    .join("");
+}
+
+function messagesFromEntries(entries) {
+  const messages = [];
+  for (const entry of entries) {
+    if (!entry || !Array.isArray(entry.model) || entry.model.length === 0) {
+      continue;
+    }
+    const message = entry.model[0];
+    if (entry.kind === "pi.user" && typeof message.content === "string") {
+      messages.push({ id: String(entry.id), role: "user", text: message.content });
+    } else if (entry.kind === "pi.assistant") {
+      const toolNames = Array.isArray(message.content)
+        ? message.content.filter((block) => block.type === "toolCall").map((block) => block.name)
+        : [];
+      messages.push({
+        id: String(entry.id),
+        role: "assistant",
+        text: textOf(message),
+        toolNames,
+      });
+    }
+  }
+  return messages.slice(-100);
+}
+
+function publishSnapshot(view) {
+  if (!state) {
+    return;
+  }
+  const live = (view.docs && view.docs["pi.live"]) || {};
+  const generation = live.generation && live.generation.message;
+  const tools = Array.isArray(live.tools)
+    ? live.tools.map((slot) => ({
+      callId: slot.callId,
+      name: slot.name,
+      status: slot.status,
+    }))
+    : [];
+  const failure = live.runFailure
+    ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
+    : null;
+  post({
+    type: "agentSnapshot",
+    conversationId: String(state.conversation.id),
+    status: live.run ? (generation ? "streaming" : "tool") : "idle",
+    messages: messagesFromEntries(view.entries),
+    streamingText: textOf(generation),
+    tools,
+    failure,
+  });
+}
+
+function nativeTool(name, description, parameters) {
+  return defineTool({
+    name,
+    description,
+    parameters,
+    replay: "safe",
+    execute: async (args, api) => {
+      if (typeof globalThis.QhHost === "undefined" || !globalThis.QhHost ||
+          typeof globalThis.QhHost.callTool !== "function") {
+        throw new Error("native tool bridge unavailable");
+      }
+      const operationId = `${String(api.conversationId)}:${String(api.callId)}`;
+      let result = JSON.parse(globalThis.QhHost.callTool(name, JSON.stringify(args), operationId));
+      if (!result.ok && result.code === "APPROVAL_REQUIRED") {
+        const approved = await requestApproval(operationId, name, args);
+        if (!approved) {
+          return {
+            output: [{ type: "text", text: JSON.stringify({ ok: false, code: "USER_REJECTED", message: "用户拒绝执行" }) }],
+            isError: true,
+          };
+        }
+        if (typeof globalThis.QhHost.approveOperation === "function") {
+          globalThis.QhHost.approveOperation(operationId);
+        }
+        result = JSON.parse(globalThis.QhHost.callTool(name, JSON.stringify(args), operationId));
+      }
+      if (!result.ok) {
+        throw new Error(`${result.code || "TOOL_ERROR"}: ${result.message || "工具执行失败"}`);
+      }
+      return {
+        output: [{ type: "text", text: JSON.stringify(result.data || {}) }],
+        details: result.data || {},
+      };
+    },
+  });
+}
+
+function requestApproval(operationId, name, args) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingApprovals.delete(operationId);
+      resolve(false);
+    }, APPROVAL_TIMEOUT_MS);
+    pendingApprovals.set(operationId, (allow) => {
+      clearTimeout(timer);
+      pendingApprovals.delete(operationId);
+      resolve(Boolean(allow));
+    });
+    post({
+      type: "agentApproval",
+      operationId,
+      name,
+      arguments: args,
+    });
+  });
+}
+
+function buildRegistry() {
+  const registry = createRegistry();
+  registry.install(defineExtension({
+    name: "qinghui-tools",
+    tools: [
+      nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
+        kind: opt(str()),
+      })),
+      nativeTool("task_list", "查询任务；结果可能被 limit 截断。", obj({
+        from: opt(str()),
+        to: opt(str()),
+        projectId: opt(str()),
+        categoryId: opt(str()),
+        status: opt(str()),
+        query: opt(str()),
+        limit: opt(num()),
+      })),
+      nativeTool("task_get", "按完整 ID 读取任务。", obj({
+        taskId: str(),
+      })),
+      nativeTool("task_create", "创建任务；需要宿主预览确认。", obj({
+        title: str(),
+        note: opt(str()),
+        url: opt(str()),
+        projectId: opt(str()),
+        categoryId: opt(str()),
+        priority: opt(str()),
+        pinned: opt(bool()),
+        dueDate: opt(str()),
+        dueTime: opt(str()),
+        endDate: opt(str()),
+        endTime: opt(str()),
+        deadlineDate: opt(str()),
+        tagNames: opt(arr(str())),
+        reminderTimes: opt(arr(str())),
+        repeat: opt(unknown()),
+      })),
+      nativeTool("task_update", "更新任务；需要宿主展示 diff。", obj({
+        taskId: str(),
+        expectedVersion: num(),
+        patch: unknown(),
+      })),
+      nativeTool("task_complete", "完成或恢复任务；需要宿主显式确认。", obj({
+        taskId: str(),
+        completed: bool(),
+        expectedVersion: num(),
+      })),
+      nativeTool("task_move", "移动到已存在的清单；需要宿主显式确认。", obj({
+        taskId: str(),
+        projectId: str(),
+        expectedVersion: num(),
+      })),
+      nativeTool("task_delete", "软删除任务；需要宿主二次确认。", obj({
+        taskId: str(),
+        expectedVersion: num(),
+      })),
+    ],
+  }));
+  return registry;
+}
+
+async function openModels(config) {
+  const credentials = new InMemoryCredentialStore();
+  await credentials.modify("opencode-go", async () => ({
+    type: "api_key",
+    key: config.apiKey,
+  }));
+  const models = createModels({ credentials });
+  const provider = opencodeGoProvider();
+  const baseUrl = config.baseUrl || DEFAULT_BASE_URL;
+  models.setProvider({
+    ...provider,
+    baseUrl,
+    getModels: () => provider.getModels().map((model) => ({ ...model, baseUrl })),
+  });
+  return models;
+}
+
+async function openRuntime(config) {
+  const storage = config.memoryStorage
+    ? new MemoryStorage()
+    : await IndexedDbStorage.open(config.databaseName || DATABASE_NAME);
+  const models = await openModels(config);
+  const registry = buildRegistry();
+  const harness = await Harness.open(storage, { models, registry }, context);
+  const agent = {
+    model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
+    instructions: instructions(config),
+  };
+  const conversation = await harness.root(context, { agent });
+  const watch = await conversation.watch(context, { min: 50, max: 100 });
+  watch.start(async (call) => {
+    if (call.kind === "value") {
+      publishSnapshot(call.value);
+    }
+  });
+  return { harness, conversation, watch, config };
+}
+
+async function start() {
+  if (state) {
+    post({ type: "agentReady", conversationId: String(state.conversation.id) });
+    return;
+  }
+  if (starting) {
+    return starting;
+  }
+  starting = (async () => {
+    const config = readConfig();
+    if (!config.apiKey) {
+      post({ type: "agentConfigMissing" });
+      return;
+    }
+    try {
+      state = await openRuntime(config);
+      post({ type: "agentReady", conversationId: String(state.conversation.id) });
+    } catch (error) {
+      if (globalThis.__QH_AGENT_DEBUG__) {
+        console.error(error);
+      }
+      postError(error, "START_FAILED");
+    } finally {
+      starting = null;
+    }
+  })();
+  return starting;
+}
+
+async function send(text, requestId) {
+  if (!state) {
+    postError(new Error("模型尚未配置"), "NOT_CONFIGURED");
+    return;
+  }
+  const content = String(text || "").trim();
+  if (content.length === 0) {
+    return;
+  }
+  const id = requestId || `qh-${Date.now()}-${++requestSequence}`;
+  try {
+    const submission = await state.conversation.submit({
+      type: "input",
+      content,
+      requestId: id,
+    }, context);
+    const settled = await submission.wait(context);
+    if (settled.status !== "done") {
+      post({
+        type: "agentError",
+        code: "RUN_UNANSWERED",
+        message: settled.detail || settled.reason || "本轮没有回答",
+      });
+    }
+  } catch (error) {
+    postError(error, "RUN_FAILED");
+  }
+}
+
+async function stop() {
+  if (!state) {
+    return;
+  }
+  try {
+    await state.conversation.abort(context);
+  } catch (error) {
+    postError(error, "ABORT_FAILED");
+  }
+}
+
+async function newConversation() {
+  if (!state) {
+    return;
+  }
+  try {
+    await state.watch.stop();
+    const config = state.config;
+    const conversation = await state.harness.createConversation({
+      ownership: { kind: "ownerless" },
+      agent: {
+        model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
+        instructions: instructions(config),
+      },
+    }, context);
+    const watch = await conversation.watch(context, { min: 50, max: 100 });
+    watch.start(async (call) => {
+      if (call.kind === "value") {
+        publishSnapshot(call.value);
+      }
+    });
+    state.conversation = conversation;
+    state.watch = watch;
+    post({ type: "agentReady", conversationId: String(conversation.id) });
+  } catch (error) {
+    postError(error, "NEW_CONVERSATION_FAILED");
+  }
+}
+
+function approve(operationId, allow) {
+  const resolver = pendingApprovals.get(operationId);
+  if (resolver) {
+    resolver(Boolean(allow));
+  }
+}
+
+globalThis.window = globalThis.window || globalThis;
+globalThis.QhAgent = {
+  start,
+  send,
+  stop,
+  newConversation,
+  approve,
+};
+start().catch((error) => postError(error, "START_FAILED"));

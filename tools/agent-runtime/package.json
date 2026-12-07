@@ -1,0 +1,19 @@
+{
+  "name": "qinghui-agent-runtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sync": "node scripts/sync-assets.mjs",
+    "test": "node test/runtime.test.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
+    "@earendil-works/pi-schema": "1.8.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
