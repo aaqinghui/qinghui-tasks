@@ -1,6 +1,6 @@
 # ADR-0003 Agent 页面架构与 Pi 运行时接入
 
-- 状态：已接受（架构方向）；Gate A / Gate B 待验证
+- 状态：已接受（架构方向）；Android Gate A / Gate B 已通过（2026-12-07），HarmonyOS Gate 待签名和设备验证
 - 日期：2026-12-07
 - 决策者：清辉清单技术负责人
 - 关联：[ADR-0001 原生同构组件库](0001-native-qh-component-parity.md)、[ADR-0002 个人计划与清单整理](0002-personal-planning.md)、[体验一致性](../EXPERIENCE_CONSISTENCY.md)、[新页面设计与组件选用](../UI_BUILD_GUIDE.md)、[API](../API.md)、[数据模型](../DATA_MODEL.md)
@@ -26,7 +26,7 @@
 3. ArkGenie 是距离最近的原生 ArkUI 聊天 UI，但没有发布物、与 `core` 强耦合、缺少工具审批/业务卡片槽位，只适合局部复用。
 4. KuiklyChatUI 是唯一发布物完整、覆盖 Android/Harmony/iOS 的聊天 UI，但需要 Kuikly 页面运行时，不值得为一个 Agent 页面引入。
 5. FluidMarkdown 提供的是两套独立渲染器，不是共享渲染结果；Android 侧是 AppCompat View + 源码集成，性能和维护风险高，不作为两端统一层。
-6. Pi 1.8.0 的现有 WebView bundle 是可用骨架，但 origin/CORS、renderer 生命周期、移动端持久化都还没有在当前原生主线验证。
+6. Pi 1.8.0 的现有 WebView bundle 是可用骨架；Android 的 origin/CORS、renderer 生命周期和 Durable/IndexedDB 已在 Spike 中验证，HarmonyOS 仍待验证。
 
 ## 3. 架构决策
 
@@ -249,6 +249,27 @@ restored {messageCount, snapshotVersion}
 
 CLI 工具审计和 UI 交互契约可以并行进行，不必等两个 Gate 全部通过才开始研究。
 
+### 4.1 Gate 结果（2026-12-07）
+
+Android 原生 Spike 已在独立模拟器 `emulator-5556`（AVD `qinghui_visual_api36`，API 36）完成：
+
+- Gate A：
+  - 稳定 origin `https://appassets.androidplatform.net`，IndexedDB 可用。
+  - Durable `seed`/`verify` 同一 `submissionId=8`；中断恢复前后 `submissionId=33` 不变。
+  - 三个崩溃点：工具未完成、业务写入完成但结果未返回、工具结果已落盘但最终回答未生成；恢复后 `status=done`，工具结果数不增加。
+  - 业务 `operationId=run-fixed:call-fixed` 在 clean/verify/中断恢复后均保持 `taskCount=1`，第二次 `replayed=true`。
+  - WebView 重建、renderer kill、app kill 后 `verify` 仍返回同一 `submissionId`，业务 verify 仍 `replayed=true`。
+- Gate B：
+  - Tab 切换 ticks 109→119→126；Agent 页面重建 ticks 167→188。
+  - WebView 重建 `webViewGeneration=2`；renderer kill `rendererRestarts=1`、`webViewGeneration=3`。
+  - Activity `recreate()` 后 logcat 出现 `Schedule relaunch activity`，WebView 未重载，ticks 继续。
+
+结论：Android 采用 Pi Durable + IndexedDB，Host 采用 App 级单例 + 隐藏 WebView；Application Context 创建隐藏 WebView 在本 Spike 的 Activity 重建中可用。
+
+HarmonyOS：HAP 仍为 unsigned，仓库和本机没有可用签名材料；未操作需求方已有的 Harmony 模拟器实例。ArkWeb 的 `loadData(..., 'https://qinghui.local/')` origin、IndexedDB、renderer 生命周期均未做设备验证，不能由 Android 结果外推。
+
+证据与复现步骤见 [`spike/README.md`](../../spike/README.md)。
+
 ## 5. 后果与风险
 
 正向：
@@ -308,10 +329,10 @@ CLI 工具审计和 UI 交互契约可以并行进行，不必等两个 Gate 全
 | ArkGenie | 局部复用 UI-only | 无 tag/Release/OHPM；`chat-ui` 依赖 `core`；无工具审批/业务卡片槽位；全 V2/API 26 结构匹配 |
 | KuiklyChatUI | 不采用 | Kuikly 页面运行时；Kotlin 2.1.21 冲突；Android ~9.7MiB AAR；无 LICENSE 文件/POM license；无工具审批 |
 | FluidMarkdown | 不做统一层 | Android View/源码集成/2.95 万行 Java；LazyColumn 卡顿 #41；Harmony 流式/暗色/标题问题；2026-01 后无提交 |
-| Pi 1.8.0 | 固定采用 | MIT；现有 533,500 字节 bundle；隐藏 WebView + bridge；Durable 移动端待 Gate A |
+| Pi 1.8.0 | 固定采用 | MIT；现有 533,500 字节 bundle；隐藏 WebView + bridge；Android Durable 已通过 Gate A，Harmony 待验证 |
 
 ## 附录 C：PoC 与证据状态
 
 - AI Elements chat core：5 个源文件、约 1,164 行，Apache-2.0；仓库外 PoC 用 Kotlin 2.2.20 / coroutines 1.10.2 / serialization 1.9.0 编译通过，假 Pi `TextDelta` 事件测试 1/1 通过。未集成 UI，未做设备验收。
-- Pi 运行时：现有 spike 的 bundle 为 533,500 字节（gzip 127,625），隐藏 WebView + `KuiklyNativeHandler` JSON bridge；Android/HarmonyOS 有源码，iOS 只有 bundle；未做当前原生主线的设备验收。
-- Gate A / Gate B：尚未开始。本文档的“已接受”只指架构方向；Durable 存储和 Host 实现仍待两个 Gate 的结果。
+- Pi 运行时：现有 spike 的 bundle 为 533,500 字节（gzip 127,625），隐藏 WebView + `KuiklyNativeHandler` JSON bridge；Android/HarmonyOS 有源码，iOS 只有 bundle；Android 已完成原生设备验收（2026-12-07），HarmonyOS 未做设备验收。
+- Gate A / Gate B：Android 已通过（2026-12-07）；HarmonyOS 待签名和设备验证。本文档的“已接受”指架构方向，Durable 存储与 Host 实现已由 Android Spike 结果支持。
