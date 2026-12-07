@@ -22,6 +22,8 @@ let starting = null;
 let requestSequence = 0;
 let httpSequence = 0;
 let lastFailureSignature = "";
+let taskResultsInitialized = false;
+const announcedTaskChanges = new Set();
 const pendingApprovals = new Map();
 const httpRequests = new Map();
 
@@ -266,6 +268,33 @@ function resultsFromEntries(entries) {
   return results.slice(-20);
 }
 
+function announceTaskChanges(results) {
+  if (!taskResultsInitialized) {
+    results.forEach((result) => {
+      if (result.callId) {
+        announcedTaskChanges.add(result.callId);
+      }
+    });
+    taskResultsInitialized = true;
+    return;
+  }
+  for (const result of results) {
+    if (!result.callId || announcedTaskChanges.has(result.callId)) {
+      continue;
+    }
+    announcedTaskChanges.add(result.callId);
+    if (result.isError || result.deleted ||
+        !["task_create", "task_update", "task_complete", "task_move", "task_delete"].includes(result.toolName)) {
+      continue;
+    }
+    post({
+      type: "agentTaskChanged",
+      toolName: result.toolName,
+      taskId: result.task ? result.task.id : "",
+    });
+  }
+}
+
 function publishSnapshot(view) {
   if (!state) {
     return;
@@ -283,6 +312,8 @@ function publishSnapshot(view) {
   const failure = live.runFailure
     ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
     : null;
+  const results = resultsFromEntries(view.entries);
+  announceTaskChanges(results);
   if (failure) {
     const signature = `${failure.reason}:${failure.detail}`;
     if (signature !== lastFailureSignature) {
@@ -301,7 +332,7 @@ function publishSnapshot(view) {
     conversationId: String(state.conversation.id),
     status: live.run ? (generation ? "streaming" : "tool") : "idle",
     messages: messagesFromEntries(view.entries),
-    results: resultsFromEntries(view.entries),
+    results,
     streamingText: textOf(generation),
     tools,
     failure,
@@ -587,6 +618,8 @@ async function newConversation() {
     });
     state.conversation = conversation;
     state.watch = watch;
+    taskResultsInitialized = false;
+    announcedTaskChanges.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     post({ type: "agentReady", conversationId: String(conversation.id) });
@@ -783,6 +816,8 @@ async function openConversation(id) {
     });
     state.conversation = conversation;
     state.watch = watch;
+    taskResultsInitialized = false;
+    announcedTaskChanges.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     publishSnapshot(watch.value);

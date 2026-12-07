@@ -77,6 +77,7 @@ private data class AgentResultView(
 @Composable
 internal fun AgentPage(
     onOpenTask: (String) -> Unit = {},
+    onTaskChanged: () -> Unit = {},
     projectNames: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
@@ -195,6 +196,7 @@ internal fun AgentPage(
                         }
                     }
                 }
+                "agentTaskChanged" -> onTaskChanged()
                 "agentError" -> {
                     connecting = false
                     error = event.optString("message", "助手暂时不可用")

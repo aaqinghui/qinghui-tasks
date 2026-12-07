@@ -1496,6 +1496,7 @@ private fun QinghuiApp(
                                 if (task != null) requestTaskEdit(task)
                             }
                         },
+                        onTaskChanged = { syncController.requestSync(manual = false) },
                         projectNames = projects.associate { it.id to it.name },
                     )
                     MainSection.Tasks -> {

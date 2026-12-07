@@ -55,7 +55,7 @@
 - [x] Android 原生 HTTP/SSE bridge
 - [x] Harmony 原生 HTTP/SSE bridge
 - [x] Pi Durable 会话恢复与实时部分消息（`pi.live`）
-- [ ] 移动端工具执行本地优先 + 同步
+- [x] 移动端工具执行本地优先 + 同步
 
 ### M5 验收与发布
 

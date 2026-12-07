@@ -311,6 +311,10 @@ struct Index {
       this.showSnackbar('登录已失效，请重新登录。本地任务仍保留。', '同步设置');
     }
   };
+  private readonly agentTaskListener = (): void => {
+    SyncEngine.shared().autoSync().catch(() => {
+    });
+  };
   private readonly externalCalendarListener = (): void => {
     this.ensureExternalCalendarWindow(true).catch(() => {
     });
@@ -479,6 +483,7 @@ struct Index {
     subscribeShareLaunch(this.shareLaunchListener);
     subscribeFormLaunch(this.formLaunchListener);
     SyncEngine.shared().subscribe(this.syncListener);
+    this.host.subscribeTaskChanged(this.agentTaskListener);
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext !== undefined) {
       SiyuanAutoSync.shared().initialize(hostContext);
@@ -497,6 +502,7 @@ struct Index {
     unsubscribeShareLaunch(this.shareLaunchListener);
     unsubscribeFormLaunch(this.formLaunchListener);
     SyncEngine.shared().unsubscribe(this.syncListener);
+    this.host.unsubscribeTaskChanged(this.agentTaskListener);
     unsubscribeExternalCalendarChanged(this.externalCalendarListener);
   }
 

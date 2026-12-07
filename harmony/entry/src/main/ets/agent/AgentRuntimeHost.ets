@@ -41,6 +41,7 @@ export class AgentRuntimeHost {
   private toolExecutor: AgentToolExecutor | undefined = undefined;
   private approvedOperations: Set<string> = new Set<string>();
   private configStore: AgentModelConfigStore = new AgentModelConfigStore();
+  private taskChangedListeners: Array<() => void> = [];
   private httpBridge: AgentHttpBridge = new AgentHttpBridge((event: string) => {
     this.runJs(`window.QhHostHttp && window.QhHostHttp.dispatch(${JSON.stringify(event)})`);
   });
@@ -87,6 +88,9 @@ export class AgentRuntimeHost {
       } else if (type === 'agentApproval') {
         this.approvalJson = message;
         this.lastEvent = 'agent approval';
+      } else if (type === 'agentTaskChanged') {
+        this.taskChangedListeners.forEach((listener: () => void) => listener());
+        this.lastEvent = 'agent task changed';
       } else if (type === 'agentHistory') {
         this.historyJson = message;
         this.lastEvent = 'agent history';
@@ -175,6 +179,19 @@ export class AgentRuntimeHost {
     this.hasModelConfig = true;
     this.connecting = true;
     this.runJs('window.QhAgent && window.QhAgent.start()');
+  }
+
+  subscribeTaskChanged(listener: () => void): void {
+    if (this.taskChangedListeners.indexOf(listener) < 0) {
+      this.taskChangedListeners.push(listener);
+    }
+  }
+
+  unsubscribeTaskChanged(listener: () => void): void {
+    const index = this.taskChangedListeners.indexOf(listener);
+    if (index >= 0) {
+      this.taskChangedListeners.splice(index, 1);
+    }
   }
 
   approveOperation(operationId: string): void {

@@ -141,6 +141,8 @@ const answer = final.messages.filter((message) => message.role === "assistant").
 assert.ok(answer && answer.text.length > 0, "expected a final assistant answer");
 assert.ok(final.results.some((result) => result.task && result.task.title === "交周报"),
   "expected a business result card for the created task");
+assert.ok(messages.some((message) => message.type === "agentTaskChanged"),
+  "expected an agent task sync event");
 const firstConversationId = messages.find((message) => message.type === "agentReady").conversationId;
 
 await globalThis.QhAgent.newConversation();
