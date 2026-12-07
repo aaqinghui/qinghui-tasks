@@ -135,6 +135,7 @@ export struct AgentPage {
   @Param dark: boolean = false;
   @Param page: string = '';
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
+  @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Local draft: string = '';
   @Local configOpen: boolean = false;
@@ -259,6 +260,11 @@ export struct AgentPage {
 
   private busy(view: AgentSnapshotView): boolean {
     return view.status !== 'idle' || view.streamingText.length > 0;
+  }
+
+  private projectLabel(projectId: string): string {
+    const name = this.projectNames.get(projectId);
+    return name === undefined || name.length === 0 ? projectId : name;
   }
 
   private lastUserText(): string {
@@ -517,7 +523,7 @@ export struct AgentPage {
           .fontColor(qhColors(this.dark).mutedStrong)
       }
       if (result.projectId.length > 0) {
-        Text(`清单：${result.projectId}`)
+        Text(`清单：${this.projectLabel(result.projectId)}`)
           .width('100%')
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).muted)

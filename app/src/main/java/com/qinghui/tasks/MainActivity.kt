@@ -1488,13 +1488,16 @@ private fun QinghuiApp(
                         onNavigate = drawerNav::open,
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
-                    MainSection.Assistant -> AgentPage(onOpenTask = { taskId ->
-                        scope.launch {
-                            val task = tasks.firstOrNull { it.id == taskId }
-                                ?: repository.all().firstOrNull { it.id == taskId }
-                            if (task != null) requestTaskEdit(task)
-                        }
-                    })
+                    MainSection.Assistant -> AgentPage(
+                        onOpenTask = { taskId ->
+                            scope.launch {
+                                val task = tasks.firstOrNull { it.id == taskId }
+                                    ?: repository.all().firstOrNull { it.id == taskId }
+                                if (task != null) requestTaskEdit(task)
+                            }
+                        },
+                        projectNames = projects.associate { it.id to it.name },
+                    )
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
                         val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null

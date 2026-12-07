@@ -69,6 +69,7 @@ private data class AgentResultView(
 @Composable
 internal fun AgentPage(
     onOpenTask: (String) -> Unit = {},
+    projectNames: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -288,7 +289,7 @@ internal fun AgentPage(
                     AgentToolRow(tool)
                 }
                 items(results, key = { "result-${it.callId}" }) { result ->
-                    AgentResultCard(result, onOpenTask)
+                    AgentResultCard(result, onOpenTask, projectNames)
                 }
             }
         }
@@ -500,7 +501,11 @@ private fun AgentToolRow(tool: AgentToolView) {
 }
 
 @Composable
-private fun AgentResultCard(result: AgentResultView, onOpenTask: (String) -> Unit) {
+private fun AgentResultCard(
+    result: AgentResultView,
+    onOpenTask: (String) -> Unit,
+    projectNames: Map<String, String>,
+) {
     Surface(
         color = ControlSurface,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
@@ -528,7 +533,11 @@ private fun AgentResultCard(result: AgentResultView, onOpenTask: (String) -> Uni
                 Text(schedule, style = MaterialTheme.typography.bodySmall, color = MutedStrong)
             }
             if (result.projectId.isNotBlank()) {
-                Text("清单：${result.projectId}", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(
+                    "清单：${projectNames[result.projectId] ?: result.projectId}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
             }
         }
     }

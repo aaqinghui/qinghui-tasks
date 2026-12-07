@@ -2533,6 +2533,14 @@ struct Index {
     return this.activeSection === MainSection.tasks ? this.taskAppearancePage() : this.activeSection;
   }
 
+  private agentProjectNames(): Map<string, string> {
+    const names = new Map<string, string>();
+    this.projects.forEach((project: TaskProject) => {
+      names.set(project.id, project.name);
+    });
+    return names;
+  }
+
   private taskSectionTitle(): string {
     if (this.activeFilterId.length > 0) {
       return this.activeTaskFilter().name;
@@ -2975,6 +2983,7 @@ struct Index {
             dark: this.dark,
             page: this.activeAppearancePage(),
             host: this.host,
+            projectNames: this.agentProjectNames(),
             onOpenTask: (taskId: string) => { this.openEditorById(taskId); }
           })
         }
