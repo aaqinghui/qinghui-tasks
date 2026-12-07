@@ -109,6 +109,13 @@ class InteractionFoundationTest(unittest.TestCase):
                 self.assertEqual(bool(animation), bool(errors))
                 self.assertTrue(all("禁止触发隐式布局动效" in error for error in errors))
 
+    def test_harmony_shell_uses_the_production_child_navigation_state(self):
+        index = (ROOT / "harmony/entry/src/main/ets/pages/Index.ets").read_text()
+        self.assertIn("this.childNavigation.showRoute(", index)
+        self.assertIn("this.childNavigation.drawerAvailable()", index)
+        self.assertIn("this.childNavigation.closeCurrent(pathNames)", index)
+        self.assertIn("this.childNavigation.clearRoute();", index)
+
     def test_month_display_settings_keep_only_supported_choices(self):
         sources = (
             ROOT / "app/src/main/java/com/qinghui/tasks/AppSettingsScreen.kt",

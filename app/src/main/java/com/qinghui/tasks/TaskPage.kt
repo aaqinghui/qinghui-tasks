@@ -455,7 +455,7 @@ internal fun TaskPageContent(
     Box(modifier.fillMaxWidth().clipToBounds()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth().then(
+            modifier = Modifier.fillMaxWidth().testTag("task-page-list").then(
                 if (manualDrag == null) Modifier else Modifier.captureTaskDrag(manualDrag, direction),
             ),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(

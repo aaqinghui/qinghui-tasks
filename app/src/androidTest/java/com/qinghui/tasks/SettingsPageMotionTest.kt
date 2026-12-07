@@ -192,12 +192,15 @@ class SettingsPageMotionTest {
         compose.waitForIdle()
         compose.onNodeWithTag("page-transition-child").assertExists()
 
+        compose.mainClock.autoAdvance = false
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeByFrame()
 
         compose.onNodeWithTag("page-transition-child").assertDoesNotExist()
         compose.onNodeWithTag("underlay").performClick()
         assertEquals(1, clicks)
+        compose.mainClock.autoAdvance = true
     }
 
     private fun verify(direction: LayoutDirection) {
