@@ -446,9 +446,10 @@ internal fun AgentPage(
     }
 
     if (showConfig) {
+        val stored = configStore.load()
         AgentConfigDialog(
-            initialBaseUrl = "https://opencode.ai/inference/go/openai/v1",
-            initialModel = "deepseek-v4.1-flash",
+            initialBaseUrl = stored?.baseUrl ?: "https://opencode.ai/inference/go/openai/v1",
+            initialModel = stored?.model ?: "deepseek-v4.1-flash",
             onDismiss = { showConfig = false },
             onSave = { baseUrl, model, apiKey ->
                 configStore.save(baseUrl, model, apiKey)
