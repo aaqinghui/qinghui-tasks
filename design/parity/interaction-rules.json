@@ -17,13 +17,12 @@
     "barStripe": 1.5,
     "barCorner": 3,
     "stripeCorner": 1,
+    "overflowBadgeWidth": 16,
+    "overflowBadgeAlpha": 0.1,
     "titleMinFont": 5.5,
     "titleLineFactor": 1.2,
     "titleVerticalInset": 2,
-    "taskTextSmall": 8,
-    "taskTextStandard": 9,
-    "taskTextLarge": 10,
-    "taskTextExtraLarge": 11,
+    "titlePreferredFont": 9,
     "cellDateReserve": 34,
     "cellPadding": 2,
     "titleInset": 3,
@@ -168,9 +167,12 @@
       ],
       [
         "design/QhCalendarMonthGrid.kt#QhCalendarTaskMarks",
+        "QhInteractionRules.calendarMonthCellSlotCount(",
         "QhInteractionRules.calendarMonthVisibleTaskCount(",
         "QhInteractionRules.calendarMonthOverflowCount(",
         "QhInteractionRules.calendarMonthShowsTaskBars(",
+        "QhInteractionRules.calendarOverflowBadgeWidth",
+        "QhInteractionRules.calendarOverflowBadgeAlpha",
         "QhInteractionRules.calendarMonthTitleFontSize("
       ],
       [
@@ -277,6 +279,15 @@
       [
         "data/AppPreferences.ets",
         "QhInteractionRules.calendarMonthTitleChars("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.slotCount",
+        "QhInteractionRules.calendarMonthCellSlotCount("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.taskBar",
+        "QhInteractionRules.calendarOverflowBadgeWidth",
+        "QhInteractionRules.calendarOverflowBadgeAlpha"
       ],
       [
         "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.visibleCount",

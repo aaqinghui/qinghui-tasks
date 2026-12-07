@@ -2,17 +2,9 @@ package com.qinghui.tasks
 
 import com.qinghui.tasks.interaction.QhInteractionRules
 
-internal enum class CalendarTaskTextSize(val title: String, val sp: Float) {
-    Small("小", QhInteractionRules.calendarTaskTextSmall),
-    Standard("标准", QhInteractionRules.calendarTaskTextStandard),
-    Large("大", QhInteractionRules.calendarTaskTextLarge),
-    ExtraLarge("特大", QhInteractionRules.calendarTaskTextExtraLarge),
-}
-
 internal data class CalendarDisplaySettings(
     val maxTasksPerDay: Int = QhInteractionRules.calendarTaskLimitDefault,
     val maxTitleChars: Int = QhInteractionRules.calendarTitleCharsLong,
-    val taskTextSize: CalendarTaskTextSize = CalendarTaskTextSize.Standard,
 )
 
 internal val calendarTaskLimitRange =

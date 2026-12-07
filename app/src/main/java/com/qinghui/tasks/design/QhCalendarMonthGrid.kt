@@ -260,6 +260,10 @@ internal fun QhCalendarTaskMarks(
         val gap = QhInteractionRules.calendarTaskBarGap.dp.toPx()
         val left = (if (leftAligned) QhInteractionRules.calendarTaskCellPadding.dp else 1.dp).toPx()
         val barWidth = (size.width - 2 * left).coerceAtLeast(1f)
+        val slotCount = QhInteractionRules.calendarMonthCellSlotCount(
+            tasks.size,
+            display.maxTasksPerDay,
+        )
         val visibleCount = QhInteractionRules.calendarMonthVisibleTaskCount(
             tasks.size,
             display.maxTasksPerDay,
@@ -268,14 +272,14 @@ internal fun QhCalendarTaskMarks(
             tasks.size,
             display.maxTasksPerDay,
         )
-        val slotCount = visibleCount + if (overflow > 0) 1 else 0
         val slotHeight = calendarMonthCellSlotHeight(size.height, slotCount, gap)
+        val overflowBadgeWidth = QhInteractionRules.calendarOverflowBadgeWidth.dp.toPx()
         val textAreaWidth = (barWidth - QhInteractionRules.calendarTaskTitleInset.dp.toPx())
             .coerceAtLeast(1f)
         val slotHeightDp = with(density) { slotHeight.toDp().value }
         val textAreaWidthDp = with(density) { textAreaWidth.toDp().value }
         val fontSizeDp = QhInteractionRules.calendarMonthTitleFontSize(
-            display.taskTextSize.sp,
+            QhInteractionRules.calendarTaskTitlePreferredFont,
             textAreaWidthDp,
             display.maxTitleChars,
             slotHeightDp,
@@ -283,7 +287,12 @@ internal fun QhCalendarTaskMarks(
         )
         val fontSize = fontSizeDp / density.fontScale
         val lineHeight = (fontSizeDp * QhInteractionRules.calendarTaskTitleLineFactor) / density.fontScale
-        val rendered = tasks.take(visibleCount).map { task ->
+        val rendered = tasks.take(visibleCount).mapIndexed { index, task ->
+            val rowTextWidth = if (overflow > 0 && index == visibleCount - 1) {
+                (textAreaWidth - overflowBadgeWidth - gap).coerceAtLeast(1f)
+            } else {
+                textAreaWidth
+            }
             textMeasurer.measure(
                 calendarTaskDisplayTitle(task.title, display.maxTitleChars),
                 TextStyle(
@@ -295,11 +304,14 @@ internal fun QhCalendarTaskMarks(
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
-                constraints = Constraints(maxWidth = textAreaWidth.toInt().coerceAtLeast(1)),
+                constraints = Constraints(maxWidth = rowTextWidth.toInt().coerceAtLeast(1)),
             )
         }
         val more = overflow.takeIf { it > 0 }?.let {
-            textMeasurer.measure("+$it", TextStyle(color = muted, fontSize = fontSize.sp))
+            textMeasurer.measure(
+                "+$it",
+                TextStyle(color = muted, fontSize = fontSize.sp, fontWeight = FontWeight.Medium),
+            )
         }
         onDrawBehind {
             val fraction = if (schedule) expansion.value else 1f
@@ -311,7 +323,7 @@ internal fun QhCalendarTaskMarks(
             clipRect {
                 repeat(slots) { index ->
                     val visibleTask = index < visibleCount
-                    val overflowRow = index == visibleCount && more != null
+                    val lastOverflowTask = visibleTask && index == visibleCount - 1 && more != null
                     val fade = if (index < dotCount) 1f else 1f - fraction
                     if (fade <= 0f) return@repeat
                     val tint = if (visibleTask) colors[index] else muted
@@ -333,13 +345,6 @@ internal fun QhCalendarTaskMarks(
                             Size(width, height),
                             CornerRadius(if (fraction == 1f) dot / 2 else corner.toPx()),
                         )
-                    } else if (overflowRow) {
-                        drawRoundRect(
-                            muted.copy(alpha = 0.10f * fade),
-                            Offset(x, y),
-                            Size(width, height),
-                            CornerRadius(corner.toPx()),
-                        )
                     }
                     if (fraction < 1f) {
                         if (visibleTask) {
@@ -352,7 +357,11 @@ internal fun QhCalendarTaskMarks(
                             clipRect(
                                 left = x + QhInteractionRules.calendarTaskBarStripe.dp.toPx(),
                                 top = y,
-                                right = x + width,
+                                right = (x + width - if (lastOverflowTask) {
+                                    overflowBadgeWidth + gap
+                                } else {
+                                    0f
+                                }).coerceAtLeast(x + QhInteractionRules.calendarTaskBarStripe.dp.toPx() + 1f),
                                 bottom = y + height,
                             ) {
                                 drawText(
@@ -364,15 +373,26 @@ internal fun QhCalendarTaskMarks(
                                     alpha = (1f - fraction) * fade,
                                 )
                             }
-                        } else if (overflowRow) {
+                        }
+                        if (lastOverflowTask) {
                             val overflowLayout = more ?: return@repeat
+                            val overflowFade = 1f - fraction
+                            val badgeX = (x + width - overflowBadgeWidth).coerceAtLeast(x)
+                            drawRoundRect(
+                                muted.copy(
+                                    alpha = QhInteractionRules.calendarOverflowBadgeAlpha * overflowFade,
+                                ),
+                                Offset(badgeX, y),
+                                Size(overflowBadgeWidth, height),
+                                CornerRadius(corner.toPx()),
+                            )
                             drawText(
                                 overflowLayout,
                                 topLeft = Offset(
-                                    x + QhInteractionRules.calendarTaskBarStripe.dp.toPx(),
+                                    badgeX + (overflowBadgeWidth - overflowLayout.size.width) / 2f,
                                     y + (height - overflowLayout.size.height) / 2,
                                 ),
-                                alpha = (1f - fraction) * fade,
+                                alpha = overflowFade,
                             )
                         }
                     }

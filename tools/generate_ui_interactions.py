@@ -140,9 +140,9 @@ def definitions(design):
         raise ValueError("设置首页标题须为非空文本")
     calendar_month_keys = {
         "taskLimitMin", "taskLimitMax", "taskLimitDefault", "titleChars", "barGap", "barPadding",
-        "barStripe", "barCorner", "stripeCorner", "titleMinFont", "titleLineFactor",
-        "titleVerticalInset", "taskTextSmall", "taskTextStandard", "taskTextLarge",
-        "taskTextExtraLarge", "cellDateReserve", "cellPadding", "titleInset",
+        "barStripe", "barCorner", "stripeCorner", "overflowBadgeWidth", "overflowBadgeAlpha",
+        "titleMinFont", "titleLineFactor",
+        "titleVerticalInset", "titlePreferredFont", "cellDateReserve", "cellPadding", "titleInset",
         "dotSize", "dotSpacing", "dotGap", "maxDots",
     }
     if set(calendar_month) != calendar_month_keys:
@@ -172,6 +172,8 @@ def definitions(design):
         raise ValueError("月视图任务条与标题尺寸应为 0–100")
     if not 0 < calendar_month["titleMinFont"] <= 20:
         raise ValueError("月视图标题最小字号超出有效范围")
+    if not calendar_month["titleMinFont"] <= calendar_month["titlePreferredFont"] <= 100:
+        raise ValueError("月视图标题基准字号须不小于最小字号")
     if type(calendar_month["maxDots"]) is not int or not 1 <= calendar_month["maxDots"] <= 9:
         raise ValueError("月视图圆点数量应为 1–9 的整数")
     detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
@@ -195,13 +197,12 @@ def definitions(design):
         "calendarTaskBarStripe": float(calendar_month["barStripe"]),
         "calendarTaskBarCorner": float(calendar_month["barCorner"]),
         "calendarTaskStripeCorner": float(calendar_month["stripeCorner"]),
+        "calendarOverflowBadgeWidth": float(calendar_month["overflowBadgeWidth"]),
+        "calendarOverflowBadgeAlpha": float(calendar_month["overflowBadgeAlpha"]),
         "calendarTaskTitleMinFont": float(calendar_month["titleMinFont"]),
         "calendarTaskTitleLineFactor": float(calendar_month["titleLineFactor"]),
         "calendarTaskTitleVerticalInset": float(calendar_month["titleVerticalInset"]),
-        "calendarTaskTextSmall": float(calendar_month["taskTextSmall"]),
-        "calendarTaskTextStandard": float(calendar_month["taskTextStandard"]),
-        "calendarTaskTextLarge": float(calendar_month["taskTextLarge"]),
-        "calendarTaskTextExtraLarge": float(calendar_month["taskTextExtraLarge"]),
+        "calendarTaskTitlePreferredFont": float(calendar_month["titlePreferredFont"]),
         "calendarTaskCellDateReserve": float(calendar_month["cellDateReserve"]),
         "calendarTaskCellPadding": float(calendar_month["cellPadding"]),
         "calendarTaskTitleInset": float(calendar_month["titleInset"]),
@@ -335,6 +336,9 @@ internal object QhInteractionRules {
         calendarTitleCharsShort, calendarTitleCharsMedium, calendarTitleCharsLong -> value
         else -> calendarTitleCharsLong
     }
+
+    fun calendarMonthCellSlotCount(total: Int, maximum: Int): Int =
+        if (total.coerceAtLeast(0) == 0) 0 else calendarMonthTaskLimit(maximum)
 
     fun calendarMonthVisibleTaskCount(total: Int, maximum: Int): Int =
         minOf(total.coerceAtLeast(0), calendarMonthTaskLimit(maximum))
@@ -493,6 +497,12 @@ export class QhInteractionRules {
       : QhInteractionRules.calendarTitleCharsLong;
   }
 
+  static calendarMonthCellSlotCount(total: number, maximum: number): number {
+    return Math.max(0, Math.floor(total)) === 0
+      ? 0
+      : QhInteractionRules.calendarMonthTaskLimit(maximum);
+  }
+
   static calendarMonthVisibleTaskCount(total: number, maximum: number): number {
     return Math.min(
       Math.max(0, Math.floor(total)),
@@ -622,7 +632,7 @@ def outputs(platform, design):
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
         "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
-        "calendarMonthTaskLimit", "calendarMonthTitleChars", "calendarMonthVisibleTaskCount",
+        "calendarMonthTaskLimit", "calendarMonthCellSlotCount", "calendarMonthTitleChars", "calendarMonthVisibleTaskCount",
         "calendarMonthOverflowCount", "calendarMonthShowsTaskBars", "calendarMonthCellSlotHeight",
         "calendarMonthTitleFontSize", "calendarMonthEntrySortKey",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",

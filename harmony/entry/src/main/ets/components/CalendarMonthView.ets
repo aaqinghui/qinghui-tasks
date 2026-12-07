@@ -68,7 +68,6 @@ export struct CalendarMonthView {
   @Param styleMode: string = CalendarMonthStyle.schedule;
   @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
-  @Param calendarTaskFontSize: number = QhInteractionRules.calendarTaskTextStandard;
   @Param today: string = '';
   @Param dark: boolean = false;
   @Event onStyleChange: (style: string) => void = (style: string) => {};
@@ -276,7 +275,6 @@ export struct CalendarMonthView {
               expandedDate: slot === calendarMonthPageIndex(this.month) ? this.expandedDate : '',
               maxTasksPerDay: this.maxTasksPerDay,
               maxTitleChars: this.maxTitleChars,
-              calendarTaskFontSize: this.calendarTaskFontSize,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
               },

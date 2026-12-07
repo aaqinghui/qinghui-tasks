@@ -251,7 +251,6 @@ internal fun SettingsShellHost(
                     onTrashRetentionChanged = { scope.launch { appPreferences.setTrashRetentionDays(it) } },
                     onCalendarMaxTasksChanged = { scope.launch { appPreferences.setCalendarMaxTasksPerDay(it) } },
                     onCalendarTitleCharsChanged = { scope.launch { appPreferences.setCalendarTitleChars(it) } },
-                    onCalendarTaskTextSizeChanged = { scope.launch { appPreferences.setCalendarTaskTextSize(it) } },
                     onOpenCompletedTasks = onOpenCompletedTasks,
                 )
             }
