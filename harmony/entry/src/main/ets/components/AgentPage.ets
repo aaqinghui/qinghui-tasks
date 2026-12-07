@@ -95,6 +95,7 @@ class AgentSnapshotView {
 class AgentResultView {
   callId: string;
   toolName: string;
+  taskId: string;
   title: string;
   dueDate: string;
   dueTime: string;
@@ -102,10 +103,11 @@ class AgentResultView {
   deleted: boolean;
   failed: boolean;
 
-  constructor(callId: string, toolName: string, title: string, dueDate: string, dueTime: string,
+  constructor(callId: string, toolName: string, taskId: string, title: string, dueDate: string, dueTime: string,
     projectId: string, deleted: boolean, failed: boolean) {
     this.callId = callId;
     this.toolName = toolName;
+    this.taskId = taskId;
     this.title = title;
     this.dueDate = dueDate;
     this.dueTime = dueTime;
@@ -132,6 +134,7 @@ export struct AgentPage {
   @Param dark: boolean = false;
   @Param page: string = '';
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
+  @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Local draft: string = '';
   @Local configOpen: boolean = false;
   @Local historyOpen: boolean = false;
@@ -195,6 +198,7 @@ export struct AgentPage {
           view.results.push(new AgentResultView(
             item.callId === undefined ? '' : item.callId,
             item.toolName === undefined ? '' : item.toolName,
+            task === undefined || task === null || task.id === undefined ? '' : task.id,
             task === undefined || task === null || task.title === undefined ? '' : task.title,
             task === undefined || task === null || task.dueDate === undefined ? '' : task.dueDate,
             task === undefined || task === null || task.dueTime === undefined ? '' : task.dueTime,
@@ -514,6 +518,11 @@ export struct AgentPage {
     .padding(QhSpacing.sm)
     .backgroundColor(qhColors(this.dark).canvas)
     .borderRadius(QhSpacing.sm)
+    .onClick(() => {
+      if (result.taskId.length > 0 && !result.deleted) {
+        this.onOpenTask(result.taskId);
+      }
+    })
   }
 
   @Builder

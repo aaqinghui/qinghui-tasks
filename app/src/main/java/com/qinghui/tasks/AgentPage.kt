@@ -56,6 +56,7 @@ private data class AgentConversationView(val id: String, val title: String, val 
 private data class AgentResultView(
     val callId: String,
     val toolName: String,
+    val taskId: String,
     val title: String,
     val dueDate: String,
     val dueTime: String,
@@ -66,6 +67,7 @@ private data class AgentResultView(
 
 @Composable
 internal fun AgentPage(
+    onOpenTask: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -131,6 +133,7 @@ internal fun AgentPage(
                                 AgentResultView(
                                     callId = item.optString("callId"),
                                     toolName = item.optString("toolName"),
+                                    taskId = task?.optString("id").orEmpty(),
                                     title = task?.optString("title").orEmpty(),
                                     dueDate = task?.optString("dueDate").orEmpty(),
                                     dueTime = task?.optString("dueTime").orEmpty(),
@@ -261,7 +264,7 @@ internal fun AgentPage(
                     AgentToolRow(tool)
                 }
                 items(results, key = { "result-${it.callId}" }) { result ->
-                    AgentResultCard(result)
+                    AgentResultCard(result, onOpenTask)
                 }
             }
         }
@@ -465,11 +468,19 @@ private fun AgentToolRow(tool: AgentToolView) {
 }
 
 @Composable
-private fun AgentResultCard(result: AgentResultView) {
+private fun AgentResultCard(result: AgentResultView, onOpenTask: (String) -> Unit) {
     Surface(
         color = ControlSurface,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (result.taskId.isNotBlank() && !result.deleted) {
+                    Modifier.clickable { onOpenTask(result.taskId) }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Column(
             Modifier.padding(QhSpacing.sm),

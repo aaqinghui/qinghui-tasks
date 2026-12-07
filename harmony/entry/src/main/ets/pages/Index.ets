@@ -2971,7 +2971,12 @@ struct Index {
           .visibility(this.activeSection === MainSection.profile ? Visibility.Visible : Visibility.None)
           .accessibilityLevel(this.activeSection === MainSection.profile ? 'auto' : 'no-hide-descendants')
         Column() {
-          AgentPage({ dark: this.dark, page: this.activeAppearancePage(), host: this.host })
+          AgentPage({
+            dark: this.dark,
+            page: this.activeAppearancePage(),
+            host: this.host,
+            onOpenTask: (taskId: string) => { this.openEditorById(taskId); }
+          })
         }
         .width('100%')
         .height('100%')
