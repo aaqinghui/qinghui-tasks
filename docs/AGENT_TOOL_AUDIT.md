@@ -1,6 +1,6 @@
 # Agent 工具能力审计（第一版）
 
-- 状态：审计中；工具清单未冻结
+- 状态：第一版决策已确认；`docs/agent-tools.schema.json` 与 CLI 契约测试已产出；工具清单仍为 draft
 - 日期：2026-12-07
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
 - 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
@@ -214,11 +214,13 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 
 影响：Agent 页面如果承诺“管理任务”但只接 CLI 能力，用户会遇到“为什么手机上能做的，助手不能做”。第一版必须明确范围；不要把 CLI 当成产品能力全集。
 
-### 6.8 自然语言与结构化创建的提醒行为不同
+### 6.8 自然语言与结构化创建的提醒数据不同
 
-`quickadd.Parse` 在任务有时间时，默认把 `ReminderTime` 设为 `DueTime`（或按“提前 30 分钟”计算）；结构化 `task add --time 15:00` 不传 `--reminder` 时没有提醒。同一个用户意图，两种入口的可见结果不同。
+`quickadd.Parse` 在任务有时间时，默认把 `ReminderTime` 设为 `DueTime`（或按“提前 30 分钟”计算）；结构化 `task add --time 15:00` 不传 `--reminder` 时不会写 `reminderTimes`。
 
-工具层应明确默认提醒策略：要么统一为“有时间就有提醒”，要么统一为“只有显式提醒才创建”，不能按入口分裂。
+但 Android `NotificationScheduler` 和 Harmony `ReminderPlan.effectiveReminderTimes` 都把 `scheduleTime` 当作默认提醒时间，所以两端在开始时间仍会提醒；差异在服务端数据，其他只读 `reminderTimes` 的客户端可能表现不同。
+
+已确认策略：**有时间就在开始时间提醒**。工具层在 `dueTime` 存在且用户未显式给 `reminderTimes` 时，把 `[dueTime]` 写入提醒数据，保证跨客户端一致；schema 明确这个默认值。
 
 ### 6.9 Agent 归因不稳定
 
@@ -267,20 +269,24 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 - 最近删除恢复/彻底移除：第一版删除后不承诺在 Agent 页面撤销；恢复留在历史记录页。
 - 外部日历、同步协议、备份、管理后台：不属于任务工具。
 
-## 9. 待决策
+## 9. 已确认的决策（2026-12-07）
 
-1. `/agent/commands` 是修文档还是补结构化字段？在决定前，结构化创建只走 `/v1/tasks`。
-2. 变更类操作要不要服务端统一支持 `Idempotency-Key`，还是只在宿主做 operationId 对账？
-3. 第一版是否开放清单项/父子任务/看板列/`allDay`/任务级时区/重复任务 occurrence？
-4. 默认提醒策略统一为“有时间就有提醒”还是“显式提醒才创建”？
-5. 清单/分类校验失败时返回候选列表还是报错？建议返回候选并要求用户确认，不自动创建。
-6. 是否需要 Agent 操作归因（`source`/`updatedBy`）？如果需要，补服务端字段，不靠文档约定。
-7. 移动端工具执行是否确认走本地 Repository + 同步，CLI 只作为桌面 Skill 的执行器？建议是。
+1. **结构化创建走 `/v1/tasks`**；`/agent/commands` 只做自然语言创建。先修 `docs/API.md` 中“支持结构化字段”的错误描述，不新增结构化 Agent 端点。
+2. **变更类操作不等待服务端补全幂等键**：宿主用 `operationId = conversationId:callId` 持久化操作意图，重试时重新读取任务并按版本/状态/清单/`deletedAt` 对账；服务端 `version` 冲突仍是最后防线。
+3. **第一版只开放 8 个工具**：`metadata_list`、`task_list`、`task_get`、`task_create`、`task_update`、`task_complete`、`task_move`、`task_delete`。不开放清单项、父子任务、看板列、`allDay`、任务级时区、批量操作、元数据写入、最近删除恢复和重复任务 occurrence 级操作；`repeat` 只作为任务级规则字段。
+4. **默认提醒策略为“有时间就在开始时间提醒”**。工具层在 `dueTime` 存在、用户未显式给 `reminderTimes` 时写入 `[dueTime]`，避免不同客户端只读 `reminderTimes` 时表现不一致。
+5. **清单/分类必须先校验**。找不到时返回候选并要求用户确认，不自动创建清单，不静默落到 inbox。
+6. **第一版不新增 `source` 字段**。Agent 操作审计使用 `operationId`、`X-Device-Id` 和 `X-Qinghui-Client`；如果后续任务历史需要区分 Agent，再加服务端字段。
+7. **移动端工具执行走本地 Repository + 同步**；CLI 只作为桌面 Skill 的执行器和语义参照，不在 Android/Harmony 上启动 CLI 进程。
 
 ## 10. 下一步
 
-1. 确认第 9 节的 7 个决策，冻结第一版 8 个工具的字段和审批规则。
-2. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures。
-3. 给 CLI 增加契约测试：JSON 成功/错误 envelope、退出码、幂等重放、版本冲突、删除 `--yes`、清单/分类校验缺口。
+1. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures，字段与审批按第 9 节冻结。
+2. 给 CLI 增加契约测试：JSON 成功/错误 envelope、退出码、幂等重放、版本冲突、删除 `--yes`。
+3. 修正 `docs/API.md` 的 `/agent/commands` 结构化字段描述。
 4. 在 AgentRuntimeHost 中实现工具执行器：本地 Repository 优先，服务端同步，`operationId` 持久化与对账。
 5. schema 和测试稳定后再接 Qh Agent UI；不在契约未定时先做页面。
+
+执行记录（2026-12-07）：已产出 [`agent-tools.schema.json`](agent-tools.schema.json) 和
+[`contract_test.go`](../tools/qinghui-cli/internal/cli/contract_test.go)；`go test ./...` 通过。
+schema 的 8 个工具、审批、幂等和默认提醒策略已由测试校验，下一步是 AgentRuntimeHost 的真实工具执行器。
