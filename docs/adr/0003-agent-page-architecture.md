@@ -1,6 +1,6 @@
 # ADR-0003 Agent 页面架构与 Pi 运行时接入
 
-- 状态：已接受（架构方向）；Android Gate A / Gate B 已通过；HarmonyOS Gate A、Tab/页面/WebView 生命周期已通过，真实 renderer kill 待可调试镜像（2026-12-07）
+- 状态：已接受（架构方向）；Android Gate A / Gate B 已通过；HarmonyOS 存储/恢复、Tab/页面/WebView 生命周期已通过，真实 renderer kill 待可调试镜像（2026-12-07）
 - 日期：2026-12-07
 - 决策者：清辉清单技术负责人
 - 关联：[ADR-0001 原生同构组件库](0001-native-qh-component-parity.md)、[ADR-0002 个人计划与清单整理](0002-personal-planning.md)、[体验一致性](../EXPERIENCE_CONSISTENCY.md)、[新页面设计与组件选用](../UI_BUILD_GUIDE.md)、[API](../API.md)、[数据模型](../DATA_MODEL.md)
@@ -342,4 +342,4 @@ HarmonyOS 原生 Spike 已在独立实例 `qh_agent_gate_390`（HarmonyOS 7.0.0 
 
 - AI Elements chat core：5 个源文件、约 1,164 行，Apache-2.0；仓库外 PoC 用 Kotlin 2.2.20 / coroutines 1.10.2 / serialization 1.9.0 编译通过，假 Pi `TextDelta` 事件测试 1/1 通过。未集成 UI，未做设备验收。
 - Pi 运行时：现有 spike 的 bundle 为 533,500 字节（gzip 127,625），隐藏 WebView + `KuiklyNativeHandler` JSON bridge；Android/HarmonyOS 有源码，iOS 只有 bundle；Android 与 HarmonyOS 均已完成原生设备验收（2026-12-07）；Harmony 真实 renderer kill 未执行。
-- Gate A / Gate B：Android 已通过；HarmonyOS Gate A、Tab/页面/WebView 生命周期已通过，真实 renderer kill 待可调试镜像。本文档的“已接受”指架构方向，Durable 存储与 Host 实现已由两端 Spike 结果支持。
+- Gate A / Gate B：Android 已通过；HarmonyOS 存储/恢复、三个崩溃点、业务幂等和 Tab/页面/WebView 生命周期已通过，真实 renderer kill 待可调试镜像。本文档的“已接受”指架构方向，Durable 存储与 Host 实现已由两端 Spike 结果支持。
