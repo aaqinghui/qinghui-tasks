@@ -5,6 +5,7 @@ import { resolveTaskHome } from '../main/ets/data/TaskHome';
 import { SavedTaskFilter, TaskFilterCriteria, TASK_FILTER_ALL } from '../main/ets/data/TaskFilterLogic';
 import { TaskCategory, TaskProject, TaskView } from '../main/ets/data/TaskModels';
 import { datePickerCellDate, datePickerMonth, datePickerNextMonday, datePickerSelectedDay, repeatEndAllowed, replacingFirstReminder, scheduleRangeValid } from '../main/ets/data/TaskScheduleDraft';
+import { hasOpenChildPage, previousChildRoute } from '../main/ets/components/QhChildNavigation';
 
 export default function androidParityTest() {
   describe('AndroidProductionParity', () => {
@@ -35,6 +36,16 @@ export default function androidParityTest() {
       expect(home.filterId).assertEqual('f');
       home.criteria.projectId = '';
       expect(filter.criteria.projectId).assertEqual('p');
+    });
+    it('restoresRootDrawerAvailabilityAfterAChildPageReturns', 0, () => {
+      const root = ['completed'];
+      expect(previousChildRoute(root)).assertEqual('');
+      expect(hasOpenChildPage('completed', root.length)).assertTrue();
+      expect(hasOpenChildPage(previousChildRoute(root), 0)).assertFalse();
+
+      const settings = ['settings', 'completed'];
+      expect(previousChildRoute(settings)).assertEqual('settings');
+      expect(hasOpenChildPage(previousChildRoute(settings), 1)).assertTrue();
     });
     it('fallsBackWhenHomeWasRemovedOrIsTransient', 0, () => {
       const projects = [new TaskProject('old', '旧清单', true)];
