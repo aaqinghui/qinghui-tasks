@@ -31,6 +31,7 @@ export class AgentRuntimeHost {
   @Trace rendererRestarts: number = 0;
   @Trace snapshotJson: string = '';
   @Trace approvalJson: string = '';
+  @Trace historyJson: string = '';
   @Trace hasModelConfig: boolean = false;
 
   controller: webview.WebviewController = new webview.WebviewController();
@@ -71,6 +72,9 @@ export class AgentRuntimeHost {
       } else if (type === 'agentApproval') {
         this.approvalJson = message;
         this.lastEvent = 'agent approval';
+      } else if (type === 'agentHistory') {
+        this.historyJson = message;
+        this.lastEvent = 'agent history';
       } else if (type === 'agentError') {
         this.error = String(parsed.message ?? '助手暂时不可用');
         this.lastEvent = 'agent error';
@@ -178,6 +182,17 @@ export class AgentRuntimeHost {
 
   newConversation(): void {
     this.runJs('window.QhAgent && window.QhAgent.newConversation()');
+  }
+
+  requestHistory(): void {
+    this.runJs('window.QhAgent && window.QhAgent.history()');
+  }
+
+  openConversation(id: string): void {
+    if (id.length === 0) {
+      return;
+    }
+    this.runJs(`window.QhAgent && window.QhAgent.openConversation(${JSON.stringify(id)})`);
   }
 
   approveInRuntime(operationId: string, allow: boolean): void {

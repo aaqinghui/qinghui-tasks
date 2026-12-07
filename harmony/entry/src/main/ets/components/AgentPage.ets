@@ -31,6 +31,16 @@ interface AgentApprovalJson {
   arguments?: Object;
 }
 
+interface AgentConversationJson {
+  id?: string;
+  title?: string;
+  current?: boolean;
+}
+
+interface AgentHistoryJson {
+  conversations?: AgentConversationJson[];
+}
+
 class AgentChatMessage {
   id: string;
   user: boolean;
@@ -62,6 +72,18 @@ class AgentSnapshotView {
   status: string = 'idle';
 }
 
+class AgentConversationView {
+  id: string;
+  title: string;
+  current: boolean;
+
+  constructor(id: string, title: string, current: boolean) {
+    this.id = id;
+    this.title = title;
+    this.current = current;
+  }
+}
+
 @ComponentV2
 export struct AgentPage {
   @Param dark: boolean = false;
@@ -69,6 +91,7 @@ export struct AgentPage {
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local draft: string = '';
   @Local configOpen: boolean = false;
+  @Local historyOpen: boolean = false;
   @Local baseUrl: string = '';
   @Local model: string = '';
   @Local apiKey: string = '';
@@ -137,6 +160,30 @@ export struct AgentPage {
     }
   }
 
+  private history(): AgentConversationView[] {
+    const items: AgentConversationView[] = [];
+    if (this.host.historyJson.length === 0) {
+      return items;
+    }
+    try {
+      const parsed = JSON.parse(this.host.historyJson) as AgentHistoryJson;
+      if (parsed.conversations !== undefined) {
+        parsed.conversations.forEach((item: AgentConversationJson) => {
+          if (item.id !== undefined) {
+            items.push(new AgentConversationView(
+              item.id,
+              item.title === undefined ? '新会话' : item.title,
+              item.current === true
+            ));
+          }
+        });
+      }
+    } catch (_) {
+      return [];
+    }
+    return items;
+  }
+
   private toolLabel(status: string): string {
     if (status === 'pending') { return '等待执行'; }
     if (status === 'running') { return '执行中'; }
@@ -156,6 +203,15 @@ export struct AgentPage {
         dark: this.dark,
         isEnabled: this.host.hasModelConfig,
         onTap: () => { this.host.newConversation(); }
+      })
+      QhTextButton({
+        label: '历史',
+        dark: this.dark,
+        isEnabled: this.host.hasModelConfig,
+        onTap: () => {
+          this.host.requestHistory();
+          this.historyOpen = true;
+        }
       })
       QhTextButton({
         label: '设置',
@@ -371,6 +427,47 @@ export struct AgentPage {
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm })
   }
 
+  @Builder
+  historyBody() {
+    Column({ space: QhSpacing.xs }) {
+      if (this.history().length === 0) {
+        Text('暂无会话')
+          .width('100%')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      } else {
+        List({ space: QhSpacing.xs }) {
+          ForEach(this.history(), (conversation: AgentConversationView) => {
+            ListItem() {
+              Row({ space: QhSpacing.xs }) {
+                Text(conversation.title)
+                  .layoutWeight(1)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .fontSize(QhType.bodyLargeSize)
+                  .fontColor(qhColors(this.dark).ink)
+                if (conversation.current) {
+                  Text('当前')
+                    .fontSize(QhType.bodySmallSize)
+                    .fontColor(qhColors(this.dark).primary)
+                }
+              }
+              .width('100%')
+              .constraintSize({ minHeight: 48 })
+              .onClick(() => {
+                this.host.openConversation(conversation.id);
+                this.historyOpen = false;
+              })
+            }
+          }, (conversation: AgentConversationView) => conversation.id)
+        }
+        .width('100%')
+        .constraintSize({ maxHeight: 360 })
+      }
+    }
+    .width('100%')
+  }
+
   build() {
     Stack() {
       Column() {
@@ -405,6 +502,17 @@ export struct AgentPage {
       }
       .width('100%')
       .height('100%')
+
+      if (this.historyOpen) {
+        QhContentDialog({
+          title: '会话历史',
+          dark: this.dark,
+          primaryLabel: '关闭',
+          onPrimary: () => { this.historyOpen = false; },
+          onDismiss: () => { this.historyOpen = false; },
+          body: () => { this.historyBody() }
+        })
+      }
 
       if (this.configOpen) {
         QhContentDialog({

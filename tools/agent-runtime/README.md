@@ -31,12 +31,14 @@ npm run sync
 页面通过 `QhAgent` 调用：
 
 - `start()`、`send(text, requestId?)`、`stop()`、`newConversation()`、`approve(operationId, allow)`。
+- `history()`、`openConversation(id)`。
 
 事件：
 
 - `agentReady` / `agentConfigMissing`
 - `agentSnapshot`：用户/assistant 消息、`streamingText`、工具状态
 - `agentApproval`
+- `agentHistory`
 - `agentError`
 
 ## 真实模型测试

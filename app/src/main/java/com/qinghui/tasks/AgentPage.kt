@@ -1,12 +1,14 @@
 package com.qinghui.tasks
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -50,6 +52,7 @@ import org.json.JSONObject
 private data class AgentChatMessage(val id: String, val user: Boolean, val text: String)
 private data class AgentToolView(val callId: String, val name: String, val status: String)
 private data class AgentApprovalView(val operationId: String, val name: String, val arguments: String)
+private data class AgentConversationView(val id: String, val title: String, val current: Boolean)
 
 @Composable
 internal fun AgentPage(
@@ -66,6 +69,8 @@ internal fun AgentPage(
     var error by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
     var showConfig by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var conversations by remember { mutableStateOf<List<AgentConversationView>>(emptyList()) }
 
     LaunchedEffect(host) {
         host.events.collectLatest { event ->
@@ -118,6 +123,21 @@ internal fun AgentPage(
                         arguments = event.optJSONObject("arguments")?.toString(2).orEmpty(),
                     )
                 }
+                "agentHistory" -> {
+                    val raw = event.optJSONArray("conversations") ?: JSONArray()
+                    conversations = buildList {
+                        for (index in 0 until raw.length()) {
+                            val item = raw.optJSONObject(index) ?: continue
+                            add(
+                                AgentConversationView(
+                                    id = item.optString("id"),
+                                    title = item.optString("title", "新会话"),
+                                    current = item.optBoolean("current"),
+                                ),
+                            )
+                        }
+                    }
+                }
                 "agentError" -> error = event.optString("message", "助手暂时不可用")
             }
         }
@@ -128,6 +148,10 @@ internal fun AgentPage(
             title = { Text("助手", style = MaterialTheme.typography.titleLarge) },
             actions = {
                 QhTextButton(onClick = { host.newConversation() }, enabled = configured) { Text("新会话") }
+                QhTextButton(onClick = {
+                    showHistory = true
+                    host.requestHistory()
+                }, enabled = configured) { Text("历史") }
                 QhTextButton(onClick = { showConfig = true }) { Text("设置") }
             },
         )
@@ -223,6 +247,47 @@ internal fun AgentPage(
                 draft = ""
             },
             onStop = { host.stopGeneration() },
+        )
+    }
+
+    if (showHistory) {
+        QhAlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("会话历史") },
+            text = {
+                if (conversations.isEmpty()) {
+                    Text("暂无会话", color = Muted)
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(conversations, key = { it.id }) { conversation ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        host.openConversation(conversation.id)
+                                        showHistory = false
+                                    }
+                                    .padding(vertical = QhSpacing.sm),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    conversation.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Ink,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (conversation.current) {
+                                    Text("当前", style = MaterialTheme.typography.bodySmall, color = Blue)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                QhTextButton(onClick = { showHistory = false }) { Text("关闭") }
+            },
         )
     }
 

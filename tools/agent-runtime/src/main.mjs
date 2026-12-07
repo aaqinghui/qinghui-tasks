@@ -199,6 +199,7 @@ function publishSnapshot(view) {
   if (!state) {
     return;
   }
+  touchConversation(view);
   const live = (view.docs && view.docs["pi.live"]) || {};
   const generation = live.generation && live.generation.message;
   const tools = Array.isArray(live.tools)
@@ -394,6 +395,7 @@ async function start() {
     }
     try {
       state = await openRuntime(config);
+      upsertConversation(state.conversation.id, "", Date.now());
       post({ type: "agentReady", conversationId: String(state.conversation.id) });
     } catch (error) {
       if (globalThis.__QH_AGENT_DEBUG__) {
@@ -417,6 +419,7 @@ async function send(text, requestId) {
     return;
   }
   const id = requestId || `qh-${Date.now()}-${++requestSequence}`;
+  upsertConversation(state.conversation.id, content, Date.now());
   try {
     const submission = await state.conversation.submit({
       type: "input",
@@ -469,9 +472,122 @@ async function newConversation() {
     });
     state.conversation = conversation;
     state.watch = watch;
+    upsertConversation(conversation.id, "", Date.now());
     post({ type: "agentReady", conversationId: String(conversation.id) });
   } catch (error) {
     postError(error, "NEW_CONVERSATION_FAILED");
+  }
+}
+
+const INDEX_KEY = "qh-agent-conversations-v1";
+
+function readIndex() {
+  try {
+    if (typeof globalThis.localStorage !== "undefined" && globalThis.localStorage) {
+      const raw = globalThis.localStorage.getItem(INDEX_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    }
+  } catch (_) {
+    // Fall through to the in-memory index.
+  }
+  return Array.isArray(globalThis.__qhConversationIndex) ? globalThis.__qhConversationIndex : [];
+}
+
+function writeIndex(conversations) {
+  globalThis.__qhConversationIndex = conversations;
+  try {
+    if (typeof globalThis.localStorage !== "undefined" && globalThis.localStorage) {
+      globalThis.localStorage.setItem(INDEX_KEY, JSON.stringify(conversations));
+    }
+  } catch (_) {
+    // In-memory fallback is enough for this session.
+  }
+}
+
+function upsertConversation(id, title, updatedAt) {
+  const key = String(id);
+  const conversations = readIndex();
+  let record = conversations.find((item) => String(item.id) === key);
+  if (!record) {
+    record = { id: key, title: "新会话", updatedAt: 0 };
+    conversations.push(record);
+  }
+  if (typeof title === "string" && title.trim().length > 0 &&
+      (record.title === "新会话" || record.title.length === 0)) {
+    record.title = title.trim().slice(0, 24);
+  }
+  if (typeof updatedAt === "number" && updatedAt > 0) {
+    record.updatedAt = Math.max(record.updatedAt, updatedAt);
+  }
+  writeIndex(conversations);
+  return record;
+}
+
+function touchConversation(view) {
+  if (!state) {
+    return;
+  }
+  let title = "";
+  for (const entry of view.entries) {
+    const message = Array.isArray(entry.model) && entry.model.length > 0 ? entry.model[0] : undefined;
+    if (entry.kind === "pi.user" && message && typeof message.content === "string" &&
+        message.content.trim().length > 0) {
+      title = message.content.trim();
+    }
+  }
+  upsertConversation(state.conversation.id, title, Date.now());
+}
+
+async function history() {
+  if (!state) {
+    post({ type: "agentHistory", conversations: [] });
+    return;
+  }
+  const conversations = readIndex().slice().sort((left, right) => right.updatedAt - left.updatedAt);
+  post({
+    type: "agentHistory",
+    conversations: conversations.map((item) => ({
+      id: String(item.id),
+      title: item.title.length > 0 ? item.title : "新会话",
+      updatedAt: item.updatedAt,
+      current: String(item.id) === String(state.conversation.id),
+    })),
+  });
+}
+
+async function openConversation(id) {
+  if (!state) {
+    return;
+  }
+  try {
+    const numericId = Number(id);
+    const conversation = await state.harness.conversation(
+      Number.isInteger(numericId) ? numericId : id,
+      context,
+    );
+    if (!conversation) {
+      postError(new Error("会话不存在"), "CONVERSATION_NOT_FOUND");
+      return;
+    }
+    await state.watch.stop();
+    const watch = await conversation.watch(context, { min: 50, max: 100 });
+    watch.start(async (call) => {
+      if (call.kind === "value") {
+        publishSnapshot(call.value);
+      }
+    });
+    state.conversation = conversation;
+    state.watch = watch;
+    upsertConversation(conversation.id, "", Date.now());
+    publishSnapshot(watch.value);
+    post({ type: "agentReady", conversationId: String(conversation.id) });
+  } catch (error) {
+    postError(error, "CONVERSATION_OPEN_FAILED");
   }
 }
 
@@ -488,6 +604,8 @@ globalThis.QhAgent = {
   send,
   stop,
   newConversation,
+  history,
+  openConversation,
   approve,
 };
 start().catch((error) => postError(error, "START_FAILED"));

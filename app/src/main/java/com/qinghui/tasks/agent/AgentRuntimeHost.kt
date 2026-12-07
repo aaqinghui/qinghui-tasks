@@ -99,6 +99,15 @@ class AgentRuntimeHost private constructor(context: Context) {
         evaluate("window.QhAgent && window.QhAgent.newConversation()")
     }
 
+    fun requestHistory() {
+        evaluate("window.QhAgent && window.QhAgent.history()")
+    }
+
+    fun openConversation(id: String) {
+        if (id.isBlank()) return
+        evaluate("window.QhAgent && window.QhAgent.openConversation(${JSONObject.quote(id)})")
+    }
+
     fun approveInRuntime(operationId: String, allow: Boolean) {
         evaluate("window.QhAgent && window.QhAgent.approve(${JSONObject.quote(operationId)}, $allow)")
     }

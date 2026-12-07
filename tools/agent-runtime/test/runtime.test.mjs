@@ -139,11 +139,37 @@ assert.equal(created.dueTime, "15:00");
 const final = snapshots[snapshots.length - 1];
 const answer = final.messages.filter((message) => message.role === "assistant").pop();
 assert.ok(answer && answer.text.length > 0, "expected a final assistant answer");
+const firstConversationId = messages.find((message) => message.type === "agentReady").conversationId;
+
+await globalThis.QhAgent.newConversation();
+await waitFor(() => messages.filter((message) => message.type === "agentReady").length >= 2);
+await globalThis.QhAgent.send("请用 task_create 创建任务：明天上午十点开会。", "e2e-second");
+await waitFor(() => {
+  const latest = messages.filter((message) => message.type === "agentSnapshot").pop();
+  return latest && latest.status === "idle" &&
+    latest.messages.some((message) => message.role === "user" && message.text.includes("十点"));
+});
+
+await globalThis.QhAgent.history();
+await waitFor(() => messages.some((message) => message.type === "agentHistory"));
+const history = messages.filter((message) => message.type === "agentHistory").pop();
+assert.equal(history.conversations.length, 2, "expected two conversations");
+assert.ok(history.conversations.some((item) => item.title.includes("明天")), "expected conversation title from first user message");
+assert.ok(history.conversations.some((item) => item.current), "expected a current conversation");
+
+await globalThis.QhAgent.openConversation(firstConversationId);
+await waitFor(() => {
+  const latest = messages.filter((message) => message.type === "agentSnapshot").pop();
+  return latest && latest.conversationId === firstConversationId &&
+    latest.messages.some((message) => message.role === "user");
+});
+
 console.log(JSON.stringify({
   ok: true,
   task: created,
   answer: answer.text,
   snapshots: snapshots.length,
+  conversations: history.conversations,
   calls: calls.map((call) => ({ name: call.name, operationId: call.operationId })),
 }, null, 2));
 await globalThis.QhAgent.stop();
