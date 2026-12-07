@@ -1,6 +1,6 @@
 # ADR-0003 Agent 页面架构与 Pi 运行时接入
 
-- 状态：已接受（架构方向）；Android Gate A / Gate B 已通过（2026-12-07），HarmonyOS Gate 待签名和设备验证
+- 状态：已接受（架构方向）；Android Gate A / Gate B 已通过；HarmonyOS Gate A、Tab/页面/WebView 生命周期已通过，真实 renderer kill 待可调试镜像（2026-12-07）
 - 日期：2026-12-07
 - 决策者：清辉清单技术负责人
 - 关联：[ADR-0001 原生同构组件库](0001-native-qh-component-parity.md)、[ADR-0002 个人计划与清单整理](0002-personal-planning.md)、[体验一致性](../EXPERIENCE_CONSISTENCY.md)、[新页面设计与组件选用](../UI_BUILD_GUIDE.md)、[API](../API.md)、[数据模型](../DATA_MODEL.md)
@@ -266,7 +266,14 @@ Android 原生 Spike 已在独立模拟器 `emulator-5556`（AVD `qinghui_visual
 
 结论：Android 采用 Pi Durable + IndexedDB，Host 采用 App 级单例 + 隐藏 WebView；Application Context 创建隐藏 WebView 在本 Spike 的 Activity 重建中可用。
 
-HarmonyOS：HAP 仍为 unsigned，仓库和本机没有可用签名材料；未操作需求方已有的 Harmony 模拟器实例。ArkWeb 的 `loadData(..., 'https://qinghui.local/')` origin、IndexedDB、renderer 生命周期均未做设备验证，不能由 Android 结果外推。
+HarmonyOS 原生 Spike 已在独立实例 `qh_agent_gate_390`（HarmonyOS 7.0.0 / API 26，headless）完成；现有 6 个实例未启动、未修改：
+
+- 该 release 模拟器接受 unsigned HAP；真机仍按签名要求处理，不把这个结果外推。
+- 初始 `origin=https://qinghui.local`，`indexedDb=true`。
+- Gate A：`seed`/`verify` 同一 `submissionId=8`；中断恢复前后 `submissionId=33` 不变；业务 `taskCount=1`、第二次 `replayed=true`；三个崩溃点恢复后 `status=done`，after-tool 的 `toolResultCount` 不增加；WebView 重建、app kill 后 `verify` 仍为同一 `submissionId`。
+- 发现并修复：WebView 重建曾重新从 `resource://rawfile` 加载，origin 变化导致 IndexedDB 换库；重建前重置 `fixedOriginLoaded` 后恢复固定 origin。
+- Gate B：Tab 切换 ticks 16→59→62；Agent 页面重建 ticks 223→258；WebView 重建 `webViewGeneration=2`。
+- 未验证：真实 renderer kill。release 镜像不可 debug，shell uid 2000 无法 kill `:render`，`smode` 返回 `Cannot set root run mode in undebuggable version`，`chrome://crash` 与 `chrome://inducebrowsercrashforrealz` 均未触发 `onRenderExited`；仅验证了显式模拟 `onRenderExited` 的恢复路径（`rendererRestarts=1`、固定 origin）。
 
 证据与复现步骤见 [`spike/README.md`](../../spike/README.md)。
 
@@ -329,10 +336,10 @@ HarmonyOS：HAP 仍为 unsigned，仓库和本机没有可用签名材料；未�
 | ArkGenie | 局部复用 UI-only | 无 tag/Release/OHPM；`chat-ui` 依赖 `core`；无工具审批/业务卡片槽位；全 V2/API 26 结构匹配 |
 | KuiklyChatUI | 不采用 | Kuikly 页面运行时；Kotlin 2.1.21 冲突；Android ~9.7MiB AAR；无 LICENSE 文件/POM license；无工具审批 |
 | FluidMarkdown | 不做统一层 | Android View/源码集成/2.95 万行 Java；LazyColumn 卡顿 #41；Harmony 流式/暗色/标题问题；2026-01 后无提交 |
-| Pi 1.8.0 | 固定采用 | MIT；现有 533,500 字节 bundle；隐藏 WebView + bridge；Android Durable 已通过 Gate A，Harmony 待验证 |
+| Pi 1.8.0 | 固定采用 | MIT；现有 533,500 字节 bundle；隐藏 WebView + bridge；Android/Harmony Durable 已通过 Gate A，Harmony 真实 renderer kill 待验证 |
 
 ## 附录 C：PoC 与证据状态
 
 - AI Elements chat core：5 个源文件、约 1,164 行，Apache-2.0；仓库外 PoC 用 Kotlin 2.2.20 / coroutines 1.10.2 / serialization 1.9.0 编译通过，假 Pi `TextDelta` 事件测试 1/1 通过。未集成 UI，未做设备验收。
-- Pi 运行时：现有 spike 的 bundle 为 533,500 字节（gzip 127,625），隐藏 WebView + `KuiklyNativeHandler` JSON bridge；Android/HarmonyOS 有源码，iOS 只有 bundle；Android 已完成原生设备验收（2026-12-07），HarmonyOS 未做设备验收。
-- Gate A / Gate B：Android 已通过（2026-12-07）；HarmonyOS 待签名和设备验证。本文档的“已接受”指架构方向，Durable 存储与 Host 实现已由 Android Spike 结果支持。
+- Pi 运行时：现有 spike 的 bundle 为 533,500 字节（gzip 127,625），隐藏 WebView + `KuiklyNativeHandler` JSON bridge；Android/HarmonyOS 有源码，iOS 只有 bundle；Android 与 HarmonyOS 均已完成原生设备验收（2026-12-07）；Harmony 真实 renderer kill 未执行。
+- Gate A / Gate B：Android 已通过；HarmonyOS Gate A、Tab/页面/WebView 生命周期已通过，真实 renderer kill 待可调试镜像。本文档的“已接受”指架构方向，Durable 存储与 Host 实现已由两端 Spike 结果支持。
