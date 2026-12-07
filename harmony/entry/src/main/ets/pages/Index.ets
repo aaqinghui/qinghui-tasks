@@ -2,7 +2,7 @@ import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteracti
 import { QhDialogWindow } from '../components/QhDialogWindow';
 import { bundleManager } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
-import { ChildNavigation, hasOpenChildPage, previousChildRoute } from '../components/QhChildNavigation';
+import { ChildNavigation } from '../components/QhChildNavigation';
 import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
 import { resolveTaskHome } from '../data/TaskHome';
 import { SyncSettingsPage } from './SyncSettingsPage';
@@ -462,7 +462,10 @@ struct Index {
 
   aboutToAppear(): void {
     this.pathStack.setInterception({ didShow: (_from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar) => {
-      this.childNavigation.select(typeof to === 'string' ? '' : to.pathInfo.name);
+      this.childNavigation.showRoute(
+        typeof to === 'string' ? '' : to.pathInfo.name,
+        this.pathStack.size()
+      );
     } });
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
     this.largeFont = this.detectLargeFont();
@@ -497,7 +500,7 @@ struct Index {
   }
 
   private drawerCanOpen(): boolean {
-    return !hasOpenChildPage(this.childNavigation.route, this.pathStack.size()) &&
+    return this.childNavigation.drawerAvailable() && this.pathStack.size() === 0 &&
       !this.searchOpen && this.externalDetail === undefined && this.managerOrigin === undefined &&
       (this.activeSection !== MainSection.calendar || this.calendarViewMode === CalendarViewMode.list ||
         this.calendarViewMode === CalendarViewMode.year) &&
@@ -923,7 +926,7 @@ struct Index {
     while (this.pathStack.size() > 0) {
       this.pathStack.pop(false);
     }
-    this.childNavigation.select('');
+    this.childNavigation.clearRoute();
     this.searchOpen = false;
     this.searchQuery = '';
     this.contextFilterOpen = false;
@@ -2240,7 +2243,7 @@ struct Index {
     if (pathNames.length > 0) {
       this.pathStack.pop(animated);
     }
-    this.childNavigation.select(previousChildRoute(pathNames));
+    this.childNavigation.closeCurrent(pathNames);
   }
 
   private async changeCompletedMode(mode: string): Promise<void> {
@@ -3686,7 +3689,7 @@ struct Index {
         onClose: () => { this.popChildPage(); },
         onApplied: (project: TaskProject) => {
           while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
-          this.childNavigation.select('');
+          this.childNavigation.clearRoute();
           this.selectProject(project.id, project.name);
           this.showSnackbar('已用模板创建清单', '');
         }

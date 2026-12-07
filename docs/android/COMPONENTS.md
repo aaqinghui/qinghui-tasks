@@ -2,7 +2,7 @@
 
 Android 快速录入、排期、检查项、快捷操作、任务筛选、日历与矩阵筛选和重复设置统一进入 `QhBottomFormHost`。调用方提供面板高度、遮罩和点击空白的处理。任务与日历筛选保留空白处不关闭，重复设置允许空白处返回上一层。居中确认与表单继续用 `QhAlertDialog`。月历和排期的共享决定位于 `interaction/QhInteractionRules.kt`，从[双端界面基础](../UI_FOUNDATION.md)查规则与走查入口。
 
-更新时间：2026-11-26
+更新时间：2026-12-07
 
 [全局外观 v2 的生产入口、控件与布局盘点](APPEARANCE_V2.md)
 
@@ -33,7 +33,9 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 设置的外观、底栏页面、月视图显示、已完成任务和外部日历订阅在 `SettingsNavigationState.childPage` 登记为整屏子页，来源为设置或「我的」。`SettingsShellHost` 持有 `QhChildPageMotion`，将实际父页交给 `qhChildPageParent`、子页交给 `QhChildPageHost`。父页和新页按整屏宽度首尾相接移动：push 时父页退到 `-1×宽`，子页从 `+1×宽` 进入；pop 反向。`QhChildPageMotion.open` 会标记这次重新入场，宿主在动画前把残留 progress 归零。「我的」来源即使导航栈已清空，只要子页仍在退场就继续保留宿主，直到 `settle(0)` 和 `finishReturn()` 完成。增加同类入口时在目的地表登记页面，用宿主提供的返回动作关闭。页面自身渲染内容。同步与备份、关于等弹窗沿用独立层级。[共享导航规范](../DESIGN.md#navigation-motion)
 
-两个画面复用同一个进度。LTR 时子页的横向位置为屏宽乘以（1 − 进度），来源页为负四分之一屏宽乘以进度，RTL 镜像。宿主保留来源页的实际组合与列表位置，子页在退出动画结束时释放。系统边缘手势按返回进度更新，取消时保留原子页，完成后返回一次。顶栏按钮和普通系统返回走同一条路径。归档、表单保存及子页上层弹窗优先处理返回。成功返回后，焦点交回原入口。
+两个画面复用同一个进度。LTR 时子页的横向位置为屏宽乘以（1 − 进度），来源页为负一屏宽乘以进度，RTL 镜像。宿主保留来源页的实际组合与列表位置，子页在退出动画结束时释放。系统边缘手势按返回进度更新，取消时保留原子页，完成后返回一次。顶栏按钮和普通系统返回走同一条路径。归档、表单保存及子页上层弹窗优先处理返回。成功返回后，焦点交回原入口。
+
+`PageTransition` 不得再维护第二份 `retained` 状态；子页是否已经退场只由 `QhChildPageHost` 判断。否则视觉上已返回主页的透明子页仍可能继续拦截抽屉和列表手势。
 
 `QhChildPageHost` 的 `backgroundColor` 在整屏子页第一帧铺满不透明画布。设置入口必须在开始位移前提供该底色，不能等子页内容首次组合后再补背景；父页、子页仍只使用同一个 `QhChildPageMotion.progress`。
 
@@ -342,7 +344,7 @@ tools/android_main_activity_audit.sh
 | 设置导航状态与返回决策 | `SettingsNavigationState.kt` | 纯 Kotlin 栈 reducer；覆盖设置根页、同步与备份、服务器、S3、冲突和外部日历 |
 | 设置页面与 launcher | `SettingsShellHost.kt` | 只持有页面级 Compose 状态；`CreateDocument`/`OpenDocument` 和备份摘要弹窗不再回到应用壳 |
 | 外部日历页面接线 | `ExternalCalendarController.kt` / `ExternalCalendarPageHost.kt` | 管理列表、动作、错误提示和选中事件；独立缓存，不进入任务统计 |
-| 统一页面转场 | `PageTransition.kt` | 设置、外部日历、管理和已完成页复用同一 160/220/100/150ms 动画 |
+| 统一页面转场 | `PageTransition.kt` | 设置、外部日历、管理、归档和公共计划页复用 `QhMotion.Emphasized`（260ms）父子整屏转场 |
 | 应用壳 | `MainActivity.kt` | 只保留 Activity、主分区/任务页状态、抽屉、数据刷新和页面编排 |
 
 设置返回优先级固定为：已完成归档 → 设置栈顶（子层逐级退回）→ 管理页 → 搜索 →

@@ -8,9 +8,27 @@ class BackLayer {
 @ObservedV2
 export class ChildNavigation {
   @Trace route: string = '';
+  @Trace pathDepth: number = 0;
   private layers: BackLayer[] = [];
 
-  select(route: string): void { this.route = route; }
+  showRoute(route: string, pathDepth: number): void {
+    this.route = route;
+    this.pathDepth = Math.max(0, pathDepth);
+  }
+
+  closeCurrent(pathNamesBeforePop: string[]): void {
+    this.route = previousChildRoute(pathNamesBeforePop);
+    this.pathDepth = Math.max(0, pathNamesBeforePop.length - 1);
+  }
+
+  clearRoute(): void {
+    this.route = '';
+    this.pathDepth = 0;
+  }
+
+  drawerAvailable(): boolean {
+    return !hasOpenChildPage(this.route, this.pathDepth);
+  }
 
   addLayer(close: () => void): void {
     this.removeLayer(close);
