@@ -108,6 +108,12 @@ HarmonyOS 落地：入口 → 页面 → 状态分支 → 公共组件/宿主 �
 
 验收门禁只确认功能、接线和回归没有坏，不能补出体验一致。体验一致先由开工前的共同契约和两端同构实现保证；门禁通过只说明实现没有破坏它。
 
+门禁按构建输入触发，不按编辑次数或提交次数重跑，完整判定见 `AGENTS.md` 第 5.1 节：
+
+- 开发中只跑受影响的最小测试；同一批改动收口时，再对最终树集中跑一次完整门禁。
+- 只提交、改提交说明、准备回复或改不参与构建的文档，不重跑已有结果；合并或变基带入新输入时，以最终树补跑受影响范围。
+- 本地与 CI 是不同环境的证据，不算重复；打 tag 本身不触发本地重跑，但 CI 仍从 tag 输入构建、测试和验签。
+
 构建会执行 `tools/check_qh_visual_ownership.py`。页面或业务组件新增原生可视控件、
 进度环绕过 `QhSpinner`/`QhProgress`、图标绕过 `QhIcon` 时，先停下补公共组件；
 基线只冻结旧债，不要为新增代码改基线放行。
@@ -127,6 +133,10 @@ python3 tools/check_ui_presentations.py harmony --root . --design-root .
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
+
+本批新增或修改 `app/src/androidTest` 时，再执行
+`./gradlew :app:assembleDebugAndroidTest`。`testDebugUnitTest` 不执行 instrumentation；
+未在用户当轮指定设备上运行时，交付写“instrumentation 已编译，未执行”，不能写“回归通过”。
 
 仅构建现有提交时只执行对应构建目标，不运行单测、Lint、共享检查或设备用例。
 

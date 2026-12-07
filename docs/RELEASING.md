@@ -163,6 +163,10 @@ python3 tools/agent_worktree.py check
 
 ### 4.4 运行门禁
 
+发布门禁必须在 tag 对应的构建输入上有结果。release 分支已对同一输入跑过时，打 tag 不要求本地重跑；
+CI 仍从 tag 的干净输入重新构建 Android 正式包、运行对应测试并验签，两处结果是不同环境的证据，
+不算重复。构建或版本脚本读取 tag 时，tag 元数据属于构建输入，不能沿用旧结果。
+
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 (cd harmony && hvigorw test --mode module -p product=default -p module=entry@default --no-daemon)
