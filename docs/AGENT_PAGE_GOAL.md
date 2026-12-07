@@ -27,10 +27,11 @@
 - [x] Harmony `agent_operations` 表与 RelationalStore 迁移
 - [x] 意图先落库，任务写入独立事务；崩溃后按确定性 ID 和操作记录对账
 - [x] Android 生产 `AgentToolStore` 适配现有 `TaskRepository` / 元数据 Store
-- [ ] Harmony 生产 `AgentToolStore` 适配现有 `TaskRepository`
+- [x] Harmony 生产 `AgentToolStore` 适配现有 `TaskRepository`
 - [x] 本地并发令牌：Android 使用 `Task.updatedAt`，Harmony 使用原生 `Task.version`
 - [ ] 逐次审批：工具卡 → 原生审批面板 → 执行
-- [x] 生产工具执行器接入 Host，不再使用 spike 内存/JSON/Preferences Store
+- [x] Android 生产工具执行器接入 Host，不再使用 spike 内存/JSON Store
+- [ ] Harmony 生产工具执行器接入 ArkWeb Host，替换 spike Preferences Store
 
 ### M3 Agent 页面共同体验
 

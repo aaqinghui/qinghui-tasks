@@ -1671,6 +1671,179 @@ export class TaskRepository {
     return updated;
   }
 
+  getAgentTasksSync(includeDeleted: boolean): Task[] {
+    const sql = `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks` +
+      (includeDeleted ? '' : ' WHERE deleted = 0');
+    return this.readTasks(this.requireStore().querySqlSync(sql));
+  }
+
+  getAgentTaskSync(taskId: string): Task | undefined {
+    const tasks = this.readTasks(this.requireStore().querySqlSync(
+      `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks WHERE id = ?`, [taskId]
+    ));
+    return tasks.length > 0 ? tasks[0] : undefined;
+  }
+
+  getAgentProjectsSync(): TaskProject[] {
+    const result = this.requireStore().querySqlSync(
+      'SELECT id, name, archived, updated_at, color FROM projects ORDER BY archived ASC, name ASC'
+    );
+    const items: TaskProject[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new TaskProject(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getLong(result.getColumnIndex('archived')) === 1,
+          result.getLong(result.getColumnIndex('updated_at')),
+          result.getString(result.getColumnIndex('color'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  getAgentCategoriesSync(): TaskCategory[] {
+    const result = this.requireStore().querySqlSync(
+      'SELECT id, name, color, icon, updated_at, deleted_at, dirty FROM categories WHERE deleted_at = 0 ORDER BY name, id'
+    );
+    const items: TaskCategory[] = [];
+    try {
+      while (result.goToNextRow()) {
+        const category = new TaskCategory(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getString(result.getColumnIndex('color')),
+          result.getString(result.getColumnIndex('icon')),
+          result.getLong(result.getColumnIndex('updated_at'))
+        );
+        category.deletedAt = result.getLong(result.getColumnIndex('deleted_at'));
+        category.dirty = result.getLong(result.getColumnIndex('dirty')) !== 0;
+        items.push(category);
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  getAgentTagsSync(): TaskTag[] {
+    const result = this.requireStore().querySqlSync(
+      'SELECT id, project_id, name, color FROM tags ORDER BY name ASC'
+    );
+    const items: TaskTag[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new TaskTag(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('project_id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getString(result.getColumnIndex('color'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  getAgentOperationSync(operationId: string): AgentOperationRecord | undefined {
+    const result = this.requireStore().querySqlSync(
+      `SELECT id, tool, status, task_id, expected_version, intent_json, result_json, error, created_at, updated_at
+       FROM agent_operations WHERE id = ?`, [operationId]
+    );
+    try {
+      if (!result.goToNextRow()) {
+        return undefined;
+      }
+      const record = new AgentOperationRecord(
+        result.getString(result.getColumnIndex('id')),
+        result.getString(result.getColumnIndex('tool')),
+        result.getString(result.getColumnIndex('status')),
+        result.getLong(result.getColumnIndex('created_at')),
+        result.getLong(result.getColumnIndex('updated_at'))
+      );
+      record.taskId = result.getString(result.getColumnIndex('task_id'));
+      record.expectedVersion = result.getLong(result.getColumnIndex('expected_version'));
+      record.intentJson = result.getString(result.getColumnIndex('intent_json'));
+      record.resultJson = result.getString(result.getColumnIndex('result_json'));
+      record.error = result.getString(result.getColumnIndex('error'));
+      return record;
+    } finally {
+      result.close();
+    }
+  }
+
+  putAgentOperationSync(record: AgentOperationRecord): void {
+    this.requireStore().insertSync(
+      'agent_operations', agentOperationValues(record), relationalStore.ConflictResolution.ON_CONFLICT_REPLACE
+    );
+  }
+
+  insertAgentTaskSync(task: Task): Task {
+    const saved = withLocalTaskEdit(task, task);
+    saved.version = 1;
+    if (saved.createdAt === 0) {
+      saved.createdAt = Date.now();
+    }
+    this.requireStore().insertSync('tasks', this.toValues(saved));
+    this.notifyChanged(saved, 'agent-insert');
+    return saved;
+  }
+
+  updateAgentTaskSync(task: Task, expectedVersion: number): Task | undefined {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const current = this.getAgentTaskSync(task.id);
+      if (current === undefined || current.deleted || current.version !== expectedVersion) {
+        store.rollBack();
+        return undefined;
+      }
+      const next = withLocalTaskEdit(task, current);
+      next.version = current.version + 1;
+      const predicates = new relationalStore.RdbPredicates('tasks');
+      predicates.equalTo('id', task.id);
+      if (store.updateSync(this.toValues(next), predicates) !== 1) {
+        store.rollBack();
+        return undefined;
+      }
+      store.commit();
+      this.notifyChanged(next, 'agent-update');
+      return next;
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
+  deleteAgentTaskSync(taskId: string, expectedVersion: number): Task | undefined {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const current = this.getAgentTaskSync(taskId);
+      if (current === undefined || current.deleted || current.version !== expectedVersion) {
+        store.rollBack();
+        return undefined;
+      }
+      const tombstone = withDeleted(current);
+      const predicates = new relationalStore.RdbPredicates('tasks');
+      predicates.equalTo('id', taskId);
+      if (store.updateSync(this.toValues(tombstone), predicates) !== 1) {
+        store.rollBack();
+        return undefined;
+      }
+      store.commit();
+      this.notifyChanged(tombstone, 'agent-delete');
+      return tombstone;
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
   async saveTask(task: Task, isNew: boolean): Promise<Task> {    if (isNew) {
       const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);

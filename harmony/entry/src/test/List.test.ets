@@ -10,6 +10,7 @@ import quickAddParserTest from './QuickAddParser.test';
 import taskJsonTest from './TaskJson.test';
 import taskEditorLogicTest from './TaskEditorLogic.test';
 import iconCatalogTest from './IconCatalog.test';
+import agentToolExecutorTest from './AgentToolExecutor.test';
 import calendarViewLogicTest from './CalendarViewLogic.test';
 import behaviorVectorsTest from './BehaviorVectors.test';
 import reminderPlanTest from './ReminderPlan.test';
@@ -52,6 +53,7 @@ export default function testsuite() {
   taskJsonTest();
   taskEditorLogicTest();
   iconCatalogTest();
+  agentToolExecutorTest();
   calendarViewLogicTest();
   behaviorVectorsTest();
   reminderPlanTest();
