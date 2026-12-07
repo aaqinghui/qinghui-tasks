@@ -186,6 +186,9 @@ CLI 是服务端面向终端和 Agent 的入口。更多实现细节见
 (cd web/admin && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test)
 ```
 
+以上是批次收口门禁；同一构建输入已有通过结果时不重复跑，合并或变基带入新输入时才补跑。
+判定见 [开发约定第 5.1 节](AGENTS.md#51-重跑判定)。
+
 欢迎提交 Issue 和 Pull Request。改动公共组件、数据模型或同步协议前，请先在
 Issue 中说明用户场景和兼容性影响。
 

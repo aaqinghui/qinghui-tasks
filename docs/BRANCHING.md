@@ -45,6 +45,9 @@
    python3 tools/check_ui_presentations.py harmony --root .
    ```
 
+   检查按批次收口执行：开发中跑受影响测试，审阅和合并前对最终树集中跑一次完整门禁；
+   同一构建输入已有结果时不重复。判定见 [`AGENTS.md` 第 5.1 节](../AGENTS.md#51-重跑判定)。
+
 5. 功能提交到短分支，审阅和集中验收后合回 `main`：
 
    ```sh
