@@ -13,6 +13,7 @@ import {
   normalizeServerUrl,
   sessionExpiredText
 } from './AuthFormLogic';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {
   ConflictSnapshot,
   FiltersRequestJson,
@@ -80,6 +81,7 @@ import {
 import { SyncProcessLease, SyncProcessLock } from './SyncProcessLock';
 import { SyncRunCoordinator } from './SyncRunCoordinator';
 import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
+import { ReminderService } from '../reminders/ReminderService';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
@@ -91,6 +93,8 @@ export type SyncStatusListener = (outcome: SyncOutcome) => void;
 export class AuthOperationResult {
   requiresSwitchConfirmation: boolean = false;
   requiresFirstLoginMerge: boolean = false;
+  requiresOfflineLogoutConfirmation: boolean = false;
+  requiresOfflineSwitchConfirmation: boolean = false;
   sessionActive: boolean = false;
   outcome: SyncOutcome = new SyncOutcome();
   message: string = '';
@@ -99,16 +103,30 @@ export class AuthOperationResult {
     requiresSwitchConfirmation: boolean = false,
     sessionActive: boolean = false,
     outcome: SyncOutcome = new SyncOutcome(),
-    message: string = ''
+    message: string = '',
+    requiresOfflineLogoutConfirmation: boolean = false,
+    requiresOfflineSwitchConfirmation: boolean = false
   ) {
     this.requiresSwitchConfirmation = requiresSwitchConfirmation;
     this.sessionActive = sessionActive;
     this.outcome = outcome;
     this.message = message;
+    this.requiresOfflineLogoutConfirmation = requiresOfflineLogoutConfirmation;
+    this.requiresOfflineSwitchConfirmation = requiresOfflineSwitchConfirmation;
   }
 }
 
 class PendingFirstLoginMerge {
+  readonly session: SyncSession;
+  readonly serverUrl: string;
+
+  constructor(session: SyncSession, serverUrl: string) {
+    this.session = session;
+    this.serverUrl = serverUrl;
+  }
+}
+
+class PendingOfflineSwitch {
   readonly session: SyncSession;
   readonly serverUrl: string;
 
@@ -162,6 +180,7 @@ export class SyncEngine {
   private initialized: boolean = false;
   private sessionChanging: boolean = false;
   private pendingFirstLoginMerge: PendingFirstLoginMerge | undefined = undefined;
+  private pendingOfflineSwitch: PendingOfflineSwitch | undefined = undefined;
   private lastAutoSyncAt: number = 0;
   private listeners: SyncStatusListener[] = [];
 
@@ -390,6 +409,13 @@ export class SyncEngine {
       (await this.repository.pendingOrganization()).length > 0;
   }
 
+  private async reconcileRemindersAfterAccountClear(): Promise<void> {
+    try {
+      await ReminderService.shared().reconcile(false);
+    } catch (_) {
+    }
+  }
+
   async authenticate(mode: string, input: AuthFormInput, switchConfirmed: boolean): Promise<AuthOperationResult> {
     return this.changeSession(() => this.authenticateOnce(mode, input, switchConfirmed));
   }
@@ -399,7 +425,7 @@ export class SyncEngine {
     input: AuthFormInput,
     switchConfirmed: boolean
   ): Promise<AuthOperationResult> {
-    if (this.pendingFirstLoginMerge !== undefined) {
+    if (this.pendingFirstLoginMerge !== undefined || this.pendingOfflineSwitch !== undefined) {
       throw new Error('请先选择本机任务的处理方式');
     }
     const serverUrl = normalizeServerUrl(input.serverUrl);
@@ -417,41 +443,54 @@ export class SyncEngine {
     const email = input.email.trim().toLowerCase();
     const currentServer = normalizeServerUrl(await this.settings.getServerUrl());
     const changesAccount = current !== undefined &&
-      (current.email.toLowerCase() !== email || currentServer !== serverUrl);
+      QhInteractionRules.accountIdentityChanges(current.email, currentServer, email, serverUrl);
     if (changesAccount && !switchConfirmed) {
       return new AuthOperationResult(
         true,
         false,
         new SyncOutcome(),
-        '切换账号前会先同步当前账号，并清理本机旧账号数据。'
+        QhInteractionRules.accountSwitchConfirmBody
       );
     }
-    if (changesAccount && !currentAuthenticated) {
-      throw new HttpSyncError(
-        HttpErrorKind.unauthorized,
-        'Cannot switch while previous session is expired',
-        401,
-        'UNAUTHORIZED',
-        '旧账号会话已失效，无法先同步。请重新登录原账号完成同步后再切换。'
-      );
-    }
+    let preSyncFailure = false;
+    let preSyncError = '';
     if (changesAccount) {
-      const syncOutcome = await this.syncNow(false);
-      if (syncOutcome.status !== SyncTaskStatus.success ||
-        syncOutcome.conflicts > 0 ||
-        await this.hasUnsyncedData()) {
-        throw new HttpSyncError(
-          HttpErrorKind.network,
-          'Previous account sync did not finish',
-          0,
-          '',
-          '旧账号仍有未同步数据或冲突，已取消切换；本机数据保持不变。'
-        );
+      if (!currentAuthenticated) {
+        preSyncFailure = true;
+        preSyncError = '旧账号会话已失效';
+      } else {
+        try {
+          const syncOutcome = await this.syncNow(false);
+          const syncFailed = syncOutcome.status !== SyncTaskStatus.success;
+          const unsynced = await this.hasUnsyncedData();
+          preSyncFailure = QhInteractionRules.accountSyncRequiresRiskConfirmation(
+            syncFailed,
+            syncOutcome.conflicts,
+            unsynced
+          );
+          if (preSyncFailure) {
+            preSyncError = syncFailed
+              ? (syncOutcome.message.length > 0
+                ? syncOutcome.message : QhInteractionRules.accountOfflineDefaultDetail)
+              : QhInteractionRules.accountOfflinePendingDetail;
+          }
+        } catch (error) {
+          preSyncFailure = true;
+          preSyncError = error instanceof HttpSyncError
+            ? (error as HttpSyncError).userMessage
+            : '旧服务器暂时无法连接';
+        }
       }
     }
     const deviceId = await this.settings.getDeviceId();
     const deviceName = await this.settings.getDeviceName();
     const client = new HttpSyncClient(serverUrl, deviceId);
+    const oldClient = changesAccount ? await this.client() : undefined;
+    let oldToken = '';
+    if (changesAccount) {
+      const oldSecure = await this.secure.read();
+      oldToken = oldSecure.found ? oldSecure.token : '';
+    }
     const session = mode === AuthFormMode.register
       ? await client.register(email, input.password, input.displayName, deviceName)
       : await client.login(email, input.password, deviceName);
@@ -471,11 +510,27 @@ export class SyncEngine {
         return result;
     }
 
+    if (changesAccount && preSyncFailure) {
+      this.pendingOfflineSwitch = new PendingOfflineSwitch(session, serverUrl);
+      const result = new AuthOperationResult(
+        false,
+        false,
+        new SyncOutcome(),
+        QhInteractionRules.accountOfflineMessage('切换', preSyncError),
+        false,
+        true
+      );
+      return result;
+    }
+
     try {
       await this.writeSession(async () => {
         if (changesAccount && !await this.repository.clearAllLocalAccountData(true)) {
           throw new HttpSyncError(HttpErrorKind.network, 'Local changes after account sync', 0, '',
             '旧账号刚有新改动，请同步后再切换。');
+        }
+        if (changesAccount) {
+          await this.reconcileRemindersAfterAccountClear();
         }
         // Never leave an old credential active when moving to a different server.
         await this.settings.markSessionExpired();
@@ -495,6 +550,9 @@ export class SyncEngine {
     } catch (error) {
       try { await client.logout(session.token); } catch (_) {}
       throw error as Error;
+    }
+    if (oldClient !== undefined && oldToken.length > 0) {
+      oldClient.logout(oldToken).catch(() => {});
     }
     const outcome = await this.syncNow(false);
     await this.backgroundScheduler.reconcile();
@@ -521,6 +579,9 @@ export class SyncEngine {
         if (!mergeLocal && !await this.repository.clearAllLocalAccountData(false)) {
           throw new HttpSyncError(HttpErrorKind.network, 'Local data could not be cleared', 0, '',
             '无法清理本机任务，登录已取消，本机数据未改变。');
+        }
+        if (!mergeLocal) {
+          await this.reconcileRemindersAfterAccountClear();
         }
       });
     } catch (error) {
@@ -556,6 +617,7 @@ export class SyncEngine {
       await this.writeSession(async () => {
         this.backgroundScheduler.cancel();
         await this.repository.clearAllLocalAccountData();
+        await this.reconcileRemindersAfterAccountClear();
         await this.externalCache.clearAll();
         hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
           'external cache cleared reason=logout-no-account');
@@ -568,16 +630,37 @@ export class SyncEngine {
     let token: string = '';
     const authenticated = await this.settings.isAuthenticated();
     if (authenticated) {
-      const outcome = await this.syncNow(false);
-      if (outcome.status !== SyncTaskStatus.success ||
-        outcome.conflicts > 0 ||
-        await this.hasUnsyncedData()) {
-        throw new HttpSyncError(
-          HttpErrorKind.network,
-          'Logout aborted because sync is incomplete',
-          0,
-          '',
-          '仍有未同步数据或冲突，已取消退出；本机数据保持不变。'
+      try {
+        const outcome = await this.syncNow(false);
+        const syncFailed = outcome.status !== SyncTaskStatus.success;
+        const unsynced = await this.hasUnsyncedData();
+        if (QhInteractionRules.accountSyncRequiresRiskConfirmation(
+          syncFailed,
+          outcome.conflicts,
+          unsynced
+        )) {
+          const detail = syncFailed
+            ? (outcome.message.length > 0
+              ? outcome.message : QhInteractionRules.accountOfflineDefaultDetail)
+            : QhInteractionRules.accountOfflinePendingDetail;
+          return new AuthOperationResult(
+            false,
+            false,
+            outcome,
+            QhInteractionRules.accountOfflineMessage('退出', detail),
+            true
+          );
+        }
+      } catch (error) {
+        const message = error instanceof HttpSyncError
+          ? (error as HttpSyncError).userMessage
+          : '旧服务器暂时无法连接';
+        return new AuthOperationResult(
+          false,
+          false,
+          new SyncOutcome(SyncTaskStatus.offline, message),
+          QhInteractionRules.accountOfflineMessage('退出', message),
+          true
         );
       }
       const secure = await this.secure.read();
@@ -589,6 +672,7 @@ export class SyncEngine {
         throw new HttpSyncError(HttpErrorKind.network, 'Local changes after logout sync', 0, '',
           '刚有新改动，请同步后再退出。');
       }
+      await this.reconcileRemindersAfterAccountClear();
       this.backgroundScheduler.cancel();
       await this.settings.markSessionExpired();
       await this.secure.clear();
@@ -603,10 +687,109 @@ export class SyncEngine {
     }
     const outcome = new SyncOutcome(
       SyncTaskStatus.success,
-      '已退出并清理本机旧账号数据'
+      QhInteractionRules.accountLogoutSuccess
     );
     this.publish(outcome);
     return new AuthOperationResult(false, false, outcome, outcome.message);
+  }
+
+  async forceLogout(): Promise<AuthOperationResult> {
+    return this.changeSession(() => this.forceLogoutOnce());
+  }
+
+  private async forceLogoutOnce(): Promise<AuthOperationResult> {
+    const oldClient = await this.client();
+    const oldSecure = await this.secure.read();
+    const oldToken = oldSecure.found ? oldSecure.token : '';
+    await this.writeSession(async () => {
+      this.backgroundScheduler.cancel();
+      if (!await this.repository.clearAllLocalAccountData(false)) {
+        throw new HttpSyncError(
+          HttpErrorKind.network,
+          'Local data could not be cleared',
+          0,
+          '',
+          '无法清理本机旧账号数据，请重新打开应用后再试。'
+        );
+      }
+      await this.reconcileRemindersAfterAccountClear();
+      await this.settings.markSessionExpired();
+      await this.secure.clear();
+      await this.externalCache.clearAll();
+      hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+        'external cache cleared reason=forced-logout');
+      publishExternalCalendarChanged();
+      await this.settings.clearActiveAccount(true);
+    });
+    if (oldToken.length > 0) {
+      oldClient.logout(oldToken).catch(() => {});
+    }
+    const outcome = new SyncOutcome(
+      SyncTaskStatus.success,
+      QhInteractionRules.accountForcedLogoutSuccess
+    );
+    this.publish(outcome);
+    return new AuthOperationResult(false, false, outcome, outcome.message);
+  }
+
+  async confirmOfflineSwitch(): Promise<AuthOperationResult> {
+    return this.changeSession(() => this.confirmOfflineSwitchOnce());
+  }
+
+  private async confirmOfflineSwitchOnce(): Promise<AuthOperationResult> {
+    const pending = this.pendingOfflineSwitch;
+    if (pending === undefined) {
+      throw new Error('没有待确认的账号切换');
+    }
+    const oldClient = await this.client();
+    const oldSecure = await this.secure.read();
+    const oldToken = oldSecure.found ? oldSecure.token : '';
+    const client = new HttpSyncClient(pending.serverUrl, await this.settings.getDeviceId());
+    try {
+      await this.writeSession(async () => {
+        if (!await this.repository.clearAllLocalAccountData(false)) {
+          throw new HttpSyncError(
+            HttpErrorKind.network,
+            'Local data could not be cleared',
+            0,
+            '',
+            '无法清理本机旧账号数据，切换已取消。'
+          );
+        }
+        await this.reconcileRemindersAfterAccountClear();
+        this.backgroundScheduler.cancel();
+        await this.settings.markSessionExpired();
+        await this.secure.clear();
+        await this.externalCache.clearAll();
+        hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
+          'external cache cleared reason=forced-account-switch');
+        publishExternalCalendarChanged();
+        await this.settings.clearActiveAccount(true);
+        await this.secure.save(pending.session.token);
+        await this.settings.setServerUrl(pending.serverUrl);
+        await this.settings.setAccount(pending.session.account, true);
+      });
+    } catch (error) {
+      try { await client.logout(pending.session.token); } catch (_) {}
+      throw error as Error;
+    }
+    this.pendingOfflineSwitch = undefined;
+    if (oldToken.length > 0) {
+      oldClient.logout(oldToken).catch(() => {});
+    }
+    const outcome = await this.syncNow(false);
+    await this.backgroundScheduler.reconcile();
+    return new AuthOperationResult(false, true, outcome, outcome.message);
+  }
+
+  async cancelOfflineSwitch(): Promise<void> {
+    const pending = this.pendingOfflineSwitch;
+    this.pendingOfflineSwitch = undefined;
+    if (pending === undefined) {
+      return;
+    }
+    const client = new HttpSyncClient(pending.serverUrl, await this.settings.getDeviceId());
+    try { await client.logout(pending.session.token); } catch (_) {}
   }
 
   async invalidateExpiredSession(serverUrl: string, token: string, workspaceId: string): Promise<boolean> {

@@ -99,6 +99,30 @@ export class QhInteractionRules {
   static readonly trashShowMore: string = "显示更多";
   static readonly trashPendingSyncTemplate: string = "%d 项还原待同步";
   static readonly trashSyncNow: string = "立即同步";
+  static readonly accountSwitchEntry: string = "切换账号";
+  static readonly accountLogoutEntry: string = "退出登录";
+  static readonly accountSwitchConfirmTitle: string = "切换清辉账号？";
+  static readonly accountSwitchConfirmBody: string = "切换前会先尝试同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。若旧服务器无法连接，可取消并先导出备份，或再次确认强制切换。";
+  static readonly accountSwitchConfirmAction: string = "同步并切换";
+  static readonly accountLogoutConfirmTitle: string = "退出并清理本机数据？";
+  static readonly accountLogoutConfirmBody: string = "会先尝试同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。若服务器无法连接，可取消并先导出备份，或再次确认强制退出。";
+  static readonly accountLogoutConfirmAction: string = "同步并退出";
+  static readonly accountOfflineLogoutTitle: string = "旧账号无法同步";
+  static readonly accountOfflineSwitchTitle: string = "覆盖本机旧账号数据并切换？";
+  static readonly accountOfflineWarningTemplate: string = "当前账号的服务器无法连接或仍有未同步数据。仍然{action}会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。";
+  static readonly accountOfflineLogoutAction: string = "仍然退出";
+  static readonly accountOfflineSwitchAction: string = "仍然切换";
+  static readonly accountOfflineMessageTemplate: string = "旧账号未同步：{detail}。可确认清除本机旧账号数据后{action}。";
+  static readonly accountOfflineDefaultDetail: string = "旧服务器暂时无法连接";
+  static readonly accountOfflinePendingDetail: string = "仍有未同步数据或冲突";
+  static readonly accountLogoutSuccess: string = "已退出并清理本机旧账号数据";
+  static readonly accountForcedLogoutSuccess: string = "旧账号未完成同步；已退出并清理本机旧账号数据";
+  static readonly accountOfflineLogoutCancelled: string = "已取消退出，本机数据未改变";
+  static readonly accountOfflineSwitchCancelled: string = "已取消切换，本机数据未改变";
+  static readonly accountSwitchProgress: string = "正在同步旧账号并切换…";
+  static readonly accountLogoutProgress: string = "正在退出账号…";
+  static readonly accountForcedLogoutProgress: string = "正在清理本机旧账号数据…";
+  static readonly accountForcedSwitchProgress: string = "正在清理本机旧账号数据并切换…";
 
   static taskDetailScrimAlpha(reveal: number, expansion: number): number {
     return QhInteractionRules.taskDetailScrim * reveal * (1 - expansion);
@@ -254,6 +278,41 @@ export class QhInteractionRules {
   static monthExpansionAnchor(currentAnchor: string, currentExpandedDate: string, nextExpandedDate: string): string {
     return nextExpandedDate.length === 0 || (QhInteractionRules.keepExpansionAnchor &&
       currentExpandedDate.length > 0 && currentAnchor.length > 0) ? currentAnchor : nextExpandedDate;
+  }
+
+  static accountIdentityChanges(
+    previousEmail: string,
+    previousServer: string,
+    nextEmail: string,
+    nextServer: string
+  ): boolean {
+    const previousAccount = previousEmail.trim();
+    if (previousAccount.length === 0) {
+      return false;
+    }
+    const normalizeServer = (value: string): string => value.trim().replace(/\/+$/, '');
+    return previousAccount.toLowerCase() !== nextEmail.trim().toLowerCase() ||
+      normalizeServer(previousServer) !== normalizeServer(nextServer);
+  }
+
+  static accountSyncRequiresRiskConfirmation(
+    syncFailed: boolean,
+    conflicts: number,
+    hasUnsyncedData: boolean
+  ): boolean {
+    return syncFailed || conflicts > 0 || hasUnsyncedData;
+  }
+
+  static accountOfflineWarning(action: string): string {
+    return QhInteractionRules.accountOfflineWarningTemplate.replace('{action}', action);
+  }
+
+  static accountOfflineMessage(action: string, detail: string): string {
+    const normalized = detail.trim().length > 0
+      ? detail : QhInteractionRules.accountOfflineDefaultDetail;
+    return QhInteractionRules.accountOfflineMessageTemplate
+      .replace('{detail}', normalized)
+      .replace('{action}', action);
   }
 
   static completionTarget(taskId: string, seriesId: string, originalDate: string): CompletionTarget {

@@ -92,6 +92,8 @@ export struct SyncSettingsPage {
   @Local switchConfirmOpen: boolean = false;
   @Local firstLoginMergeOpen: boolean = false;
   @Local logoutConfirmOpen: boolean = false;
+  @Local offlineLogoutConfirmOpen: boolean = false;
+  @Local offlineSwitchConfirmOpen: boolean = false;
   @Local recoveryHint: string = '';
   @Local backupBusy: boolean = false;
   @Local backupAction: string = '';
@@ -484,7 +486,7 @@ export struct SyncSettingsPage {
     }
     this.sessionRead += 1;
     this.busy = true;
-    this.statusMessage = '正在同步旧账号并切换…';
+    this.statusMessage = QhInteractionRules.accountSwitchProgress;
     this.statusTone = 'primary';
     try {
       const result = await SyncEngine.shared().authenticate(
@@ -492,6 +494,12 @@ export struct SyncSettingsPage {
         input,
         true
       );
+      if (result.requiresOfflineSwitchConfirmation) {
+        this.offlineSwitchConfirmOpen = true;
+        this.statusMessage = result.message;
+        this.statusTone = 'warning';
+        return;
+      }
       this.applyAuthResult(result);
     } catch (error) {
       this.showError(error);
@@ -596,10 +604,16 @@ export struct SyncSettingsPage {
     }
     this.sessionRead += 1;
     this.busy = true;
-    this.statusMessage = '正在同步并退出…';
+    this.statusMessage = QhInteractionRules.accountLogoutProgress;
     this.statusTone = 'primary';
     try {
       const result = await SyncEngine.shared().logout();
+      if (result.requiresOfflineLogoutConfirmation) {
+        this.offlineLogoutConfirmOpen = true;
+        this.statusMessage = result.message;
+        this.statusTone = 'warning';
+        return;
+      }
       this.authenticated = false;
       this.account = undefined;
       this.showAuthForm = true;
@@ -614,6 +628,73 @@ export struct SyncSettingsPage {
       this.showError(error);
     } finally {
       this.busy = false;
+    }
+  }
+
+  private async confirmOfflineLogout(): Promise<void> {
+    this.offlineLogoutConfirmOpen = false;
+    if (this.busy) {
+      return;
+    }
+    this.sessionRead += 1;
+    this.busy = true;
+    this.statusMessage = QhInteractionRules.accountForcedLogoutProgress;
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().forceLogout();
+      this.authenticated = false;
+      this.account = undefined;
+      this.showAuthForm = true;
+      this.displayName = '';
+      this.password = '';
+      this.conflicts = [];
+      this.statusMessage = result.outcome.message;
+      this.statusTone = 'success';
+      this.reloadSiyuan();
+      this.refreshBackgroundSyncStatus(false);
+    } catch (error) {
+      this.showError(error);
+      this.offlineLogoutConfirmOpen = true;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private cancelOfflineLogout(): void {
+    this.offlineLogoutConfirmOpen = false;
+    this.statusMessage = QhInteractionRules.accountOfflineLogoutCancelled;
+    this.statusTone = 'muted';
+  }
+
+  private async confirmOfflineSwitch(): Promise<void> {
+    this.offlineSwitchConfirmOpen = false;
+    if (this.busy) {
+      return;
+    }
+    this.sessionRead += 1;
+    this.busy = true;
+    this.statusMessage = QhInteractionRules.accountForcedSwitchProgress;
+    this.statusTone = 'primary';
+    try {
+      const result = await SyncEngine.shared().confirmOfflineSwitch();
+      this.applyAuthResult(result);
+    } catch (error) {
+      this.showError(error);
+      this.offlineSwitchConfirmOpen = true;
+    } finally {
+      this.pendingAuthInput = undefined;
+      this.busy = false;
+    }
+  }
+
+  private async cancelOfflineSwitch(): Promise<void> {
+    this.offlineSwitchConfirmOpen = false;
+    this.pendingAuthInput = undefined;
+    this.statusMessage = QhInteractionRules.accountOfflineSwitchCancelled;
+    this.statusTone = 'muted';
+    try {
+      await SyncEngine.shared().cancelOfflineSwitch();
+    } catch (_) {
     }
   }
 
@@ -783,12 +864,12 @@ export struct SyncSettingsPage {
         }
         Row({ space: QhSpacing.xs }) {
           QhTextButton({
-            label: '切换账号',
+            label: QhInteractionRules.accountSwitchEntry,
             dark: this.dark,
             onTap: () => { this.openSwitchForm(); }
           })
           QhTextButton({
-            label: '退出登录',
+            label: QhInteractionRules.accountLogoutEntry,
             tone: 'danger',
             dark: this.dark,
             isEnabled: !this.busy,
@@ -1074,9 +1155,9 @@ export struct SyncSettingsPage {
       QhDialog({
         dark: this.dark,
         page: 'account',
-        title: '切换清辉账号？',
-        body: '切换前会先同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。失败会取消切换并保留数据。',
-        confirmLabel: '同步并切换',
+        title: QhInteractionRules.accountSwitchConfirmTitle,
+        body: QhInteractionRules.accountSwitchConfirmBody,
+        confirmLabel: QhInteractionRules.accountSwitchConfirmAction,
         cancelLabel: '取消',
         onCancel: () => {
           this.switchConfirmOpen = false;
@@ -1090,15 +1171,45 @@ export struct SyncSettingsPage {
       QhDialog({
         dark: this.dark,
         page: 'account',
-        title: '退出并清理本机数据？',
-        body: '会先同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。同步失败或仍有冲突时会取消退出。',
-        confirmLabel: '同步并退出',
+        title: QhInteractionRules.accountLogoutConfirmTitle,
+        body: QhInteractionRules.accountLogoutConfirmBody,
+        confirmLabel: QhInteractionRules.accountLogoutConfirmAction,
         cancelLabel: '取消',
         onCancel: () => {
           this.logoutConfirmOpen = false;
         },
         onConfirm: () => {
           this.confirmLogout();
+        }
+      })
+    } else if (this.offlineLogoutConfirmOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'account',
+        title: QhInteractionRules.accountOfflineLogoutTitle,
+        body: QhInteractionRules.accountOfflineWarning('退出'),
+        confirmLabel: QhInteractionRules.accountOfflineLogoutAction,
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.cancelOfflineLogout();
+        },
+        onConfirm: () => {
+          this.confirmOfflineLogout();
+        }
+      })
+    } else if (this.offlineSwitchConfirmOpen) {
+      QhDialog({
+        dark: this.dark,
+        page: 'account',
+        title: QhInteractionRules.accountOfflineSwitchTitle,
+        body: QhInteractionRules.accountOfflineWarning('切换'),
+        confirmLabel: QhInteractionRules.accountOfflineSwitchAction,
+        cancelLabel: '取消',
+        onCancel: () => {
+          this.cancelOfflineSwitch();
+        },
+        onConfirm: () => {
+          this.confirmOfflineSwitch();
         }
       })
     } else if (this.backupConfirmOpen) {
@@ -1278,7 +1389,8 @@ export struct SyncSettingsPage {
         onCancel: () => { this.siyuanHelpOpen = false; },
         onConfirm: () => { this.siyuanHelpOpen = false; }
       })
-    } else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {
+    } else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen ||
+      this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen || this.backupConfirmOpen) {
       this.dialogs()
     } else if (this.section === 's3') {
       S3SettingsPage({ dark: this.dark, onClose: () => { this.closeSection(); } })

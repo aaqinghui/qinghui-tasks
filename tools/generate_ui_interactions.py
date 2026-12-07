@@ -35,6 +35,7 @@ def definitions(design):
     }
     settings_home = rules["settings"]["home"]
     completed_modes = rules["settings"]["completedModes"]
+    account_sync = rules["accountSync"]
     trash = rules["trashLifecycle"]
     if rules["version"] != 1:
         raise ValueError("未知交互规则版本")
@@ -104,6 +105,25 @@ def definitions(design):
         "sync", "externalCalendars", "about",
     }:
         raise ValueError("设置首页页面名称须覆盖全部生产入口")
+    account_sync_keys = {
+        "switchEntry", "logoutEntry", "switchConfirmTitle", "switchConfirmBody",
+        "switchConfirmAction", "logoutConfirmTitle", "logoutConfirmBody",
+        "logoutConfirmAction", "offlineLogoutTitle", "offlineSwitchTitle",
+        "offlineWarningTemplate", "offlineLogoutAction", "offlineSwitchAction",
+        "offlineMessageTemplate", "offlineDefaultDetail", "logoutSuccess",
+        "forcedLogoutSuccess", "offlineLogoutCancelled", "offlineSwitchCancelled",
+        "offlinePendingDetail", "switchProgress", "logoutProgress",
+        "forcedLogoutProgress", "forcedSwitchProgress",
+    }
+    if set(account_sync) != account_sync_keys:
+        raise ValueError("账号同步确认文案字段不完整")
+    if not all(isinstance(account_sync[key], str) and account_sync[key].strip()
+               for key in account_sync_keys):
+        raise ValueError("账号同步确认文案须为非空文本")
+    if "{action}" not in account_sync["offlineWarningTemplate"] or \
+            "{action}" not in account_sync["offlineMessageTemplate"] or \
+            "{detail}" not in account_sync["offlineMessageTemplate"]:
+        raise ValueError("账号风险确认模板缺少动作或原因占位符")
     if set(trash) != {
         "retentionTitle", "retentionDescription", "defaultRetentionDays", "retentionOptions",
         "deleteAction", "deleteTitle", "deleteBodyTemplate", "deletedMessageTemplate",
@@ -245,6 +265,32 @@ def definitions(design):
     settings_constants["trashShowMore"] = trash["showMore"]
     settings_constants["trashPendingSyncTemplate"] = trash["pendingSyncTemplate"]
     settings_constants["trashSyncNow"] = trash["syncNow"]
+    account_constants = {
+        "accountSwitchEntry": account_sync["switchEntry"],
+        "accountLogoutEntry": account_sync["logoutEntry"],
+        "accountSwitchConfirmTitle": account_sync["switchConfirmTitle"],
+        "accountSwitchConfirmBody": account_sync["switchConfirmBody"],
+        "accountSwitchConfirmAction": account_sync["switchConfirmAction"],
+        "accountLogoutConfirmTitle": account_sync["logoutConfirmTitle"],
+        "accountLogoutConfirmBody": account_sync["logoutConfirmBody"],
+        "accountLogoutConfirmAction": account_sync["logoutConfirmAction"],
+        "accountOfflineLogoutTitle": account_sync["offlineLogoutTitle"],
+        "accountOfflineSwitchTitle": account_sync["offlineSwitchTitle"],
+        "accountOfflineWarningTemplate": account_sync["offlineWarningTemplate"],
+        "accountOfflineLogoutAction": account_sync["offlineLogoutAction"],
+        "accountOfflineSwitchAction": account_sync["offlineSwitchAction"],
+        "accountOfflineMessageTemplate": account_sync["offlineMessageTemplate"],
+        "accountOfflineDefaultDetail": account_sync["offlineDefaultDetail"],
+        "accountOfflinePendingDetail": account_sync["offlinePendingDetail"],
+        "accountLogoutSuccess": account_sync["logoutSuccess"],
+        "accountForcedLogoutSuccess": account_sync["forcedLogoutSuccess"],
+        "accountOfflineLogoutCancelled": account_sync["offlineLogoutCancelled"],
+        "accountOfflineSwitchCancelled": account_sync["offlineSwitchCancelled"],
+        "accountSwitchProgress": account_sync["switchProgress"],
+        "accountLogoutProgress": account_sync["logoutProgress"],
+        "accountForcedLogoutProgress": account_sync["forcedLogoutProgress"],
+        "accountForcedSwitchProgress": account_sync["forcedSwitchProgress"],
+    }
     return (
         flags,
         timings,
@@ -252,6 +298,7 @@ def definitions(design):
         detail_constants,
         visual_constants,
         settings_constants,
+        account_constants,
         read(parity / "interaction-cases.json"),
     )
 
@@ -432,6 +479,31 @@ internal object QhInteractionRules {
         if ({close} || ({anchorLine1}
                 {anchorLine2})) currentAnchor else nextExpandedDate
 
+    fun accountIdentityChanges(
+        previousEmail: String,
+        previousServer: String,
+        nextEmail: String,
+        nextServer: String,
+    ): Boolean = previousEmail.trim().isNotEmpty() &&
+        (!previousEmail.trim().equals(nextEmail.trim(), ignoreCase = true) ||
+            previousServer.trim().trimEnd('/') != nextServer.trim().trimEnd('/'))
+
+    fun accountSyncRequiresRiskConfirmation(
+        syncFailed: Boolean,
+        conflicts: Int,
+        hasUnsyncedData: Boolean,
+    ): Boolean = syncFailed || conflicts > 0 || hasUnsyncedData
+
+    fun accountOfflineWarning(action: String): String =
+        accountOfflineWarningTemplate.replace("{action}", action)
+
+    fun accountOfflineMessage(action: String, detail: String): String {
+        val normalized = detail.ifBlank { accountOfflineDefaultDetail }
+        return accountOfflineMessageTemplate
+            .replace("{detail}", normalized)
+            .replace("{action}", action)
+    }
+
     fun completionTarget(taskId: String, seriesId: String, originalDate: String): CompletionTarget =
         if ({recurrence}) CompletionTarget(seriesId, originalDate)
         else CompletionTarget(taskId, "")
@@ -608,6 +680,41 @@ export class QhInteractionRules {
       {anchorLine2}) ? currentAnchor : nextExpandedDate;
   }
 
+  static accountIdentityChanges(
+    previousEmail: string,
+    previousServer: string,
+    nextEmail: string,
+    nextServer: string
+  ): boolean {
+    const previousAccount = previousEmail.trim();
+    if (previousAccount.length === 0) {
+      return false;
+    }
+    const normalizeServer = (value: string): string => value.trim().replace(/\\/+$/, '');
+    return previousAccount.toLowerCase() !== nextEmail.trim().toLowerCase() ||
+      normalizeServer(previousServer) !== normalizeServer(nextServer);
+  }
+
+  static accountSyncRequiresRiskConfirmation(
+    syncFailed: boolean,
+    conflicts: number,
+    hasUnsyncedData: boolean
+  ): boolean {
+    return syncFailed || conflicts > 0 || hasUnsyncedData;
+  }
+
+  static accountOfflineWarning(action: string): string {
+    return QhInteractionRules.accountOfflineWarningTemplate.replace('{action}', action);
+  }
+
+  static accountOfflineMessage(action: string, detail: string): string {
+    const normalized = detail.trim().length > 0
+      ? detail : QhInteractionRules.accountOfflineDefaultDetail;
+    return QhInteractionRules.accountOfflineMessageTemplate
+      .replace('{detail}', normalized)
+      .replace('{action}', action);
+  }
+
   static completionTarget(taskId: string, seriesId: string, originalDate: string): CompletionTarget {
     return {recurrence}
       ? new CompletionTarget(seriesId, originalDate) : new CompletionTarget(taskId, '');
@@ -617,7 +724,16 @@ export class QhInteractionRules {
 
 
 def outputs(platform, design):
-    flags, timings, feedback_copy, detail_constants, visual_constants, settings_constants, cases = definitions(design)
+    (
+        flags,
+        timings,
+        feedback_copy,
+        detail_constants,
+        visual_constants,
+        settings_constants,
+        account_constants,
+        cases,
+    ) = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
@@ -626,7 +742,8 @@ def outputs(platform, design):
         "calendarMonthOverflowCount", "calendarMonthShowsTaskBars", "calendarMonthCellSlotHeight",
         "calendarMonthTitleFontSize", "calendarMonthEntrySortKey",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",
-        "trashRestoreSuccess",
+        "trashRestoreSuccess", "accountIdentityChanges", "accountSyncRequiresRiskConfirmation",
+        "accountOfflineWarning", "accountOfflineMessage",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
@@ -687,7 +804,7 @@ def outputs(platform, design):
                 if isinstance(value, list) else
                 f"    const val {key} = {value}" if type(value) is int
                 else f"    const val {key} = {literal(value)}"
-                for key, value in settings_constants.items()
+                for key, value in {**settings_constants, **account_constants}.items()
             ]
         )
         visual_checks = "\n".join(
@@ -730,7 +847,7 @@ class QhInteractionRulesTest {
             if isinstance(value, list) else
             f"  static readonly {key}: number = {value};" if type(value) is int
             else f"  static readonly {key}: string = {literal(value)};"
-            for key, value in settings_constants.items()
+            for key, value in {**settings_constants, **account_constants}.items()
         ]
     )
     visual_checks = "\n".join(

@@ -41,12 +41,23 @@ import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.sync.FirstLoginMergePrompt
+import com.qinghui.tasks.sync.OfflineAccountAction
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private data class AccountAuthSubmission(
+    val url: String,
+    val register: Boolean,
+    val displayName: String,
+    val email: String,
+    val password: String,
+    val autoSync: Boolean,
+)
 
 @Composable
 internal fun QhFirstLoginMergeDialog(
@@ -162,8 +173,11 @@ internal fun QhSyncServerSettings(
     syncing: Boolean,
     syncingMessage: String,
     firstLoginMergePrompt: FirstLoginMergePrompt?,
+    offlineAccountAction: OfflineAccountAction? = null,
     onResolveFirstLoginMerge: (Boolean) -> Unit,
     onCancelFirstLoginMerge: () -> Unit,
+    onConfirmOfflineAccountAction: () -> Unit = {},
+    onCancelOfflineAccountAction: () -> Unit = {},
     onDismiss: () -> Unit,
     onAuthenticate: (String, Boolean, String, String, String, Boolean) -> Unit,
     onLogout: () -> Unit,
@@ -176,6 +190,9 @@ internal fun QhSyncServerSettings(
     var register by rememberSaveable { mutableStateOf(false) }
     var showForm by rememberSaveable { mutableStateOf(!loggedIn) }
     var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
+    var logoutConfirmOpen by rememberSaveable { mutableStateOf(false) }
+    var switchConfirmOpen by remember { mutableStateOf(false) }
+    var pendingSwitch by remember { mutableStateOf<AccountAuthSubmission?>(null) }
     val validForm = url.trim().let { it.startsWith("https://") || it.startsWith("http://") } &&
         email.contains("@") && password.length >= 8 &&
         (!register || displayName.isNotBlank())
@@ -187,6 +204,64 @@ internal fun QhSyncServerSettings(
             onMerge = { onResolveFirstLoginMerge(true) },
             onUseRemote = { onResolveFirstLoginMerge(false) },
             onCancel = onCancelFirstLoginMerge,
+        )
+    } else if (offlineAccountAction != null) {
+        QhConfirmDialog(
+            title = if (offlineAccountAction == OfflineAccountAction.Logout) {
+                QhInteractionRules.accountOfflineLogoutTitle
+            } else {
+                QhInteractionRules.accountOfflineSwitchTitle
+            },
+            message = if (offlineAccountAction == OfflineAccountAction.Logout) {
+                QhInteractionRules.accountOfflineWarning("退出")
+            } else {
+                QhInteractionRules.accountOfflineWarning("切换")
+            },
+            confirmLabel = if (offlineAccountAction == OfflineAccountAction.Logout) {
+                QhInteractionRules.accountOfflineLogoutAction
+            } else {
+                QhInteractionRules.accountOfflineSwitchAction
+            },
+            onConfirm = onConfirmOfflineAccountAction,
+            onDismiss = onCancelOfflineAccountAction,
+            destructive = true,
+        )
+    } else if (switchConfirmOpen) {
+        QhConfirmDialog(
+            title = QhInteractionRules.accountSwitchConfirmTitle,
+            message = QhInteractionRules.accountSwitchConfirmBody,
+            confirmLabel = QhInteractionRules.accountSwitchConfirmAction,
+            onConfirm = {
+                pendingSwitch?.let { submission ->
+                    switchConfirmOpen = false
+                    pendingSwitch = null
+                    onAuthenticate(
+                        submission.url,
+                        submission.register,
+                        submission.displayName,
+                        submission.email,
+                        submission.password,
+                        submission.autoSync,
+                    )
+                }
+            },
+            onDismiss = {
+                switchConfirmOpen = false
+                pendingSwitch = null
+            },
+            destructive = true,
+        )
+    } else if (logoutConfirmOpen) {
+        QhConfirmDialog(
+            title = QhInteractionRules.accountLogoutConfirmTitle,
+            message = QhInteractionRules.accountLogoutConfirmBody,
+            confirmLabel = QhInteractionRules.accountLogoutConfirmAction,
+            onConfirm = {
+                logoutConfirmOpen = false
+                onLogout()
+            },
+            onDismiss = { logoutConfirmOpen = false },
+            destructive = true,
         )
     } else QhAlertDialog(
         onDismissRequest = onDismiss,
@@ -222,11 +297,11 @@ internal fun QhSyncServerSettings(
                                     QhTextButton(
                                         enabled = !syncing,
                                         onClick = { showForm = true },
-                                    ) { Text("切换账号") }
+                                    ) { Text(QhInteractionRules.accountSwitchEntry) }
                                     QhTextButton(
                                         enabled = !syncing,
-                                        onClick = onLogout,
-                                    ) { Text("退出登录", color = HighRed) }
+                                        onClick = { logoutConfirmOpen = true },
+                                    ) { Text(QhInteractionRules.accountLogoutEntry, color = HighRed) }
                                 }
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,7 +394,29 @@ internal fun QhSyncServerSettings(
                 QhButton(
                     enabled = validForm && !syncing,
                     onClick = {
-                        onAuthenticate(url, register, displayName, email, password, autoSync)
+                        val submission = AccountAuthSubmission(
+                            url = url,
+                            register = register,
+                            displayName = displayName,
+                            email = email,
+                            password = password,
+                            autoSync = autoSync,
+                        )
+                        if (accountEmail.isNotBlank() &&
+                            QhInteractionRules.accountIdentityChanges(accountEmail, initialUrl, email, url)
+                        ) {
+                            pendingSwitch = submission
+                            switchConfirmOpen = true
+                        } else {
+                            onAuthenticate(
+                                submission.url,
+                                submission.register,
+                                submission.displayName,
+                                submission.email,
+                                submission.password,
+                                submission.autoSync,
+                            )
+                        }
                     },
                 ) {
                     Text(

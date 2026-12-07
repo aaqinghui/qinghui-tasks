@@ -266,6 +266,45 @@ export default function interactionRulesTest() {
     it("account section title", 0, () => {
       expect(QhInteractionRules.settingsHomeSectionTitle("account")).assertEqual("账号与数据");
     });
+    it("first login does not require account switch", 0, () => {
+      expect(QhInteractionRules.accountIdentityChanges("", "", "owner@example.com", "https://tasks.example.com")).assertEqual(false);
+    });
+    it("same account and server keep the current session", 0, () => {
+      expect(QhInteractionRules.accountIdentityChanges("owner@example.com", "https://tasks.example.com/", "OWNER@example.com", "https://tasks.example.com")).assertEqual(false);
+    });
+    it("different account requires switch", 0, () => {
+      expect(QhInteractionRules.accountIdentityChanges("owner@example.com", "https://tasks.example.com", "other@example.com", "https://tasks.example.com")).assertEqual(true);
+    });
+    it("different server requires switch", 0, () => {
+      expect(QhInteractionRules.accountIdentityChanges("owner@example.com", "https://old.example.com", "owner@example.com", "https://tasks.example.com")).assertEqual(true);
+    });
+    it("clean sync can continue without risk confirmation", 0, () => {
+      expect(QhInteractionRules.accountSyncRequiresRiskConfirmation(false, 0, false)).assertEqual(false);
+    });
+    it("network failure requires risk confirmation", 0, () => {
+      expect(QhInteractionRules.accountSyncRequiresRiskConfirmation(true, 0, false)).assertEqual(true);
+    });
+    it("conflicts require risk confirmation", 0, () => {
+      expect(QhInteractionRules.accountSyncRequiresRiskConfirmation(false, 1, false)).assertEqual(true);
+    });
+    it("unsynced edits require risk confirmation", 0, () => {
+      expect(QhInteractionRules.accountSyncRequiresRiskConfirmation(false, 0, true)).assertEqual(true);
+    });
+    it("logout risk names the destructive action", 0, () => {
+      expect(QhInteractionRules.accountOfflineWarning("退出")).assertEqual("当前账号的服务器无法连接或仍有未同步数据。仍然退出会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。");
+    });
+    it("switch risk names the destructive action", 0, () => {
+      expect(QhInteractionRules.accountOfflineWarning("切换")).assertEqual("当前账号的服务器无法连接或仍有未同步数据。仍然切换会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。");
+    });
+    it("logout message includes the failure reason", 0, () => {
+      expect(QhInteractionRules.accountOfflineMessage("退出", "旧服务器已停止服务")).assertEqual("旧账号未同步：旧服务器已停止服务。可确认清除本机旧账号数据后退出。");
+    });
+    it("switch message uses the shared fallback reason", 0, () => {
+      expect(QhInteractionRules.accountOfflineMessage("切换", "")).assertEqual("旧账号未同步：旧服务器暂时无法连接。可确认清除本机旧账号数据后切换。");
+    });
+    it("conflict message names pending data", 0, () => {
+      expect(QhInteractionRules.accountOfflineMessage("退出", "仍有未同步数据或冲突")).assertEqual("旧账号未同步：仍有未同步数据或冲突。可确认清除本机旧账号数据后退出。");
+    });
     it("completion at week start belongs to current week", 0, () => {
       expect(QhInteractionRules.completedInCurrentWeek(1764000000000, 1764000000000)).assertEqual(true);
     });

@@ -138,8 +138,69 @@
       ],
       "harmony": [
         ["pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth", "if (result.requiresFirstLoginMerge) {", "this.firstLoginMergeOpen = true"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.backupConfirmOpen) {", "this.dialogs()"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen || this.backupConfirmOpen) {", "this.dialogs()"],
         ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.firstLoginMergeOpen) {", "QhDialog({", "title:"]
+      ]
+    },
+    "account.switchConfirm": {
+      "label": "清辉服务器 → 切换账号前确认",
+      "scene": "account",
+      "presentation": "choiceDialog",
+      "android": [
+        ["design/QhSyncSettings.kt#QhSyncServerSettings", "switchConfirmOpen) {", "QhConfirmDialog("],
+        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth", "result.requiresSwitchConfirmation) {", "this.switchConfirmOpen = true"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.switchConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountSwitchConfirmTitle"]
+      ]
+    },
+    "account.logoutConfirm": {
+      "label": "清辉服务器 → 退出前确认",
+      "scene": "account",
+      "presentation": "choiceDialog",
+      "android": [
+        ["design/QhSyncSettings.kt#QhSyncServerSettings", "logoutConfirmOpen) {", "QhConfirmDialog("],
+        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.logoutConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountLogoutConfirmTitle"]
+      ]
+    },
+    "account.offlineLogout": {
+      "label": "清辉服务器 → 旧服务器不可用时退出",
+      "scene": "account",
+      "presentation": "choiceDialog",
+      "android": [
+        ["sync/SyncController.kt#logoutHttpAccount", "offlineAccountSyncFailure(OfflineAccountAction.Logout"],
+        ["sync/SyncController.kt#forceLogoutHttpAccount", "clearLocalAccountData(requireSynced = false)"],
+        ["design/QhSyncSettings.kt#QhSyncServerSettings", "offlineAccountAction != null) {", "QhConfirmDialog("],
+        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmLogout", "result.requiresOfflineLogoutConfirmation) {", "this.offlineLogoutConfirmOpen = true"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmOfflineLogout", "SyncEngine.shared().forceLogout()"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.offlineLogoutConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountOfflineLogoutTitle"]
+      ]
+    },
+    "account.offlineSwitch": {
+      "label": "清辉服务器 → 旧服务器不可用时切换账号",
+      "scene": "account",
+      "presentation": "choiceDialog",
+      "android": [
+        ["sync/SyncController.kt#authenticateHttp", "offlineAccountSyncFailure(OfflineAccountAction.Switch"],
+        ["sync/SyncController.kt#authenticateHttp", "pendingOfflineSwitch = PendingOfflineSwitch("],
+        ["sync/SyncController.kt#confirmOfflineAccountSwitch", "clearLocalAccountData(requireSynced = false)"],
+        ["sync/SyncController.kt#confirmOfflineAccountSwitch", "applyAuthenticatedSession("],
+        ["design/QhSyncSettings.kt#QhSyncServerSettings", "offlineAccountAction != null) {", "QhConfirmDialog("],
+        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmSwitchAccount", "result.requiresOfflineSwitchConfirmation) {", "this.offlineSwitchConfirmOpen = true"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmOfflineSwitch", "SyncEngine.shared().confirmOfflineSwitch()"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "this.offlineSwitchConfirmOpen || this.backupConfirmOpen"],
+        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.offlineSwitchConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountOfflineSwitchTitle"]
       ]
     },
     "settings.appearance.accent": {

@@ -160,7 +160,3 @@ export function authErrorText(status: number, code: string, networkFailure: bool
 export function sessionExpiredText(): string {
   return '登录已失效，请重新登录。本地任务完整保留。';
 }
-
-export function accountSwitchRequiresSyncText(): string {
-  return '切换账号前会先同步当前账号；同步失败时将取消切换并保留本机数据。';
-}

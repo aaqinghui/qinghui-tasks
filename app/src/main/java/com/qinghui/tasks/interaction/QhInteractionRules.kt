@@ -93,6 +93,30 @@ internal object QhInteractionRules {
     const val trashShowMore = "显示更多"
     const val trashPendingSyncTemplate = "%d 项还原待同步"
     const val trashSyncNow = "立即同步"
+    const val accountSwitchEntry = "切换账号"
+    const val accountLogoutEntry = "退出登录"
+    const val accountSwitchConfirmTitle = "切换清辉账号？"
+    const val accountSwitchConfirmBody = "切换前会先尝试同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。若旧服务器无法连接，可取消并先导出备份，或再次确认强制切换。"
+    const val accountSwitchConfirmAction = "同步并切换"
+    const val accountLogoutConfirmTitle = "退出并清理本机数据？"
+    const val accountLogoutConfirmBody = "会先尝试同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。若服务器无法连接，可取消并先导出备份，或再次确认强制退出。"
+    const val accountLogoutConfirmAction = "同步并退出"
+    const val accountOfflineLogoutTitle = "旧账号无法同步"
+    const val accountOfflineSwitchTitle = "覆盖本机旧账号数据并切换？"
+    const val accountOfflineWarningTemplate = "当前账号的服务器无法连接或仍有未同步数据。仍然{action}会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。"
+    const val accountOfflineLogoutAction = "仍然退出"
+    const val accountOfflineSwitchAction = "仍然切换"
+    const val accountOfflineMessageTemplate = "旧账号未同步：{detail}。可确认清除本机旧账号数据后{action}。"
+    const val accountOfflineDefaultDetail = "旧服务器暂时无法连接"
+    const val accountOfflinePendingDetail = "仍有未同步数据或冲突"
+    const val accountLogoutSuccess = "已退出并清理本机旧账号数据"
+    const val accountForcedLogoutSuccess = "旧账号未完成同步；已退出并清理本机旧账号数据"
+    const val accountOfflineLogoutCancelled = "已取消退出，本机数据未改变"
+    const val accountOfflineSwitchCancelled = "已取消切换，本机数据未改变"
+    const val accountSwitchProgress = "正在同步旧账号并切换…"
+    const val accountLogoutProgress = "正在退出账号…"
+    const val accountForcedLogoutProgress = "正在清理本机旧账号数据…"
+    const val accountForcedSwitchProgress = "正在清理本机旧账号数据并切换…"
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
@@ -219,6 +243,31 @@ internal object QhInteractionRules {
     fun monthExpansionAnchor(currentAnchor: String, currentExpandedDate: String, nextExpandedDate: String): String =
         if (nextExpandedDate.isEmpty() || (keepExpansionAnchor && currentExpandedDate.isNotEmpty() &&
                 currentAnchor.isNotEmpty())) currentAnchor else nextExpandedDate
+
+    fun accountIdentityChanges(
+        previousEmail: String,
+        previousServer: String,
+        nextEmail: String,
+        nextServer: String,
+    ): Boolean = previousEmail.trim().isNotEmpty() &&
+        (!previousEmail.trim().equals(nextEmail.trim(), ignoreCase = true) ||
+            previousServer.trim().trimEnd('/') != nextServer.trim().trimEnd('/'))
+
+    fun accountSyncRequiresRiskConfirmation(
+        syncFailed: Boolean,
+        conflicts: Int,
+        hasUnsyncedData: Boolean,
+    ): Boolean = syncFailed || conflicts > 0 || hasUnsyncedData
+
+    fun accountOfflineWarning(action: String): String =
+        accountOfflineWarningTemplate.replace("{action}", action)
+
+    fun accountOfflineMessage(action: String, detail: String): String {
+        val normalized = detail.ifBlank { accountOfflineDefaultDetail }
+        return accountOfflineMessageTemplate
+            .replace("{detail}", normalized)
+            .replace("{action}", action)
+    }
 
     fun completionTarget(taskId: String, seriesId: String, originalDate: String): CompletionTarget =
         if (seriesId.isNotEmpty() && originalDate.isNotEmpty()) CompletionTarget(seriesId, originalDate)

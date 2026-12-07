@@ -80,10 +80,6 @@ class SyncPresentationTest {
             syncFailureMessage(Exception()),
         )
         assertEquals(
-            "切换账号前同步失败：请稍后重试",
-            preAccountSwitchSyncFailure(Exception()),
-        )
-        assertEquals(
             "S3 连接失败：请检查网络和设置",
             s3ConnectionFailure(Exception()),
         )
@@ -94,6 +90,35 @@ class SyncPresentationTest {
         assertEquals(
             "登录失败：请检查邮箱、密码和服务器",
             authenticationFailureStatus(register = false, Exception()),
+        )
+    }
+
+    @Test
+    fun offlineAccountFailureOffersExplicitDataLossConfirmation() {
+        assertEquals(
+            "旧账号未同步：旧服务器已停止服务。可确认清除本机旧账号数据后退出。",
+            offlineAccountSyncFailure(
+                OfflineAccountAction.Logout,
+                "旧服务器已停止服务",
+            ),
+        )
+        assertEquals(
+            "旧账号未同步：旧服务器已停止服务。可确认清除本机旧账号数据后切换。",
+            offlineAccountSyncFailure(
+                OfflineAccountAction.Switch,
+                "旧服务器已停止服务",
+            ),
+        )
+        assertEquals(
+            "旧账号未同步：旧服务器暂时无法连接。可确认清除本机旧账号数据后退出。",
+            offlineAccountSyncFailure(OfflineAccountAction.Logout, null),
+        )
+        assertEquals(
+            "旧账号未同步：仍有未同步数据或冲突。可确认清除本机旧账号数据后切换。",
+            offlineAccountSyncFailure(
+                OfflineAccountAction.Switch,
+                "仍有未同步数据或冲突",
+            ),
         )
     }
 
