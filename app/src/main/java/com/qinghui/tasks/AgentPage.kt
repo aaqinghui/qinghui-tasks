@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -485,12 +486,14 @@ private fun AgentMessageRow(message: AgentChatMessage) {
             shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(0.86f),
         ) {
-            Text(
-                message.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Ink,
-                modifier = Modifier.padding(QhSpacing.sm),
-            )
+            SelectionContainer {
+                Text(
+                    message.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Ink,
+                    modifier = Modifier.padding(QhSpacing.sm),
+                )
+            }
         }
     }
 }

@@ -369,6 +369,7 @@ export struct AgentPage {
       Text(message.text)
         .width('86%')
         .padding(QhSpacing.sm)
+        .copyOption(CopyOptions.LocalDevice)
         .fontSize(QhType.bodyLargeSize)
         .lineHeight(QhType.bodyLargeLine)
         .fontColor(qhColors(this.dark).ink)
