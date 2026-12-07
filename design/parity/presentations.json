@@ -19,6 +19,7 @@
   "scenes": {
     "editor": {"presentation": "taskDetail", "android": ["main/java/com/qinghui/tasks/TaskEditorHost.kt", "QhTaskEditor"], "harmony": ["pages/Index.ets", "TaskEditorPage"]},
     "work": {"presentation": "taskHome", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "TaskPageContent"], "harmony": ["pages/Index.ets", "TaskListView"]},
+    "assistant": {"presentation": "mainTab", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "AgentPage"], "harmony": ["pages/Index.ets", "AgentPage"]},
     "today": {"presentation": "taskHome", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "TaskPageContent"], "harmony": ["pages/Index.ets", "TaskListView"]},
     "inbox": {"presentation": "taskHome", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "TaskPageContent"], "harmony": ["pages/Index.ets", "TaskListView"]},
     "upcoming": {"presentation": "taskHome", "android": ["main/java/com/qinghui/tasks/MainActivity.kt", "TaskPageContent"], "harmony": ["pages/Index.ets", "TaskListView"]},

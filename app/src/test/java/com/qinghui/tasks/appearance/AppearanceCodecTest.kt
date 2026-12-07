@@ -87,8 +87,8 @@ class AppearanceCodecTest {
     fun defaultsExampleAndCatalogMatchSharedSource() {
         assertEquals(QhRole.entries.map { it.id }.toSet(), catalog.roles.keys)
         assertEquals(QhLayout.entries.map { it.id }.toSet(), catalog.layouts.keys)
-        assertEquals(38, catalog.scenes.size)
-        assertEquals(24, catalog.pages.size)
+        assertEquals(39, catalog.scenes.size)
+        assertEquals(25, catalog.pages.size)
         val defaults = codec.read("""{"version":2}""")
         assertEquals(catalog.defaultPreset, defaults.preset)
         QhLayout.entries.forEach { assertEquals(it.default, defaults.layout(catalog, null).getValue(it.id)) }

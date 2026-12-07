@@ -46,6 +46,7 @@ internal enum class MainTabId(val title: String) {
     Matrix("矩阵"),
     Calendar("日历"),
     Profile("我的"),
+    Assistant("助手"),
 }
 
 internal enum class CompletedTasksMode(val title: String, val description: String) {
@@ -95,7 +96,12 @@ internal fun decodeMainTabs(raw: String?): List<MainTabId> {
 
 internal fun upgradeLegacyMainTabs(tabs: List<MainTabId>): List<MainTabId> {
     val original = setOf(MainTabId.Tasks, MainTabId.Matrix, MainTabId.Calendar)
-    return if (tabs.toSet() == original) tabs + MainTabId.Profile else tabs
+    val withProfile = original + MainTabId.Profile
+    return when (tabs.toSet()) {
+        original -> tabs + MainTabId.Profile + MainTabId.Assistant
+        withProfile -> tabs + MainTabId.Assistant
+        else -> tabs
+    }
 }
 
 private class ProfileSettingsMigration(private val context: Context) : DataMigration<Preferences> {
@@ -126,9 +132,31 @@ private class ProfileSettingsMigration(private val context: Context) : DataMigra
     override suspend fun cleanUp() = Unit
 }
 
+private class AssistantTabMigration : DataMigration<Preferences> {
+    private val migrated = booleanPreferencesKey("assistant_tab_migrated")
+
+    override suspend fun shouldMigrate(currentData: Preferences) = currentData[migrated] != true
+
+    override suspend fun migrate(currentData: Preferences): Preferences {
+        val next = currentData.toMutablePreferences()
+        val raw = currentData[Keys.MAIN_TABS]
+        if (raw != null) {
+            val tabs = decodeMainTabs(raw)
+            val oldDefault = setOf(MainTabId.Tasks, MainTabId.Matrix, MainTabId.Calendar, MainTabId.Profile)
+            if (tabs.toSet() == oldDefault) {
+                next[Keys.MAIN_TABS] = (tabs + MainTabId.Assistant).joinToString(",") { it.name }
+            }
+        }
+        next[migrated] = true
+        return next
+    }
+
+    override suspend fun cleanUp() = Unit
+}
+
 private val Context.appSettingsDataStore by preferencesDataStore(
     name = "app_settings",
-    produceMigrations = { listOf(ProfileSettingsMigration(it)) },
+    produceMigrations = { listOf(ProfileSettingsMigration(it), AssistantTabMigration()) },
 )
 
 internal data class DisplayChange(

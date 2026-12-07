@@ -1318,6 +1318,7 @@ private fun QinghuiApp(
         MainSection.Matrix -> "matrix"
         MainSection.Calendar -> "calendar"
         MainSection.Profile -> "settings"
+        MainSection.Assistant -> "assistant"
     }
     DrawerNavigationHost(
         navigation = drawerNav,
@@ -1411,6 +1412,7 @@ private fun QinghuiApp(
                                 MainSection.Matrix -> Icons.Outlined.GridView
                                 MainSection.Calendar -> Icons.Outlined.CalendarMonth
                                 MainSection.Profile -> Icons.Outlined.Person
+                                MainSection.Assistant -> Icons.Outlined.Assistant
                             },
                             testTag = "nav-${section.name}",
                         )
@@ -1423,7 +1425,7 @@ private fun QinghuiApp(
             }
         },
         floatingActionButton = {
-            if (!organization.selecting && mainSection != MainSection.Profile && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
+            if (!organization.selecting && mainSection != MainSection.Profile && mainSection != MainSection.Assistant && (mainSection != MainSection.Calendar || !calendarDayExpanded)) {
                 QhAppearanceScene(sectionScene(mainSection)) { FloatingActionButton(
                     shape = qhFabShape(mainSection == MainSection.Calendar && calendarViewMode == CalendarViewMode.Month),
                     onClick = {
@@ -1453,6 +1455,7 @@ private fun QinghuiApp(
                 val showWorkspaceResults = showingSearch && globalSearch.allLists
                 val currentTasks = when (activeSection) {
                     MainSection.Profile -> emptyList()
+                    MainSection.Assistant -> emptyList()
                     MainSection.Tasks -> scopedTaskPageTasks
                     MainSection.Matrix -> matrixPageTasks
                     MainSection.Calendar -> if (calendarQuery.isEmpty()) calendarPageTasks else calendarSearchResults.orEmpty()
@@ -1470,6 +1473,18 @@ private fun QinghuiApp(
                         onFocusRestored = settingsShellState.childMotion::focusRestored,
                         onNavigate = drawerNav::open,
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
+                    )
+                    MainSection.Assistant -> AgentPage(
+                        configured = false,
+                        onOpenHistory = {
+                            scope.launch { snackbarHostState.showQhSnackbar("会话历史将在模型接入后开放") }
+                        },
+                        onNewConversation = {
+                            scope.launch { snackbarHostState.showQhSnackbar("模型尚未配置") }
+                        },
+                        onSendUnavailable = {
+                            scope.launch { snackbarHostState.showQhSnackbar("模型尚未配置") }
+                        },
                     )
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {

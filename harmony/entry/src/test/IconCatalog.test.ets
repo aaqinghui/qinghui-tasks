@@ -22,6 +22,7 @@ const REQUIRED_ICONS: string[] = [
   'delete',
   'flag',
   'person',
+  'assistant',
   'folder_open',
   'visibility',
   'visibility_off'
@@ -30,7 +31,7 @@ const REQUIRED_ICONS: string[] = [
 export default function iconCatalogTest() {
   describe('IconCatalog', () => {
     it('coversAllSharedSvgSemantics', 0, () => {
-      expect(QH_ICON_SOURCE_COUNT).assertEqual(49);
+      expect(QH_ICON_SOURCE_COUNT).assertEqual(50);
       expect(QH_ICON_NAMES.length).assertEqual(QH_ICON_SOURCE_COUNT);
       expect(QH_ICON_SOURCE_HASH.length).assertEqual(64);
     });

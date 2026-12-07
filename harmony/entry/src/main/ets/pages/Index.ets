@@ -7,6 +7,7 @@ import { QhInlineSearchBar } from '../components/QhInlineSearchBar';
 import { resolveTaskHome } from '../data/TaskHome';
 import { SyncSettingsPage } from './SyncSettingsPage';
 import { QhSettingsHome } from '../components/QhSettingsHome';
+import { AgentPage } from '../components/AgentPage';
 import { AppearancePage } from './AppearancePage';
 import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
 import { persistAppearanceProfile, readAppearanceProfile } from '../theme/AppearancePreferences';
@@ -2967,6 +2968,13 @@ struct Index {
         Column() { this.settingsHome(true) }.width('100%').height('100%')
           .visibility(this.activeSection === MainSection.profile ? Visibility.Visible : Visibility.None)
           .accessibilityLevel(this.activeSection === MainSection.profile ? 'auto' : 'no-hide-descendants')
+        Column() {
+          AgentPage({ dark: this.dark, page: this.activeAppearancePage() })
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.activeSection === MainSection.assistant ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.activeSection === MainSection.assistant ? 'auto' : 'no-hide-descendants')
         Column() {
           this.calendarPage()
         }

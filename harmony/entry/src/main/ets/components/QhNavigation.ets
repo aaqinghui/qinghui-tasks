@@ -199,6 +199,9 @@ export struct QhBottomBar {
     if (section === 'calendar') {
       return '日历';
     }
+    if (section === 'assistant') {
+      return '助手';
+    }
     return '任务';
   }
 
@@ -209,6 +212,9 @@ export struct QhBottomBar {
     }
     if (section === 'calendar') {
       return 'calendar';
+    }
+    if (section === 'assistant') {
+      return 'assistant';
     }
     return 'list';
   }

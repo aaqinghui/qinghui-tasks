@@ -20,6 +20,13 @@
       "status": "svg"
     },
     {
+      "semanticName": "assistant",
+      "file": "svg/assistant.svg",
+      "materialNames": ["auto_awesome"],
+      "usage": ["底部助手入口"],
+      "status": "svg"
+    },
+    {
       "semanticName": "menu",
       "file": "svg/menu.svg",
       "materialNames": ["menu"],

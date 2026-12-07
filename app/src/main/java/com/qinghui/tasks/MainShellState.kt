@@ -5,6 +5,7 @@ internal enum class MainSection(val title: String, val page: Int) {
     Matrix("矩阵", 1),
     Calendar("日历", 2),
     Profile("我的", 3),
+    Assistant("助手", 4),
 }
 
 internal val mainTaskTabs = setOf(TaskTab.Inbox, TaskTab.Today, TaskTab.Upcoming, TaskTab.Lists)
@@ -20,6 +21,7 @@ internal fun MainTabId.toMainSection(): MainSection = when (this) {
     MainTabId.Matrix -> MainSection.Matrix
     MainTabId.Calendar -> MainSection.Calendar
     MainTabId.Profile -> MainSection.Profile
+    MainTabId.Assistant -> MainSection.Assistant
 }
 
 internal fun visibleMainSections(mainTabs: List<MainTabId>): List<MainSection> =

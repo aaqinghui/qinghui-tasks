@@ -83,9 +83,10 @@ export class MainSection {
   static readonly profile: string = 'profile';
   static readonly matrix: string = 'matrix';
   static readonly calendar: string = 'calendar';
+  static readonly assistant: string = 'assistant';
 
   static defaults(): string[] {
-    return [MainSection.tasks, MainSection.matrix, MainSection.calendar, MainSection.profile];
+    return [MainSection.tasks, MainSection.matrix, MainSection.calendar, MainSection.profile, MainSection.assistant];
   }
 
   static isValid(value: string): boolean {
@@ -99,6 +100,9 @@ export class MainSection {
     }
     if (value === MainSection.calendar) {
       return '日历';
+    }
+    if (value === MainSection.assistant) {
+      return '助手';
     }
     return '任务';
   }
@@ -448,7 +452,16 @@ export class AppPreferences {
     const raw = await this.getString(MAIN_SECTIONS_KEY, MainSection.defaults().join(','));
     const parsed = raw.split(',').filter((section: string) =>
       MainSection.isValid(section) && raw.split(',').indexOf(section) === raw.split(',').lastIndexOf(section));
-    return parsed.length > 0 ? parsed : MainSection.defaults();
+    if (parsed.length > 0) {
+      const oldDefault = [MainSection.tasks, MainSection.matrix, MainSection.calendar, MainSection.profile];
+      if (parsed.length === oldDefault.length && oldDefault.every((section: string) => parsed.indexOf(section) >= 0)) {
+        const migrated = parsed.concat([MainSection.assistant]);
+        await this.setString(MAIN_SECTIONS_KEY, migrated.join(','));
+        return migrated;
+      }
+      return parsed;
+    }
+    return MainSection.defaults();
   }
 
   async setMainSections(sections: string[]): Promise<void> {

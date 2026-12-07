@@ -43,9 +43,11 @@ class AppPreferencesTest {
     }
 
     @Test
-    fun upgradeAddsProfileToAnEntireLegacyBarPreservingOrderAndExplicitHiddenTabs() {
+    fun upgradeAddsNewTabsToAnEntireLegacyBarPreservingOrderAndExplicitHiddenTabs() {
         val complete = listOf(MainTabId.Calendar, MainTabId.Tasks, MainTabId.Matrix)
-        assertEquals(complete + MainTabId.Profile, upgradeLegacyMainTabs(complete))
+        assertEquals(complete + listOf(MainTabId.Profile, MainTabId.Assistant), upgradeLegacyMainTabs(complete))
+        val withProfile = complete + MainTabId.Profile
+        assertEquals(withProfile + MainTabId.Assistant, upgradeLegacyMainTabs(withProfile))
         assertEquals(complete.take(2), upgradeLegacyMainTabs(complete.take(2)))
         assertEquals(listOf(MainTabId.Matrix), upgradeLegacyMainTabs(listOf(MainTabId.Matrix)))
         assertEquals(MainTabId.entries, upgradeLegacyMainTabs(MainTabId.entries))

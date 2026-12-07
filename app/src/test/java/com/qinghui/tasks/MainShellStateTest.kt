@@ -16,6 +16,15 @@ class MainShellStateTest {
     }
 
     @Test
+    fun assistantTabMapsToTheAssistantMainSection() {
+        assertEquals(MainSection.Assistant, MainTabId.Assistant.toMainSection())
+        assertEquals(
+            listOf(MainSection.Tasks, MainSection.Assistant),
+            visibleMainSections(listOf(MainTabId.Tasks, MainTabId.Assistant)),
+        )
+    }
+
+    @Test
     fun restoredTaskTabRejectsNonTaskMainSections() {
         assertEquals(TaskTab.Inbox, restoredTaskTab("Inbox"))
         assertEquals(TaskTab.Today, restoredTaskTab("Matrix"))

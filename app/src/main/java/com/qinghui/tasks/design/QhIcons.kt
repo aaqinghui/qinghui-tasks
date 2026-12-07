@@ -72,6 +72,11 @@ internal object QhIcons {
         val CalendarMonth: ImageVector = QhCalendar
         val Checklist: ImageVector = QhList
         val GridView: ImageVector = QhMatrix
+        val Assistant: ImageVector = qhStrokeIcon(
+            "assistant",
+            "M12 3.5 13.7 8.3 18.5 10 13.7 11.7 12 16.5 10.3 11.7 5.5 10 10.3 8.3 12 3.5Z" +
+                "M18.5 14.5 19.3 16.7 21.5 17.5 19.3 18.3 18.5 20.5 17.7 18.3 15.5 17.5 17.7 16.7 18.5 14.5Z",
+        )
     }
 }
 

@@ -30,12 +30,13 @@
 - [ ] Harmony 生产 `AgentToolStore` 适配现有 `TaskRepository`
 - [x] 本地并发令牌：Android 使用 `Task.updatedAt`，Harmony 使用原生 `Task.version`
 - [ ] 逐次审批：工具卡 → 原生审批面板 → 执行
-- [ ] 生产工具执行器接入 Host，不再使用 spike 内存/JSON/Preferences Store
+- [x] 生产工具执行器接入 Host，不再使用 spike 内存/JSON/Preferences Store
 
 ### M3 Agent 页面共同体验
 
 - [x] `docs/AGENT_PAGE_UX.md`：入口、布局、状态、审批、失败/取消/返回
-- [ ] 第 5 项底栏「助手」、图标、偏好迁移、冷启动恢复
+- [x] 第 5 项底栏「助手」、图标、偏好迁移、冷启动恢复
+- [x] Android/Harmony 助手页面空态与未配置模型状态
 - [ ] 会话列表、消息流、输入区、流式回复
 - [ ] 工具调用卡、审批卡、业务结果卡
 - [ ] 空态、加载、错误、取消、重试、离线、401
@@ -57,9 +58,9 @@
 
 ## 当前下一步
 
-1. 设计并实现生产 `agent_operations` 表与事务边界。
-2. 实现生产 `AgentToolStore` 适配层，先接 `task_create`，再扩到 8 个工具。
-3. 把逐次审批从全局开关改为单次调用，并接入生产 Host。
+1. 实现 Harmony 生产 `AgentToolStore` 适配与异步执行器，替换 spike Preferences Store。
+2. 构建生产 Pi runtime bundle，接入模型配置和原生 HTTP/SSE bridge。
+3. 在现有助手空态上接入会话、消息流、工具卡和逐次审批。
 
 ## 验证门禁
 
