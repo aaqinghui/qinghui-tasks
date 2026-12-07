@@ -16,6 +16,7 @@ import {
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
 } from './OrganizerModels';
 import { OrganizerStore } from './OrganizerStore';
+import { AgentOperationRecord, agentOperationValues } from './AgentOperationRecord';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
@@ -59,7 +60,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 13;
+const DATABASE_VERSION: number = 14;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -226,6 +227,7 @@ export class TaskRepository {
       'CREATE INDEX IF NOT EXISTS idx_tasks_project_deleted ON tasks(project_id, deleted)'
     );
     await this.createFilterSchema(store);
+    await this.createAgentOperations(store);
     await this.taskTransaction(OrganizerStore.create, store);
     await store.executeSql(
       `INSERT OR IGNORE INTO projects (id, name, archived, updated_at)
@@ -330,6 +332,29 @@ export class TaskRepository {
           'ALTER TABLE tasks ADD COLUMN purged_at INTEGER NOT NULL DEFAULT 0');
       }, store);
     }
+    if (store.version < 14) {
+      await this.createAgentOperations(store);
+    }
+  }
+
+  private async createAgentOperations(store: relationalStore.RdbStore): Promise<void> {
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS agent_operations (
+        id TEXT PRIMARY KEY NOT NULL,
+        tool TEXT NOT NULL,
+        status TEXT NOT NULL,
+        task_id TEXT NOT NULL DEFAULT '',
+        expected_version INTEGER NOT NULL DEFAULT 0,
+        intent_json TEXT NOT NULL DEFAULT '',
+        result_json TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`
+    );
+    await store.executeSql(
+      'CREATE INDEX IF NOT EXISTS idx_agent_operations_status ON agent_operations(status, updated_at)'
+    );
   }
 
   private async addColumn(
@@ -1563,8 +1588,90 @@ export class TaskRepository {
     this.notifyChanged(task, 'update');
   }
 
-  async saveTask(task: Task, isNew: boolean): Promise<Task> {
-    if (isNew) {
+  async getAgentOperation(operationId: string): Promise<AgentOperationRecord | undefined> {
+    const result = await this.requireStore().querySql(
+      `SELECT id, tool, status, task_id, expected_version, intent_json, result_json, error, created_at, updated_at
+       FROM agent_operations WHERE id = ?`,
+      [operationId]
+    );
+    try {
+      if (!result.goToNextRow()) {
+        return undefined;
+      }
+      const record = new AgentOperationRecord(
+        result.getString(result.getColumnIndex('id')),
+        result.getString(result.getColumnIndex('tool')),
+        result.getString(result.getColumnIndex('status')),
+        result.getLong(result.getColumnIndex('created_at')),
+        result.getLong(result.getColumnIndex('updated_at'))
+      );
+      record.taskId = result.getString(result.getColumnIndex('task_id'));
+      record.expectedVersion = result.getLong(result.getColumnIndex('expected_version'));
+      record.intentJson = result.getString(result.getColumnIndex('intent_json'));
+      record.resultJson = result.getString(result.getColumnIndex('result_json'));
+      record.error = result.getString(result.getColumnIndex('error'));
+      return record;
+    } finally {
+      result.close();
+    }
+  }
+
+  async putAgentOperation(record: AgentOperationRecord): Promise<void> {
+    await this.requireStore().insert(
+      'agent_operations',
+      agentOperationValues(record),
+      relationalStore.ConflictResolution.ON_CONFLICT_REPLACE
+    );
+  }
+
+  async insertAgentTask(task: Task): Promise<Task> {
+    const saved = withLocalTaskEdit(task, task);
+    saved.version = 1;
+    if (saved.createdAt === 0) {
+      saved.createdAt = Date.now();
+    }
+    await this.insertTask(saved);
+    return saved;
+  }
+
+  async updateAgentTask(task: Task, expectedVersion: number): Promise<Task | undefined> {
+    const generation = this.generation;
+    const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(generation);
+      const current = (await this.transactionTasksById(transaction, [task.id]))[0];
+      if (current === undefined || current.deleted || current.version !== expectedVersion) {
+        return undefined;
+      }
+      const next = withLocalTaskEdit(task, current);
+      next.version = current.version + 1;
+      await this.writeTaskChanges(transaction, [new TaskEditChange(current, next)]);
+      return next;
+    });
+    if (updated !== undefined) {
+      this.notifyChanged(updated, 'agent-update');
+    }
+    return updated;
+  }
+
+  async deleteAgentTask(taskId: string, expectedVersion: number): Promise<Task | undefined> {
+    const generation = this.generation;
+    const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(generation);
+      const current = (await this.transactionTasksById(transaction, [taskId]))[0];
+      if (current === undefined || current.deleted || current.version !== expectedVersion) {
+        return undefined;
+      }
+      const tombstone = withDeleted(current);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(current, tombstone)]);
+      return tombstone;
+    });
+    if (updated !== undefined) {
+      this.notifyChanged(updated, 'agent-delete');
+    }
+    return updated;
+  }
+
+  async saveTask(task: Task, isNew: boolean): Promise<Task> {    if (isNew) {
       const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);
       saved.sortOrder = 0;

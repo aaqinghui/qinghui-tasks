@@ -24,7 +24,7 @@
 ### M2 生产存储与审批（进行中）
 
 - [x] Android `agent_operations` 表与 v19 迁移
-- [ ] Harmony `agent_operations` 表与 RelationalStore 迁移
+- [x] Harmony `agent_operations` 表与 RelationalStore 迁移
 - [x] 意图先落库，任务写入独立事务；崩溃后按确定性 ID 和操作记录对账
 - [x] Android 生产 `AgentToolStore` 适配现有 `TaskRepository` / 元数据 Store
 - [ ] Harmony 生产 `AgentToolStore` 适配现有 `TaskRepository`
