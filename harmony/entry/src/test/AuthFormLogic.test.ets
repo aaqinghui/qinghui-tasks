@@ -71,5 +71,6 @@ export default function authFormLogicTest() {
       expect(authErrorText(409, 'EMAIL_EXISTS').includes('已注册')).assertTrue();
       expect(authErrorText(0, '', true).includes('本机')).assertTrue();
     });
+
   });
 }

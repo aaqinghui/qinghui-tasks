@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.TaskBackupPayload
+import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -16,7 +17,13 @@ internal data class SyncUiState(
     val accountDisplayName: String = "",
     val workspaceName: String = "",
     val firstLoginMergePrompt: FirstLoginMergePrompt? = null,
+    val offlineAccountAction: OfflineAccountAction? = null,
 )
+
+internal enum class OfflineAccountAction {
+    Logout,
+    Switch,
+}
 
 internal data class FirstLoginMergePrompt(
     val email: String,
@@ -91,8 +98,13 @@ internal fun s3SyncSummary(pulled: Int, pushed: Int): String = "S3 拉取 $pulle
 internal fun syncFailureMessage(error: Exception): String =
     "同步失败：${error.message ?: "请检查网络和同步设置"}"
 
-internal fun preAccountSwitchSyncFailure(error: Exception): String =
-    "切换账号前同步失败：${error.message ?: "请稍后重试"}"
+internal fun offlineAccountSyncFailure(action: OfflineAccountAction, detail: String?): String {
+    val actionText = when (action) {
+        OfflineAccountAction.Logout -> "退出"
+        OfflineAccountAction.Switch -> "切换"
+    }
+    return QhInteractionRules.accountOfflineMessage(actionText, detail.orEmpty())
+}
 
 internal fun s3ConnectionFailure(error: Exception): String =
     "S3 连接失败：${error.message ?: "请检查网络和设置"}"
@@ -130,6 +142,7 @@ internal fun authenticationFailureStatus(register: Boolean, error: Exception): S
 
 internal fun logoutFailureStatus(error: Exception): String =
     "退出失败：${error.message ?: "请先完成同步后重试"}"
+
 
 internal fun backupExportFileName(now: LocalDateTime): String =
     "清辉清单备份-${now.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))}.json"
