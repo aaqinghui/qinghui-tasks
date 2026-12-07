@@ -29,6 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -365,6 +369,10 @@ internal fun AgentPage(
                                         host.openConversation(conversation.id)
                                         showHistory = false
                                     }
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "打开会话 ${conversation.title}"
+                                    }
                                     .padding(vertical = QhSpacing.sm),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -501,7 +509,11 @@ private fun AgentToolRow(tool: AgentToolView) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(QhSpacing.sm),
+            Modifier
+                .padding(QhSpacing.sm)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "工具 ${tool.name}，$label"
+                },
             horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -524,7 +536,12 @@ private fun AgentResultCard(
             .fillMaxWidth()
             .then(
                 if (result.taskId.isNotBlank() && !result.deleted) {
-                    Modifier.clickable { onOpenTask(result.taskId) }
+                    Modifier
+                        .clickable { onOpenTask(result.taskId) }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "打开任务 ${result.title}"
+                        }
                 } else {
                     Modifier
                 },

@@ -541,6 +541,8 @@ export struct AgentPage {
         this.onOpenTask(result.taskId);
       }
     })
+    .accessibilityText(result.deleted ? '任务已移到最近删除' :
+      `打开任务 ${result.title.length > 0 ? result.title : '任务已更新'}`)
   }
 
   @Builder
@@ -616,6 +618,7 @@ export struct AgentPage {
                 this.host.openConversation(conversation.id);
                 this.historyOpen = false;
               })
+              .accessibilityText(`打开会话 ${conversation.title}`)
             }
           }, (conversation: AgentConversationView) => conversation.id)
         }
