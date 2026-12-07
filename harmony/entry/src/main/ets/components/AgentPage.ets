@@ -18,10 +18,29 @@ interface AgentToolJson {
   status?: string;
 }
 
+interface AgentResultTaskJson {
+  id?: string;
+  title?: string;
+  dueDate?: string;
+  dueTime?: string;
+  projectId?: string;
+  completed?: boolean;
+  deleted?: boolean;
+}
+
+interface AgentResultJson {
+  callId?: string;
+  toolName?: string;
+  isError?: boolean;
+  deleted?: boolean;
+  task?: AgentResultTaskJson | null;
+}
+
 interface AgentSnapshotJson {
   messages?: AgentMessageJson[];
   streamingText?: string;
   tools?: AgentToolJson[];
+  results?: AgentResultJson[];
   status?: string;
 }
 
@@ -69,7 +88,31 @@ class AgentSnapshotView {
   messages: AgentChatMessage[] = [];
   streamingText: string = '';
   tools: AgentToolView[] = [];
+  results: AgentResultView[] = [];
   status: string = 'idle';
+}
+
+class AgentResultView {
+  callId: string;
+  toolName: string;
+  title: string;
+  dueDate: string;
+  dueTime: string;
+  projectId: string;
+  deleted: boolean;
+  failed: boolean;
+
+  constructor(callId: string, toolName: string, title: string, dueDate: string, dueTime: string,
+    projectId: string, deleted: boolean, failed: boolean) {
+    this.callId = callId;
+    this.toolName = toolName;
+    this.title = title;
+    this.dueDate = dueDate;
+    this.dueTime = dueTime;
+    this.projectId = projectId;
+    this.deleted = deleted;
+    this.failed = failed;
+  }
 }
 
 class AgentConversationView {
@@ -146,6 +189,21 @@ export struct AgentPage {
           ));
         });
       }
+      if (parsed.results !== undefined) {
+        parsed.results.forEach((item: AgentResultJson) => {
+          const task = item.task;
+          view.results.push(new AgentResultView(
+            item.callId === undefined ? '' : item.callId,
+            item.toolName === undefined ? '' : item.toolName,
+            task === undefined || task === null || task.title === undefined ? '' : task.title,
+            task === undefined || task === null || task.dueDate === undefined ? '' : task.dueDate,
+            task === undefined || task === null || task.dueTime === undefined ? '' : task.dueTime,
+            task === undefined || task === null || task.projectId === undefined ? '' : task.projectId,
+            item.deleted === true,
+            item.isError === true
+          ));
+        });
+      }
     } catch (_) {
       view.status = 'idle';
     }
@@ -196,6 +254,16 @@ export struct AgentPage {
 
   private busy(view: AgentSnapshotView): boolean {
     return view.status !== 'idle' || view.streamingText.length > 0;
+  }
+
+  private lastUserText(): string {
+    const messages = this.snapshot().messages;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index].user) {
+        return messages[index].text;
+      }
+    }
+    return '';
   }
 
   @Builder
@@ -422,6 +490,33 @@ export struct AgentPage {
   }
 
   @Builder
+  resultCard(result: AgentResultView) {
+    Column({ space: QhSpacing.xxs }) {
+      Text(result.deleted ? '任务已移到最近删除' : (result.title.length > 0 ? result.title : '任务已更新'))
+        .width('100%')
+        .fontSize(QhType.titleSmallSize)
+        .fontWeight(QhWeights.medium)
+        .fontColor(result.failed ? qhColors(this.dark).highRed : qhColors(this.dark).ink)
+      if (`${result.dueDate} ${result.dueTime}`.trim().length > 0) {
+        Text(`${result.dueDate} ${result.dueTime}`.trim())
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      if (result.projectId.length > 0) {
+        Text(`清单：${result.projectId}`)
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+    }
+    .width('100%')
+    .padding(QhSpacing.sm)
+    .backgroundColor(qhColors(this.dark).canvas)
+    .borderRadius(QhSpacing.sm)
+  }
+
+  @Builder
   messageList() {
     List({ space: QhSpacing.sm }) {
       ForEach(this.snapshot().messages, (message: AgentChatMessage) => {
@@ -439,6 +534,11 @@ export struct AgentPage {
           this.toolRow(tool)
         }
       }, (tool: AgentToolView) => tool.callId)
+      ForEach(this.snapshot().results, (result: AgentResultView) => {
+        ListItem() {
+          this.resultCard(result)
+        }
+      }, (result: AgentResultView) => `result-${result.callId}`)
     }
     .layoutWeight(1)
     .width('100%')
@@ -523,11 +623,26 @@ export struct AgentPage {
           this.messageList()
         }
         if (this.host.error.length > 0) {
-          Text(this.host.error)
-            .width('100%')
-            .padding({ left: QhSpacing.md, right: QhSpacing.md })
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).highRed)
+          Row({ space: QhSpacing.xs }) {
+            Text(this.host.error)
+              .layoutWeight(1)
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).highRed)
+            QhTextButton({
+              label: '重试',
+              dark: this.dark,
+              isEnabled: this.host.hasModelConfig && this.lastUserText().length > 0,
+              onTap: () => {
+                const text = this.lastUserText();
+                if (text.length > 0) {
+                  this.host.error = '';
+                  this.host.send(text);
+                }
+              }
+            })
+          }
+          .width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md })
         }
         this.composer(this.snapshot())
       }

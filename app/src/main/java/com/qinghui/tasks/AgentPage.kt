@@ -53,6 +53,16 @@ private data class AgentChatMessage(val id: String, val user: Boolean, val text:
 private data class AgentToolView(val callId: String, val name: String, val status: String)
 private data class AgentApprovalView(val operationId: String, val name: String, val arguments: String)
 private data class AgentConversationView(val id: String, val title: String, val current: Boolean)
+private data class AgentResultView(
+    val callId: String,
+    val toolName: String,
+    val title: String,
+    val dueDate: String,
+    val dueTime: String,
+    val projectId: String,
+    val deleted: Boolean,
+    val failed: Boolean,
+)
 
 @Composable
 internal fun AgentPage(
@@ -65,6 +75,7 @@ internal fun AgentPage(
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
     var tools by remember { mutableStateOf<List<AgentToolView>>(emptyList()) }
+    var results by remember { mutableStateOf<List<AgentResultView>>(emptyList()) }
     var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
     var error by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
@@ -107,6 +118,25 @@ internal fun AgentPage(
                                     callId = item.optString("callId"),
                                     name = item.optString("name"),
                                     status = item.optString("status"),
+                                ),
+                            )
+                        }
+                    }
+                    val rawResults = event.optJSONArray("results") ?: JSONArray()
+                    results = buildList {
+                        for (index in 0 until rawResults.length()) {
+                            val item = rawResults.optJSONObject(index) ?: continue
+                            val task = item.optJSONObject("task")
+                            add(
+                                AgentResultView(
+                                    callId = item.optString("callId"),
+                                    toolName = item.optString("toolName"),
+                                    title = task?.optString("title").orEmpty(),
+                                    dueDate = task?.optString("dueDate").orEmpty(),
+                                    dueTime = task?.optString("dueTime").orEmpty(),
+                                    projectId = task?.optString("projectId").orEmpty(),
+                                    deleted = item.optBoolean("deleted"),
+                                    failed = item.optBoolean("isError"),
                                 ),
                             )
                         }
@@ -230,15 +260,33 @@ internal fun AgentPage(
                 items(tools, key = { it.callId }) { tool ->
                     AgentToolRow(tool)
                 }
+                items(results, key = { "result-${it.callId}" }) { result ->
+                    AgentResultCard(result)
+                }
             }
         }
         if (error.isNotBlank()) {
-            Text(
-                error,
-                color = HighRed,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    error,
+                    color = HighRed,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                QhTextButton(
+                    enabled = configured && messages.any { it.user },
+                    onClick = {
+                        val lastUser = messages.lastOrNull { it.user }?.text.orEmpty()
+                        if (lastUser.isNotBlank()) {
+                            error = ""
+                            host.send(lastUser)
+                        }
+                    },
+                ) { Text("重试") }
+            }
         }
         AgentComposer(
             draft = draft,
@@ -412,6 +460,33 @@ private fun AgentToolRow(tool: AgentToolView) {
         ) {
             Text(tool.name, style = MaterialTheme.typography.labelLarge, color = Ink)
             Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
+    }
+}
+
+@Composable
+private fun AgentResultCard(result: AgentResultView) {
+    Surface(
+        color = ControlSurface,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(QhSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                if (result.deleted) "任务已移到最近删除" else result.title.ifBlank { "任务已更新" },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (result.failed) HighRed else Ink,
+            )
+            val schedule = listOf(result.dueDate, result.dueTime).filter { it.isNotBlank() }.joinToString(" ")
+            if (schedule.isNotBlank()) {
+                Text(schedule, style = MaterialTheme.typography.bodySmall, color = MutedStrong)
+            }
+            if (result.projectId.isNotBlank()) {
+                Text("清单：${result.projectId}", style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
         }
     }
 }

@@ -21,6 +21,7 @@ let state = null;
 let starting = null;
 let requestSequence = 0;
 let httpSequence = 0;
+let lastFailureSignature = "";
 const pendingApprovals = new Map();
 const httpRequests = new Map();
 
@@ -114,11 +115,25 @@ function post(message) {
   globalThis.__qhLastMessage = message;
 }
 
+function friendlyError(message) {
+  const text = String(message || "");
+  if (/401|unauthorized|invalid.*api.*key|incorrect.*api.*key/i.test(text)) {
+    return "API Key 无效或已过期，请在设置中更新。";
+  }
+  if (/429|rate limit|too many requests/i.test(text)) {
+    return "请求过于频繁，请稍后再试。";
+  }
+  if (/network|fetch failed|timeout|timed out|econn|enotfound|socket|网络/i.test(text)) {
+    return "网络不可用，请检查连接后重试。";
+  }
+  return text.length > 0 ? text : "助手暂时不可用，请稍后重试。";
+}
+
 function postError(error, code = "RUNTIME_ERROR") {
   post({
     type: "agentError",
     code,
-    message: error instanceof Error ? error.message : String(error),
+    message: friendlyError(error instanceof Error ? error.message : String(error)),
   });
 }
 
@@ -195,6 +210,50 @@ function messagesFromEntries(entries) {
   return messages.slice(-100);
 }
 
+function resultsFromEntries(entries) {
+  const results = [];
+  for (const entry of entries) {
+    if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) || entry.model.length === 0) {
+      continue;
+    }
+    const message = entry.model[0];
+    let data = message.details && typeof message.details === "object" ? message.details : {};
+    if (!data.task && Array.isArray(message.content)) {
+      const text = message.content.find((block) => block.type === "text" && typeof block.text === "string");
+      if (text) {
+        try {
+          const parsed = JSON.parse(text.text);
+          if (parsed && typeof parsed === "object") {
+            data = parsed;
+          }
+        } catch (_) {
+          // Non-JSON tool output has no business card.
+        }
+      }
+    }
+    const task = data.task && typeof data.task === "object" ? data.task : null;
+    if (!task && data.deleted !== true) {
+      continue;
+    }
+    results.push({
+      callId: message.toolCallId || "",
+      toolName: message.toolName || "",
+      isError: message.isError === true,
+      deleted: data.deleted === true,
+      task: task ? {
+        id: task.id || "",
+        title: task.title || "",
+        dueDate: task.dueDate || "",
+        dueTime: task.dueTime || "",
+        projectId: task.projectId || "",
+        completed: task.completed === true,
+        deleted: task.deleted === true,
+      } : null,
+    });
+  }
+  return results.slice(-20);
+}
+
 function publishSnapshot(view) {
   if (!state) {
     return;
@@ -212,11 +271,25 @@ function publishSnapshot(view) {
   const failure = live.runFailure
     ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
     : null;
+  if (failure) {
+    const signature = `${failure.reason}:${failure.detail}`;
+    if (signature !== lastFailureSignature) {
+      lastFailureSignature = signature;
+      post({
+        type: "agentError",
+        code: failure.reason,
+        message: friendlyError(failure.detail || failure.reason),
+      });
+    }
+  } else {
+    lastFailureSignature = "";
+  }
   post({
     type: "agentSnapshot",
     conversationId: String(state.conversation.id),
     status: live.run ? (generation ? "streaming" : "tool") : "idle",
     messages: messagesFromEntries(view.entries),
+    results: resultsFromEntries(view.entries),
     streamingText: textOf(generation),
     tools,
     failure,
@@ -455,7 +528,7 @@ async function send(text, requestId) {
       post({
         type: "agentError",
         code: "RUN_UNANSWERED",
-        message: settled.detail || settled.reason || "本轮没有回答",
+        message: friendlyError(settled.detail || settled.reason || "本轮没有回答"),
       });
     }
   } catch (error) {

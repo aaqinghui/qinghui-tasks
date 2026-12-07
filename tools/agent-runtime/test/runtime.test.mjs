@@ -139,6 +139,8 @@ assert.equal(created.dueTime, "15:00");
 const final = snapshots[snapshots.length - 1];
 const answer = final.messages.filter((message) => message.role === "assistant").pop();
 assert.ok(answer && answer.text.length > 0, "expected a final assistant answer");
+assert.ok(final.results.some((result) => result.task && result.task.title === "交周报"),
+  "expected a business result card for the created task");
 const firstConversationId = messages.find((message) => message.type === "agentReady").conversationId;
 
 await globalThis.QhAgent.newConversation();
