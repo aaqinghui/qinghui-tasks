@@ -70,7 +70,6 @@ import { GallerySnackbar } from '../data/GalleryData';
 import {
   AppPreferences, TaskSortSettings,
   AppTextSize,
-  CalendarTaskTextSize,
   MainSection,
   ThemeMode,
   ThemePalette
@@ -397,7 +396,6 @@ struct Index {
   @Local trashRetentionDays: number = QhInteractionRules.trashRetentionDefaultDays;
   @Local calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
   @Local calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
-  @Local calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Local taskFilterCriteria: TaskFilterCriteria = new TaskFilterCriteria();
   @Local activeFilterId: string = '';
   @Local savedFilters: SavedTaskFilter[] = [];
@@ -838,7 +836,6 @@ struct Index {
       this.trashRetentionDays = await AppPreferences.shared().getTrashRetentionDays();
       this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
       this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
-      this.calendarTaskTextSize = await AppPreferences.shared().getCalendarTaskTextSize();
       this.mainSections = await AppPreferences.shared().getMainSections();
       if (this.mainSections.indexOf(this.activeSection) < 0) {
         this.activeSection = this.mainSections[0];
@@ -2738,7 +2735,6 @@ struct Index {
         weekGrid: this.calendarWeekGrid,
         maxTasksPerDay: this.calendarMaxTasks,
         maxTitleChars: this.calendarTitleChars,
-        calendarTaskFontSize: CalendarTaskTextSize.fontSize(this.calendarTaskTextSize),
         expandedDate: this.calendarExpandedDate,
         completedMode: this.completedMode,
         onSelectDate: (date: string) => {
@@ -3617,7 +3613,6 @@ struct Index {
         trashRetentionDays: this.trashRetentionDays,
         calendarMaxTasks: this.calendarMaxTasks,
         calendarTitleChars: this.calendarTitleChars,
-        calendarTaskTextSize: this.calendarTaskTextSize,
         mainSections: this.mainSections,
         onClose: () => {
           this.pathStack.pop();
@@ -3638,12 +3633,6 @@ struct Index {
           this.calendarTitleChars = value;
           AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
             console.error('QH calendar title length save failed');
-          });
-        },
-        onCalendarTaskTextSizeChange: (value: string) => {
-          this.calendarTaskTextSize = value;
-          AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
-            console.error('QH calendar text size save failed');
           });
         },
         onMainSectionsChange: (sections: string[]) => {

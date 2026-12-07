@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.interaction.QhInteractionRules
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.YearMonth
@@ -43,5 +44,28 @@ class CalendarMonthPagerTest {
         assertEquals(10.4f, calendarMonthCellSlotHeight(56f, 5, 1f), 0.0001f)
         assertEquals(7.5f, calendarMonthCellSlotHeight(50f, 6, 1f), 0.0001f)
         assertEquals(0f, calendarMonthCellSlotHeight(0f, 5, 1f), 0.0001f)
+    }
+
+    @Test
+    fun sparseDaysKeepTheSameSlotHeightAsFullDays() {
+        val oneTask = calendarMonthCellSlotHeight(
+            56f,
+            QhInteractionRules.calendarMonthCellSlotCount(1, 6),
+            1f,
+        )
+        val twoTasks = calendarMonthCellSlotHeight(
+            56f,
+            QhInteractionRules.calendarMonthCellSlotCount(2, 6),
+            1f,
+        )
+        val fullDay = calendarMonthCellSlotHeight(
+            56f,
+            QhInteractionRules.calendarMonthCellSlotCount(6, 6),
+            1f,
+        )
+
+        assertEquals(oneTask, twoTasks, 0.0001f)
+        assertEquals(oneTask, fullDay, 0.0001f)
+        assertEquals(oneTask, (56f - 5f) / 6f, 0.0001f)
     }
 }

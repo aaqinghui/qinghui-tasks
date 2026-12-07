@@ -128,7 +128,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 - 设置首页和设置子页先复用 `QhSettings*`。页面层只提供数据、选中态和事件，不重画分区标题、卡片圆角、图标底、操作行或尾部箭头。
 - 设置入口列数由 `design/tokens.json` 的 `control.settingsShortcutColumns` 决定，并两端通过 `QhInteractionRules.settingsShortcutGridColumns(itemCount)` 计算。当前固定为 3 列，五项目录排成三列加两项。
 - 设置首页两个分区标题和全部生产入口名称由 `design/parity/interaction-rules.json` 的 `settings.home` 生成。页面内部路由可以不同，显示名称统一调用 `QhInteractionRules.settingsHomeSectionTitle` 和 `settingsHomeLabel`。
-- 显示模式、字体大小、品牌配色、月历密度、标题字数和字号等一组等权选项必须进入 `QhSettingsChoiceGrid`。等权选项的可见表面和触控高度都为 48，未选项透明，选中项使用品牌浅底；品牌色样通过 `leadingColors` 传入。页面不得用 Filter chip、裸 `Select` 或自制 Rectangle 重建同类选择。
+- 显示模式、字体大小、品牌配色、月历密度和标题字数等一组等权选项必须进入 `QhSettingsChoiceGrid`。等权选项的可见表面和触控高度都为 48，未选项透明，选中项使用品牌浅底；品牌色样通过 `leadingColors` 传入。页面不得用 Filter chip、裸 `Select` 或自制 Rectangle 重建同类选择。
 - 设置、账号和备份字段优先使用 `QhTextField(labelInside: true)`。空值且未聚焦时标签以正文大小作为容器内占位，聚焦或有值后上浮，容器保持稳定高度；标签、值、帮助和错误都由输入容器组织，字段外不重复同名小标题。
 - 说明文字以 Android 生产界面为准。只有同一选项在 Android 已存在的说明才能显示，不能因为字段难理解而另加页内副标题、卡片头或帮助段。操作解释放入标题旁的信息按钮。
 - 居中表单和正文弹层复用各自公共宿主。鸿蒙的 `QhContentDialog`、`QhFormHost` 滚动区固定关闭可见滚动条，页面不得重新打开 `BarState.Auto`。

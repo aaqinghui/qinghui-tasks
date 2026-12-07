@@ -9,6 +9,7 @@ from ui_journeys import compare, load, scene_brief
 
 
 DESIGN = Path(__file__).resolve().parents[1] / "design"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class InteractionFoundationTest(unittest.TestCase):
@@ -107,6 +108,18 @@ class InteractionFoundationTest(unittest.TestCase):
                 errors = [error for error in verify("harmony", root, DESIGN) if "QhBottomBar.item" in error]
                 self.assertEqual(bool(animation), bool(errors))
                 self.assertTrue(all("禁止触发隐式布局动效" in error for error in errors))
+
+    def test_month_display_settings_keep_only_supported_choices(self):
+        sources = (
+            ROOT / "app/src/main/java/com/qinghui/tasks/AppSettingsScreen.kt",
+            ROOT / "harmony/entry/src/main/ets/pages/SettingsPlaceholderPage.ets",
+        )
+        for path in sources:
+            source = path.read_text(encoding="utf-8")
+            self.assertIn("每天最多任务", source)
+            self.assertIn("标题最多字数", source)
+            self.assertNotIn("月视图任务字号", source)
+            self.assertNotIn("CalendarTaskTextSize", source)
 
 
 if __name__ == "__main__":

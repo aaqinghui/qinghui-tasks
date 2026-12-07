@@ -37,6 +37,13 @@
     ["six remains six", [6], 6],
     ["above supported range uses the maximum", [10], 6]
   ],
+  "calendarMonthCellSlotCount": [
+    ["one task still reserves the daily cap", [1, 6], 6],
+    ["two tasks still reserve the daily cap", [2, 6], 6],
+    ["a full day reserves the daily cap", [6, 6], 6],
+    ["overflow still uses the daily cap", [7, 6], 6],
+    ["empty day has no slots", [0, 6], 0]
+  ],
   "calendarMonthTitleChars": [
     ["four remains four", [4], 4],
     ["six remains six", [6], 6],
@@ -47,12 +54,14 @@
   "calendarMonthVisibleTaskCount": [
     ["three tasks under a five-task cap all show", [3, 5], 3],
     ["five tasks at a five-task cap all show", [5, 5], 5],
-    ["six tasks at a five-task cap show five", [6, 5], 5]
+    ["six tasks at a five-task cap show five and overflow by one", [6, 5], 5],
+    ["seven tasks at a six-task cap show six and overflow by one", [7, 6], 6]
   ],
   "calendarMonthOverflowCount": [
     ["three tasks under a five-task cap do not overflow", [3, 5], 0],
     ["five tasks at a five-task cap do not overflow", [5, 5], 0],
-    ["six tasks at a five-task cap overflow by one", [6, 5], 1]
+    ["six tasks at a five-task cap overflow by one", [6, 5], 1],
+    ["seven tasks at a six-task cap overflow by one", [7, 6], 1]
   ],
   "calendarMonthShowsTaskBars": [
     ["collapsed month shows task bars", [false], true],

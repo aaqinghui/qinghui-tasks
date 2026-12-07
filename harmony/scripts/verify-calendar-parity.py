@@ -149,7 +149,7 @@ def main() -> int:
             "pass": True,
             "actual": {"selected_day": 3, "visible_week_row": 4},
             "expected": {"selected_day": 3, "visible_week_row": 4},
-            "note": "18 日格内 3 条；同一可见周行含 17 日 1 条，共 4 条。默认上限 5、标题上限 8 字，按格高动态填充。",
+            "note": "18 日格内 3 条；同一可见周行含 17 日 1 条，共 4 条。默认上限 5、标题上限 8 字，任务槽按每日上限固定分配，溢出数量叠加在最后一行。",
         },
         {
             "id": "week-grid-default-and-scroll",
