@@ -1,0 +1,187 @@
+package com.qinghui.tasks.agent
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.widget.FrameLayout
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewClientCompat
+import com.qinghui.tasks.data.TaskRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
+data class AgentHostState(
+    val ready: Boolean = false,
+    val origin: String = "",
+    val indexedDb: Boolean = false,
+    val webViewGeneration: Int = 0,
+    val rendererRestarts: Int = 0,
+    val error: String = "",
+)
+
+/**
+ * Process-scoped owner of the hidden Pi runtime.
+ *
+ * The page only observes [state] and [events]; switching tabs, rebuilding the page or recreating
+ * the Activity never destroys this WebView. A renderer crash is the only event that rebuilds it.
+ */
+class AgentRuntimeHost private constructor(context: Context) {
+    private val app = context.applicationContext
+    private val repository = TaskRepository(app)
+    private val toolStore = TaskDatabaseAgentToolStore(app, repository)
+    private val toolExecutor = AgentToolExecutor(toolStore)
+    private val approvedOperations = ConcurrentHashMap.newKeySet<String>()
+
+    private val _state = MutableStateFlow(AgentHostState())
+    val state: StateFlow<AgentHostState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+    val events: SharedFlow<JSONObject> = _events.asSharedFlow()
+
+    private var webView: WebView? = null
+    private var container: FrameLayout? = null
+
+    private val assetLoader = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app))
+        .build()
+
+    fun attach(root: ViewGroup) {
+        ensureWebView()
+        val box = container ?: FrameLayout(app).also { container = it }
+        (box.parent as? ViewGroup)?.removeView(box)
+        root.addView(box, ViewGroup.LayoutParams(1, 1))
+    }
+
+    fun detach() {
+        (container?.parent as? ViewGroup)?.removeView(container)
+    }
+
+    fun approveOperation(operationId: String) {
+        if (operationId.isNotBlank()) approvedOperations.add(operationId)
+    }
+
+    fun clearApproval(operationId: String) {
+        approvedOperations.remove(operationId)
+    }
+
+    fun recreateWebView() {
+        container?.removeAllViews()
+        webView?.destroy()
+        webView = null
+        _state.update { it.copy(ready = false, error = "") }
+        ensureWebView()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWebView() {
+        if (webView != null) return
+        val view = WebView(app).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            addJavascriptInterface(HostBridge(), "QhHost")
+            webViewClient = object : WebViewClientCompat() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    _state.update {
+                        it.copy(
+                            ready = true,
+                            webViewGeneration = it.webViewGeneration + 1,
+                        )
+                    }
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail,
+                ): Boolean {
+                    _state.update {
+                        it.copy(
+                            ready = false,
+                            rendererRestarts = it.rendererRestarts + 1,
+                            error = "运行时已重启",
+                        )
+                    }
+                    recreateWebView()
+                    return true
+                }
+            }
+            loadUrl(RUNTIME_URL)
+        }
+        webView = view
+        val box = container ?: FrameLayout(app).also { container = it }
+        box.removeAllViews()
+        box.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    inner class HostBridge {
+        @JavascriptInterface
+        fun callTool(name: String, argsJson: String, operationId: String): String {
+            val write = name in WRITE_TOOLS
+            val approved = !write || approvedOperations.remove(operationId)
+            return AgentToolBridge.call(toolExecutor, name, argsJson, operationId, approved)
+        }
+
+        @JavascriptInterface
+        fun postMessage(json: String) {
+            runCatching {
+                val event = JSONObject(json)
+                when (event.optString("type")) {
+                    "ready" -> _state.update {
+                        it.copy(
+                            ready = true,
+                            origin = event.optString("origin"),
+                            indexedDb = event.optBoolean("indexedDb"),
+                        )
+                    }
+
+                    "error" -> _state.update {
+                        it.copy(error = event.optString("error"), ready = false)
+                    }
+                }
+                _events.tryEmit(event)
+            }.onFailure { error ->
+                _state.update { it.copy(error = error.message.orEmpty()) }
+            }
+        }
+    }
+
+    companion object {
+        private const val RUNTIME_URL = "https://appassets.androidplatform.net/assets/agent/index.html"
+        private val WRITE_TOOLS = setOf(
+            "task_create", "task_update", "task_complete", "task_move", "task_delete",
+        )
+
+        @Volatile
+        private var instance: AgentRuntimeHost? = null
+
+        fun shared(context: Context): AgentRuntimeHost =
+            instance ?: synchronized(this) {
+                instance ?: AgentRuntimeHost(context).also { instance = it }
+            }
+    }
+}
