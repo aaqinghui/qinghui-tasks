@@ -178,6 +178,15 @@ await waitFor(() => {
   return latest && latest.conversations.length === 1 && latest.conversations[0].id === firstConversationId;
 });
 
+await globalThis.QhAgent.deleteConversation(firstConversationId);
+await waitFor(() => {
+  const latest = messages.filter((message) => message.type === "agentHistory").pop();
+  return latest && latest.conversations.length === 1 &&
+    latest.conversations[0].id !== firstConversationId && latest.conversations[0].current === true;
+});
+const replacementConversationId = messages.filter((message) => message.type === "agentHistory").pop()
+  .conversations[0].id;
+
 console.log(JSON.stringify({
   ok: true,
   task: created,
@@ -186,6 +195,8 @@ console.log(JSON.stringify({
   conversations: history.conversations,
   renamed: "周报会话",
   deleted: secondConversationId,
+  deletedCurrent: firstConversationId,
+  replacement: replacementConversationId,
   calls: calls.map((call) => ({ name: call.name, operationId: call.operationId })),
 }, null, 2));
 await globalThis.QhAgent.stop();
