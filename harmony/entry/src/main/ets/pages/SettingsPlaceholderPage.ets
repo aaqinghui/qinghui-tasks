@@ -13,7 +13,6 @@ import {
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {
   AppTextSize,
-  CalendarTaskTextSize,
   MainSection,
   ThemeMode,
   ThemePalette
@@ -34,7 +33,6 @@ export struct SettingsPlaceholderPage {
   @Param trashRetentionDays: number = QhInteractionRules.trashRetentionDefaultDays;
   @Param calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
-  @Param calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Param mainSections: string[] = MainSection.defaults();
   @Event onClose: () => void = () => {};
   @Event onThemeModeChange: (mode: string) => void = (mode: string) => {};
@@ -45,7 +43,6 @@ export struct SettingsPlaceholderPage {
   @Event onTrashRetentionChange: (days: number) => void = (days: number) => {};
   @Event onCalendarMaxTasksChange: (value: number) => void = (value: number) => {};
   @Event onCalendarTitleCharsChange: (value: number) => void = (value: number) => {};
-  @Event onCalendarTaskTextSizeChange: (value: string) => void = (value: string) => {};
   @Event onMainSectionsChange: (sections: string[]) => void =
     (sections: string[]) => {};
   @Event onOpenCompleted: () => void = () => {};
@@ -81,19 +78,6 @@ export struct SettingsPlaceholderPage {
       return '暮云红';
     }
     return '清辉蓝';
-  }
-
-  private calendarTextSizeLabel(size: string): string {
-    if (size === CalendarTaskTextSize.small) {
-      return '小';
-    }
-    if (size === CalendarTaskTextSize.large) {
-      return '大';
-    }
-    if (size === CalendarTaskTextSize.extraLarge) {
-      return '特大';
-    }
-    return '标准';
   }
 
   private calendarTitleCharOptions(): number[] {
@@ -315,20 +299,6 @@ export struct SettingsPlaceholderPage {
           dark: this.dark,
           onSelect: (index: number) => {
             this.onCalendarTitleCharsChange(this.calendarTitleCharOptions()[index]);
-          }
-        })
-        Row().height(QhSpacing.xs)
-        Text('月视图任务字号').width('100%').fontSize(QhType.titleSmallSize)
-          .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-        QhSettingsChoiceGrid({
-          page: 'settings',
-          values: CalendarTaskTextSize.values(),
-          labels: CalendarTaskTextSize.values().map((value: string) => this.calendarTextSizeLabel(value)),
-          selectedIndex: CalendarTaskTextSize.values().indexOf(this.calendarTaskTextSize),
-          columns: 4,
-          dark: this.dark,
-          onSelect: (index: number) => {
-            this.onCalendarTaskTextSizeChange(CalendarTaskTextSize.values()[index]);
           }
         })
       }

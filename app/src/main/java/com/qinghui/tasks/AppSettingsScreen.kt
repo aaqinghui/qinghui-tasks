@@ -52,7 +52,6 @@ internal fun SettingsOptionsScreen(
     onTrashRetentionChanged: (Int) -> Unit,
     onCalendarMaxTasksChanged: (Int) -> Unit,
     onCalendarTitleCharsChanged: (Int) -> Unit,
-    onCalendarTaskTextSizeChanged: (CalendarTaskTextSize) -> Unit,
     onOpenCompletedTasks: () -> Unit,
 ) {
     Scaffold(
@@ -103,16 +102,6 @@ internal fun SettingsOptionsScreen(
                                     label = { "$it 字" },
                                     onSelect = onCalendarTitleCharsChanged,
                                     maxColumns = 3,
-                                )
-                                Spacer(Modifier.height(QhSpacing.md))
-                                Text("月视图任务字号", style = MaterialTheme.typography.titleSmall)
-                                Spacer(Modifier.height(8.dp))
-                                QhSettingsChoiceGrid(
-                                    values = CalendarTaskTextSize.entries,
-                                    selected = settings.calendarDisplay.taskTextSize,
-                                    label = CalendarTaskTextSize::title,
-                                    onSelect = onCalendarTaskTextSizeChanged,
-                                    maxColumns = 4,
                                 )
                             }
                         }

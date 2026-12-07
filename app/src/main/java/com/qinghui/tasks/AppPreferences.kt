@@ -73,14 +73,12 @@ internal data class AppSettings(
     val trashRetentionDays: Int = QhInteractionRules.trashRetentionDefaultDays,
     val calendarMaxTasksPerDay: Int = QhInteractionRules.calendarTaskLimitDefault,
     val calendarTitleChars: Int = QhInteractionRules.calendarTitleCharsLong,
-    val calendarTaskTextSize: CalendarTaskTextSize = CalendarTaskTextSize.Standard,
     val appearance: AppearanceConfig = AppearanceConfig(),
 ) {
     val calendarDisplay: CalendarDisplaySettings
         get() = CalendarDisplaySettings(
             maxTasksPerDay = normalizeCalendarTaskLimit(calendarMaxTasksPerDay),
             maxTitleChars = normalizeCalendarTitleChars(calendarTitleChars),
-            taskTextSize = calendarTaskTextSize,
         )
 }
 
@@ -189,9 +187,6 @@ internal class AppPreferences(context: Context) {
                     preferences[Keys.CALENDAR_TITLE_CHARS]
                         ?: QhInteractionRules.calendarTitleCharsLong,
                 ),
-                calendarTaskTextSize = CalendarTaskTextSize.entries.firstOrNull {
-                    it.name == preferences[Keys.CALENDAR_TASK_TEXT_SIZE]
-                } ?: CalendarTaskTextSize.Standard,
             ))
         }
     }.flowOn(Dispatchers.IO)
@@ -245,10 +240,6 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.CALENDAR_TITLE_CHARS] = normalizeCalendarTitleChars(value) }
     }
 
-    suspend fun setCalendarTaskTextSize(value: CalendarTaskTextSize) {
-        store.edit { it[Keys.CALENDAR_TASK_TEXT_SIZE] = value.name }
-    }
-
 }
 
 private object Keys {
@@ -262,5 +253,4 @@ private object Keys {
     val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
     val CALENDAR_MAX_TASKS_PER_DAY = intPreferencesKey("calendar_max_tasks_per_day")
     val CALENDAR_TITLE_CHARS = intPreferencesKey("calendar_title_chars")
-    val CALENDAR_TASK_TEXT_SIZE = stringPreferencesKey("calendar_task_text_size")
 }

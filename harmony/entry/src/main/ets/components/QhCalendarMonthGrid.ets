@@ -56,7 +56,6 @@ export struct QhCalendarMonthGrid {
   @Param expandedDate: string = '';
   @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
-  @Param calendarTaskFontSize: number = QhInteractionRules.calendarTaskTextStandard;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -174,7 +173,10 @@ export struct QhCalendarMonthGrid {
   }
 
   private slotCount(cell: CalendarCellData): number {
-    return this.visibleCount(cell) + (this.overflowCount(cell) > 0 ? 1 : 0);
+    return QhInteractionRules.calendarMonthCellSlotCount(
+      this.totalCount(cell),
+      this.maxTasksPerDay
+    );
   }
 
   private taskAreaHeight(): number {
@@ -207,7 +209,7 @@ export struct QhCalendarMonthGrid {
 
   private taskFontSize(cell: CalendarCellData): number {
     return QhInteractionRules.calendarMonthTitleFontSize(
-      this.calendarTaskFontSize,
+      QhInteractionRules.calendarTaskTitlePreferredFont,
       this.textWidth(),
       this.maxTitleChars,
       this.slotHeight(cell),
@@ -225,6 +227,17 @@ export struct QhCalendarMonthGrid {
       this.totalCount(cell) -
         this.visibleEntries(cell).length
     );
+  }
+
+  private entryOverflow(cell: CalendarCellData, index: number): number {
+    return index === this.visibleCount(cell) - 1 ? this.combinedOverflow(cell) : 0;
+  }
+
+  private taskBarRightPadding(overflowCount: number): number {
+    return QhInteractionRules.calendarTaskBarPadding +
+      (overflowCount > 0
+        ? QhInteractionRules.calendarOverflowBadgeWidth + QhInteractionRules.calendarTaskBarGap
+        : 0);
   }
 
   private cellColors(cell: CalendarCellData): string[] {
@@ -318,62 +331,116 @@ export struct QhCalendarMonthGrid {
   }
 
   @Builder
-  taskBar(task: Task, cell: CalendarCellData) {
-    Row({ space: QhInteractionRules.calendarTaskBarGap }) {
-      Row()
-        .width(QhInteractionRules.calendarTaskBarStripe)
-        .height(Math.max(1, this.slotHeight(cell) - QhInteractionRules.calendarTaskTitleVerticalInset))
-        .borderRadius(QhInteractionRules.calendarTaskStripeCorner)
-        .backgroundColor(this.categoryColor(task.categoryId))
-      Text(calendarMonthTaskTitle(task.title, this.maxTitleChars))
-        .layoutWeight(1)
-        .fontSize(this.taskFontSize(cell))
-        .maxFontScale(1)
-        .fontColor(task.completed ? qhColors(this.dark).muted : qhColors(this.dark).ink)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Clip })
-        .decoration({
-          type: task.completed ? TextDecorationType.LineThrough : TextDecorationType.None,
-          color: qhColors(this.dark).muted
-        })
+  taskBar(task: Task, cell: CalendarCellData, overflowCount: number = 0) {
+    Stack({ alignContent: Alignment.End }) {
+      Row({ space: QhInteractionRules.calendarTaskBarGap }) {
+        Row()
+          .width(QhInteractionRules.calendarTaskBarStripe)
+          .height(Math.max(1, this.slotHeight(cell) - QhInteractionRules.calendarTaskTitleVerticalInset))
+          .borderRadius(QhInteractionRules.calendarTaskStripeCorner)
+          .backgroundColor(this.categoryColor(task.categoryId))
+        Text(calendarMonthTaskTitle(task.title, this.maxTitleChars))
+          .layoutWeight(1)
+          .fontSize(this.taskFontSize(cell))
+          .maxFontScale(1)
+          .fontColor(task.completed ? qhColors(this.dark).muted : qhColors(this.dark).ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Clip })
+          .decoration({
+            type: task.completed ? TextDecorationType.LineThrough : TextDecorationType.None,
+            color: qhColors(this.dark).muted
+          })
+      }
+      .width('100%')
+      .height(this.slotHeight(cell))
+      .padding({
+        left: QhInteractionRules.calendarTaskBarPadding,
+        right: this.taskBarRightPadding(overflowCount)
+      })
+      .backgroundColor(qhWithAlpha(this.categoryColor(task.categoryId), '16'))
+      .borderRadius(QhInteractionRules.calendarTaskBarCorner)
+      if (overflowCount > 0) {
+        Stack({ alignContent: Alignment.Center }) {
+          Row()
+            .width(QhInteractionRules.calendarOverflowBadgeWidth)
+            .height(this.slotHeight(cell))
+            .backgroundColor(qhColors(this.dark).mutedStrong)
+            .opacity(QhInteractionRules.calendarOverflowBadgeAlpha)
+            .borderRadius(QhInteractionRules.calendarTaskBarCorner)
+          Row() {
+            Text(`+${overflowCount}`)
+              .fontSize(this.taskFontSize(cell))
+              .maxFontScale(1)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .width(QhInteractionRules.calendarOverflowBadgeWidth)
+          .height(this.slotHeight(cell))
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+        }
+        .width(QhInteractionRules.calendarOverflowBadgeWidth)
+        .height(this.slotHeight(cell))
+      }
     }
     .width('100%')
     .height(this.slotHeight(cell))
-    .padding({
-      left: QhInteractionRules.calendarTaskBarPadding,
-      right: QhInteractionRules.calendarTaskBarPadding
-    })
-    .backgroundColor(qhWithAlpha(this.categoryColor(task.categoryId), '16'))
-    .borderRadius(QhInteractionRules.calendarTaskBarCorner)
     .onClick(() => {
       this.onSelectDate(cell.date);
     })
   }
 
   @Builder
-  externalBar(event: ExternalCalendarEvent, cell: CalendarCellData) {
-    Row({ space: QhInteractionRules.calendarTaskBarGap }) {
-      Row()
-        .width(QhInteractionRules.calendarTaskBarStripe)
-        .height(Math.max(1, this.slotHeight(cell) - QhInteractionRules.calendarTaskTitleVerticalInset))
-        .borderRadius(QhInteractionRules.calendarTaskStripeCorner)
-        .backgroundColor(event.calendarColor)
-      Text(calendarMonthTaskTitle(event.title, this.maxTitleChars))
-        .layoutWeight(1)
-        .fontSize(this.taskFontSize(cell))
-        .maxFontScale(1)
-        .fontColor(qhColors(this.dark).ink)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Clip })
+  externalBar(event: ExternalCalendarEvent, cell: CalendarCellData, overflowCount: number = 0) {
+    Stack({ alignContent: Alignment.End }) {
+      Row({ space: QhInteractionRules.calendarTaskBarGap }) {
+        Row()
+          .width(QhInteractionRules.calendarTaskBarStripe)
+          .height(Math.max(1, this.slotHeight(cell) - QhInteractionRules.calendarTaskTitleVerticalInset))
+          .borderRadius(QhInteractionRules.calendarTaskStripeCorner)
+          .backgroundColor(event.calendarColor)
+        Text(calendarMonthTaskTitle(event.title, this.maxTitleChars))
+          .layoutWeight(1)
+          .fontSize(this.taskFontSize(cell))
+          .maxFontScale(1)
+          .fontColor(qhColors(this.dark).ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Clip })
+      }
+      .width('100%')
+      .height(this.slotHeight(cell))
+      .padding({
+        left: QhInteractionRules.calendarTaskBarPadding,
+        right: this.taskBarRightPadding(overflowCount)
+      })
+      .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
+      .borderRadius(QhInteractionRules.calendarTaskBarCorner)
+      if (overflowCount > 0) {
+        Stack({ alignContent: Alignment.Center }) {
+          Row()
+            .width(QhInteractionRules.calendarOverflowBadgeWidth)
+            .height(this.slotHeight(cell))
+            .backgroundColor(qhColors(this.dark).mutedStrong)
+            .opacity(QhInteractionRules.calendarOverflowBadgeAlpha)
+            .borderRadius(QhInteractionRules.calendarTaskBarCorner)
+          Row() {
+            Text(`+${overflowCount}`)
+              .fontSize(this.taskFontSize(cell))
+              .maxFontScale(1)
+              .fontWeight(QhWeights.medium)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          .width(QhInteractionRules.calendarOverflowBadgeWidth)
+          .height(this.slotHeight(cell))
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+        }
+        .width(QhInteractionRules.calendarOverflowBadgeWidth)
+        .height(this.slotHeight(cell))
+      }
     }
     .width('100%')
     .height(this.slotHeight(cell))
-    .padding({
-      left: QhInteractionRules.calendarTaskBarPadding,
-      right: QhInteractionRules.calendarTaskBarPadding
-    })
-    .backgroundColor(qhWithAlpha(event.calendarColor, '18'))
-    .borderRadius(QhInteractionRules.calendarTaskBarCorner)
     .onClick(() => {
       this.onSelectDate(cell.date);
     })
@@ -412,24 +479,13 @@ export struct QhCalendarMonthGrid {
             .opacity(this.showTaskBars() ? 0 : 1)
             .animation({ duration: QhMotion.emphasizedMs, curve: Curve.EaseInOut })
           Column({ space: this.taskGap() }) {
-            ForEach(this.visibleEntries(cell), (entry: CalendarMonthCellEntry) => {
+            ForEach(this.visibleEntries(cell), (entry: CalendarMonthCellEntry, index: number) => {
               if (entry.task !== undefined) {
-                this.taskBar(entry.task, cell)
+                this.taskBar(entry.task, cell, this.entryOverflow(cell, index))
               } else if (entry.external !== undefined) {
-                this.externalBar(entry.external, cell)
+                this.externalBar(entry.external, cell, this.entryOverflow(cell, index))
               }
             }, (entry: CalendarMonthCellEntry) => entry.id)
-            if (this.combinedOverflow(cell) > 0) {
-              Text(`+${this.combinedOverflow(cell)}`)
-                .width('100%')
-                .height(this.slotHeight(cell))
-                .fontSize(this.taskFontSize(cell))
-                .maxFontScale(1)
-                .fontWeight(QhWeights.medium)
-                .fontColor(qhColors(this.dark).mutedStrong)
-                .textAlign(TextAlign.Start)
-                .padding({ left: QhInteractionRules.calendarTaskBarPadding })
-            }
           }
           .opacity(this.showTaskBars() ? 1 : 0)
           .animation({ duration: QhMotion.emphasizedMs, curve: Curve.EaseInOut })

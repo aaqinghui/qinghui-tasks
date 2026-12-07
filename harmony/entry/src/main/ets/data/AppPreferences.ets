@@ -31,7 +31,6 @@ const APP_TEXT_SIZE_KEY: string = 'app_text_size';
 const DYNAMIC_COLOR_KEY: string = 'dynamic_color';
 const CALENDAR_MAX_TASKS_KEY: string = 'calendar_max_tasks';
 const CALENDAR_TITLE_CHARS_KEY: string = 'calendar_title_chars';
-const CALENDAR_TASK_TEXT_SIZE_KEY: string = 'calendar_task_text_size';
 const MAIN_SECTIONS_KEY: string = 'main_sections';
 
 export class ThemeMode {
@@ -76,42 +75,6 @@ export class AppTextSize {
       return 1.12;
     }
     return 1;
-  }
-}
-
-export class CalendarTaskTextSize {
-  static readonly small: string = 'small';
-  static readonly standard: string = 'standard';
-  static readonly large: string = 'large';
-  static readonly extraLarge: string = 'extra_large';
-
-  static values(): string[] {
-    return [
-      CalendarTaskTextSize.small,
-      CalendarTaskTextSize.standard,
-      CalendarTaskTextSize.large,
-      CalendarTaskTextSize.extraLarge
-    ];
-  }
-
-  static isValid(value: string): boolean {
-    return CalendarTaskTextSize.values().indexOf(value) >= 0;
-  }
-
-  static fontSize(value: string): number {
-    if (value === CalendarTaskTextSize.small) {
-      return QhInteractionRules.calendarTaskTextSmall;
-    }
-    if (value === CalendarTaskTextSize.standard) {
-      return QhInteractionRules.calendarTaskTextStandard;
-    }
-    if (value === CalendarTaskTextSize.large) {
-      return QhInteractionRules.calendarTaskTextLarge;
-    }
-    if (value === CalendarTaskTextSize.extraLarge) {
-      return QhInteractionRules.calendarTaskTextExtraLarge;
-    }
-    return QhInteractionRules.calendarTaskTextStandard;
   }
 }
 
@@ -479,21 +442,6 @@ export class AppPreferences {
       QhInteractionRules.calendarMonthTitleChars(value)
     );
     await this.store.flush();
-  }
-
-  async getCalendarTaskTextSize(): Promise<string> {
-    const value = await this.getString(
-      CALENDAR_TASK_TEXT_SIZE_KEY,
-      CalendarTaskTextSize.standard
-    );
-    return CalendarTaskTextSize.isValid(value) ? value : CalendarTaskTextSize.standard;
-  }
-
-  async setCalendarTaskTextSize(value: string): Promise<void> {
-    await this.setString(
-      CALENDAR_TASK_TEXT_SIZE_KEY,
-      CalendarTaskTextSize.isValid(value) ? value : CalendarTaskTextSize.standard
-    );
   }
 
   async getMainSections(): Promise<string[]> {
