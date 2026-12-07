@@ -41,6 +41,9 @@ import com.qinghui.tasks.design.QhButtonVariant
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhConfirmDialog
+import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.QhIconButton
+import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSpinner
@@ -199,12 +202,20 @@ internal fun AgentPage(
         QhTopAppBar(
             title = { Text("助手", style = MaterialTheme.typography.titleLarge) },
             actions = {
-                QhTextButton(onClick = { host.newConversation() }, enabled = configured && !connecting) { Text("新会话") }
-                QhTextButton(onClick = {
-                    showHistory = true
-                    host.requestHistory()
-                }, enabled = configured && !connecting) { Text("历史") }
-                QhTextButton(onClick = { showConfig = true }) { Text("设置") }
+                QhIconButton(
+                    onClick = { host.newConversation() },
+                    enabled = configured && !connecting,
+                ) { QhIcon(Icons.Filled.Add, "新会话") }
+                QhIconButton(
+                    onClick = {
+                        showHistory = true
+                        host.requestHistory()
+                    },
+                    enabled = configured && !connecting,
+                ) { QhIcon(Icons.Filled.List, "历史") }
+                QhIconButton(onClick = { showConfig = true }) {
+                    QhIcon(Icons.Filled.Settings, "设置")
+                }
             },
         )
         if (messages.isEmpty() && streamingText.isEmpty()) {

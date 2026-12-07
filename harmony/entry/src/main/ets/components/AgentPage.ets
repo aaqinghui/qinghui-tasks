@@ -1,4 +1,4 @@
-import { QhButton, QhChip, QhTextButton, QhTextField } from './QhPrimitives';
+import { QhButton, QhChip, QhIconButton, QhTextButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
@@ -280,13 +280,15 @@ export struct AgentPage {
   @Builder
   topActions() {
     Row({ space: QhSpacing.xxs }) {
-      QhTextButton({
+      QhIconButton({
+        icon: 'add',
         label: '新会话',
         dark: this.dark,
         isEnabled: this.host.hasModelConfig && !this.host.connecting && this.host.online,
         onTap: () => { this.host.newConversation(); }
       })
-      QhTextButton({
+      QhIconButton({
+        icon: 'list',
         label: '历史',
         dark: this.dark,
         isEnabled: this.host.hasModelConfig && !this.host.connecting && this.host.online,
@@ -295,7 +297,8 @@ export struct AgentPage {
           this.historyOpen = true;
         }
       })
-      QhTextButton({
+      QhIconButton({
+        icon: 'settings',
         label: '设置',
         dark: this.dark,
         onTap: () => { this.configOpen = true; }
