@@ -140,6 +140,27 @@
     ["preferences section title", ["display"], "偏好设置"],
     ["account section title", ["account"], "账号与数据"]
   ],
+  "accountIdentityChanges": [
+    ["first login does not require account switch", ["", "", "owner@example.com", "https://tasks.example.com"], false],
+    ["same account and server keep the current session", ["owner@example.com", "https://tasks.example.com/", "OWNER@example.com", "https://tasks.example.com"], false],
+    ["different account requires switch", ["owner@example.com", "https://tasks.example.com", "other@example.com", "https://tasks.example.com"], true],
+    ["different server requires switch", ["owner@example.com", "https://old.example.com", "owner@example.com", "https://tasks.example.com"], true]
+  ],
+  "accountSyncRequiresRiskConfirmation": [
+    ["clean sync can continue without risk confirmation", [false, 0, false], false],
+    ["network failure requires risk confirmation", [true, 0, false], true],
+    ["conflicts require risk confirmation", [false, 1, false], true],
+    ["unsynced edits require risk confirmation", [false, 0, true], true]
+  ],
+  "accountOfflineWarning": [
+    ["logout risk names the destructive action", ["退出"], "当前账号的服务器无法连接或仍有未同步数据。仍然退出会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。"],
+    ["switch risk names the destructive action", ["切换"], "当前账号的服务器无法连接或仍有未同步数据。仍然切换会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。"]
+  ],
+  "accountOfflineMessage": [
+    ["logout message includes the failure reason", ["退出", "旧服务器已停止服务"], "旧账号未同步：旧服务器已停止服务。可确认清除本机旧账号数据后退出。"],
+    ["switch message uses the shared fallback reason", ["切换", ""], "旧账号未同步：旧服务器暂时无法连接。可确认清除本机旧账号数据后切换。"],
+    ["conflict message names pending data", ["退出", "仍有未同步数据或冲突"], "旧账号未同步：仍有未同步数据或冲突。可确认清除本机旧账号数据后退出。"]
+  ],
   "completedInCurrentWeek": [
     ["completion at week start belongs to current week", [1764000000000, 1764000000000], true],
     ["completion after week start belongs to current week", [1764086400000, 1764000000000], true],

@@ -13,6 +13,7 @@ import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.markDeleted
 import com.qinghui.tasks.data.mergeSavedFilters
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.notifications.NotificationScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicLong
 
@@ -66,6 +68,7 @@ internal class SyncController(
     private var syncQueuedManual = false
     private var syncQueuedPull = false
     private var pendingFirstLogin: PendingFirstLogin? = null
+    private var pendingOfflineSwitch: PendingOfflineSwitch? = null
 
     val events: SharedFlow<SyncEvent> = mutableEvents.asSharedFlow()
     val state: StateFlow<SyncUiState> = mutableState.asStateFlow()
@@ -74,6 +77,13 @@ internal class SyncController(
         val session: HttpAuthSession,
         val url: String,
         val autoSync: Boolean,
+    )
+
+    private data class PendingOfflineSwitch(
+        val session: HttpAuthSession,
+        val url: String,
+        val autoSync: Boolean,
+        val register: Boolean,
     )
 
     fun requestSync(manual: Boolean, pull: Boolean = false) {
@@ -315,46 +325,81 @@ internal class SyncController(
         password: String,
         autoSync: Boolean,
     ) {
-        if (mutableState.value.syncing || pendingFirstLogin != null) return
+        if (mutableState.value.syncing || pendingFirstLogin != null || pendingOfflineSwitch != null) return
         mutableState.update {
             it.copy(
                 syncing = true,
-                syncingMessage = if (register) "正在创建账号…" else "正在登录…",
+                syncingMessage = when {
+                    register -> "正在创建账号…"
+                    httpSettings.accountEmail().isNotBlank() -> QhInteractionRules.accountSwitchProgress
+                    else -> "正在登录…"
+                },
+                offlineAccountAction = null,
             )
         }
         var authenticated = false
-        var preSyncFailed = false
         scope.launch {
             try {
                 SyncCoordinator.withLock {
+                    var preSyncError: Exception? = null
+                    var preSyncConflicts = 0
+                    var preSyncHasUnsyncedData = false
                     if (httpSettings.isConfigured()) {
                         try {
-                            HttpSyncClient(appContext).sync()
+                            preSyncConflicts = HttpSyncClient(appContext).sync().conflicts
+                            preSyncHasUnsyncedData = hasUnsyncedAccountData()
                         } catch (error: Exception) {
-                            if (!httpSettings.consumeSessionInvalidation()) {
-                                val status = preAccountSwitchSyncFailure(error)
-                                mutableState.update { it.copy(syncStatus = status) }
-                                mutableEvents.emit(SyncEvent.Message(status, long = true))
-                                preSyncFailed = true
-                            }
+                            httpSettings.consumeSessionInvalidation()
+                            preSyncError = error
                         }
+                    } else if (httpSettings.hasBoundAccount()) {
+                        preSyncError = IOException("旧账号会话已失效")
                     }
-                    if (!preSyncFailed) {
-                        val session = if (register) {
-                            httpAuth.register(url, displayName, email, password)
-                        } else {
-                            httpAuth.login(url, email, password)
+
+                    val session = if (register) {
+                        httpAuth.register(url, displayName, email, password)
+                    } else {
+                        httpAuth.login(url, email, password)
+                    }
+                    val previousEmail = httpSettings.accountEmail()
+                    val previousWorkspace = httpSettings.workspaceId()
+                    val previousUrl = httpSettings.baseUrl()
+                    val changesAccount = QhInteractionRules.accountIdentityChanges(
+                        previousEmail,
+                        previousUrl,
+                        session.email,
+                        url,
+                    ) || (previousEmail.isNotBlank() && previousWorkspace != session.workspaceId)
+                    val requiresRiskConfirmation = QhInteractionRules.accountSyncRequiresRiskConfirmation(
+                        syncFailed = preSyncError != null,
+                        conflicts = preSyncConflicts,
+                        hasUnsyncedData = preSyncHasUnsyncedData,
+                    )
+                    if (changesAccount && requiresRiskConfirmation) {
+                        pendingOfflineSwitch = PendingOfflineSwitch(
+                            session = session,
+                            url = url,
+                            autoSync = autoSync,
+                            register = register,
+                        )
+                        val status = offlineAccountSyncFailure(
+                            OfflineAccountAction.Switch,
+                            offlineAccountDetail(
+                                preSyncError,
+                                preSyncConflicts,
+                                preSyncHasUnsyncedData,
+                            ),
+                        )
+                        mutableState.update {
+                            it.copy(
+                                syncStatus = status,
+                                offlineAccountAction = OfflineAccountAction.Switch,
+                            )
                         }
-                        val previousEmail = httpSettings.accountEmail()
-                        val previousWorkspace = httpSettings.workspaceId()
-                        val previousUrl = httpSettings.baseUrl()
-                        if (previousEmail.isNotBlank() &&
-                            (
-                                !previousEmail.equals(session.email, ignoreCase = true) ||
-                                    previousWorkspace != session.workspaceId ||
-                                    previousUrl.trimEnd('/') != url.trim().trimEnd('/')
-                                )
-                        ) {
+                        mutableEvents.emit(SyncEvent.Message(status, long = true))
+                    } else {
+                        val oldConfig = httpSettings.config().takeIf { changesAccount }
+                        if (changesAccount) {
                             clearLocalAccountData(requireSynced = true)
                         }
                         val localTaskCount = repository.all().size
@@ -372,6 +417,11 @@ internal class SyncController(
                         } else {
                             applyAuthenticatedSession(session, url, autoSync, register)
                             authenticated = true
+                        }
+                        if (authenticated) {
+                            oldConfig?.let { config ->
+                                scope.launch { runCatching { httpAuth.logout(config) } }
+                            }
                         }
                     }
                 }
@@ -508,30 +558,71 @@ internal class SyncController(
     }
 
     fun logoutHttpAccount() {
-        if (mutableState.value.syncing) return
+        if (mutableState.value.syncing || pendingOfflineSwitch != null) return
         val config = httpSettings.config()
         mutableState.update {
-            it.copy(syncing = true, syncingMessage = "正在退出账号…")
+            it.copy(
+                syncing = true,
+                syncingMessage = QhInteractionRules.accountLogoutProgress,
+                offlineAccountAction = null,
+            )
         }
         scope.launch {
+            var syncError: Exception? = null
+            var syncConflicts = 0
+            var syncHasUnsyncedData = false
+            var loggedOut = false
             try {
                 SyncCoordinator.withLock {
-                    if (config != null && httpSettings.isConfigured()) HttpSyncClient(appContext).sync()
-                    clearLocalAccountData(requireSynced = true) {
-                        if (config != null && httpSettings.isConfigured()) httpAuth.logout(config)
-                        httpSettings.unbindAccount()
+                    if (config != null && httpSettings.isConfigured()) {
+                        try {
+                            syncConflicts = HttpSyncClient(appContext).sync().conflicts
+                            syncHasUnsyncedData = hasUnsyncedAccountData()
+                        } catch (error: Exception) {
+                            httpSettings.consumeSessionInvalidation()
+                            syncError = error
+                        }
+                    } else if (httpSettings.hasBoundAccount()) {
+                        syncError = IOException("旧账号会话已失效")
                     }
-                    SyncWorkScheduler.refresh(appContext)
-                }
-                mutableState.update {
-                    it.copy(
-                        accountEmail = "",
-                        accountDisplayName = "",
-                        workspaceName = "",
-                        syncStatus = "已退出服务器账号",
+                    val requiresRiskConfirmation = QhInteractionRules.accountSyncRequiresRiskConfirmation(
+                        syncFailed = syncError != null,
+                        conflicts = syncConflicts,
+                        hasUnsyncedData = syncHasUnsyncedData,
                     )
+                    if (!requiresRiskConfirmation) {
+                        clearLocalAccountData(requireSynced = true)
+                        httpSettings.unbindAccount()
+                        SyncWorkScheduler.refresh(appContext)
+                        loggedOut = true
+                    }
                 }
-                mutableEvents.emit(SyncEvent.DataChanged)
+                if (loggedOut) {
+                    mutableState.update {
+                        it.copy(
+                            accountEmail = "",
+                            accountDisplayName = "",
+                            workspaceName = "",
+                            syncStatus = QhInteractionRules.accountLogoutSuccess,
+                        )
+                    }
+                    mutableEvents.emit(SyncEvent.DataChanged)
+                    config?.let { oldConfig ->
+                        scope.launch { runCatching { httpAuth.logout(oldConfig) } }
+                    }
+                } else {
+                    val status = offlineAccountSyncFailure(
+                        OfflineAccountAction.Logout,
+                        offlineAccountDetail(syncError, syncConflicts, syncHasUnsyncedData),
+                    )
+                    mutableState.update {
+                        it.copy(
+                            syncStatus = status,
+                            offlineAccountAction = OfflineAccountAction.Logout,
+                        )
+                    }
+                    mutableEvents.emit(SyncEvent.Message(status, long = true))
+                }
             } catch (error: Exception) {
                 val status = logoutFailureStatus(error)
                 mutableState.update { it.copy(syncStatus = status) }
@@ -540,6 +631,145 @@ internal class SyncController(
                 mutableState.update {
                     it.copy(syncing = false, syncingMessage = "正在同步任务…")
                 }
+            }
+        }
+    }
+
+    fun confirmOfflineAccountAction() {
+        when (mutableState.value.offlineAccountAction) {
+            OfflineAccountAction.Logout -> forceLogoutHttpAccount()
+            OfflineAccountAction.Switch -> confirmOfflineAccountSwitch()
+            null -> Unit
+        }
+    }
+
+    fun cancelOfflineAccountAction() {
+        when (mutableState.value.offlineAccountAction) {
+            OfflineAccountAction.Logout -> mutableState.update {
+                it.copy(
+                    offlineAccountAction = null,
+                    syncStatus = QhInteractionRules.accountOfflineLogoutCancelled,
+                )
+            }
+            OfflineAccountAction.Switch -> cancelOfflineAccountSwitch()
+            null -> Unit
+        }
+    }
+
+    private fun forceLogoutHttpAccount() {
+        if (mutableState.value.syncing) return
+        val oldConfig = httpSettings.config()
+        mutableState.update {
+            it.copy(
+                syncing = true,
+                syncingMessage = QhInteractionRules.accountForcedLogoutProgress,
+                offlineAccountAction = null,
+            )
+        }
+        scope.launch {
+            try {
+                SyncCoordinator.withLock {
+                    clearLocalAccountData(requireSynced = false)
+                    httpSettings.unbindAccount()
+                    SyncWorkScheduler.refresh(appContext)
+                }
+                mutableState.update {
+                    it.copy(
+                        accountEmail = "",
+                        accountDisplayName = "",
+                        workspaceName = "",
+                        syncStatus = QhInteractionRules.accountForcedLogoutSuccess,
+                    )
+                }
+                mutableEvents.emit(SyncEvent.DataChanged)
+                oldConfig?.let { config ->
+                    scope.launch { runCatching { httpAuth.logout(config) } }
+                }
+            } catch (error: Exception) {
+                val status = logoutFailureStatus(error)
+                mutableState.update {
+                    it.copy(
+                        syncStatus = status,
+                        offlineAccountAction = OfflineAccountAction.Logout,
+                    )
+                }
+                mutableEvents.emit(SyncEvent.Message(status, long = true))
+            } finally {
+                mutableState.update {
+                    it.copy(syncing = false, syncingMessage = "正在同步任务…")
+                }
+            }
+        }
+    }
+
+    private fun confirmOfflineAccountSwitch() {
+        val pending = pendingOfflineSwitch ?: return
+        if (mutableState.value.syncing) return
+        val oldConfig = httpSettings.config()
+        mutableState.update {
+            it.copy(
+                syncing = true,
+                syncingMessage = QhInteractionRules.accountForcedSwitchProgress,
+                offlineAccountAction = null,
+            )
+        }
+        scope.launch {
+            var authenticated = false
+            try {
+                SyncCoordinator.withLock {
+                    clearLocalAccountData(requireSynced = false)
+                    applyAuthenticatedSession(
+                        session = pending.session,
+                        url = pending.url,
+                        autoSync = pending.autoSync,
+                        register = pending.register,
+                    )
+                    pendingOfflineSwitch = null
+                    authenticated = true
+                }
+            } catch (error: Exception) {
+                val status = authenticationFailureStatus(pending.register, error)
+                mutableState.update {
+                    it.copy(
+                        syncStatus = status,
+                        offlineAccountAction = OfflineAccountAction.Switch,
+                    )
+                }
+                mutableEvents.emit(SyncEvent.Message(status, long = true))
+            } finally {
+                mutableState.update {
+                    it.copy(syncing = false, syncingMessage = "正在同步任务…")
+                }
+            }
+            if (authenticated) {
+                oldConfig?.let { config ->
+                    scope.launch { runCatching { httpAuth.logout(config) } }
+                }
+                mutableEvents.emit(SyncEvent.HttpAuthenticationCompleted)
+                mutableEvents.emit(SyncEvent.Message(mutableState.value.syncStatus, long = false))
+                requestSync(manual = true)
+            }
+        }
+    }
+
+    private fun cancelOfflineAccountSwitch() {
+        val pending = pendingOfflineSwitch ?: return
+        pendingOfflineSwitch = null
+        mutableState.update {
+            it.copy(
+                offlineAccountAction = null,
+                syncStatus = QhInteractionRules.accountOfflineSwitchCancelled,
+            )
+        }
+        scope.launch {
+            runCatching {
+                httpAuth.logout(
+                    HttpConnectionConfig(
+                        baseUrl = pending.url.trim().trimEnd('/'),
+                        token = pending.session.token,
+                        deviceId = httpSettings.deviceId(),
+                    ),
+                )
             }
         }
     }
@@ -859,18 +1089,30 @@ internal class SyncController(
         }
     }
 
-    private suspend fun clearLocalAccountData(
-        requireSynced: Boolean,
-        beforeClear: suspend () -> Unit = {},
-    ) = TaskWorkspace.clear {
+    private suspend fun hasUnsyncedAccountData(): Boolean {
+        val tasks = repository.all(includeDeleted = true)
+        return tasks.any { it.dirty && (!it.deleted || it.serverVersion > 0) } ||
+            OrganizerRepository(appContext).hasPendingEdits()
+    }
+
+    private fun offlineAccountDetail(
+        error: Exception?,
+        conflicts: Int,
+        hasUnsyncedData: Boolean,
+    ): String = error?.message?.takeIf { it.isNotBlank() }
+        ?: if (conflicts > 0 || hasUnsyncedData) {
+            QhInteractionRules.accountOfflinePendingDetail
+        } else {
+            QhInteractionRules.accountOfflineDefaultDetail
+        }
+
+    private suspend fun clearLocalAccountData(requireSynced: Boolean) = TaskWorkspace.clear {
         val rows = repository.all(includeDeleted = true)
         if (requireSynced) {
-            val unsentTasks = rows.any { it.dirty && (!it.deleted || it.serverVersion > 0) }
-            check(!unsentTasks && !OrganizerRepository(appContext).hasPendingEdits()) {
+            check(!hasUnsyncedAccountData()) {
                 "原账号还有待同步编辑。请先登录原账号并完成同步，再切换或退出。"
             }
         }
-        beforeClear()
         val localTaskIds = rows.map { it.id }
         withContext(Dispatchers.IO) {
             runCatching { repository.close() }
