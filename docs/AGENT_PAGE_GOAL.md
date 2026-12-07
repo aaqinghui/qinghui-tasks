@@ -23,10 +23,12 @@
 
 ### M2 生产存储与审批（进行中）
 
-- [ ] 生产 `agent_operations` 表：Android SQLite、Harmony RelationalStore
-- [ ] operation 与业务任务写入同一事务
-- [ ] 生产 `AgentToolStore` 适配 Android/Harmony 现有 Repository
-- [ ] 本地并发令牌：明确使用本地 `updatedAt` 或新增 localVersion
+- [x] Android `agent_operations` 表与 v19 迁移
+- [ ] Harmony `agent_operations` 表与 RelationalStore 迁移
+- [x] 意图先落库，任务写入独立事务；崩溃后按确定性 ID 和操作记录对账
+- [x] Android 生产 `AgentToolStore` 适配现有 `TaskRepository` / 元数据 Store
+- [ ] Harmony 生产 `AgentToolStore` 适配现有 `TaskRepository`
+- [x] 本地并发令牌：Android 使用 `Task.updatedAt`，Harmony 使用原生 `Task.version`
 - [ ] 逐次审批：工具卡 → 原生审批面板 → 执行
 - [ ] 生产工具执行器接入 Host，不再使用 spike 内存/JSON/Preferences Store
 

@@ -42,6 +42,38 @@ class TaskRepository(
         TaskEvents.notifyChanged(appContext)
     }
 
+    internal suspend fun agentOperation(id: String): AgentOperationRecord? = withContext(Dispatchers.IO) {
+        database.agentOperation(id)
+    }
+
+    internal suspend fun agentTask(id: String): Task? = withContext(Dispatchers.IO) {
+        database.byId(id)
+    }
+
+    internal suspend fun putAgentOperation(record: AgentOperationRecord) = withContext(Dispatchers.IO) {
+        database.putAgentOperation(record)
+    }
+
+    internal suspend fun insertAgentTask(task: Task): Task = withContext(Dispatchers.IO) {
+        database.insertAgentTask(task).also { TaskEvents.notifyChanged(appContext) }
+    }
+
+    internal suspend fun updateAgentTask(
+        id: String,
+        expectedVersion: Long,
+        mutate: (Task) -> Task,
+    ): Task? = withContext(Dispatchers.IO) {
+        database.updateAgentTask(id, expectedVersion, mutate).also {
+            if (it != null) TaskEvents.notifyChanged(appContext)
+        }
+    }
+
+    internal suspend fun deleteAgentTask(id: String, expectedVersion: Long): Task? = withContext(Dispatchers.IO) {
+        database.deleteAgentTask(id, expectedVersion, System.currentTimeMillis()).also {
+            if (it != null) TaskEvents.notifyChanged(appContext)
+        }
+    }
+
     suspend fun upsertAll(tasks: List<Task>) = withContext(Dispatchers.IO) {
         database.upsertAll(tasks)
         TaskEvents.notifyChanged(appContext)

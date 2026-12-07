@@ -1,0 +1,217 @@
+package com.qinghui.tasks.agent
+
+import java.time.Instant
+
+enum class AgentApproval {
+    NONE,
+    PREVIEW_CONFIRMED,
+    EXPLICIT_CONFIRMED,
+}
+
+enum class AgentOperationStatus {
+    PENDING,
+    DONE,
+}
+
+data class AgentOperation(
+    val id: String,
+    val tool: String,
+    val status: AgentOperationStatus,
+    val taskId: String? = null,
+    val expectedVersion: Long? = null,
+    val intent: Map<String, Any?> = emptyMap(),
+    val result: Map<String, Any?>? = null,
+    val error: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+data class AgentProject(
+    val id: String,
+    val name: String,
+    val color: String = "#4772FA",
+    val icon: String = "",
+    val archived: Boolean = false,
+    val version: Long = 1,
+)
+
+data class AgentCategory(
+    val id: String,
+    val name: String,
+    val color: String = "#4FAF91",
+    val icon: String = "☘️",
+    val version: Long = 1,
+)
+
+data class AgentTag(
+    val id: String,
+    val projectId: String,
+    val name: String,
+    val color: String = "#4772FA",
+    val version: Long = 1,
+)
+
+data class AgentFilter(
+    val id: String,
+    val name: String,
+    val criteria: Map<String, Any?> = emptyMap(),
+    val version: Long = 1,
+)
+
+data class AgentMetadataSnapshot(
+    val revision: Long,
+    val projects: List<AgentProject>,
+    val categories: List<AgentCategory>,
+    val tags: List<AgentTag> = emptyList(),
+    val filters: List<AgentFilter> = emptyList(),
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "revision" to revision,
+        "projects" to projects.map { project ->
+            mapOf(
+                "id" to project.id,
+                "name" to project.name,
+                "color" to project.color,
+                "icon" to project.icon,
+                "archived" to project.archived,
+                "version" to project.version,
+                "tags" to tags.filter { it.projectId == project.id }.map { it.toMap() },
+            )
+        },
+        "categories" to categories.map { category ->
+            mapOf(
+                "id" to category.id,
+                "name" to category.name,
+                "color" to category.color,
+                "icon" to category.icon,
+                "version" to category.version,
+            )
+        },
+        "tags" to tags.map { it.toMap() },
+        "filters" to filters.map { filter ->
+            mapOf(
+                "id" to filter.id,
+                "name" to filter.name,
+                "criteria" to filter.criteria,
+                "version" to filter.version,
+            )
+        },
+        "folders" to emptyList<Any>(),
+        "kanbanStatuses" to emptyList<Any>(),
+    )
+}
+
+fun AgentTag.toMap(): Map<String, Any?> = mapOf(
+    "id" to id,
+    "projectId" to projectId,
+    "name" to name,
+    "color" to color,
+    "version" to version,
+)
+
+data class AgentTask(
+    val id: String,
+    val title: String,
+    val note: String = "",
+    val url: String? = null,
+    val projectId: String = "inbox",
+    val categoryId: String? = null,
+    val priority: String = "none",
+    val pinned: Boolean = false,
+    val completed: Boolean = false,
+    val status: String = "open",
+    val dueDate: String? = null,
+    val dueTime: String? = null,
+    val endDate: String? = null,
+    val endTime: String? = null,
+    val deadlineDate: String? = null,
+    val tagNames: List<String> = emptyList(),
+    val reminderTimes: List<String> = emptyList(),
+    val repeat: Map<String, Any?>? = null,
+    val version: Long = 1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
+    val deleted: Boolean = false,
+    val deletedAt: Long? = null,
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "id" to id,
+        "workspaceId" to "local",
+        "parentId" to null,
+        "projectId" to projectId,
+        "categoryId" to categoryId,
+        "kanbanColumnId" to null,
+        "title" to title,
+        "note" to note,
+        "url" to url,
+        "priority" to priority,
+        "pinned" to pinned,
+        "completed" to completed,
+        "status" to status,
+        "deadlineDate" to deadlineDate,
+        "dueDate" to dueDate,
+        "dueTime" to dueTime,
+        "endDate" to endDate,
+        "endTime" to endTime,
+        "timezone" to "",
+        "allDay" to (dueTime == null),
+        "sortOrder" to 0,
+        "completedAt" to completedAt?.let { iso(it) },
+        "createdAt" to iso(createdAt),
+        "updatedAt" to iso(updatedAt),
+        "deletedAt" to deletedAt?.let { iso(it) },
+        "version" to version,
+        "updatedBy" to "agent",
+        "checklistItems" to emptyList<Any>(),
+        "reminderTimes" to reminderTimes,
+        "tagIds" to emptyList<Any>(),
+        "tagNames" to tagNames,
+        "repeat" to repeat,
+    )
+
+    private fun iso(value: Long): String = Instant.ofEpochMilli(value).toString()
+}
+
+data class AgentTaskQuery(
+    val from: String? = null,
+    val to: String? = null,
+    val projectId: String? = null,
+    val categoryId: String? = null,
+    val status: String = "all",
+    val query: String? = null,
+    val limit: Int = 100,
+)
+
+data class AgentTaskPage(
+    val tasks: List<AgentTask>,
+    val revision: Long,
+    val truncated: Boolean,
+)
+
+data class AgentMutation(
+    val task: AgentTask,
+    val revision: Long,
+    val replayed: Boolean = false,
+)
+
+data class AgentToolCall(
+    val name: String,
+    val arguments: Map<String, Any?> = emptyMap(),
+    val operationId: String? = null,
+    val approval: AgentApproval = AgentApproval.NONE,
+)
+
+data class AgentToolResult(
+    val ok: Boolean,
+    val code: String = "",
+    val message: String = "",
+    val data: Map<String, Any?> = emptyMap(),
+    val details: Map<String, Any?> = emptyMap(),
+)
+
+class AgentToolFailure(
+    val code: String,
+    message: String,
+    val details: Map<String, Any?> = emptyMap(),
+) : Exception(message)

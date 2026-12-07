@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 18) {
+) : SQLiteOpenHelper(context, databaseName, null, 19) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -58,6 +58,7 @@ class TaskDatabase(
         db.execSQL("CREATE INDEX tasks_dirty_idx ON tasks(dirty)")
         OrganizerStore.createTables(db)
         createTaskOutbox(db)
+        createAgentOperations(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -240,6 +241,9 @@ class TaskDatabase(
         if (oldVersion < 18) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN purged_at INTEGER")
         }
+        if (oldVersion < 19) {
+            createAgentOperations(db)
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
@@ -290,6 +294,83 @@ class TaskDatabase(
     ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
     fun byId(id: String): Task? = findById(readableDatabase, id)
+
+    fun agentOperation(id: String): AgentOperationRecord? = readableDatabase.query(
+        "agent_operations", null, "id = ?", arrayOf(id), null, null, null,
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.toAgentOperation() else null }
+
+    internal fun putAgentOperation(record: AgentOperationRecord) = transaction { db ->
+        putAgentOperationRow(db, record)
+    }
+
+    internal fun insertAgentTask(task: Task): Task = transaction { db ->
+        putTask(db, task)
+        task
+    }
+
+    /**
+     * Applies an Agent edit only when the local revision token still matches. The token is
+     * [Task.updatedAt]; every local or remote write changes it, so a stale plan cannot silently
+     * overwrite a newer task.
+     */
+    internal fun updateAgentTask(
+        id: String,
+        expectedVersion: Long,
+        mutate: (Task) -> Task,
+    ): Task? = transaction { db ->
+        val current = findById(db, id) ?: return@transaction null
+        if (current.deleted || current.updatedAt != expectedVersion) return@transaction null
+        val requested = mutate(current)
+        val next = requested.copy(
+            updatedAt = maxOf(requested.updatedAt, current.updatedAt + 1),
+            dirty = true,
+        )
+        putTask(db, next)
+        next
+    }
+
+    internal fun deleteAgentTask(id: String, expectedVersion: Long, now: Long): Task? = transaction { db ->
+        val current = findById(db, id) ?: return@transaction null
+        if (current.deleted) return@transaction current
+        if (current.updatedAt != expectedVersion) return@transaction null
+        val pendingBackup = outboxEntry(db, id) != null ||
+            (current.serverVersion > 0 && !current.remoteIsDeleted()) ||
+            current.baselineJson.isNotBlank()
+        current.markDeleted(now, pendingBackup).also { putTask(db, it) }
+    }
+
+    private fun putAgentOperationRow(db: SQLiteDatabase, record: AgentOperationRecord) {
+        db.insertWithOnConflict(
+            "agent_operations",
+            null,
+            ContentValues().apply {
+                put("id", record.id)
+                put("tool", record.tool)
+                put("status", record.status)
+                put("task_id", record.taskId)
+                put("expected_version", record.expectedVersion)
+                put("intent_json", record.intentJson)
+                put("result_json", record.resultJson)
+                put("error", record.error)
+                put("created_at", record.createdAt)
+                put("updated_at", record.updatedAt)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    private fun Cursor.toAgentOperation() = AgentOperationRecord(
+        id = getString(getColumnIndexOrThrow("id")),
+        tool = getString(getColumnIndexOrThrow("tool")),
+        status = getString(getColumnIndexOrThrow("status")),
+        taskId = getString(getColumnIndexOrThrow("task_id")),
+        expectedVersion = getColumnIndexOrThrow("expected_version").let { if (isNull(it)) null else getLong(it) },
+        intentJson = getString(getColumnIndexOrThrow("intent_json")),
+        resultJson = getString(getColumnIndexOrThrow("result_json")),
+        error = getString(getColumnIndexOrThrow("error")),
+        createdAt = getLong(getColumnIndexOrThrow("created_at")),
+        updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
+    )
 
     fun save(task: Task) = transaction { db ->
         val current = findById(db, task.id)
