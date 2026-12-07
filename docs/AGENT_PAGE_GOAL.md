@@ -1,0 +1,66 @@
+# Goal：清辉清单 Agent 页面生产化
+
+- 状态：进行中
+- 开始：2026-12-07
+- 分支：`feat(both)/agent-production`
+- 上游契约：`docs/adr/0003-agent-page-architecture.md`、`docs/AGENT_TOOL_AUDIT.md`、`docs/agent-tools.schema.json`
+- 原则：同一个用户动作在 Android 与 HarmonyOS 产生同一组可见结果；生产实现只从 `main` 的 worktree 进行。
+
+## 总目标
+
+从底栏第 5 项「助手」进入一个完整 Agent 页面：能对话、流式回复、看到工具调用与逐次审批、任务创建/修改/完成后看到清辉原生业务卡；Android 与 HarmonyOS 使用同一套契约和同一组组件语义。
+
+## 里程碑
+
+### M1 契约与 Spike（已完成）
+
+- [x] ADR-0003 架构与 Gate A/B
+- [x] CLI/Skill/Server 能力审计
+- [x] `agent-tools.schema.json` 第一版 8 个工具
+- [x] Android/Harmony native 工具执行器核心
+- [x] Pi 工具桥与 spike 持久化 Store
+- [x] Android/Harmony 设备端到端验证
+
+### M2 生产存储与审批（进行中）
+
+- [ ] 生产 `agent_operations` 表：Android SQLite、Harmony RelationalStore
+- [ ] operation 与业务任务写入同一事务
+- [ ] 生产 `AgentToolStore` 适配 Android/Harmony 现有 Repository
+- [ ] 本地并发令牌：明确使用本地 `updatedAt` 或新增 localVersion
+- [ ] 逐次审批：工具卡 → 原生审批面板 → 执行
+- [ ] 生产工具执行器接入 Host，不再使用 spike 内存/JSON/Preferences Store
+
+### M3 Agent 页面共同体验
+
+- [x] `docs/AGENT_PAGE_UX.md`：入口、布局、状态、审批、失败/取消/返回
+- [ ] 第 5 项底栏「助手」、图标、偏好迁移、冷启动恢复
+- [ ] 会话列表、消息流、输入区、流式回复
+- [ ] 工具调用卡、审批卡、业务结果卡
+- [ ] 空态、加载、错误、取消、重试、离线、401
+- [ ] 200% 字体、IME、状态栏/导航栏、TalkBack
+
+### M4 模型与会话
+
+- [ ] Pi Provider 配置、模型选择、API Key 存 Keystore/HUKS
+- [ ] 原生 HTTP/SSE bridge
+- [ ] Pi Durable 会话恢复与多会话
+- [ ] 移动端工具执行本地优先 + 同步
+
+### M5 验收与发布
+
+- [ ] Android/Harmony 单元测试与构建
+- [ ] 设备端到端：对话 → 工具审批 → 业务卡 → 返回/恢复
+- [ ] 视觉金标与两端比对
+- [ ] 交付记录、版本号、Release
+
+## 当前下一步
+
+1. 设计并实现生产 `agent_operations` 表与事务边界。
+2. 实现生产 `AgentToolStore` 适配层，先接 `task_create`，再扩到 8 个工具。
+3. 把逐次审批从全局开关改为单次调用，并接入生产 Host。
+
+## 验证门禁
+
+- 每个里程碑必须同时具备源码、相关单测/构建和可复现记录。
+- 设备验收只在用户明确要求时执行；未做时写“未做设备验收”。
+- 不用两端各自构建通过替代体验一致结论。
