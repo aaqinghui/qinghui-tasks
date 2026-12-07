@@ -70,7 +70,6 @@ import { GallerySnackbar } from '../data/GalleryData';
 import {
   AppPreferences, TaskSortSettings,
   AppTextSize,
-  CalendarTaskTextSize,
   MainSection,
   ThemeMode,
   ThemePalette
@@ -397,7 +396,6 @@ struct Index {
   @Local trashRetentionDays: number = QhInteractionRules.trashRetentionDefaultDays;
   @Local calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
   @Local calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
-  @Local calendarTaskTextSize: string = CalendarTaskTextSize.standard;
   @Local taskFilterCriteria: TaskFilterCriteria = new TaskFilterCriteria();
   @Local activeFilterId: string = '';
   @Local savedFilters: SavedTaskFilter[] = [];
@@ -462,7 +460,10 @@ struct Index {
 
   aboutToAppear(): void {
     this.pathStack.setInterception({ didShow: (_from: NavDestinationContext | NavBar, to: NavDestinationContext | NavBar) => {
-      this.childNavigation.select(typeof to === 'string' ? '' : to.pathInfo.name);
+      this.childNavigation.showRoute(
+        typeof to === 'string' ? '' : to.pathInfo.name,
+        this.pathStack.size()
+      );
     } });
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
     this.largeFont = this.detectLargeFont();
@@ -497,7 +498,8 @@ struct Index {
   }
 
   private drawerCanOpen(): boolean {
-    return !this.searchOpen && this.externalDetail === undefined && this.managerOrigin === undefined &&
+    return this.childNavigation.drawerAvailable() && this.pathStack.size() === 0 &&
+      !this.searchOpen && this.externalDetail === undefined && this.managerOrigin === undefined &&
       (this.activeSection !== MainSection.calendar || this.calendarViewMode === CalendarViewMode.list ||
         this.calendarViewMode === CalendarViewMode.year) &&
       !this.editorOpen &&
@@ -506,8 +508,7 @@ struct Index {
       !this.contextFilterOpen &&
       !this.headerMenuOpen &&
       !this.taskSelection.active &&
-      !this.taskSortSheetOpen &&
-      this.pathStack.size() === 0;
+      !this.taskSortSheetOpen;
   }
 
   onPageShow(): void {
@@ -593,7 +594,7 @@ struct Index {
         this.closeCompletedArchive();
         return true;
       }
-      this.pathStack.pop();
+      this.popChildPage();
       return true;
     }
     if (this.searchOpen) { this.closeTaskSearch(); return true; }
@@ -838,7 +839,6 @@ struct Index {
       this.trashRetentionDays = await AppPreferences.shared().getTrashRetentionDays();
       this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
       this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
-      this.calendarTaskTextSize = await AppPreferences.shared().getCalendarTaskTextSize();
       this.mainSections = await AppPreferences.shared().getMainSections();
       if (this.mainSections.indexOf(this.activeSection) < 0) {
         this.activeSection = this.mainSections[0];
@@ -923,6 +923,7 @@ struct Index {
     while (this.pathStack.size() > 0) {
       this.pathStack.pop(false);
     }
+    this.childNavigation.clearRoute();
     this.searchOpen = false;
     this.searchQuery = '';
     this.contextFilterOpen = false;
@@ -2180,7 +2181,7 @@ struct Index {
 
   private viewManagedFilter(filter: SavedTaskFilter): void {
     this.managerOrigin = this.captureTaskViewOrigin();
-    this.pathStack.pop(false);
+    this.popChildPage(false);
     this.applySavedTaskFilter(filter);
   }
 
@@ -2223,7 +2224,7 @@ struct Index {
   }
 
   private closeManagement(animated: boolean = true): void {
-    this.pathStack.pop(animated);
+    this.popChildPage(animated);
   }
 
   private openCompletedArchive(): void {
@@ -2231,7 +2232,15 @@ struct Index {
   }
 
   private closeCompletedArchive(animated: boolean = true): void {
-    this.pathStack.pop(animated);
+    this.popChildPage(animated);
+  }
+
+  private popChildPage(animated: boolean = true): void {
+    const pathNames = this.pathStack.getAllPathName();
+    if (pathNames.length > 0) {
+      this.pathStack.pop(animated);
+    }
+    this.childNavigation.closeCurrent(pathNames);
   }
 
   private async changeCompletedMode(mode: string): Promise<void> {
@@ -2738,7 +2747,6 @@ struct Index {
         weekGrid: this.calendarWeekGrid,
         maxTasksPerDay: this.calendarMaxTasks,
         maxTitleChars: this.calendarTitleChars,
-        calendarTaskFontSize: CalendarTaskTextSize.fontSize(this.calendarTaskTextSize),
         expandedDate: this.calendarExpandedDate,
         completedMode: this.completedMode,
         onSelectDate: (date: string) => {
@@ -2817,7 +2825,7 @@ struct Index {
   @Builder
   settingsHome(profile: boolean) {
     QhSettingsHome({ profile: profile, dark: this.dark, account: this.accountLabel, workspace: this.workspaceLabel,
-      onNavigate: () => { if (profile) { this.drawerOpen = true; } else { this.pathStack.pop(); } },
+      onNavigate: () => { if (profile) { this.drawerOpen = true; } else { this.popChildPage(); } },
       onOpen: (route: string) => {
         if (route === 'about') { this.showAbout(profile); return; }
         if (route === 'sync' || route === 'account') {
@@ -3617,10 +3625,9 @@ struct Index {
         trashRetentionDays: this.trashRetentionDays,
         calendarMaxTasks: this.calendarMaxTasks,
         calendarTitleChars: this.calendarTitleChars,
-        calendarTaskTextSize: this.calendarTaskTextSize,
         mainSections: this.mainSections,
         onClose: () => {
-          this.pathStack.pop();
+          this.popChildPage();
         },
         onCompletedModeChange: (mode: string) => {
           this.changeCompletedMode(mode);
@@ -3640,12 +3647,6 @@ struct Index {
             console.error('QH calendar title length save failed');
           });
         },
-        onCalendarTaskTextSizeChange: (value: string) => {
-          this.calendarTaskTextSize = value;
-          AppPreferences.shared().setCalendarTaskTextSize(value).catch(() => {
-            console.error('QH calendar text size save failed');
-          });
-        },
         onMainSectionsChange: (sections: string[]) => {
           this.changeMainSections(sections);
         },
@@ -3660,7 +3661,7 @@ struct Index {
         largeFont: this.largeFont,
         palette: this.themePalette,
         active: this.appliedAppearance,
-        onClose: () => { this.pathStack.pop(); },
+        onClose: () => { this.popChildPage(); },
         displayContent: () => { this.displayPreferences() },
         onApply: (rules: AppearanceRules): Promise<boolean> => this.applyAppearanceRules(rules)
       })
@@ -3668,15 +3669,16 @@ struct Index {
       ExternalCalendarPage({
         dark: this.dark,
         onClose: () => {
-          this.pathStack.pop();
+          this.popChildPage();
         }
       })
     } else if (name === 'templates') {
       ListTemplatesPage({
         dark: this.dark,
-        onClose: () => { this.pathStack.pop(); },
+        onClose: () => { this.popChildPage(); },
         onApplied: (project: TaskProject) => {
           while (this.pathStack.size() > 0) { this.pathStack.pop(false); }
+          this.childNavigation.clearRoute();
           this.selectProject(project.id, project.name);
           this.showSnackbar('已用模板创建清单', '');
         }
@@ -3685,16 +3687,16 @@ struct Index {
       RecentlyDeletedPage({
         dark: this.dark,
         retentionDays: this.trashRetentionDays,
-        onClose: () => { this.pathStack.pop(); }
+        onClose: () => { this.popChildPage(); }
       })
     } else if (name === 'weeklyReview') {
-      WeeklyReviewPage({ dark: this.dark, onClose: () => { this.pathStack.pop(); } })
+      WeeklyReviewPage({ dark: this.dark, onClose: () => { this.popChildPage(); } })
     } else if (name === 'dayPlan') {
       DayPlanPage({
         date: param as string, dark: this.dark, tasks: this.tasks, projects: this.projects,
-        onClose: () => { this.pathStack.pop(); },
+        onClose: () => { this.popChildPage(); },
         onSaved: () => {
-          this.pathStack.pop();
+          this.popChildPage();
           this.showSnackbar('今天的计划已保存', '');
         }
       })

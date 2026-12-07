@@ -37,13 +37,12 @@ internal object QhInteractionRules {
     const val calendarTaskBarStripe = 1.5f
     const val calendarTaskBarCorner = 3.0f
     const val calendarTaskStripeCorner = 1.0f
+    const val calendarOverflowBadgeWidth = 16.0f
+    const val calendarOverflowBadgeAlpha = 0.1f
     const val calendarTaskTitleMinFont = 5.5f
     const val calendarTaskTitleLineFactor = 1.2f
     const val calendarTaskTitleVerticalInset = 2.0f
-    const val calendarTaskTextSmall = 8.0f
-    const val calendarTaskTextStandard = 9.0f
-    const val calendarTaskTextLarge = 10.0f
-    const val calendarTaskTextExtraLarge = 11.0f
+    const val calendarTaskTitlePreferredFont = 9.0f
     const val calendarTaskCellDateReserve = 34.0f
     const val calendarTaskCellPadding = 2.0f
     const val calendarTaskTitleInset = 3.0f
@@ -147,6 +146,9 @@ internal object QhInteractionRules {
         calendarTitleCharsShort, calendarTitleCharsMedium, calendarTitleCharsLong -> value
         else -> calendarTitleCharsLong
     }
+
+    fun calendarMonthCellSlotCount(total: Int, maximum: Int): Int =
+        if (total.coerceAtLeast(0) == 0) 0 else calendarMonthTaskLimit(maximum)
 
     fun calendarMonthVisibleTaskCount(total: Int, maximum: Int): Int =
         minOf(total.coerceAtLeast(0), calendarMonthTaskLimit(maximum))

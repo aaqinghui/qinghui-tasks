@@ -82,6 +82,21 @@ export default function interactionRulesTest() {
     it("above supported range uses the maximum", 0, () => {
       expect(QhInteractionRules.calendarMonthTaskLimit(10)).assertEqual(6);
     });
+    it("one task still reserves the daily cap", 0, () => {
+      expect(QhInteractionRules.calendarMonthCellSlotCount(1, 6)).assertEqual(6);
+    });
+    it("two tasks still reserve the daily cap", 0, () => {
+      expect(QhInteractionRules.calendarMonthCellSlotCount(2, 6)).assertEqual(6);
+    });
+    it("a full day reserves the daily cap", 0, () => {
+      expect(QhInteractionRules.calendarMonthCellSlotCount(6, 6)).assertEqual(6);
+    });
+    it("overflow still uses the daily cap", 0, () => {
+      expect(QhInteractionRules.calendarMonthCellSlotCount(7, 6)).assertEqual(6);
+    });
+    it("empty day has no slots", 0, () => {
+      expect(QhInteractionRules.calendarMonthCellSlotCount(0, 6)).assertEqual(0);
+    });
     it("four remains four", 0, () => {
       expect(QhInteractionRules.calendarMonthTitleChars(4)).assertEqual(4);
     });
@@ -103,8 +118,11 @@ export default function interactionRulesTest() {
     it("five tasks at a five-task cap all show", 0, () => {
       expect(QhInteractionRules.calendarMonthVisibleTaskCount(5, 5)).assertEqual(5);
     });
-    it("six tasks at a five-task cap show five", 0, () => {
+    it("six tasks at a five-task cap show five and overflow by one", 0, () => {
       expect(QhInteractionRules.calendarMonthVisibleTaskCount(6, 5)).assertEqual(5);
+    });
+    it("seven tasks at a six-task cap show six and overflow by one", 0, () => {
+      expect(QhInteractionRules.calendarMonthVisibleTaskCount(7, 6)).assertEqual(6);
     });
     it("three tasks under a five-task cap do not overflow", 0, () => {
       expect(QhInteractionRules.calendarMonthOverflowCount(3, 5)).assertEqual(0);
@@ -114,6 +132,9 @@ export default function interactionRulesTest() {
     });
     it("six tasks at a five-task cap overflow by one", 0, () => {
       expect(QhInteractionRules.calendarMonthOverflowCount(6, 5)).assertEqual(1);
+    });
+    it("seven tasks at a six-task cap overflow by one", 0, () => {
+      expect(QhInteractionRules.calendarMonthOverflowCount(7, 6)).assertEqual(1);
     });
     it("collapsed month shows task bars", 0, () => {
       expect(QhInteractionRules.calendarMonthShowsTaskBars(false)).assertEqual(true);
@@ -341,13 +362,12 @@ export default function interactionRulesTest() {
       expect(Math.abs(QhInteractionRules.calendarTaskBarStripe - 1.5) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskBarCorner - 3.0) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskStripeCorner - 1.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarOverflowBadgeWidth - 16.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarOverflowBadgeAlpha - 0.1) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskTitleMinFont - 5.5) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskTitleLineFactor - 1.2) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskTitleVerticalInset - 2.0) < 0.0001).assertTrue();
-      expect(Math.abs(QhInteractionRules.calendarTaskTextSmall - 8.0) < 0.0001).assertTrue();
-      expect(Math.abs(QhInteractionRules.calendarTaskTextStandard - 9.0) < 0.0001).assertTrue();
-      expect(Math.abs(QhInteractionRules.calendarTaskTextLarge - 10.0) < 0.0001).assertTrue();
-      expect(Math.abs(QhInteractionRules.calendarTaskTextExtraLarge - 11.0) < 0.0001).assertTrue();
+      expect(Math.abs(QhInteractionRules.calendarTaskTitlePreferredFont - 9.0) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskCellDateReserve - 34.0) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskCellPadding - 2.0) < 0.0001).assertTrue();
       expect(Math.abs(QhInteractionRules.calendarTaskTitleInset - 3.0) < 0.0001).assertTrue();

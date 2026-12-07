@@ -49,13 +49,10 @@ internal fun PageTransition(
     onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    var retained by remember { mutableStateOf(false) }
-    if (!visible && !retained) return
+    // The child host owns the exit lifetime; don't keep a second retained flag that can outlive it.
     val motion = remember { QhChildPageMotion(Unit, atRest = false) }
-    val keepUntilExit = visible || motion.displayed != null
     SideEffect {
         if (visible && motion.displayed == null) motion.open(Unit)
-        retained = keepUntilExit
     }
     QhChildPageHost(motion, if (visible) Unit else null, handleBack = false, onBack = {},
         modifier = Modifier.qhShellPageLayer(motion)) {

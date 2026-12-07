@@ -43,13 +43,12 @@ export class QhInteractionRules {
   static readonly calendarTaskBarStripe: number = 1.5;
   static readonly calendarTaskBarCorner: number = 3.0;
   static readonly calendarTaskStripeCorner: number = 1.0;
+  static readonly calendarOverflowBadgeWidth: number = 16.0;
+  static readonly calendarOverflowBadgeAlpha: number = 0.1;
   static readonly calendarTaskTitleMinFont: number = 5.5;
   static readonly calendarTaskTitleLineFactor: number = 1.2;
   static readonly calendarTaskTitleVerticalInset: number = 2.0;
-  static readonly calendarTaskTextSmall: number = 8.0;
-  static readonly calendarTaskTextStandard: number = 9.0;
-  static readonly calendarTaskTextLarge: number = 10.0;
-  static readonly calendarTaskTextExtraLarge: number = 11.0;
+  static readonly calendarTaskTitlePreferredFont: number = 9.0;
   static readonly calendarTaskCellDateReserve: number = 34.0;
   static readonly calendarTaskCellPadding: number = 2.0;
   static readonly calendarTaskTitleInset: number = 3.0;
@@ -163,6 +162,12 @@ export class QhInteractionRules {
       normalized === QhInteractionRules.calendarTitleCharsLong
       ? normalized
       : QhInteractionRules.calendarTitleCharsLong;
+  }
+
+  static calendarMonthCellSlotCount(total: number, maximum: number): number {
+    return Math.max(0, Math.floor(total)) === 0
+      ? 0
+      : QhInteractionRules.calendarMonthTaskLimit(maximum);
   }
 
   static calendarMonthVisibleTaskCount(total: number, maximum: number): number {

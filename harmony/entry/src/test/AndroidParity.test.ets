@@ -5,6 +5,7 @@ import { resolveTaskHome } from '../main/ets/data/TaskHome';
 import { SavedTaskFilter, TaskFilterCriteria, TASK_FILTER_ALL } from '../main/ets/data/TaskFilterLogic';
 import { TaskCategory, TaskProject, TaskView } from '../main/ets/data/TaskModels';
 import { datePickerCellDate, datePickerMonth, datePickerNextMonday, datePickerSelectedDay, repeatEndAllowed, replacingFirstReminder, scheduleRangeValid } from '../main/ets/data/TaskScheduleDraft';
+import { ChildNavigation } from '../main/ets/components/QhChildNavigation';
 
 export default function androidParityTest() {
   describe('AndroidProductionParity', () => {
@@ -35,6 +36,34 @@ export default function androidParityTest() {
       expect(home.filterId).assertEqual('f');
       home.criteria.projectId = '';
       expect(filter.criteria.projectId).assertEqual('p');
+    });
+    it('restoresRootDrawerAvailabilityAfterAChildPageReturns', 0, () => {
+      const navigation = new ChildNavigation();
+      expect(navigation.drawerAvailable()).assertTrue();
+
+      navigation.showRoute('completed', 1);
+      expect(navigation.drawerAvailable()).assertFalse();
+      navigation.closeCurrent(['completed']);
+      expect(navigation.route).assertEqual('');
+      expect(navigation.pathDepth).assertEqual(0);
+      expect(navigation.drawerAvailable()).assertTrue();
+
+      navigation.showRoute('settings', 1);
+      navigation.showRoute('completed', 2);
+      navigation.closeCurrent(['settings', 'completed']);
+      expect(navigation.route).assertEqual('settings');
+      expect(navigation.pathDepth).assertEqual(1);
+      expect(navigation.drawerAvailable()).assertFalse();
+      navigation.closeCurrent(['settings']);
+      expect(navigation.route).assertEqual('');
+      expect(navigation.pathDepth).assertEqual(0);
+      expect(navigation.drawerAvailable()).assertTrue();
+
+      navigation.showRoute('management', 1);
+      navigation.clearRoute();
+      expect(navigation.route).assertEqual('');
+      expect(navigation.pathDepth).assertEqual(0);
+      expect(navigation.drawerAvailable()).assertTrue();
     });
     it('fallsBackWhenHomeWasRemovedOrIsTransient', 0, () => {
       const projects = [new TaskProject('old', '旧清单', true)];

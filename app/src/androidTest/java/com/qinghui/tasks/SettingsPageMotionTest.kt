@@ -3,6 +3,7 @@ package com.qinghui.tasks
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,8 +18,11 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -169,6 +173,33 @@ class SettingsPageMotionTest {
             val left = child.localToRoot(Offset.Zero).x
             assertTrue("侧栏选择整屏页面时，目的地也参与同一次推入", left > 0f && left < width)
         }
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun closedPageNoLongerInterceptsTheUnderlyingContent() {
+        var visible by mutableStateOf(true)
+        var clicks = 0
+        compose.setContent {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.fillMaxSize().testTag("underlay").clickable { clicks++ },
+                )
+                PageTransition(visible = visible, onBack = { visible = false }) {
+                    Box(Modifier.fillMaxSize().testTag("page-transition-child"))
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("page-transition-child").assertExists()
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithTag("page-transition-child").assertDoesNotExist()
+        compose.onNodeWithTag("underlay").performClick()
+        assertEquals(1, clicks)
         compose.mainClock.autoAdvance = true
     }
 
