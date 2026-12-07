@@ -31,7 +31,7 @@ npm run sync
 页面通过 `QhAgent` 调用：
 
 - `start()`、`send(text, requestId?)`、`stop()`、`newConversation()`、`approve(operationId, allow)`。
-- `history()`、`openConversation(id)`。
+- `history()`、`openConversation(id)`、`renameConversation(id, title)`、`deleteConversation(id)`。
 
 事件：
 

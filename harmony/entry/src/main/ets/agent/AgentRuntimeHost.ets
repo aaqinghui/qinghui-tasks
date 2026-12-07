@@ -195,6 +195,20 @@ export class AgentRuntimeHost {
     this.runJs(`window.QhAgent && window.QhAgent.openConversation(${JSON.stringify(id)})`);
   }
 
+  renameConversation(id: string, title: string): void {
+    if (id.length === 0 || title.trim().length === 0) {
+      return;
+    }
+    this.runJs(`window.QhAgent && window.QhAgent.renameConversation(${JSON.stringify(id)}, ${JSON.stringify(title.trim())})`);
+  }
+
+  deleteConversation(id: string): void {
+    if (id.length === 0) {
+      return;
+    }
+    this.runJs(`window.QhAgent && window.QhAgent.deleteConversation(${JSON.stringify(id)})`);
+  }
+
   approveInRuntime(operationId: string, allow: boolean): void {
     this.approvalJson = '';
     this.runJs(`window.QhAgent && window.QhAgent.approve(${JSON.stringify(operationId)}, ${allow})`);

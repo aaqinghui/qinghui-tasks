@@ -71,6 +71,9 @@ internal fun AgentPage(
     var showConfig by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var conversations by remember { mutableStateOf<List<AgentConversationView>>(emptyList()) }
+    var renameTarget by remember { mutableStateOf<AgentConversationView?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<AgentConversationView?>(null) }
 
     LaunchedEffect(host) {
         host.events.collectLatest { event ->
@@ -280,6 +283,11 @@ internal fun AgentPage(
                                 if (conversation.current) {
                                     Text("当前", style = MaterialTheme.typography.bodySmall, color = Blue)
                                 }
+                                QhTextButton(onClick = {
+                                    renameTarget = conversation
+                                    renameText = conversation.title
+                                }) { Text("改名") }
+                                QhTextButton(onClick = { deleteTarget = conversation }) { Text("删除") }
                             }
                         }
                     }
@@ -288,6 +296,47 @@ internal fun AgentPage(
             confirmButton = {
                 QhTextButton(onClick = { showHistory = false }) { Text("关闭") }
             },
+        )
+    }
+
+    renameTarget?.let { target ->
+        QhAlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("重命名会话") },
+            text = {
+                QhOutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    label = { Text("会话名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                QhTextButton(
+                    enabled = renameText.isNotBlank(),
+                    onClick = {
+                        host.renameConversation(target.id, renameText.trim())
+                        renameTarget = null
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                QhTextButton(onClick = { renameTarget = null }) { Text("取消") }
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        QhConfirmDialog(
+            title = "删除会话？",
+            message = "删除后从历史中移除，当前会话会切换到新会话。",
+            confirmLabel = "删除",
+            onConfirm = {
+                host.deleteConversation(target.id)
+                deleteTarget = null
+            },
+            onDismiss = { deleteTarget = null },
         )
     }
 

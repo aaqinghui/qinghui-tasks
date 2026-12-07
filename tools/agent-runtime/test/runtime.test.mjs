@@ -164,12 +164,26 @@ await waitFor(() => {
     latest.messages.some((message) => message.role === "user");
 });
 
+await globalThis.QhAgent.renameConversation(firstConversationId, "周报会话");
+await waitFor(() => {
+  const latest = messages.filter((message) => message.type === "agentHistory").pop();
+  return latest && latest.conversations.some((item) => item.id === firstConversationId && item.title === "周报会话");
+});
+const secondConversationId = history.conversations.find((item) => item.id !== firstConversationId).id;
+await globalThis.QhAgent.deleteConversation(secondConversationId);
+await waitFor(() => {
+  const latest = messages.filter((message) => message.type === "agentHistory").pop();
+  return latest && latest.conversations.length === 1 && latest.conversations[0].id === firstConversationId;
+});
+
 console.log(JSON.stringify({
   ok: true,
   task: created,
   answer: answer.text,
   snapshots: snapshots.length,
   conversations: history.conversations,
+  renamed: "周报会话",
+  deleted: secondConversationId,
   calls: calls.map((call) => ({ name: call.name, operationId: call.operationId })),
 }, null, 2));
 await globalThis.QhAgent.stop();

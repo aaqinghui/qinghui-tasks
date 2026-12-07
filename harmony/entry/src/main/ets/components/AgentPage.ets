@@ -92,6 +92,9 @@ export struct AgentPage {
   @Local draft: string = '';
   @Local configOpen: boolean = false;
   @Local historyOpen: boolean = false;
+  @Local renameId: string = '';
+  @Local renameTitle: string = '';
+  @Local deleteId: string = '';
   @Local baseUrl: string = '';
   @Local model: string = '';
   @Local apiKey: string = '';
@@ -305,6 +308,21 @@ export struct AgentPage {
   }
 
   @Builder
+  renameBody() {
+    Column() {
+      QhTextField({
+        value: this.renameTitle,
+        label: '会话名称',
+        dark: this.dark,
+        labelInside: true,
+        multiline: false,
+        onValueChange: (value: string) => { this.renameTitle = value; }
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
   configBody() {
     Column({ space: QhSpacing.xs }) {
       QhTextField({
@@ -451,6 +469,19 @@ export struct AgentPage {
                     .fontSize(QhType.bodySmallSize)
                     .fontColor(qhColors(this.dark).primary)
                 }
+                QhTextButton({
+                  label: '改名',
+                  dark: this.dark,
+                  onTap: () => {
+                    this.renameId = conversation.id;
+                    this.renameTitle = conversation.title;
+                  }
+                })
+                QhTextButton({
+                  label: '删除',
+                  dark: this.dark,
+                  onTap: () => { this.deleteId = conversation.id; }
+                })
               }
               .width('100%')
               .constraintSize({ minHeight: 48 })
@@ -511,6 +542,38 @@ export struct AgentPage {
           onPrimary: () => { this.historyOpen = false; },
           onDismiss: () => { this.historyOpen = false; },
           body: () => { this.historyBody() }
+        })
+      }
+
+      if (this.renameId.length > 0) {
+        QhContentDialog({
+          title: '重命名会话',
+          dark: this.dark,
+          primaryLabel: '保存',
+          secondaryLabel: '取消',
+          primaryEnabled: this.renameTitle.trim().length > 0,
+          onPrimary: () => {
+            this.host.renameConversation(this.renameId, this.renameTitle);
+            this.renameId = '';
+            this.renameTitle = '';
+          },
+          onSecondary: () => { this.renameId = ''; },
+          onDismiss: () => { this.renameId = ''; },
+          body: () => { this.renameBody() }
+        })
+      }
+
+      if (this.deleteId.length > 0) {
+        QhConfirmDialog({
+          title: '删除会话？',
+          body: '删除后从历史中移除，当前会话会切换到新会话。',
+          confirmLabel: '删除',
+          dark: this.dark,
+          onConfirm: () => {
+            this.host.deleteConversation(this.deleteId);
+            this.deleteId = '';
+          },
+          onDismiss: () => { this.deleteId = ''; }
         })
       }
 

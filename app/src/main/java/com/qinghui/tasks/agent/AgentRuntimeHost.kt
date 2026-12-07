@@ -108,6 +108,19 @@ class AgentRuntimeHost private constructor(context: Context) {
         evaluate("window.QhAgent && window.QhAgent.openConversation(${JSONObject.quote(id)})")
     }
 
+    fun renameConversation(id: String, title: String) {
+        if (id.isBlank() || title.isBlank()) return
+        evaluate(
+            "window.QhAgent && window.QhAgent.renameConversation(" +
+                "${JSONObject.quote(id)}, ${JSONObject.quote(title)})",
+        )
+    }
+
+    fun deleteConversation(id: String) {
+        if (id.isBlank()) return
+        evaluate("window.QhAgent && window.QhAgent.deleteConversation(${JSONObject.quote(id)})")
+    }
+
     fun approveInRuntime(operationId: String, allow: Boolean) {
         evaluate("window.QhAgent && window.QhAgent.approve(${JSONObject.quote(operationId)}, $allow)")
     }

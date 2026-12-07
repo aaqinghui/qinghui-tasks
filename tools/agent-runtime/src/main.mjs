@@ -369,7 +369,29 @@ async function openRuntime(config) {
     model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
     instructions: instructions(config),
   };
-  const conversation = await harness.root(context, { agent });
+  const root = await harness.root(context, { agent });
+  let conversation = root;
+  const preferred = readCurrentId();
+  if (preferred.length > 0) {
+    const record = readIndex().find((item) => String(item.id) === preferred);
+    if (record && record.deleted !== true) {
+      const numericId = Number(preferred);
+      const found = await harness.conversation(
+        Number.isInteger(numericId) ? numericId : preferred,
+        context,
+      );
+      if (found) {
+        conversation = found;
+      }
+    }
+  }
+  const rootRecord = readIndex().find((item) => String(item.id) === String(root.id));
+  if (conversation === root && rootRecord && rootRecord.deleted === true) {
+    conversation = await harness.createConversation({
+      ownership: { kind: "ownerless" },
+      agent,
+    }, context);
+  }
   const watch = await conversation.watch(context, { min: 50, max: 100 });
   watch.start(async (call) => {
     if (call.kind === "value") {
@@ -395,6 +417,7 @@ async function start() {
     }
     try {
       state = await openRuntime(config);
+      writeCurrentId(state.conversation.id);
       upsertConversation(state.conversation.id, "", Date.now());
       post({ type: "agentReady", conversationId: String(state.conversation.id) });
     } catch (error) {
@@ -419,6 +442,7 @@ async function send(text, requestId) {
     return;
   }
   const id = requestId || `qh-${Date.now()}-${++requestSequence}`;
+  writeCurrentId(state.conversation.id);
   upsertConversation(state.conversation.id, content, Date.now());
   try {
     const submission = await state.conversation.submit({
@@ -472,6 +496,7 @@ async function newConversation() {
     });
     state.conversation = conversation;
     state.watch = watch;
+    writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     post({ type: "agentReady", conversationId: String(conversation.id) });
   } catch (error) {
@@ -480,6 +505,29 @@ async function newConversation() {
 }
 
 const INDEX_KEY = "qh-agent-conversations-v1";
+const CURRENT_KEY = "qh-agent-current-v1";
+
+function readCurrentId() {
+  try {
+    if (typeof globalThis.localStorage !== "undefined" && globalThis.localStorage) {
+      return globalThis.localStorage.getItem(CURRENT_KEY) || "";
+    }
+  } catch (_) {
+    // Fall through.
+  }
+  return globalThis.__qhCurrentConversationId || "";
+}
+
+function writeCurrentId(id) {
+  globalThis.__qhCurrentConversationId = String(id);
+  try {
+    if (typeof globalThis.localStorage !== "undefined" && globalThis.localStorage) {
+      globalThis.localStorage.setItem(CURRENT_KEY, String(id));
+    }
+  } catch (_) {
+    // In-memory fallback is enough for this session.
+  }
+}
 
 function readIndex() {
   try {
@@ -514,10 +562,10 @@ function upsertConversation(id, title, updatedAt) {
   const conversations = readIndex();
   let record = conversations.find((item) => String(item.id) === key);
   if (!record) {
-    record = { id: key, title: "新会话", updatedAt: 0 };
+    record = { id: key, title: "新会话", updatedAt: 0, deleted: false, customTitle: false };
     conversations.push(record);
   }
-  if (typeof title === "string" && title.trim().length > 0 &&
+  if (title && !record.customTitle && !record.deleted &&
       (record.title === "新会话" || record.title.length === 0)) {
     record.title = title.trim().slice(0, 24);
   }
@@ -532,6 +580,7 @@ function touchConversation(view) {
   if (!state) {
     return;
   }
+  writeCurrentId(state.conversation.id);
   let title = "";
   for (const entry of view.entries) {
     const message = Array.isArray(entry.model) && entry.model.length > 0 ? entry.model[0] : undefined;
@@ -548,7 +597,10 @@ async function history() {
     post({ type: "agentHistory", conversations: [] });
     return;
   }
-  const conversations = readIndex().slice().sort((left, right) => right.updatedAt - left.updatedAt);
+  const conversations = readIndex()
+    .filter((item) => item.deleted !== true)
+    .slice()
+    .sort((left, right) => right.updatedAt - left.updatedAt);
   post({
     type: "agentHistory",
     conversations: conversations.map((item) => ({
@@ -560,8 +612,65 @@ async function history() {
   });
 }
 
+async function renameConversation(id, title) {
+  const key = String(id);
+  const value = String(title || "").trim().slice(0, 40);
+  if (value.length === 0) {
+    postError(new Error("会话名称不能为空"), "INVALID_ARGUMENT");
+    return;
+  }
+  const conversations = readIndex();
+  const record = conversations.find((item) => String(item.id) === key);
+  if (!record || record.deleted === true) {
+    postError(new Error("会话不存在"), "CONVERSATION_NOT_FOUND");
+    return;
+  }
+  record.title = value;
+  record.customTitle = true;
+  writeIndex(conversations);
+  await history();
+}
+
+async function deleteConversation(id) {
+  if (!state) {
+    return;
+  }
+  const key = String(id);
+  const conversations = readIndex();
+  const record = conversations.find((item) => String(item.id) === key);
+  if (!record || record.deleted === true) {
+    return;
+  }
+  const wasCurrent = String(state.conversation.id) === key;
+  if (wasCurrent) {
+    await newConversation();
+  }
+  try {
+    const numericId = Number(key);
+    const conversation = await state.harness.conversation(
+      Number.isInteger(numericId) ? numericId : key,
+      context,
+    );
+    if (conversation) {
+      await conversation.abort(context).catch(() => {});
+      await conversation.reset(undefined, context);
+    }
+  } catch (_) {
+    // The index tombstone still removes it from history if the transcript is already gone.
+  }
+  record.deleted = true;
+  writeIndex(conversations);
+  await history();
+}
+
 async function openConversation(id) {
   if (!state) {
+    return;
+  }
+  const key = String(id);
+  const record = readIndex().find((item) => String(item.id) === key);
+  if (record && record.deleted === true) {
+    postError(new Error("会话不存在"), "CONVERSATION_NOT_FOUND");
     return;
   }
   try {
@@ -583,6 +692,7 @@ async function openConversation(id) {
     });
     state.conversation = conversation;
     state.watch = watch;
+    writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     publishSnapshot(watch.value);
     post({ type: "agentReady", conversationId: String(conversation.id) });
@@ -606,6 +716,8 @@ globalThis.QhAgent = {
   newConversation,
   history,
   openConversation,
+  renameConversation,
+  deleteConversation,
   approve,
 };
 start().catch((error) => postError(error, "START_FAILED"));
