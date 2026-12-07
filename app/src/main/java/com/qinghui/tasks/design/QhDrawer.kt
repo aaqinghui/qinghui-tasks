@@ -223,8 +223,14 @@ internal fun QhDrawer(
                             )
                             QhHorizontalDivider(Modifier.padding(vertical = 6.dp), color = Line)
                         }
-                        DrawerRouteItem("设置", QhIcons.Filled.Settings, selected = false, onClick = onSettings)
-                        DrawerRouteItem("管理", QhIcons.Filled.Tune, selected = false, onClick = onManage)
+                        DrawerRouteItem(
+                            "设置", QhIcons.Filled.Settings, selected = false, onClick = onSettings,
+                            modifier = Modifier.testTag("drawer-route-设置"),
+                        )
+                        DrawerRouteItem(
+                            "管理", QhIcons.Filled.Tune, selected = false, onClick = onManage,
+                            modifier = Modifier.testTag("drawer-route-管理"),
+                        )
                     }
                 }
             }

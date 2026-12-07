@@ -35,3 +35,11 @@ export class ChildNavigation {
     return true;
   }
 }
+
+export function previousChildRoute(pathNames: string[]): string {
+  return pathNames.length > 1 ? pathNames[pathNames.length - 2] : '';
+}
+
+export function hasOpenChildPage(route: string, pathDepth: number): boolean {
+  return route.length > 0 || pathDepth > 0;
+}
