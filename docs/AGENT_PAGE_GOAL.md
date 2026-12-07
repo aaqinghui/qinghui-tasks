@@ -29,9 +29,9 @@
 - [x] Android 生产 `AgentToolStore` 适配现有 `TaskRepository` / 元数据 Store
 - [x] Harmony 生产 `AgentToolStore` 适配现有 `TaskRepository`
 - [x] 本地并发令牌：Android 使用 `Task.updatedAt`，Harmony 使用原生 `Task.version`
-- [ ] 逐次审批：工具卡 → 原生审批面板 → 执行
+- [x] 逐次审批：工具卡 → 原生审批面板 → 执行
 - [x] Android 生产工具执行器接入 Host，不再使用 spike 内存/JSON Store
-- [ ] Harmony 生产工具执行器接入 ArkWeb Host，替换 spike Preferences Store
+- [x] Harmony 生产工具执行器接入 ArkWeb Host，替换 spike Preferences Store
 
 ### M3 Agent 页面共同体验
 
@@ -39,7 +39,7 @@
 - [x] 第 5 项底栏「助手」、图标、偏好迁移、冷启动恢复
 - [x] Android/Harmony 助手页面空态与未配置模型状态
 - [x] Android 会话消息流、输入区、流式回复、工具卡和逐次审批
-- [ ] Harmony 会话消息流、输入区、流式回复和审批
+- [x] Harmony 会话消息流、输入区、流式回复和审批
 - [ ] 会话列表、历史会话切换
 - [ ] 工具调用卡、审批卡、业务结果卡
 - [ ] 空态、加载、错误、取消、重试、离线、401
@@ -49,9 +49,9 @@
 
 - [x] Pi Provider 配置与 `deepseek-v4.1-flash` 真实模型验证
 - [x] Android 模型设置、API Key Android Keystore 加密
-- [ ] Harmony 模型设置与 Asset Store 加密
+- [x] Harmony 模型设置与 Asset Store 加密
 - [x] Android 原生 HTTP/SSE bridge
-- [ ] Harmony 原生 HTTP/SSE bridge
+- [x] Harmony 原生 HTTP/SSE bridge
 - [x] Pi Durable 会话恢复与实时部分消息（`pi.live`）
 - [ ] 移动端工具执行本地优先 + 同步
 
@@ -64,10 +64,9 @@
 
 ## 当前下一步
 
-1. 把 Harmony 助手页接到 Host 状态，补齐模型设置、消息流和审批面板。
-2. 实现 Harmony `requestInStream` HTTP/SSE bridge，替换 ArkWeb 直连。
-3. 补齐会话列表、历史切换和 Android/Harmony 两端恢复联调。
-4. 设备验收只在用户明确要求时执行。
+1. 补齐会话列表、历史切换和两端恢复联调。
+2. 对 Harmony `requestInStream` 的 HTTP 错误状态做端到端确认。
+3. 在用户明确要求时做 Android/Harmony 设备验收与视觉金标。
 
 ## 验证门禁
 

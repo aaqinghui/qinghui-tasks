@@ -6,6 +6,7 @@ import { AgentToolExecutor } from './AgentToolExecutor';
 import { executeToolJson } from './AgentToolBridge';
 import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
 import { AgentModelConfigStore } from './AgentModelConfigStore';
+import { AgentHttpBridge } from './AgentHttpBridge';
 import { TaskRepository } from '../data/TaskRepository';
 
 const FIXED_ORIGIN = 'https://qinghui.local/';
@@ -30,12 +31,16 @@ export class AgentRuntimeHost {
   @Trace rendererRestarts: number = 0;
   @Trace snapshotJson: string = '';
   @Trace approvalJson: string = '';
+  @Trace hasModelConfig: boolean = false;
 
   controller: webview.WebviewController = new webview.WebviewController();
   private fixedOriginLoaded: boolean = false;
   private toolExecutor: AgentToolExecutor | undefined = undefined;
   private approvedOperations: Set<string> = new Set<string>();
   private configStore: AgentModelConfigStore = new AgentModelConfigStore();
+  private httpBridge: AgentHttpBridge = new AgentHttpBridge((event: string) => {
+    this.runJs(`window.QhHostHttp && window.QhHostHttp.dispatch(${JSON.stringify(event)})`);
+  });
 
   static shared(): AgentRuntimeHost {
     if (AgentRuntimeHost.instance === undefined) {
@@ -93,6 +98,7 @@ export class AgentRuntimeHost {
     this.ready = true;
     this.webViewGeneration += 1;
     this.lastEvent = 'page finished';
+    this.runJs('window.QhAgent && window.QhAgent.start()');
   }
 
   private async loadFixedOrigin(context: common.UIAbilityContext): Promise<void> {
@@ -112,6 +118,7 @@ export class AgentRuntimeHost {
       return;
     }
     await this.configStore.initialize(context);
+    this.hasModelConfig = this.configStore.hasConfig();
     const repository = TaskRepository.shared();
     await repository.initialize(context);
     this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
@@ -126,8 +133,25 @@ export class AgentRuntimeHost {
     return this.configStore.configJson();
   }
 
+  baseUrl(): string {
+    return this.configStore.baseUrl();
+  }
+
+  model(): string {
+    return this.configStore.model();
+  }
+
+  startHttp(requestId: string, method: string, url: string, headersJson: string, body: string | null): void {
+    this.httpBridge.start(requestId, method, url, headersJson, body);
+  }
+
+  cancelHttp(requestId: string): void {
+    this.httpBridge.cancel(requestId);
+  }
+
   async saveConfig(baseUrl: string, model: string, apiKey: string): Promise<void> {
     await this.configStore.save(baseUrl, model, apiKey);
+    this.hasModelConfig = true;
     this.runJs('window.QhAgent && window.QhAgent.start()');
   }
 

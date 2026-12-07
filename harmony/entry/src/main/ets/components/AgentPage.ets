@@ -1,13 +1,82 @@
-import { QhButton, QhChip, QhTextField } from './QhPrimitives';
+import { QhButton, QhChip, QhTextButton, QhTextField } from './QhPrimitives';
 import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
+import { QhConfirmDialog } from './QhFeedback';
+import { QhContentDialog } from './QhContentDialog';
 import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
+
+interface AgentMessageJson {
+  id?: string;
+  role?: string;
+  text?: string;
+}
+
+interface AgentToolJson {
+  callId?: string;
+  name?: string;
+  status?: string;
+}
+
+interface AgentSnapshotJson {
+  messages?: AgentMessageJson[];
+  streamingText?: string;
+  tools?: AgentToolJson[];
+  status?: string;
+}
+
+interface AgentApprovalJson {
+  operationId?: string;
+  name?: string;
+  arguments?: Object;
+}
+
+class AgentChatMessage {
+  id: string;
+  user: boolean;
+  text: string;
+
+  constructor(id: string, user: boolean, text: string) {
+    this.id = id;
+    this.user = user;
+    this.text = text;
+  }
+}
+
+class AgentToolView {
+  callId: string;
+  name: string;
+  status: string;
+
+  constructor(callId: string, name: string, status: string) {
+    this.callId = callId;
+    this.name = name;
+    this.status = status;
+  }
+}
+
+class AgentSnapshotView {
+  messages: AgentChatMessage[] = [];
+  streamingText: string = '';
+  tools: AgentToolView[] = [];
+  status: string = 'idle';
+}
 
 @ComponentV2
 export struct AgentPage {
   @Param dark: boolean = false;
   @Param page: string = '';
+  @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local draft: string = '';
+  @Local configOpen: boolean = false;
+  @Local baseUrl: string = '';
+  @Local model: string = '';
+  @Local apiKey: string = '';
+
+  aboutToAppear(): void {
+    this.baseUrl = this.host.baseUrl();
+    this.model = this.host.model();
+  }
 
   private suggestions(): string[] {
     return [
@@ -17,37 +86,117 @@ export struct AgentPage {
     ];
   }
 
-  build() {
-    Column() {
-      QhTopBar({
-        page: this.page,
-        title: '助手',
-        dark: this.dark,
-        showSearch: false,
-        showMore: false,
-        showDivider: true
-      })
-      Column({ space: QhSpacing.md }) {
-        Column({ space: QhSpacing.sm }) {
-          Stack() {
-            QhIcon({ name: 'assistant', iconSize: 32, color: qhColors(this.dark).primary })
+  private snapshot(): AgentSnapshotView {
+    const view = new AgentSnapshotView();
+    if (this.host.snapshotJson.length === 0) {
+      return view;
+    }
+    try {
+      const parsed = JSON.parse(this.host.snapshotJson) as AgentSnapshotJson;
+      if (parsed.streamingText !== undefined) {
+        view.streamingText = parsed.streamingText;
+      }
+      if (parsed.status !== undefined) {
+        view.status = parsed.status;
+      }
+      if (parsed.messages !== undefined) {
+        parsed.messages.forEach((item: AgentMessageJson) => {
+          const text = item.text === undefined ? '' : item.text;
+          if (text.length > 0) {
+            view.messages.push(new AgentChatMessage(
+              item.id === undefined ? String(view.messages.length) : item.id,
+              item.role === 'user',
+              text
+            ));
           }
-          .width(64)
-          .height(64)
-          .borderRadius(32)
-          .backgroundColor(qhColors(this.dark).primarySoft)
-          Text('清辉助手')
-            .fontSize(QhType.titleLargeSize)
-            .fontWeight(QhWeights.semibold)
-            .fontColor(qhColors(this.dark).ink)
-          Text('模型尚未配置。配置后可以直接创建、整理和查询任务。')
-            .fontSize(QhType.bodyMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-            .textAlign(TextAlign.Center)
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Center)
+        });
+      }
+      if (parsed.tools !== undefined) {
+        parsed.tools.forEach((item: AgentToolJson) => {
+          view.tools.push(new AgentToolView(
+            item.callId === undefined ? '' : item.callId,
+            item.name === undefined ? '' : item.name,
+            item.status === undefined ? '' : item.status
+          ));
+        });
+      }
+    } catch (_) {
+      view.status = 'idle';
+    }
+    return view;
+  }
 
+  private approval(): AgentApprovalJson | undefined {
+    if (this.host.approvalJson.length === 0) {
+      return undefined;
+    }
+    try {
+      return JSON.parse(this.host.approvalJson) as AgentApprovalJson;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  private toolLabel(status: string): string {
+    if (status === 'pending') { return '等待执行'; }
+    if (status === 'running') { return '执行中'; }
+    if (status === 'done') { return '已完成'; }
+    return status;
+  }
+
+  private busy(view: AgentSnapshotView): boolean {
+    return view.status !== 'idle' || view.streamingText.length > 0;
+  }
+
+  @Builder
+  topActions() {
+    Row({ space: QhSpacing.xxs }) {
+      QhTextButton({
+        label: '新会话',
+        dark: this.dark,
+        isEnabled: this.host.hasModelConfig,
+        onTap: () => { this.host.newConversation(); }
+      })
+      QhTextButton({
+        label: '设置',
+        dark: this.dark,
+        onTap: () => { this.configOpen = true; }
+      })
+    }
+  }
+
+  @Builder
+  emptyState() {
+    Column({ space: QhSpacing.md }) {
+      Column({ space: QhSpacing.sm }) {
+        Stack() {
+          QhIcon({ name: 'assistant', iconSize: 32, color: qhColors(this.dark).primary })
+        }
+        .width(64)
+        .height(64)
+        .borderRadius(32)
+        .backgroundColor(qhColors(this.dark).primarySoft)
+        Text('清辉助手')
+          .fontSize(QhType.titleLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        Text(this.host.hasModelConfig
+          ? '可以直接创建、整理和查询任务。'
+          : '模型尚未配置。填写接口地址、模型和 API Key 后开始。')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Center)
+
+      if (!this.host.hasModelConfig) {
+        QhButton({
+          label: '配置模型',
+          dark: this.dark,
+          onTap: () => { this.configOpen = true; }
+        })
+      } else {
         Column({ space: QhSpacing.xs }) {
           ForEach(this.suggestions(), (suggestion: string) => {
             QhChip({
@@ -62,30 +211,237 @@ export struct AgentPage {
         .width('100%')
         .alignItems(HorizontalAlign.Start)
       }
-      .layoutWeight(1)
-      .width('100%')
-      .padding({ left: QhSpacing.xl, right: QhSpacing.xl })
-      .justifyContent(FlexAlign.Center)
+    }
+    .width('100%')
+  }
 
-      Row({ space: QhSpacing.xs }) {
-        QhTextField({
-          value: this.draft,
-          placeholder: '配置模型后开始',
+  @Builder
+  messageRow(message: AgentChatMessage) {
+    Row() {
+      Text(message.text)
+        .width('86%')
+        .padding(QhSpacing.sm)
+        .fontSize(QhType.bodyLargeSize)
+        .lineHeight(QhType.bodyLargeLine)
+        .fontColor(qhColors(this.dark).ink)
+        .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).canvas)
+        .borderRadius(QhSpacing.sm)
+    }
+    .width('100%')
+    .justifyContent(message.user ? FlexAlign.End : FlexAlign.Start)
+  }
+
+  @Builder
+  toolRow(tool: AgentToolView) {
+    Row({ space: QhSpacing.xs }) {
+      Text(tool.name)
+        .fontSize(QhType.labelLargeSize)
+        .fontWeight(QhWeights.medium)
+        .fontColor(qhColors(this.dark).ink)
+      Text(this.toolLabel(tool.status))
+        .fontSize(QhType.bodySmallSize)
+        .fontColor(qhColors(this.dark).muted)
+    }
+    .width('100%')
+    .padding(QhSpacing.sm)
+    .backgroundColor(qhColors(this.dark).canvas)
+    .borderRadius(QhSpacing.sm)
+  }
+
+  @Builder
+  configBody() {
+    Column({ space: QhSpacing.xs }) {
+      QhTextField({
+        value: this.baseUrl,
+        label: '接口地址',
+        dark: this.dark,
+        labelInside: true,
+        multiline: false,
+        onValueChange: (value: string) => { this.baseUrl = value; }
+      })
+      QhTextField({
+        value: this.model,
+        label: '模型',
+        dark: this.dark,
+        labelInside: true,
+        multiline: false,
+        onValueChange: (value: string) => { this.model = value; }
+      })
+      QhTextField({
+        value: this.apiKey,
+        label: 'API Key',
+        dark: this.dark,
+        labelInside: true,
+        multiline: false,
+        inputType: InputType.Password,
+        onValueChange: (value: string) => { this.apiKey = value; }
+      })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  composer(view: AgentSnapshotView) {
+    Row({ space: QhSpacing.xs }) {
+      QhTextField({
+        value: this.draft,
+        placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
+        dark: this.dark,
+        multiline: false,
+        isEnabled: this.host.hasModelConfig,
+        onValueChange: (value: string) => { this.draft = value; }
+      })
+        .layoutWeight(1)
+      if (this.busy(view)) {
+        QhButton({
+          label: '停止',
+          tone: 'secondary',
           dark: this.dark,
-          multiline: false,
-          onValueChange: (value: string) => { this.draft = value; }
+          onTap: () => { this.host.stopGeneration(); }
         })
-          .layoutWeight(1)
+      } else {
         QhButton({
           label: '发送',
           dark: this.dark,
-          isEnabled: false,
-          onTap: () => {}
+          isEnabled: this.host.hasModelConfig && this.draft.trim().length > 0,
+          onTap: () => {
+            this.host.send(this.draft);
+            this.draft = '';
+          }
         })
       }
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
+    .alignItems(VerticalAlign.Bottom)
+  }
+
+  private isEmpty(): boolean {
+    const view = this.snapshot();
+    return view.messages.length === 0 && view.streamingText.length === 0;
+  }
+
+  private currentStatus(): string {
+    return this.snapshot().status;
+  }
+
+  private currentStreaming(): string {
+    return this.snapshot().streamingText;
+  }
+
+  private approvalOperationId(): string {
+    const value = this.approval();
+    return value === undefined || value.operationId === undefined ? '' : value.operationId;
+  }
+
+  private approvalTitle(): string {
+    const value = this.approval();
+    return value === undefined || value.name === undefined ? '' : value.name;
+  }
+
+  private approvalBody(): string {
+    const value = this.approval();
+    if (value === undefined) {
+      return '';
+    }
+    return `${value.name === undefined ? '' : value.name}\n\n${JSON.stringify(value.arguments)}`;
+  }
+
+  @Builder
+  messageList() {
+    List({ space: QhSpacing.sm }) {
+      ForEach(this.snapshot().messages, (message: AgentChatMessage) => {
+        ListItem() {
+          this.messageRow(message)
+        }
+      }, (message: AgentChatMessage) => message.id)
+      if (this.currentStreaming().length > 0) {
+        ListItem() {
+          this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming()))
+        }
+      }
+      ForEach(this.snapshot().tools, (tool: AgentToolView) => {
+        ListItem() {
+          this.toolRow(tool)
+        }
+      }, (tool: AgentToolView) => tool.callId)
+    }
+    .layoutWeight(1)
+    .width('100%')
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm })
+  }
+
+  build() {
+    Stack() {
+      Column() {
+        QhTopBar({
+          page: this.page,
+          title: '助手',
+          dark: this.dark,
+          showSearch: false,
+          showMore: false,
+          showDivider: true,
+          trailingAction: () => { this.topActions(); }
+        })
+        if (this.isEmpty()) {
+          Column() {
+            this.emptyState()
+          }
+          .layoutWeight(1)
+          .width('100%')
+          .padding({ left: QhSpacing.xl, right: QhSpacing.xl })
+          .justifyContent(FlexAlign.Center)
+        } else {
+          this.messageList()
+        }
+        if (this.host.error.length > 0) {
+          Text(this.host.error)
+            .width('100%')
+            .padding({ left: QhSpacing.md, right: QhSpacing.md })
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).highRed)
+        }
+        this.composer(this.snapshot())
+      }
       .width('100%')
-      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
-      .alignItems(VerticalAlign.Bottom)
+      .height('100%')
+
+      if (this.configOpen) {
+        QhContentDialog({
+          title: '模型设置',
+          dark: this.dark,
+          primaryLabel: '保存',
+          secondaryLabel: '取消',
+          primaryEnabled: this.baseUrl.trim().length > 0 && this.model.trim().length > 0 &&
+            this.apiKey.trim().length > 0,
+          onPrimary: () => {
+            this.host.saveConfig(this.baseUrl, this.model, this.apiKey).then(() => {
+              this.configOpen = false;
+              this.apiKey = '';
+            }).catch((error: Error) => {
+              this.host.error = error.message;
+            });
+          },
+          onSecondary: () => { this.configOpen = false; },
+          onDismiss: () => { this.configOpen = false; },
+          body: () => { this.configBody() }
+        })
+      }
+
+      if (this.approvalOperationId().length > 0) {
+        QhConfirmDialog({
+          title: '允许执行工具？',
+          body: this.approvalBody(),
+          confirmLabel: '允许一次',
+          dark: this.dark,
+          onConfirm: () => {
+            this.host.approveInRuntime(this.approvalOperationId(), true);
+          },
+          onDismiss: () => {
+            this.host.approveInRuntime(this.approvalOperationId(), false);
+          }
+        })
+      }
     }
     .width('100%')
     .height('100%')

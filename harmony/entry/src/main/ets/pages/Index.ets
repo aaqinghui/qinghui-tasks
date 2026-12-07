@@ -2971,7 +2971,7 @@ struct Index {
           .visibility(this.activeSection === MainSection.profile ? Visibility.Visible : Visibility.None)
           .accessibilityLevel(this.activeSection === MainSection.profile ? 'auto' : 'no-hide-descendants')
         Column() {
-          AgentPage({ dark: this.dark, page: this.activeAppearancePage() })
+          AgentPage({ dark: this.dark, page: this.activeAppearancePage(), host: this.host })
         }
         .width('100%')
         .height('100%')
@@ -3770,7 +3770,7 @@ struct Index {
         .javaScriptProxy({
           object: this.host,
           name: 'QhHost',
-          methodList: ['postMessage', 'callTool', 'approveOperation', 'getConfig'],
+          methodList: ['postMessage', 'callTool', 'approveOperation', 'getConfig', 'startHttp', 'cancelHttp'],
           controller: this.host.controller
         })
         .onPageEnd(() => {
