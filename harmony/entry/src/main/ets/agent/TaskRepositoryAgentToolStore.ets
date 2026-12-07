@@ -49,7 +49,11 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       item.version = Math.max(1, category.updatedAt);
       return item;
     });
-    const agentTags = tags.map((tag: TaskTag): AgentTag => new AgentTag(tag.id, tag.projectId, tag.name, tag.color));
+    const agentTags = tags.map((tag: TaskTag): AgentTag => {
+      const item = new AgentTag(tag.id, tag.projectId, tag.name);
+      item.color = tag.color;
+      return item;
+    });
     const revision = Math.max(
       1,
       projects.reduce((max: number, project: TaskProject) => Math.max(max, project.updatedAt), 0),

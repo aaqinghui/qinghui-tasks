@@ -8,6 +8,7 @@ import { resolveTaskHome } from '../data/TaskHome';
 import { SyncSettingsPage } from './SyncSettingsPage';
 import { QhSettingsHome } from '../components/QhSettingsHome';
 import { AgentPage } from '../components/AgentPage';
+import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { AppearancePage } from './AppearancePage';
 import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
 import { persistAppearanceProfile, readAppearanceProfile } from '../theme/AppearancePreferences';
@@ -360,6 +361,7 @@ struct Index {
   @Local upcomingCount: number = 0;
   @Local completedCount: number = 0;
   @Local activeSection: string = MainSection.tasks;
+  @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
   @Local managerOrigin: SearchJumpState | undefined = undefined;
@@ -3758,6 +3760,28 @@ struct Index {
       Column() { this.appNavigation() }.width('100%').height('100%')
         .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ||
           this.editorOpen ? 'no-hide-descendants' : 'auto')
+      Web({ src: $rawfile('agent/index.html'), controller: this.host.controller })
+        .width(1)
+        .height(1)
+        .opacity(0)
+        .javaScriptAccess(true)
+        .domStorageAccess(true)
+        .databaseAccess(true)
+        .javaScriptProxy({
+          object: this.host,
+          name: 'QhHost',
+          methodList: ['postMessage', 'callTool', 'approveOperation', 'getConfig'],
+          controller: this.host.controller
+        })
+        .onPageEnd(() => {
+          const context = this.getUIContext().getHostContext();
+          if (context !== undefined) {
+            this.host.onPageEnd(context as common.UIAbilityContext);
+          }
+        })
+        .onRenderExited(() => {
+          this.host.onRenderExited();
+        })
       if (this.settingsForm.length > 0) {
         SyncSettingsPage({ entry: this.settingsForm, dark: this.dark, onClose: () => { this.closeSettingsForm(); } })
       }

@@ -5,6 +5,7 @@ import { AgentApproval } from './AgentToolModels';
 import { AgentToolExecutor } from './AgentToolExecutor';
 import { executeToolJson } from './AgentToolBridge';
 import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
+import { AgentModelConfigStore } from './AgentModelConfigStore';
 import { TaskRepository } from '../data/TaskRepository';
 
 const FIXED_ORIGIN = 'https://qinghui.local/';
@@ -27,11 +28,14 @@ export class AgentRuntimeHost {
   @Trace lastEvent: string = '';
   @Trace webViewGeneration: number = 0;
   @Trace rendererRestarts: number = 0;
+  @Trace snapshotJson: string = '';
+  @Trace approvalJson: string = '';
 
   controller: webview.WebviewController = new webview.WebviewController();
   private fixedOriginLoaded: boolean = false;
   private toolExecutor: AgentToolExecutor | undefined = undefined;
   private approvedOperations: Set<string> = new Set<string>();
+  private configStore: AgentModelConfigStore = new AgentModelConfigStore();
 
   static shared(): AgentRuntimeHost {
     if (AgentRuntimeHost.instance === undefined) {
@@ -56,6 +60,15 @@ export class AgentRuntimeHost {
       } else if (type === 'error') {
         this.error = String(parsed.error ?? '');
         this.lastEvent = 'runtime error';
+      } else if (type === 'agentSnapshot') {
+        this.snapshotJson = message;
+        this.lastEvent = 'agent snapshot';
+      } else if (type === 'agentApproval') {
+        this.approvalJson = message;
+        this.lastEvent = 'agent approval';
+      } else if (type === 'agentError') {
+        this.error = String(parsed.message ?? '助手暂时不可用');
+        this.lastEvent = 'agent error';
       } else {
         this.lastEvent = message;
       }
@@ -98,9 +111,24 @@ export class AgentRuntimeHost {
     if (this.toolExecutor !== undefined) {
       return;
     }
+    await this.configStore.initialize(context);
     const repository = TaskRepository.shared();
     await repository.initialize(context);
     this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
+    this.runJs('window.QhAgent && window.QhAgent.start()');
+  }
+
+  hasConfig(): boolean {
+    return this.configStore.hasConfig();
+  }
+
+  getConfig(): string {
+    return this.configStore.configJson();
+  }
+
+  async saveConfig(baseUrl: string, model: string, apiKey: string): Promise<void> {
+    await this.configStore.save(baseUrl, model, apiKey);
+    this.runJs('window.QhAgent && window.QhAgent.start()');
   }
 
   approveOperation(operationId: string): void {
@@ -111,6 +139,26 @@ export class AgentRuntimeHost {
 
   clearApproval(operationId: string): void {
     this.approvedOperations.delete(operationId);
+  }
+
+  send(text: string): void {
+    if (text.trim().length === 0) {
+      return;
+    }
+    this.runJs(`window.QhAgent && window.QhAgent.send(${JSON.stringify(text)})`);
+  }
+
+  stopGeneration(): void {
+    this.runJs('window.QhAgent && window.QhAgent.stop()');
+  }
+
+  newConversation(): void {
+    this.runJs('window.QhAgent && window.QhAgent.newConversation()');
+  }
+
+  approveInRuntime(operationId: string, allow: boolean): void {
+    this.approvalJson = '';
+    this.runJs(`window.QhAgent && window.QhAgent.approve(${JSON.stringify(operationId)}, ${allow})`);
   }
 
   callTool(name: string, argsJson: string, operationId: string): string {
@@ -134,5 +182,14 @@ export class AgentRuntimeHost {
     this.rendererRestarts += 1;
     this.lastEvent = 'renderer exited';
     this.fixedOriginLoaded = false;
+  }
+
+  private runJs(script: string): void {
+    try {
+      this.controller.runJavaScript(script);
+    } catch (error) {
+      this.error = String(error);
+      this.lastEvent = 'runJavaScript failed';
+    }
   }
 }
