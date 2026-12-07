@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
@@ -401,7 +402,7 @@ class PersonalPlanningInteractionTest {
             compose.onNodeWithTag(destination).performScrollTo().performClick()
             compose.waitForIdle()
 
-            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            predictiveBack()
             compose.waitForIdle()
             compose.onNodeWithTag("drawer-destination").performTouchInput {
                 swipeRight(startX = 1f, endX = width * 0.8f, durationMillis = 300)
@@ -410,6 +411,15 @@ class PersonalPlanningInteractionTest {
 
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.waitForIdle()
+        }
+    }
+
+    private fun predictiveBack() {
+        compose.runOnUiThread {
+            val dispatcher = compose.activity.onBackPressedDispatcher
+            dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 400f, 0f, BackEventCompat.EDGE_LEFT))
+            dispatcher.dispatchOnBackProgressed(BackEventCompat(0f, 400f, 0.8f, BackEventCompat.EDGE_LEFT))
+            dispatcher.onBackPressed()
         }
     }
 
