@@ -1,0 +1,1061 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qinghui.local/schemas/agent-tools.schema.json",
+  "title": "清辉清单 Agent 工具契约",
+  "description": "第一版 Agent 页面工具目录。工具清单为 draft；schema 稳定前不得据此实现 UI。",
+  "x-status": "draft",
+  "x-schema-version": 1,
+  "x-default-reminder-policy": "创建时 dueTime 存在且未提供 reminderTimes，工具层写入 [dueTime]；更新时省略 reminderTimes 则保持现有额外提醒，客户端仍按新的 dueTime 自动登记开始时间提醒。reminderTimes 为空只清除额外提醒，不取消开始时间提醒。",
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "metadata_list",
+      "description": "读取当前工作区的清单、分类、标签和筛选器。只读；写元数据不在第一版。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["all", "projects", "categories", "tags", "filters"],
+            "default": "all"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/MetadataSnapshot"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "none",
+      "idempotency": {
+        "strategy": "read-only",
+        "required": false,
+        "reconcile": []
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_list",
+      "description": "按日期、清单、分类、状态或关键词查询任务。结果可能被 limit 截断，必须返回 truncated。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/Date"
+          },
+          "to": {
+            "$ref": "#/$defs/Date"
+          },
+          "projectId": {
+            "$ref": "#/$defs/Id"
+          },
+          "categoryId": {
+            "$ref": "#/$defs/Id"
+          },
+          "status": {
+            "enum": ["open", "completed", "all"],
+            "default": "all"
+          },
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["tasks", "revision", "truncated"],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Task"
+            }
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "none",
+      "idempotency": {
+        "strategy": "read-only",
+        "required": false,
+        "reconcile": []
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_get",
+      "description": "按完整任务 ID 读取任务详情。不要使用前缀或猜测 ID。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["taskId"],
+        "properties": {
+          "taskId": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/Task"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "none",
+      "idempotency": {
+        "strategy": "read-only",
+        "required": false,
+        "reconcile": []
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_create",
+      "description": "创建任务。优先使用结构化字段；只有中文相对日期/时间才使用 naturalLanguage，并先返回解析结果让用户确认。",
+      "inputSchema": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/TaskCreateStructuredInput"
+          },
+          {
+            "$ref": "#/$defs/TaskCreateNaturalInput"
+          }
+        ]
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/TaskCreateResult"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "preview",
+      "idempotency": {
+        "strategy": "operationId",
+        "required": true,
+        "reconcile": ["idempotencyKey", "replayed", "re-read task"]
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_update",
+      "description": "更新任务字段。必须带 expectedVersion；先展示字段差异，不能静默覆盖。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["taskId", "expectedVersion", "patch"],
+        "properties": {
+          "taskId": {
+            "$ref": "#/$defs/Id"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patch": {
+            "$ref": "#/$defs/TaskUpdatePatch"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/TaskMutationResult"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "diff",
+      "idempotency": {
+        "strategy": "operationId",
+        "required": true,
+        "reconcile": ["re-read task", "expectedVersion", "deletedAt"]
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_complete",
+      "description": "完成或恢复任务。必须带 expectedVersion；只在用户明确表达完成/恢复时调用。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["taskId", "completed", "expectedVersion"],
+        "properties": {
+          "taskId": {
+            "$ref": "#/$defs/Id"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/TaskMutationResult"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "explicit",
+      "idempotency": {
+        "strategy": "operationId",
+        "required": true,
+        "reconcile": ["re-read task", "expectedVersion", "completed"]
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_move",
+      "description": "把任务移动到已存在的清单。必须带 expectedVersion；目标清单必须先通过 metadata_list 校验。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["taskId", "projectId", "expectedVersion"],
+        "properties": {
+          "taskId": {
+            "$ref": "#/$defs/Id"
+          },
+          "projectId": {
+            "$ref": "#/$defs/Id"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/TaskMutationResult"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "explicit",
+      "idempotency": {
+        "strategy": "operationId",
+        "required": true,
+        "reconcile": ["re-read task", "expectedVersion", "projectId"]
+      },
+      "execution": "local-first"
+    },
+    {
+      "name": "task_delete",
+      "description": "软删除任务。必须由用户明确确认；不能把确认参数交给模型。删除成功后重试要按 deletedAt 对账。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["taskId", "expectedVersion"],
+        "properties": {
+          "taskId": {
+            "$ref": "#/$defs/Id"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "$ref": "#/$defs/TaskDeleteResult"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "approval": "explicit",
+      "idempotency": {
+        "strategy": "operationId",
+        "required": true,
+        "reconcile": ["re-read task", "deletedAt", "alreadyDeleted"]
+      },
+      "execution": "local-first"
+    }
+  ],
+  "type": "object",
+  "required": ["schemaVersion", "tools"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/Tool"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Tool": {
+      "type": "object",
+      "required": [
+        "name",
+        "description",
+        "inputSchema",
+        "outputSchema",
+        "annotations",
+        "approval",
+        "idempotency",
+        "execution"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputSchema": {
+          "type": "object"
+        },
+        "outputSchema": {
+          "type": "object"
+        },
+        "annotations": {
+          "$ref": "#/$defs/ToolAnnotations"
+        },
+        "approval": {
+          "$ref": "#/$defs/Approval"
+        },
+        "idempotency": {
+          "$ref": "#/$defs/Idempotency"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ToolName": {
+      "enum": [
+        "metadata_list",
+        "task_list",
+        "task_get",
+        "task_create",
+        "task_update",
+        "task_complete",
+        "task_move",
+        "task_delete"
+      ]
+    },
+    "ToolAnnotations": {
+      "type": "object",
+      "required": ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"],
+      "properties": {
+        "readOnlyHint": {
+          "type": "boolean"
+        },
+        "destructiveHint": {
+          "type": "boolean"
+        },
+        "idempotentHint": {
+          "type": "boolean"
+        },
+        "openWorldHint": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Approval": {
+      "enum": ["none", "preview", "diff", "explicit"],
+      "description": "none=直接执行；preview=先展示将创建的内容；diff=展示字段差异；explicit=必须由用户明确确认。"
+    },
+    "Idempotency": {
+      "type": "object",
+      "required": ["strategy", "required", "reconcile"],
+      "properties": {
+        "strategy": {
+          "enum": ["read-only", "operationId"]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "reconcile": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Execution": {
+      "enum": ["local-first", "local", "server"],
+      "description": "local-first=本地 Repository 先写并同步；local=只读本地；server=直接服务端。"
+    },
+    "NonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "Clock": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "Priority": {
+      "enum": ["none", "low", "medium", "high"]
+    },
+    "TaskStatus": {
+      "enum": ["open", "completed", "cancelled"]
+    },
+    "TagName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "ReminderTime": {
+      "$ref": "#/$defs/Clock"
+    },
+    "RepeatRule": {
+      "type": "object",
+      "description": "任务级重复规则，字段与 docs/DATA_MODEL.md 的 repeat 规则一致；第一版不做 occurrence 级操作。",
+      "additionalProperties": true
+    },
+    "Task": {
+      "type": "object",
+      "required": [
+        "id",
+        "projectId",
+        "title",
+        "priority",
+        "pinned",
+        "completed",
+        "status",
+        "version",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": ["string", "null"]
+        },
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "projectName": {
+          "type": "string"
+        },
+        "categoryId": {
+          "type": ["string", "null"]
+        },
+        "kanbanColumnId": {
+          "type": ["string", "null"]
+        },
+        "title": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "note": {
+          "type": "string"
+        },
+        "url": {
+          "type": ["string", "null"]
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "deadlineDate": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "dueDate": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "dueTime": {
+          "type": ["string", "null"]
+        },
+        "endDate": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "endTime": {
+          "type": ["string", "null"]
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "allDay": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "completedAt": {
+          "type": ["string", "null"]
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "deletedAt": {
+          "type": ["string", "null"]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "updatedBy": {
+          "type": "string"
+        },
+        "checklistItems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChecklistItem"
+          }
+        },
+        "reminderTimes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReminderTime"
+          }
+        },
+        "tagIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tagNames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagName"
+          }
+        },
+        "repeat": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RepeatRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "ChecklistItem": {
+      "type": "object",
+      "required": ["id", "title", "completed", "sortOrder"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Project": {
+      "type": "object",
+      "required": ["id", "name", "color", "icon", "archived", "version", "tags"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "color": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Tag": {
+      "type": "object",
+      "required": ["id", "projectId", "name", "color", "version"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/TagName"
+        },
+        "color": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Category": {
+      "type": "object",
+      "required": ["id", "name", "color", "icon", "version"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "color": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SavedFilter": {
+      "type": "object",
+      "required": ["id", "name", "criteria", "version"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "criteria": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Folder": {
+      "type": "object",
+      "required": ["id", "name", "version"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": ["string", "null"]
+        },
+        "sort": {
+          "type": "integer"
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "KanbanStatus": {
+      "type": "object",
+      "required": ["id", "name", "version"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "color": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "isFixed": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "integer"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MetadataSnapshot": {
+      "type": "object",
+      "required": ["revision", "projects", "categories", "tags", "filters"],
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Project"
+          }
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Category"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SavedFilter"
+          }
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Folder"
+          }
+        },
+        "kanbanStatuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KanbanStatus"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskCreateStructuredInput": {
+      "type": "object",
+      "required": ["title"],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "note": {
+          "type": "string"
+        },
+        "projectId": {
+          "$ref": "#/$defs/Id",
+          "description": "省略时为 inbox；显式提供时必须已存在。"
+        },
+        "categoryId": {
+          "$ref": "#/$defs/Id",
+          "description": "必须已存在。"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "dueDate": {
+          "$ref": "#/$defs/Date"
+        },
+        "dueTime": {
+          "$ref": "#/$defs/Clock"
+        },
+        "endDate": {
+          "$ref": "#/$defs/Date"
+        },
+        "endTime": {
+          "$ref": "#/$defs/Clock"
+        },
+        "deadlineDate": {
+          "$ref": "#/$defs/Date"
+        },
+        "tagNames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagName"
+          },
+          "description": "不存在的标签会按名称创建；这是现有服务端行为。"
+        },
+        "reminderTimes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReminderTime"
+          },
+          "description": "省略且 dueTime 存在时，工具层写入 [dueTime]。"
+        },
+        "repeat": {
+          "$ref": "#/$defs/RepeatRule"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskCreateNaturalInput": {
+      "type": "object",
+      "required": ["naturalLanguage"],
+      "properties": {
+        "naturalLanguage": {
+          "type": "string",
+          "minLength": 1,
+          "description": "仅用于中文相对日期/时间；服务端解析后返回 parsed，用户确认后才写入。"
+        },
+        "timezone": {
+          "type": "string",
+          "description": "IANA 时区，例如 Asia/Shanghai。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskCreateResult": {
+      "type": "object",
+      "required": ["task", "replayed", "warnings"],
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/Task"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskUpdatePatch": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "note": {
+          "type": "string"
+        },
+        "url": {
+          "type": ["string", "null"]
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "dueDate": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "dueTime": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Clock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endDate": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "endTime": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Clock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deadlineDate": {
+          "type": ["string", "null"],
+          "format": "date"
+        },
+        "projectId": {
+          "$ref": "#/$defs/Id",
+          "description": "必须已存在；清空请使用 task_move 到 inbox。"
+        },
+        "categoryId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tagNames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagName"
+          }
+        },
+        "reminderTimes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReminderTime"
+          },
+          "description": "省略=保持现有额外提醒；[]=清除额外提醒。开始时间提醒仍由 dueTime 自动登记，清空数组不会取消。"
+        },
+        "repeat": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RepeatRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskMutationResult": {
+      "type": "object",
+      "required": ["task", "revision"],
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/Task"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "reconciled": {
+          "type": "boolean",
+          "description": "重试时通过重新读取任务确认操作已生效。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TaskDeleteResult": {
+      "type": "object",
+      "required": ["deleted", "alreadyDeleted"],
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        },
+        "alreadyDeleted": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ToolError": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

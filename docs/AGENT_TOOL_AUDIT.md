@@ -1,0 +1,292 @@
+# Agent 工具能力审计（第一版）
+
+- 状态：第一版决策已确认；`docs/agent-tools.schema.json` 与 CLI 契约测试已产出；工具清单仍为 draft
+- 日期：2026-12-07
+- 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
+- 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
+
+## 1. 这次审计要回答什么
+
+CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是可判定的机器契约：
+
+- 成功输出的 JSON 是否稳定，能否被 schema 校验；
+- 失败时是否有稳定 code、退出码和 requestId；
+- 写操作是否有幂等键、版本号和重试语义；
+- 哪些操作必须先展示 diff 或二次确认；
+- 项目、分类、标签、工作区是否会因为拼写或歧义被静默改变；
+- CLI、服务端 API、Android/Harmony 本地 Repository 的能力是否一致；
+- 哪些能力 CLI 没有，Agent 页面是否真的需要。
+
+这次审计不是 CLI 回归测试，也不重写 CLI。审计产出是工具契约和边界；发现缺口后再决定补 CLI、走服务端 API，还是走本地 Repository。
+
+## 2. 审计材料
+
+| 层 | 文件 | 用途 |
+| --- | --- | --- |
+| CLI 命令 | `tools/qinghui-cli/internal/cli/*.go` | 命令、flag、JSON、退出码 |
+| CLI HTTP | `tools/qinghui-cli/internal/api/*.go` | 请求头、错误 envelope、DTO |
+| Skill | `.agents/skills/qinghui-tasks/SKILL.md` | Agent 当前被要求怎么用 CLI |
+| 服务端路由 | `server/internal/httpapi/server.go` | `/v1/*` 能力边界 |
+| 任务 API | `server/internal/httpapi/tasks.go` | create/patch/complete/move/delete、version、幂等 |
+| Agent API | `server/internal/httpapi/agent.go` | 自然语言创建 |
+| 元数据 | `server/internal/httpapi/metadata.go`、`projects.go`、`organizer.go` | 清单、分类、标签、筛选器 |
+| 自然语言 | `server/internal/quickadd/parser.go` | `@清单`、`#标签`、`!优先级`、日期和提醒 |
+| 本地能力 | `app/src/main/java/com/qinghui/tasks/data/TaskRepository.kt`、`harmony/entry/src/main/ets/data/TaskRepository.ets` | 离线/本地优先能力 |
+| API 文档 | `docs/API.md` | 对外承诺，需与代码对照 |
+
+## 3. 命令与能力清单
+
+### 3.1 CLI 命令
+
+| 命令 | 作用 | 成功 JSON | 写操作 | 审批 | 幂等/版本 |
+| --- | --- | --- | --- | --- | --- |
+| `auth login/register` | 密码登录/注册 | `{authenticated,expiresAt,user,workspace}` | 是 | 不涉及 | 无 |
+| `auth login begin/finish` | 设备登录 | `{status,verificationUri,userCode,...}` / 登录结果 | 是 | 用户浏览器授权 | 一次性 deviceCode |
+| `auth status/whoami` | 会话检查 | 状态对象 / `Me` | 否 | 自动 | 只读 |
+| `auth logout/change-password` | 退出/改密 | `{authenticated:false}` / `{changed,reloginRequired}` | 是 | 用户主动 | 无 |
+| `task add` | 新建（自然语言或结构化） | `TaskResponse` / `AgentResponse` | 是 | 建议预览/确认 | `Idempotency-Key` / body `idempotencyKey` |
+| `task list` | 查询任务 | `{tasks,revision}` | 否 | 自动 | 只读 |
+| `task show` | 单任务 | `Task` | 否 | 自动 | 只读 |
+| `task edit` | 部分更新 | `TaskResponse` | 是 | 展示 diff | `version` |
+| `task done` | 完成/撤销完成 | `TaskResponse` | 是 | 用户明确要求 | `version` |
+| `task move` | 移动到清单 | `TaskResponse` | 是 | 确认目标清单 | `version` |
+| `task delete` | 软删除 | `{deleted}` | 是 | `--yes` + 用户明确要求 | `version` |
+| `metadata list/projects/categories/tags/filters` | 读取元数据 | 原始 map 或列表 | 否 | 自动 | 只读 |
+| `config path/show` | 本地配置 | 配置对象（token 脱敏） | 否 | 自动 | 只读 |
+| `doctor` | 连接/登录诊断 | 检查列表 | 否 | 自动 | 只读 |
+| `version` | 版本 | `{version,client}` | 否 | 自动 | 只读 |
+
+### 3.2 服务端有、CLI 没有
+
+| 能力 | 服务端入口 | 说明 |
+| --- | --- | --- |
+| 清单创建/改名/归档 | `POST /v1/projects`、`PATCH /v1/projects/{id}` | 带 `mutationId`、`baseVersion` |
+| 分类/标签/文件夹/看板列/日计划/模板 | `PUT /v1/organizer/{kind}/{id}` | 统一 organizer 写接口 |
+| 命名筛选器同步 | `POST /v1/filters/sync` | 按 `updatedAt`/`version` 合并 |
+| 任务清单项/父子任务/看板列 | `taskCreate`/`taskPatch` 字段 | CLI 未暴露 |
+| 增量同步 | `POST /v1/sync/pull`、`/push` | 客户端本地优先路线 |
+| 外部日历订阅/事件 | `/v1/external-calendars`、`/v1/external-events` | 独立领域，不应混入任务工具 |
+| 管理后台 | `/admin/api/v1/*` | 非 Agent 业务工具 |
+
+### 3.3 Android/Harmony 本地 Repository 有、CLI 没有
+
+本地 Repository 支持而 CLI 未暴露的能力包括：
+
+- 清单项 `checklistItems`、父子任务 `parentId`、看板列 `kanbanColumnId`；
+- 本地任务批量操作、批量撤销、拖拽排序；
+- 最近删除、恢复、彻底移除、保留期清理；
+- 清单/分类/标签/筛选器本地 CRUD 与 organizer 同步；
+- 日计划、清单模板、备份导入导出；
+- 提醒、重复规则、完成时间、dirty/conflict/serverVersion/serverRevision 同步状态。
+
+注意：本地模型不保存任务级时区，HTTP 映射使用设备时区；`allDay` 由 `scheduleTime` 是否为空推导，不是独立字段。服务端支持任务级 `timezone`/`allDay`，因此这是服务端、CLI、本地模型三层需要对齐的差异。
+
+这些不等于都要变成 Agent 工具。审计结论是：Agent 页面第一版不需要把本地 Repository 的全部能力开放给模型；但工具契约不能假设“CLI 没有 = 产品没有”。
+
+## 4. 任务字段覆盖矩阵
+
+`✓` 表示该层可直接设置；`—` 表示未暴露；`*` 表示有兼容或高级入口。
+
+| 字段 | 服务端 create | 服务端 patch | CLI add | CLI edit | 本地 Repository |
+| --- | --- | --- | --- | --- | --- |
+| `title` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `note` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `url` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `priority` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `pinned` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `status` / `completed` | ✓ | ✓ | — | —（`done` 单独） | `completed` ✓；`cancelled` 通过 `kanbanStatus=abandoned` |
+| `dueDate` / `dueTime` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `endDate` / `endTime` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `deadlineDate` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `allDay` | ✓ | ✓ | — | — | `*`（由 `scheduleTime` 推导） |
+| `timezone` | ✓ | ✓ | —（自然语言请求体有） | — | —（使用设备时区） |
+| `projectId` / `projectName` | ✓ | ✓ | ✓（仅 ID） | ✓（仅 ID） | ✓ |
+| `categoryId` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `parentId` | ✓ | ✓ | — | — | ✓ |
+| `kanbanColumnId` | ✓ | ✓ | — | — | ✓ |
+| `sortOrder` | ✓ | ✓ | — | — | ✓ |
+| `checklistItems` | ✓ | ✓ | — | — | ✓ |
+| `reminderTimes` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `tagIds` / `tagNames` | ✓ | ✓ | ✓（仅名称） | ✓（仅名称） | ✓ |
+| `repeat` | ✓ | ✓ | — | `--repeat-json` | ✓ |
+| `version` | — | ✓（必填） | — | ✓（自动取当前） | ✓ |
+
+关键差异：
+
+- CLI 结构化 `task add` 不发送 `timezone`，服务端使用默认时区；自然语言路径才发送 CLI 的 `--timezone`。
+- CLI 不能创建带清单项、父子关系、看板列或 `allDay` 的任务。
+- CLI 不能设置 `cancelled` 状态；`done` 只在 open/completed 之间切换。
+- CLI 的 `task edit` 没有 `--dry-run`，也没有 diff 输出；审批展示必须由宿主自己做。
+
+## 5. 机器契约发现
+
+### 5.1 成功输出
+
+- 任务写操作返回 `TaskResponse = {task, revision, replayed}`；列表返回 `{tasks, revision}`；自然语言创建返回 `AgentResponse = {command, confirmation, task, parsed, replayed, warnings}`。
+- JSON 写 stdout；提示和错误写 stderr。`--json` 是持久 flag，也可用 `QINGHUI_OUTPUT=json`。
+- `task show` 直接输出 `Task`，不带 `revision`；`task add/edit/done/move` 带 `revision`。工具 schema 不能假设统一 envelope。
+- `metadata projects/categories/tags/filters --json` 输出的是 CLI 重新组装的列表，不带 `revision`；`metadata list --json` 输出服务端原始 map，带 `revision`。两种形状不一致。
+- `task add --dry-run --json` 输出的是客户端预览 `{dryRun,request,message}`，不是 `TaskResponse`。
+
+### 5.2 错误与退出码
+
+`tools/qinghui-cli/internal/cli/errors.go` 定义了稳定映射：
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 成功 |
+| 2 | 参数/用法错误，包括任务前缀歧义 |
+| 3 | 未登录/无权限（401/403） |
+| 4 | 不存在（404） |
+| 5 | 版本或幂等冲突（409） |
+| 6 | 限流（429） |
+| 7 | 网络或超时 |
+| 8 | 服务端校验失败（400/422） |
+| 1 | 未知内部错误 |
+
+JSON 模式错误写 stderr：
+
+```json
+{"ok":false,"error":{"code":"CONFLICT","message":"数据版本冲突，请重新查询后再试","requestId":"req_..."}}
+```
+
+`requestId` 只在服务端返回时出现。工具层必须同时读取退出码和 stderr JSON，不能只看 stdout。
+
+### 5.3 幂等与并发
+
+- 创建：CLI 支持 `--idempotency-key`；服务端用 `sha256(workspaceID:key)[:12]` 生成稳定任务 ID，重放返回 `replayed=true`。自然语言路径把 key 放在请求体，同时也可以带 `Idempotency-Key` 头；服务端实际读取 body。
+- 更新/完成/移动/删除：没有 `idempotencyKey`，只有 `version` 乐观并发。网络超时后重试：
+  - `edit`/`done`/`move` 会重新读取当前任务再写，效果通常可重放，但会再次增加版本；
+  - `delete` 成功后重试会得到 404，调用方必须把“已删除”与“真的不存在”区分开；
+  - 两个 Agent 同时改同一任务会得到 409，不能静默覆盖。
+- 结论：工具层需要自己的 `operationId = conversationId:callId`，在业务写入前持久化操作意图；重放时通过重新读取任务（版本、状态、清单、deletedAt）对账。服务端的唯一约束只在创建路径提供。
+
+### 5.4 认证、工作区与审批
+
+- 所有业务接口绑定会话工作区；跨工作区返回 404，不泄露资源是否存在。
+- token 与服务器 origin 绑定；换服务器不会把旧 token 发到新地址。
+- CLI 配置文件权限 0600；`config show` 脱敏 token；`auth login` 不打印 token。
+- `task delete` 强制 `--yes`；但 `--yes` 是 CLI 参数，不是用户审批。Agent 工具必须由宿主弹出审批，不能把 `--yes` 交给模型。
+- Skill 已要求 `done`/`edit`/`move` 只在用户明确要求时执行，`delete` 必须用户明确指令。这个规则应写进工具 schema 的 `requiresApproval`，不能只靠提示词。
+
+## 6. 高风险发现
+
+### 6.1 `/agent/commands` 文档与代码不一致
+
+`docs/API.md` 的 Agent 命令示例声称支持结构化字段（`title`、`dueDate`、`dueTime`、`priority`、`pinned`、`projectId`、`tagIds`、`idempotencyKey`）。实际 `server/internal/httpapi/types.go` 的 `agentRequest` 只有：
+
+```go
+Text, Timezone, DryRun, IdempotencyKey
+```
+
+`agent.go` 也只解析 `payload.Text`。结构化创建实际由 CLI 走 `/v1/tasks`，不是 `/agent/commands`。
+
+影响：工具层如果按文档调用 `/agent/commands` 传结构化字段，字段会被忽略，可能导致空标题或错误创建。必须二选一：修文档，或实现结构化 Agent 端点；在决定前，结构化创建只走 `/v1/tasks`。
+
+### 6.2 未知清单会静默创建或静默落到收集箱
+
+- 结构化 `/v1/tasks` 的 `resolveProject`（`tasks.go`）在清单 ID 不存在时会**自动创建**一个 ID/名称都为该值的清单。`task add --project work`、`task edit --project work`、`task move <id> work` 都可能因为拼写错误创建一个新清单。
+- 自然语言 `/v1/agent/commands` 的 `@清单` 找不到时不会报错，而是**静默使用 inbox**，`warnings` 仍为空。
+
+影响：Agent 说“放到工作清单”，结果可能进收集箱或创建 `工作`/`work` 两个清单。工具层必须先读 metadata 校验清单 ID；找不到时返回候选或要求用户确认，不能自动创建。
+
+### 6.3 分类没有校验，自然语言不能设置分类
+
+- `taskCreate`/`taskPatch` 直接保存 `categoryId`，没有验证分类存在。
+- 自然语言解析器没有分类语法；`#` 是标签，`@` 是清单。Skill 里的“公司/工作使用 work”只能通过结构化 `--category`，自然语言 `#工作` 会被当成标签。
+- 工具层需要先读 metadata 校验 `categoryId`；否则会写入 UI 无法解释的分类引用。
+
+### 6.4 变更类操作缺少幂等键
+
+`task edit`、`task done`、`task move`、`task delete` 只带 `version`，没有 `idempotencyKey`。超时重试和崩溃恢复需要工具层自己的操作记录与对账逻辑。特别是删除：成功后重试是 404，不能简单当作失败。
+
+### 6.5 元数据没有单一稳定 schema
+
+`GET /v1/metadata` 返回 `projects[].tags` 嵌套结构；CLI `metadata projects` 输出重组的项目列表；`metadata tags` 又把标签拍平并加 `projectId`；`metadata filters` 输出筛选器列表。工具层如果依赖其中一个形状，换命令就会丢字段或丢 `revision`。需要宿主统一成一套 `MetadataSnapshot`，不要按 CLI 命令分别建模。
+
+### 6.6 列表没有游标，截断只能靠约定
+
+`task list` 的 `limit` 最大 1000；服务端返回 `revision`（工作区 revision，不是查询游标），没有 `hasMore`/`nextCursor`。CLI 只在 `len(tasks)==limit` 时向 stderr 打警告。工具层必须自己返回 `truncated`，并提示用更精确的日期范围；不能声称“已列出全部”。
+
+### 6.7 CLI 与本地 Repository 能力不对等
+
+CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。
+
+影响：Agent 页面如果承诺“管理任务”但只接 CLI 能力，用户会遇到“为什么手机上能做的，助手不能做”。第一版必须明确范围；不要把 CLI 当成产品能力全集。
+
+### 6.8 自然语言与结构化创建的提醒数据不同
+
+`quickadd.Parse` 在任务有时间时，默认把 `ReminderTime` 设为 `DueTime`（或按“提前 30 分钟”计算）；结构化 `task add --time 15:00` 不传 `--reminder` 时不会写 `reminderTimes`。
+
+但 Android `NotificationScheduler` 和 Harmony `ReminderPlan.effectiveReminderTimes` 都把 `scheduleTime` 当作默认提醒时间，所以两端在开始时间仍会提醒；差异在服务端数据，其他只读 `reminderTimes` 的客户端可能表现不同。
+
+已确认策略：**有时间就在开始时间提醒**。工具层在 `dueTime` 存在且用户未显式给 `reminderTimes` 时，把 `[dueTime]` 写入提醒数据，保证跨客户端一致；schema 明确这个默认值。
+
+### 6.9 Agent 归因不稳定
+
+`docs/API.md` 的任务创建示例包含 `"source": "agent"`，但 `taskCreate` 没有 `Source` 字段；服务端的 `updatedBy` 对 `/v1/tasks` 是 `"api"`，对 `/v1/agent/commands` 是 `"agent"`。CLI 结构化创建走 `/v1/tasks`，任务归因会是 `"api"`。
+
+如果 Agent 操作需要在任务历史/管理后台里区分，必须补 `source` 或统一的 `updatedBy` 规则；不能依赖文档里不存在的字段。
+
+### 6.10 前缀 ID 解析受 1000 条上限影响
+
+`resolveTask` 对长度小于 16 的输入会拉取最多 1000 条任务做前缀匹配；任务超过 1000 条时可能找不到。工具层应只接受从 `task list`/`task show` 拿到的完整 ID，避免让模型猜短 ID。
+
+### 6.11 删除重试与恢复
+
+`task delete` 是软删除，CLI 没有恢复命令；本地 Repository 有恢复/彻底移除/保留期逻辑。如果 Agent 页面提供“撤销删除”，不能只依赖 CLI。第一版要么不提供删除撤销，要么明确走本地 Repository 的恢复路径。
+
+## 7. 第一版工具契约建议（草案，未冻结）
+
+第一版建议保持 8 个工具，不按 CLI 命令一一映射。工具执行层在移动端走本地 Repository + 服务端同步；CLI 是桌面 Skill 和语义参照，不是移动端 shell。
+
+| 工具 | 输入 | 输出 | 执行 | 审批 | 幂等/版本 |
+| --- | --- | --- | --- | --- | --- |
+| `metadata_list` | 可选 kind | `MetadataSnapshot` | 本地/服务端 | 自动 | 只读 |
+| `task_list` | 日期、清单、分类、状态、关键词、limit | `{tasks, revision, truncated}` | 本地优先 | 自动 | 只读 |
+| `task_get` | 完整 `taskId` | `Task` | 本地/服务端 | 自动 | 只读 |
+| `task_create` | 结构化字段；可选自然语言文本 | `{task, replayed, warnings}` | 本地优先 + 同步 | 预览/确认 | `operationId` + `idempotencyKey` |
+| `task_update` | `taskId`、`expectedVersion`、patch 字段 | `{task, revision}` | 本地优先 + 同步 | diff 审批 | `operationId` + version |
+| `task_complete` | `taskId`、`completed`、`expectedVersion` | `{task, revision}` | 本地优先 + 同步 | 用户明确要求 | `operationId` + version |
+| `task_move` | `taskId`、目标清单、`expectedVersion` | `{task, revision}` | 本地优先 + 同步 | 确认目标 | `operationId` + version |
+| `task_delete` | `taskId`、`expectedVersion` | `{deleted, revision}` | 本地优先 + 同步 | 二次确认 | `operationId` + version + 对账 |
+
+约束：
+
+- `task_create` 的结构化字段优先；自然语言只用于中文相对日期/时间，且返回 `parsed` 供用户确认。
+- `task_create`/`task_update` 必须先校验清单和分类存在；不得自动创建清单，不得静默落到 inbox。
+- `task_update` 只开放第一版需要的字段：`title`、`note`、`url`、`priority`、`pinned`、`dueDate`、`dueTime`、`endDate`、`endTime`、`deadlineDate`、`projectId`、`categoryId`、`tagNames`、`reminderTimes`、`repeat`。清单项/父子/看板/`allDay`/任务级时区是否进入第一版待确认。
+- `task_list` 必须返回 `truncated`；日期过滤语义按服务端 `COALESCE(end_date,due_date)`/`COALESCE(due_date,end_date)` 明确写进 schema。
+- `task_delete` 不把 `--yes` 交给模型；审批由宿主 UI 完成。删除后重试按 `deletedAt`/当前版本对账。
+- 所有写工具返回 `replayed`/`reconciled` 状态；失败返回稳定 code 和 `requestId`。
+
+## 8. 明确不在第一版
+
+- 账号注册/密码登录/改密/退出：宿主负责，不暴露给模型；设备登录可作为设置页流程。
+- `config`/`doctor`/`version`：宿主诊断，不是业务工具。
+- 清单/分类/标签/筛选器写入：第一版只读 metadata；如用户需要“新建清单”，再单独评审。
+- 清单项、父子任务、看板列、日计划、模板、批量操作：本地 Repository 有能力，但第一版工具契约先不开放。
+- 最近删除恢复/彻底移除：第一版删除后不承诺在 Agent 页面撤销；恢复留在历史记录页。
+- 外部日历、同步协议、备份、管理后台：不属于任务工具。
+
+## 9. 已确认的决策（2026-12-07）
+
+1. **结构化创建走 `/v1/tasks`**；`/agent/commands` 只做自然语言创建。先修 `docs/API.md` 中“支持结构化字段”的错误描述，不新增结构化 Agent 端点。
+2. **变更类操作不等待服务端补全幂等键**：宿主用 `operationId = conversationId:callId` 持久化操作意图，重试时重新读取任务并按版本/状态/清单/`deletedAt` 对账；服务端 `version` 冲突仍是最后防线。
+3. **第一版只开放 8 个工具**：`metadata_list`、`task_list`、`task_get`、`task_create`、`task_update`、`task_complete`、`task_move`、`task_delete`。不开放清单项、父子任务、看板列、`allDay`、任务级时区、批量操作、元数据写入、最近删除恢复和重复任务 occurrence 级操作；`repeat` 只作为任务级规则字段。
+4. **默认提醒策略为“有时间就在开始时间提醒”**。工具层在 `dueTime` 存在、用户未显式给 `reminderTimes` 时写入 `[dueTime]`，避免不同客户端只读 `reminderTimes` 时表现不一致。
+5. **清单/分类必须先校验**。找不到时返回候选并要求用户确认，不自动创建清单，不静默落到 inbox。
+6. **第一版不新增 `source` 字段**。Agent 操作审计使用 `operationId`、`X-Device-Id` 和 `X-Qinghui-Client`；如果后续任务历史需要区分 Agent，再加服务端字段。
+7. **移动端工具执行走本地 Repository + 同步**；CLI 只作为桌面 Skill 的执行器和语义参照，不在 Android/Harmony 上启动 CLI 进程。
+
+## 10. 下一步
+
+1. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures，字段与审批按第 9 节冻结。
+2. 给 CLI 增加契约测试：JSON 成功/错误 envelope、退出码、幂等重放、版本冲突、删除 `--yes`。
+3. 修正 `docs/API.md` 的 `/agent/commands` 结构化字段描述。
+4. 在 AgentRuntimeHost 中实现工具执行器：本地 Repository 优先，服务端同步，`operationId` 持久化与对账。
+5. schema 和测试稳定后再接 Qh Agent UI；不在契约未定时先做页面。
+
+执行记录（2026-12-07）：已产出 [`agent-tools.schema.json`](agent-tools.schema.json) 和
+[`contract_test.go`](../tools/qinghui-cli/internal/cli/contract_test.go)；`go test ./...` 通过。
+schema 的 8 个工具、审批、幂等和默认提醒策略已由测试校验，下一步是 AgentRuntimeHost 的真实工具执行器。

@@ -172,8 +172,7 @@ HMAC 后的设备码和用户码。
   "dueTime": "15:00",
   "timezone": "Asia/Shanghai",
   "reminderTimes": ["14:30"],
-  "tagIds": ["weekly"],
-  "source": "agent"
+  "tagIds": ["weekly"]
 }
 ```
 
@@ -350,21 +349,9 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 同一 `Idempotency-Key` 重放时返回原任务，`replayed` 为 `true`，确认文案为
 `已存在：...`；调用方不能再创建一条。
 
-同一命令支持结构化参数，Agent 不应依赖中文文本解析作为唯一接口：
-
-```json
-{
-  "command": "create_task",
-  "title": "交周报",
-  "dueDate": "2026-11-14",
-  "dueTime": "15:00",
-  "priority": "high",
-  "pinned": true,
-  "projectId": "work",
-  "tagIds": ["weekly"],
-  "idempotencyKey": "codex-run-..."
-}
-```
+同一命令当前只接受 `text`、`timezone`、`dryRun`、`idempotencyKey`。结构化创建请使用
+`POST /v1/tasks`；不要把 `title`、`dueDate`、`priority` 等结构化字段发给本端点，
+服务端不会读取它们。
 
 ## 6. 运维端点
 
