@@ -470,6 +470,7 @@ export struct AgentPage {
           isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting &&
             this.draft.trim().length > 0,
           onTap: () => {
+            this.host.error = '';
             this.host.send(this.draft);
             this.draft = '';
           }

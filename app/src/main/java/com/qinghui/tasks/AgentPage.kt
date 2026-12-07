@@ -346,6 +346,7 @@ internal fun AgentPage(
             enabled = configured && online && !connecting,
             busy = streamingText.isNotBlank() || tools.any { it.status == "running" || it.status == "pending" },
             onSend = {
+                error = ""
                 host.send(draft)
                 draft = ""
             },
