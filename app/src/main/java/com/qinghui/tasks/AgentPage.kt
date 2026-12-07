@@ -11,106 +11,294 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.agent.AgentModelConfigStore
+import com.qinghui.tasks.agent.AgentRuntimeHost
+import com.qinghui.tasks.design.QhAlertDialog
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhButtonVariant
 import com.qinghui.tasks.design.QhChip
+import com.qinghui.tasks.design.QhChipVariant
+import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
+import kotlinx.coroutines.flow.collectLatest
+import org.json.JSONArray
+import org.json.JSONObject
 
-/**
- * The Agent page's first-run state. Conversation rendering and streaming are added on top of
- * this shell; the page never fabricates assistant messages when the runtime is not configured.
- */
+private data class AgentChatMessage(val id: String, val user: Boolean, val text: String)
+private data class AgentToolView(val callId: String, val name: String, val status: String)
+private data class AgentApprovalView(val operationId: String, val name: String, val arguments: String)
+
 @Composable
 internal fun AgentPage(
-    configured: Boolean,
-    onOpenHistory: () -> Unit,
-    onNewConversation: () -> Unit,
-    onSendUnavailable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val host = remember(context) { AgentRuntimeHost.shared(context) }
+    val configStore = remember(context) { AgentModelConfigStore(context) }
+    var configured by remember { mutableStateOf(host.hasConfig()) }
+    var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
+    var streamingText by remember { mutableStateOf("") }
+    var tools by remember { mutableStateOf<List<AgentToolView>>(emptyList()) }
+    var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
+    var error by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
-    val suggestions = listOf(
-        "明天下午三点提醒我交周报",
-        "这周还有哪些没完成的任务",
-        "把「整理书桌」移到生活清单",
-    )
+    var showConfig by remember { mutableStateOf(false) }
+
+    LaunchedEffect(host) {
+        host.events.collectLatest { event ->
+            when (event.optString("type")) {
+                "agentReady" -> {
+                    configured = true
+                    error = ""
+                }
+                "agentConfigMissing" -> configured = false
+                "agentSnapshot" -> {
+                    val next = mutableListOf<AgentChatMessage>()
+                    val rawMessages = event.optJSONArray("messages") ?: JSONArray()
+                    for (index in 0 until rawMessages.length()) {
+                        val item = rawMessages.optJSONObject(index) ?: continue
+                        val text = item.optString("text", "")
+                        if (text.isBlank()) continue
+                        next += AgentChatMessage(
+                            id = item.optString("id", index.toString()),
+                            user = item.optString("role") == "user",
+                            text = text,
+                        )
+                    }
+                    messages = next
+                    streamingText = event.optString("streamingText", "")
+                    val rawTools = event.optJSONArray("tools") ?: JSONArray()
+                    tools = buildList {
+                        for (index in 0 until rawTools.length()) {
+                            val item = rawTools.optJSONObject(index) ?: continue
+                            add(
+                                AgentToolView(
+                                    callId = item.optString("callId"),
+                                    name = item.optString("name"),
+                                    status = item.optString("status"),
+                                ),
+                            )
+                        }
+                    }
+                    val failure = event.optJSONObject("failure")
+                    if (failure != null) {
+                        error = failure.optString("detail").ifBlank {
+                            failure.optString("reason")
+                        }
+                    }
+                    if (event.optString("status") == "idle") approval = null
+                }
+                "agentApproval" -> {
+                    approval = AgentApprovalView(
+                        operationId = event.optString("operationId"),
+                        name = event.optString("name"),
+                        arguments = event.optJSONObject("arguments")?.toString(2).orEmpty(),
+                    )
+                }
+                "agentError" -> error = event.optString("message", "助手暂时不可用")
+            }
+        }
+    }
 
     Column(modifier.fillMaxSize()) {
         QhTopAppBar(
             title = { Text("助手", style = MaterialTheme.typography.titleLarge) },
             actions = {
-                QhTextButton(onClick = onNewConversation) { Text("新会话") }
-                QhTextButton(onClick = onOpenHistory) { Text("历史") }
+                QhTextButton(onClick = { host.newConversation() }, enabled = configured) { Text("新会话") }
+                QhTextButton(onClick = { showConfig = true }) { Text("设置") }
             },
         )
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = QhSpacing.xl),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.md),
+        if (messages.isEmpty() && streamingText.isEmpty()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = QhSpacing.xl),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.size(64.dp).background(BlueSoft, CircleShape),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(QhSpacing.md),
                 ) {
-                    Text("AI", style = MaterialTheme.typography.titleLarge, color = Blue)
-                }
-                Text(
-                    "清辉助手",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Ink,
-                )
-                Text(
-                    if (configured) {
-                        "可以直接创建、整理和查询任务。"
+                    Box(
+                        Modifier.size(64.dp).background(BlueSoft, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("AI", style = MaterialTheme.typography.titleLarge, color = Blue)
+                    }
+                    Text("清辉助手", style = MaterialTheme.typography.titleLarge, color = Ink)
+                    Text(
+                        if (configured) {
+                            "可以直接创建、整理和查询任务。"
+                        } else {
+                            "模型尚未配置。填写接口地址、模型和 API Key 后开始。"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Muted,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (!configured) {
+                        QhButton(onClick = { showConfig = true }) { Text("配置模型") }
                     } else {
-                        "模型尚未配置。配置后可以直接创建、整理和查询任务。"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Muted,
-                    textAlign = TextAlign.Center,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                    suggestions.forEach { suggestion ->
-                        QhChip(
-                            label = suggestion,
-                            selected = false,
-                            onClick = { draft = suggestion },
-                            modifier = Modifier.fillMaxWidth(),
-                            variant = com.qinghui.tasks.design.QhChipVariant.Filter,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+                            listOf(
+                                "明天下午三点提醒我交周报",
+                                "这周还有哪些没完成的任务",
+                                "把「整理书桌」移到生活清单",
+                            ).forEach { suggestion ->
+                                QhChip(
+                                    label = suggestion,
+                                    selected = false,
+                                    onClick = { draft = suggestion },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    variant = QhChipVariant.Filter,
+                                )
+                            }
+                        }
                     }
                 }
             }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = QhSpacing.md,
+                    vertical = QhSpacing.sm,
+                ),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    AgentMessageRow(message)
+                }
+                if (streamingText.isNotBlank()) {
+                    item("streaming") {
+                        AgentMessageRow(
+                            AgentChatMessage("streaming", user = false, text = streamingText),
+                        )
+                    }
+                }
+                items(tools, key = { it.callId }) { tool ->
+                    AgentToolRow(tool)
+                }
+            }
+        }
+        if (error.isNotBlank()) {
+            Text(
+                error,
+                color = HighRed,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
+            )
         }
         AgentComposer(
             draft = draft,
             onDraftChange = { draft = it },
             enabled = configured,
-            onSend = onSendUnavailable,
+            busy = streamingText.isNotBlank() || tools.any { it.status == "running" || it.status == "pending" },
+            onSend = {
+                host.send(draft)
+                draft = ""
+            },
+            onStop = { host.stopGeneration() },
         )
+    }
+
+    if (showConfig) {
+        AgentConfigDialog(
+            initialBaseUrl = "https://opencode.ai/inference/go/openai/v1",
+            initialModel = "deepseek-v4.1-flash",
+            onDismiss = { showConfig = false },
+            onSave = { baseUrl, model, apiKey ->
+                configStore.save(baseUrl, model, apiKey)
+                configured = true
+                showConfig = false
+                host.startRuntime()
+            },
+        )
+    }
+
+    approval?.let { pending ->
+        QhConfirmDialog(
+            title = "允许执行工具？",
+            message = "${pending.name}\n\n${pending.arguments}",
+            confirmLabel = "允许一次",
+            onConfirm = {
+                host.approveInRuntime(pending.operationId, true)
+                approval = null
+            },
+            onDismiss = {
+                host.approveInRuntime(pending.operationId, false)
+                approval = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun AgentMessageRow(message: AgentChatMessage) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.user) Arrangement.End else Arrangement.Start,
+    ) {
+        Surface(
+            color = if (message.user) BlueSoft else com.qinghui.tasks.Surface,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(0.86f),
+        ) {
+            Text(
+                message.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Ink,
+                modifier = Modifier.padding(QhSpacing.sm),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentToolRow(tool: AgentToolView) {
+    val label = when (tool.status) {
+        "pending" -> "等待执行"
+        "running" -> "执行中"
+        "done" -> "已完成"
+        else -> tool.status
+    }
+    Surface(
+        color = ControlSurface,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(QhSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(tool.name, style = MaterialTheme.typography.labelLarge, color = Ink)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
     }
 }
 
@@ -119,7 +307,9 @@ private fun AgentComposer(
     draft: String,
     onDraftChange: (String) -> Unit,
     enabled: Boolean,
+    busy: Boolean,
     onSend: () -> Unit,
+    onStop: () -> Unit,
 ) {
     Row(
         Modifier
@@ -134,21 +324,73 @@ private fun AgentComposer(
             value = draft,
             onValueChange = onDraftChange,
             modifier = Modifier.weight(1f),
-            enabled = true,
+            enabled = enabled,
             placeholder = { Text(if (enabled) "输入任务或问题" else "配置模型后开始") },
             minLines = 1,
             maxLines = 5,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
         )
-        QhButton(
-            onClick = {
-                if (draft.isNotBlank()) onSend()
-            },
-            enabled = enabled && draft.isNotBlank(),
-            variant = QhButtonVariant.Primary,
-            modifier = Modifier.padding(bottom = 2.dp),
-        ) {
-            Text("发送")
+        if (busy) {
+            QhButton(onClick = onStop, variant = QhButtonVariant.Secondary) { Text("停止") }
+        } else {
+            QhButton(
+                onClick = { if (draft.isNotBlank()) onSend() },
+                enabled = enabled && draft.isNotBlank(),
+                variant = QhButtonVariant.Primary,
+            ) { Text("发送") }
         }
     }
+}
+
+@Composable
+private fun AgentConfigDialog(
+    initialBaseUrl: String,
+    initialModel: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String) -> Unit,
+) {
+    var baseUrl by remember { mutableStateOf(initialBaseUrl) }
+    var model by remember { mutableStateOf(initialModel) }
+    var apiKey by remember { mutableStateOf("") }
+    QhAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("模型设置") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+                QhOutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    label = { Text("接口地址") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                QhOutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text("模型") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                QhOutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            QhTextButton(
+                onClick = {
+                    if (baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()) {
+                        onSave(baseUrl, model, apiKey)
+                    }
+                },
+            ) { Text("保存") }
+        },
+        dismissButton = { QhTextButton(onClick = onDismiss) { Text("取消") } },
+        form = true,
+    )
 }

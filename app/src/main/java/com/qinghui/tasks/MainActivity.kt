@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +47,7 @@ import com.qinghui.tasks.design.QhCalendarPageHeader
 import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhEditProjectDialog
 import com.qinghui.tasks.design.QhNewCategoryDialog
+import com.qinghui.tasks.agent.AgentRuntimeHost
 import com.qinghui.tasks.design.QhNewProjectDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
@@ -168,10 +172,20 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = appSettings.dynamicColor,
                 appearance = appSettings.appearance,
             ) {
-                QinghuiApp(
-                    appPreferences = appPreferences,
-                    appSettings = appSettings,
-                )
+                Box(Modifier.fillMaxSize()) {
+                    QinghuiApp(
+                        appPreferences = appPreferences,
+                        appSettings = appSettings,
+                    )
+                    AndroidView(
+                        factory = { viewContext ->
+                            FrameLayout(viewContext).also {
+                                AgentRuntimeHost.shared(viewContext).attach(it)
+                            }
+                        },
+                        modifier = Modifier.size(1.dp).alpha(0f),
+                    )
+                }
             }
         }
     }
@@ -1474,18 +1488,7 @@ private fun QinghuiApp(
                         onNavigate = drawerNav::open,
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
-                    MainSection.Assistant -> AgentPage(
-                        configured = false,
-                        onOpenHistory = {
-                            scope.launch { snackbarHostState.showQhSnackbar("会话历史将在模型接入后开放") }
-                        },
-                        onNewConversation = {
-                            scope.launch { snackbarHostState.showQhSnackbar("模型尚未配置") }
-                        },
-                        onSendUnavailable = {
-                            scope.launch { snackbarHostState.showQhSnackbar("模型尚未配置") }
-                        },
-                    )
+                    MainSection.Assistant -> AgentPage()
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
                         val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null

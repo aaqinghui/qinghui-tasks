@@ -42,7 +42,11 @@ class AgentRuntimeHost private constructor(context: Context) {
     private val repository = TaskRepository(app)
     private val toolStore = TaskDatabaseAgentToolStore(app, repository)
     private val toolExecutor = AgentToolExecutor(toolStore)
+    private val configStore = AgentModelConfigStore(app)
     private val approvedOperations = ConcurrentHashMap.newKeySet<String>()
+    private val httpBridge = AgentHttpBridge { event ->
+        evaluate("window.QhHostHttp && window.QhHostHttp.dispatch(${JSONObject.quote(event)})")
+    }
 
     private val _state = MutableStateFlow(AgentHostState())
     val state: StateFlow<AgentHostState> = _state.asStateFlow()
@@ -76,6 +80,33 @@ class AgentRuntimeHost private constructor(context: Context) {
         approvedOperations.remove(operationId)
     }
 
+    fun startRuntime() {
+        evaluate("window.QhAgent && window.QhAgent.start()")
+    }
+
+    fun hasConfig(): Boolean = configStore.load() != null
+
+    fun send(text: String) {
+        if (text.isBlank()) return
+        evaluate("window.QhAgent && window.QhAgent.send(${JSONObject.quote(text)})")
+    }
+
+    fun stopGeneration() {
+        evaluate("window.QhAgent && window.QhAgent.stop()")
+    }
+
+    fun newConversation() {
+        evaluate("window.QhAgent && window.QhAgent.newConversation()")
+    }
+
+    fun approveInRuntime(operationId: String, allow: Boolean) {
+        evaluate("window.QhAgent && window.QhAgent.approve(${JSONObject.quote(operationId)}, $allow)")
+    }
+
+    private fun evaluate(script: String) {
+        webView?.post { webView?.evaluateJavascript(script, null) }
+    }
+
     fun recreateWebView() {
         container?.removeAllViews()
         webView?.destroy()
@@ -107,6 +138,7 @@ class AgentRuntimeHost private constructor(context: Context) {
                             webViewGeneration = it.webViewGeneration + 1,
                         )
                     }
+                    evaluate("window.QhAgent && window.QhAgent.start()")
                 }
 
                 override fun onRenderProcessGone(
@@ -144,6 +176,24 @@ class AgentRuntimeHost private constructor(context: Context) {
             val write = name in WRITE_TOOLS
             val approved = !write || approvedOperations.remove(operationId)
             return AgentToolBridge.call(toolExecutor, name, argsJson, operationId, approved)
+        }
+
+        @JavascriptInterface
+        fun approveOperation(operationId: String) {
+            this@AgentRuntimeHost.approveOperation(operationId)
+        }
+
+        @JavascriptInterface
+        fun getConfig(): String = configStore.toJson()
+
+        @JavascriptInterface
+        fun startHttp(requestId: String, method: String, url: String, headersJson: String, body: String?) {
+            httpBridge.start(requestId, method, url, headersJson, body)
+        }
+
+        @JavascriptInterface
+        fun cancelHttp(requestId: String) {
+            httpBridge.cancel(requestId)
         }
 
         @JavascriptInterface
