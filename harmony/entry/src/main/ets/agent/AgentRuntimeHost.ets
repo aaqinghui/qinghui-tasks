@@ -33,6 +33,8 @@ export class AgentRuntimeHost {
   @Trace approvalJson: string = '';
   @Trace historyJson: string = '';
   @Trace hasModelConfig: boolean = false;
+  @Trace connecting: boolean = true;
+  @Trace online: boolean = true;
 
   controller: webview.WebviewController = new webview.WebviewController();
   private fixedOriginLoaded: boolean = false;
@@ -58,7 +60,19 @@ export class AgentRuntimeHost {
     try {
       const parsed = JSON.parse(message) as Record<string, Object>;
       const type = String(parsed.type ?? '');
-      if (type === 'ready') {
+      if (type === 'agentConnecting') {
+        this.connecting = true;
+        this.error = '';
+        this.lastEvent = 'agent connecting';
+      } else if (type === 'agentConnectivity') {
+        this.online = Boolean(parsed.online);
+        this.lastEvent = 'agent connectivity';
+      } else if (type === 'agentReady') {
+        this.connecting = false;
+        this.hasModelConfig = true;
+        this.error = '';
+        this.lastEvent = 'agent ready';
+      } else if (type === 'ready') {
         this.ready = true;
         this.origin = String(parsed.origin ?? '');
         this.indexedDb = Boolean(parsed.indexedDb);
@@ -67,6 +81,7 @@ export class AgentRuntimeHost {
         this.error = String(parsed.error ?? '');
         this.lastEvent = 'runtime error';
       } else if (type === 'agentSnapshot') {
+        this.connecting = false;
         this.snapshotJson = message;
         this.lastEvent = 'agent snapshot';
       } else if (type === 'agentApproval') {
@@ -76,6 +91,7 @@ export class AgentRuntimeHost {
         this.historyJson = message;
         this.lastEvent = 'agent history';
       } else if (type === 'agentError') {
+        this.connecting = false;
         this.error = String(parsed.message ?? '助手暂时不可用');
         this.lastEvent = 'agent error';
       } else {
@@ -123,6 +139,7 @@ export class AgentRuntimeHost {
     }
     await this.configStore.initialize(context);
     this.hasModelConfig = this.configStore.hasConfig();
+    this.connecting = this.hasModelConfig;
     const repository = TaskRepository.shared();
     await repository.initialize(context);
     this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
@@ -156,6 +173,7 @@ export class AgentRuntimeHost {
   async saveConfig(baseUrl: string, model: string, apiKey: string): Promise<void> {
     await this.configStore.save(baseUrl, model, apiKey);
     this.hasModelConfig = true;
+    this.connecting = true;
     this.runJs('window.QhAgent && window.QhAgent.start()');
   }
 

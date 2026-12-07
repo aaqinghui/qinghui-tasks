@@ -43,6 +43,7 @@ import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhSpacing
+import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 import kotlinx.coroutines.flow.collectLatest
@@ -74,6 +75,8 @@ internal fun AgentPage(
     val host = remember(context) { AgentRuntimeHost.shared(context) }
     val configStore = remember(context) { AgentModelConfigStore(context) }
     var configured by remember { mutableStateOf(host.hasConfig()) }
+    var connecting by remember { mutableStateOf(host.hasConfig()) }
+    var online by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
     var tools by remember { mutableStateOf<List<AgentToolView>>(emptyList()) }
@@ -93,9 +96,18 @@ internal fun AgentPage(
             when (event.optString("type")) {
                 "agentReady" -> {
                     configured = true
+                    connecting = false
                     error = ""
                 }
-                "agentConfigMissing" -> configured = false
+                "agentConnecting" -> {
+                    connecting = true
+                    error = ""
+                }
+                "agentConnectivity" -> online = event.optBoolean("online", true)
+                "agentConfigMissing" -> {
+                    configured = false
+                    connecting = false
+                }
                 "agentSnapshot" -> {
                     val next = mutableListOf<AgentChatMessage>()
                     val rawMessages = event.optJSONArray("messages") ?: JSONArray()
@@ -174,7 +186,10 @@ internal fun AgentPage(
                         }
                     }
                 }
-                "agentError" -> error = event.optString("message", "助手暂时不可用")
+                "agentError" -> {
+                    connecting = false
+                    error = event.optString("message", "助手暂时不可用")
+                }
             }
         }
     }
@@ -183,11 +198,11 @@ internal fun AgentPage(
         QhTopAppBar(
             title = { Text("助手", style = MaterialTheme.typography.titleLarge) },
             actions = {
-                QhTextButton(onClick = { host.newConversation() }, enabled = configured) { Text("新会话") }
+                QhTextButton(onClick = { host.newConversation() }, enabled = configured && !connecting) { Text("新会话") }
                 QhTextButton(onClick = {
                     showHistory = true
                     host.requestHistory()
-                }, enabled = configured) { Text("历史") }
+                }, enabled = configured && !connecting) { Text("历史") }
                 QhTextButton(onClick = { showConfig = true }) { Text("设置") }
             },
         )
@@ -203,39 +218,48 @@ internal fun AgentPage(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(QhSpacing.md),
                 ) {
-                    Box(
-                        Modifier.size(64.dp).background(BlueSoft, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("AI", style = MaterialTheme.typography.titleLarge, color = Blue)
-                    }
-                    Text("清辉助手", style = MaterialTheme.typography.titleLarge, color = Ink)
-                    Text(
-                        if (configured) {
-                            "可以直接创建、整理和查询任务。"
-                        } else {
-                            "模型尚未配置。填写接口地址、模型和 API Key 后开始。"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Muted,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (!configured) {
-                        QhButton(onClick = { showConfig = true }) { Text("配置模型") }
+                    if (connecting) {
+                        QhSpinner()
+                        Text(
+                            "正在连接助手",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Muted,
+                        )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                            listOf(
-                                "明天下午三点提醒我交周报",
-                                "这周还有哪些没完成的任务",
-                                "把「整理书桌」移到生活清单",
-                            ).forEach { suggestion ->
-                                QhChip(
-                                    label = suggestion,
-                                    selected = false,
-                                    onClick = { draft = suggestion },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    variant = QhChipVariant.Filter,
-                                )
+                        Box(
+                            Modifier.size(64.dp).background(BlueSoft, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("AI", style = MaterialTheme.typography.titleLarge, color = Blue)
+                        }
+                        Text("清辉助手", style = MaterialTheme.typography.titleLarge, color = Ink)
+                        Text(
+                            if (configured) {
+                                "可以直接创建、整理和查询任务。"
+                            } else {
+                                "模型尚未配置。填写接口地址、模型和 API Key 后开始。"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Muted,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (!configured) {
+                            QhButton(onClick = { showConfig = true }) { Text("配置模型") }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+                                listOf(
+                                    "明天下午三点提醒我交周报",
+                                    "这周还有哪些没完成的任务",
+                                    "把「整理书桌」移到生活清单",
+                                ).forEach { suggestion ->
+                                    QhChip(
+                                        label = suggestion,
+                                        selected = false,
+                                        onClick = { draft = suggestion },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        variant = QhChipVariant.Filter,
+                                    )
+                                }
                             }
                         }
                     }
@@ -268,6 +292,14 @@ internal fun AgentPage(
                 }
             }
         }
+        if (!online) {
+            Text(
+                "网络不可用，恢复连接后可继续。",
+                color = Amber,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
+            )
+        }
         if (error.isNotBlank()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
@@ -294,7 +326,7 @@ internal fun AgentPage(
         AgentComposer(
             draft = draft,
             onDraftChange = { draft = it },
-            enabled = configured,
+            enabled = configured && online && !connecting,
             busy = streamingText.isNotBlank() || tools.any { it.status == "running" || it.status == "pending" },
             onSend = {
                 host.send(draft)

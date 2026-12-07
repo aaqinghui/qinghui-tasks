@@ -137,6 +137,18 @@ function postError(error, code = "RUNTIME_ERROR") {
   });
 }
 
+function postConnectivity() {
+  post({
+    type: "agentConnectivity",
+    online: typeof navigator === "undefined" || navigator.onLine !== false,
+  });
+}
+
+if (typeof globalThis.addEventListener === "function") {
+  globalThis.addEventListener("online", postConnectivity);
+  globalThis.addEventListener("offline", postConnectivity);
+}
+
 function readConfig() {
   if (globalThis.__QH_AGENT_CONFIG__) {
     return globalThis.__QH_AGENT_CONFIG__;
@@ -483,6 +495,8 @@ async function start() {
     return starting;
   }
   starting = (async () => {
+    postConnectivity();
+    post({ type: "agentConnecting" });
     const config = readConfig();
     if (!config.apiKey) {
       post({ type: "agentConfigMissing" });
@@ -512,6 +526,10 @@ async function send(text, requestId) {
   }
   const content = String(text || "").trim();
   if (content.length === 0) {
+    return;
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    postError(new Error("网络不可用，请检查连接后重试"), "OFFLINE");
     return;
   }
   const id = requestId || `qh-${Date.now()}-${++requestSequence}`;

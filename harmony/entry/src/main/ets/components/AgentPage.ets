@@ -1,4 +1,5 @@
 import { QhButton, QhChip, QhTextButton, QhTextField } from './QhPrimitives';
+import { QhSpinner } from './QhSpinner';
 import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
 import { QhConfirmDialog } from './QhFeedback';
@@ -276,13 +277,13 @@ export struct AgentPage {
       QhTextButton({
         label: '新会话',
         dark: this.dark,
-        isEnabled: this.host.hasModelConfig,
+        isEnabled: this.host.hasModelConfig && !this.host.connecting && this.host.online,
         onTap: () => { this.host.newConversation(); }
       })
       QhTextButton({
         label: '历史',
         dark: this.dark,
-        isEnabled: this.host.hasModelConfig,
+        isEnabled: this.host.hasModelConfig && !this.host.connecting && this.host.online,
         onTap: () => {
           this.host.requestHistory();
           this.historyOpen = true;
@@ -299,6 +300,12 @@ export struct AgentPage {
   @Builder
   emptyState() {
     Column({ space: QhSpacing.md }) {
+      if (this.host.connecting) {
+        QhSpinner({ dark: this.dark })
+        Text('正在连接助手')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+      } else {
       Column({ space: QhSpacing.sm }) {
         Stack() {
           QhIcon({ name: 'assistant', iconSize: 32, color: qhColors(this.dark).primary })
@@ -341,6 +348,7 @@ export struct AgentPage {
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
+      }
       }
     }
     .width('100%')
@@ -434,7 +442,7 @@ export struct AgentPage {
         placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
         dark: this.dark,
         multiline: false,
-        isEnabled: this.host.hasModelConfig,
+        isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting,
         onValueChange: (value: string) => { this.draft = value; }
       })
         .layoutWeight(1)
@@ -449,7 +457,8 @@ export struct AgentPage {
         QhButton({
           label: '发送',
           dark: this.dark,
-          isEnabled: this.host.hasModelConfig && this.draft.trim().length > 0,
+          isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting &&
+            this.draft.trim().length > 0,
           onTap: () => {
             this.host.send(this.draft);
             this.draft = '';
@@ -630,6 +639,13 @@ export struct AgentPage {
           .justifyContent(FlexAlign.Center)
         } else {
           this.messageList()
+        }
+        if (!this.host.online) {
+          Text('网络不可用，恢复连接后可继续。')
+            .width('100%')
+            .padding({ left: QhSpacing.md, right: QhSpacing.md })
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).amber)
         }
         if (this.host.error.length > 0) {
           Row({ space: QhSpacing.xs }) {
