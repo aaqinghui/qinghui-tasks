@@ -98,6 +98,16 @@ export class QhInteractionRules {
   static readonly trashShowMore: string = "显示更多";
   static readonly trashPendingSyncTemplate: string = "%d 项还原待同步";
   static readonly trashSyncNow: string = "立即同步";
+  static readonly trashSelectAction: string = "多选";
+  static readonly trashExitSelection: string = "退出多选";
+  static readonly trashSelectedCountTemplate: string = "已选 %d 项";
+  static readonly trashSelectAll: string = "全选";
+  static readonly trashDeselectAll: string = "取消全选";
+  static readonly trashBatchDeleteTitleTemplate: string = "删除选中的 %d 项任务？";
+  static readonly trashBatchDeleteActionTemplate: string = "删除 %d 项";
+  static readonly trashBatchDeleteBody: string = "这些任务将从最近删除中移除，之后无法恢复。";
+  static readonly trashBatchDeletedMessageTemplate: string = "已删除 %d 项任务";
+  static readonly trashBatchDeletingLabel: string = "正在删除…";
   static readonly accountSwitchEntry: string = "切换账号";
   static readonly accountLogoutEntry: string = "退出登录";
   static readonly accountSwitchConfirmTitle: string = "切换清辉账号？";

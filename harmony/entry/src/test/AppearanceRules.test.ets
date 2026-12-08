@@ -190,8 +190,8 @@ export default function appearanceRulesTests(): void {
     });
 
     it('matches_catalog_and_defaults_every_scene', 0, () => {
-      expect(Object.keys(APPEARANCE_SCENES).length).assertEqual(38);
-      expect(Object.keys(APPEARANCE_PAGES).length).assertEqual(24);
+      expect(Object.keys(APPEARANCE_SCENES).length).assertEqual(39);
+      expect(Object.keys(APPEARANCE_PAGES).length).assertEqual(25);
       expect(Object.keys(APPEARANCE_ROLES).length).assertEqual(28);
       expect(Object.keys(APPEARANCE_LAYOUTS).length).assertEqual(13);
       const rules = new AppearanceRules();

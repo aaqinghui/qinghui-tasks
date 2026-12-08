@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +33,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -58,9 +59,9 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.data.tasksInManualOrder
-import com.qinghui.tasks.design.QhChip
-import com.qinghui.tasks.design.QhChipVariant
+import com.qinghui.tasks.design.QhSegmented
 import com.qinghui.tasks.design.QhDatePickerDialog
+import com.qinghui.tasks.design.QhControl
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTextButton
@@ -89,9 +90,12 @@ internal fun projectBoardColumns(
 
 @Composable
 internal fun ProjectModeControl(board: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
-        QhChip("列表", !board, { onChange(false) }, variant = QhChipVariant.SingleChoice, adjacent = Canvas)
-        QhChip("看板", board, { onChange(true) }, variant = QhChipVariant.SingleChoice, adjacent = Canvas)
+    Box(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs)) {
+        QhSegmented(
+            labels = listOf("列表", "看板"),
+            selectedIndex = if (board) 1 else 0,
+            onSelect = { onChange(it == 1) },
+        )
     }
 }
 
@@ -179,7 +183,7 @@ internal fun ProjectBoard(
     val heading = qhStyle(QhRole.Heading)
     val shape = columnStyle.shape(QhRadius.lg)
     val cardShape = cardStyle.shape(QhRadius.lg)
-    val laneColor = columnStyle.accent?.soft ?: ControlSurface
+    val laneColor = columnStyle.accent?.soft ?: Line
     var choosing by remember(project.id) { mutableStateOf<Task?>(null) }
     var repeating by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
     var occurrenceDate by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
@@ -193,14 +197,16 @@ internal fun ProjectBoard(
     val card: @Composable (Task) -> Unit = { task ->
         val background = cardStyle.accent?.soft ?: Surface
         Surface(
-            modifier = Modifier.testTag("board-card-${task.id}").planningDrag(task, drag) { dragged, point ->
-                val occupied = targets.entries.firstOrNull { it.value.contains(point) }?.key?.first
-                columns.firstOrNull { it.id == occupied }?.let { move(dragged, it) }
-            },
+            modifier = Modifier.testTag("board-card-${task.id}")
+                .alpha(if (drag.activeTaskId == task.id) 0.5f else 1f)
+                .planningDrag(task, drag) { dragged, point ->
+                    val occupied = targets.entries.firstOrNull { it.value.contains(point) }?.key?.first
+                    columns.firstOrNull { it.id == occupied }?.let { move(dragged, it) }
+                },
             shape = cardShape,
             color = background,
         ) {
-            Column {
+            Column(Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs)) {
                 QhTaskRow(
                     task = task, categories = categories, projects = listOf(project), kanbanStatuses = statuses,
                     referenceDate = Task.today(), onToggle = {
@@ -208,8 +214,11 @@ internal fun ProjectBoard(
                         columns.firstOrNull { it.id == target }?.let { move(task, it) }
                     },
                     onEdit = { onTaskEdit(task) }, onSkipInstance = null, showDivider = false,
+                    contentPadding = PaddingValues(0.dp), showCategory = false,
                 )
-                QhTextButton(onClick = { choosing = task }, enabled = !state.busy) { Text("移到…") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    QhTextButton(onClick = { choosing = task }, enabled = !state.busy) { Text("移到…") }
+                }
             }
         }
     }
@@ -218,7 +227,7 @@ internal fun ProjectBoard(
         Text(
             "${byColumn[column.id].orEmpty().size} 项",
             color = qhReadableContentColor(MutedStrong, background),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelLarge,
         )
     }
 
@@ -232,7 +241,7 @@ internal fun ProjectBoard(
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("project-board"),
                 contentPadding = PaddingValues(QhSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(columnStyle.space(QhSpacing.xs)),
+                verticalArrangement = Arrangement.spacedBy(columnStyle.gap),
             ) {
                 columns.forEach { column ->
                     val cards = byColumn[column.id].orEmpty()
@@ -241,15 +250,35 @@ internal fun ProjectBoard(
                         DisposableEffect(target) { onDispose { targets.remove(target) } }
                         Column(
                             Modifier.fillMaxWidth().onGloballyPositioned { targets[target] = it.boundsInRoot() }
-                                .background(laneColor, shape).padding(columnStyle.space(QhSpacing.sm))
+                                .background(laneColor, shape).padding(QhSpacing.xs)
                                 .testTag("board-column-${column.id}"),
-                        ) { columnTitle(column, laneColor) }
-                    }
-                    items(cards, key = { "card:${it.id}" }, contentType = { "card" }) { task ->
-                        val target = column.id to task.id
-                        DisposableEffect(target) { onDispose { targets.remove(target) } }
-                        Box(Modifier.fillMaxWidth().onGloballyPositioned { targets[target] = it.boundsInRoot() }) {
-                            card(task)
+                        ) {
+                            columnTitle(column, laneColor)
+                            if (cards.isEmpty()) {
+                                Text(
+                                    "暂无任务",
+                                    color = qhReadableContentColor(MutedStrong, laneColor),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(QhSpacing.xs),
+                                )
+                            }
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = QhSpacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                            ) {
+                                cards.forEach { task ->
+                                    key(task.id) {
+                                        val cardTarget = column.id to task.id
+                                        DisposableEffect(cardTarget) { onDispose { targets.remove(cardTarget) } }
+                                        Box(
+                                            Modifier.fillMaxWidth()
+                                                .onGloballyPositioned { targets[cardTarget] = it.boundsInRoot() },
+                                        ) {
+                                            card(task)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -258,7 +287,7 @@ internal fun ProjectBoard(
             LazyRow(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("project-board"),
                 contentPadding = PaddingValues(QhSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(columnStyle.space(QhSpacing.sm)),
+                horizontalArrangement = Arrangement.spacedBy(columnStyle.gap),
             ) {
                 items(columns, key = { it.id }) { column ->
                     val target = column.id to null
@@ -268,17 +297,25 @@ internal fun ProjectBoard(
                     }
                     val laneBackground = if (highlighted) columnStyle.accent?.soft ?: BlueSoft else laneColor
                     Column(
-                        Modifier.width(224.dp).fillMaxHeight()
+                        Modifier.width(QhControl.boardColumnWidth).fillMaxHeight()
                             .onGloballyPositioned { targets[target] = it.boundsInRoot() }
                             .background(laneBackground, shape)
-                            .padding(columnStyle.space(QhSpacing.sm))
+                            .padding(QhSpacing.xs)
                             .testTag("board-column-${column.id}"),
                     ) {
                         columnTitle(column, laneBackground)
+                        if (byColumn[column.id].orEmpty().isEmpty()) {
+                            Text(
+                                "暂无任务",
+                                color = qhReadableContentColor(MutedStrong, laneBackground),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(QhSpacing.xs),
+                            )
+                        }
                         LazyColumn(
                             Modifier.weight(1f),
-                            contentPadding = PaddingValues(top = QhSpacing.sm, bottom = QhSpacing.xl),
-                            verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+                            contentPadding = PaddingValues(top = QhSpacing.xs, bottom = QhSpacing.xl),
+                            verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
                         ) {
                             items(byColumn[column.id].orEmpty(), key = { it.id }) { task ->
                                 card(task)

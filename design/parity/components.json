@@ -47,6 +47,15 @@
       "radius": 20
     },
     {
+      "name": "QhSegmented",
+      "variants": ["viewSwitch"],
+      "states": ["default", "selected", "pressed", "disabled"],
+      "minTouch": 48,
+      "visibleHeight": 36,
+      "width": 148,
+      "radius": 12
+    },
+    {
       "name": "QhTaskCheckbox",
       "variants": ["task"],
       "states": ["unchecked", "checked", "indeterminate", "disabled"],

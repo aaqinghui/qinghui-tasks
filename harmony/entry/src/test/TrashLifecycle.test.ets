@@ -29,5 +29,30 @@ export default function trashLifecycleTest() {
       const timestamp = new Date(2026, 10, 30, 22, 5).getTime();
       expect(TrashLifecycle.deletedAtLabel(timestamp)).assertEqual('2026-11-30 22:05');
     });
+
+    it('toggles selected trash rows', 0, () => {
+      let selected: string[] = [];
+      selected = TrashLifecycle.toggleSelected(selected, 'a');
+      selected = TrashLifecycle.toggleSelected(selected, 'b');
+      expect(selected.join(',')).assertEqual('a,b');
+      selected = TrashLifecycle.toggleSelected(selected, 'a');
+      expect(selected.join(',')).assertEqual('b');
+    });
+
+    it('selects all visible rows and clears them again', 0, () => {
+      const available = ['a', 'b', 'c'];
+      let selected = TrashLifecycle.toggleAllSelected([], available);
+      expect(TrashLifecycle.allSelected(selected, available)).assertTrue();
+      expect(selected.join(',')).assertEqual('a,b,c');
+      selected = TrashLifecycle.toggleAllSelected(selected, available);
+      expect(selected.length).assertEqual(0);
+      expect(TrashLifecycle.allSelected(selected, available)).assertFalse();
+    });
+
+    it('ignores selected rows that left the trash', 0, () => {
+      const selected = TrashLifecycle.availableSelected(['a', 'b'], ['a', 'c']);
+      expect(selected.join(',')).assertEqual('a');
+      expect(TrashLifecycle.allSelected(selected, ['a', 'c'])).assertFalse();
+    });
   });
 }

@@ -110,6 +110,7 @@ iOS 的[现有编辑页](../ios/QinghuiTasks/Sources/QinghuiTasksApp/TaskEditorV
 | 提交、次操作、纯图标入口 | `QhButtons.kt` 中的 `QhButton`、`QhTextButton`、`QhIconButton` | `QhPrimitives.ets` 中的同名组件 | 主按钮给当前主要动作，取消可用文字按钮。纯图标要有可读动作名。 |
 | 可输入的名称、说明或地址 | `QhInput.kt` 中的 `QhOutlinedTextField` | `QhPrimitives.ets` 中的 `QhTextField`，设置与同步表单传 `labelInside` | 传入当前值和变更回调。标签放进输入容器，页面不再重复标题。调用方持有草稿，字段就近展示校验失败原因。 |
 | 开关、多选、单选、可选标签 | `QhSelection.kt` 中的 `QhSwitch`、`QhCheckbox`、`QhRadioButton`、`QhFilterChip` | `QhPrimitives.ets` 中的同名组件 | 独立开关用 Switch，选一个用 Radio，多选用 Checkbox，短筛选项可用 Chip。选中态要能看见、能读出。 |
+| 同级视图切换（列表/看板） | `design/QhSegmented.kt` 的 `QhSegmented` | `components/QhNavigation.ets` 的 `QhSegmented` | 等宽分段轨道，轨道 Line、选中 Surface、品牌强调文字，不带勾；可见高 36、触控 48，放在清单内容上方。 |
 | 标题、子页的进入与返回 | `QhTopAppBar.kt` 的 `QhTopAppBar`，`QhChildPageHost.kt` 的 `QhChildPageHost` | `QhNavigation.ets` 的 `QhTopBar`，路由沿用 `pages/Index.ets` 的 `Navigation` / `NavPathStack` | 顶栏返回与系统返回走同一来源。中途取消返回，应停在当前页。 |
 | 记录列表、分组、空态 | `QhTaskRow.kt` 的 `QhSectionHeader`，`QhFeedback.kt` 的 `QhEmptyState` | `QhBusiness.ets` 中的同名组件 | 任务才使用 `QhTaskRow`。普通记录用标题、摘要、尾部操作组合，空态有明确的下一步。 |
 | 设置分区、卡片、入口行和等权选项 | `design/QhSettings.kt` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow`；等权选项沿用 `QhChip(singleChoice)` 组合 | `components/QhSettings.ets` 的 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile`、`QhSettingsActionRow`、`QhSettingsChoiceGrid` | 设置首页两组入口一律读取 `QhInteractionRules.settingsShortcutGridColumns`。显示模式、字号、品牌和月历选项使用等宽网格及 `singleChoice`，页面不另画背景或尺寸。 |

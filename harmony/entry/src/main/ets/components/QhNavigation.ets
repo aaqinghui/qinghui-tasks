@@ -19,6 +19,8 @@ export struct QhTopBar {
   @Param metaLabel: string = '';
   @Param dark: boolean = false;
   @Param showBack: boolean = false;
+  @Param backIcon: string = 'arrow_back';
+  @Param backLabel: string = '返回';
   @Param showMenu: boolean = false;
   @Param showBrand: boolean = true;
   @Param searching: boolean = false;
@@ -45,7 +47,7 @@ export struct QhTopBar {
       Row({ space: qhRole(this.scope(), 'top').gap }) {
         if (this.showBack) {
           QhIconButton({
-            icon: 'arrow_back', label: '返回',
+            icon: this.backIcon, label: this.backLabel,
             dark: this.dark,
             iconColor: this.iconColor,
             onTap: () => {
@@ -280,6 +282,7 @@ export struct QhSegmented {
   @Param selected: number = 0;
   @Param dark: boolean = false;
   @Param compact: boolean = false;
+  @Param fixedWidth: number = 0;
   @Event onSelect: (index: number) => void = (index: number) => {};
 
   build() {
@@ -289,28 +292,29 @@ export struct QhSegmented {
           Text(label)
             .fontSize(this.compact ? QhType.labelMediumSize : QhType.labelLargeSize)
             .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
-            .fontColor(this.selected === index ? qhRoleColors(this.dark, this.appearancePage, 'segment').primary : qhColors(this.dark).mutedStrong)
+            .fontColor(this.selected === index
+              ? qhRoleColors(this.dark, this.appearancePage, 'segment').primary
+              : qhColors(this.dark).mutedStrong)
             .textAlign(TextAlign.Center)
         }
         .layoutWeight(1)
-        .constraintSize({ minHeight: QhControl.minTouch })
+        .height(36)
         .justifyContent(FlexAlign.Center)
         .borderRadius(qhRole(this.appearancePage, 'segment').radius)
         .backgroundColor(this.selected === index ? qhColors(this.dark).surface : qhColors(this.dark).transparent)
-        .shadow(this.selected === index
-          ? { radius: 4, color: qhColors(this.dark).shadowSoft, offsetX: 0, offsetY: 1 }
-          : { radius: 0, color: qhColors(this.dark).transparent, offsetX: 0, offsetY: 0 })
         .animation({ duration: this.selected === index ? QhMotion.quickMs : 0 })
         .focusable(true)
         .onClick(() => {
           this.onSelect(index);
         })
         .accessibilityText(label)
+        .accessibilitySelected(this.selected === index)
       }, (label: string) => label)
     }
-    .width('100%')
-    .padding(2)
-    .backgroundColor(qhColors(this.dark).canvas)
+    .width(this.fixedWidth > 0 ? this.fixedWidth : '100%')
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding(QhSpacing.xxs)
+    .backgroundColor(qhColors(this.dark).line)
     .borderRadius(qhRole(this.appearancePage, 'segment').radius)
   }
 }
