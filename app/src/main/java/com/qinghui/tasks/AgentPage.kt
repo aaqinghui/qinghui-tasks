@@ -117,6 +117,9 @@ internal fun AgentPage(
     var online by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
+    var markdownByMessage by remember { mutableStateOf<Map<String, List<MarkdownBlock>>>(emptyMap()) }
+    var streamingMarkdown by remember { mutableStateOf<List<MarkdownBlock>?>(null) }
+    var markdownConversationId by remember { mutableStateOf("") }
     var tools by remember { mutableStateOf<List<AgentToolView>>(emptyList()) }
     var results by remember { mutableStateOf<List<AgentResultView>>(emptyList()) }
     var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
@@ -212,6 +215,20 @@ internal fun AgentPage(
                 }
                 if (event.optString("status") == "idle") approval = null
             }
+            "agentMarkdown" -> {
+                val conversationId = event.optString("conversationId")
+                val reset = event.optBoolean("reset") || conversationId != markdownConversationId
+                val next = if (reset) mutableMapOf() else markdownByMessage.toMutableMap()
+                markdownConversationId = conversationId
+                val raw = event.optJSONArray("messages") ?: JSONArray()
+                for (index in 0 until raw.length()) {
+                    val item = raw.optJSONObject(index) ?: continue
+                    next[item.optString("id")] = parseMarkdownBlocks(item.optJSONArray("blocks"))
+                }
+                markdownByMessage = next
+                val streaming = event.optJSONObject("streaming")
+                streamingMarkdown = streaming?.let { parseMarkdownBlocks(it.optJSONArray("blocks")) }
+            }
             "agentApproval" -> {
                 approval = AgentApprovalView(
                     operationId = event.optString("operationId"),
@@ -245,6 +262,9 @@ internal fun AgentPage(
     LaunchedEffect(host) {
         host.lastSnapshot()?.let { raw ->
             runCatching { applyEvent(JSONObject(raw)) }
+        }
+        host.lastMarkdown()?.let { raw ->
+            runCatching { applyEvent(raw) }
         }
         host.events.collectLatest { event -> applyEvent(event) }
     }
@@ -364,12 +384,19 @@ internal fun AgentPage(
                 verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
             ) {
                 items(messages, key = { it.id }) { message ->
-                    AgentMessageRow(message)
+                    AgentMessageRow(
+                        message = message,
+                        markdown = markdownByMessage[message.id],
+                        onOpenLink = { openExternalLink(context, it) },
+                    )
                 }
                 if (streamingText.isNotBlank()) {
                     item("streaming") {
                         AgentMessageRow(
-                            AgentChatMessage("streaming", user = false, text = streamingText),
+                            message = AgentChatMessage("streaming", user = false, text = streamingText),
+                            markdown = streamingMarkdown,
+                            showActions = false,
+                            onOpenLink = { openExternalLink(context, it) },
                         )
                     }
                 }
@@ -561,7 +588,12 @@ internal fun AgentPage(
 }
 
 @Composable
-private fun AgentMessageRow(message: AgentChatMessage) {
+private fun AgentMessageRow(
+    message: AgentChatMessage,
+    markdown: List<MarkdownBlock>?,
+    showActions: Boolean = true,
+    onOpenLink: (String) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.user) Arrangement.End else Arrangement.Start,
@@ -571,13 +603,24 @@ private fun AgentMessageRow(message: AgentChatMessage) {
             shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.input),
             modifier = Modifier.fillMaxWidth(0.86f),
         ) {
-            SelectionContainer {
-                Text(
-                    message.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Ink,
+            if (!message.user && markdown != null) {
+                QhMarkdownMessage(
+                    blocks = markdown,
+                    fallback = message.text,
+                    rawText = message.text,
+                    showActions = showActions,
                     modifier = Modifier.padding(QhSpacing.sm),
+                    onOpenLink = onOpenLink,
                 )
+            } else {
+                SelectionContainer {
+                    Text(
+                        message.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Ink,
+                        modifier = Modifier.padding(QhSpacing.sm),
+                    )
+                }
             }
         }
     }

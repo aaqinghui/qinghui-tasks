@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { QhButton, QhChip, QhIconButton, QhTextButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { QhTopBar } from './QhNavigation';
@@ -6,6 +7,8 @@ import { QhConfirmDialog } from './QhFeedback';
 import { QhContentDialog } from './QhContentDialog';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
+import { QhMarkdownMessage } from './QhMarkdown';
+import { MarkdownBlock, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
 
 interface AgentMessageJson {
   id?: string;
@@ -65,11 +68,13 @@ class AgentChatMessage {
   id: string;
   user: boolean;
   text: string;
+  blocks: MarkdownBlock[];
 
-  constructor(id: string, user: boolean, text: string) {
+  constructor(id: string, user: boolean, text: string, blocks: MarkdownBlock[] = []) {
     this.id = id;
     this.user = user;
     this.text = text;
+    this.blocks = blocks;
   }
 }
 
@@ -147,10 +152,54 @@ export struct AgentPage {
   private agentScroller: Scroller = new Scroller();
   @Local model: string = '';
   @Local apiKey: string = '';
+  @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
+  @Local streamingBlocks: MarkdownBlock[] = [];
+  @Local markdownConversationId: string = '';
 
   aboutToAppear(): void {
     this.baseUrl = this.host.baseUrl();
     this.model = this.host.model();
+    this.applyMarkdownJson(this.host.markdownJson);
+  }
+
+  @Monitor('host.markdownJson')
+  onMarkdownChanged(): void {
+    this.applyMarkdownJson(this.host.markdownJson);
+    setTimeout(() => {
+      this.agentScroller.scrollEdge(Edge.Bottom);
+    }, 260);
+  }
+
+  private applyMarkdownJson(json: string): void {
+    const event = parseMarkdownEvent(json);
+    if (event === undefined) {
+      return;
+    }
+    const conversationId = event.conversationId ?? '';
+    if (event.reset === true || conversationId !== this.markdownConversationId) {
+      this.markdownByMessage = new Map<string, MarkdownBlock[]>();
+    }
+    this.markdownConversationId = conversationId;
+    const next = new Map<string, MarkdownBlock[]>(this.markdownByMessage);
+    const messages = event.messages ?? [];
+    for (const item of messages) {
+      if (item.id !== undefined && item.id.length > 0) {
+        next.set(item.id, item.blocks ?? []);
+      }
+    }
+    this.markdownByMessage = next;
+    const streaming = event.streaming;
+    this.streamingBlocks = streaming === undefined || streaming === null ? [] : (streaming.blocks ?? []);
+  }
+
+  private openLink(url: string): void {
+    if (!/^(https?:|mailto:)/i.test(url.trim())) {
+      return;
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context !== undefined) {
+      context.openLink(url.trim()).catch(() => {});
+    }
   }
 
   @Monitor('host.snapshotJson')
@@ -192,10 +241,12 @@ export struct AgentPage {
         parsed.messages.forEach((item: AgentMessageJson) => {
           const text = item.text === undefined ? '' : item.text;
           if (text.length > 0) {
+            const messageId = item.id === undefined ? String(view.messages.length) : item.id;
             view.messages.push(new AgentChatMessage(
-              item.id === undefined ? String(view.messages.length) : item.id,
+              messageId,
               item.role === 'user',
-              text
+              text,
+              item.role === 'user' ? [] : (this.markdownByMessage.get(messageId) ?? [])
             ));
           }
         });
@@ -382,17 +433,35 @@ export struct AgentPage {
   }
 
   @Builder
-  messageRow(message: AgentChatMessage) {
+  messageRow(message: AgentChatMessage, showActions: boolean = true) {
     Row() {
-      Text(message.text)
+      if (!message.user && message.blocks.length > 0) {
+        Column() {
+          QhMarkdownMessage({
+            blocks: message.blocks,
+            fallback: message.text,
+            rawText: message.text,
+            showActions: showActions,
+            dark: this.dark,
+            onOpenLink: (url: string) => { this.openLink(url); }
+          })
+        }
         .width('86%')
+        .height('auto')
         .padding(QhSpacing.sm)
-        .copyOption(CopyOptions.LocalDevice)
-        .fontSize(QhType.bodyLargeSize)
-        .lineHeight(QhType.bodyLargeLine)
-        .fontColor(qhColors(this.dark).ink)
-        .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+        .backgroundColor(qhColors(this.dark).surface)
         .borderRadius(QhRadius.input)
+      } else {
+        Text(message.text)
+          .width('86%')
+          .padding(QhSpacing.sm)
+          .copyOption(CopyOptions.LocalDevice)
+          .fontSize(QhType.bodyLargeSize)
+          .lineHeight(QhType.bodyLargeLine)
+          .fontColor(qhColors(this.dark).ink)
+          .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+          .borderRadius(QhRadius.input)
+      }
     }
     .width('100%')
     .justifyContent(message.user ? FlexAlign.End : FlexAlign.Start)
@@ -594,7 +663,7 @@ export struct AgentPage {
       }, (message: AgentChatMessage) => message.id)
       if (this.currentStreaming().length > 0) {
         ListItem() {
-          this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming()))
+          this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming(), this.streamingBlocks), false)
         }
       }
       ForEach(this.snapshot().tools, (tool: AgentToolView) => {
@@ -611,6 +680,7 @@ export struct AgentPage {
     .layoutWeight(1)
     .width('100%')
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
+    .scrollBar(BarState.Off)
   }
 
   @Builder
@@ -777,7 +847,8 @@ export struct AgentPage {
           primaryEnabled: this.baseUrl.trim().length > 0 && this.model.trim().length > 0 &&
             this.apiKey.trim().length > 0,
           onPrimary: () => {
-            this.host.saveConfig(this.baseUrl, this.model, this.apiKey).then(() => {
+            const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+            this.host.saveConfig(this.baseUrl, this.model, this.apiKey, context).then(() => {
               this.configOpen = false;
               this.apiKey = '';
             }).catch((error: Error) => {

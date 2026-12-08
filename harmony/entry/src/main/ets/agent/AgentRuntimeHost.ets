@@ -9,6 +9,7 @@ import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
 import { AgentModelConfigStore } from './AgentModelConfigStore';
 import { AgentHttpBridge } from './AgentHttpBridge';
 import { TaskRepository } from '../data/TaskRepository';
+import { parseMarkdownEvent } from './AgentMarkdownModels';
 
 const FIXED_ORIGIN = 'https://qinghui.local/';
 const WRITE_TOOLS: string[] = [
@@ -33,6 +34,7 @@ export class AgentRuntimeHost {
   @Trace snapshotJson: string = '';
   @Trace approvalJson: string = '';
   @Trace historyJson: string = '';
+  @Trace markdownJson: string = '';
   @Trace hasModelConfig: boolean = false;
   @Trace connecting: boolean = true;
   @Trace online: boolean = true;
@@ -41,6 +43,9 @@ export class AgentRuntimeHost {
   private fixedOriginLoaded: boolean = false;
   private toolExecutor: AgentToolExecutor | undefined = undefined;
   private approvedOperations: Set<string> = new Set<string>();
+  private markdownMessages: Map<string, string> = new Map<string, string>();
+  private markdownStreaming: string = '';
+  private markdownConversationId: string = '';
   private configStore: AgentModelConfigStore = new AgentModelConfigStore();
   private taskChangedListeners: Array<() => void> = [];
   private httpBridge: AgentHttpBridge = new AgentHttpBridge((event: string) => {
@@ -96,6 +101,30 @@ export class AgentRuntimeHost {
       } else if (type === 'agentTaskChanged') {
         this.taskChangedListeners.forEach((listener: () => void) => listener());
         this.lastEvent = 'agent task changed';
+      } else if (type === 'agentMarkdown') {
+        const markdownEvent = parseMarkdownEvent(message);
+        if (markdownEvent !== undefined) {
+          const conversationId = markdownEvent.conversationId ?? '';
+          if (markdownEvent.reset === true || conversationId !== this.markdownConversationId) {
+            this.markdownMessages.clear();
+            this.markdownStreaming = '';
+            this.markdownConversationId = conversationId;
+          }
+          const messages = markdownEvent.messages ?? [];
+          for (const item of messages) {
+            if (item.id !== undefined && item.id.length > 0) {
+              this.markdownMessages.set(item.id, JSON.stringify(item));
+            }
+          }
+          const streaming = markdownEvent.streaming;
+          this.markdownStreaming = streaming !== undefined && streaming !== null ? JSON.stringify(streaming) : '';
+          const all: string[] = [];
+          this.markdownMessages.forEach((value: string) => {
+            all.push(value);
+          });
+          this.markdownJson = `{"type":"agentMarkdown","conversationId":${JSON.stringify(this.markdownConversationId)},"reset":true,"messages":[${all.join(',')}],"streaming":${this.markdownStreaming.length > 0 ? this.markdownStreaming : 'null'}}`;
+          this.lastEvent = 'agent markdown';
+        }
       } else if (type === 'agentHistory') {
         this.historyJson = message;
         this.lastEvent = 'agent history';
@@ -188,11 +217,23 @@ export class AgentRuntimeHost {
     this.httpBridge.cancel(requestId);
   }
 
-  async saveConfig(baseUrl: string, model: string, apiKey: string): Promise<void> {
+  async saveConfig(
+    baseUrl: string,
+    model: string,
+    apiKey: string,
+    context?: common.UIAbilityContext,
+  ): Promise<void> {
     await this.configStore.save(baseUrl, model, apiKey);
     this.hasModelConfig = true;
     this.connecting = true;
-    this.runJs('window.QhAgent && window.QhAgent.start()');
+    if (context !== undefined) {
+      // Reload the hidden runtime page so a fresh install cannot keep a half-started
+      // ArkWeb context that missed the new config.
+      this.fixedOriginLoaded = true;
+      await this.loadFixedOrigin(context);
+    } else {
+      this.runJs('window.QhAgent && window.QhAgent.start()');
+    }
   }
 
   subscribeTaskChanged(listener: () => void): void {

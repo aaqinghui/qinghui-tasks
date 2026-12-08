@@ -50,7 +50,11 @@
 - 用户消息右对齐，assistant 消息左对齐；两端气泡最大宽度 86%，不使用气泡尾巴。
 - 两端消息气泡使用同一组令牌：用户气泡 `primarySoft`，assistant 气泡 `surface`（不是页面 `canvas`），圆角 14、内边距 12；深色主题同样保持可见。
 - assistant 正文用平台原生 Markdown；代码块、列表、链接、引用、表格按统一语法子集。
-- 流式期间只重绘变化的尾部；不得每次 token 全量重排。
+- Markdown 解析在共享 JS Runtime 中完成：`markdown-it` 输出同一份版本化 AST，Android/HarmonyOS 只负责 Qh 原生渲染；Pi 继续以原始 Markdown 文本作为消息权威数据，AST 是可重新生成的展示数据。
+- 块级用 Qh 原生布局（标题、段落、列表、引用、代码块、表格、分隔线），行内用原生富文本（粗体、斜体、删除线、行内代码、链接）；不把整条消息塞进一个 `AnnotatedString`/`StyledString`，也不使用 WebView/RichText 渲染正文。
+- 流式期间合批解析并复用稳定块，只更新尾部；生成结束后完整解析校正。不得自行开发跨块增量解析器。
+- 代码块显示语言标签、复制按钮并支持横向滚动；表格支持横向滚动；图片不加载远程资源，只显示 alt；原始 HTML 作为文本，链接只允许 `http`/`https`/`mailto`，原生打开前再次校验协议。
+- 默认复制渲染后的纯文本，同时提供复制 Markdown 原文；正文按两端原生能力支持文本选择。
 - 消息操作：复制、重试（仅最后一条失败/取消的 assistant 消息）。
 - 不显示模型内部思考；需要展示时用“正在处理”状态，不暴露 chain-of-thought。
 - 工具调用行和业务结果卡使用 `controlSurface`、圆角 12；工具行合并读屏文本，结果卡只在可打开任务时声明按钮语义。
@@ -148,6 +152,9 @@
 | 组件 | 用途 | 说明 |
 | --- | --- | --- |
 | `QhAgentMessage` | 用户/assistant 消息容器 | 文本、Markdown 槽位、操作 |
+| `QhMarkdownMessage` | assistant Markdown 容器 | 块级 Qh 布局 + 行内富文本 |
+| `QhMarkdownCodeBlock` | 代码块 | 语言标签、复制、横向滚动 |
+| `QhMarkdownTable` | Markdown 表格 | 横向滚动、原生单元格 |
 | `QhAgentComposer` | 输入区 | 多行、发送/停止、IME |
 | `QhAgentToolCard` | 工具调用/审批/结果 | 固定槽位、状态 |
 | `QhAgentApprovalSheet` | 逐次审批 | 原生底部面板 |
