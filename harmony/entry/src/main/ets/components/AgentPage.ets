@@ -1163,7 +1163,7 @@ export struct AgentPage {
             QhTextButton({
               label: '重试',
               dark: this.dark,
-              isEnabled: this.host.hasModelConfig && this.lastUserText().length > 0,
+              isEnabled: this.canCompose() && this.lastUserText().length > 0,
               onTap: () => {
                 const text = this.lastUserText();
                 if (text.length > 0) {

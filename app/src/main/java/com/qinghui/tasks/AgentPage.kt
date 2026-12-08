@@ -476,7 +476,7 @@ internal fun AgentPage(
                     modifier = Modifier.weight(1f),
                 )
                 QhTextButton(
-                    enabled = configured && messages.any { it.user },
+                    enabled = configured && hostState.agentReady && messages.any { it.user },
                     onClick = {
                         val lastUser = messages.lastOrNull { it.user }?.text.orEmpty()
                         if (lastUser.isNotBlank()) {
