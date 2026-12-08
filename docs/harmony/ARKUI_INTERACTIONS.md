@@ -70,7 +70,8 @@
 - **标签对话框**用 `QhProjectTagsDialog` 一次呈现标签、输入框和添加按钮。整张卡片构成一个渲染组，进入时只对这个组做一次轻微缩放。新增按钮紧邻名称输入框，「完成」关闭对话框。复验时打开对话框、输入标签、添加并保存任务，再次打开核对选中项。
   [标签对话框](../../harmony/entry/src/main/ets/components/QhProjectTagsDialog.ets) · [华为组件转场](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-transition-animation-component/)
 - **键盘避让**由实际呈现的宿主管理。`Index` 为页面配置 `UIContext.setKeyboardAvoidMode`，
-  页面设置只作用于页面。`bindSheet` 半模态使用 `SheetOptions.keyboardAvoidMode`（API 13+），
+  页面设置只作用于页面。助手页使用页面缩放到键盘上方，并在键盘可见时把底部 Tab 栏移出
+  被压缩的布局，使底栏不被顶起；输入区和页面内弹窗随页面缩放到键盘上方。`bindSheet` 半模态使用 `SheetOptions.keyboardAvoidMode`（API 13+），
   气泡查看 `CustomPopupOptions.keyboardAvoidMode`。任务详情沿用 `QhTaskDetailSheet` 与
   `QhCaretDocument` 的正文和焦点接线。检查输入法升起中、停住后和关闭前的可见行与底部操作。
   [详情容器](../../harmony/entry/src/main/ets/components/QhTaskDetailSheet.ets) · [正文输入](../../harmony/entry/src/main/ets/components/QhCaretDocument.ets) · [UIContext 键盘避让](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/arkts-apis-uicontext-uicontext/) · [半模态](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-universal-attributes-sheet-transition/)
