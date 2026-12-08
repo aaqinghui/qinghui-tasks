@@ -471,8 +471,10 @@ internal fun AgentPage(
             onSave = { baseUrl, model, apiKey ->
                 configStore.save(baseUrl, model, apiKey)
                 configured = true
+                connecting = true
+                error = ""
                 showConfig = false
-                host.startRuntime()
+                host.recreateWebView()
             },
         )
     }

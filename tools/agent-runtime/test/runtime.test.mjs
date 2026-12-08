@@ -117,7 +117,8 @@ function waitFor(predicate, timeoutMs = 120000) {
   });
 }
 
-await waitFor(() => messages.some((message) => message.type === "agentReady"));
+// Send before the runtime reports ready: the runtime must wait for its pending start
+// instead of reporting "模型尚未配置".
 await globalThis.QhAgent.send("请用 task_create 创建任务：明天下午三点交周报。", "e2e-create");
 await waitFor(() => {
   const snapshots = messages.filter((message) => message.type === "agentSnapshot");
