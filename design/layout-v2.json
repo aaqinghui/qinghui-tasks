@@ -461,6 +461,7 @@
       "page": "assistant",
       "slots": {
         "messages": "消息与工具卡",
+        "messageMenu": "消息长按菜单",
         "composer": "输入区"
       }
     }

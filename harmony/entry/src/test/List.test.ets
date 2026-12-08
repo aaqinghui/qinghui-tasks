@@ -13,6 +13,7 @@ import iconCatalogTest from './IconCatalog.test';
 import agentToolExecutorTest from './AgentToolExecutor.test';
 import agentToolBridgeTest from './AgentToolBridge.test';
 import agentMarkdownModelsTest from './AgentMarkdownModels.test';
+import agentSettingsModelsTest from './AgentSettingsModels.test';
 import calendarViewLogicTest from './CalendarViewLogic.test';
 import behaviorVectorsTest from './BehaviorVectors.test';
 import reminderPlanTest from './ReminderPlan.test';
@@ -58,6 +59,7 @@ export default function testsuite() {
   agentToolExecutorTest();
   agentToolBridgeTest();
   agentMarkdownModelsTest();
+  agentSettingsModelsTest();
   calendarViewLogicTest();
   behaviorVectorsTest();
   reminderPlanTest();

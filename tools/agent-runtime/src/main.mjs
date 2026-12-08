@@ -10,6 +10,7 @@ import {
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
 import { arr, bool, num, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import { buildInstructions, normalizeEnabledTools } from "./instructions.mjs";
 import { markdownToAst } from "./markdown.mjs";
 
 const context = BACKGROUND_CONTEXT;
@@ -22,6 +23,8 @@ const MARKDOWN_INTERVAL_MS = 120;
 let state = null;
 let starting = null;
 let requestSequence = 0;
+let activeRequestId = "";
+const stoppedRequests = new Set();
 let httpSequence = 0;
 let lastFailureSignature = "";
 let taskResultsInitialized = false;
@@ -182,31 +185,6 @@ function readConfig() {
     }
   }
   return {};
-}
-
-function timezone(config) {
-  return config.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
-}
-
-function today(config) {
-  const now = config.now ? new Date(config.now) : new Date();
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone(config),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-
-function instructions(config) {
-  return [
-    "你是清辉清单的助手。",
-    `当前时间：${config.now || new Date().toISOString()}，时区：${timezone(config)}，今天：${today(config)}。`,
-    "用户要求创建、修改、完成、移动或删除任务时，直接调用对应工具；不要编造任务 ID。",
-    "涉及相对日期（今天、明天、下周）时，按上面的时区换算成 YYYY-MM-DD 和 HH:mm。",
-    "写操作会由宿主逐次审批；用户拒绝后会收到错误结果，请如实说明，不要重试。",
-    "回答使用简洁中文；创建或修改任务后，用业务卡字段复述标题、日期时间和清单。",
-  ].join("\n");
 }
 
 function textOf(message) {
@@ -495,66 +473,97 @@ function requestApproval(operationId, name, args) {
   });
 }
 
+const QINGHUI_TOOLS = [
+  nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
+    kind: opt(str()),
+  })),
+  nativeTool("task_list", "查询任务；结果可能被 limit 截断。", obj({
+    from: opt(str()),
+    to: opt(str()),
+    projectId: opt(str()),
+    categoryId: opt(str()),
+    status: opt(str()),
+    query: opt(str()),
+    limit: opt(num()),
+  })),
+  nativeTool("task_get", "按完整 ID 读取任务。", obj({
+    taskId: str(),
+  })),
+  nativeTool("task_create", "创建任务；需要宿主预览确认。", obj({
+    title: str(),
+    note: opt(str()),
+    url: opt(str()),
+    projectId: opt(str()),
+    categoryId: opt(str()),
+    priority: opt(str()),
+    pinned: opt(bool()),
+    dueDate: opt(str()),
+    dueTime: opt(str()),
+    endDate: opt(str()),
+    endTime: opt(str()),
+    deadlineDate: opt(str()),
+    tagNames: opt(arr(str())),
+    reminderTimes: opt(arr(str())),
+    repeat: opt(unknown()),
+  })),
+  nativeTool("task_update", "更新任务；需要宿主展示 diff。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+    patch: unknown(),
+  })),
+  nativeTool("task_complete", "完成或恢复任务；需要宿主显式确认。", obj({
+    taskId: str(),
+    completed: bool(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_move", "移动到已存在的清单；需要宿主显式确认。", obj({
+    taskId: str(),
+    projectId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_delete", "软删除任务；需要宿主二次确认。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+  })),
+];
+const QINGHUI_TOOL_NAMES = QINGHUI_TOOLS.map((tool) => tool.name);
+
 function buildRegistry() {
   const registry = createRegistry();
   registry.install(defineExtension({
     name: "qinghui-tools",
-    tools: [
-      nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
-        kind: opt(str()),
-      })),
-      nativeTool("task_list", "查询任务；结果可能被 limit 截断。", obj({
-        from: opt(str()),
-        to: opt(str()),
-        projectId: opt(str()),
-        categoryId: opt(str()),
-        status: opt(str()),
-        query: opt(str()),
-        limit: opt(num()),
-      })),
-      nativeTool("task_get", "按完整 ID 读取任务。", obj({
-        taskId: str(),
-      })),
-      nativeTool("task_create", "创建任务；需要宿主预览确认。", obj({
-        title: str(),
-        note: opt(str()),
-        url: opt(str()),
-        projectId: opt(str()),
-        categoryId: opt(str()),
-        priority: opt(str()),
-        pinned: opt(bool()),
-        dueDate: opt(str()),
-        dueTime: opt(str()),
-        endDate: opt(str()),
-        endTime: opt(str()),
-        deadlineDate: opt(str()),
-        tagNames: opt(arr(str())),
-        reminderTimes: opt(arr(str())),
-        repeat: opt(unknown()),
-      })),
-      nativeTool("task_update", "更新任务；需要宿主展示 diff。", obj({
-        taskId: str(),
-        expectedVersion: num(),
-        patch: unknown(),
-      })),
-      nativeTool("task_complete", "完成或恢复任务；需要宿主显式确认。", obj({
-        taskId: str(),
-        completed: bool(),
-        expectedVersion: num(),
-      })),
-      nativeTool("task_move", "移动到已存在的清单；需要宿主显式确认。", obj({
-        taskId: str(),
-        projectId: str(),
-        expectedVersion: num(),
-      })),
-      nativeTool("task_delete", "软删除任务；需要宿主二次确认。", obj({
-        taskId: str(),
-        expectedVersion: num(),
-      })),
-    ],
+    tools: QINGHUI_TOOLS,
   }));
   return registry;
 }
+
+function enabledToolNames(config) {
+  return normalizeEnabledTools(config && config.enabledTools, QINGHUI_TOOL_NAMES);
+}
+
+function enabledTools(config) {
+  const names = new Set(enabledToolNames(config));
+  return QINGHUI_TOOLS.filter((tool) => names.has(tool.name));
+}
+
+/** A conversation-level change; the runtime re-applies it before every user message. */
+function agentChange(config) {
+  const names = enabledToolNames(config);
+  return {
+    model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
+    instructions: buildInstructions(config, {
+      tools: names,
+      promptTemplate: typeof config.promptTemplate === "string" ? config.promptTemplate : "",
+    }),
+    // null clears an older filter so "all" keeps following the registry.
+    tools: names.length === QINGHUI_TOOL_NAMES.length ? null : enabledTools(config),
+  };
+}
+
+async function applyAgentConfig(conversation, config) {
+  await conversation.configure(agentChange(config), context);
+}
+
 
 async function openModels(config) {
   const credentials = new InMemoryCredentialStore();
@@ -580,10 +589,7 @@ async function openRuntime(config) {
   const models = await openModels(config);
   const registry = buildRegistry();
   const harness = await Harness.open(storage, { models, registry }, context);
-  const agent = {
-    model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
-    instructions: instructions(config),
-  };
+  const agent = agentChange(config);
   const root = await harness.root(context, { agent });
   let conversation = root;
   const preferred = readCurrentId();
@@ -607,6 +613,8 @@ async function openRuntime(config) {
       agent,
     }, context);
   }
+  // A restored transcript keeps its old instructions; refresh time and tool filters.
+  await applyAgentConfig(conversation, config);
   const watch = await conversation.watch(context, { min: 50, max: 100 });
   watch.start(async (call) => {
     if (call.kind === "value") {
@@ -657,6 +665,28 @@ async function start() {
   return starting;
 }
 
+function postAgentRun(phase, id, conversationId) {
+  post({
+    type: "agentRun",
+    v: 1,
+    phase,
+    requestId: id || "",
+    conversationId: conversationId || (state ? String(state.conversation.id) : ""),
+  });
+}
+
+async function abortActiveRun() {
+  if (!state || !activeRequestId) {
+    return;
+  }
+  stoppedRequests.add(activeRequestId);
+  try {
+    await state.conversation.abort(context);
+  } catch (_) {
+    // The run may already have settled; switching conversations can continue.
+  }
+}
+
 async function send(text, requestId) {
   const content = String(text || "").trim();
   if (content.length === 0) {
@@ -676,31 +706,52 @@ async function send(text, requestId) {
     postError(new Error("网络不可用，请检查连接后重试"), "OFFLINE");
     return;
   }
+  const config = readConfig();
+  state.config = config;
+  const conversation = state.conversation;
+  const conversationId = String(conversation.id);
   const id = requestId || `qh-${Date.now()}-${++requestSequence}`;
-  writeCurrentId(state.conversation.id);
-  upsertConversation(state.conversation.id, content, Date.now());
+  activeRequestId = id;
+  writeCurrentId(conversationId);
+  upsertConversation(conversationId, content, Date.now());
+  postAgentRun("submitted", id, conversationId);
   try {
-    const submission = await state.conversation.submit({
+    // Refresh instructions with the current time and apply the enabled-tool filter.
+    await applyAgentConfig(conversation, config);
+    const submission = await conversation.submit({
       type: "input",
       content,
       requestId: id,
     }, context);
     const settled = await submission.wait(context);
-    if (settled.status !== "done") {
+    const stopped = stoppedRequests.delete(id);
+    if (settled.status !== "done" && !stopped) {
       post({
         type: "agentError",
         code: "RUN_UNANSWERED",
         message: friendlyError(settled.detail || settled.reason || "本轮没有回答"),
       });
+      postAgentRun("failed", id, conversationId);
+    } else {
+      postAgentRun(stopped ? "stopped" : "settled", id, conversationId);
     }
   } catch (error) {
+    stoppedRequests.delete(id);
     postError(error, "RUN_FAILED");
+    postAgentRun("failed", id, conversationId);
+  } finally {
+    if (activeRequestId === id) {
+      activeRequestId = "";
+    }
   }
 }
 
 async function stop() {
   if (!state) {
     return;
+  }
+  if (activeRequestId) {
+    stoppedRequests.add(activeRequestId);
   }
   try {
     await state.conversation.abort(context);
@@ -714,14 +765,13 @@ async function newConversation() {
     return;
   }
   try {
+    await abortActiveRun();
     await state.watch.stop();
-    const config = state.config;
+    const config = readConfig();
+    state.config = config;
     const conversation = await state.harness.createConversation({
       ownership: { kind: "ownerless" },
-      agent: {
-        model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
-        instructions: instructions(config),
-      },
+      agent: agentChange(config),
     }, context);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {
@@ -922,7 +972,12 @@ async function openConversation(id) {
       postError(new Error("会话不存在"), "CONVERSATION_NOT_FOUND");
       return;
     }
+    await abortActiveRun();
     await state.watch.stop();
+    const config = readConfig();
+    state.config = config;
+    // Restored conversations keep their old instructions; refresh time and tool filters.
+    await applyAgentConfig(conversation, config);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {
       if (call.kind === "value") {

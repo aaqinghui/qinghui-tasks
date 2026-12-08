@@ -20,6 +20,9 @@ export class QhInteractionRules {
   static readonly completionFeedbackMillis: number = 1500;
   static readonly completionHoldMillis: number = 420;
   static readonly completionTimeoutMillis: number = 3000;
+  static readonly agentWaitDelayMillis: number = 150;
+  static readonly agentWaitCycleMillis: number = 900;
+  static readonly agentWaitStepMillis: number = 300;
   static readonly completionBusyLabel: string = "正在完成";
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;

@@ -343,6 +343,9 @@ export default function interactionRulesTest() {
       expect(QhInteractionRules.completionFeedbackMillis).assertEqual(1500);
       expect(QhInteractionRules.completionHoldMillis).assertEqual(420);
       expect(QhInteractionRules.completionTimeoutMillis).assertEqual(3000);
+      expect(QhInteractionRules.agentWaitDelayMillis).assertEqual(150);
+      expect(QhInteractionRules.agentWaitCycleMillis).assertEqual(900);
+      expect(QhInteractionRules.agentWaitStepMillis).assertEqual(300);
       expect(QhInteractionRules.pullRefreshIndicatorHeight).assertEqual(32);
       expect(QhInteractionRules.pullRefreshTriggerDistance).assertEqual(48);
       expect(QhInteractionRules.pullRefreshMaxDistance).assertEqual(96);

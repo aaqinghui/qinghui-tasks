@@ -8,7 +8,9 @@
 
 - 代码块和表格使用横向 `Scroll` 与固定列宽；`height('auto')` 让长代码和全部表格行完整展开，不设固定高度。
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
-- 消息底部提供“复制”和“复制 Markdown”；正文通过 `copyOption(CopyOptions.LocalDevice)` 支持选择复制。
+- 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡，由 `QhDialogWindow` 以窗口级底部操作表打开 `QhContextMenu`，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才启用 `copyOption(CopyOptions.LocalDevice)`，再次长按文字选择；代码块保留自己的复制按钮。
+- 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
+- 助手页齿轮由 `QhDialogWindow` 以窗口级整屏页打开 `AgentPage.settingsPanel`，覆盖底栏，包含模型、工具开关和 `{{time}}` 等变量的自定义指令；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
 - 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息，新消息或开始流式时自动滚到底部。
 
 ## 1. 验收基线

@@ -50,6 +50,11 @@
     "sweepDegrees": 250,
     "cycleMillis": 900
   },
+  "agentWait": {
+    "delayMillis": 150,
+    "cycleMillis": 900,
+    "stepMillis": 300
+  },
   "taskDetail": {
     "readingCap": 0.78,
     "draftCap": 0.95

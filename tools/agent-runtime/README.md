@@ -37,8 +37,8 @@ Markdown 文本仍是消息权威数据，AST 只用于展示，可随时从原�
 
 原生宿主通过 `QhHost` 暴露：
 
-- `getConfig()`：返回 `{baseUrl, model, apiKey, sessionId, timezone, now}`。
-- `callTool(name, argsJson, operationId)`：执行 8 个工具；写工具未审批返回 `APPROVAL_REQUIRED`。
+- `getConfig()`：返回 `{baseUrl, model, apiKey, sessionId, timezone, now, enabledTools, promptTemplate}`；每次 `send` 重新读取，`now` 是当前时刻。
+- `callTool(name, argsJson, operationId)`：执行已启用的工具；写工具未审批返回 `APPROVAL_REQUIRED`，工具已关闭返回 `TOOL_DISABLED`。
 - `approveOperation(operationId)`：批准一次调用。
 - `startHttp/cancelHttp`（Android）：原生 HTTP/SSE 转发。
 - `postMessage(json)`：运行时向宿主推送事件。
@@ -51,11 +51,19 @@ Markdown 文本仍是消息权威数据，AST 只用于展示，可随时从原�
 事件：
 
 - `agentReady` / `agentConfigMissing`
+- `agentRun`：`submitted` / `settled` / `stopped` / `failed`，供两端显示等待首包占位
 - `agentSnapshot`：用户/assistant 消息、`streamingText`、工具状态
 - `agentMarkdown`：同一会话的 Markdown AST；`reset` 表示整份替换，`streaming` 是当前流式消息
 - `agentApproval`
 - `agentHistory`
 - `agentError`
+
+## 发送前刷新
+
+`send()` 在提交前重新读取 native 配置，用当前时间、IANA 时区和星期重建系统提示，并把
+`enabledTools` 转成 Pi 会话级 allowlist。`instructions` 由固定安全核心和用户追加指令组成，
+用户指令不能覆盖时间、审批和工具规则；未知 `{{变量}}` 由两端设置页在保存时拒绝。恢复历史
+会话和新建会话同样刷新，避免跨午夜后继续使用旧时间。
 
 ## 真实模型测试
 

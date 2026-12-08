@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "sync": "node scripts/sync-assets.mjs",
-    "test": "node test/runtime.test.mjs && node test/markdown.test.mjs",
+    "test": "node test/instructions.test.mjs && node test/configure.test.mjs && node test/runtime.test.mjs && node test/markdown.test.mjs",
     "test:markdown": "node test/markdown.test.mjs"
   },
   "dependencies": {

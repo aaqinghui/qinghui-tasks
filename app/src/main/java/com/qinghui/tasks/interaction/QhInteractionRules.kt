@@ -14,6 +14,9 @@ internal object QhInteractionRules {
     const val completionFeedbackMillis = 1500
     const val completionHoldMillis = 420
     const val completionTimeoutMillis = 3000
+    const val agentWaitDelayMillis = 150
+    const val agentWaitCycleMillis = 900
+    const val agentWaitStepMillis = 300
     const val completionBusyLabel = "正在完成"
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f

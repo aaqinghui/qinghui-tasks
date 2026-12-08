@@ -29,6 +29,7 @@ def definitions(design):
     settings_shortcut_columns = design_tokens["control"]["settingsShortcutColumns"]
     pull_refresh = rules["pullRefresh"]
     spinner = rules["spinner"]
+    agent_wait = rules["agentWait"]
     detail_ratios = {
         "taskDetailReadingCap": rules["taskDetail"]["readingCap"],
         "taskDetailDraftCap": rules["taskDetail"]["draftCap"],
@@ -53,6 +54,9 @@ def definitions(design):
         "completionFeedbackMillis": rules["feedback"]["completionMillis"],
         "completionHoldMillis": rules["feedback"]["completionHoldMillis"],
         "completionTimeoutMillis": rules["feedback"]["completionTimeoutMillis"],
+        "agentWaitDelayMillis": agent_wait["delayMillis"],
+        "agentWaitCycleMillis": agent_wait["cycleMillis"],
+        "agentWaitStepMillis": agent_wait["stepMillis"],
     }
     feedback_copy = {
         "completionBusyLabel": rules["feedback"]["completionBusyLabel"],
@@ -78,6 +82,12 @@ def definitions(design):
         raise ValueError("加载环须包含直径、描边、扫过角度和周期")
     if not all(type(spinner[key]) is int for key in spinner):
         raise ValueError("加载环规格应为整数")
+    if set(agent_wait) != {"delayMillis", "cycleMillis", "stepMillis"}:
+        raise ValueError("助手等待须包含延迟、周期和步进")
+    if not all(type(agent_wait[key]) is int and 0 < agent_wait[key] <= 30000 for key in agent_wait):
+        raise ValueError("助手等待时长应为 1–30000 毫秒")
+    if agent_wait["stepMillis"] * 3 != agent_wait["cycleMillis"]:
+        raise ValueError("助手等待三点步进之和应等于周期")
     if not (
         0 < spinner["diameter"] <= 128
         and 0 < spinner["strokeWidth"] < spinner["diameter"] / 2

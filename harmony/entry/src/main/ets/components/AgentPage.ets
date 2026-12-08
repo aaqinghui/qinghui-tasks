@@ -1,14 +1,20 @@
 import { common } from '@kit.AbilityKit';
-import { QhButton, QhChip, QhIconButton, QhTextButton, QhTextField } from './QhPrimitives';
+import { window } from '@kit.ArkUI';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { QhButton, QhChip, QhIconButton, QhSwitch, QhTextButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
 import { QhConfirmDialog } from './QhFeedback';
 import { QhContentDialog } from './QhContentDialog';
+import { QhDialogWindow } from './QhDialogWindow';
+import { QhAgentTypingIndicator } from './QhAgentTypingIndicator';
+import { QhContextAction, QhContextMenu } from './QhContextMenu';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { QhMarkdownMessage } from './QhMarkdown';
-import { MarkdownBlock, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
+import { AgentPromptTemplate, AgentPromptVariable, AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
+import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
 
 interface AgentMessageJson {
   id?: string;
@@ -154,15 +160,27 @@ export struct AgentPage {
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Local draft: string = '';
-  @Local configOpen: boolean = false;
   @Local historyOpen: boolean = false;
   @Local renameId: string = '';
   @Local renameTitle: string = '';
   @Local deleteId: string = '';
   @Local baseUrl: string = '';
   private agentScroller: Scroller = new Scroller();
+  private settingsWindow: QhDialogWindow = new QhDialogWindow();
+  private contextWindow: QhDialogWindow = new QhDialogWindow();
   @Local model: string = '';
   @Local apiKey: string = '';
+  @Local settingsHasKey: boolean = false;
+  @Local settingsEnabledTools: string[] = [];
+  @Local settingsPrompt: string = '';
+  @Local settingsError: string = '';
+  @Local contextMessageId: string = '';
+  @Local contextMessageUser: boolean = false;
+  @Local contextMessageText: string = '';
+  @Local contextPlain: string = '';
+  @Local selectionMessageId: string = '';
+  @Local topInset: number = 0;
+  @Local bottomInset: number = 0;
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
   @Local streamingBlocks: MarkdownBlock[] = [];
   @Local markdownConversationId: string = '';
@@ -176,6 +194,19 @@ export struct AgentPage {
     this.baseUrl = this.host.baseUrl();
     this.model = this.host.model();
     this.applyMarkdownJson(this.host.markdownSnapshot());
+    this.updateWindowInsets();
+  }
+
+  private updateWindowInsets(): void {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined) {
+      return;
+    }
+    window.getLastWindow(context as common.UIAbilityContext).then((windowClass: window.Window) => {
+      const system = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      this.topInset = this.getUIContext().px2vp(system.topRect.height);
+      this.bottomInset = this.getUIContext().px2vp(system.bottomRect.height);
+    }).catch(() => {});
   }
 
   @Monitor('host.markdownLatestJson')
@@ -189,10 +220,15 @@ export struct AgentPage {
       return;
     }
     const conversationId = event.conversationId ?? '';
-    if (event.reset === true || conversationId !== this.markdownConversationId) {
+    const conversationChanged = conversationId.length > 0 && conversationId !== this.markdownConversationId;
+    if (event.reset === true || conversationChanged) {
       this.markdownByMessage = new Map<string, MarkdownBlock[]>();
       this.markdownVersions = new Map<string, number>();
       this.truncatedMessages = new Map<string, boolean>();
+    }
+    if (conversationChanged) {
+      this.selectionMessageId = '';
+      this.contextMessageId = '';
     }
     this.markdownConversationId = conversationId;
     const next = new Map<string, MarkdownBlock[]>(this.markdownByMessage);
@@ -241,6 +277,15 @@ export struct AgentPage {
     this.hadStreaming = streamingNow;
   }
 
+  @Monitor('host.awaitingReply')
+  onAwaitingChanged(): void {
+    if (this.host.awaitingReply) {
+      setTimeout(() => {
+        this.agentScroller.scrollEdge(Edge.Bottom);
+      }, 30);
+    }
+  }
+
   private suggestions(): string[] {
     return [
       '明天下午三点提醒我交周报',
@@ -249,11 +294,106 @@ export struct AgentPage {
     ];
   }
 
-  private openConfig(): void {
+  private reloadSettings(): void {
     this.baseUrl = this.host.baseUrl();
     this.model = this.host.model();
     this.apiKey = '';
-    this.configOpen = true;
+    this.settingsHasKey = this.host.hasModelConfig;
+    this.settingsEnabledTools = this.host.enabledTools();
+    this.settingsPrompt = this.host.promptTemplate();
+    this.settingsError = '';
+  }
+
+  private openSettings(): void {
+    this.reloadSettings();
+    this.settingsWindow.show(
+      this.getUIContext(),
+      this.dark,
+      () => { this.settingsPanel() },
+      () => {},
+      'fullScreen',
+    );
+  }
+
+  private toggleTool(name: string): void {
+    if (this.settingsEnabledTools.indexOf(name) >= 0) {
+      this.settingsEnabledTools = this.settingsEnabledTools.filter((item: string) => item !== name);
+    } else {
+      this.settingsEnabledTools = [...this.settingsEnabledTools, name];
+    }
+  }
+
+  private appendPromptVariable(name: string): void {
+    const macro = `{{${name}}}`;
+    if (this.settingsPrompt.length + macro.length > AgentPromptTemplate.MAX_LENGTH) {
+      return;
+    }
+    this.settingsPrompt = this.settingsPrompt.length === 0
+      ? macro : `${this.settingsPrompt} ${macro}`;
+  }
+
+  private saveSettings(): void {
+    if (this.baseUrl.trim().length === 0 || this.model.trim().length === 0) {
+      this.settingsError = '接口地址和模型不能为空';
+      return;
+    }
+    if (!this.settingsHasKey && this.apiKey.trim().length === 0) {
+      this.settingsError = '请填写 API Key';
+      return;
+    }
+    const templateError = AgentPromptTemplate.validate(this.settingsPrompt);
+    if (templateError.length > 0) {
+      this.settingsError = templateError;
+      return;
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    this.host.saveSettings(
+      this.baseUrl,
+      this.model,
+      this.apiKey,
+      this.settingsEnabledTools,
+      this.settingsPrompt,
+      context,
+    ).then(() => {
+      this.settingsError = '';
+      this.apiKey = '';
+      this.settingsWindow.close(this.getUIContext());
+    }).catch((error: Error) => {
+      this.settingsError = error.message;
+    });
+  }
+
+  private openContextMenu(message: AgentChatMessage): void {
+    this.contextMessageId = message.id;
+    this.contextMessageUser = message.user;
+    this.contextMessageText = message.text;
+    const blocks = this.markdownByMessage.get(message.id);
+    this.contextPlain = blocks === undefined || blocks.length === 0
+      ? message.text : markdownPlainText(blocks);
+    this.contextWindow.show(
+      this.getUIContext(),
+      this.dark,
+      () => { this.contextMenuPanel() },
+      () => { this.contextMessageId = ''; },
+      'bottom',
+    );
+  }
+
+  private contextActions(): QhContextAction[] {
+    const actions: QhContextAction[] = [];
+    actions.push(new QhContextAction('复制文本', () => { this.copyText(this.contextPlain); }));
+    if (!this.contextMessageUser) {
+      actions.push(new QhContextAction('复制 Markdown', () => { this.copyText(this.contextMessageText); }));
+    }
+    actions.push(new QhContextAction('选择文本', () => {
+      this.selectionMessageId = this.contextMessageId;
+    }));
+    return actions;
+  }
+
+  private copyText(text: string): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+    pasteboard.getSystemPasteboard().setData(data).catch(() => {});
   }
 
   private snapshot(): AgentSnapshotView {
@@ -359,7 +499,16 @@ export struct AgentPage {
   }
 
   private busy(view: AgentSnapshotView): boolean {
-    return view.status !== 'idle' || view.streamingText.length > 0;
+    return this.host.awaitingReply || view.status !== 'idle' || view.streamingText.length > 0;
+  }
+
+  private canCompose(): boolean {
+    return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready;
+  }
+
+  private hasActiveTool(): boolean {
+    return this.snapshot().tools.some((tool: AgentToolView) =>
+      tool.status === 'running' || tool.status === 'pending');
   }
 
   private projectLabel(projectId: string): string {
@@ -404,7 +553,7 @@ export struct AgentPage {
         label: '设置',
         dark: this.dark,
         iconColor: qhColors(this.dark).ink,
-        onTap: () => { this.openConfig(); }
+        onTap: () => { this.openSettings(); }
       })
     }
   }
@@ -444,7 +593,7 @@ export struct AgentPage {
         QhButton({
           label: '配置模型',
           dark: this.dark,
-          onTap: () => { this.openConfig(); }
+          onTap: () => { this.openSettings(); }
         })
       } else {
         Column({ space: QhSpacing.xs }) {
@@ -467,36 +616,49 @@ export struct AgentPage {
   }
 
   @Builder
-  messageRow(message: AgentChatMessage, showActions: boolean = true) {
+  messageRow(message: AgentChatMessage, selectable: boolean = false, allowMenu: boolean = true) {
     Row() {
-      if (!message.user && message.blocks.length > 0) {
-        Column() {
-          QhMarkdownMessage({
-            blocks: message.blocks,
-            fallback: message.text,
-            rawText: message.text,
-            showActions: showActions,
-            truncated: message.truncated,
-            dark: this.dark,
-            onOpenLink: (url: string) => { this.openLink(url); }
-          })
-        }
-        .width('86%')
-        .height('auto')
-        .padding(QhSpacing.sm)
-        .backgroundColor(qhColors(this.dark).surface)
-        .borderRadius(QhRadius.input)
-      } else {
-        Text(message.text)
-          .width('86%')
+      Column() {
+        if (!message.user && message.blocks.length > 0) {
+          Column() {
+            QhMarkdownMessage({
+              blocks: message.blocks,
+              fallback: message.text,
+              truncated: message.truncated,
+              selectable: selectable,
+              dark: this.dark,
+              onOpenLink: (url: string) => { this.openLink(url); }
+            })
+          }
+          .width('100%')
+          .height('auto')
           .padding(QhSpacing.sm)
-          .copyOption(CopyOptions.LocalDevice)
-          .fontSize(QhType.bodyLargeSize)
-          .lineHeight(QhType.bodyLargeLine)
-          .fontColor(qhColors(this.dark).ink)
-          .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+          .backgroundColor(qhColors(this.dark).surface)
           .borderRadius(QhRadius.input)
+        } else {
+          Text(message.text)
+            .width('100%')
+            .padding(QhSpacing.sm)
+            .copyOption(selectable ? CopyOptions.LocalDevice : CopyOptions.None)
+            .fontSize(QhType.bodyLargeSize)
+            .lineHeight(QhType.bodyLargeLine)
+            .fontColor(qhColors(this.dark).ink)
+            .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+            .borderRadius(QhRadius.input)
+        }
       }
+      .width('86%')
+      .alignItems(message.user ? HorizontalAlign.End : HorizontalAlign.Start)
+      .gesture(LongPressGesture({ repeat: false }).onAction(() => {
+        if (allowMenu && this.selectionMessageId !== message.id) {
+          this.openContextMenu(message);
+        }
+      }))
+      .onClick(() => {
+        if (this.selectionMessageId === message.id) {
+          this.selectionMessageId = '';
+        }
+      })
     }
     .width('100%')
     .justifyContent(message.user ? FlexAlign.End : FlexAlign.Start)
@@ -538,38 +700,218 @@ export struct AgentPage {
   }
 
   @Builder
-  configBody() {
-    Column({ space: QhSpacing.xs }) {
-      QhTextField({
-        value: this.baseUrl,
-        label: '接口地址',
-        dark: this.dark,
-        labelInside: true,
-        filled: true,
-        multiline: false,
-        onValueChange: (value: string) => { this.baseUrl = value; }
-      })
-      QhTextField({
-        value: this.model,
-        label: '模型',
-        dark: this.dark,
-        labelInside: true,
-        filled: true,
-        multiline: false,
-        onValueChange: (value: string) => { this.model = value; }
-      })
-      QhTextField({
-        value: this.apiKey,
-        label: 'API Key',
-        dark: this.dark,
-        labelInside: true,
-        filled: true,
-        multiline: false,
-        inputType: InputType.Password,
-        onValueChange: (value: string) => { this.apiKey = value; }
-      })
+  settingsSectionTitle(title: string) {
+    Text(title)
+      .width('100%')
+      .padding({ left: 4, top: QhSpacing.sm, bottom: 4 })
+      .fontSize(QhType.labelLargeSize)
+      .fontWeight(QhWeights.semibold)
+      .fontColor(qhColors(this.dark).mutedStrong)
+  }
+
+  @Builder
+  contextMenuPanel() {
+    QhContextMenu({
+      title: this.contextMessageUser ? '你的消息' : '助手回复',
+      actions: this.contextActions(),
+      dark: this.dark,
+      bottomInset: this.bottomInset,
+      onAction: (action: QhContextAction) => {
+        action.onAction();
+        this.contextWindow.close(this.getUIContext());
+      }
+    })
+  }
+
+  @Builder
+  settingsPanel() {
+    Column() {
+      Row({ space: QhSpacing.xs }) {
+        QhTextButton({
+          label: '取消',
+          dark: this.dark,
+          onTap: () => { this.settingsWindow.close(this.getUIContext()); }
+        })
+        Text('助手设置')
+          .layoutWeight(1)
+          .textAlign(TextAlign.Center)
+          .fontSize(QhType.titleLargeSize)
+          .fontWeight(QhWeights.semibold)
+          .fontColor(qhColors(this.dark).ink)
+        QhTextButton({
+          label: '保存',
+          dark: this.dark,
+          onTap: () => { this.saveSettings(); }
+        })
+      }
+      .width('100%')
+      .constraintSize({ minHeight: 56 })
+      .padding({ top: this.topInset, left: QhSpacing.xs, right: QhSpacing.xs })
+      .backgroundColor(qhColors(this.dark).surface)
+
+      Scroll() {
+        Column({ space: QhSpacing.xs }) {
+          this.settingsSectionTitle('模型')
+          Column({ space: QhSpacing.xs }) {
+            QhTextField({
+              value: this.baseUrl,
+              label: '接口地址',
+              dark: this.dark,
+              labelInside: true,
+              filled: true,
+              multiline: false,
+              onValueChange: (value: string) => { this.baseUrl = value; }
+            })
+            QhTextField({
+              value: this.model,
+              label: '模型',
+              dark: this.dark,
+              labelInside: true,
+              filled: true,
+              multiline: false,
+              onValueChange: (value: string) => { this.model = value; }
+            })
+            QhTextField({
+              value: this.apiKey,
+              label: 'API Key',
+              placeholder: this.settingsHasKey ? '留空表示不修改' : '必填',
+              dark: this.dark,
+              labelInside: true,
+              filled: true,
+              multiline: false,
+              inputType: InputType.Password,
+              onValueChange: (value: string) => { this.apiKey = value; }
+            })
+          }
+          .width('100%')
+          .padding(QhSpacing.sm)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
+
+          this.settingsSectionTitle('工具')
+          Column({ space: 2 }) {
+            Column({ space: QhSpacing.xxs }) {
+              Text(`已开启 ${this.settingsEnabledTools.length}/${AgentToolCatalog.tools().length}`)
+                .width('100%')
+                .fontSize(QhType.bodyMediumSize)
+                .fontColor(qhColors(this.dark).mutedStrong)
+              Row({ space: QhSpacing.xs }) {
+                Blank()
+                QhTextButton({
+                  label: '全部开启',
+                  dark: this.dark,
+                  onTap: () => { this.settingsEnabledTools = AgentToolCatalog.names(); }
+                })
+                QhTextButton({
+                  label: '全部关闭',
+                  dark: this.dark,
+                  onTap: () => { this.settingsEnabledTools = []; }
+                })
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .padding({ left: 14, right: 8, top: 4, bottom: 4 })
+            ForEach(AgentToolCatalog.tools(), (tool: AgentToolInfo) => {
+              Row({ space: QhSpacing.xs }) {
+                Column({ space: 2 }) {
+                  Text(tool.label)
+                    .width('100%')
+                    .fontSize(QhType.titleSmallSize)
+                    .fontWeight(QhWeights.medium)
+                    .fontColor(qhColors(this.dark).ink)
+                  Text(tool.description)
+                    .width('100%')
+                    .fontSize(QhType.bodySmallSize)
+                    .fontColor(qhColors(this.dark).mutedStrong)
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
+                QhSwitch({
+                  checked: this.settingsEnabledTools.indexOf(tool.name) >= 0,
+                  dark: this.dark,
+                  onCheckedChange: (value: boolean) => { this.toggleTool(tool.name); }
+                })
+              }
+              .width('100%')
+              .constraintSize({ minHeight: 56 })
+              .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+              .onClick(() => { this.toggleTool(tool.name); })
+            }, (tool: AgentToolInfo) => tool.name)
+          }
+          .width('100%')
+          .padding({ top: QhSpacing.xs, bottom: QhSpacing.xs })
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
+
+          this.settingsSectionTitle('自定义指令')
+          Column({ space: QhSpacing.xs }) {
+            Text('追加在系统规则之后，不能覆盖时间、审批和工具规则；仅保存在本机。')
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+            QhTextField({
+              value: this.settingsPrompt,
+              label: '指令',
+              placeholder: '例如：回答先给结论，再给必要步骤。',
+              dark: this.dark,
+              multiline: true,
+              autoGrow: true,
+              maxLength: AgentPromptTemplate.MAX_LENGTH,
+              filled: true,
+              onValueChange: (value: string) => { this.settingsPrompt = value; }
+            })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(AgentPromptTemplate.variables(), (variable: AgentPromptVariable) => {
+                Row() {
+                  QhChip({
+                    label: `{{${variable.name}}}`,
+                    selected: false,
+                    dark: this.dark,
+                    onTap: () => { this.appendPromptVariable(variable.name); }
+                  })
+                }
+                .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+              }, (variable: AgentPromptVariable) => variable.name)
+            }
+            .width('100%')
+            ForEach(AgentPromptTemplate.variables(), (variable: AgentPromptVariable) => {
+              Text(`{{${variable.name}}}：${variable.description}`)
+                .width('100%')
+                .fontSize(QhType.labelMediumSize)
+                .fontColor(qhColors(this.dark).muted)
+            }, (variable: AgentPromptVariable) => `desc-${variable.name}`)
+            Text(`${this.settingsPrompt.length}/${AgentPromptTemplate.MAX_LENGTH}`)
+              .width('100%')
+              .textAlign(TextAlign.End)
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+          }
+          .width('100%')
+          .padding(QhSpacing.sm)
+          .backgroundColor(qhColors(this.dark).surface)
+          .borderRadius(QhRadius.lg)
+
+          if (this.settingsError.length > 0) {
+            Text(this.settingsError)
+              .width('100%')
+              .fontSize(QhType.bodyMediumSize)
+              .fontColor(qhColors(this.dark).highRed)
+          }
+          Row().height(QhSpacing.xl)
+        }
+        .width('100%')
+        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.lg + this.bottomInset })
+        .alignItems(HorizontalAlign.Start)
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Off)
     }
     .width('100%')
+    .height('100%')
+    .backgroundColor(qhColors(this.dark).canvas)
   }
 
   @Builder
@@ -583,12 +925,12 @@ export struct AgentPage {
         autoGrow: true,
         submitOnEnter: true,
         filled: true,
-        isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting,
+        isEnabled: this.canCompose(),
         onValueChange: (value: string) => { this.draft = value; },
         onSubmit: () => {
-          if (this.host.hasModelConfig && this.host.online && !this.host.connecting &&
-            !this.busy(view) && this.draft.trim().length > 0) {
+          if (this.canCompose() && !this.busy(view) && this.draft.trim().length > 0) {
             this.host.error = '';
+            this.selectionMessageId = '';
             this.host.send(this.draft);
             this.draft = '';
           }
@@ -606,10 +948,10 @@ export struct AgentPage {
         QhButton({
           label: '发送',
           dark: this.dark,
-          isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting &&
-            this.draft.trim().length > 0,
+          isEnabled: this.canCompose() && this.draft.trim().length > 0,
           onTap: () => {
             this.host.error = '';
+            this.selectionMessageId = '';
             this.host.send(this.draft);
             this.draft = '';
           }
@@ -623,7 +965,7 @@ export struct AgentPage {
 
   private isEmpty(): boolean {
     const view = this.snapshot();
-    return view.messages.length === 0 && view.streamingText.length === 0;
+    return !this.host.awaitingReply && view.messages.length === 0 && view.streamingText.length === 0;
   }
 
   private currentStatus(): string {
@@ -693,13 +1035,13 @@ export struct AgentPage {
     List({ space: QhSpacing.sm, scroller: this.agentScroller }) {
       ForEach(this.snapshot().messages, (message: AgentChatMessage) => {
         ListItem() {
-          this.messageRow(message)
+          this.messageRow(message, this.selectionMessageId === message.id)
         }
       }, (message: AgentChatMessage) => `${message.id}:${message.markdownRevision}`)
       if (this.currentStreaming().length > 0) {
         ListItem() {
           this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming(), this.streamingBlocks,
-            0, this.streamingTruncated), false)
+            0, this.streamingTruncated), false, false)
         }
       }
       ForEach(this.snapshot().tools, (tool: AgentToolView) => {
@@ -712,6 +1054,15 @@ export struct AgentPage {
           this.resultCard(result)
         }
       }, (result: AgentResultView) => `result-${result.callId}`)
+      if (this.host.awaitingReply && this.currentStreaming().length === 0 &&
+        !this.hasActiveTool() && this.host.error.length === 0) {
+        ListItem() {
+          Row() {
+            QhAgentTypingIndicator({ dark: this.dark })
+          }
+          .width('86%')
+        }
+      }
     }
     .layoutWeight(1)
     .width('100%')
@@ -812,7 +1163,7 @@ export struct AgentPage {
             QhTextButton({
               label: '重试',
               dark: this.dark,
-              isEnabled: this.host.hasModelConfig && this.lastUserText().length > 0,
+              isEnabled: this.canCompose() && this.lastUserText().length > 0,
               onTap: () => {
                 const text = this.lastUserText();
                 if (text.length > 0) {
@@ -824,6 +1175,13 @@ export struct AgentPage {
           }
           .width('100%')
           .padding({ left: QhSpacing.md, right: QhSpacing.md })
+        }
+        if (this.selectionMessageId.length > 0) {
+          Text('长按文字选择，点按气泡退出选择')
+            .width('100%')
+            .padding({ left: QhSpacing.md, right: QhSpacing.md })
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
         }
         this.composer(this.snapshot())
       }
@@ -870,29 +1228,6 @@ export struct AgentPage {
             this.deleteId = '';
           },
           onDismiss: () => { this.deleteId = ''; }
-        })
-      }
-
-      if (this.configOpen) {
-        QhContentDialog({
-          title: '模型设置',
-          dark: this.dark,
-          primaryLabel: '保存',
-          secondaryLabel: '取消',
-          primaryEnabled: this.baseUrl.trim().length > 0 && this.model.trim().length > 0 &&
-            this.apiKey.trim().length > 0,
-          onPrimary: () => {
-            const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-            this.host.saveConfig(this.baseUrl, this.model, this.apiKey, context).then(() => {
-              this.configOpen = false;
-              this.apiKey = '';
-            }).catch((error: Error) => {
-              this.host.error = error.message;
-            });
-          },
-          onSecondary: () => { this.configOpen = false; },
-          onDismiss: () => { this.configOpen = false; },
-          body: () => { this.configBody() }
         })
       }
 

@@ -1,7 +1,9 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,17 +22,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -48,18 +50,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.agent.AgentModelConfigStore
 import com.qinghui.tasks.agent.AgentRuntimeHost
 import com.qinghui.tasks.design.QhAlertDialog
+import com.qinghui.tasks.design.QhAgentTypingIndicator
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhButtonVariant
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhConfirmDialog
+import com.qinghui.tasks.design.QhContextAction
+import com.qinghui.tasks.design.QhContextMenu
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
@@ -117,6 +121,7 @@ internal fun AgentPage(
     var online by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
+    var runStatus by remember { mutableStateOf("idle") }
     var markdownByMessage by remember { mutableStateOf<Map<String, List<MarkdownBlock>>>(emptyMap()) }
     var truncatedMessages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var streamingMarkdown by remember { mutableStateOf<List<MarkdownBlock>?>(null) }
@@ -127,8 +132,12 @@ internal fun AgentPage(
     var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
     var error by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
-    var showConfig by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var contextMessage by remember { mutableStateOf<AgentChatMessage?>(null) }
+    var selectionMessageId by remember { mutableStateOf<String?>(null) }
+    val hostState by host.state.collectAsState()
+    val clipboard = LocalClipboardManager.current
     var conversations by remember { mutableStateOf<List<AgentConversationView>>(emptyList()) }
     var renameTarget by remember { mutableStateOf<AgentConversationView?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -150,6 +159,9 @@ internal fun AgentPage(
                 configured = true
                 connecting = false
                 error = ""
+                runStatus = "idle"
+                contextMessage = null
+                selectionMessageId = null
             }
             "agentConnecting" -> {
                 connecting = true
@@ -162,6 +174,7 @@ internal fun AgentPage(
             }
             "agentSnapshot" -> {
                 connecting = false
+                runStatus = event.optString("status", "idle")
                 val next = mutableListOf<AgentChatMessage>()
                 val rawMessages = event.optJSONArray("messages") ?: JSONArray()
                 for (index in 0 until rawMessages.length()) {
@@ -261,6 +274,7 @@ internal fun AgentPage(
             "agentTaskChanged" -> onTaskChanged()
             "agentError" -> {
                 connecting = false
+                runStatus = "idle"
                 error = event.optString("message", "助手暂时不可用")
             }
         }
@@ -276,9 +290,11 @@ internal fun AgentPage(
         host.events.collectLatest { event -> applyEvent(event) }
     }
 
-    LaunchedEffect(messages.size, tools.size, results.size, streamingText.isNotBlank()) {
+    val awaitingReply = hostState.awaitingReply
+    LaunchedEffect(messages.size, tools.size, results.size, streamingText.isNotBlank(), awaitingReply) {
         val count = messages.size + tools.size + results.size +
-            if (streamingText.isNotBlank()) 1 else 0
+            (if (streamingText.isNotBlank()) 1 else 0) +
+            (if (awaitingReply) 1 else 0)
         if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
@@ -307,13 +323,13 @@ internal fun AgentPage(
                 QhIconButton(onClick = {
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
-                    showConfig = true
+                    showSettings = true
                 }) {
                     QhIcon(Icons.Filled.Settings, "设置")
                 }
             },
         )
-        if (messages.isEmpty() && streamingText.isEmpty()) {
+        if (messages.isEmpty() && streamingText.isEmpty() && !awaitingReply) {
             Box(
                 Modifier
                     .weight(1f)
@@ -355,7 +371,7 @@ internal fun AgentPage(
                             QhButton(onClick = {
                                 focusManager.clearFocus(force = true)
                                 keyboardController?.hide()
-                                showConfig = true
+                                showSettings = true
                             }) { Text("配置模型") }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
@@ -395,6 +411,11 @@ internal fun AgentPage(
                         message = message,
                         markdown = markdownByMessage[message.id],
                         truncated = message.id in truncatedMessages,
+                        selectable = selectionMessageId == message.id,
+                        onLongPress = { contextMessage = it },
+                        onTap = {
+                            if (selectionMessageId == message.id) selectionMessageId = null
+                        },
                         onOpenLink = { openExternalLink(context, it) },
                     )
                 }
@@ -403,8 +424,8 @@ internal fun AgentPage(
                         AgentMessageRow(
                             message = AgentChatMessage("streaming", user = false, text = streamingText),
                             markdown = streamingMarkdown,
-                            showActions = false,
                             truncated = streamingTruncated,
+                            onLongPress = null,
                             onOpenLink = { openExternalLink(context, it) },
                         )
                     }
@@ -422,6 +443,16 @@ internal fun AgentPage(
                         },
                         projectNames = projectNames,
                     )
+                }
+                if (awaitingReply && streamingText.isBlank() &&
+                    tools.none { it.status == "running" || it.status == "pending" } &&
+                    error.isBlank()
+                ) {
+                    item("typing") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                            QhAgentTypingIndicator(Modifier.fillMaxWidth(0.86f))
+                        }
+                    }
                 }
             }
         }
@@ -445,7 +476,7 @@ internal fun AgentPage(
                     modifier = Modifier.weight(1f),
                 )
                 QhTextButton(
-                    enabled = configured && messages.any { it.user },
+                    enabled = configured && hostState.agentReady && messages.any { it.user },
                     onClick = {
                         val lastUser = messages.lastOrNull { it.user }?.text.orEmpty()
                         if (lastUser.isNotBlank()) {
@@ -456,18 +487,31 @@ internal fun AgentPage(
                 ) { Text("重试") }
             }
         }
+        if (selectionMessageId != null) {
+            Text(
+                "长按文字选择，点按气泡退出选择",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         AgentComposer(
             draft = draft,
             onDraftChange = { draft = it },
             configured = configured,
-            enabled = configured && online && !connecting,
-            busy = streamingText.isNotBlank() || tools.any { it.status == "running" || it.status == "pending" },
+            enabled = configured && online && !connecting && hostState.agentReady,
+            busy = runStatus != "idle" || awaitingReply || streamingText.isNotBlank() ||
+                tools.any { it.status == "running" || it.status == "pending" },
             onSend = {
                 error = ""
+                selectionMessageId = null
                 host.send(draft)
                 draft = ""
             },
-            onStop = { host.stopGeneration() },
+            onStop = {
+                runStatus = "idle"
+                host.stopGeneration()
+            },
         )
     }
 
@@ -562,20 +606,49 @@ internal fun AgentPage(
         )
     }
 
-    if (showConfig) {
-        val stored = configStore.load()
-        AgentConfigDialog(
-            initialBaseUrl = stored?.baseUrl ?: "https://opencode.ai/inference/go/openai/v1",
-            initialModel = stored?.model ?: "deepseek-v4.1-flash",
-            onDismiss = { showConfig = false },
-            onSave = { baseUrl, model, apiKey ->
-                configStore.save(baseUrl, model, apiKey)
-                configured = true
-                connecting = true
-                error = ""
-                showConfig = false
-                host.recreateWebView()
+    if (showSettings) {
+        AgentSettingsPage(
+            initial = configStore.loadDraft(),
+            onDismiss = { showSettings = false },
+            onSave = { baseUrl, model, apiKey, tools, prompt ->
+                val previous = configStore.loadDraft()
+                val saved = configStore.saveSettings(baseUrl, model, apiKey, tools, prompt)
+                if (saved) {
+                    val restart = previous.baseUrl != baseUrl ||
+                        previous.model != model ||
+                        apiKey.isNotBlank()
+                    configured = true
+                    error = ""
+                    showSettings = false
+                    if (restart) {
+                        connecting = true
+                        host.recreateWebView()
+                    }
+                }
+                saved
             },
+        )
+    }
+
+    contextMessage?.let { message ->
+        val markdown = markdownByMessage[message.id]
+        val plain = markdown?.let { markdownPlainText(it) } ?: message.text
+        QhContextMenu(
+            title = if (message.user) "你的消息" else "助手回复",
+            actions = buildList {
+                add(QhContextAction("复制文本") {
+                    clipboard.setText(AnnotatedString(plain))
+                })
+                if (!message.user) {
+                    add(QhContextAction("复制 Markdown") {
+                        clipboard.setText(AnnotatedString(message.text))
+                    })
+                }
+                add(QhContextAction("选择文本") {
+                    selectionMessageId = message.id
+                })
+            },
+            onDismiss = { contextMessage = null },
         )
     }
 
@@ -596,12 +669,15 @@ internal fun AgentPage(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AgentMessageRow(
     message: AgentChatMessage,
     markdown: List<MarkdownBlock>?,
-    showActions: Boolean = true,
     truncated: Boolean = false,
+    selectable: Boolean = false,
+    onLongPress: ((AgentChatMessage) -> Unit)? = null,
+    onTap: () -> Unit = {},
     onOpenLink: (String) -> Unit,
 ) {
     Row(
@@ -611,26 +687,38 @@ private fun AgentMessageRow(
         Surface(
             color = if (message.user) BlueSoft else com.qinghui.tasks.Surface,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.input),
-            modifier = Modifier.fillMaxWidth(0.86f),
+            modifier = Modifier.fillMaxWidth(0.86f).combinedClickable(
+                onClick = onTap,
+                onLongClickLabel = "消息操作",
+                onLongClick = if (selectable) {
+                    null
+                } else {
+                    onLongPress?.let { handler -> { handler(message) } }
+                },
+            ),
         ) {
             if (!message.user && markdown != null) {
                 QhMarkdownMessage(
                     blocks = markdown,
                     fallback = message.text,
-                    rawText = message.text,
-                    showActions = showActions,
                     truncated = truncated,
+                    selectable = selectable,
                     modifier = Modifier.padding(QhSpacing.sm),
                     onOpenLink = onOpenLink,
                 )
             } else {
-                SelectionContainer {
+                val body: @Composable () -> Unit = {
                     Text(
                         message.text,
                         style = MaterialTheme.typography.bodyLarge,
                         color = Ink,
                         modifier = Modifier.padding(QhSpacing.sm),
                     )
+                }
+                if (selectable) {
+                    SelectionContainer { body() }
+                } else {
+                    body()
                 }
             }
         }
@@ -757,71 +845,4 @@ private fun AgentComposer(
             ) { Text("发送") }
         }
     }
-}
-
-@Composable
-private fun AgentConfigDialog(
-    initialBaseUrl: String,
-    initialModel: String,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
-) {
-    var baseUrl by remember { mutableStateOf(initialBaseUrl) }
-    var model by remember { mutableStateOf(initialModel) }
-    var apiKey by remember { mutableStateOf("") }
-    var apiKeyVisible by remember { mutableStateOf(false) }
-    QhAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("模型设置") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-            ) {
-                QhOutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it },
-                    label = { Text("接口地址") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                QhOutlinedTextField(
-                    value = model,
-                    onValueChange = { model = it },
-                    label = { Text("模型") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                QhOutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("API Key") },
-                    singleLine = true,
-                    visualTransformation = if (apiKeyVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        QhIconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                            QhIcon(
-                                if (apiKeyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (apiKeyVisible) "隐藏密码" else "显示密码",
-                                tint = MutedStrong,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            QhTextButton(
-                enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(),
-                onClick = { onSave(baseUrl, model, apiKey) },
-            ) { Text("保存") }
-        },
-        dismissButton = { QhTextButton(onClick = onDismiss) { Text("取消") } },
-        form = true,
-    )
 }

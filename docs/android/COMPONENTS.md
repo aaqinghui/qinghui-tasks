@@ -16,7 +16,9 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 - 代码块和表格放在各自的横向滚动容器内，列宽固定，长内容不挤压气泡。
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
-- 消息底部提供“复制”和“复制 Markdown”；正文在 `SelectionContainer` 内支持原生选择。
+- 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡打开窗口级 `QhContextMenu` 底部操作表，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才进入 `SelectionContainer`，再次长按文字选择；代码块保留自己的复制按钮。
+- 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
+- 助手页齿轮打开 `AgentSettingsPage`，覆盖底栏的整屏 `Dialog`，包含模型、工具开关和 `{{time}}` 等变量的自定义指令；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
 - 流式解析由 Runtime 每 120ms 合批，页面只替换变化的 Markdown 状态；生成结束后 Runtime 再做完整解析。
 
 ## 任务详情、今天页与开关

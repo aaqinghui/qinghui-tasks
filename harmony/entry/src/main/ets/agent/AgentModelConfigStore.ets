@@ -3,6 +3,7 @@ import { preferences } from '@kit.ArkData';
 import { asset } from '@kit.AssetStoreKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { AgentToolCatalog } from './AgentSettingsModels';
 
 const STORE_NAME: string = 'agent_model';
 const KEY_ALIAS: string = 'qinghui_agent_model_key';
@@ -61,6 +62,31 @@ export class AgentModelConfigStore {
     return this.apiKey.length > 0;
   }
 
+  hasStoredKey(): boolean {
+    return this.apiKey.length > 0;
+  }
+
+  enabledTools(): string[] {
+    if (this.store === undefined) {
+      return AgentToolCatalog.names();
+    }
+    const raw = this.store.getSync('enabled_tools', '__missing__') as string;
+    return AgentToolCatalog.parseEnabled(raw === '__missing__' ? '' : raw, raw !== '__missing__');
+  }
+
+  promptTemplate(): string {
+    return this.store?.getSync('prompt_template', '') as string || '';
+  }
+
+  timezone(): string {
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return zone !== undefined && zone.length > 0 ? zone : 'Asia/Shanghai';
+    } catch (_) {
+      return 'Asia/Shanghai';
+    }
+  }
+
   baseUrl(): string {
     return this.store?.getSync('base_url', DEFAULT_BASE_URL) as string || DEFAULT_BASE_URL;
   }
@@ -84,36 +110,56 @@ export class AgentModelConfigStore {
   }
 
   configJson(): string {
-    if (this.apiKey.length === 0) {
-      return '{}';
-    }
-    const value: Record<string, string> = {
+    const value: Record<string, Object> = {
       'baseUrl': this.baseUrl(),
       'model': this.model(),
       'apiKey': this.apiKey,
       'sessionId': this.sessionId(),
-      'now': new Date().toISOString()
+      'timezone': this.timezone(),
+      'now': new Date().toISOString(),
+      'enabledTools': this.enabledTools(),
+      'promptTemplate': this.promptTemplate()
     };
     return JSON.stringify(value);
   }
 
   async save(baseUrl: string, model: string, apiKey: string): Promise<void> {
+    await this.saveSettings(baseUrl, model, apiKey, this.enabledTools(), this.promptTemplate());
+  }
+
+  /**
+   * Persists the whole settings form. A blank API key keeps the stored key, so changing
+   * tools or instructions does not require re-entering it.
+   */
+  async saveSettings(
+    baseUrl: string,
+    model: string,
+    apiKey: string,
+    enabledTools: string[],
+    promptTemplate: string,
+  ): Promise<void> {
     if (this.store === undefined) {
       throw new Error('模型设置尚未初始化');
     }
     const trimmedKey = apiKey.trim();
-    if (trimmedKey.length === 0) {
+    const effectiveKey = trimmedKey.length > 0 ? trimmedKey : this.apiKey;
+    if (effectiveKey.length === 0) {
       throw new Error('API Key 不能为空');
     }
-    const attributes: asset.AssetMap = new Map<asset.Tag, asset.Value>();
-    attributes.set(asset.Tag.ALIAS, aliasBytes(KEY_ALIAS));
-    attributes.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
-    attributes.set(asset.Tag.SECRET, util.TextEncoder.create('utf-8').encodeInto(trimmedKey));
-    attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
-    await asset.add(attributes);
-    this.apiKey = trimmedKey;
+    if (trimmedKey.length > 0) {
+      const attributes: asset.AssetMap = new Map<asset.Tag, asset.Value>();
+      attributes.set(asset.Tag.ALIAS, aliasBytes(KEY_ALIAS));
+      attributes.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
+      attributes.set(asset.Tag.SECRET, util.TextEncoder.create('utf-8').encodeInto(trimmedKey));
+      attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
+      await asset.add(attributes);
+      this.apiKey = trimmedKey;
+    }
+    const selected = AgentToolCatalog.names().filter((name: string) => enabledTools.indexOf(name) >= 0);
     this.store.putSync('base_url', baseUrl.trim().length > 0 ? baseUrl.trim() : DEFAULT_BASE_URL);
     this.store.putSync('model', model.trim().length > 0 ? model.trim() : DEFAULT_MODEL);
+    this.store.putSync('enabled_tools', JSON.stringify(selected));
+    this.store.putSync('prompt_template', promptTemplate.trim());
     this.sessionId();
     this.store.flushSync();
   }

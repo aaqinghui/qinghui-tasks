@@ -14,7 +14,8 @@
     "inline": {"name": "页面内部内容", "behavior": "由父页面持有选择；内部展开和滚动保留来源节点。"},
     "drawer": {"name": "侧栏", "behavior": "一个进度驱动内容与遮罩，拖动可暂停和反向。"},
     "gallery": {"name": "组件演示", "behavior": "固定样例用于检查视觉状态。"},
-    "systemWidget": {"name": "桌面卡片", "behavior": "使用系统卡片生命周期，通过产品入口落到对应任务。"}
+    "systemWidget": {"name": "桌面卡片", "behavior": "使用系统卡片生命周期，通过产品入口落到对应任务。"},
+    "windowPage": {"name": "窗口整屏页", "behavior": "覆盖底栏的窗口级整屏页，取消或保存后回到助手，返回不保留未保存改动。"}
   },
   "scenes": {
     "editor": {"presentation": "taskDetail", "android": ["main/java/com/qinghui/tasks/TaskEditorHost.kt", "QhTaskEditor"], "harmony": ["pages/Index.ets", "TaskEditorPage"]},
@@ -104,6 +105,7 @@
   "androidNativeWindowOwners": {
     "androidx.compose.material3.AlertDialog": ["main/java/com/qinghui/tasks/design/QhDialogs.kt"],
     "androidx.compose.ui.window.Dialog": [
+      "main/java/com/qinghui/tasks/AgentSettingsPage.kt",
       "main/java/com/qinghui/tasks/QhBottomFormHost.kt",
       "main/java/com/qinghui/tasks/QhTaskDetailSheet.kt",
       "main/java/com/qinghui/tasks/appearance/AppearanceDraftPreview.kt",
