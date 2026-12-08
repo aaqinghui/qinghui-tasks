@@ -148,7 +148,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 图一，矩阵四象限及各格任务卡 | `MatrixView` → `MatrixQuadrantView`。`a016a73` 把象限背景统一为 `Surface`，与任务卡同底。恢复浅深模式的 `redSoft`、`primarySoft`、`amberSoft`、`greenSoft`。卡片闭合描边，按原有色条与间距显示归属。 | [第 2 页 四象限](../../design/ui-guide.html#p2) |
 | 图二，搜索范围按钮 | `TaskSearchPage.searchContent` → `QhChip`。原样式按内容取宽，未选用 `Canvas` 与细 `Line`，选中只变颜色。现在先显示输入框，再显示 48vp 起、可增高的等宽按钮，两个状态均有轮廓，选中有勾和读屏状态。 | [第 3 页 搜索](../../design/ui-guide.html#p3) |
 | 图三，全局搜索任务命中行 | `TaskSearchPage.globalResults` → `QhSearchResultCard`。旧 `QhTaskRow` 无常态底，单条与末条没有行间线。任务标题和来源清单同卡，清单和标签也使用闭合卡片，各组标题留在卡外。整卡打开对应项，普通列表的完成控件用于「当前范围」。 | [第 3 页 搜索](../../design/ui-guide.html#p3) |
-| 按钮、任务列表与日历 | `QhButton` 的次操作、看板卡片、年历月卡和时间轴任务块使用可辨认轮廓。`QhTaskRow`、日历时间轴与两种月历的行列分隔用 1vp 中性线。分组和时段以留白及位置表达。 | [第 4 页 按钮与卡片](../../design/ui-guide.html#p4) |
+| 按钮、任务列表与日历 | `QhButton` 的次操作、年历月卡和时间轴任务块使用可辨认轮廓。看板列用 Line 容器、列内任务卡用 Surface。`QhTaskRow`、日历时间轴与两种月历的行列分隔用 1vp 中性线。分组和时段以留白及位置表达。 | [第 4 页 按钮与卡片](../../design/ui-guide.html#p4) |
 | 菜单和弹层 | `QhMenu` 锚定顶栏动作。`QhBottomSheet`、选择器、录入和编辑共用 Surface。`QhDialog` 承载确认，正文与操作在同一层。 | [第 5 页 弹层](../../design/ui-guide.html#p5) |
 
 `QinghuiTheme` 从既有中性色角色取交互轮廓，浅色辅助文字由 `MutedStrong` 向
@@ -266,7 +266,7 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
 ### TaskPageHeader / TaskDrawer
 
 - 今天页头为 56vp 标题行 + 日期/待完成行，不显示独立筛选栏；
-- 收集箱把筛选栏放在页头；收集箱范围自身计入选中态与摘要。筛选面板保留「清单」组并只列收集箱，随后才是分类、标签、优先级和日期。普通清单及全部任务的筛选入口在更多菜单，已保存的筛选器提供「编辑筛选器」。普通清单在页头切换列表与看板，从更多菜单打开模板。
+- 收集箱把筛选栏放在页头；收集箱范围自身计入选中态与摘要。筛选面板保留「清单」组并只列收集箱，随后才是分类、标签、优先级和日期。普通清单及全部任务的筛选入口在更多菜单，已保存的筛选器提供「编辑筛选器」。普通清单在页头下方用 `QhSegmented` 切换列表与看板（轨道 Line、选中 Surface、不带勾），从更多菜单打开模板。
 - 未来 7 天只显示 56vp 标题行；
 - 抽屉宽 328vp，右侧 24vp 圆角；品牌区 44vp logo、搜索/设置图标；
 - 分类快捷入口 68×72vp（大字号 104×92vp），横向滚动；
@@ -447,7 +447,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | --- | --- | --- |
 | `editor`, `confirm`, `date`, `time`, `repeat` → `editor` | 点任务进入 `TaskEditorPage`，高级设置的删除用 `QhDialog`。正文在标题和描述后排列待办、安排、标签。保存根据 `actions` 在表单顶或底。日期、时间和重复分别走 `QhPickers`、`QuickAddDateTimeSheet` 与 `RepeatSettingsSheet`。 | 编辑设备走查、控件接线 |
 | `today`, `todaymenu`, `quick` → `today` | 侧栏今天、页头三点、悬浮加号。`TaskListView` 把逾期置于业务固定位置并排列今天与已完成。`TaskPageHeader` 使用 `QhMenu`；主加号、矩阵/日历新建和桌面快捷入口进入 `TaskEditorPage` 创建态，分享文字才打开 `TaskQuickAddSheet`。 | 今天设备走查、菜单与新建/分享接线 |
-| `work`, `board`, `menu` → `work` | 侧栏普通清单，页头列表/看板及三点。`TaskListView` 保留逾期与已完成的独立行为，活跃任务按照今天与稍后展示并保留父子任务一起。`TaskBoardView` 用横向列或纵向组，移动菜单和拖放都使用同一业务入口。 | 清单和看板设备走查、三点菜单接线 |
+| `work`, `board`, `menu` → `work` | 侧栏普通清单，页头下方的列表/看板分段及三点。`TaskListView` 保留逾期与已完成的独立行为，活跃任务按照今天与稍后展示并保留父子任务一起。`TaskBoardView` 用横向列或纵向组，移动菜单和拖放都使用同一业务入口。 | 清单和看板设备走查、三点菜单接线 |
 | `inbox`, `upcoming` | 侧栏收集箱与未来七天。收集箱可排待整理和已完成。未来七天按 Android 同构分为明天、周末、未来 7 天三个活动区段，空区段省略，统一显示已完成。 | 入口与数据分组接线 |
 | `matrix`, `filter` → `matrix` | 底栏矩阵 → 筛选。`MatrixView` 的四象限两行两列或纵向；四种语义和打开详情保留。`ContextFilterSheet` 中来源/分类留在固定位置，清单、标签、优先级可移动与切换横向标签/纵向选项。 | 矩阵设备走查、筛选接线 |
 | `calendar`, `timeline`, `year`, `agenda`, `calmenu`, `caldisplay` → `calendar` | 底栏日历 → 三点 → 视图与显示。`CalendarWorkspace` 承载两种月历、年历、日/三日/周时间轴与日程列表。月历可调整摘要和日期网格，日期顺序保持。日程列表保留更早日期，所选日期及后续日程可调组序。年历三/两列，时间轴采用 64/48vp 小时间距。`QhMenu` 两级复用同一命令与焦点返回。 | 年历和两级菜单设备走查、其余视图接线与坐标单测 |
@@ -455,7 +455,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `manage` | 侧栏管理 → 清单。`TaskManagementPage` 调整当前清单和归档清单，筛选器、分类和按清单分组的标签页继续通过各自标签打开。 | 入口与排布接线 |
 | `plan`, `review` | 今天页头安排今天、今天或侧栏每周回顾。`DayPlanPage` 排列已安排与候选，沿用虚拟列表和保存计划。`WeeklyReviewPage` 排列跟进与已完成，下周到期是固定内容。 | 入口与排布接线 |
 | `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
-| `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单、直接删除或撤销，保留时间在设置中选择。 | 入口、回调、分组源码接线 |
+| `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单、直接删除或撤销；页头可进入多选，行或复选框切换选中，页头提供全选/取消全选，底部批量删除并给出撤销。保留时间在设置中选择。 | 入口、回调、分组源码接线 |
 | `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
 | `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。添加订阅使用 `QhFormHost`，详情使用 `QhContentDialog`。 | 订阅与只读详情接线 |
@@ -473,4 +473,4 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 
 十三项布局键的宿主分别是页头 `title`、底栏 `nav`、表单 `actions`、短菜单 `menupos`、筛选 `options`、月/年历 `month`、矩阵 `matrix`、看板 `board`、搜索 `search`、时轴 `timeline`、普通行 `divider`、确认 `dialog` 和录入 `quick`。窄屏或系统大字号可重排矩阵、年历、搜索和录入。日期网格按七列日期语义排布。系统键盘、系统权限、分享面板和桌面宿主沿用平台行为。
 
-`5c2150a` 后的两套布局用表面与留白分隔矩阵、看板和年历卡片。矩阵色条、年历选中浅底与日程点仍可识别。矩阵任务、看板标题和月份由键盘焦点状态单独绘制轮廓。搜索结果沿用焦点描边，设置选项使用共用标签或单选控件。
+`5c2150a` 后的两套布局用表面与留白分隔矩阵、看板和年历卡片。矩阵色条、年历选中浅底与日程点仍可识别。矩阵任务、看板标题和月份由键盘焦点状态单独绘制轮廓。看板列为 Line 容器、列内任务卡为 Surface，列与卡靠底色、圆角和间距分开。搜索结果沿用焦点描边，设置选项使用共用标签或单选控件。
