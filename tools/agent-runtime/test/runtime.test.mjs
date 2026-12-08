@@ -165,6 +165,10 @@ const history = messages.filter((message) => message.type === "agentHistory").po
 assert.equal(history.conversations.length, 2, "expected two conversations");
 assert.ok(history.conversations.some((item) => item.title.includes("明天")), "expected conversation title from first user message");
 assert.ok(history.conversations.some((item) => item.current), "expected a current conversation");
+assert.ok(history.conversations.every((item) =>
+  typeof item.updatedAt === "number" && item.updatedAt > 0), "expected epoch-ms updatedAt");
+assert.ok(history.conversations[0].updatedAt >= history.conversations[1].updatedAt,
+  "expected updatedAt descending");
 
 await globalThis.QhAgent.openConversation(firstConversationId);
 await waitFor(() => {

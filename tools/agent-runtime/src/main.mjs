@@ -1,6 +1,4 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createModels, InMemoryCredentialStore } from "@earendil-works/pi-ai";
-import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import {
   Harness,
   createRegistry,
@@ -10,12 +8,25 @@ import {
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
 import { arr, bool, num, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import {
+  activeModel,
+  buildCatalog,
+  createRuntimeModels,
+  resolveThinkingLevel,
+} from "./catalog.mjs";
+import { normalizeConfig } from "./config.mjs";
 import { buildInstructions, normalizeEnabledTools } from "./instructions.mjs";
 import { markdownToAst } from "./markdown.mjs";
+import {
+  applyLiveToolStatuses,
+  buildSnapshotMessages,
+  buildStreamingMessage,
+  toolResultData,
+  toolResultsFromEntries,
+} from "./snapshot.mjs";
+import { buildApprovalPreview, previewApproval, projectsOf } from "./tools.mjs";
 
 const context = BACKGROUND_CONTEXT;
-const DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
-const DEFAULT_MODEL = "deepseek-v4.1-flash";
 const DATABASE_NAME = "qh-agent-v1";
 const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
 const MARKDOWN_INTERVAL_MS = 120;
@@ -26,6 +37,7 @@ let requestSequence = 0;
 let activeRequestId = "";
 const stoppedRequests = new Set();
 let httpSequence = 0;
+let previewSequence = 0;
 let lastFailureSignature = "";
 let taskResultsInitialized = false;
 const announcedTaskChanges = new Set();
@@ -174,95 +186,71 @@ if (typeof globalThis.addEventListener === "function") {
 }
 
 function readConfig() {
+  let raw = {};
   if (globalThis.__QH_AGENT_CONFIG__) {
-    return globalThis.__QH_AGENT_CONFIG__;
-  }
-  if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
+    raw = typeof globalThis.__QH_AGENT_CONFIG__ === "string"
+      ? JSON.parse(globalThis.__QH_AGENT_CONFIG__)
+      : globalThis.__QH_AGENT_CONFIG__;
+  } else if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
       typeof globalThis.QhHost.getConfig === "function") {
-    const raw = globalThis.QhHost.getConfig();
-    if (typeof raw === "string" && raw.length > 0) {
-      return JSON.parse(raw);
+    const value = globalThis.QhHost.getConfig();
+    if (typeof value === "string" && value.length > 0) {
+      raw = JSON.parse(value);
+    } else if (value && typeof value === "object") {
+      raw = value;
     }
   }
-  return {};
+  return normalizeConfig(raw);
 }
 
-function textOf(message) {
-  if (!message || !Array.isArray(message.content)) {
-    return "";
-  }
-  return message.content
-    .filter((block) => block && block.type === "text" && typeof block.text === "string")
-    .map((block) => block.text)
-    .join("");
-}
+let runtimeModels = null;
+const metadataProjects = new Map();
+const approvalPreviews = new Map();
 
-function messagesFromEntries(entries) {
-  const messages = [];
+function rememberMetadata(entries) {
   for (const entry of entries) {
-    if (!entry || !Array.isArray(entry.model) || entry.model.length === 0) {
+    if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) ||
+        entry.model.length === 0) {
       continue;
     }
     const message = entry.model[0];
-    if (entry.kind === "pi.user" && typeof message.content === "string") {
-      messages.push({ id: String(entry.id), role: "user", text: message.content });
-    } else if (entry.kind === "pi.assistant") {
-      const toolNames = Array.isArray(message.content)
-        ? message.content.filter((block) => block.type === "toolCall").map((block) => block.name)
-        : [];
-      messages.push({
-        id: String(entry.id),
-        role: "assistant",
-        text: textOf(message),
-        toolNames,
-      });
-    }
-  }
-  return messages.slice(-100);
-}
-
-function resultsFromEntries(entries) {
-  const results = [];
-  for (const entry of entries) {
-    if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) || entry.model.length === 0) {
+    if (!message || message.toolName !== "metadata_list") {
       continue;
     }
-    const message = entry.model[0];
-    let data = message.details && typeof message.details === "object" ? message.details : {};
-    if (!data.task && Array.isArray(message.content)) {
-      const text = message.content.find((block) => block.type === "text" && typeof block.text === "string");
-      if (text) {
-        try {
-          const parsed = JSON.parse(text.text);
-          if (parsed && typeof parsed === "object") {
-            data = parsed;
-          }
-        } catch (_) {
-          // Non-JSON tool output has no business card.
-        }
+    const projects = projectsOf(toolResultData(message));
+    if (!projects) {
+      continue;
+    }
+    for (const project of projects) {
+      if (project && typeof project.id === "string" && typeof project.name === "string" &&
+          project.name.length > 0) {
+        metadataProjects.set(project.id, project.name);
       }
     }
-    const task = data.task && typeof data.task === "object" ? data.task : null;
-    if (!task && data.deleted !== true) {
-      continue;
-    }
-    results.push({
-      callId: message.toolCallId || "",
-      toolName: message.toolName || "",
-      isError: message.isError === true,
-      deleted: data.deleted === true,
-      task: task ? {
-        id: task.id || "",
-        title: task.title || "",
-        dueDate: task.dueDate || "",
-        dueTime: task.dueTime || "",
-        projectId: task.projectId || "",
-        completed: task.completed === true,
-        deleted: task.deleted === true,
-      } : null,
-    });
   }
-  return results.slice(-20);
+}
+
+function projectNameForId(id) {
+  const key = typeof id === "string" ? id : "";
+  if (key.length === 0) {
+    return "";
+  }
+  const cached = metadataProjects.get(key);
+  if (cached) {
+    return cached;
+  }
+  return key === "inbox" ? "收集箱" : "";
+}
+
+function cacheApprovalPreview(callId, preview) {
+  if (typeof callId !== "string" || callId.length === 0) {
+    return;
+  }
+  approvalPreviews.set(callId, preview);
+  while (approvalPreviews.size > 50) {
+    const oldest = approvalPreviews.keys().next().value;
+    approvalPreviews.delete(oldest);
+  }
 }
 
 function announceTaskChanges(results) {
@@ -386,7 +374,8 @@ function publishSnapshot(view) {
   const failure = live.runFailure
     ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
     : null;
-  const results = resultsFromEntries(view.entries);
+  rememberMetadata(view.entries);
+  const { byCallId, results } = toolResultsFromEntries(view.entries);
   announceTaskChanges(results);
   if (failure) {
     const signature = `${failure.reason}:${failure.detail}`;
@@ -401,15 +390,27 @@ function publishSnapshot(view) {
   } else {
     lastFailureSignature = "";
   }
-  const messages = messagesFromEntries(view.entries);
-  const streamingText = textOf(generation);
+  const messages = buildSnapshotMessages(view.entries, {
+    byCallId,
+    projectName: projectNameForId,
+    previews: approvalPreviews,
+  });
+  const streaming = buildStreamingMessage(generation, {
+    projectName: projectNameForId,
+    previews: approvalPreviews,
+  });
+  applyLiveToolStatuses(messages, streaming, live.tools);
+  const streamingText = streaming ? streaming.text : "";
   post({
     type: "agentSnapshot",
+    v: 2,
     conversationId: String(state.conversation.id),
     status: live.run ? (generation ? "streaming" : "tool") : "idle",
     messages,
-    results,
+    streaming,
     streamingText,
+    streamingThinking: streaming ? streaming.thinking : "",
+    results,
     tools,
     failure,
   });
@@ -422,6 +423,9 @@ function nativeTool(name, description, parameters) {
     description,
     parameters,
     replay: "safe",
+    // A round with any Qh tool runs one call at a time so multiple write approvals
+    // cannot overwrite each other in the native single-approval surface.
+    executionMode: "sequential",
     execute: async (args, api) => {
       if (typeof globalThis.QhHost === "undefined" || !globalThis.QhHost ||
           typeof globalThis.QhHost.callTool !== "function") {
@@ -430,7 +434,7 @@ function nativeTool(name, description, parameters) {
       const operationId = `${String(api.conversationId)}:${String(api.callId)}`;
       let result = JSON.parse(globalThis.QhHost.callTool(name, JSON.stringify(args), operationId));
       if (!result.ok && result.code === "APPROVAL_REQUIRED") {
-        const approved = await requestApproval(operationId, name, args);
+        const approved = await requestApproval(operationId, name, args, String(api.callId));
         if (!approved) {
           return {
             output: [{ type: "text", text: JSON.stringify({ ok: false, code: "USER_REJECTED", message: "用户拒绝执行" }) }],
@@ -453,10 +457,41 @@ function nativeTool(name, description, parameters) {
   });
 }
 
-function requestApproval(operationId, name, args) {
+function readToolData(name, args) {
+  if (typeof globalThis.QhHost === "undefined" || !globalThis.QhHost ||
+      typeof globalThis.QhHost.callTool !== "function") {
+    return null;
+  }
+  try {
+    const operationId = `preview:${name}:${Date.now()}:${++previewSequence}`;
+    const raw = globalThis.QhHost.callTool(name, JSON.stringify(args || {}), operationId);
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.ok !== true) {
+      return null;
+    }
+    return parsed.data && typeof parsed.data === "object" ? parsed.data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function requestApproval(operationId, name, args, callId) {
+  let preview;
+  try {
+    preview = await previewApproval(name, args, readToolData);
+  } catch (_) {
+    preview = buildApprovalPreview(name, args, {});
+  }
+  cacheApprovalPreview(callId, preview);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingApprovals.delete(operationId);
+      post({
+        type: "agentApprovalResolved",
+        operationId,
+        approved: false,
+        reason: "timeout",
+      });
       resolve(false);
     }, APPROVAL_TIMEOUT_MS);
     pendingApprovals.set(operationId, (allow) => {
@@ -466,8 +501,15 @@ function requestApproval(operationId, name, args) {
     });
     post({
       type: "agentApproval",
+      v: 1,
       operationId,
       name,
+      label: preview.label,
+      title: preview.title,
+      summary: preview.summary,
+      fields: preview.fields,
+      warning: preview.warning,
+      details: preview.details,
       arguments: args,
     });
   });
@@ -547,10 +589,12 @@ function enabledTools(config) {
 }
 
 /** A conversation-level change; the runtime re-applies it before every user message. */
-function agentChange(config) {
+function agentChange(config, models) {
   const names = enabledToolNames(config);
+  const model = activeModel(config, models);
   return {
-    model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
+    model: { provider: config.provider, modelId: config.model },
+    thinkingLevel: resolveThinkingLevel(config, model),
     instructions: buildInstructions(config, {
       tools: names,
       promptTemplate: typeof config.promptTemplate === "string" ? config.promptTemplate : "",
@@ -560,25 +604,18 @@ function agentChange(config) {
   };
 }
 
-async function applyAgentConfig(conversation, config) {
-  await conversation.configure(agentChange(config), context);
+async function applyAgentConfig(conversation, config, models) {
+  await conversation.configure(agentChange(config, models), context);
 }
 
-
-async function openModels(config) {
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify("opencode-go", async () => ({
-    type: "api_key",
-    key: config.apiKey,
-  }));
-  const models = createModels({ credentials });
-  const provider = opencodeGoProvider();
-  const baseUrl = config.baseUrl || DEFAULT_BASE_URL;
-  models.setProvider({
-    ...provider,
-    baseUrl,
-    getModels: () => provider.getModels().map((model) => ({ ...model, baseUrl })),
-  });
+/** Rebuild the provider/catalog for the latest native configuration. */
+async function applyRuntimeModels(config) {
+  const models = await createRuntimeModels(config);
+  runtimeModels = models;
+  if (state) {
+    state.models = models;
+    state.config = config;
+  }
   return models;
 }
 
@@ -586,10 +623,10 @@ async function openRuntime(config) {
   const storage = config.memoryStorage
     ? new MemoryStorage()
     : await IndexedDbStorage.open(config.databaseName || DATABASE_NAME);
-  const models = await openModels(config);
+  const models = await applyRuntimeModels(config);
   const registry = buildRegistry();
-  const harness = await Harness.open(storage, { models, registry }, context);
-  const agent = agentChange(config);
+  const harness = await Harness.open(storage, { models: () => runtimeModels, registry }, context);
+  const agent = agentChange(config, models);
   const root = await harness.root(context, { agent });
   let conversation = root;
   const preferred = readCurrentId();
@@ -614,7 +651,7 @@ async function openRuntime(config) {
     }, context);
   }
   // A restored transcript keeps its old instructions; refresh time and tool filters.
-  await applyAgentConfig(conversation, config);
+  await applyAgentConfig(conversation, config, models);
   const watch = await conversation.watch(context, { min: 50, max: 100 });
   watch.start(async (call) => {
     if (call.kind === "value") {
@@ -623,8 +660,9 @@ async function openRuntime(config) {
   });
   taskResultsInitialized = false;
   announcedTaskChanges.clear();
+  approvalPreviews.clear();
   resetMarkdown();
-  return { harness, conversation, watch, config };
+  return { harness, conversation, watch, config, models };
 }
 
 async function start() {
@@ -716,8 +754,9 @@ async function send(text, requestId) {
   upsertConversation(conversationId, content, Date.now());
   postAgentRun("submitted", id, conversationId);
   try {
+    const models = await applyRuntimeModels(config);
     // Refresh instructions with the current time and apply the enabled-tool filter.
-    await applyAgentConfig(conversation, config);
+    await applyAgentConfig(conversation, config, models);
     const submission = await conversation.submit({
       type: "input",
       content,
@@ -768,10 +807,10 @@ async function newConversation() {
     await abortActiveRun();
     await state.watch.stop();
     const config = readConfig();
-    state.config = config;
+    const models = await applyRuntimeModels(config);
     const conversation = await state.harness.createConversation({
       ownership: { kind: "ownerless" },
-      agent: agentChange(config),
+      agent: agentChange(config, models),
     }, context);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {
@@ -783,6 +822,7 @@ async function newConversation() {
     state.watch = watch;
     taskResultsInitialized = false;
     announcedTaskChanges.clear();
+    approvalPreviews.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     resetMarkdown();
@@ -889,13 +929,13 @@ async function history() {
   const conversations = readIndex()
     .filter((item) => item.deleted !== true)
     .slice()
-    .sort((left, right) => right.updatedAt - left.updatedAt);
+    .sort((left, right) => (Number(right.updatedAt) || 0) - (Number(left.updatedAt) || 0));
   post({
     type: "agentHistory",
     conversations: conversations.map((item) => ({
       id: String(item.id),
-      title: item.title.length > 0 ? item.title : "新会话",
-      updatedAt: item.updatedAt,
+      title: typeof item.title === "string" && item.title.length > 0 ? item.title : "新会话",
+      updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : 0,
       current: String(item.id) === String(state.conversation.id),
     })),
   });
@@ -975,9 +1015,9 @@ async function openConversation(id) {
     await abortActiveRun();
     await state.watch.stop();
     const config = readConfig();
-    state.config = config;
+    const models = await applyRuntimeModels(config);
     // Restored conversations keep their old instructions; refresh time and tool filters.
-    await applyAgentConfig(conversation, config);
+    await applyAgentConfig(conversation, config, models);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {
       if (call.kind === "value") {
@@ -988,6 +1028,7 @@ async function openConversation(id) {
     state.watch = watch;
     taskResultsInitialized = false;
     announcedTaskChanges.clear();
+    approvalPreviews.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     resetMarkdown();
@@ -998,9 +1039,23 @@ async function openConversation(id) {
   }
 }
 
+function models() {
+  try {
+    post(buildCatalog(readConfig()));
+  } catch (error) {
+    postError(error, "MODELS_FAILED");
+  }
+}
+
 function approve(operationId, allow) {
   const resolver = pendingApprovals.get(operationId);
   if (resolver) {
+    post({
+      type: "agentApprovalResolved",
+      operationId,
+      approved: Boolean(allow),
+      reason: "user",
+    });
     resolver(Boolean(allow));
   }
 }
@@ -1012,6 +1067,7 @@ globalThis.QhAgent = {
   stop,
   newConversation,
   history,
+  models,
   openConversation,
   renameConversation,
   deleteConversation,

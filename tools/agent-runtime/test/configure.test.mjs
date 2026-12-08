@@ -49,5 +49,10 @@ const all = await conversation.agent(BACKGROUND_CONTEXT);
 assert.equal(all.instructions, "第四条消息");
 assert.deepEqual(all.tools.map((item) => item.name), ["task_list"]);
 
+// The durable agent stores the selected thinking level for the next request.
+await conversation.configure({ thinkingLevel: "high" }, BACKGROUND_CONTEXT);
+const thinking = await conversation.agent(BACKGROUND_CONTEXT);
+assert.equal(thinking.thinkingLevel, "high");
+
 assert.ok(conversation.id !== undefined);
 console.log("configure.test.mjs: OK");
