@@ -537,17 +537,21 @@ async function start() {
     return;
   }
   if (starting) {
-    return starting;
+    await starting;
+    if (!state && readConfig().apiKey) {
+      return start();
+    }
+    return;
   }
   starting = (async () => {
-    postConnectivity();
-    post({ type: "agentConnecting" });
-    const config = readConfig();
-    if (!config.apiKey) {
-      post({ type: "agentConfigMissing" });
-      return;
-    }
     try {
+      postConnectivity();
+      post({ type: "agentConnecting" });
+      const config = readConfig();
+      if (!config.apiKey) {
+        post({ type: "agentConfigMissing" });
+        return;
+      }
       state = await openRuntime(config);
       writeCurrentId(state.conversation.id);
       upsertConversation(state.conversation.id, "", Date.now());
@@ -566,13 +570,19 @@ async function start() {
 }
 
 async function send(text, requestId) {
-  if (!state) {
-    postError(new Error("模型尚未配置"), "NOT_CONFIGURED");
-    return;
-  }
   const content = String(text || "").trim();
   if (content.length === 0) {
     return;
+  }
+  if (!state) {
+    if (!readConfig().apiKey) {
+      postError(new Error("模型尚未配置"), "NOT_CONFIGURED");
+      return;
+    }
+    await start();
+    if (!state) {
+      return;
+    }
   }
   if (!hostOnline()) {
     postError(new Error("网络不可用，请检查连接后重试"), "OFFLINE");

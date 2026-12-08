@@ -113,15 +113,17 @@ export class AgentRuntimeHost {
   }
 
   onPageEnd(context: common.UIAbilityContext): void {
-    this.initializeTools(context).catch((error: Error) => {
-      this.error = `工具存储初始化失败：${String(error)}`;
-    });
     if (!this.fixedOriginLoaded) {
       this.fixedOriginLoaded = true;
-      this.loadFixedOrigin(context).catch((error: Error) => {
-        this.error = String(error);
-        this.lastEvent = 'fixed origin load failed';
-      });
+      this.initializeTools(context)
+        .catch((error: Error) => {
+          this.error = `工具存储初始化失败：${String(error)}`;
+        })
+        .then(() => this.loadFixedOrigin(context))
+        .catch((error: Error) => {
+          this.error = String(error);
+          this.lastEvent = 'fixed origin load failed';
+        });
       return;
     }
     this.ready = true;
@@ -152,7 +154,6 @@ export class AgentRuntimeHost {
     const repository = TaskRepository.shared();
     await repository.initialize(context);
     this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
-    this.runJs('window.QhAgent && window.QhAgent.start()');
   }
 
   hasConfig(): boolean {

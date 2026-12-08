@@ -86,10 +86,6 @@ class AgentRuntimeHost private constructor(context: Context) {
         approvedOperations.remove(operationId)
     }
 
-    fun startRuntime() {
-        evaluate("window.QhAgent && window.QhAgent.start()")
-    }
-
     fun hasConfig(): Boolean = configStore.load() != null
 
     fun isAgentReady(): Boolean = _state.value.agentReady
