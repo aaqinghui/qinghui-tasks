@@ -55,7 +55,7 @@ internal fun PageTransition(
         if (visible && motion.displayed == null) motion.open(Unit)
     }
     QhChildPageHost(motion, if (visible) Unit else null, handleBack = false, onBack = {},
-        modifier = Modifier.qhShellPageLayer(motion)) {
+        modifier = Modifier.qhShellPageLayer(motion), backgroundColor = Canvas) {
         CompositionLocalProvider(LocalPageMotion provides motion, LocalPageLeaving provides !visible) {
             if (onBack != null) PageBackHandler(onBack = onBack)
             content()
