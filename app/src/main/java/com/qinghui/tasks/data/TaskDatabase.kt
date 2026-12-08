@@ -419,8 +419,6 @@ class TaskDatabase(
         }
     }
 
-    internal fun purgeFromTrash(id: String, now: Long): Task? = purgeFromTrash(listOf(id), now).singleOrNull()
-
     internal fun clearTrashPurge(ids: List<String>, now: Long): List<Task> = transaction { db ->
         ids.mapNotNull { id ->
             findById(db, id)?.takeIf { it.deleted && it.purgedAt != null }?.let { current ->
@@ -428,8 +426,6 @@ class TaskDatabase(
             }
         }
     }
-
-    internal fun clearTrashPurge(id: String, now: Long): Task? = clearTrashPurge(listOf(id), now).singleOrNull()
 
     internal fun purgeExpiredTrash(retentionDays: Int, now: Long): Int {
         val cutoff = trashRetentionCutoff(now, retentionDays) ?: return 0

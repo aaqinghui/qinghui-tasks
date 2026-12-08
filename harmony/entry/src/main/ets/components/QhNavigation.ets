@@ -278,6 +278,7 @@ export struct QhBottomBar {
 @ComponentV2
 export struct QhSegmented {
   @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param page: string = '';
   @Param labels: string[] = [];
   @Param selected: number = 0;
   @Param dark: boolean = false;
@@ -285,24 +286,32 @@ export struct QhSegmented {
   @Param fixedWidth: number = 0;
   @Event onSelect: (index: number) => void = (index: number) => {};
 
+  private scope(): string { return this.page.length > 0 ? this.page : this.appearancePage; }
+
   build() {
-    Row({ space: QhSpacing.xxs }) {
+    Row() {
       ForEach(this.labels, (label: string, index: number) => {
-        Row() {
-          Text(label)
-            .fontSize(this.compact ? QhType.labelMediumSize : QhType.labelLargeSize)
-            .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
-            .fontColor(this.selected === index
-              ? qhRoleColors(this.dark, this.appearancePage, 'segment').primary
-              : qhColors(this.dark).mutedStrong)
-            .textAlign(TextAlign.Center)
+        Stack({ alignContent: Alignment.Center }) {
+          Row() {
+            Text(label)
+              .fontSize(this.compact ? QhType.labelMediumSize : QhType.labelLargeSize)
+              .fontWeight(this.selected === index ? QhWeights.semibold : QhWeights.medium)
+              .fontColor(this.selected === index
+                ? qhRoleColors(this.dark, this.scope(), 'segment').primary
+                : qhColors(this.dark).mutedStrong)
+              .textAlign(TextAlign.Center)
+              .maxLines(2)
+          }
+          .width('100%')
+          .constraintSize({ minHeight: 36 })
+          .justifyContent(FlexAlign.Center)
+          .borderRadius(qhRole(this.scope(), 'segment').radius)
+          .backgroundColor(this.selected === index ? qhColors(this.dark).surface : qhColors(this.dark).transparent)
+          .animation({ duration: this.selected === index ? QhMotion.quickMs : 0 })
         }
         .layoutWeight(1)
-        .height(36)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(qhRole(this.appearancePage, 'segment').radius)
-        .backgroundColor(this.selected === index ? qhColors(this.dark).surface : qhColors(this.dark).transparent)
-        .animation({ duration: this.selected === index ? QhMotion.quickMs : 0 })
+        .constraintSize({ minHeight: QhControl.minTouch })
+        .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs, top: 6, bottom: 6 })
         .focusable(true)
         .onClick(() => {
           this.onSelect(index);
@@ -313,8 +322,7 @@ export struct QhSegmented {
     }
     .width(this.fixedWidth > 0 ? this.fixedWidth : '100%')
     .constraintSize({ minHeight: QhControl.minTouch })
-    .padding(QhSpacing.xxs)
     .backgroundColor(qhColors(this.dark).line)
-    .borderRadius(qhRole(this.appearancePage, 'segment').radius)
+    .borderRadius(qhRole(this.scope(), 'segment').radius)
   }
 }

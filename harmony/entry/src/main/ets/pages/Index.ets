@@ -262,7 +262,7 @@ struct Index {
         this.externalLoading = false;
         this.externalMessage = '';
         this.restoreSearchAfterEditor = false;
-        this.boardShownFor = '';
+        this.boardShownProjects = [];
         this.dismissSnackbar();
         this.taskSortSheetOpen = false;
         this.taskSortMode = TaskSortMode.date;
@@ -452,7 +452,7 @@ struct Index {
   private externalVisibleWindow: string = '';
   private externalFetching: Promise<void> | undefined = undefined;
   @Local boardLayouts: OrganizerEntity[] = [];
-  @Local boardShownFor: string = '';
+  @Local boardShownProjects: string[] = [];
   @Local boardDismissal: number = 0;
   @Local saveTemplateProject: TaskProject | undefined = undefined;
   @Local boardOverlayOpen: boolean = false;
@@ -2585,7 +2585,8 @@ struct Index {
   }
 
   private showingBoard(): boolean {
-    return !this.taskSelection.active && this.ordinaryListSelected() && this.boardShownFor === this.selectedView.projectId;
+    return !this.taskSelection.active && this.ordinaryListSelected() &&
+      this.boardShownProjects.indexOf(this.selectedView.projectId) >= 0;
   }
 
   private visibleBoardColumns(): BoardColumn[] {
@@ -2599,12 +2600,17 @@ struct Index {
       if (!this.searchOpen && this.ordinaryListSelected() && !this.taskSelection.active) {
         Row() {
           QhSegmented({
+            page: 'work',
             labels: ['列表', '看板'],
             selected: this.showingBoard() ? 1 : 0,
             fixedWidth: QhControl.boardModeWidth,
             dark: this.dark,
             onSelect: (index: number) => {
-              this.boardShownFor = index === 1 ? this.selectedView.projectId : '';
+              const projectId = this.selectedView.projectId;
+              this.boardShownProjects = index === 1
+                ? (this.boardShownProjects.indexOf(projectId) >= 0
+                  ? this.boardShownProjects : this.boardShownProjects.concat([projectId]))
+                : this.boardShownProjects.filter((id: string) => id !== projectId);
             }
           })
         }
@@ -2639,7 +2645,7 @@ struct Index {
         }
       }
       .width('100%')
-      .height('100%')
+      .layoutWeight(1)
     }
     .width('100%')
     .height('100%')

@@ -236,9 +236,9 @@ export struct RecentlyDeletedPage {
       this.requestBackgroundSync();
       await this.load();
       this.showSnackbar(
-        tasks.length === 1
+        tasks.length === 1 && purged.length <= 1
           ? QhInteractionRules.trashDeletedMessageTemplate.replace('%s', tasks[0].title)
-          : QhInteractionRules.trashBatchDeletedMessageTemplate.replace('%d', `${tasks.length}`),
+          : QhInteractionRules.trashBatchDeletedMessageTemplate.replace('%d', `${purged.length}`),
         QhInteractionRules.trashUndoAction,
         tasks
       );
