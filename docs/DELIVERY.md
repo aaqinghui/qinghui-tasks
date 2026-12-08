@@ -38,6 +38,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 - 门禁：Android `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过；HarmonyOS Hypium 427/427、HAP 构建通过；运行时真实模型 E2E 覆盖创建任务、审批、业务卡、两会话、重命名、删除当前会话和空快照断言。
 - 设备验收（需求方当轮授权）：Android `emulator-5556` 完成助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史、重命名、删除当前会话、冷启动恢复和 200% 字体；HarmonyOS `127.0.0.1:5555` 完成模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史、重命名、删除当前会话、HAP 覆盖安装后冷启动恢复。
 - 修复回归：全新安装后先进入助手（无配置），再保存 API Key，运行时重建并进入可发送状态；发送、回复和冷启动恢复复测通过。修复提交 `ba06cf8b`。
+- Markdown 提交 `4bbb8cd6`（合入 main `e44a8b96`）：共享运行时用 `markdown-it` 生成版本化 AST，Android/HarmonyOS 块级 Qh 原生渲染；覆盖标题、段落、粗斜体/删除线、行内代码、列表/任务列表、引用、代码块、表格、链接和分隔线，流式合批并复用稳定块。Android `emulator-5556` 实测表格横向滚动、代码块横向滚动与复制、复制 Markdown 原文；HarmonyOS `127.0.0.1:5555` 实测标题/列表/表格/代码块/复制按钮渲染。HarmonyOS 长消息手动滚动和表格横向滚动尚未在真机复核，当前表格按宽度换行。
 - 双端助手 UI 对齐提交 `42354b4b`：鸿蒙 AI 气泡、工具/结果卡表面色与圆角、空态建议、审批参数和确认色、模型设置字段与密码显隐、输入区多行与键盘发送；Android 修复输入区与键盘重复留白、点击外部/系统返回后输入框持续聚焦。Android `emulator-5556` 实测手势/三键导航键盘、焦点、200% 字体与深色；HarmonyOS `127.0.0.1:5555` 实测键盘避让、底栏复位、深色和大字号。Harmony 真实 AI 气泡、工具行、结果卡、审批/历史弹窗未用真实消息目视验收，依据源码和 Android 同状态参照；Harmony 系统最大字号未实测。
 - 未做：HarmonyOS 最大字号、TalkBack、视觉金标、HarmonyOS `requestInStream` HTTP 错误状态和通知实际触发。HarmonyOS 端仍为 unsigned Debug HAP。
 
