@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.1">CLI 0.3.1</a>
+  <a href="https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.2">CLI 0.3.2</a>
   ·
   <a href="LICENSE">MIT License</a>
   ·
@@ -84,7 +84,7 @@
 | HarmonyOS | ArkTS、ArkUI、Stage 模型 | 0.4.1（25），预览版 |
 | 清辉服务端 | Go、GORM、MySQL / SQLite | 可自托管 |
 | 管理后台 | React、Go `embed` | 只读运行监控 |
-| CLI / Skill | Go、Cobra | 0.3.1，已发布构建 |
+| CLI / Skill | Go、Cobra | 0.3.2，随 1.10.0 发布 |
 | iOS | SwiftUI | 开发中，尚不可交付 |
 
 目前还没有面向普通用户的应用商店安装包。Android 和 HarmonyOS 客户端可以从源码
@@ -124,7 +124,7 @@ curl http://127.0.0.1:8080/health
 ### 使用 CLI / Agent
 
 CLI 和 Codex Skill 可以从
-[GitHub Release](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.1)
+[GitHub Release](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.2)
 下载，不需要拉源码编译。它连接服务端，通过设备登录获取会话：
 
 ```bash
