@@ -20,6 +20,7 @@ export struct QhTopBar {
   @Param dark: boolean = false;
   @Param showBack: boolean = false;
   @Param showMenu: boolean = false;
+  @Param showBrand: boolean = true;
   @Param searching: boolean = false;
   @Param showSearch: boolean = true;
   @Param showMore: boolean = true;
@@ -60,7 +61,7 @@ export struct QhTopBar {
               this.onMenu();
             }
           })
-        } else {
+        } else if (this.showBrand) {
           Stack({ alignContent: Alignment.Center }) {
             QhIcon({ name: 'check', color: qhRoleColors(this.dark, this.scope(), 'top').primary, iconSize: 18 })
           }

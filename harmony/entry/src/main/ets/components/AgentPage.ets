@@ -144,12 +144,20 @@ export struct AgentPage {
   @Local renameTitle: string = '';
   @Local deleteId: string = '';
   @Local baseUrl: string = '';
+  private agentScroller: Scroller = new Scroller();
   @Local model: string = '';
   @Local apiKey: string = '';
 
   aboutToAppear(): void {
     this.baseUrl = this.host.baseUrl();
     this.model = this.host.model();
+  }
+
+  @Monitor('host.snapshotJson')
+  onSnapshotChanged(): void {
+    setTimeout(() => {
+      this.agentScroller.scrollEdge(Edge.Bottom);
+    }, 30);
   }
 
   private suggestions(): string[] {
@@ -549,7 +557,7 @@ export struct AgentPage {
 
   @Builder
   messageList() {
-    List({ space: QhSpacing.sm }) {
+    List({ space: QhSpacing.sm, scroller: this.agentScroller }) {
       ForEach(this.snapshot().messages, (message: AgentChatMessage) => {
         ListItem() {
           this.messageRow(message)
@@ -638,6 +646,7 @@ export struct AgentPage {
           page: this.page,
           title: '助手',
           dark: this.dark,
+          showBrand: false,
           showSearch: false,
           showMore: false,
           showDivider: true,

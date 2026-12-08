@@ -2,6 +2,8 @@ package com.qinghui.tasks.agent
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -24,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class AgentHostState(
     val ready: Boolean = false,
+    val agentReady: Boolean = false,
     val origin: String = "",
     val indexedDb: Boolean = false,
     val webViewGeneration: Int = 0,
@@ -44,6 +47,9 @@ class AgentRuntimeHost private constructor(context: Context) {
     private val toolExecutor = AgentToolExecutor(toolStore)
     private val configStore = AgentModelConfigStore(app)
     private val approvedOperations = ConcurrentHashMap.newKeySet<String>()
+    @Volatile
+    private var lastSnapshotJson: String? = null
+
     private val httpBridge = AgentHttpBridge { event ->
         evaluate("window.QhHostHttp && window.QhHostHttp.dispatch(${JSONObject.quote(event)})")
     }
@@ -85,6 +91,10 @@ class AgentRuntimeHost private constructor(context: Context) {
     }
 
     fun hasConfig(): Boolean = configStore.load() != null
+
+    fun isAgentReady(): Boolean = _state.value.agentReady
+
+    fun lastSnapshot(): String? = lastSnapshotJson
 
     fun send(text: String) {
         if (text.isBlank()) return
@@ -209,6 +219,19 @@ class AgentRuntimeHost private constructor(context: Context) {
         fun getConfig(): String = configStore.toJson()
 
         @JavascriptInterface
+        fun getOnline(): String {
+            val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return "1"
+            val network = manager.activeNetwork ?: return "0"
+            val capabilities = manager.getNetworkCapabilities(network) ?: return "0"
+            return if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                "1"
+            } else {
+                "0"
+            }
+        }
+
+        @JavascriptInterface
         fun startHttp(requestId: String, method: String, url: String, headersJson: String, body: String?) {
             httpBridge.start(requestId, method, url, headersJson, body)
         }
@@ -231,8 +254,17 @@ class AgentRuntimeHost private constructor(context: Context) {
                         )
                     }
 
+                    "agentSnapshot" -> {
+                        lastSnapshotJson = json
+                        _state.update { it.copy(agentReady = true) }
+                    }
+
+                    "agentReady" -> _state.update { it.copy(agentReady = true) }
+
+                    "agentConfigMissing" -> _state.update { it.copy(agentReady = false) }
+
                     "error" -> _state.update {
-                        it.copy(error = event.optString("error"), ready = false)
+                        it.copy(error = event.optString("error"), ready = false, agentReady = false)
                     }
                 }
                 _events.tryEmit(event)

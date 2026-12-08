@@ -147,6 +147,10 @@ const firstConversationId = messages.find((message) => message.type === "agentRe
 
 await globalThis.QhAgent.newConversation();
 await waitFor(() => messages.filter((message) => message.type === "agentReady").length >= 2);
+const freshSnapshot = messages.filter((message) => message.type === "agentSnapshot").pop();
+const secondConversationReady = messages.filter((message) => message.type === "agentReady").pop();
+assert.equal(freshSnapshot.conversationId, secondConversationReady.conversationId);
+assert.equal(freshSnapshot.messages.length, 0, "expected an empty snapshot for a new conversation");
 await globalThis.QhAgent.send("请用 task_create 创建任务：明天上午十点开会。", "e2e-second");
 await waitFor(() => {
   const latest = messages.filter((message) => message.type === "agentSnapshot").pop();
@@ -188,6 +192,10 @@ await waitFor(() => {
 });
 const replacementConversationId = messages.filter((message) => message.type === "agentHistory").pop()
   .conversations[0].id;
+const replacementSnapshot = messages.filter((message) => message.type === "agentSnapshot").pop();
+assert.equal(replacementSnapshot.conversationId, replacementConversationId);
+assert.equal(replacementSnapshot.messages.length, 0,
+  "expected an empty snapshot after deleting the current conversation");
 
 console.log(JSON.stringify({
   ok: true,

@@ -139,10 +139,22 @@ function postError(error, code = "RUNTIME_ERROR") {
   });
 }
 
+function hostOnline() {
+  try {
+    if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
+        typeof globalThis.QhHost.getOnline === "function") {
+      return String(globalThis.QhHost.getOnline()) !== "0";
+    }
+  } catch (_) {
+    // Fall back to the browser signal.
+  }
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
 function postConnectivity() {
   post({
     type: "agentConnectivity",
-    online: typeof navigator === "undefined" || navigator.onLine !== false,
+    online: hostOnline(),
   });
 }
 
@@ -514,6 +526,8 @@ async function openRuntime(config) {
       publishSnapshot(call.value);
     }
   });
+  taskResultsInitialized = false;
+  announcedTaskChanges.clear();
   return { harness, conversation, watch, config };
 }
 
@@ -537,6 +551,7 @@ async function start() {
       state = await openRuntime(config);
       writeCurrentId(state.conversation.id);
       upsertConversation(state.conversation.id, "", Date.now());
+      publishSnapshot(state.watch.value);
       post({ type: "agentReady", conversationId: String(state.conversation.id) });
     } catch (error) {
       if (globalThis.__QH_AGENT_DEBUG__) {
@@ -559,7 +574,7 @@ async function send(text, requestId) {
   if (content.length === 0) {
     return;
   }
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+  if (!hostOnline()) {
     postError(new Error("网络不可用，请检查连接后重试"), "OFFLINE");
     return;
   }
@@ -622,6 +637,7 @@ async function newConversation() {
     announcedTaskChanges.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
+    publishSnapshot(watch.value);
     post({ type: "agentReady", conversationId: String(conversation.id) });
   } catch (error) {
     postError(error, "NEW_CONVERSATION_FAILED");

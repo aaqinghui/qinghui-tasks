@@ -3790,7 +3790,7 @@ struct Index {
         .javaScriptProxy({
           object: this.host,
           name: 'QhHost',
-          methodList: ['postMessage', 'callTool', 'approveOperation', 'getConfig', 'startHttp', 'cancelHttp'],
+          methodList: ['postMessage', 'callTool', 'approveOperation', 'getConfig', 'getOnline', 'startHttp', 'cancelHttp'],
           controller: this.host.controller
         })
         .onPageEnd(() => {

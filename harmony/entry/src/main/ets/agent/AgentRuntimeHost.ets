@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { connection } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { AgentApproval } from './AgentToolModels';
@@ -68,6 +69,10 @@ export class AgentRuntimeHost {
       } else if (type === 'agentConnectivity') {
         this.online = Boolean(parsed.online);
         this.lastEvent = 'agent connectivity';
+      } else if (type === 'agentConfigMissing') {
+        this.connecting = false;
+        this.hasModelConfig = false;
+        this.lastEvent = 'agent config missing';
       } else if (type === 'agentReady') {
         this.connecting = false;
         this.hasModelConfig = true;
@@ -156,6 +161,14 @@ export class AgentRuntimeHost {
 
   getConfig(): string {
     return this.configStore.configJson();
+  }
+
+  getOnline(): string {
+    try {
+      return connection.hasDefaultNetSync() ? '1' : '0';
+    } catch (_) {
+      return '1';
+    }
   }
 
   baseUrl(): string {

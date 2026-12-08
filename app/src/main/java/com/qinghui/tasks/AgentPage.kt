@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,7 +86,7 @@ internal fun AgentPage(
     val host = remember(context) { AgentRuntimeHost.shared(context) }
     val configStore = remember(context) { AgentModelConfigStore(context) }
     var configured by remember { mutableStateOf(host.hasConfig()) }
-    var connecting by remember { mutableStateOf(host.hasConfig()) }
+    var connecting by remember { mutableStateOf(host.hasConfig() && !host.isAgentReady()) }
     var online by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
@@ -100,109 +101,122 @@ internal fun AgentPage(
     var renameTarget by remember { mutableStateOf<AgentConversationView?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<AgentConversationView?>(null) }
+    val listState = rememberLazyListState()
 
-    LaunchedEffect(host) {
-        host.events.collectLatest { event ->
-            when (event.optString("type")) {
-                "agentReady" -> {
-                    configured = true
-                    connecting = false
-                    error = ""
-                }
-                "agentConnecting" -> {
-                    connecting = true
-                    error = ""
-                }
-                "agentConnectivity" -> online = event.optBoolean("online", true)
-                "agentConfigMissing" -> {
-                    configured = false
-                    connecting = false
-                }
-                "agentSnapshot" -> {
-                    val next = mutableListOf<AgentChatMessage>()
-                    val rawMessages = event.optJSONArray("messages") ?: JSONArray()
-                    for (index in 0 until rawMessages.length()) {
-                        val item = rawMessages.optJSONObject(index) ?: continue
-                        val text = item.optString("text", "")
-                        if (text.isBlank()) continue
-                        next += AgentChatMessage(
-                            id = item.optString("id", index.toString()),
-                            user = item.optString("role") == "user",
-                            text = text,
-                        )
-                    }
-                    messages = next
-                    streamingText = event.optString("streamingText", "")
-                    val rawTools = event.optJSONArray("tools") ?: JSONArray()
-                    tools = buildList {
-                        for (index in 0 until rawTools.length()) {
-                            val item = rawTools.optJSONObject(index) ?: continue
-                            add(
-                                AgentToolView(
-                                    callId = item.optString("callId"),
-                                    name = item.optString("name"),
-                                    status = item.optString("status"),
-                                ),
-                            )
-                        }
-                    }
-                    val rawResults = event.optJSONArray("results") ?: JSONArray()
-                    results = buildList {
-                        for (index in 0 until rawResults.length()) {
-                            val item = rawResults.optJSONObject(index) ?: continue
-                            val task = item.optJSONObject("task")
-                            add(
-                                AgentResultView(
-                                    callId = item.optString("callId"),
-                                    toolName = item.optString("toolName"),
-                                    taskId = task?.optString("id").orEmpty(),
-                                    title = task?.optString("title").orEmpty(),
-                                    dueDate = task?.optString("dueDate").orEmpty(),
-                                    dueTime = task?.optString("dueTime").orEmpty(),
-                                    projectId = task?.optString("projectId").orEmpty(),
-                                    deleted = item.optBoolean("deleted"),
-                                    failed = item.optBoolean("isError"),
-                                ),
-                            )
-                        }
-                    }
-                    val failure = event.optJSONObject("failure")
-                    if (failure != null) {
-                        error = failure.optString("detail").ifBlank {
-                            failure.optString("reason")
-                        }
-                    }
-                    if (event.optString("status") == "idle") approval = null
-                }
-                "agentApproval" -> {
-                    approval = AgentApprovalView(
-                        operationId = event.optString("operationId"),
-                        name = event.optString("name"),
-                        arguments = event.optJSONObject("arguments")?.toString(2).orEmpty(),
+    fun applyEvent(event: JSONObject) {
+        when (event.optString("type")) {
+            "agentReady" -> {
+                configured = true
+                connecting = false
+                error = ""
+            }
+            "agentConnecting" -> {
+                connecting = true
+                error = ""
+            }
+            "agentConnectivity" -> online = event.optBoolean("online", true)
+            "agentConfigMissing" -> {
+                configured = false
+                connecting = false
+            }
+            "agentSnapshot" -> {
+                connecting = false
+                val next = mutableListOf<AgentChatMessage>()
+                val rawMessages = event.optJSONArray("messages") ?: JSONArray()
+                for (index in 0 until rawMessages.length()) {
+                    val item = rawMessages.optJSONObject(index) ?: continue
+                    val text = item.optString("text", "")
+                    if (text.isBlank()) continue
+                    next += AgentChatMessage(
+                        id = item.optString("id", index.toString()),
+                        user = item.optString("role") == "user",
+                        text = text,
                     )
                 }
-                "agentHistory" -> {
-                    val raw = event.optJSONArray("conversations") ?: JSONArray()
-                    conversations = buildList {
-                        for (index in 0 until raw.length()) {
-                            val item = raw.optJSONObject(index) ?: continue
-                            add(
-                                AgentConversationView(
-                                    id = item.optString("id"),
-                                    title = item.optString("title", "新会话"),
-                                    current = item.optBoolean("current"),
-                                ),
-                            )
-                        }
+                messages = next
+                streamingText = event.optString("streamingText", "")
+                val rawTools = event.optJSONArray("tools") ?: JSONArray()
+                tools = buildList {
+                    for (index in 0 until rawTools.length()) {
+                        val item = rawTools.optJSONObject(index) ?: continue
+                        add(
+                            AgentToolView(
+                                callId = item.optString("callId"),
+                                name = item.optString("name"),
+                                status = item.optString("status"),
+                            ),
+                        )
                     }
                 }
-                "agentTaskChanged" -> onTaskChanged()
-                "agentError" -> {
-                    connecting = false
-                    error = event.optString("message", "助手暂时不可用")
+                val rawResults = event.optJSONArray("results") ?: JSONArray()
+                results = buildList {
+                    for (index in 0 until rawResults.length()) {
+                        val item = rawResults.optJSONObject(index) ?: continue
+                        val task = item.optJSONObject("task")
+                        add(
+                            AgentResultView(
+                                callId = item.optString("callId"),
+                                toolName = item.optString("toolName"),
+                                taskId = task?.optString("id").orEmpty(),
+                                title = task?.optString("title").orEmpty(),
+                                dueDate = task?.optString("dueDate").orEmpty(),
+                                dueTime = task?.optString("dueTime").orEmpty(),
+                                projectId = task?.optString("projectId").orEmpty(),
+                                deleted = item.optBoolean("deleted"),
+                                failed = item.optBoolean("isError"),
+                            ),
+                        )
+                    }
+                }
+                val failure = event.optJSONObject("failure")
+                if (failure != null) {
+                    error = failure.optString("detail").ifBlank {
+                        failure.optString("reason")
+                    }
+                }
+                if (event.optString("status") == "idle") approval = null
+            }
+            "agentApproval" -> {
+                approval = AgentApprovalView(
+                    operationId = event.optString("operationId"),
+                    name = event.optString("name"),
+                    arguments = event.optJSONObject("arguments")?.toString(2).orEmpty(),
+                )
+            }
+            "agentHistory" -> {
+                val raw = event.optJSONArray("conversations") ?: JSONArray()
+                conversations = buildList {
+                    for (index in 0 until raw.length()) {
+                        val item = raw.optJSONObject(index) ?: continue
+                        add(
+                            AgentConversationView(
+                                id = item.optString("id"),
+                                title = item.optString("title", "新会话"),
+                                current = item.optBoolean("current"),
+                            ),
+                        )
+                    }
                 }
             }
+            "agentTaskChanged" -> onTaskChanged()
+            "agentError" -> {
+                connecting = false
+                error = event.optString("message", "助手暂时不可用")
+            }
         }
+    }
+
+    LaunchedEffect(host) {
+        host.lastSnapshot()?.let { raw ->
+            runCatching { applyEvent(JSONObject(raw)) }
+        }
+        host.events.collectLatest { event -> applyEvent(event) }
+    }
+
+    LaunchedEffect(messages.size, tools.size, results.size, streamingText.isNotBlank()) {
+        val count = messages.size + tools.size + results.size +
+            if (streamingText.isNotBlank()) 1 else 0
+        if (count > 0) listState.animateScrollToItem(count - 1)
     }
 
     Column(modifier.fillMaxSize()) {
@@ -249,7 +263,7 @@ internal fun AgentPage(
                             Modifier.size(64.dp).background(BlueSoft, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("AI", style = MaterialTheme.typography.titleLarge, color = Blue)
+                            QhIcon(Icons.Outlined.Assistant, null, tint = Blue, size = 30.dp)
                         }
                         Text("清辉助手", style = MaterialTheme.typography.titleLarge, color = Ink)
                         Text(
@@ -286,6 +300,7 @@ internal fun AgentPage(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     horizontal = QhSpacing.md,
