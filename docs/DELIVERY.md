@@ -23,6 +23,22 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
+## 助手页面 · Android 1.10.0（58）与 HarmonyOS 1.10.0（26）
+
+功能分支：`feat(both)/agent-production`；合入 main：`83d4a621`；发布分支：`release/1.10.0`；tag：`v1.10.0`。
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.10.0（58），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.10.0-58.apk` | 以 Release 同名 `.sha256` 为准 |
+| HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `2e63d180b3f160fdd09d2592b7b56dc4c2cd473fbbf63e6313e7325e8fe1a573` |
+
+- 更新日志：[`docs/releases/v1.10.0.md`](releases/v1.10.0.md)。Release 同时附带最新 CLI tag 的 CLI/Skill。
+- 助手从底栏第 5 项进入，Android 与 HarmonyOS 共用 Pi 运行时、8 个工具、逐次审批、业务结果卡、会话历史/重命名/删除和 Durable 恢复。
+- Android 数据库升级到 v19、HarmonyOS RelationalStore 升级到 v14，新增 `agent_operations`；模型 API Key 分别保存在 Android Keystore 和 HarmonyOS Asset Store，不进入源码或 Git。
+- 门禁：Android `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过；HarmonyOS Hypium 427/427、HAP 构建通过；运行时真实模型 E2E 覆盖创建任务、审批、业务卡、两会话、重命名、删除当前会话和空快照断言。
+- 设备验收（需求方当轮授权）：Android `emulator-5556` 完成助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史、重命名、删除当前会话、冷启动恢复和 200% 字体；HarmonyOS `127.0.0.1:5555` 完成模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史、重命名、删除当前会话、HAP 覆盖安装后冷启动恢复。
+- 未做：HarmonyOS 最大字号、TalkBack、视觉金标、HarmonyOS `requestInStream` HTTP 错误状态和通知实际触发。HarmonyOS 端仍为 unsigned Debug HAP。
+
 ## 最近删除生命周期 · Android 1.9.1（57）正式包与 HarmonyOS 0.4.1（25）
 
 功能提交：`cdba76c`；审查修正：`1d7dfb7`；合入 main：`7d7938d`。
