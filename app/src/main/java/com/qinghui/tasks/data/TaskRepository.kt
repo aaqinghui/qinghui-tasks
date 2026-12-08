@@ -120,17 +120,21 @@ class TaskRepository(
         }
     }
 
-    internal suspend fun purgeFromTrash(id: String): Task? = withContext(Dispatchers.IO) {
-        database.purgeFromTrash(id, System.currentTimeMillis())?.also {
-            TaskEvents.notifyChanged(appContext)
+    internal suspend fun purgeFromTrash(ids: List<String>): List<Task> = withContext(Dispatchers.IO) {
+        database.purgeFromTrash(ids, System.currentTimeMillis()).also {
+            if (it.isNotEmpty()) TaskEvents.notifyChanged(appContext)
         }
     }
 
-    internal suspend fun clearTrashPurge(id: String): Task? = withContext(Dispatchers.IO) {
-        database.clearTrashPurge(id, System.currentTimeMillis())?.also {
-            TaskEvents.notifyChanged(appContext)
+    internal suspend fun purgeFromTrash(id: String): Task? = purgeFromTrash(listOf(id)).singleOrNull()
+
+    internal suspend fun clearTrashPurge(ids: List<String>): List<Task> = withContext(Dispatchers.IO) {
+        database.clearTrashPurge(ids, System.currentTimeMillis()).also {
+            if (it.isNotEmpty()) TaskEvents.notifyChanged(appContext)
         }
     }
+
+    internal suspend fun clearTrashPurge(id: String): Task? = clearTrashPurge(listOf(id)).singleOrNull()
 
     internal suspend fun restore(id: String, project: TaskProject): Task = withContext(Dispatchers.IO) {
         database.restore(id, project).also { TaskEvents.notifyChanged(appContext) }

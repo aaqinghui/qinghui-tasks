@@ -1,7 +1,7 @@
 import { ChildNavigation } from '../components/QhChildNavigation';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
-import { QhTextButton } from '../components/QhPrimitives';
+import { QhButton, QhCheckbox, QhDivider, QhTextButton } from '../components/QhPrimitives';
 import { QhConfirmDialog, QhSnackbar } from '../components/QhFeedback';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
@@ -17,14 +17,18 @@ export struct RecentlyDeletedPage {
   @Consumer('qhChildNavigation') navigation: ChildNavigation = new ChildNavigation();
   private dismissTarget: () => void = () => {
     if (!this.busy) {
-      if (this.deleteTarget !== undefined) { this.deleteTarget = undefined; }
-      else { this.target = undefined; }
+      if (this.deleteTargets.length > 0) { this.deleteTargets = []; }
+      else if (this.target !== undefined) { this.target = undefined; }
+      else if (this.selecting) { this.exitSelection(); }
     }
   };
-  @Monitor('target', 'busy', 'deleteTarget')
+  @Monitor('target', 'busy', 'deleteTargets', 'selecting')
   targetChanged(): void {
-    if (this.target || this.busy || this.deleteTarget) { this.navigation.addLayer(this.dismissTarget); }
-    else { this.navigation.removeLayer(this.dismissTarget); }
+    if (this.target || this.busy || this.deleteTargets.length > 0 || this.selecting) {
+      this.navigation.addLayer(this.dismissTarget);
+    } else {
+      this.navigation.removeLayer(this.dismissTarget);
+    }
   }
 
   @Provider('qhAppearancePage') appearancePage: string = 'trash';
@@ -37,17 +41,19 @@ export struct RecentlyDeletedPage {
   @Local projects: TaskProject[] = [];
   @Local pendingCount: number = 0;
   @Local target: Task | undefined = undefined;
-  @Local deleteTarget: Task | undefined = undefined;
+  @Local deleteTargets: Task[] = [];
   @Local loading: boolean = true;
   @Local busy: boolean = false;
   @Local restoringId: string = '';
-  @Local purgingId: string = '';
+  @Local deletingIds: string[] = [];
+  @Local selecting: boolean = false;
+  @Local selectedIds: string[] = [];
   @Local readError: string = '';
   @Local limit: number = 50;
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
   @Local snackbarAction: string = '';
-  @Local snackbarTask: Task | undefined = undefined;
+  @Local snackbarTasks: Task[] = [];
   private generation: number = -1;
   private requestId: number = 0;
   private snackbarTimer: number = -1;
@@ -94,6 +100,11 @@ export struct RecentlyDeletedPage {
         this.tasks = deleted;
         this.projects = projects;
         this.pendingCount = pending.length;
+        this.selectedIds = TrashLifecycle.availableSelected(this.selectedIds,
+          deleted.map((task: Task) => task.id));
+        if (this.selecting && deleted.length === 0) {
+          this.exitSelection();
+        }
       }
     } catch (error) {
       if (id === this.requestId) {
@@ -119,8 +130,56 @@ export struct RecentlyDeletedPage {
     return this.destinations().some((project: TaskProject) => project.id === id);
   }
 
-  private async restore(task: Task, projectId: string): Promise<void> {
+  private availableIds(): string[] {
+    return this.tasks.map((task: Task) => task.id);
+  }
+
+  private selectedTasks(): Task[] {
+    return this.tasks.filter((task: Task) => this.selectedIds.indexOf(task.id) >= 0);
+  }
+
+  private selectedCount(): number {
+    return this.selectedTasks().length;
+  }
+
+  private allSelected(): boolean {
+    return TrashLifecycle.allSelected(this.selectedIds, this.availableIds());
+  }
+
+  private startSelection(): void {
     if (this.busy) {
+      return;
+    }
+    this.target = undefined;
+    this.selectedIds = [];
+    this.selecting = true;
+  }
+
+  private exitSelection(): void {
+    this.selecting = false;
+    this.selectedIds = [];
+  }
+
+  private toggleSelection(id: string): void {
+    if (this.busy) {
+      return;
+    }
+    this.selectedIds = TrashLifecycle.toggleSelected(this.selectedIds, id);
+  }
+
+  private toggleSelectAll(): void {
+    if (this.busy) {
+      return;
+    }
+    this.selectedIds = TrashLifecycle.toggleAllSelected(this.selectedIds, this.availableIds());
+  }
+
+  private displayedTasks(): Task[] {
+    return this.selecting ? this.tasks : this.tasks.slice(0, this.limit);
+  }
+
+  private async restore(task: Task, projectId: string): Promise<void> {
+    if (this.busy || this.selecting) {
       return;
     }
     this.target = undefined;
@@ -144,60 +203,66 @@ export struct RecentlyDeletedPage {
     }
   }
 
-  private showSnackbar(message: string, action: string = '', task: Task | undefined = undefined): void {
+  private showSnackbar(message: string, action: string = '', tasks: Task[] = []): void {
     if (this.snackbarTimer >= 0) {
       clearTimeout(this.snackbarTimer);
       this.snackbarTimer = -1;
     }
     this.snackbarMessage = message;
     this.snackbarAction = action;
-    this.snackbarTask = task;
+    this.snackbarTasks = tasks;
     this.snackbarVisible = true;
     this.snackbarTimer = setTimeout(() => {
       this.snackbarVisible = false;
-      this.snackbarTask = undefined;
+      this.snackbarTasks = [];
       this.snackbarTimer = -1;
     }, QhInteractionRules.shortFeedbackMillis);
   }
 
-  private async purge(task: Task): Promise<void> {
-    if (this.busy) {
+  private async purge(tasks: Task[]): Promise<void> {
+    if (this.busy || tasks.length === 0) {
       return;
     }
-    this.deleteTarget = undefined;
+    const ids = tasks.map((task: Task) => task.id);
+    this.deleteTargets = [];
     this.busy = true;
-    this.purgingId = task.id;
+    this.deletingIds = ids;
     try {
-      if (!await TaskRepository.shared().purgeFromTrash(task.id)) {
+      const purged = await TaskRepository.shared().purgeFromTrashMany(ids);
+      if (purged.length === 0) {
         throw new Error('Task was removed');
       }
+      this.exitSelection();
       this.requestBackgroundSync();
       await this.load();
       this.showSnackbar(
-        QhInteractionRules.trashDeletedMessageTemplate.replace('%s', task.title),
+        tasks.length === 1
+          ? QhInteractionRules.trashDeletedMessageTemplate.replace('%s', tasks[0].title)
+          : QhInteractionRules.trashBatchDeletedMessageTemplate.replace('%d', `${tasks.length}`),
         QhInteractionRules.trashUndoAction,
-        task
+        tasks
       );
     } catch (error) {
       await this.load();
       this.showSnackbar(QhInteractionRules.trashDeleteFailure);
     } finally {
-      this.purgingId = '';
+      this.deletingIds = [];
       this.busy = false;
     }
   }
 
-  private async undoPurge(task: Task): Promise<void> {
-    if (this.busy) {
+  private async undoPurge(tasks: Task[]): Promise<void> {
+    if (this.busy || tasks.length === 0) {
       return;
     }
     this.busy = true;
     try {
-      if (!await TaskRepository.shared().clearTrashPurge(task.id)) {
+      const restored = await TaskRepository.shared().clearTrashPurgeMany(tasks.map((task: Task) => task.id));
+      if (restored.length === 0) {
         throw new Error('Task was synced');
       }
       this.snackbarVisible = false;
-      this.snackbarTask = undefined;
+      this.snackbarTasks = [];
       this.requestBackgroundSync();
       await this.load();
     } catch (error) {
@@ -234,6 +299,12 @@ export struct RecentlyDeletedPage {
       ? qhRoleColors(this.dark, 'trash', 'card').primarySoft : qhColors(this.dark).surface;
   }
 
+  private selectedBackground(): string {
+    return qhRole('trash', 'card').accent.length > 0
+      ? qhRoleColors(this.dark, 'trash', 'card').primarySoft
+      : qhRoleColors(this.dark, 'trash', 'row').primarySoft;
+  }
+
   @Builder
   deletedDetails(task: Task) {
     Text(task.title).width('100%').fontSize(QhType.bodyLargeSize).fontWeight(QhWeights.semibold)
@@ -259,10 +330,10 @@ export struct RecentlyDeletedPage {
           else { this.target = task; }
         } })
       Blank()
-      QhTextButton({ label: this.purgingId === task.id
+      QhTextButton({ label: this.deletingIds.indexOf(task.id) >= 0
         ? QhInteractionRules.trashDeletingLabel : QhInteractionRules.trashDeleteAction,
         tone: 'danger', dark: this.dark,
-        isEnabled: !this.busy, onTap: () => { this.deleteTarget = task; } })
+        isEnabled: !this.busy, onTap: () => { this.deleteTargets = [task]; } })
     }.width('100%')
   }
 
@@ -290,8 +361,29 @@ export struct RecentlyDeletedPage {
     Column({ space: QhSpacing.xs }) {
       ForEach(qhOrder('trash'), (slot: string) => {
         if (slot === 'items') {
-          this.deletedDetails(task)
-        } else {
+          Row({ space: QhSpacing.xs }) {
+            if (this.selecting) {
+              QhCheckbox({
+                checked: this.selectedIds.indexOf(task.id) >= 0,
+                dark: this.dark,
+                isEnabled: !this.busy,
+                accessibilityLabel:
+                  `${this.selectedIds.indexOf(task.id) >= 0 ? '取消选择' : '选择'}：${task.title}`,
+                onCheckedChange: () => { this.toggleSelection(task.id); }
+              })
+            }
+            Column({ space: QhSpacing.xs }) {
+              this.deletedDetails(task)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            .onClick(() => {
+              if (this.selecting) { this.toggleSelection(task.id); }
+            })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+        } else if (!this.selecting) {
           this.restoreLocation(task)
         }
       }, (slot: string) => slot)
@@ -300,17 +392,47 @@ export struct RecentlyDeletedPage {
     .padding(QhSpacing.md)
     .alignItems(HorizontalAlign.Start)
     .borderRadius(qhRole('trash', 'card').radius)
-    .backgroundColor(this.cardBackground())
+    .backgroundColor(this.selecting && this.selectedIds.indexOf(task.id) >= 0
+      ? this.selectedBackground() : this.cardBackground())
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
         QhTopBar({
-          title: '最近删除', dark: this.dark, showBack: true, showSearch: false, showMore: false,
+          title: this.selecting
+            ? QhInteractionRules.trashSelectedCountTemplate.replace('%d', `${this.selectedCount()}`)
+            : '最近删除',
+          dark: this.dark,
+          showBack: true,
+          backIcon: this.selecting ? 'close' : 'arrow_back',
+          backLabel: this.selecting ? QhInteractionRules.trashExitSelection : '返回',
+          showSearch: false,
+          showMore: false,
           onBack: () => {
-            if (this.target || this.deleteTarget) { this.dismissTarget(); }
-            else if (!this.busy) { this.onClose(); }
+            if (this.deleteTargets.length > 0 || this.target !== undefined || this.selecting) {
+              this.dismissTarget();
+            } else if (!this.busy) {
+              this.onClose();
+            }
+          },
+          trailingAction: () => {
+            if (this.selecting) {
+              QhTextButton({
+                label: this.allSelected()
+                  ? QhInteractionRules.trashDeselectAll : QhInteractionRules.trashSelectAll,
+                dark: this.dark,
+                isEnabled: !this.busy && this.tasks.length > 0,
+                onTap: () => { this.toggleSelectAll(); }
+              })
+            } else if (this.tasks.length > 0) {
+              QhTextButton({
+                label: QhInteractionRules.trashSelectAction,
+                dark: this.dark,
+                isEnabled: !this.busy,
+                onTap: () => { this.startSelection(); }
+              })
+            }
           }
         })
         Scroll(this.listScroller) {
@@ -335,10 +457,10 @@ export struct RecentlyDeletedPage {
                 .fontSize(QhType.bodyMediumSize).fontColor(qhColors(this.dark).mutedStrong)
             }
             if (this.target !== undefined && qhOrder('trash')[0] === 'dest') { this.targetPicker(this.target) }
-            ForEach(this.tasks.slice(0, this.limit), (task: Task) => {
+            ForEach(this.displayedTasks(), (task: Task) => {
               this.deletedRow(task)
             }, (task: Task) => `${task.id}-${task.deletedAt}-${task.version}`)
-            if (this.tasks.length > this.limit) {
+            if (!this.selecting && this.tasks.length > this.limit) {
               QhTextButton({ label: QhInteractionRules.trashShowMore, dark: this.dark, onTap: () => { this.limit += 50; } })
             }
             if (this.target !== undefined && qhOrder('trash')[0] !== 'dest') { this.targetPicker(this.target) }
@@ -346,18 +468,45 @@ export struct RecentlyDeletedPage {
           .width('100%').alignItems(HorizontalAlign.Start).padding(QhSpacing.md)
         }
         .layoutWeight(1).width('100%').align(Alignment.TopStart)
+        if (this.selecting) {
+          Column() {
+            QhDivider({ dark: this.dark })
+            Row({ space: QhSpacing.sm }) {
+              QhButton({
+                label: this.deletingIds.length > 0
+                  ? QhInteractionRules.trashBatchDeletingLabel
+                  : QhInteractionRules.trashBatchDeleteActionTemplate.replace('%d', `${this.selectedCount()}`),
+                tone: 'danger',
+                dark: this.dark,
+                stretch: true,
+                isEnabled: this.selectedCount() > 0 && !this.busy,
+                onTap: () => { this.deleteTargets = this.selectedTasks(); }
+              })
+                .layoutWeight(1)
+            }
+            .width('100%')
+            .padding(QhSpacing.sm)
+            .alignItems(VerticalAlign.Center)
+          }
+          .width('100%')
+          .backgroundColor(qhColors(this.dark).surface)
+        }
       }
       .width('100%').height('100%').backgroundColor(qhColors(this.dark).canvas)
-      if (this.deleteTarget !== undefined) {
+      if (this.deleteTargets.length > 0) {
         QhConfirmDialog({
           dark: this.dark,
           page: 'trash',
-          title: QhInteractionRules.trashDeleteTitle,
-          body: QhInteractionRules.trashDeleteBodyTemplate.replace('%s', this.deleteTarget.title),
+          title: this.deleteTargets.length === 1
+            ? QhInteractionRules.trashDeleteTitle
+            : QhInteractionRules.trashBatchDeleteTitleTemplate.replace('%d', `${this.deleteTargets.length}`),
+          body: this.deleteTargets.length === 1
+            ? QhInteractionRules.trashDeleteBodyTemplate.replace('%s', this.deleteTargets[0].title)
+            : QhInteractionRules.trashBatchDeleteBody,
           confirmLabel: QhInteractionRules.trashDeleteAction,
           cancelLabel: '取消',
-          onCancel: () => { this.deleteTarget = undefined; },
-          onConfirm: () => { this.purge(this.deleteTarget as Task); }
+          onCancel: () => { this.deleteTargets = []; },
+          onConfirm: () => { this.purge(this.deleteTargets); }
         })
       }
       if (this.snackbarVisible) {
@@ -367,13 +516,10 @@ export struct RecentlyDeletedPage {
           message: this.snackbarMessage,
           action: this.snackbarAction,
           onAction: () => {
-            const task = this.snackbarTask;
-            if (task !== undefined) {
-              this.undoPurge(task);
-            }
+            this.undoPurge(this.snackbarTasks);
           }
         })
-        .margin({ left: QhSpacing.md, right: QhSpacing.md, bottom: QhSpacing.md })
+        .margin({ left: QhSpacing.md, right: QhSpacing.md, bottom: this.selecting ? 72 : QhSpacing.md })
       }
     }
     .width('100%').height('100%')

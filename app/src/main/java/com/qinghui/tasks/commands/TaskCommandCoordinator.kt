@@ -209,20 +209,21 @@ internal class TaskCommandCoordinator(
             }
         }
 
-    suspend fun purgeFromTrash(generation: Long, id: String): TaskCommandOutcome =
+    suspend fun purgeFromTrash(generation: Long, ids: List<String>): TaskCommandOutcome =
         TaskWorkspace.edit(generation) {
             withContext(Dispatchers.IO) {
-                val purged = repository.purgeFromTrash(id)
-                    ?: error("任务已从最近删除中移除")
-                TaskCommandOutcome(message = "已删除「${purged.title}」")
+                val purged = repository.purgeFromTrash(ids)
+                if (purged.isEmpty()) error("任务已从最近删除中移除")
+                val message = if (purged.size == 1) "已删除「${purged.first().title}」" else "已删除 ${purged.size} 项任务"
+                TaskCommandOutcome(message = message)
             }
         }
 
-    suspend fun clearTrashPurge(generation: Long, id: String): TaskCommandOutcome =
+    suspend fun clearTrashPurge(generation: Long, ids: List<String>): TaskCommandOutcome =
         TaskWorkspace.edit(generation) {
             withContext(Dispatchers.IO) {
-                repository.clearTrashPurge(id)
-                    ?: error("任务已同步，无法撤销")
+                val restored = repository.clearTrashPurge(ids)
+                if (restored.isEmpty()) error("任务已同步，无法撤销")
                 TaskCommandOutcome(message = "已撤销删除")
             }
         }

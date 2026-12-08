@@ -527,6 +527,7 @@ export struct QhCheckbox {
   @Param indeterminate: boolean = false;
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
+  @Param accessibilityLabel: string = '';
   @Event onCheckedChange: (checked: boolean) => void = (checked: boolean) => {};
 
   build() {
@@ -561,7 +562,8 @@ export struct QhCheckbox {
         this.onCheckedChange(!this.checked);
       }
     })
-    .accessibilityText(this.checked ? '取消选择' : '选择')
+    .accessibilityText(this.accessibilityLabel.length > 0
+      ? this.accessibilityLabel : (this.checked ? '取消选择' : '选择'))
   }
 }
 
