@@ -12,7 +12,8 @@ from pathlib import Path
 
 
 BRANCH_PATTERN = re.compile(
-    r"^(?:feat|fix|docs|chore)(?:\([a-z][a-z0-9-]*\))?/[a-z0-9][a-z0-9._-]*$"
+    r"^(?:(?:feat|fix|docs|chore)(?:\([a-z][a-z0-9-]*\))?/[a-z0-9][a-z0-9._-]*"
+    r"|release/[0-9]+\.[0-9]+\.[0-9]+)$"
 )
 
 
@@ -65,7 +66,8 @@ def validate_branch(branch: str) -> None:
         raise WorktreeError("do not use the codex/ branch prefix")
     if not BRANCH_PATTERN.fullmatch(branch):
         raise WorktreeError(
-            "branch must look like feat(both)/slug, fix/slug, docs/slug or chore/slug"
+            "branch must look like feat(both)/slug, fix/slug, docs/slug, chore/slug "
+            "or release/x.y.z"
         )
 
 

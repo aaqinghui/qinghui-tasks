@@ -30,10 +30,19 @@ class AgentWorktreeTest(unittest.TestCase):
             "fix/month-view",
             "docs/agent-worktree-gate",
             "chore/tooling",
+            "release/1.10.0",
         ):
             validate_branch(branch)
 
-        for branch in ("main", "codex/task", "feature/task", "fix/", "fix/Upper"):
+        for branch in (
+            "main",
+            "codex/task",
+            "feature/task",
+            "fix/",
+            "fix/Upper",
+            "release/1.10",
+            "release/x.y.z",
+        ):
             with self.assertRaises(WorktreeError):
                 validate_branch(branch)
 
