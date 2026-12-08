@@ -230,6 +230,20 @@
       "states": ["default", "selected", "today"],
       "grid": "3x4",
       "behavior": "Month cells use the shared projected task and external-event counts"
+    },
+    {
+      "name": "QhAgentTypingIndicator",
+      "variants": ["typing"],
+      "states": ["waiting", "reduced-motion"],
+      "minHeight": 40,
+      "behavior": "Appears 150ms after send while no visible reply exists; three staggered dots, static under reduced motion"
+    },
+    {
+      "name": "QhContextMenu",
+      "variants": ["message"],
+      "states": ["open", "dismissed"],
+      "minTouch": 48,
+      "behavior": "Long-press target opens a bottom action menu; the action runs before the menu dismisses"
     }
   ]
 }

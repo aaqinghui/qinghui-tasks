@@ -279,6 +279,14 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 6. **第一版不新增 `source` 字段**。Agent 操作审计使用 `operationId`、`X-Device-Id` 和 `X-Qinghui-Client`；如果后续任务历史需要区分 Agent，再加服务端字段。
 7. **移动端工具执行走本地 Repository + 同步**；CLI 只作为桌面 Skill 的执行器和语义参照，不在 Android/Harmony 上启动 CLI 进程。
 
+## 9.1 工具开关与提示词（2026-12-08）
+
+- 助手设置按工具名开关；未开启的工具不进入 Pi 的会话级 `tools` allowlist，模型的工具列表不再出现该工具。
+- native `callTool` 在执行前再次校验开关，关闭时返回稳定错误 `TOOL_DISABLED`，防止绕过 UI 或提示词。
+- 缺失 `enabledTools` 视为全部开启；显式空数组表示全部关闭，两者不能合并。
+- 自定义指令只追加在固定的时间、安全、审批和工具规则之后，不能替换核心提示；支持 `{{time}}`、`{{date}}`、`{{datetime}}`、`{{timezone}}`、`{{weekday}}`，未知变量在保存时拒绝。
+- 每次发送前重新渲染系统提示，时间精确到分钟并带 IANA 时区和星期；恢复历史会话同样刷新。
+
 ## 10. 下一步
 
 1. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures，字段与审批按第 9 节冻结。

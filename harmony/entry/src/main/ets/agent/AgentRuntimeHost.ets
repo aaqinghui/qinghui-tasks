@@ -38,6 +38,7 @@ export class AgentRuntimeHost {
   @Trace hasModelConfig: boolean = false;
   @Trace connecting: boolean = true;
   @Trace online: boolean = true;
+  @Trace awaitingReply: boolean = false;
 
   controller: webview.WebviewController = new webview.WebviewController();
   private fixedOriginLoaded: boolean = false;
@@ -94,7 +95,26 @@ export class AgentRuntimeHost {
       } else if (type === 'agentSnapshot') {
         this.connecting = false;
         this.snapshotJson = message;
+        const snapshot = JSON.parse(message) as Record<string, Object>;
+        const streamingText = String(snapshot.streamingText ?? '');
+        const rawTools = snapshot.tools as Object[] | undefined;
+        const activeTool = rawTools !== undefined && rawTools.some((item: Object) => {
+          const tool = item as Record<string, Object>;
+          const status = String(tool.status ?? '');
+          return status === 'running' || status === 'pending';
+        });
+        if (streamingText.length > 0 || activeTool) {
+          this.awaitingReply = false;
+        }
         this.lastEvent = 'agent snapshot';
+      } else if (type === 'agentRun') {
+        const phase = String(parsed.phase ?? '');
+        if (phase === 'submitted') {
+          this.awaitingReply = true;
+        } else if (phase === 'settled' || phase === 'stopped' || phase === 'failed') {
+          this.awaitingReply = false;
+        }
+        this.lastEvent = 'agent run';
       } else if (type === 'agentApproval') {
         this.approvalJson = message;
         this.lastEvent = 'agent approval';
@@ -126,6 +146,7 @@ export class AgentRuntimeHost {
         this.lastEvent = 'agent history';
       } else if (type === 'agentError') {
         this.connecting = false;
+        this.awaitingReply = false;
         this.error = String(parsed.message ?? '助手暂时不可用');
         this.lastEvent = 'agent error';
       } else {
@@ -166,6 +187,7 @@ export class AgentRuntimeHost {
   prepareWebViewRebuild(): void {
     this.fixedOriginLoaded = false;
     this.ready = false;
+    this.awaitingReply = false;
     this.lastEvent = 'webview rebuilding';
   }
 
@@ -213,6 +235,14 @@ export class AgentRuntimeHost {
     return this.configStore.model();
   }
 
+  enabledTools(): string[] {
+    return this.configStore.enabledTools();
+  }
+
+  promptTemplate(): string {
+    return this.configStore.promptTemplate();
+  }
+
   startHttp(requestId: string, method: string, url: string, headersJson: string, body: string | null): void {
     this.httpBridge.start(requestId, method, url, headersJson, body);
   }
@@ -227,7 +257,18 @@ export class AgentRuntimeHost {
     apiKey: string,
     context?: common.UIAbilityContext,
   ): Promise<void> {
-    await this.configStore.save(baseUrl, model, apiKey);
+    await this.saveSettings(baseUrl, model, apiKey, this.enabledTools(), this.promptTemplate(), context);
+  }
+
+  async saveSettings(
+    baseUrl: string,
+    model: string,
+    apiKey: string,
+    enabledTools: string[],
+    promptTemplate: string,
+    context?: common.UIAbilityContext,
+  ): Promise<void> {
+    await this.configStore.saveSettings(baseUrl, model, apiKey, enabledTools, promptTemplate);
     this.hasModelConfig = true;
     this.connecting = true;
     if (context !== undefined) {
@@ -267,14 +308,17 @@ export class AgentRuntimeHost {
     if (text.trim().length === 0) {
       return;
     }
+    this.awaitingReply = true;
     this.runJs(`window.QhAgent && window.QhAgent.send(${JSON.stringify(text)})`);
   }
 
   stopGeneration(): void {
+    this.awaitingReply = false;
     this.runJs('window.QhAgent && window.QhAgent.stop()');
   }
 
   newConversation(): void {
+    this.awaitingReply = false;
     this.runJs('window.QhAgent && window.QhAgent.newConversation()');
   }
 
@@ -286,6 +330,7 @@ export class AgentRuntimeHost {
     if (id.length === 0) {
       return;
     }
+    this.awaitingReply = false;
     this.runJs(`window.QhAgent && window.QhAgent.openConversation(${JSON.stringify(id)})`);
   }
 
@@ -309,6 +354,15 @@ export class AgentRuntimeHost {
   }
 
   callTool(name: string, argsJson: string, operationId: string): string {
+    if (this.configStore.enabledTools().indexOf(name) < 0) {
+      return JSON.stringify({
+        ok: false,
+        code: 'TOOL_DISABLED',
+        message: '该工具已在助手设置中关闭',
+        data: null,
+        details: null
+      });
+    }
     if (this.toolExecutor === undefined) {
       return JSON.stringify({
         ok: false,
@@ -326,6 +380,7 @@ export class AgentRuntimeHost {
 
   onRenderExited(): void {
     this.ready = false;
+    this.awaitingReply = false;
     this.rendererRestarts += 1;
     this.lastEvent = 'renderer exited';
     this.fixedOriginLoaded = false;

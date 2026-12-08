@@ -33,8 +33,23 @@
       "harmony": ["QhMenu({"]
     }
   },
-  "sceneOnly": ["about", "agenda", "assistant", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "weekWidget", "workspaceResults", "year"],
+  "sceneOnly": ["about", "agenda", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "weekWidget", "workspaceResults", "year"],
   "actions": {
+    "agent.messageMenu": {
+      "label": "助手消息 → 长按复制或选择文本",
+      "scene": "assistant",
+      "presentation": "inputSheet",
+      "dismissOnBackdrop": true,
+      "android": [
+        ["AgentPage.kt#AgentPage", "contextMessage?.let {", "QhContextMenu("],
+        ["design/QhContextMenu.kt#QhContextMenu", "QhBottomFormHost("]
+      ],
+      "harmony": [
+        ["components/AgentPage.ets#AgentPage.messageRow", ".onAction(", "this.openContextMenu(message)"],
+        ["components/AgentPage.ets#AgentPage.build", "if (this.contextMessageId.length > 0) {", "QhContextMenu("],
+        ["components/QhContextMenu.ets#QhContextMenu.build", "QhFormHost({ presentation: 'sheet'"]
+      ]
+    },
     "template.browse": {
       "label": "清单菜单 → 模板库",
       "scene": "templates",

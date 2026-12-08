@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap
 data class AgentHostState(
     val ready: Boolean = false,
     val agentReady: Boolean = false,
+    val awaitingReply: Boolean = false,
     val origin: String = "",
     val indexedDb: Boolean = false,
     val webViewGeneration: Int = 0,
@@ -112,14 +113,17 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun send(text: String) {
         if (text.isBlank()) return
+        _state.update { it.copy(awaitingReply = true) }
         evaluate("window.QhAgent && window.QhAgent.send(${JSONObject.quote(text)})")
     }
 
     fun stopGeneration() {
+        _state.update { it.copy(awaitingReply = false) }
         evaluate("window.QhAgent && window.QhAgent.stop()")
     }
 
     fun newConversation() {
+        _state.update { it.copy(awaitingReply = false) }
         evaluate("window.QhAgent && window.QhAgent.newConversation()")
     }
 
@@ -129,6 +133,7 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun openConversation(id: String) {
         if (id.isBlank()) return
+        _state.update { it.copy(awaitingReply = false) }
         evaluate("window.QhAgent && window.QhAgent.openConversation(${JSONObject.quote(id)})")
     }
 
@@ -157,7 +162,7 @@ class AgentRuntimeHost private constructor(context: Context) {
         container?.removeAllViews()
         webView?.destroy()
         webView = null
-        _state.update { it.copy(ready = false, error = "") }
+        _state.update { it.copy(ready = false, awaitingReply = false, error = "") }
         ensureWebView()
     }
 
@@ -219,6 +224,14 @@ class AgentRuntimeHost private constructor(context: Context) {
     inner class HostBridge {
         @JavascriptInterface
         fun callTool(name: String, argsJson: String, operationId: String): String {
+            if (name !in configStore.loadDraft().enabledTools) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("code", "TOOL_DISABLED")
+                    .put("message", "该工具已在助手设置中关闭")
+                    .put("data", JSONObject.NULL)
+                    .toString()
+            }
             val write = name in WRITE_TOOLS
             val approved = !write || approvedOperations.remove(operationId)
             return AgentToolBridge.call(toolExecutor, name, argsJson, operationId, approved)
@@ -270,7 +283,45 @@ class AgentRuntimeHost private constructor(context: Context) {
 
                     "agentSnapshot" -> {
                         lastSnapshotJson = json
-                        _state.update { it.copy(agentReady = true) }
+                        val streaming = event.optString("streamingText")
+                        val rawTools = event.optJSONArray("tools")
+                        var activeTool = false
+                        if (rawTools != null) {
+                            for (index in 0 until rawTools.length()) {
+                                val status = rawTools.optJSONObject(index)?.optString("status").orEmpty()
+                                if (status == "running" || status == "pending") {
+                                    activeTool = true
+                                    break
+                                }
+                            }
+                        }
+                        _state.update {
+                            it.copy(
+                                agentReady = true,
+                                awaitingReply = if (streaming.isNotBlank() || activeTool) {
+                                    false
+                                } else {
+                                    it.awaitingReply
+                                },
+                            )
+                        }
+                    }
+
+                    "agentRun" -> {
+                        val phase = event.optString("phase")
+                        _state.update {
+                            it.copy(
+                                awaitingReply = when (phase) {
+                                    "submitted" -> true
+                                    "settled", "stopped", "failed" -> false
+                                    else -> it.awaitingReply
+                                },
+                            )
+                        }
+                    }
+
+                    "agentError" -> _state.update {
+                        it.copy(awaitingReply = false)
                     }
 
                     "agentReady" -> _state.update { it.copy(agentReady = true) }
