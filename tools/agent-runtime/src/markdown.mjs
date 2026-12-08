@@ -53,7 +53,7 @@ function parseInlines(children, depth = 0) {
   if (!Array.isArray(children) || depth > MAX_DEPTH) {
     return root;
   }
-  const stack = [{ inlines: root }];
+  const stack = [{ inlines: root, type: "root" }];
   let count = 0;
   for (const token of children) {
     if (count >= MAX_INLINES) {
@@ -73,21 +73,21 @@ function parseInlines(children, depth = 0) {
         if (stack.length <= MAX_DEPTH) {
           const node = { kind: "strong", inlines: [] };
           pushInline(current, node);
-          stack.push(node);
+          stack.push({ inlines: node.inlines, type: "strong_open", node });
         }
         break;
       case "em_open":
         if (stack.length <= MAX_DEPTH) {
           const node = { kind: "em", inlines: [] };
           pushInline(current, node);
-          stack.push(node);
+          stack.push({ inlines: node.inlines, type: "em_open", node });
         }
         break;
       case "s_open":
         if (stack.length <= MAX_DEPTH) {
           const node = { kind: "strike", inlines: [] };
           pushInline(current, node);
-          stack.push(node);
+          stack.push({ inlines: node.inlines, type: "s_open", node });
         }
         break;
       case "link_open":
@@ -98,20 +98,27 @@ function parseInlines(children, depth = 0) {
             inlines: [],
           };
           pushInline(current, node);
-          stack.push(node);
+          stack.push({ inlines: node.inlines, type: "link_open", node });
         }
         break;
       case "strong_close":
       case "em_close":
       case "s_close":
-      case "link_close":
-        if (stack.length > 1) {
-          stack.pop();
+      case "link_close": {
+        const openType = token.type.replace("_close", "_open");
+        for (let index = stack.length - 1; index > 0; index -= 1) {
+          if (stack[index].type === openType) {
+            stack.length = index;
+            break;
+          }
         }
         break;
+      }
       case "image": {
         const alt = String(token.content || "").trim();
-        pushInline(current, textNode(alt.length > 0 ? alt : "图片"));
+        if (alt.length > 0) {
+          pushInline(current, textNode(alt));
+        }
         break;
       }
       case "softbreak":
@@ -168,11 +175,11 @@ function parseList(tokens, openIndex, closeIndex, ordered, depth) {
     items.push(task ? { blocks, task } : { blocks });
     index = itemClose + 1;
   }
-  const start = ordered ? Number(tokens[openIndex].attrGet("start") || 1) : 1;
+  const start = ordered ? Number(tokens[openIndex].attrGet("start") ?? 1) : 1;
   return {
     kind: "list",
     ordered,
-    start: Number.isFinite(start) && start > 0 ? start : 1,
+    start: Number.isFinite(start) && start >= 0 ? start : 1,
     items,
   };
 }

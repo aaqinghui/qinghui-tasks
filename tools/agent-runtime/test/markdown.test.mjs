@@ -34,6 +34,8 @@ const rich = markdownToAst([
 assert.deepEqual(kinds(rich), [
   "heading", "paragraph", "list", "list", "quote", "code", "table", "hr", "paragraph",
 ]);
+assert.equal(markdownToAst("![](https://example.com/empty.png)").blocks.length, 0);
+assert.equal(markdownToAst("![图示](https://example.com/a.png)").blocks[0].inlines[0].text, "图示");
 assert.equal(rich.blocks[0].level, 1);
 const paragraph = rich.blocks[1];
 assert.deepEqual(paragraph.inlines.map((node) => node.kind), [

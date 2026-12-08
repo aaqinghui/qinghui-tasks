@@ -7,9 +7,24 @@
 ```bash
 cd tools/agent-runtime
 npm ci
+npm test
 npm run build
 npm run sync
 ```
+
+`npm test` 覆盖运行时协议和 Markdown AST；`npm run build` 生成隐藏页面。
+
+## Markdown
+
+`src/markdown.mjs` 用 `markdown-it` 解析消息，输出 `v: 1` 的块级 AST：标题、段落、列表、
+引用、代码块、表格、分隔线，以及粗体、斜体、删除线、行内代码、链接等行内节点。原始
+Markdown 文本仍是消息权威数据，AST 只用于展示，可随时从原文重建。
+
+- 流式输出每 120ms 合批解析一次，生成结束后完整解析校正；未变化的消息不重复推送。
+- 图片只输出 alt 文本，不加载远程资源；原始 HTML 按文本显示。
+- 链接只保留 `http`/`https`/`mailto`，两端打开前再次校验。
+- 单条源文本上限 64 KiB，代码块 32 KiB，块和行内节点有数量上限；超限时事件带
+  `truncated`，原始文本不受影响。
 
 `npm run sync` 把同一份产物写入：
 
@@ -37,6 +52,7 @@ npm run sync
 
 - `agentReady` / `agentConfigMissing`
 - `agentSnapshot`：用户/assistant 消息、`streamingText`、工具状态
+- `agentMarkdown`：同一会话的 Markdown AST；`reset` 表示整份替换，`streaming` 是当前流式消息
 - `agentApproval`
 - `agentHistory`
 - `agentError`

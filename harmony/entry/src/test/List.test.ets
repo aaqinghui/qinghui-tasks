@@ -12,6 +12,7 @@ import taskEditorLogicTest from './TaskEditorLogic.test';
 import iconCatalogTest from './IconCatalog.test';
 import agentToolExecutorTest from './AgentToolExecutor.test';
 import agentToolBridgeTest from './AgentToolBridge.test';
+import agentMarkdownModelsTest from './AgentMarkdownModels.test';
 import calendarViewLogicTest from './CalendarViewLogic.test';
 import behaviorVectorsTest from './BehaviorVectors.test';
 import reminderPlanTest from './ReminderPlan.test';
@@ -56,6 +57,7 @@ export default function testsuite() {
   iconCatalogTest();
   agentToolExecutorTest();
   agentToolBridgeTest();
+  agentMarkdownModelsTest();
   calendarViewLogicTest();
   behaviorVectorsTest();
   reminderPlanTest();

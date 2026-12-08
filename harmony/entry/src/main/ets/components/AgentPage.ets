@@ -69,12 +69,23 @@ class AgentChatMessage {
   user: boolean;
   text: string;
   blocks: MarkdownBlock[];
+  markdownRevision: number;
+  truncated: boolean;
 
-  constructor(id: string, user: boolean, text: string, blocks: MarkdownBlock[] = []) {
+  constructor(
+    id: string,
+    user: boolean,
+    text: string,
+    blocks: MarkdownBlock[] = [],
+    markdownRevision: number = 0,
+    truncated: boolean = false,
+  ) {
     this.id = id;
     this.user = user;
     this.text = text;
     this.blocks = blocks;
+    this.markdownRevision = markdownRevision;
+    this.truncated = truncated;
   }
 }
 
@@ -155,19 +166,21 @@ export struct AgentPage {
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
   @Local streamingBlocks: MarkdownBlock[] = [];
   @Local markdownConversationId: string = '';
+  @Local markdownVersions: Map<string, number> = new Map<string, number>();
+  @Local truncatedMessages: Map<string, boolean> = new Map<string, boolean>();
+  @Local streamingTruncated: boolean = false;
+  @Local lastMessageCount: number = 0;
+  @Local hadStreaming: boolean = false;
 
   aboutToAppear(): void {
     this.baseUrl = this.host.baseUrl();
     this.model = this.host.model();
-    this.applyMarkdownJson(this.host.markdownJson);
+    this.applyMarkdownJson(this.host.markdownSnapshot());
   }
 
-  @Monitor('host.markdownJson')
+  @Monitor('host.markdownLatestJson')
   onMarkdownChanged(): void {
-    this.applyMarkdownJson(this.host.markdownJson);
-    setTimeout(() => {
-      this.agentScroller.scrollEdge(Edge.Bottom);
-    }, 260);
+    this.applyMarkdownJson(this.host.markdownLatestJson);
   }
 
   private applyMarkdownJson(json: string): void {
@@ -178,18 +191,31 @@ export struct AgentPage {
     const conversationId = event.conversationId ?? '';
     if (event.reset === true || conversationId !== this.markdownConversationId) {
       this.markdownByMessage = new Map<string, MarkdownBlock[]>();
+      this.markdownVersions = new Map<string, number>();
+      this.truncatedMessages = new Map<string, boolean>();
     }
     this.markdownConversationId = conversationId;
     const next = new Map<string, MarkdownBlock[]>(this.markdownByMessage);
+    const nextVersions = new Map<string, number>(this.markdownVersions);
+    const nextTruncated = new Map<string, boolean>(this.truncatedMessages);
     const messages = event.messages ?? [];
     for (const item of messages) {
       if (item.id !== undefined && item.id.length > 0) {
         next.set(item.id, item.blocks ?? []);
+        nextVersions.set(item.id, (nextVersions.get(item.id) ?? 0) + 1);
+        if (item.truncated === true) {
+          nextTruncated.set(item.id, true);
+        } else {
+          nextTruncated.delete(item.id);
+        }
       }
     }
     this.markdownByMessage = next;
+    this.markdownVersions = nextVersions;
+    this.truncatedMessages = nextTruncated;
     const streaming = event.streaming;
     this.streamingBlocks = streaming === undefined || streaming === null ? [] : (streaming.blocks ?? []);
+    this.streamingTruncated = streaming !== undefined && streaming !== null && streaming.truncated === true;
   }
 
   private openLink(url: string): void {
@@ -204,9 +230,15 @@ export struct AgentPage {
 
   @Monitor('host.snapshotJson')
   onSnapshotChanged(): void {
-    setTimeout(() => {
-      this.agentScroller.scrollEdge(Edge.Bottom);
-    }, 30);
+    const view = this.snapshot();
+    const streamingNow = view.streamingText.length > 0;
+    if (view.messages.length > this.lastMessageCount || (streamingNow && !this.hadStreaming)) {
+      setTimeout(() => {
+        this.agentScroller.scrollEdge(Edge.Bottom);
+      }, 30);
+    }
+    this.lastMessageCount = view.messages.length;
+    this.hadStreaming = streamingNow;
   }
 
   private suggestions(): string[] {
@@ -246,7 +278,9 @@ export struct AgentPage {
               messageId,
               item.role === 'user',
               text,
-              item.role === 'user' ? [] : (this.markdownByMessage.get(messageId) ?? [])
+              item.role === 'user' ? [] : (this.markdownByMessage.get(messageId) ?? []),
+              item.role === 'user' ? 0 : (this.markdownVersions.get(messageId) ?? 0),
+              item.role === 'user' ? false : (this.truncatedMessages.get(messageId) ?? false)
             ));
           }
         });
@@ -442,6 +476,7 @@ export struct AgentPage {
             fallback: message.text,
             rawText: message.text,
             showActions: showActions,
+            truncated: message.truncated,
             dark: this.dark,
             onOpenLink: (url: string) => { this.openLink(url); }
           })
@@ -660,10 +695,11 @@ export struct AgentPage {
         ListItem() {
           this.messageRow(message)
         }
-      }, (message: AgentChatMessage) => message.id)
+      }, (message: AgentChatMessage) => `${message.id}:${message.markdownRevision}`)
       if (this.currentStreaming().length > 0) {
         ListItem() {
-          this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming(), this.streamingBlocks), false)
+          this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming(), this.streamingBlocks,
+            0, this.streamingTruncated), false)
         }
       }
       ForEach(this.snapshot().tools, (tool: AgentToolView) => {
@@ -680,7 +716,6 @@ export struct AgentPage {
     .layoutWeight(1)
     .width('100%')
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
-    .scrollBar(BarState.Off)
   }
 
   @Builder
