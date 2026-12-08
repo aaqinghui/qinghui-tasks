@@ -11,7 +11,11 @@
     "taskLimitMin": 3,
     "taskLimitMax": 6,
     "taskLimitDefault": 5,
-    "titleChars": [4, 6, 8],
+    "titleChars": [
+      4,
+      6,
+      8
+    ],
     "barGap": 1,
     "barPadding": 1.5,
     "barStripe": 1.5,
@@ -120,10 +124,22 @@
     "retentionDescription": "超过保留时间后，任务会从最近删除中移除。",
     "defaultRetentionDays": 30,
     "retentionOptions": [
-      {"days": 7, "label": "7 天"},
-      {"days": 30, "label": "30 天"},
-      {"days": 90, "label": "90 天"},
-      {"days": 0, "label": "永久"}
+      {
+        "days": 7,
+        "label": "7 天"
+      },
+      {
+        "days": 30,
+        "label": "30 天"
+      },
+      {
+        "days": 90,
+        "label": "90 天"
+      },
+      {
+        "days": 0,
+        "label": "永久"
+      }
     ],
     "deleteAction": "删除",
     "deleteTitle": "删除这条任务？",
@@ -581,5 +597,8 @@
         "QhInteractionRules.accountOfflineMessage("
       ]
     ]
+  },
+  "agentScroll": {
+    "followThresholdDp": 8
   }
 }

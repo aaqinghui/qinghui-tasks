@@ -60,6 +60,73 @@ export class AgentToolCatalog {
   }
 }
 
+export class AgentCustomModel {
+  provider: string;
+  api: string;
+  id: string;
+  name: string;
+
+  constructor(provider: string, api: string, id: string, name: string = '') {
+    this.provider = provider;
+    this.api = api;
+    this.id = id;
+    this.name = name;
+  }
+
+  displayName(): string {
+    return this.name.length > 0 ? this.name : this.id;
+  }
+
+  static key(provider: string, api: string, id: string): string {
+    return `${provider}|${api}|${id}`;
+  }
+}
+
+/**
+ * Editable snapshot of the assistant settings form. `hasApiKey` reports a stored key for the
+ * saved provider; `keyProvider` lets the page tell whether a key survives a provider switch.
+ */
+export class AgentSettingsDraft {
+  provider: string;
+  api: string;
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+  keyProvider: string;
+  thinkingLevel: string;
+  customModels: AgentCustomModel[];
+  enabledTools: string[];
+  promptTemplate: string;
+
+  constructor(
+    provider: string,
+    api: string,
+    baseUrl: string,
+    model: string,
+    hasApiKey: boolean,
+    keyProvider: string,
+    thinkingLevel: string,
+    customModels: AgentCustomModel[],
+    enabledTools: string[],
+    promptTemplate: string,
+  ) {
+    this.provider = provider;
+    this.api = api;
+    this.baseUrl = baseUrl;
+    this.model = model;
+    this.hasApiKey = hasApiKey;
+    this.keyProvider = keyProvider;
+    this.thinkingLevel = thinkingLevel;
+    this.customModels = customModels;
+    this.enabledTools = enabledTools;
+    this.promptTemplate = promptTemplate;
+  }
+
+  keyMatchesProvider(): boolean {
+    return this.hasApiKey && this.keyProvider === this.provider;
+  }
+}
+
 export class AgentPromptVariable {
   name: string;
   description: string;

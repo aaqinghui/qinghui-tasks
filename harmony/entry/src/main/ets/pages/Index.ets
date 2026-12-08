@@ -3026,6 +3026,7 @@ struct Index {
           AgentPage({
             dark: this.dark,
             page: this.activeAppearancePage(),
+            active: this.activeSection === MainSection.assistant,
             host: this.host,
             projectNames: this.agentProjectNames(),
             onOpenTask: (taskId: string) => { this.openEditorById(taskId); }

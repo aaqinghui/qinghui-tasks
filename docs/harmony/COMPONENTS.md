@@ -4,14 +4,19 @@
 
 ## 助手消息与 Markdown
 
-助手页复用 `AgentPage.ets` 的消息气泡；assistant 正文由 `components/QhMarkdown.ets` 按块渲染共享 Runtime 生成的 `v:1` AST。块级使用原生 `Column`/`Row`/`Text` 组合，行内用 `Span`；不引入 `StyledString` 或 WebView 渲染正文。
+助手页复用 `AgentPage.ets` 的消息容器；assistant 正文由 `components/QhMarkdown.ets` 按块渲染共享 Runtime 生成的 `v:1` AST。块级使用原生 `Column`/`Row`/`Text` 组合，行内用 `Span`；不引入 `StyledString` 或 WebView 渲染正文。
 
 - 代码块和表格使用横向 `Scroll` 与固定列宽；`height('auto')` 让长代码和全部表格行完整展开，不设固定高度。
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
 - 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡，由 `QhDialogWindow` 以窗口级底部操作表打开 `QhContextMenu`，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才启用 `copyOption(CopyOptions.LocalDevice)`，再次长按文字选择；代码块保留自己的复制按钮。
 - 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
-- 助手页齿轮由 `QhDialogWindow` 以窗口级整屏页打开 `AgentPage.settingsPanel`，覆盖底栏，包含模型、工具开关和 `{{time}}` 等变量的自定义指令；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
-- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息，新消息或开始流式时自动滚到底部。
+- 顶栏模型名由 `QhAgentModelMenu.ets` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；锚定用 `bindPopup`，底部布局用 `bindSheet`。
+- 助手消息内使用 `AgentMessageContent.ets` 的思考行（默认折叠）和工具行（状态、输入/结果摘要、详情）；工具结果带任务时内嵌业务卡。
+- 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。
+- 空态提示词使用 `QhAgentPromptChip` 的等价组合；点击把内容填入或追加到输入框。
+- 历史、助手设置、自定义提示词、自定义系统提示词和工具管理分别由 `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets` 以 `QhDialogWindow` 整屏页打开。助手设置支持五家提供商 + 自定义、协议、地址、Key 和模型目录；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
+- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息；发送和流式增长时贴底，用户上滑打断并显示“回到最新”，回到底部或点按恢复。
+
 
 ## 1. 验收基线
 

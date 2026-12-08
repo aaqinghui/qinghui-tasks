@@ -1,17 +1,58 @@
 package com.qinghui.tasks.agent
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
+import java.util.TimeZone
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** SharedPreferences keys written by older and current releases. */
+internal object AgentConfigKeys {
+    const val BASE_URL = "base_url"
+    const val MODEL = "model"
+    const val SESSION = "session_id"
+    const val API_KEY = "api_key"
+    const val ENABLED_TOOLS = "enabled_tools"
+    const val PROMPT_TEMPLATE = "prompt_template"
+    const val PROVIDER = "provider"
+    const val API = "api"
+    const val KEY_PROVIDER = "key_provider"
+    const val THINKING_LEVEL = "thinking_level"
+    const val CUSTOM_MODELS = "custom_models"
+}
+
+/** Minimal string store so config and prompt logic can be tested without an Android runtime. */
+internal interface AgentStringPreferences {
+    fun getString(key: String): String?
+    fun contains(key: String): Boolean
+    fun putString(key: String, value: String)
+}
+
+internal class SharedPreferencesStringStore(
+    private val preferences: SharedPreferences,
+) : AgentStringPreferences {
+    override fun getString(key: String): String? = preferences.getString(key, null)
+
+    override fun contains(key: String): Boolean = preferences.contains(key)
+
+    override fun putString(key: String, value: String) {
+        preferences.edit().putString(key, value).apply()
+    }
+}
+
+internal interface AgentSecretCipher {
+    fun encrypt(value: String): String
+    fun decrypt(value: String?): String?
+}
 
 data class AgentModelConfig(
     val baseUrl: String,
@@ -20,6 +61,11 @@ data class AgentModelConfig(
     val sessionId: String,
     val enabledTools: Set<String>,
     val promptTemplate: String,
+    val provider: String = AgentModelCatalog.DEFAULT_PROVIDER,
+    val api: String = AgentModelCatalog.DEFAULT_API,
+    val keyProvider: String = AgentModelCatalog.DEFAULT_PROVIDER,
+    val thinkingLevel: String = AgentModelCatalog.DEFAULT_THINKING_LEVEL,
+    val customModels: List<AgentCustomModel> = emptyList(),
 )
 
 data class AgentSettingsDraft(
@@ -28,24 +74,39 @@ data class AgentSettingsDraft(
     val hasApiKey: Boolean,
     val enabledTools: Set<String>,
     val promptTemplate: String,
+    val provider: String = AgentModelCatalog.DEFAULT_PROVIDER,
+    val api: String = AgentModelCatalog.DEFAULT_API,
+    val keyProvider: String = AgentModelCatalog.DEFAULT_PROVIDER,
+    val thinkingLevel: String = AgentModelCatalog.DEFAULT_THINKING_LEVEL,
+    val customModels: List<AgentCustomModel> = emptyList(),
 )
 
 /**
  * Model and assistant settings. The API key is encrypted with an Android Keystore AES/GCM key;
  * SharedPreferences only holds the ciphertext. The raw key never enters source or logs.
+ *
+ * A stored key is bound to the provider it was saved for. [load] and [saveSettings] only use it
+ * for that provider, so switching providers cannot silently reuse another provider's key.
  */
-class AgentModelConfigStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("agent_model", Context.MODE_PRIVATE)
+class AgentModelConfigStore internal constructor(
+    private val preferences: AgentStringPreferences,
+    private val cipher: AgentSecretCipher,
+) {
+    constructor(context: Context) : this(
+        SharedPreferencesStringStore(
+            context.applicationContext.getSharedPreferences(STORE_NAME, Context.MODE_PRIVATE),
+        ),
+        KeystoreAgentCipher(),
+    )
 
+    /** Full runtime configuration, or null when the current provider has no usable key. */
     fun load(): AgentModelConfig? {
-        val apiKey = runCatching { decrypt(preferences.getString(KEY_ENCRYPTED_KEY, null)) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
         val draft = loadDraft()
-        val sessionId = preferences.getString(KEY_SESSION, null)
+        val apiKey = readStoredKey()?.takeIf { draft.keyProvider == draft.provider } ?: return null
+        val sessionId = preferences.getString(AgentConfigKeys.SESSION)
+            ?.takeIf { it.isNotBlank() }
             ?: UUID.randomUUID().toString().also {
-                preferences.edit().putString(KEY_SESSION, it).apply()
+                preferences.putString(AgentConfigKeys.SESSION, it)
             }
         return AgentModelConfig(
             baseUrl = draft.baseUrl,
@@ -54,31 +115,107 @@ class AgentModelConfigStore(context: Context) {
             sessionId = sessionId,
             enabledTools = draft.enabledTools,
             promptTemplate = draft.promptTemplate,
+            provider = draft.provider,
+            api = draft.api,
+            keyProvider = draft.keyProvider,
+            thinkingLevel = draft.thinkingLevel,
+            customModels = draft.customModels,
         )
     }
 
-    /** Settings that do not require a saved API key, for the editor and the runtime config. */
-    fun loadDraft(): AgentSettingsDraft = AgentSettingsDraft(
-        baseUrl = preferences.getString(KEY_BASE_URL, DEFAULT_BASE_URL).orEmpty().ifBlank { DEFAULT_BASE_URL },
-        model = preferences.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty().ifBlank { DEFAULT_MODEL },
-        hasApiKey = hasStoredKey(),
-        enabledTools = readEnabledTools(),
-        promptTemplate = preferences.getString(KEY_PROMPT_TEMPLATE, "").orEmpty(),
-    )
+    /**
+     * Settings for the editor and the runtime config. Reading performs the one-time migration of
+     * configurations written before the provider/protocol contract existed.
+     */
+    fun loadDraft(): AgentSettingsDraft {
+        val rawProvider = preferences.getString(AgentConfigKeys.PROVIDER)
+        val rawApi = preferences.getString(AgentConfigKeys.API)
+        val rawBaseUrl = preferences.getString(AgentConfigKeys.BASE_URL)
+        val rawModel = preferences.getString(AgentConfigKeys.MODEL)
+        val rawKeyProvider = preferences.getString(AgentConfigKeys.KEY_PROVIDER)
+        val rawThinking = preferences.getString(AgentConfigKeys.THINKING_LEVEL)
+        val hasCustomModels = preferences.contains(AgentConfigKeys.CUSTOM_MODELS)
 
-    fun hasStoredKey(): Boolean =
-        runCatching { decrypt(preferences.getString(KEY_ENCRYPTED_KEY, null)) }
-            .getOrNull()
-            ?.isNotBlank() == true
+        val provider = AgentProviderRegistry.normalizeProvider(rawProvider)
+            ?: rawBaseUrl?.takeIf { it.isNotBlank() }
+                ?.let { AgentProviderRegistry.inferProvider(it) }
+            ?: AgentModelCatalog.DEFAULT_PROVIDER
+        val api = AgentProviderRegistry.normalizeApi(provider, rawApi)
+        val baseUrl = rawBaseUrl?.trim().orEmpty()
+            .ifBlank { AgentProviderRegistry.defaultBaseUrl(provider, api) }
+        val model = rawModel?.trim().orEmpty()
+            .ifBlank { AgentModelCatalog.DEFAULT_MODEL }
+        val keyProvider = rawKeyProvider
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { if (AgentProviderRegistry.isKnownProvider(it)) it.lowercase() else it }
+            ?: provider
+        val thinkingLevel = AgentProviderRegistry.normalizeThinkingOr(rawThinking)
 
+        var customModels = AgentCustomModel.fromJson(
+            preferences.getString(AgentConfigKeys.CUSTOM_MODELS),
+        )
+        // A pre-provider configuration cannot be checked against the live directory, so keep its
+        // current model selectable as a custom model. Known built-in ids stay out of the list.
+        val legacy = rawProvider.isNullOrBlank() || rawApi.isNullOrBlank()
+        if (legacy &&
+            !AgentProviderRegistry.isBuiltinModel(provider, model) &&
+            customModels.none { it.provider == provider && it.api == api && it.id == model }
+        ) {
+            customModels = AgentCustomModel.normalize(
+                customModels + AgentCustomModel(provider, api, model, model),
+            )
+        }
+
+        val changed = rawProvider.isNullOrBlank() || rawApi.isNullOrBlank() ||
+            rawBaseUrl.isNullOrBlank() || rawModel.isNullOrBlank() ||
+            rawKeyProvider.isNullOrBlank() || rawThinking.isNullOrBlank() || !hasCustomModels
+        if (changed) {
+            preferences.putString(AgentConfigKeys.PROVIDER, provider)
+            preferences.putString(AgentConfigKeys.API, api)
+            preferences.putString(AgentConfigKeys.BASE_URL, baseUrl)
+            preferences.putString(AgentConfigKeys.MODEL, model)
+            preferences.putString(AgentConfigKeys.KEY_PROVIDER, keyProvider)
+            preferences.putString(AgentConfigKeys.THINKING_LEVEL, thinkingLevel)
+            preferences.putString(
+                AgentConfigKeys.CUSTOM_MODELS,
+                AgentCustomModel.toJsonString(customModels),
+            )
+        }
+
+        return AgentSettingsDraft(
+            baseUrl = baseUrl,
+            model = model,
+            hasApiKey = readStoredKey() != null && keyProvider == provider,
+            enabledTools = readEnabledTools(),
+            promptTemplate = preferences.getString(AgentConfigKeys.PROMPT_TEMPLATE).orEmpty(),
+            provider = provider,
+            api = api,
+            keyProvider = keyProvider,
+            thinkingLevel = thinkingLevel,
+            customModels = customModels,
+        )
+    }
+
+    /** Whether any provider has a stored key. */
+    fun hasStoredKey(): Boolean = readStoredKey() != null
+
+    /** Whether the stored key belongs to [provider] and may be used for it. */
+    fun hasKeyFor(provider: String): Boolean {
+        val target = AgentProviderRegistry.normalizeProvider(provider) ?: return false
+        val draft = loadDraft()
+        return draft.keyProvider == target && readStoredKey() != null
+    }
+
+    /** Compatibility entry point; delegates to the extended settings form. */
     fun save(baseUrl: String, model: String, apiKey: String) {
         val current = loadDraft()
-        saveSettings(baseUrl, model, apiKey, current.enabledTools, current.promptTemplate)
+        saveSettings(current.copy(baseUrl = baseUrl, model = model), apiKey)
     }
 
     /**
-     * Persists the whole settings form. A blank [apiKey] keeps the stored key, so changing
-     * tools or instructions does not require re-entering it. Returns false when no key exists.
+     * Compatibility entry point. A blank [apiKey] keeps the stored key only when it belongs to
+     * the current provider. Returns false when no usable key exists or validation fails.
      */
     fun saveSettings(
         baseUrl: String,
@@ -87,25 +224,159 @@ class AgentModelConfigStore(context: Context) {
         enabledTools: Set<String>,
         promptTemplate: String,
     ): Boolean {
-        val existingKey = runCatching { decrypt(preferences.getString(KEY_ENCRYPTED_KEY, null)) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-        val key = apiKey.trim().ifBlank { existingKey.orEmpty() }
-        if (key.isBlank()) {
+        val current = loadDraft()
+        return saveSettings(
+            current.copy(
+                baseUrl = baseUrl,
+                model = model,
+                enabledTools = enabledTools,
+                promptTemplate = promptTemplate,
+            ),
+            apiKey,
+        )
+    }
+
+    /**
+     * Persists the whole settings form. A blank [apiKey] keeps the stored key only when it is
+     * bound to [AgentSettingsDraft.provider]. Returns false when no usable key exists.
+     */
+    fun saveSettings(draft: AgentSettingsDraft, apiKey: String): Boolean {
+        // Reading first applies the legacy migration and binds a pre-provider key to the
+        // provider it was configured for, so a blank key can never cross provider boundaries.
+        val current = loadDraft()
+        val provider = AgentProviderRegistry.normalizeProvider(draft.provider) ?: return false
+        val api = AgentProviderRegistry.normalizeApi(provider, draft.api)
+        val baseUrl = draft.baseUrl.trim().ifBlank {
+            AgentProviderRegistry.defaultBaseUrl(provider, api)
+        }
+        val normalizedUrl = baseUrl.lowercase()
+        if (!normalizedUrl.startsWith("http://") && !normalizedUrl.startsWith("https://")) {
             return false
         }
-        val sessionId = preferences.getString(KEY_SESSION, null) ?: UUID.randomUUID().toString()
-        val tools = JSONArray(
-            AgentToolCatalog.tools.map { it.name }.filter { it in enabledTools },
+        val model = draft.model.trim()
+        if (model.isEmpty()) return false
+        if (AgentPromptTemplate.validate(draft.promptTemplate) != null) return false
+
+        val existingCipherText = preferences.getString(AgentConfigKeys.API_KEY)
+        val existingKey = runCatching { cipher.decrypt(existingCipherText) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        val storedKeyProvider = preferences.getString(AgentConfigKeys.KEY_PROVIDER)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: current.keyProvider
+        val providedKey = apiKey.trim()
+        val encryptedKey = when {
+            providedKey.isNotEmpty() -> cipher.encrypt(providedKey)
+            existingKey != null && existingCipherText != null && storedKeyProvider == provider ->
+                existingCipherText
+            else -> return false
+        }
+
+        val sessionId = preferences.getString(AgentConfigKeys.SESSION)
+            ?.takeIf { it.isNotBlank() }
+            ?: UUID.randomUUID().toString()
+        val tools = AgentToolCatalog.tools.map { it.name }.filter { it in draft.enabledTools }
+        val customModels = AgentCustomModel.normalize(draft.customModels)
+        val thinkingLevel = AgentProviderRegistry.normalizeThinking(draft.thinkingLevel)
+            ?: AgentModelCatalog.DEFAULT_THINKING_LEVEL
+
+        preferences.putString(AgentConfigKeys.PROVIDER, provider)
+        preferences.putString(AgentConfigKeys.API, api)
+        preferences.putString(AgentConfigKeys.BASE_URL, baseUrl)
+        preferences.putString(AgentConfigKeys.MODEL, model)
+        preferences.putString(AgentConfigKeys.KEY_PROVIDER, provider)
+        preferences.putString(AgentConfigKeys.THINKING_LEVEL, thinkingLevel)
+        preferences.putString(
+            AgentConfigKeys.CUSTOM_MODELS,
+            AgentCustomModel.toJsonString(customModels),
         )
-        preferences.edit()
-            .putString(KEY_BASE_URL, baseUrl.trim().ifBlank { DEFAULT_BASE_URL })
-            .putString(KEY_MODEL, model.trim().ifBlank { DEFAULT_MODEL })
-            .putString(KEY_SESSION, sessionId)
-            .putString(KEY_ENABLED_TOOLS, tools.toString())
-            .putString(KEY_PROMPT_TEMPLATE, promptTemplate.trim())
-            .putString(KEY_ENCRYPTED_KEY, encrypt(key))
-            .apply()
+        preferences.putString(AgentConfigKeys.ENABLED_TOOLS, JSONArray(tools).toString())
+        preferences.putString(AgentConfigKeys.PROMPT_TEMPLATE, draft.promptTemplate.trim())
+        preferences.putString(AgentConfigKeys.SESSION, sessionId)
+        preferences.putString(AgentConfigKeys.API_KEY, encryptedKey)
+        return true
+    }
+
+    /**
+     * Model-only change. Provider/protocol changes reset the API address to that provider's
+     * default. Returns false when the target provider has no usable key.
+     */
+    fun saveModel(provider: String, api: String, model: String): Boolean {
+        val current = loadDraft()
+        val targetProvider = AgentProviderRegistry.normalizeProvider(provider) ?: return false
+        val targetApi = AgentProviderRegistry.normalizeApi(targetProvider, api)
+        val targetModel = model.trim()
+        if (targetModel.isEmpty()) return false
+        if (!hasKeyFor(targetProvider)) return false
+        val targetBaseUrl = when {
+            targetProvider == current.provider && targetApi == current.api -> current.baseUrl
+            AgentProviderRegistry.defaultBaseUrl(targetProvider, targetApi).isNotBlank() ->
+                AgentProviderRegistry.defaultBaseUrl(targetProvider, targetApi)
+            else -> current.baseUrl
+        }
+        return saveSettings(
+            current.copy(
+                provider = targetProvider,
+                api = targetApi,
+                baseUrl = targetBaseUrl,
+                model = targetModel,
+            ),
+            "",
+        )
+    }
+
+    /** Saves one thinking level. The runtime still clamps to the model's supported levels. */
+    fun saveThinkingLevel(level: String): Boolean {
+        val normalized = AgentProviderRegistry.normalizeThinking(level) ?: return false
+        loadDraft()
+        preferences.putString(AgentConfigKeys.THINKING_LEVEL, normalized)
+        return true
+    }
+
+    /** Tool toggles save immediately and work before a model has been configured. */
+    fun saveTools(enabledTools: Set<String>): Boolean {
+        loadDraft()
+        val tools = AgentToolCatalog.tools.map { it.name }.filter { it in enabledTools }
+        preferences.putString(AgentConfigKeys.ENABLED_TOOLS, JSONArray(tools).toString())
+        return true
+    }
+
+    fun savePromptTemplate(template: String): Boolean {
+        if (AgentPromptTemplate.validate(template) != null) return false
+        loadDraft()
+        preferences.putString(AgentConfigKeys.PROMPT_TEMPLATE, template.trim())
+        return true
+    }
+
+    fun saveCustomModels(models: List<AgentCustomModel>): Boolean {
+        loadDraft()
+        preferences.putString(
+            AgentConfigKeys.CUSTOM_MODELS,
+            AgentCustomModel.toJsonString(models),
+        )
+        return true
+    }
+
+    /**
+     * Migration hook for when the live `agentModels` directory arrives: a saved model that is
+     * neither in the directory nor in `customModels` is appended so old configurations remain
+     * selectable. Returns true when the list changed.
+     */
+    fun reconcileModelCatalog(catalog: AgentModelCatalog): Boolean {
+        val draft = loadDraft()
+        if (draft.model.isBlank()) return false
+        if (catalog.find(draft.provider, draft.api, draft.model) != null) return false
+        if (draft.customModels.any {
+                it.provider == draft.provider && it.api == draft.api && it.id == draft.model
+            }
+        ) {
+            return false
+        }
+        val next = AgentCustomModel.normalize(
+            draft.customModels + AgentCustomModel(draft.provider, draft.api, draft.model, draft.model),
+        )
+        preferences.putString(AgentConfigKeys.CUSTOM_MODELS, AgentCustomModel.toJsonString(next))
         return true
     }
 
@@ -113,23 +384,43 @@ class AgentModelConfigStore(context: Context) {
         val draft = loadDraft()
         val config = load()
         return JSONObject()
+            .put("provider", draft.provider)
+            .put("providerName", AgentProviderRegistry.name(draft.provider))
+            .put("api", draft.api)
             .put("baseUrl", draft.baseUrl)
             .put("model", draft.model)
             .put("apiKey", config?.apiKey.orEmpty())
+            .put("keyProvider", draft.keyProvider)
+            .put("thinkingLevel", draft.thinkingLevel)
+            .put("customModels", AgentCustomModel.toJsonArray(draft.customModels))
             .put("sessionId", config?.sessionId.orEmpty())
-            .put("timezone", java.util.TimeZone.getDefault().id)
+            .put("timezone", TimeZone.getDefault().id)
             .put("now", java.time.Instant.now().toString())
-            .put("enabledTools", JSONArray(AgentToolCatalog.tools.map { it.name }.filter { it in draft.enabledTools }))
+            .put(
+                "enabledTools",
+                JSONArray(AgentToolCatalog.tools.map { it.name }.filter { it in draft.enabledTools }),
+            )
             .put("promptTemplate", draft.promptTemplate)
             .toString()
     }
 
     private fun readEnabledTools(): Set<String> = AgentToolCatalog.parseEnabled(
-        preferences.getString(KEY_ENABLED_TOOLS, null),
-        preferences.contains(KEY_ENABLED_TOOLS),
+        preferences.getString(AgentConfigKeys.ENABLED_TOOLS),
+        preferences.contains(AgentConfigKeys.ENABLED_TOOLS),
     )
 
-    private fun encrypt(value: String): String {
+    private fun readStoredKey(): String? =
+        runCatching { cipher.decrypt(preferences.getString(AgentConfigKeys.API_KEY)) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+
+    private companion object {
+        const val STORE_NAME = "agent_model"
+    }
+}
+
+private class KeystoreAgentCipher : AgentSecretCipher {
+    override fun encrypt(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
@@ -137,7 +428,7 @@ class AgentModelConfigStore(context: Context) {
             Base64.encodeToString(encrypted, Base64.NO_WRAP)
     }
 
-    private fun decrypt(value: String?): String? {
+    override fun decrypt(value: String?): String? {
         if (value.isNullOrBlank()) return null
         val parts = value.split(':', limit = 2)
         if (parts.size != 2) return null
@@ -168,13 +459,5 @@ class AgentModelConfigStore(context: Context) {
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "qh_agent_model_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val KEY_BASE_URL = "base_url"
-        const val KEY_MODEL = "model"
-        const val KEY_SESSION = "session_id"
-        const val KEY_ENCRYPTED_KEY = "api_key"
-        const val KEY_ENABLED_TOOLS = "enabled_tools"
-        const val KEY_PROMPT_TEMPLATE = "prompt_template"
-        const val DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
-        const val DEFAULT_MODEL = "deepseek-v4.1-flash"
     }
 }

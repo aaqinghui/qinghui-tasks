@@ -12,13 +12,18 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 ## 助手消息与 Markdown
 
-助手页复用 `AgentPage.kt` 的 `QhAgentMessage` 气泡；assistant 正文由 `QhMarkdown.kt` 按块渲染隐藏 Runtime 生成的 `v:1` AST。块级组件为标题、段落、列表、引用、代码块、表格和分隔线；行内用 `AnnotatedString` 承接粗体、斜体、删除线、行内代码和链接。
+助手页复用 `AgentPage.kt` 的消息容器；assistant 正文由 `QhMarkdown.kt` 按块渲染隐藏 Runtime 生成的 `v:1` AST。块级组件为标题、段落、列表、引用、代码块、表格和分隔线；行内用 `AnnotatedString` 承接粗体、斜体、删除线、行内代码和链接。
 
 - 代码块和表格放在各自的横向滚动容器内，列宽固定，长内容不挤压气泡。
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
 - 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡打开窗口级 `QhContextMenu` 底部操作表，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才进入 `SelectionContainer`，再次长按文字选择；代码块保留自己的复制按钮。
 - 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
-- 助手页齿轮打开 `AgentSettingsPage`，覆盖底栏的整屏 `Dialog`，包含模型、工具开关和 `{{time}}` 等变量的自定义指令；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
+- 顶栏模型名由 `QhAgentModelMenu` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；窄屏走底部面板，宽屏走锚定菜单。
+- 助手消息内使用 `QhAgentThinkingRow` 显示思考过程（默认折叠）和 `QhAgentToolRow` 显示工具状态、输入/结果摘要与详情；工具结果带任务时内嵌业务卡。
+- 写工具由 `QhAgentApprovalSheet` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。
+- 空态提示词使用 `QhAgentPromptChip`；点击把内容填入或追加到输入框。
+- 历史、助手设置、自定义提示词、自定义系统提示词和工具管理分别是覆盖底栏的整屏 `Dialog`：`AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`。助手设置支持五家提供商 + 自定义、协议、地址、Key 和模型目录；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
+- 滚动跟随由页面状态维护：发送和流式增长时贴底，用户上滑打断并显示“回到最新”，回到底部或点按恢复；子页返回保留原位置。
 - 流式解析由 Runtime 每 120ms 合批，页面只替换变化的 Markdown 状态；生成结束后 Runtime 再做完整解析。
 
 ## 任务详情、今天页与开关

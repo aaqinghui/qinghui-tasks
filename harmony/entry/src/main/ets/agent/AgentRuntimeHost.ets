@@ -7,6 +7,9 @@ import { AgentToolExecutor } from './AgentToolExecutor';
 import { executeToolJson } from './AgentToolBridge';
 import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
 import { AgentModelConfigStore } from './AgentModelConfigStore';
+import { AgentSettingsDraft } from './AgentSettingsModels';
+import { AgentPrompt } from './AgentPromptModels';
+import { AgentPromptStore } from './AgentPromptStore';
 import { AgentHttpBridge } from './AgentHttpBridge';
 import { TaskRepository } from '../data/TaskRepository';
 import { parseMarkdownEvent } from './AgentMarkdownModels';
@@ -33,9 +36,12 @@ export class AgentRuntimeHost {
   @Trace rendererRestarts: number = 0;
   @Trace snapshotJson: string = '';
   @Trace approvalJson: string = '';
+  @Trace modelsJson: string = '';
   @Trace historyJson: string = '';
   @Trace markdownLatestJson: string = '';
   @Trace hasModelConfig: boolean = false;
+  @Trace configReady: boolean = false;
+  @Trace promptsReady: boolean = false;
   @Trace connecting: boolean = true;
   @Trace online: boolean = true;
   @Trace awaitingReply: boolean = false;
@@ -49,6 +55,7 @@ export class AgentRuntimeHost {
   private markdownStreaming: string = '';
   private markdownConversationId: string = '';
   private configStore: AgentModelConfigStore = new AgentModelConfigStore();
+  private promptStore: AgentPromptStore | undefined = undefined;
   private taskChangedListeners: Array<() => void> = [];
   private httpBridge: AgentHttpBridge = new AgentHttpBridge((event: string) => {
     this.runJs(`window.QhHostHttp && window.QhHostHttp.dispatch(${JSON.stringify(event)})`);
@@ -109,6 +116,10 @@ export class AgentRuntimeHost {
         const snapshot = JSON.parse(message) as Record<string, Object>;
         const streamingText = String(snapshot.streamingText ?? '');
         const status = String(snapshot.status ?? '');
+        if (status === 'idle') {
+          this.rejectPendingApproval();
+          this.approvalJson = '';
+        }
         if (streamingText.length > 0) {
           this.awaitingReply = false;
         } else if (status === 'streaming' || status === 'tool') {
@@ -126,11 +137,19 @@ export class AgentRuntimeHost {
           this.lastEvent = 'agent run';
         } else if (phase === 'settled' || phase === 'stopped' || phase === 'failed') {
           this.awaitingReply = false;
+          this.rejectPendingApproval();
+          this.approvalJson = '';
           this.lastEvent = 'agent run';
         }
       } else if (type === 'agentApproval') {
         this.approvalJson = message;
         this.lastEvent = 'agent approval';
+      } else if (type === 'agentApprovalResolved') {
+        this.approvalJson = '';
+        this.lastEvent = 'agent approval resolved';
+      } else if (type === 'agentModels') {
+        this.modelsJson = message;
+        this.lastEvent = 'agent models';
       } else if (type === 'agentTaskChanged') {
         this.taskChangedListeners.forEach((listener: () => void) => listener());
         this.lastEvent = 'agent task changed';
@@ -201,6 +220,8 @@ export class AgentRuntimeHost {
     this.fixedOriginLoaded = false;
     this.ready = false;
     this.awaitingReply = false;
+    this.approvalJson = '';
+    this.modelsJson = '';
     this.lastEvent = 'webview rebuilding';
   }
 
@@ -211,6 +232,12 @@ export class AgentRuntimeHost {
     await this.configStore.initialize(context);
     this.hasModelConfig = this.configStore.hasConfig();
     this.connecting = this.hasModelConfig;
+    this.configReady = true;
+    if (this.promptStore === undefined) {
+      this.promptStore = new AgentPromptStore();
+    }
+    await this.promptStore.initialize(context);
+    this.promptsReady = true;
     const repository = TaskRepository.shared();
     await repository.initialize(context);
     this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
@@ -254,6 +281,95 @@ export class AgentRuntimeHost {
 
   promptTemplate(): string {
     return this.configStore.promptTemplate();
+  }
+
+  settingsDraft(): AgentSettingsDraft {
+    return this.configStore.draft();
+  }
+
+  thinkingLevel(): string {
+    return this.configStore.thinkingLevel();
+  }
+
+  saveThinkingLevel(level: string): void {
+    this.configStore.saveThinkingLevel(level);
+  }
+
+  saveTools(enabled: string[]): void {
+    this.configStore.saveTools(enabled);
+  }
+
+  savePromptTemplate(template: string): void {
+    this.configStore.savePromptTemplate(template);
+  }
+
+  saveModel(provider: string, api: string, model: string): void {
+    this.configStore.saveModel(provider, api, model);
+  }
+
+  /**
+   * Persists the richer settings form. A provider, protocol, address or key change rebuilds
+   * the runtime; a model-only change is picked up by the next message.
+   */
+  async saveSettingsDraft(
+    draft: AgentSettingsDraft,
+    apiKey: string,
+    context?: common.UIAbilityContext,
+  ): Promise<void> {
+    const previousProvider = this.configStore.provider();
+    const previousApi = this.configStore.api();
+    const previousBaseUrl = this.configStore.baseUrl();
+    const changedKey = apiKey.trim().length > 0;
+    await this.configStore.saveSettings(draft, apiKey);
+    this.hasModelConfig = true;
+    this.awaitingReply = false;
+    const restart = changedKey || previousProvider !== this.configStore.provider() ||
+      previousApi !== this.configStore.api() ||
+      previousBaseUrl !== this.configStore.baseUrl();
+    if (!restart) {
+      this.connecting = false;
+      return;
+    }
+    this.connecting = true;
+    this.currentConversationId = '';
+    this.approvalJson = '';
+    this.modelsJson = '';
+    if (context !== undefined) {
+      this.fixedOriginLoaded = true;
+      await this.loadFixedOrigin(context);
+    } else {
+      this.runJs('window.QhAgent && window.QhAgent.start()');
+    }
+  }
+
+  lastModels(): string {
+    return this.modelsJson;
+  }
+
+  lastApproval(): string {
+    return this.approvalJson;
+  }
+
+  requestModels(): void {
+    this.runJs('window.QhAgent && window.QhAgent.models()');
+  }
+
+  prompts(): AgentPrompt[] {
+    return this.promptStore === undefined || !this.promptsReady ? [] : this.promptStore.list();
+  }
+
+  addPrompt(label: string, content: string): boolean {
+    return this.promptStore !== undefined && this.promptsReady &&
+      this.promptStore.add(label, content) !== undefined;
+  }
+
+  updatePrompt(id: string, label: string, content: string): boolean {
+    return this.promptStore !== undefined && this.promptsReady &&
+      this.promptStore.update(id, label, content);
+  }
+
+  deletePrompt(id: string): boolean {
+    return this.promptStore !== undefined && this.promptsReady && this.promptStore.delete(id);
   }
 
   startHttp(requestId: string, method: string, url: string, headersJson: string, body: string | null): void {
@@ -375,6 +491,21 @@ export class AgentRuntimeHost {
     this.runJs(`window.QhAgent && window.QhAgent.deleteConversation(${JSON.stringify(id)})`);
   }
 
+  private rejectPendingApproval(): void {
+    if (this.approvalJson.length === 0) {
+      return;
+    }
+    try {
+      const event = JSON.parse(this.approvalJson) as Record<string, Object>;
+      const operationId = String(event.operationId ?? '');
+      if (operationId.length > 0) {
+        this.approveInRuntime(operationId, false);
+      }
+    } catch (_) {
+      // A malformed cached event still gets cleared by the caller.
+    }
+  }
+
   approveInRuntime(operationId: string, allow: boolean): void {
     this.approvalJson = '';
     this.runJs(`window.QhAgent && window.QhAgent.approve(${JSON.stringify(operationId)}, ${allow})`);
@@ -409,6 +540,8 @@ export class AgentRuntimeHost {
     this.ready = false;
     this.awaitingReply = false;
     this.rendererRestarts += 1;
+    this.approvalJson = '';
+    this.modelsJson = '';
     this.lastEvent = 'renderer exited';
     this.fixedOriginLoaded = false;
   }

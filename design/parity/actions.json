@@ -1,56 +1,138 @@
 {
   "hosts": {
     "formDialog": {
-      "android": ["QhAlertDialog("],
-      "harmony": ["QhFormHost({presentation:'dialog'"]
+      "android": [
+        "QhAlertDialog("
+      ],
+      "harmony": [
+        "QhFormHost({presentation:'dialog'"
+      ]
     },
     "choiceDialog": {
-      "android": ["QhAlertDialog(", "QhDatePickerDialog(", "QhTimePickerDialog("],
-      "harmony": ["QhFormHost({presentation:'dialog'", "QhDatePickerDialog(", "QhTimePickerDialog(", "QhDialog(", "QhConfirmDialog(", "QhContentDialog("]
+      "android": [
+        "QhAlertDialog(",
+        "QhDatePickerDialog(",
+        "QhTimePickerDialog("
+      ],
+      "harmony": [
+        "QhFormHost({presentation:'dialog'",
+        "QhDatePickerDialog(",
+        "QhTimePickerDialog(",
+        "QhDialog(",
+        "QhConfirmDialog(",
+        "QhContentDialog("
+      ]
     },
     "inputSheet": {
-      "android": ["QhBottomFormHost("],
-      "harmony": ["QhFormHost({presentation:'sheet'", "openCustomDialog("]
+      "android": [
+        "QhBottomFormHost("
+      ],
+      "harmony": [
+        "QhFormHost({presentation:'sheet'",
+        "openCustomDialog("
+      ]
     },
     "taskDetail": {
-      "android": ["QhTaskDetailSheet("],
-      "harmony": ["QhTaskDetailSheet({"]
+      "android": [
+        "QhTaskDetailSheet("
+      ],
+      "harmony": [
+        "QhTaskDetailSheet({"
+      ]
     },
     "childPage": {
-      "android": ["QhChildPageHost("],
-      "harmony": ["NavDestination()"]
+      "android": [
+        "QhChildPageHost("
+      ],
+      "harmony": [
+        "NavDestination()"
+      ]
     },
     "readDialog": {
-      "android": ["QhAlertDialog("],
-      "harmony": ["QhContentDialog("]
+      "android": [
+        "QhAlertDialog("
+      ],
+      "harmony": [
+        "QhContentDialog("
+      ]
     },
     "inline": {
-      "android": ["TemplateTargetForm(", "choosing = null"],
-      "harmony": ["this.templateForm(", "this.targetPicker("]
+      "android": [
+        "TemplateTargetForm(",
+        "choosing = null"
+      ],
+      "harmony": [
+        "this.templateForm(",
+        "this.targetPicker("
+      ]
     },
     "menu": {
-      "android": ["QhDropdownMenu("],
-      "harmony": ["QhMenu({"]
+      "android": [
+        "QhDropdownMenu("
+      ],
+      "harmony": [
+        "QhMenu({"
+      ]
     },
     "windowPage": {
-      "android": ["Dialog("],
-      "harmony": ["openCustomDialog("]
+      "android": [
+        "Dialog("
+      ],
+      "harmony": [
+        "openCustomDialog("
+      ]
     }
   },
-  "sceneOnly": ["about", "agenda", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "weekWidget", "workspaceResults", "year"],
+  "sceneOnly": [
+    "about",
+    "agenda",
+    "caldisplay",
+    "calendar",
+    "calmenu",
+    "confirm",
+    "controls",
+    "drawer",
+    "inbox",
+    "matrix",
+    "menu",
+    "search",
+    "settings",
+    "settingsOptions",
+    "shell",
+    "siyuan",
+    "today",
+    "todaymenu",
+    "upcoming",
+    "widget",
+    "weekWidget",
+    "workspaceResults",
+    "year"
+  ],
   "actions": {
     "agent.messageMenu": {
       "label": "助手消息 → 长按复制或选择文本",
       "scene": "assistant",
       "presentation": "inputSheet",
       "android": [
-        ["AgentPage.kt#AgentPage", "contextMessage?.let {", "QhContextMenu("],
-        ["design/QhContextMenu.kt#QhContextMenu", "QhBottomFormHost("]
+        [
+          "AgentPage.kt#AgentPage",
+          "contextMessage?.let {",
+          "QhContextMenu("
+        ],
+        [
+          "design/QhContextMenu.kt#QhContextMenu",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["components/AgentPage.ets#AgentPage.messageRow", ".onAction(", "this.openContextMenu(message)"],
-        ["components/AgentPage.ets#AgentPage.openContextMenu", "this.contextWindow.show("],
-        ["components/QhDialogWindow.ets#QhDialogWindow.show", "openCustomDialog("]
+        [
+          "components/AgentPage.ets#AgentPage.openContextMenu",
+          "this.contextWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
       ]
     },
     "agent.settings": {
@@ -58,12 +140,155 @@
       "scene": "assistant",
       "presentation": "windowPage",
       "android": [
-        ["AgentPage.kt#AgentPage", "if (showSettings) {", "AgentSettingsPage("],
-        ["AgentSettingsPage.kt#AgentSettingsPage", "Dialog("]
+        [
+          "AgentPage.kt#AgentPage",
+          "if (subPage == AgentSubPage.Settings) {",
+          "AgentAssistantSettingsPage("
+        ],
+        [
+          "AgentAssistantSettingsPage.kt#AgentAssistantSettingsPage",
+          "Dialog("
+        ]
       ],
       "harmony": [
-        ["components/AgentPage.ets#AgentPage.openSettings", "this.settingsWindow.show("],
-        ["components/QhDialogWindow.ets#QhDialogWindow.show", "openCustomDialog("]
+        [
+          "components/AgentPage.ets#AgentPage.openSubPage",
+          "this.subWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
+      ]
+    },
+    "agent.history": {
+      "label": "助手 → 更多 → 会话历史",
+      "scene": "assistant",
+      "presentation": "windowPage",
+      "android": [
+        [
+          "AgentPage.kt#AgentPage",
+          "if (subPage == AgentSubPage.History) {",
+          "AgentHistoryPage("
+        ],
+        [
+          "AgentHistoryPage.kt#AgentHistoryPage",
+          "Dialog("
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentPage.ets#AgentPage.openSubPage",
+          "this.subWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
+      ]
+    },
+    "agent.prompts": {
+      "label": "助手 → 更多 → 自定义提示词管理",
+      "scene": "assistant",
+      "presentation": "windowPage",
+      "android": [
+        [
+          "AgentPage.kt#AgentPage",
+          "if (subPage == AgentSubPage.Prompts) {",
+          "AgentPromptManagerPage("
+        ],
+        [
+          "AgentPromptPages.kt#AgentPromptManagerPage",
+          "Dialog("
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentPage.ets#AgentPage.openSubPage",
+          "this.subWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
+      ]
+    },
+    "agent.systemPrompt": {
+      "label": "助手 → 更多 → 自定义系统提示词",
+      "scene": "assistant",
+      "presentation": "windowPage",
+      "android": [
+        [
+          "AgentPage.kt#AgentPage",
+          "if (subPage == AgentSubPage.SystemPrompt) {",
+          "AgentSystemPromptPage("
+        ],
+        [
+          "AgentSystemPromptPage.kt#AgentSystemPromptPage",
+          "Dialog("
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentPage.ets#AgentPage.openSubPage",
+          "this.subWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
+      ]
+    },
+    "agent.tools": {
+      "label": "助手 → 更多 → 工具管理",
+      "scene": "assistant",
+      "presentation": "windowPage",
+      "android": [
+        [
+          "AgentPage.kt#AgentPage",
+          "if (subPage == AgentSubPage.Tools) {",
+          "AgentToolSettingsPage("
+        ],
+        [
+          "AgentToolSettingsPage.kt#AgentToolSettingsPage",
+          "Dialog("
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentPage.ets#AgentPage.openSubPage",
+          "this.subWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
+      ]
+    },
+    "agent.approval": {
+      "label": "助手写工具 → 审批面板",
+      "scene": "assistant",
+      "presentation": "inputSheet",
+      "android": [
+        [
+          "AgentPage.kt#AgentPage",
+          "if (pageActive && subPage == null) {",
+          "AgentApprovalSheet("
+        ],
+        [
+          "AgentApprovalSheet.kt#AgentApprovalSheet",
+          "QhBottomFormHost("
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentPage.ets#AgentPage.openApprovalWindow",
+          "this.approvalWindow.show("
+        ],
+        [
+          "components/QhDialogWindow.ets#QhDialogWindow.show",
+          "openCustomDialog("
+        ]
       ]
     },
     "template.browse": {
@@ -72,14 +297,33 @@
       "presentation": "childPage",
       "sceneRoot": true,
       "android": [
-        ["MainActivity.kt#QinghuiApp", "onTemplates = if (ordinaryList) ({ templates.browsing = true"],
-        ["ListTemplateScreen.kt#ListTemplateHost", "PageTransition("],
-        ["PageTransition.kt#PageTransition", "QhChildPageHost("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onTemplates = if (ordinaryList) ({ templates.browsing = true"
+        ],
+        [
+          "ListTemplateScreen.kt#ListTemplateHost",
+          "PageTransition("
+        ],
+        [
+          "PageTransition.kt#PageTransition",
+          "QhChildPageHost("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.homeDestination", "onApplyTemplate: () => { this.pathStack.pushPathByName('templates'"],
-        ["pages/Index.ets#Index.childContent", "if (name === 'templates') {", "ListTemplatesPage("],
-        ["pages/Index.ets#Index.pageMap", "NavDestination() { this.childContent(name, param) }"]
+        [
+          "pages/Index.ets#Index.homeDestination",
+          "onApplyTemplate: () => { this.pathStack.pushPathByName('templates'"
+        ],
+        [
+          "pages/Index.ets#Index.childContent",
+          "if (name === 'templates') {",
+          "ListTemplatesPage("
+        ],
+        [
+          "pages/Index.ets#Index.pageMap",
+          "NavDestination() { this.childContent(name, param) }"
+        ]
       ]
     },
     "template.save": {
@@ -87,14 +331,37 @@
       "scene": "templates",
       "presentation": "formDialog",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "onSaveTemplate = boardProject?.takeUnless { it.id == \"inbox\" }?.let {", "templates.sourceProject = project"],
-        ["ListTemplateScreen.kt#ListTemplateHost", "route.sourceProject?.let {", "TemplateNameAndDateDialog("],
-        ["ListTemplateScreen.kt#TemplateNameAndDateDialog", "QhAlertDialog("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onSaveTemplate = boardProject?.takeUnless { it.id == \"inbox\" }?.let {",
+          "templates.sourceProject = project"
+        ],
+        [
+          "ListTemplateScreen.kt#ListTemplateHost",
+          "route.sourceProject?.let {",
+          "TemplateNameAndDateDialog("
+        ],
+        [
+          "ListTemplateScreen.kt#TemplateNameAndDateDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.homeDestination", "onSaveTemplate: () => {", "this.saveTemplateProject ="],
-        ["pages/Index.ets#Index.mainShell", "if (this.saveTemplateProject !== undefined) {", "SaveTemplateDialog("],
-        ["pages/ListTemplatesPage.ets#SaveTemplateDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/Index.ets#Index.homeDestination",
+          "onSaveTemplate: () => {",
+          "this.saveTemplateProject ="
+        ],
+        [
+          "pages/Index.ets#Index.mainShell",
+          "if (this.saveTemplateProject !== undefined) {",
+          "SaveTemplateDialog("
+        ],
+        [
+          "pages/ListTemplatesPage.ets#SaveTemplateDialog.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "external.create": {
@@ -103,14 +370,35 @@
       "presentation": "formDialog",
       "sceneRoot": true,
       "android": [
-        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "onClick = { showAdd = true }"],
-        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "if (showAdd) {", "AddExternalCalendarDialog("],
-        ["ExternalCalendarScreen.kt#AddExternalCalendarDialog", "QhAlertDialog("]
+        [
+          "ExternalCalendarScreen.kt#ExternalCalendarScreen",
+          "onClick = { showAdd = true }"
+        ],
+        [
+          "ExternalCalendarScreen.kt#ExternalCalendarScreen",
+          "if (showAdd) {",
+          "AddExternalCalendarDialog("
+        ],
+        [
+          "ExternalCalendarScreen.kt#AddExternalCalendarDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.build", "onTap: () => { this.openCreate(); }"],
-        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.build", "if (this.editorOpen) {", "ExternalCalendarCreateDialog("],
-        ["components/ExternalCalendarCreateDialog.ets#ExternalCalendarCreateDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/ExternalCalendarPage.ets#ExternalCalendarPage.build",
+          "onTap: () => { this.openCreate(); }"
+        ],
+        [
+          "pages/ExternalCalendarPage.ets#ExternalCalendarPage.build",
+          "if (this.editorOpen) {",
+          "ExternalCalendarCreateDialog("
+        ],
+        [
+          "components/ExternalCalendarCreateDialog.ets#ExternalCalendarCreateDialog.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "external.editColor": {
@@ -118,14 +406,34 @@
       "scene": "external",
       "presentation": "choiceDialog",
       "android": [
-        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "onEditColor = { editingColor = subscription }"],
-        ["ExternalCalendarScreen.kt#ExternalCalendarScreen", "if (colorTarget != null) {", "ExternalCalendarColorDialog("],
-        ["ExternalCalendarScreen.kt#ExternalCalendarColorDialog", "QhAlertDialog("]
+        [
+          "ExternalCalendarScreen.kt#ExternalCalendarScreen",
+          "onEditColor = { editingColor = subscription }"
+        ],
+        [
+          "ExternalCalendarScreen.kt#ExternalCalendarScreen",
+          "if (colorTarget != null) {",
+          "ExternalCalendarColorDialog("
+        ],
+        [
+          "ExternalCalendarScreen.kt#ExternalCalendarColorDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["components/ExternalCalendarSubscriptionCard.ets#ExternalCalendarSubscriptionCard.build", "onTap: this.onEdit"],
-        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.subscriptionList", "onEdit: () => { this.colorEditTarget = subscription; }"],
-        ["pages/ExternalCalendarPage.ets#ExternalCalendarPage.build", "if (this.colorEditTarget !== undefined) {", "QhContentDialog("]
+        [
+          "components/ExternalCalendarSubscriptionCard.ets#ExternalCalendarSubscriptionCard.build",
+          "onTap: this.onEdit"
+        ],
+        [
+          "pages/ExternalCalendarPage.ets#ExternalCalendarPage.subscriptionList",
+          "onEdit: () => { this.colorEditTarget = subscription; }"
+        ],
+        [
+          "pages/ExternalCalendarPage.ets#ExternalCalendarPage.build",
+          "if (this.colorEditTarget !== undefined) {",
+          "QhContentDialog("
+        ]
       ]
     },
     "settings.sync": {
@@ -134,13 +442,31 @@
       "presentation": "formDialog",
       "sceneRoot": true,
       "android": [
-        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.syncPanelVisible) {", "QhSyncSettings("],
-        ["design/QhSyncSettings.kt#QhSyncSettings", "QhAlertDialog("]
+        [
+          "SettingsShellHost.kt#SettingsShellHost",
+          "if (navigation.syncPanelVisible) {",
+          "QhSyncSettings("
+        ],
+        [
+          "design/QhSyncSettings.kt#QhSyncSettings",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
-        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "QhFormHost({ presentation: 'dialog', page: 'sync'"]
+        [
+          "pages/Index.ets#Index.settingsHome",
+          "if (route === 'sync' || route === 'account') {",
+          "this.settingsForm = route"
+        ],
+        [
+          "pages/Index.ets#Index.build",
+          "if (this.settingsForm.length > 0) {",
+          "SyncSettingsPage("
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "QhFormHost({ presentation: 'dialog', page: 'sync'"
+        ]
       ]
     },
     "settings.account": {
@@ -149,14 +475,37 @@
       "presentation": "formDialog",
       "sceneRoot": true,
       "android": [
-        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.httpServerVisible) {", "QhSyncServerSettings("],
-        ["design/QhSyncSettings.kt#QhSyncServerSettings", "QhAlertDialog("]
+        [
+          "SettingsShellHost.kt#SettingsShellHost",
+          "if (navigation.httpServerVisible) {",
+          "QhSyncServerSettings("
+        ],
+        [
+          "design/QhSyncSettings.kt#QhSyncServerSettings",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.providers", "this.section = 'account'"],
-        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 'account') {", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/Index.ets#Index.settingsHome",
+          "if (route === 'sync' || route === 'account') {",
+          "this.settingsForm = route"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.providers",
+          "this.section = 'account'"
+        ],
+        [
+          "pages/Index.ets#Index.build",
+          "if (this.settingsForm.length > 0) {",
+          "SyncSettingsPage("
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "if (this.section === 'account') {",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "account.firstLoginMerge": {
@@ -164,13 +513,33 @@
       "scene": "account",
       "presentation": "choiceDialog",
       "android": [
-        ["design/QhSyncSettings.kt#QhSyncServerSettings", "if (firstLoginMergePrompt != null) {", "QhFirstLoginMergeDialog("],
-        ["design/QhSyncSettings.kt#QhFirstLoginMergeDialog", "QhAlertDialog("]
+        [
+          "design/QhSyncSettings.kt#QhSyncServerSettings",
+          "if (firstLoginMergePrompt != null) {",
+          "QhFirstLoginMergeDialog("
+        ],
+        [
+          "design/QhSyncSettings.kt#QhFirstLoginMergeDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth", "if (result.requiresFirstLoginMerge) {", "this.firstLoginMergeOpen = true"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen || this.backupConfirmOpen) {", "this.dialogs()"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.firstLoginMergeOpen) {", "QhDialog({", "title:"]
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth",
+          "if (result.requiresFirstLoginMerge) {",
+          "this.firstLoginMergeOpen = true"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen || this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen || this.backupConfirmOpen) {",
+          "this.dialogs()"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs",
+          "if (this.firstLoginMergeOpen) {",
+          "QhDialog({",
+          "title:"
+        ]
       ]
     },
     "account.switchConfirm": {
@@ -178,12 +547,28 @@
       "scene": "account",
       "presentation": "choiceDialog",
       "android": [
-        ["design/QhSyncSettings.kt#QhSyncServerSettings", "switchConfirmOpen) {", "QhConfirmDialog("],
-        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+        [
+          "design/QhSyncSettings.kt#QhSyncServerSettings",
+          "switchConfirmOpen) {",
+          "QhConfirmDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhConfirmDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth", "result.requiresSwitchConfirmation) {", "this.switchConfirmOpen = true"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.switchConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountSwitchConfirmTitle"]
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.submitAuth",
+          "result.requiresSwitchConfirmation) {",
+          "this.switchConfirmOpen = true"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs",
+          "if (this.switchConfirmOpen) {",
+          "QhDialog({",
+          "title: QhInteractionRules.accountSwitchConfirmTitle"
+        ]
       ]
     },
     "account.logoutConfirm": {
@@ -191,11 +576,23 @@
       "scene": "account",
       "presentation": "choiceDialog",
       "android": [
-        ["design/QhSyncSettings.kt#QhSyncServerSettings", "logoutConfirmOpen) {", "QhConfirmDialog("],
-        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+        [
+          "design/QhSyncSettings.kt#QhSyncServerSettings",
+          "logoutConfirmOpen) {",
+          "QhConfirmDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhConfirmDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.logoutConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountLogoutConfirmTitle"]
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs",
+          "if (this.logoutConfirmOpen) {",
+          "QhDialog({",
+          "title: QhInteractionRules.accountLogoutConfirmTitle"
+        ]
       ]
     },
     "account.offlineLogout": {
@@ -203,16 +600,44 @@
       "scene": "account",
       "presentation": "choiceDialog",
       "android": [
-        ["sync/SyncController.kt#logoutHttpAccount", "offlineAccountSyncFailure(OfflineAccountAction.Logout"],
-        ["sync/SyncController.kt#forceLogoutHttpAccount", "clearLocalAccountData(requireSynced = false)"],
-        ["design/QhSyncSettings.kt#QhSyncServerSettings", "offlineAccountAction != null) {", "QhConfirmDialog("],
-        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+        [
+          "sync/SyncController.kt#logoutHttpAccount",
+          "offlineAccountSyncFailure(OfflineAccountAction.Logout"
+        ],
+        [
+          "sync/SyncController.kt#forceLogoutHttpAccount",
+          "clearLocalAccountData(requireSynced = false)"
+        ],
+        [
+          "design/QhSyncSettings.kt#QhSyncServerSettings",
+          "offlineAccountAction != null) {",
+          "QhConfirmDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhConfirmDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmLogout", "result.requiresOfflineLogoutConfirmation) {", "this.offlineLogoutConfirmOpen = true"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmOfflineLogout", "SyncEngine.shared().forceLogout()"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.offlineLogoutConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountOfflineLogoutTitle"]
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.confirmLogout",
+          "result.requiresOfflineLogoutConfirmation) {",
+          "this.offlineLogoutConfirmOpen = true"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.confirmOfflineLogout",
+          "SyncEngine.shared().forceLogout()"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs",
+          "if (this.offlineLogoutConfirmOpen) {",
+          "QhDialog({",
+          "title: QhInteractionRules.accountOfflineLogoutTitle"
+        ]
       ]
     },
     "account.offlineSwitch": {
@@ -220,18 +645,52 @@
       "scene": "account",
       "presentation": "choiceDialog",
       "android": [
-        ["sync/SyncController.kt#authenticateHttp", "offlineAccountSyncFailure(OfflineAccountAction.Switch"],
-        ["sync/SyncController.kt#authenticateHttp", "pendingOfflineSwitch = PendingOfflineSwitch("],
-        ["sync/SyncController.kt#confirmOfflineAccountSwitch", "clearLocalAccountData(requireSynced = false)"],
-        ["sync/SyncController.kt#confirmOfflineAccountSwitch", "applyAuthenticatedSession("],
-        ["design/QhSyncSettings.kt#QhSyncServerSettings", "offlineAccountAction != null) {", "QhConfirmDialog("],
-        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+        [
+          "sync/SyncController.kt#authenticateHttp",
+          "offlineAccountSyncFailure(OfflineAccountAction.Switch"
+        ],
+        [
+          "sync/SyncController.kt#authenticateHttp",
+          "pendingOfflineSwitch = PendingOfflineSwitch("
+        ],
+        [
+          "sync/SyncController.kt#confirmOfflineAccountSwitch",
+          "clearLocalAccountData(requireSynced = false)"
+        ],
+        [
+          "sync/SyncController.kt#confirmOfflineAccountSwitch",
+          "applyAuthenticatedSession("
+        ],
+        [
+          "design/QhSyncSettings.kt#QhSyncServerSettings",
+          "offlineAccountAction != null) {",
+          "QhConfirmDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhConfirmDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmSwitchAccount", "result.requiresOfflineSwitchConfirmation) {", "this.offlineSwitchConfirmOpen = true"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.confirmOfflineSwitch", "SyncEngine.shared().confirmOfflineSwitch()"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "this.offlineSwitchConfirmOpen || this.backupConfirmOpen"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs", "if (this.offlineSwitchConfirmOpen) {", "QhDialog({", "title: QhInteractionRules.accountOfflineSwitchTitle"]
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.confirmSwitchAccount",
+          "result.requiresOfflineSwitchConfirmation) {",
+          "this.offlineSwitchConfirmOpen = true"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.confirmOfflineSwitch",
+          "SyncEngine.shared().confirmOfflineSwitch()"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "this.offlineSwitchConfirmOpen || this.backupConfirmOpen"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.dialogs",
+          "if (this.offlineSwitchConfirmOpen) {",
+          "QhDialog({",
+          "title: QhInteractionRules.accountOfflineSwitchTitle"
+        ]
       ]
     },
     "settings.appearance.accent": {
@@ -239,11 +698,21 @@
       "scene": "appearance",
       "presentation": "formDialog",
       "android": [
-        ["appearance/AppearanceSettingsScreen.kt#AccentEditor", "QhAlertDialog("]
+        [
+          "appearance/AppearanceSettingsScreen.kt#AccentEditor",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/AppearancePage.ets#AppearancePage.build", "this.accentEditor()"],
-        ["pages/AppearancePage.ets#AppearancePage.accentEditor", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/AppearancePage.ets#AppearancePage.build",
+          "this.accentEditor()"
+        ],
+        [
+          "pages/AppearancePage.ets#AppearancePage.accentEditor",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "settings.s3": {
@@ -252,15 +721,41 @@
       "presentation": "formDialog",
       "sceneRoot": true,
       "android": [
-        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.s3Visible) {", "QhS3Settings("],
-        ["design/QhSyncSettings.kt#QhS3Settings", "QhAlertDialog("]
+        [
+          "SettingsShellHost.kt#SettingsShellHost",
+          "if (navigation.s3Visible) {",
+          "QhS3Settings("
+        ],
+        [
+          "design/QhSyncSettings.kt#QhS3Settings",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.providers", "this.section = 's3'"],
-        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 's3') {", "S3SettingsPage("],
-        ["pages/S3SettingsPage.ets#S3SettingsPage.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/Index.ets#Index.settingsHome",
+          "if (route === 'sync' || route === 'account') {",
+          "this.settingsForm = route"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.providers",
+          "this.section = 's3'"
+        ],
+        [
+          "pages/Index.ets#Index.build",
+          "if (this.settingsForm.length > 0) {",
+          "SyncSettingsPage("
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "if (this.section === 's3') {",
+          "S3SettingsPage("
+        ],
+        [
+          "pages/S3SettingsPage.ets#S3SettingsPage.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "settings.conflicts": {
@@ -269,14 +764,37 @@
       "presentation": "choiceDialog",
       "sceneRoot": true,
       "android": [
-        ["SettingsShellHost.kt#SettingsShellHost", "if (navigation.conflictsVisible) {", "QhSyncConflictDialog("],
-        ["design/QhSyncSettings.kt#QhSyncConflictDialog", "QhAlertDialog("]
+        [
+          "SettingsShellHost.kt#SettingsShellHost",
+          "if (navigation.conflictsVisible) {",
+          "QhSyncConflictDialog("
+        ],
+        [
+          "design/QhSyncSettings.kt#QhSyncConflictDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.settingsHome", "if (route === 'sync' || route === 'account') {", "this.settingsForm = route"],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.syncFields", "this.section = 'conflicts'"],
-        ["pages/Index.ets#Index.build", "if (this.settingsForm.length > 0) {", "SyncSettingsPage("],
-        ["pages/SyncSettingsPage.ets#SyncSettingsPage.build", "if (this.section === 'conflicts') {", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/Index.ets#Index.settingsHome",
+          "if (route === 'sync' || route === 'account') {",
+          "this.settingsForm = route"
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.syncFields",
+          "this.section = 'conflicts'"
+        ],
+        [
+          "pages/Index.ets#Index.build",
+          "if (this.settingsForm.length > 0) {",
+          "SyncSettingsPage("
+        ],
+        [
+          "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+          "if (this.section === 'conflicts') {",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "manage.create.project": {
@@ -284,14 +802,34 @@
       "scene": "manage",
       "presentation": "formDialog",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "onCreateProject = {", "showNewProject = true"],
-        ["MainActivity.kt#QinghuiApp", "QhNewProjectDialog("],
-        ["design/QhManagementDialogs.kt#QhNewProjectDialog", "QhAlertDialog("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onCreateProject = {",
+          "showNewProject = true"
+        ],
+        [
+          "MainActivity.kt#QinghuiApp",
+          "QhNewProjectDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhNewProjectDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskManagementPage.ets#TaskManagementPage.openCreate", "this.editorOpen = true"],
-        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
-        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.openCreate",
+          "this.editorOpen = true"
+        ],
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.build",
+          "ManagementEditorSheet("
+        ],
+        [
+          "components/ManagementEditorSheet.ets#ManagementEditorSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "manage.edit.project": {
@@ -299,14 +837,34 @@
       "scene": "manage",
       "presentation": "formDialog",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "onEditProject = {", "editingProject = it"],
-        ["MainActivity.kt#QinghuiApp", "QhEditProjectDialog("],
-        ["design/QhManagementDialogs.kt#QhEditProjectDialog", "QhAlertDialog("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onEditProject = {",
+          "editingProject = it"
+        ],
+        [
+          "MainActivity.kt#QinghuiApp",
+          "QhEditProjectDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhEditProjectDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskManagementPage.ets#TaskManagementPage.openEditProject", "this.editorOpen = true"],
-        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
-        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.openEditProject",
+          "this.editorOpen = true"
+        ],
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.build",
+          "ManagementEditorSheet("
+        ],
+        [
+          "components/ManagementEditorSheet.ets#ManagementEditorSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "manage.create.category": {
@@ -314,14 +872,34 @@
       "scene": "manage",
       "presentation": "formDialog",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "onCreateCategory = {", "showNewCategory = true"],
-        ["MainActivity.kt#QinghuiApp", "QhNewCategoryDialog("],
-        ["design/QhManagementDialogs.kt#QhNewCategoryDialog", "QhAlertDialog("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onCreateCategory = {",
+          "showNewCategory = true"
+        ],
+        [
+          "MainActivity.kt#QinghuiApp",
+          "QhNewCategoryDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhNewCategoryDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskManagementPage.ets#TaskManagementPage.openCreate", "this.editorOpen = true"],
-        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
-        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.openCreate",
+          "this.editorOpen = true"
+        ],
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.build",
+          "ManagementEditorSheet("
+        ],
+        [
+          "components/ManagementEditorSheet.ets#ManagementEditorSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "manage.edit.category": {
@@ -329,14 +907,34 @@
       "scene": "manage",
       "presentation": "formDialog",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "onEditCategory = {", "editingCategory = it"],
-        ["MainActivity.kt#QinghuiApp", "QhEditCategoryDialog("],
-        ["design/QhManagementDialogs.kt#QhEditCategoryDialog", "QhAlertDialog("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onEditCategory = {",
+          "editingCategory = it"
+        ],
+        [
+          "MainActivity.kt#QinghuiApp",
+          "QhEditCategoryDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhEditCategoryDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskManagementPage.ets#TaskManagementPage.openEditCategory", "this.editorOpen = true"],
-        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
-        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.openEditCategory",
+          "this.editorOpen = true"
+        ],
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.build",
+          "ManagementEditorSheet("
+        ],
+        [
+          "components/ManagementEditorSheet.ets#ManagementEditorSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "manage.create.tag": {
@@ -344,13 +942,30 @@
       "scene": "manage",
       "presentation": "formDialog",
       "android": [
-        ["WorkspaceManagementScreen.kt#WorkspaceManagementScreen", "addingTagProject?.let {", "QhTagNameDialog("],
-        ["design/QhManagementDialogs.kt#QhTagNameDialog", "QhAlertDialog("]
+        [
+          "WorkspaceManagementScreen.kt#WorkspaceManagementScreen",
+          "addingTagProject?.let {",
+          "QhTagNameDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhTagNameDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskManagementPage.ets#TaskManagementPage.openAddTag", "this.editorOpen = true"],
-        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
-        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.openAddTag",
+          "this.editorOpen = true"
+        ],
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.build",
+          "ManagementEditorSheet("
+        ],
+        [
+          "components/ManagementEditorSheet.ets#ManagementEditorSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "manage.edit.tag": {
@@ -358,13 +973,30 @@
       "scene": "manage",
       "presentation": "formDialog",
       "android": [
-        ["WorkspaceManagementScreen.kt#WorkspaceManagementScreen", "editingTag?.let {", "QhTagNameDialog("],
-        ["design/QhManagementDialogs.kt#QhTagNameDialog", "QhAlertDialog("]
+        [
+          "WorkspaceManagementScreen.kt#WorkspaceManagementScreen",
+          "editingTag?.let {",
+          "QhTagNameDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhTagNameDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskManagementPage.ets#TaskManagementPage.openEditTag", "this.editorOpen = true"],
-        ["pages/TaskManagementPage.ets#TaskManagementPage.build", "ManagementEditorSheet("],
-        ["components/ManagementEditorSheet.ets#ManagementEditorSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.openEditTag",
+          "this.editorOpen = true"
+        ],
+        [
+          "pages/TaskManagementPage.ets#TaskManagementPage.build",
+          "ManagementEditorSheet("
+        ],
+        [
+          "components/ManagementEditorSheet.ets#ManagementEditorSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "task.create.schedule": {
@@ -373,12 +1005,27 @@
       "scene": "quick",
       "presentation": "inputSheet",
       "android": [
-        ["QuickAddDialog.kt#QuickAddDialog", "if (showDateTimeSheet) {", "QuickDateTimeSheet("],
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhBottomFormHost("]
+        [
+          "QuickAddDialog.kt#QuickAddDialog",
+          "if (showDateTimeSheet) {",
+          "QuickDateTimeSheet("
+        ],
+        [
+          "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "if (this.showDateTimeSheet) {", "QuickAddDateTimeSheet("],
-        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build",
+          "if (this.showDateTimeSheet) {",
+          "QuickAddDateTimeSheet("
+        ],
+        [
+          "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "task.edit.schedule": {
@@ -387,12 +1034,27 @@
       "scene": "editor",
       "presentation": "inputSheet",
       "android": [
-        ["QhTaskEditor.kt#QhTaskEditor", "if (showSchedule) {", "QuickDateTimeSheet("],
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhBottomFormHost("]
+        [
+          "QhTaskEditor.kt#QhTaskEditor",
+          "if (showSchedule) {",
+          "QuickDateTimeSheet("
+        ],
+        [
+          "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showSchedule) {", "QuickAddDateTimeSheet("],
-        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.build",
+          "if (this.showSchedule) {",
+          "QuickAddDateTimeSheet("
+        ],
+        [
+          "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "task.create.checklist": {
@@ -401,12 +1063,27 @@
       "scene": "quick",
       "presentation": "inputSheet",
       "android": [
-        ["QuickAddDialog.kt#QuickAddDialog", "if (showChecklistEditor) {", "QuickChecklistSheet("],
-        ["QuickChecklistSheet.kt#QuickChecklistSheet", "QhBottomFormHost("]
+        [
+          "QuickAddDialog.kt#QuickAddDialog",
+          "if (showChecklistEditor) {",
+          "QuickChecklistSheet("
+        ],
+        [
+          "QuickChecklistSheet.kt#QuickChecklistSheet",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "if (this.showChecklistEditor) {", "QhChecklistSheet("],
-        ["components/QhChecklistSheet.ets#QhChecklistSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build",
+          "if (this.showChecklistEditor) {",
+          "QhChecklistSheet("
+        ],
+        [
+          "components/QhChecklistSheet.ets#QhChecklistSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "task.edit.checklist": {
@@ -415,12 +1092,27 @@
       "scene": "editor",
       "presentation": "inputSheet",
       "android": [
-        ["QhTaskEditor.kt#QhTaskEditor", "if (showChecklistEditor) {", "QuickChecklistSheet("],
-        ["QuickChecklistSheet.kt#QuickChecklistSheet", "QhBottomFormHost("]
+        [
+          "QhTaskEditor.kt#QhTaskEditor",
+          "if (showChecklistEditor) {",
+          "QuickChecklistSheet("
+        ],
+        [
+          "QuickChecklistSheet.kt#QuickChecklistSheet",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showChecklist) {", "QhChecklistSheet("],
-        ["components/QhChecklistSheet.ets#QhChecklistSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.build",
+          "if (this.showChecklist) {",
+          "QhChecklistSheet("
+        ],
+        [
+          "components/QhChecklistSheet.ets#QhChecklistSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "task.filter": {
@@ -429,12 +1121,26 @@
       "scene": "filter",
       "presentation": "inputSheet",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "TaskFilterSheet("],
-        ["TaskFilterUi.kt#TaskFilterSheet", "QhBottomFormHost(", "dismissOnBackdrop = false"]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "TaskFilterSheet("
+        ],
+        [
+          "TaskFilterUi.kt#TaskFilterSheet",
+          "QhBottomFormHost(",
+          "dismissOnBackdrop = false"
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "TaskFilterSheet("],
-        ["components/TaskFilterSheet.ets#TaskFilterSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "TaskFilterSheet("
+        ],
+        [
+          "components/TaskFilterSheet.ets#TaskFilterSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "calendar.filter": {
@@ -443,12 +1149,26 @@
       "scene": "filter",
       "presentation": "inputSheet",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "CalendarFilterSheet("],
-        ["CalendarFilterSheet.kt#CalendarFilterSheet", "QhBottomFormHost(", "dismissOnBackdrop = false"]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "CalendarFilterSheet("
+        ],
+        [
+          "CalendarFilterSheet.kt#CalendarFilterSheet",
+          "QhBottomFormHost(",
+          "dismissOnBackdrop = false"
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "ContextFilterSheet("],
-        ["components/ContextFilterSheet.ets#ContextFilterSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "ContextFilterSheet("
+        ],
+        [
+          "components/ContextFilterSheet.ets#ContextFilterSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "task.quickActions": {
@@ -457,12 +1177,25 @@
       "scene": "work",
       "presentation": "inputSheet",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "TaskQuickActionsSheet("],
-        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "QhBottomFormHost("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "TaskQuickActionsSheet("
+        ],
+        [
+          "TaskQuickActionsSheet.kt#TaskQuickActionsSheet",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.quickActions", "TaskQuickActionsSheet("],
-        ["components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/Index.ets#Index.quickActions",
+          "TaskQuickActionsSheet("
+        ],
+        [
+          "components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "date.repeat": {
@@ -472,12 +1205,26 @@
       "presentation": "inputSheet",
       "sceneRoot": true,
       "android": [
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "RepeatSettingsSheet("],
-        ["RepeatSettingsSheet.kt#RepeatSettingsSheet", "QhBottomFormHost(", "dismissOnBackdrop = true"]
+        [
+          "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+          "RepeatSettingsSheet("
+        ],
+        [
+          "RepeatSettingsSheet.kt#RepeatSettingsSheet",
+          "QhBottomFormHost(",
+          "dismissOnBackdrop = true"
+        ]
       ],
       "harmony": [
-        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "RepeatSettingsSheet("],
-        ["components/RepeatSettingsSheet.ets#RepeatSettingsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+          "RepeatSettingsSheet("
+        ],
+        [
+          "components/RepeatSettingsSheet.ets#RepeatSettingsSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "board.move": {
@@ -485,10 +1232,18 @@
       "scene": "board",
       "presentation": "formDialog",
       "android": [
-        ["ProjectBoard.kt#ProjectBoard", "choosing?.let {", "QhAlertDialog("]
+        [
+          "ProjectBoard.kt#ProjectBoard",
+          "choosing?.let {",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["components/TaskBoardView.ets#TaskBoardView.build", "if (this.picked !== undefined) {", "QhFormHost({ presentation: 'dialog'"]
+        [
+          "components/TaskBoardView.ets#TaskBoardView.build",
+          "if (this.picked !== undefined) {",
+          "QhFormHost({ presentation: 'dialog'"
+        ]
       ]
     },
     "board.series": {
@@ -496,10 +1251,19 @@
       "scene": "board",
       "presentation": "choiceDialog",
       "android": [
-        ["ProjectBoard.kt#ProjectBoard", "repeating?.let {", "QhAlertDialog("]
+        [
+          "ProjectBoard.kt#ProjectBoard",
+          "repeating?.let {",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["components/TaskBoardView.ets#TaskBoardView.build", "if (this.confirming !== undefined && !this.chooseDate) {", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "components/TaskBoardView.ets#TaskBoardView.build",
+          "if (this.confirming !== undefined && !this.chooseDate) {",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "calendar.blankSlot": {
@@ -507,18 +1271,49 @@
       "scene": "timeline",
       "presentation": "taskDetail",
       "android": [
-        ["design/QhCalendarAgenda.kt#QhCalendarTimeline", "onAddSlot(dateText, \"%02d:00\".format(hour))"],
-        ["MainActivity.kt#QinghuiApp", "onAddSlot = editor::openAt"],
-        ["TaskEditorHost.kt#TaskEditorHost", "defaultDueTime = preset?.dueTime ?: request.time"],
-        ["QhTaskEditor.kt#QhTaskEditor", "QhTaskDetailSheet("]
+        [
+          "design/QhCalendarAgenda.kt#QhCalendarTimeline",
+          "onAddSlot(dateText, \"%02d:00\".format(hour))"
+        ],
+        [
+          "MainActivity.kt#QinghuiApp",
+          "onAddSlot = editor::openAt"
+        ],
+        [
+          "TaskEditorHost.kt#TaskEditorHost",
+          "defaultDueTime = preset?.dueTime ?: request.time"
+        ],
+        [
+          "QhTaskEditor.kt#QhTaskEditor",
+          "QhTaskDetailSheet("
+        ]
       ],
       "harmony": [
-        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.dayGrid", "this.tapSlot(day.date, hour)"],
-        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.tapSlot", "this.onAddSlot(date,"],
-        ["components/CalendarWorkspace.ets#CalendarWorkspace.agendaView", "onAddSlot: this.onAddSlot"],
-        ["pages/Index.ets#Index.calendarPage", "onAddSlot: (date: string, time: string) => {", "this.openCalendarSlotEditor(date, time);"],
-        ["pages/Index.ets#Index.openCalendarSlotEditor", "this.openEditorDraft(makeNewTask("],
-        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "QhTaskDetailSheet({"]
+        [
+          "components/QhCalendarAgenda.ets#QhCalendarAgenda.dayGrid",
+          "this.tapSlot(day.date, hour)"
+        ],
+        [
+          "components/QhCalendarAgenda.ets#QhCalendarAgenda.tapSlot",
+          "this.onAddSlot(date,"
+        ],
+        [
+          "components/CalendarWorkspace.ets#CalendarWorkspace.agendaView",
+          "onAddSlot: this.onAddSlot"
+        ],
+        [
+          "pages/Index.ets#Index.calendarPage",
+          "onAddSlot: (date: string, time: string) => {",
+          "this.openCalendarSlotEditor(date, time);"
+        ],
+        [
+          "pages/Index.ets#Index.openCalendarSlotEditor",
+          "this.openEditorDraft(makeNewTask("
+        ],
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.build",
+          "QhTaskDetailSheet({"
+        ]
       ]
     },
     "calendar.slot": {
@@ -526,12 +1321,26 @@
       "scene": "timeline",
       "presentation": "formDialog",
       "android": [
-        ["CalendarScheduling.kt#CalendarSchedulingDialogs", "state.pick?.let {", "CalendarSchedulePicker("],
-        ["CalendarScheduling.kt#CalendarSchedulePicker", "QhAlertDialog("]
+        [
+          "CalendarScheduling.kt#CalendarSchedulingDialogs",
+          "state.pick?.let {",
+          "CalendarSchedulePicker("
+        ],
+        [
+          "CalendarScheduling.kt#CalendarSchedulePicker",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.build", "CalendarPlanningSheet("],
-        ["components/CalendarPlanningSheet.ets#CalendarPlanningSheet.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "components/QhCalendarAgenda.ets#QhCalendarAgenda.build",
+          "CalendarPlanningSheet("
+        ],
+        [
+          "components/CalendarPlanningSheet.ets#CalendarPlanningSheet.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "calendar.overlap": {
@@ -539,10 +1348,18 @@
       "scene": "timeline",
       "presentation": "choiceDialog",
       "android": [
-        ["CalendarScheduling.kt#CalendarSchedulingDialogs", "QhAlertDialog("]
+        [
+          "CalendarScheduling.kt#CalendarSchedulingDialogs",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["components/QhCalendarAgenda.ets#QhCalendarAgenda.build", "if (this.overlaps.length > 0) {", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "components/QhCalendarAgenda.ets#QhCalendarAgenda.build",
+          "if (this.overlaps.length > 0) {",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "plan.date": {
@@ -550,12 +1367,25 @@
       "scene": "plan",
       "presentation": "choiceDialog",
       "android": [
-        ["DayPlanScreen.kt#DayPlanScreen", "if (repeats) occurrenceTask = task"],
-        ["DayPlanScreen.kt#DayPlanScreen", "QhDatePickerDialog("]
+        [
+          "DayPlanScreen.kt#DayPlanScreen",
+          "if (repeats) occurrenceTask = task"
+        ],
+        [
+          "DayPlanScreen.kt#DayPlanScreen",
+          "QhDatePickerDialog("
+        ]
       ],
       "harmony": [
-        ["pages/DayPlanPage.ets#DayPlanPage.choose", "if (supportsRepeatExpansion(task)) {", "this.choosingSeries = task"],
-        ["pages/DayPlanPage.ets#DayPlanPage.build", "QhDatePickerDialog("]
+        [
+          "pages/DayPlanPage.ets#DayPlanPage.choose",
+          "if (supportsRepeatExpansion(task)) {",
+          "this.choosingSeries = task"
+        ],
+        [
+          "pages/DayPlanPage.ets#DayPlanPage.build",
+          "QhDatePickerDialog("
+        ]
       ]
     },
     "review.date": {
@@ -563,10 +1393,16 @@
       "scene": "review",
       "presentation": "choiceDialog",
       "android": [
-        ["WeeklyReviewScreen.kt#WeeklyReviewScreen", "QhDatePickerDialog("]
+        [
+          "WeeklyReviewScreen.kt#WeeklyReviewScreen",
+          "QhDatePickerDialog("
+        ]
       ],
       "harmony": [
-        ["pages/WeeklyReviewPage.ets#WeeklyReviewPage.build", "QhDatePickerDialog("]
+        [
+          "pages/WeeklyReviewPage.ets#WeeklyReviewPage.build",
+          "QhDatePickerDialog("
+        ]
       ]
     },
     "task.sort": {
@@ -574,12 +1410,26 @@
       "scene": "work",
       "presentation": "choiceDialog",
       "android": [
-        ["MainActivity.kt#QinghuiApp", "TaskSortDialog("],
-        ["TaskPageComponents.kt#TaskSortDialog", "QhAlertDialog("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "TaskSortDialog("
+        ],
+        [
+          "TaskPageComponents.kt#TaskSortDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "if (this.taskSortSheetOpen) {", "QhChoiceDialog("],
-        ["components/QhChoiceDialog.ets#QhChoiceDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "if (this.taskSortSheetOpen) {",
+          "QhChoiceDialog("
+        ],
+        [
+          "components/QhChoiceDialog.ets#QhChoiceDialog.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "task.batchMove": {
@@ -587,12 +1437,26 @@
       "scene": "work",
       "presentation": "choiceDialog",
       "android": [
-        ["TaskOrganizationUi.kt#TaskOrganizationDialogs", "TaskDestinationDialog("],
-        ["TaskOrganizationUi.kt#TaskDestinationDialog", "QhAlertDialog("]
+        [
+          "TaskOrganizationUi.kt#TaskOrganizationDialogs",
+          "TaskDestinationDialog("
+        ],
+        [
+          "TaskOrganizationUi.kt#TaskDestinationDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "if (this.batchAction === TaskBatchAction.move) {", "QhChoiceDialog("],
-        ["components/QhChoiceDialog.ets#QhChoiceDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "if (this.batchAction === TaskBatchAction.move) {",
+          "QhChoiceDialog("
+        ],
+        [
+          "components/QhChoiceDialog.ets#QhChoiceDialog.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "task.new": {
@@ -602,12 +1466,26 @@
       "presentation": "inputSheet",
       "sceneRoot": true,
       "android": [
-        ["MainActivity.kt#QinghuiApp", "QuickAddDialog("],
-        ["QuickAddDialog.kt#QuickAddDialog", "QhBottomFormHost("]
+        [
+          "MainActivity.kt#QinghuiApp",
+          "QuickAddDialog("
+        ],
+        [
+          "QuickAddDialog.kt#QuickAddDialog",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "if (this.quickAddOpen) {", "TaskQuickAddSheet("],
-        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "if (this.quickAddOpen) {",
+          "TaskQuickAddSheet("
+        ],
+        [
+          "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "task.edit.tags": {
@@ -615,12 +1493,27 @@
       "scene": "tags",
       "presentation": "formDialog",
       "android": [
-        ["QhTaskEditor.kt#QhTaskEditor", "if (showTagPicker) {", "QhTaskEditorTagDialog("],
-        ["QhTaskEditorAdvanced.kt#QhTaskEditorTagDialog", "QhAlertDialog("]
+        [
+          "QhTaskEditor.kt#QhTaskEditor",
+          "if (showTagPicker) {",
+          "QhTaskEditorTagDialog("
+        ],
+        [
+          "QhTaskEditorAdvanced.kt#QhTaskEditorTagDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showTagPicker) {", "QhProjectTagsDialog("],
-        ["components/QhProjectTagsDialog.ets#QhProjectTagsDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.build",
+          "if (this.showTagPicker) {",
+          "QhProjectTagsDialog("
+        ],
+        [
+          "components/QhProjectTagsDialog.ets#QhProjectTagsDialog.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "task.new.tag": {
@@ -628,11 +1521,22 @@
       "scene": "quick",
       "presentation": "formDialog",
       "android": [
-        ["QuickAddDialog.kt#QuickAddDialog", "if (showNewTagDialog) {", "QhAlertDialog("]
+        [
+          "QuickAddDialog.kt#QuickAddDialog",
+          "if (showNewTagDialog) {",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build", "QhProjectTagsDialog({ projectId: this.effectiveProjectId(), createOnly: true"],
-        ["components/QhProjectTagsDialog.ets#QhProjectTagsDialog.build", "QhFormHost({", "presentation: 'dialog'"]
+        [
+          "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.build",
+          "QhProjectTagsDialog({ projectId: this.effectiveProjectId(), createOnly: true"
+        ],
+        [
+          "components/QhProjectTagsDialog.ets#QhProjectTagsDialog.build",
+          "QhFormHost({",
+          "presentation: 'dialog'"
+        ]
       ]
     },
     "task.edit.showLink": {
@@ -640,10 +1544,18 @@
       "scene": "editor",
       "presentation": "formDialog",
       "android": [
-        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "if (showLink) {", "QhAlertDialog("]
+        [
+          "QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent",
+          "if (showLink) {",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showReminders || this.showLink) {", "QhFormHost({ presentation: 'dialog'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.build",
+          "if (this.showReminders || this.showLink) {",
+          "QhFormHost({ presentation: 'dialog'"
+        ]
       ]
     },
     "task.edit.showReminders": {
@@ -651,10 +1563,18 @@
       "scene": "editor",
       "presentation": "formDialog",
       "android": [
-        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "if (showReminders) {", "QhAlertDialog("]
+        [
+          "QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent",
+          "if (showReminders) {",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.build", "if (this.showReminders || this.showLink) {", "QhFormHost({ presentation: 'dialog'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.build",
+          "if (this.showReminders || this.showLink) {",
+          "QhFormHost({ presentation: 'dialog'"
+        ]
       ]
     },
     "schedule.date": {
@@ -663,10 +1583,16 @@
       "presentation": "choiceDialog",
       "sceneRoot": true,
       "android": [
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhDatePickerDialog("]
+        [
+          "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+          "QhDatePickerDialog("
+        ]
       ],
       "harmony": [
-        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhDatePickerDialog("]
+        [
+          "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+          "QhDatePickerDialog("
+        ]
       ]
     },
     "schedule.time": {
@@ -675,10 +1601,16 @@
       "presentation": "choiceDialog",
       "sceneRoot": true,
       "android": [
-        ["QuickDateTimeSheet.kt#QuickDateTimeSheet", "QhTimePickerDialog("]
+        [
+          "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+          "QhTimePickerDialog("
+        ]
       ],
       "harmony": [
-        ["components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build", "QhTimePickerDialog("]
+        [
+          "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+          "QhTimePickerDialog("
+        ]
       ]
     },
     "task.field.category": {
@@ -686,11 +1618,20 @@
       "scene": "editor",
       "presentation": "menu",
       "android": [
-        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "\"分类\""],
-        ["QhTaskEditorAdvanced.kt#AttributeChoiceRow", "QhDropdownMenu(expanded = expanded"]
+        [
+          "QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent",
+          "\"分类\""
+        ],
+        [
+          "QhTaskEditorAdvanced.kt#AttributeChoiceRow",
+          "QhDropdownMenu(expanded = expanded"
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.advancedBody", "QhMenu({ triggerId: 'task-detail-category'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.advancedBody",
+          "QhMenu({ triggerId: 'task-detail-category'"
+        ]
       ]
     },
     "task.field.parent": {
@@ -698,11 +1639,20 @@
       "scene": "editor",
       "presentation": "menu",
       "android": [
-        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "\"上级任务\""],
-        ["QhTaskEditorAdvanced.kt#AttributeChoiceRow", "QhDropdownMenu(expanded = expanded"]
+        [
+          "QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent",
+          "\"上级任务\""
+        ],
+        [
+          "QhTaskEditorAdvanced.kt#AttributeChoiceRow",
+          "QhDropdownMenu(expanded = expanded"
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.advancedBody", "QhMenu({ triggerId: 'task-detail-parent'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.advancedBody",
+          "QhMenu({ triggerId: 'task-detail-parent'"
+        ]
       ]
     },
     "task.field.board-column": {
@@ -710,11 +1660,20 @@
       "scene": "editor",
       "presentation": "menu",
       "android": [
-        ["QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent", "\"看板列\""],
-        ["QhTaskEditorAdvanced.kt#AttributeChoiceRow", "QhDropdownMenu(expanded = expanded"]
+        [
+          "QhTaskEditorAdvanced.kt#QhTaskEditorAdvancedContent",
+          "\"看板列\""
+        ],
+        [
+          "QhTaskEditorAdvanced.kt#AttributeChoiceRow",
+          "QhDropdownMenu(expanded = expanded"
+        ]
       ],
       "harmony": [
-        ["pages/TaskEditorPage.ets#TaskEditorPage.advancedBody", "QhMenu({ triggerId: 'task-detail-board-column'"]
+        [
+          "pages/TaskEditorPage.ets#TaskEditorPage.advancedBody",
+          "QhMenu({ triggerId: 'task-detail-board-column'"
+        ]
       ]
     },
     "task.batchDate": {
@@ -722,10 +1681,17 @@
       "scene": "work",
       "presentation": "choiceDialog",
       "android": [
-        ["TaskOrganizationUi.kt#TaskOrganizationDialogs", "TaskOrganizationDialog.Date -> QhDatePickerDialog("]
+        [
+          "TaskOrganizationUi.kt#TaskOrganizationDialogs",
+          "TaskOrganizationDialog.Date -> QhDatePickerDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "if (this.batchAction === TaskBatchAction.reschedule) {", "QhDatePickerDialog("]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "if (this.batchAction === TaskBatchAction.reschedule) {",
+          "QhDatePickerDialog("
+        ]
       ]
     },
     "task.batchSeries": {
@@ -733,10 +1699,17 @@
       "scene": "work",
       "presentation": "choiceDialog",
       "android": [
-        ["TaskOrganizationUi.kt#TaskOrganizationDialogs", "is TaskOrganizationDialog.ConfirmSeries -> QhAlertDialog("]
+        [
+          "TaskOrganizationUi.kt#TaskOrganizationDialogs",
+          "is TaskOrganizationDialog.ConfirmSeries -> QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.mainShell", "if (this.batchSeriesConfirmation !== undefined) {", "QhDialog("]
+        [
+          "pages/Index.ets#Index.mainShell",
+          "if (this.batchSeriesConfirmation !== undefined) {",
+          "QhDialog("
+        ]
       ]
     },
     "task.archive.quickActions": {
@@ -745,14 +1718,33 @@
       "scene": "archive",
       "presentation": "inputSheet",
       "android": [
-        ["CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen", "onQuickActions ="],
-        ["MainActivity.kt#QinghuiApp", "TaskQuickActionsSheet("],
-        ["TaskQuickActionsSheet.kt#TaskQuickActionsSheet", "QhBottomFormHost("]
+        [
+          "CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen",
+          "onQuickActions ="
+        ],
+        [
+          "MainActivity.kt#QinghuiApp",
+          "TaskQuickActionsSheet("
+        ],
+        [
+          "TaskQuickActionsSheet.kt#TaskQuickActionsSheet",
+          "QhBottomFormHost("
+        ]
       ],
       "harmony": [
-        ["pages/CompletedArchivePage.ets#CompletedArchivePage.build", "onQuickActions:"],
-        ["pages/Index.ets#Index.quickActions", "TaskQuickActionsSheet("],
-        ["components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build", "QhFormHost({", "presentation: 'sheet'"]
+        [
+          "pages/CompletedArchivePage.ets#CompletedArchivePage.build",
+          "onQuickActions:"
+        ],
+        [
+          "pages/Index.ets#Index.quickActions",
+          "TaskQuickActionsSheet("
+        ],
+        [
+          "components/TaskQuickActionsSheet.ets#TaskQuickActionsSheet.build",
+          "QhFormHost({",
+          "presentation: 'sheet'"
+        ]
       ]
     },
     "template.apply": {
@@ -760,12 +1752,26 @@
       "scene": "templates",
       "presentation": "inline",
       "android": [
-        ["ListTemplateScreen.kt#ListTemplateHost", "onClick = { applyingId = row.key.id }"],
-        ["ListTemplateScreen.kt#ListTemplateHost", "if (applying != null) {", "TemplateTargetForm("]
+        [
+          "ListTemplateScreen.kt#ListTemplateHost",
+          "onClick = { applyingId = row.key.id }"
+        ],
+        [
+          "ListTemplateScreen.kt#ListTemplateHost",
+          "if (applying != null) {",
+          "TemplateTargetForm("
+        ]
       ],
       "harmony": [
-        ["pages/ListTemplatesPage.ets#ListTemplatesPage.beginApply", "this.template = template"],
-        ["pages/ListTemplatesPage.ets#ListTemplatesPage.build", "if (slot === 'target' && this.template !== undefined) {", "this.templateForm("]
+        [
+          "pages/ListTemplatesPage.ets#ListTemplatesPage.beginApply",
+          "this.template = template"
+        ],
+        [
+          "pages/ListTemplatesPage.ets#ListTemplatesPage.build",
+          "if (slot === 'target' && this.template !== undefined) {",
+          "this.templateForm("
+        ]
       ]
     },
     "trash.chooseDestination": {
@@ -773,13 +1779,28 @@
       "scene": "trash",
       "presentation": "inline",
       "android": [
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "if (original == null || original.archived) choosing = task"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "choosing != null -> choosing = null"]
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "if (original == null || original.archived) choosing = task"
+        ],
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "choosing != null -> choosing = null"
+        ]
       ],
       "harmony": [
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.targetChanged", "this.navigation.addLayer(this.dismissTarget)"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTargets.length > 0 || this.target !== undefined || this.selecting) { this.dismissTarget(); }"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "this.targetPicker("]
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.targetChanged",
+          "this.navigation.addLayer(this.dismissTarget)"
+        ],
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build",
+          "if (this.deleteTargets.length > 0 || this.target !== undefined || this.selecting) { this.dismissTarget(); }"
+        ],
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build",
+          "this.targetPicker("
+        ]
       ]
     },
     "trash.delete": {
@@ -787,13 +1808,30 @@
       "scene": "trash",
       "presentation": "choiceDialog",
       "android": [
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "onClick = { deleteCandidates = listOf(task) }"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidates.takeIf { it.isNotEmpty() }?.let {", "QhConfirmDialog("],
-        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "onClick = { deleteCandidates = listOf(task) }"
+        ],
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "deleteCandidates.takeIf { it.isNotEmpty() }?.let {",
+          "QhConfirmDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhConfirmDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restoreLocation", "this.deleteTargets = [task]"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTargets.length > 0) {", "QhConfirmDialog("]
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restoreLocation",
+          "this.deleteTargets = [task]"
+        ],
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build",
+          "if (this.deleteTargets.length > 0) {",
+          "QhConfirmDialog("
+        ]
       ]
     },
     "trash.batchDelete": {
@@ -801,17 +1839,46 @@
       "scene": "trash",
       "presentation": "choiceDialog",
       "android": [
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "selection = selection.start()"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "selection = selection.toggleAll(availableIds)"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidates = selectedTasks"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidates.takeIf { it.isNotEmpty() }?.let {", "QhConfirmDialog("],
-        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "selection = selection.start()"
+        ],
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "selection = selection.toggleAll(availableIds)"
+        ],
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "deleteCandidates = selectedTasks"
+        ],
+        [
+          "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+          "deleteCandidates.takeIf { it.isNotEmpty() }?.let {",
+          "QhConfirmDialog("
+        ],
+        [
+          "design/QhManagementDialogs.kt#QhConfirmDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.startSelection", "this.selecting = true"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.toggleSelectAll", "TrashLifecycle.toggleAllSelected"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "this.deleteTargets = this.selectedTasks()"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTargets.length > 0) {", "QhConfirmDialog("]
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.startSelection",
+          "this.selecting = true"
+        ],
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.toggleSelectAll",
+          "TrashLifecycle.toggleAllSelected"
+        ],
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build",
+          "this.deleteTargets = this.selectedTasks()"
+        ],
+        [
+          "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build",
+          "if (this.deleteTargets.length > 0) {",
+          "QhConfirmDialog("
+        ]
       ]
     },
     "external.read": {
@@ -820,14 +1887,34 @@
       "presentation": "readDialog",
       "sceneRoot": true,
       "android": [
-        ["ExternalCalendarPageHost.kt#ExternalCalendarEventHost", "ExternalEventDetailDialog("],
-        ["ExternalCalendarScreen.kt#ExternalEventDetailDialog", "QhAlertDialog("]
+        [
+          "ExternalCalendarPageHost.kt#ExternalCalendarEventHost",
+          "ExternalEventDetailDialog("
+        ],
+        [
+          "ExternalCalendarScreen.kt#ExternalEventDetailDialog",
+          "QhAlertDialog("
+        ]
       ],
       "harmony": [
-        ["pages/Index.ets#Index.calendarPage", "onOpenExternalEvent: (event: ExternalCalendarEvent) => {", "this.externalDetail = event"],
-        ["pages/Index.ets#Index.inlineSearch", "onOpenExternal: (event: ExternalCalendarEvent) => {", "this.externalDetail = event"],
-        ["pages/Index.ets#Index.mainShell", "QhExternalEventDialog("],
-        ["components/QhExternalCalendar.ets#QhExternalEventDialog.build", "QhContentDialog("]
+        [
+          "pages/Index.ets#Index.calendarPage",
+          "onOpenExternalEvent: (event: ExternalCalendarEvent) => {",
+          "this.externalDetail = event"
+        ],
+        [
+          "pages/Index.ets#Index.inlineSearch",
+          "onOpenExternal: (event: ExternalCalendarEvent) => {",
+          "this.externalDetail = event"
+        ],
+        [
+          "pages/Index.ets#Index.mainShell",
+          "QhExternalEventDialog("
+        ],
+        [
+          "components/QhExternalCalendar.ets#QhExternalEventDialog.build",
+          "QhContentDialog("
+        ]
       ]
     }
   }

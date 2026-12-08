@@ -7,40 +7,88 @@
   "components": [
     {
       "name": "QhButton",
-      "variants": ["primary", "secondary", "danger"],
-      "states": ["default", "pressed", "disabled", "loading"],
+      "variants": [
+        "primary",
+        "secondary",
+        "danger"
+      ],
+      "states": [
+        "default",
+        "pressed",
+        "disabled",
+        "loading"
+      ],
       "minHeight": 48,
       "radius": 14
     },
     {
       "name": "QhTextButton",
-      "variants": ["default", "danger"],
-      "states": ["default", "pressed", "disabled"],
+      "variants": [
+        "default",
+        "danger"
+      ],
+      "states": [
+        "default",
+        "pressed",
+        "disabled"
+      ],
       "minHeight": 48,
       "radius": 14
     },
     {
       "name": "QhIconButton",
-      "variants": ["default"],
-      "states": ["default", "pressed", "disabled"],
+      "variants": [
+        "default"
+      ],
+      "states": [
+        "default",
+        "pressed",
+        "disabled"
+      ],
       "minTouch": 48
     },
     {
       "name": "QhMenu",
-      "variants": ["action", "choice", "submenu"],
-      "states": ["default", "pressed", "selected", "disabled"],
+      "variants": [
+        "action",
+        "choice",
+        "submenu"
+      ],
+      "states": [
+        "default",
+        "pressed",
+        "selected",
+        "disabled"
+      ],
       "minTouch": 48
     },
     {
       "name": "QhFloatingActionButton",
-      "variants": ["primary"],
-      "states": ["default", "pressed", "disabled"],
+      "variants": [
+        "primary"
+      ],
+      "states": [
+        "default",
+        "pressed",
+        "disabled"
+      ],
       "size": 56
     },
     {
       "name": "QhChip",
-      "variants": ["filter", "category", "priority", "singleChoice", "leadingSwatch"],
-      "states": ["default", "selected", "pressed", "disabled"],
+      "variants": [
+        "filter",
+        "category",
+        "priority",
+        "singleChoice",
+        "leadingSwatch"
+      ],
+      "states": [
+        "default",
+        "selected",
+        "pressed",
+        "disabled"
+      ],
       "minTouch": 48,
       "visibleHeight": 36,
       "singleChoiceVisibleHeight": 48,
@@ -48,8 +96,15 @@
     },
     {
       "name": "QhSegmented",
-      "variants": ["viewSwitch"],
-      "states": ["default", "selected", "pressed", "disabled"],
+      "variants": [
+        "viewSwitch"
+      ],
+      "states": [
+        "default",
+        "selected",
+        "pressed",
+        "disabled"
+      ],
       "minTouch": 48,
       "visibleHeight": 36,
       "width": 148,
@@ -57,193 +112,497 @@
     },
     {
       "name": "QhTaskCheckbox",
-      "variants": ["task"],
-      "states": ["unchecked", "checked", "indeterminate", "disabled"],
+      "variants": [
+        "task"
+      ],
+      "states": [
+        "unchecked",
+        "checked",
+        "indeterminate",
+        "disabled"
+      ],
       "touchSize": 40,
       "innerSize": 21
     },
     {
       "name": "QhCheckbox",
-      "variants": ["default"],
-      "states": ["unchecked", "checked", "indeterminate", "disabled"],
+      "variants": [
+        "default"
+      ],
+      "states": [
+        "unchecked",
+        "checked",
+        "indeterminate",
+        "disabled"
+      ],
       "minTouch": 48
     },
     {
       "name": "QhSwitch",
-      "variants": ["default"],
-      "states": ["off", "on", "pressed", "disabled"]
+      "variants": [
+        "default"
+      ],
+      "states": [
+        "off",
+        "on",
+        "pressed",
+        "disabled"
+      ]
     },
     {
       "name": "QhRadioButton",
-      "variants": ["default"],
-      "states": ["unchecked", "checked", "pressed", "disabled"],
+      "variants": [
+        "default"
+      ],
+      "states": [
+        "unchecked",
+        "checked",
+        "pressed",
+        "disabled"
+      ],
       "minTouch": 48
     },
     {
       "name": "QhSettingsSurface",
-      "variants": ["settings", "appearance", "backup"],
-      "states": ["default"],
+      "variants": [
+        "settings",
+        "appearance",
+        "backup"
+      ],
+      "states": [
+        "default"
+      ],
       "radius": 16
     },
     {
       "name": "QhSettingsSectionTitle",
-      "variants": ["settings"],
-      "states": ["default"]
+      "variants": [
+        "settings"
+      ],
+      "states": [
+        "default"
+      ]
     },
     {
       "name": "QhSettingsIconTile",
-      "variants": ["settings"],
-      "states": ["default"]
+      "variants": [
+        "settings"
+      ],
+      "states": [
+        "default"
+      ]
     },
     {
       "name": "QhSettingsActionRow",
-      "variants": ["action", "currentValue"],
-      "states": ["default", "pressed", "disabled"],
+      "variants": [
+        "action",
+        "currentValue"
+      ],
+      "states": [
+        "default",
+        "pressed",
+        "disabled"
+      ],
       "minHeight": 48
     },
     {
       "name": "QhSettingsChoiceGrid",
-      "variants": ["text", "leadingSwatch"],
-      "states": ["default", "selected", "disabled"],
+      "variants": [
+        "text",
+        "leadingSwatch"
+      ],
+      "states": [
+        "default",
+        "selected",
+        "disabled"
+      ],
       "minTouch": 48,
       "visibleHeight": 48
     },
     {
       "name": "QhTextField",
-      "variants": ["singleLine", "multiLine", "inFieldLabel"],
-      "states": ["default", "focused", "error", "disabled"],
+      "variants": [
+        "singleLine",
+        "multiLine",
+        "inFieldLabel"
+      ],
+      "states": [
+        "default",
+        "focused",
+        "error",
+        "disabled"
+      ],
       "minHeight": 56,
       "radius": 14
     },
     {
       "name": "QhTopAppBar",
-      "variants": ["root", "detail", "search"],
-      "states": ["default", "scrolled"],
+      "variants": [
+        "root",
+        "detail",
+        "search"
+      ],
+      "states": [
+        "default",
+        "scrolled"
+      ],
       "height": 56
     },
     {
       "name": "QhBottomBar",
-      "variants": ["2items", "3items", "4items", "5items"],
-      "states": ["default", "selected", "pressed"],
+      "variants": [
+        "2items",
+        "3items",
+        "4items",
+        "5items"
+      ],
+      "states": [
+        "default",
+        "selected",
+        "pressed"
+      ],
       "height": 64
     },
     {
       "name": "QhDialog",
-      "variants": ["info", "confirm", "danger"],
-      "states": ["open", "confirm", "disabled"],
+      "variants": [
+        "info",
+        "confirm",
+        "danger"
+      ],
+      "states": [
+        "open",
+        "confirm",
+        "disabled"
+      ],
       "radius": 22,
       "optionalActions": "Omit a missing secondary action instead of rendering a blank button"
     },
     {
       "name": "QhConfirmDialog",
-      "variants": ["destructive"],
-      "states": ["open", "confirm", "disabled"],
+      "variants": [
+        "destructive"
+      ],
+      "states": [
+        "open",
+        "confirm",
+        "disabled"
+      ],
       "radius": 22,
       "actions": "Cancel then confirm as text actions; destructive confirm uses the danger text role"
     },
     {
       "name": "QhFormHost",
-      "variants": ["dialog", "sheet"],
-      "states": ["waiting", "open", "submitting", "disabled"],
+      "variants": [
+        "dialog",
+        "sheet"
+      ],
+      "states": [
+        "waiting",
+        "open",
+        "submitting",
+        "disabled"
+      ],
       "radius": 22
     },
     {
       "name": "QhContentDialog",
-      "variants": ["read", "choice"],
-      "states": ["open", "submitting", "disabled"],
+      "variants": [
+        "read",
+        "choice"
+      ],
+      "states": [
+        "open",
+        "submitting",
+        "disabled"
+      ],
       "radius": 22,
       "optionalActions": "Omit a missing secondary action instead of rendering a blank button"
     },
     {
       "name": "QhSheet",
-      "variants": ["quickAdd", "filter", "actions"],
-      "states": ["opening", "open", "closing"],
+      "variants": [
+        "quickAdd",
+        "filter",
+        "actions"
+      ],
+      "states": [
+        "opening",
+        "open",
+        "closing"
+      ],
       "radius": 22
     },
     {
       "name": "QhSnackbar",
-      "variants": ["info", "success", "error", "action"],
-      "states": ["hidden", "visible", "actionPressed"]
+      "variants": [
+        "info",
+        "success",
+        "error",
+        "action"
+      ],
+      "states": [
+        "hidden",
+        "visible",
+        "actionPressed"
+      ]
     },
     {
       "name": "QhPullToRefresh",
-      "variants": ["taskList"],
-      "states": ["idle", "pulling", "refreshing", "disabled"],
+      "variants": [
+        "taskList"
+      ],
+      "states": [
+        "idle",
+        "pulling",
+        "refreshing",
+        "disabled"
+      ],
       "minTouch": 48
     },
     {
       "name": "QhProgress",
-      "variants": ["linear", "circular"],
-      "states": ["determinate", "indeterminate"]
+      "variants": [
+        "linear",
+        "circular"
+      ],
+      "states": [
+        "determinate",
+        "indeterminate"
+      ]
     },
     {
       "name": "QhSpinner",
-      "variants": ["indeterminate"],
-      "states": ["spinning"]
+      "variants": [
+        "indeterminate"
+      ],
+      "states": [
+        "spinning"
+      ]
     },
     {
       "name": "QhDivider",
-      "variants": ["full", "inset"],
-      "states": ["default"]
+      "variants": [
+        "full",
+        "inset"
+      ],
+      "states": [
+        "default"
+      ]
     },
     {
       "name": "QhTaskRow",
-      "variants": ["normal", "external", "child"],
-      "states": ["normal", "pressed", "overdue", "completed", "selected"],
+      "variants": [
+        "normal",
+        "external",
+        "child"
+      ],
+      "states": [
+        "normal",
+        "pressed",
+        "overdue",
+        "completed",
+        "selected"
+      ],
       "minHeight": 56
     },
     {
       "name": "QhSectionHeader",
-      "variants": ["normal", "completed"],
-      "states": ["collapsed", "expanded", "pressed"]
+      "variants": [
+        "normal",
+        "completed"
+      ],
+      "states": [
+        "collapsed",
+        "expanded",
+        "pressed"
+      ]
     },
     {
       "name": "QhEmptyState",
-      "variants": ["empty", "search", "error"],
-      "states": ["default"]
+      "variants": [
+        "empty",
+        "search",
+        "error"
+      ],
+      "states": [
+        "default"
+      ]
     },
     {
       "name": "QhDatePickerDialog",
-      "variants": ["date"],
-      "states": ["open", "selected", "disabled"]
+      "variants": [
+        "date"
+      ],
+      "states": [
+        "open",
+        "selected",
+        "disabled"
+      ]
     },
     {
       "name": "QhTimePickerDialog",
-      "variants": ["time"],
-      "states": ["open", "selected", "disabled"]
+      "variants": [
+        "time"
+      ],
+      "states": [
+        "open",
+        "selected",
+        "disabled"
+      ]
     },
     {
       "name": "QhCalendarAgenda",
-      "variants": ["day", "threeDay", "week"],
-      "states": ["default", "selected", "today"],
+      "variants": [
+        "day",
+        "threeDay",
+        "week"
+      ],
+      "states": [
+        "default",
+        "selected",
+        "today"
+      ],
       "behavior": "Timed tasks use their start minute and actual duration; day omits the repeated date header"
     },
     {
       "name": "QhCalendarListView",
-      "variants": ["list", "weekList"],
-      "states": ["default", "completed", "external", "empty"],
+      "variants": [
+        "list",
+        "weekList"
+      ],
+      "states": [
+        "default",
+        "completed",
+        "external",
+        "empty"
+      ],
       "behavior": "Date card owns date, count and task/external-event rows"
     },
     {
       "name": "QhCalendarYearView",
-      "variants": ["year"],
-      "states": ["default", "selected", "today"],
+      "variants": [
+        "year"
+      ],
+      "states": [
+        "default",
+        "selected",
+        "today"
+      ],
       "grid": "3x4",
       "behavior": "Month cells use the shared projected task and external-event counts"
     },
     {
       "name": "QhAgentTypingIndicator",
-      "variants": ["typing"],
-      "states": ["waiting", "reduced-motion"],
+      "variants": [
+        "typing"
+      ],
+      "states": [
+        "waiting",
+        "reduced-motion"
+      ],
       "minHeight": 40,
       "behavior": "Appears 150ms after send while no visible reply exists; three sequential dots, static under reduced motion"
     },
     {
       "name": "QhContextMenu",
-      "variants": ["message"],
-      "states": ["open", "dismissed"],
+      "variants": [
+        "message"
+      ],
+      "states": [
+        "open",
+        "dismissed"
+      ],
       "minTouch": 48,
       "behavior": "Window-level bottom action sheet; the action runs before the host dismisses it"
+    },
+    {
+      "name": "QhAgentModelMenu",
+      "variants": [
+        "model"
+      ],
+      "states": [
+        "default",
+        "open",
+        "loading",
+        "empty",
+        "error"
+      ],
+      "minTouch": 48,
+      "behavior": "Model title trigger; searchable model list grouped by provider; current check; settings footer; anchored menu or bottom sheet"
+    },
+    {
+      "name": "QhAgentPromptChip",
+      "variants": [
+        "prompt"
+      ],
+      "states": [
+        "default",
+        "pressed"
+      ],
+      "minTouch": 48,
+      "radius": 28,
+      "behavior": "Empty-state prompt tag; label only; click fills/appends the composer"
+    },
+    {
+      "name": "QhAgentThinkingRow",
+      "variants": [
+        "thinking"
+      ],
+      "states": [
+        "collapsed",
+        "expanded",
+        "streaming",
+        "done"
+      ],
+      "minHeight": 48,
+      "behavior": "Thinking text is collapsed by default; streaming shows 正在思考; expanded shows plain text in controlSurface"
+    },
+    {
+      "name": "QhAgentToolRow",
+      "variants": [
+        "read",
+        "write"
+      ],
+      "states": [
+        "pending",
+        "running",
+        "done",
+        "failed",
+        "rejected",
+        "unknown"
+      ],
+      "minHeight": 48,
+      "radius": 12,
+      "behavior": "Chinese action label, input/result summary, expandable raw arguments; task result card opens the task"
+    },
+    {
+      "name": "QhAgentApprovalSheet",
+      "variants": [
+        "write",
+        "delete"
+      ],
+      "states": [
+        "default",
+        "details",
+        "second-confirm"
+      ],
+      "minHeight": 48,
+      "radius": 16,
+      "behavior": "Friendly action title, fields, warning, collapsed raw arguments; no operationId/taskId in the primary view"
+    },
+    {
+      "name": "QhAgentSessionRow",
+      "variants": [
+        "history"
+      ],
+      "states": [
+        "default",
+        "current",
+        "pressed"
+      ],
+      "minHeight": 64,
+      "behavior": "Title, relative time, current marker and row menu for rename/delete"
     }
   ]
 }

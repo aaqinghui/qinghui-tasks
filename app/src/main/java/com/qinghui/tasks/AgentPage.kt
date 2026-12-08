@@ -9,19 +9,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,16 +33,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -49,12 +57,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.qinghui.tasks.agent.AgentModelCatalog
 import com.qinghui.tasks.agent.AgentModelConfigStore
+import com.qinghui.tasks.agent.AgentPromptStore
 import com.qinghui.tasks.agent.AgentRuntimeHost
+import com.qinghui.tasks.agent.AgentToolCatalog
+import com.qinghui.tasks.design.QhAgentModelItem
+import com.qinghui.tasks.design.QhAgentModelMenu
+import com.qinghui.tasks.design.QhAgentPromptChip
 import com.qinghui.tasks.design.QhAlertDialog
 import com.qinghui.tasks.design.QhAgentTypingIndicator
 import com.qinghui.tasks.design.QhButton
@@ -65,8 +79,11 @@ import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhContextAction
 import com.qinghui.tasks.design.QhContextMenu
 import com.qinghui.tasks.design.QhIcon
-import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
+import com.qinghui.tasks.design.QhIconButton
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
@@ -74,24 +91,13 @@ import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class AgentChatMessage(val id: String, val user: Boolean, val text: String)
-private data class AgentToolView(val callId: String, val name: String, val status: String)
-private data class AgentApprovalView(val operationId: String, val name: String, val arguments: String)
-private data class AgentConversationView(val id: String, val title: String, val current: Boolean)
-private data class AgentResultView(
-    val callId: String,
-    val toolName: String,
-    val taskId: String,
-    val title: String,
-    val dueDate: String,
-    val dueTime: String,
-    val projectId: String,
-    val deleted: Boolean,
-    val failed: Boolean,
-)
+private enum class AgentSubPage { History, Settings, Prompts, SystemPrompt, Tools }
+
+private const val CATALOG_TTL_MS = 5 * 60 * 1000L
 
 private fun Modifier.clearFocusOnTap(
     focusManager: FocusManager,
@@ -103,7 +109,7 @@ private fun Modifier.clearFocusOnTap(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentPage(
     onOpenTask: (String) -> Unit = {},
@@ -116,41 +122,98 @@ internal fun AgentPage(
     val keyboardController = LocalSoftwareKeyboardController.current
     val host = remember(context) { AgentRuntimeHost.shared(context) }
     val configStore = remember(context) { AgentModelConfigStore(context) }
+    val promptStore = remember(context) { AgentPromptStore(context) }
+    val scope = rememberCoroutineScope()
+
+    var settingsForm by remember { mutableStateOf(configStore.settingsForm()) }
     var configured by remember { mutableStateOf(host.hasConfig()) }
     var connecting by remember { mutableStateOf(host.hasConfig() && !host.isAgentReady()) }
     var online by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
-    var streamingText by remember { mutableStateOf("") }
+    var streaming by remember { mutableStateOf<AgentChatMessage?>(null) }
     var runStatus by remember { mutableStateOf("idle") }
     var markdownByMessage by remember { mutableStateOf<Map<String, List<MarkdownBlock>>>(emptyMap()) }
     var truncatedMessages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var streamingMarkdown by remember { mutableStateOf<List<MarkdownBlock>?>(null) }
     var streamingTruncated by remember { mutableStateOf(false) }
     var markdownConversationId by remember { mutableStateOf("") }
-    var tools by remember { mutableStateOf<List<AgentToolView>>(emptyList()) }
-    var results by remember { mutableStateOf<List<AgentResultView>>(emptyList()) }
     var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
+    var deleteConfirm by remember { mutableStateOf<AgentApprovalView?>(null) }
     var error by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
-    var showSettings by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
+    var subPage by remember { mutableStateOf<AgentSubPage?>(null) }
     var contextMessage by remember { mutableStateOf<AgentChatMessage?>(null) }
     var selectionMessageId by remember { mutableStateOf<String?>(null) }
-    val hostState by host.state.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    var thinkingExpanded by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var toolExpanded by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var followLatest by remember { mutableStateOf(true) }
+    var contentRevision by remember { mutableIntStateOf(0) }
+    var historyLoading by remember { mutableStateOf(false) }
+    var historyError by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf<List<AgentConversationView>>(emptyList()) }
-    var renameTarget by remember { mutableStateOf<AgentConversationView?>(null) }
-    var renameText by remember { mutableStateOf("") }
-    var deleteTarget by remember { mutableStateOf<AgentConversationView?>(null) }
+    var catalog by remember { mutableStateOf(AgentModelCatalog.parse(host.lastModels())?.toUi()) }
+    var catalogLoading by remember { mutableStateOf(false) }
+    var catalogError by remember { mutableStateOf("") }
+    var catalogRequestedAt by remember { mutableLongStateOf(0L) }
+    var thinkingMenuOpen by remember { mutableStateOf(false) }
+    var promptItems by remember { mutableStateOf(promptStore.list().map { AgentPromptItem(it.id, it.label, it.content) }) }
+    var enabledTools by remember { mutableStateOf(configStore.loadDraft().enabledTools) }
+    var systemPrompt by remember { mutableStateOf(configStore.promptTemplate()) }
+    val hostState by host.state.collectAsState()
+    val pageActive = LocalMainPageActive.current
+    val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
+    val composerFocus = remember { FocusRequester() }
     var imeWasVisible by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
 
-    LaunchedEffect(imeVisible) {
-        if (imeWasVisible && !imeVisible) {
-            focusManager.clearFocus(force = true)
+    fun reloadPrompts() {
+        promptItems = promptStore.list().map { AgentPromptItem(it.id, it.label, it.content) }
+    }
+
+    fun requestCatalog(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && catalog != null && now - catalogRequestedAt < CATALOG_TTL_MS) return
+        catalogRequestedAt = now
+        catalogLoading = catalog == null
+        host.requestModels()
+    }
+
+    fun openPage(page: AgentSubPage) {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        if (page == AgentSubPage.History) {
+            historyLoading = true
+            historyError = ""
+            host.requestHistory()
         }
-        imeWasVisible = imeVisible
+        if (page == AgentSubPage.Settings) {
+            catalogError = ""
+            requestCatalog()
+        }
+        subPage = page
+    }
+
+    fun closePage() {
+        subPage = null
+    }
+
+    fun resetConversationView() {
+        messages = emptyList()
+        streaming = null
+        approval = null
+        error = ""
+        runStatus = "idle"
+        markdownByMessage = emptyMap()
+        streamingMarkdown = null
+        thinkingExpanded = emptySet()
+        toolExpanded = emptySet()
+    }
+
+    fun approve(view: AgentApprovalView, allow: Boolean) {
+        host.approveInRuntime(view.operationId, allow)
+        approval = null
+        deleteConfirm = null
     }
 
     fun applyEvent(event: JSONObject) {
@@ -162,6 +225,12 @@ internal fun AgentPage(
                 runStatus = "idle"
                 contextMessage = null
                 selectionMessageId = null
+                if (catalog == null) {
+                    requestCatalog()
+                }
+                if (historyLoading && subPage == AgentSubPage.History) {
+                    host.requestHistory()
+                }
             }
             "agentConnecting" -> {
                 connecting = true
@@ -171,64 +240,24 @@ internal fun AgentPage(
             "agentConfigMissing" -> {
                 configured = false
                 connecting = false
+                catalogLoading = false
+                historyLoading = false
             }
             "agentSnapshot" -> {
                 connecting = false
                 runStatus = event.optString("status", "idle")
-                val next = mutableListOf<AgentChatMessage>()
-                val rawMessages = event.optJSONArray("messages") ?: JSONArray()
-                for (index in 0 until rawMessages.length()) {
-                    val item = rawMessages.optJSONObject(index) ?: continue
-                    val text = item.optString("text", "")
-                    if (text.isBlank()) continue
-                    next += AgentChatMessage(
-                        id = item.optString("id", index.toString()),
-                        user = item.optString("role") == "user",
-                        text = text,
-                    )
-                }
-                messages = next
-                streamingText = event.optString("streamingText", "")
-                val rawTools = event.optJSONArray("tools") ?: JSONArray()
-                tools = buildList {
-                    for (index in 0 until rawTools.length()) {
-                        val item = rawTools.optJSONObject(index) ?: continue
-                        add(
-                            AgentToolView(
-                                callId = item.optString("callId"),
-                                name = item.optString("name"),
-                                status = item.optString("status"),
-                            ),
-                        )
-                    }
-                }
-                val rawResults = event.optJSONArray("results") ?: JSONArray()
-                results = buildList {
-                    for (index in 0 until rawResults.length()) {
-                        val item = rawResults.optJSONObject(index) ?: continue
-                        val task = item.optJSONObject("task")
-                        add(
-                            AgentResultView(
-                                callId = item.optString("callId"),
-                                toolName = item.optString("toolName"),
-                                taskId = task?.optString("id").orEmpty(),
-                                title = task?.optString("title").orEmpty(),
-                                dueDate = task?.optString("dueDate").orEmpty(),
-                                dueTime = task?.optString("dueTime").orEmpty(),
-                                projectId = task?.optString("projectId").orEmpty(),
-                                deleted = item.optBoolean("deleted"),
-                                failed = item.optBoolean("isError"),
-                            ),
-                        )
-                    }
-                }
+                messages = parseSnapshotMessages(event.optJSONArray("messages"))
+                streaming = parseStreaming(event)
+                contentRevision++
                 val failure = event.optJSONObject("failure")
-                if (failure != null) {
-                    error = failure.optString("detail").ifBlank {
-                        failure.optString("reason")
-                    }
+                if (failure != null && error.isBlank()) {
+                    error = failure.optString("detail").ifBlank { failure.optString("reason") }
                 }
-                if (event.optString("status") == "idle") approval = null
+                if (event.optString("status") == "idle") {
+                    approval?.let { host.approveInRuntime(it.operationId, false) }
+                    approval = null
+                    deleteConfirm = null
+                }
             }
             "agentMarkdown" -> {
                 val conversationId = event.optString("conversationId")
@@ -245,16 +274,33 @@ internal fun AgentPage(
                 }
                 markdownByMessage = next
                 truncatedMessages = nextTruncated
-                val streaming = event.optJSONObject("streaming")
-                streamingMarkdown = streaming?.let { parseMarkdownBlocks(it.optJSONArray("blocks")) }
-                streamingTruncated = streaming?.optBoolean("truncated") == true
+                val streamingObject = event.optJSONObject("streaming")
+                streamingMarkdown = streamingObject?.let { parseMarkdownBlocks(it.optJSONArray("blocks")) }
+                streamingTruncated = streamingObject?.optBoolean("truncated") == true
+                contentRevision++
             }
             "agentApproval" -> {
-                approval = AgentApprovalView(
-                    operationId = event.optString("operationId"),
-                    name = event.optString("name"),
-                    arguments = event.optJSONObject("arguments")?.toString(2).orEmpty(),
-                )
+                approval = parseApproval(event)
+            }
+            "agentApprovalResolved" -> {
+                val operationId = event.optString("operationId")
+                if (approval?.operationId == operationId) {
+                    approval = null
+                    deleteConfirm = null
+                }
+            }
+            "agentModels" -> {
+                val parsed = AgentModelCatalog.parse(event.toString())
+                if (parsed != null) {
+                    if (configStore.reconcileModelCatalog(parsed)) {
+                        settingsForm = configStore.settingsForm()
+                    }
+                    catalog = parsed.toUi()
+                    catalogError = ""
+                } else {
+                    catalogError = "模型列表暂不可用"
+                }
+                catalogLoading = false
             }
             "agentHistory" -> {
                 val raw = event.optJSONArray("conversations") ?: JSONArray()
@@ -266,16 +312,23 @@ internal fun AgentPage(
                                 id = item.optString("id"),
                                 title = item.optString("title", "新会话"),
                                 current = item.optBoolean("current"),
+                                updatedAt = item.optLong("updatedAt", 0L),
                             ),
                         )
                     }
                 }
+                historyLoading = false
+                historyError = ""
             }
             "agentTaskChanged" -> onTaskChanged()
             "agentError" -> {
                 connecting = false
                 runStatus = "idle"
                 error = event.optString("message", "助手暂时不可用")
+                historyLoading = false
+                historyError = error
+                catalogLoading = false
+                catalogError = error
             }
         }
     }
@@ -287,173 +340,307 @@ internal fun AgentPage(
         host.lastMarkdown()?.let { raw ->
             runCatching { applyEvent(raw) }
         }
+        host.lastModels()?.let { raw ->
+            runCatching { applyEvent(JSONObject(raw)) }
+        }
+        host.lastApproval()?.let { raw ->
+            runCatching { applyEvent(JSONObject(raw)) }
+        }
+        if (configured) {
+            requestCatalog()
+        }
         host.events.collectLatest { event -> applyEvent(event) }
     }
 
-    val awaitingReply = hostState.awaitingReply
-    LaunchedEffect(messages.size, tools.size, results.size, streamingText.isNotBlank(), awaitingReply) {
-        val count = messages.size + tools.size + results.size +
-            (if (streamingText.isNotBlank()) 1 else 0) +
-            (if (awaitingReply) 1 else 0)
-        if (count > 0) listState.animateScrollToItem(count - 1)
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible) {
+            focusManager.clearFocus(force = true)
+        }
+        imeWasVisible = imeVisible
+    }
+
+    val bottomThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+    val atBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            last == null || (
+                last.index >= info.totalItemsCount - 1 &&
+                    last.offset + last.size <= info.viewportEndOffset + bottomThreshold
+                )
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) followLatest = atBottom
+        }
+    }
+
+    val hasActiveTool = messages.any { message ->
+        message.toolCalls.any {
+            it.status == "pending" || it.status == "running" ||
+                it.status == "sleeping" || it.status == "waiting"
+        }
+    }
+    val typing = hostState.awaitingReply && streaming == null && approval == null &&
+        error.isBlank() && !hasActiveTool
+    val pendingApprovalCallId = approval?.operationId?.substringAfterLast(':').orEmpty()
+    val itemCount = messages.size + (if (streaming != null) 1 else 0) + (if (typing) 1 else 0)
+    val scrollInProgress = listState.isScrollInProgress
+    LaunchedEffect(
+        messages.size,
+        streaming?.text?.length,
+        streaming?.thinking?.length,
+        streaming?.toolCalls?.size,
+        typing,
+        contentRevision,
+        followLatest,
+        scrollInProgress,
+    ) {
+        if (followLatest && !scrollInProgress && itemCount > 0) {
+            listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
+        }
+    }
+
+    val currentModel = catalog?.model(settingsForm.provider, settingsForm.api, settingsForm.model)
+    val currentProviderName = catalog?.provider(settingsForm.provider)?.name
+        ?: AgentProviderDefaults.provider(settingsForm.provider).name
+    val modelName = if (!configured) {
+        "未配置模型"
+    } else {
+        currentModel?.name?.ifBlank { settingsForm.model }
+            ?: settingsForm.model.ifBlank { "未配置模型" }
+    }
+    val thinkingLevels = currentModel?.thinkingLevels.orEmpty()
+    val effectiveThinking = AgentThinkingLevels.clamp(settingsForm.thinkingLevel, thinkingLevels)
+    val reasoning = currentModel?.reasoning == true
+    val topModels = buildList {
+        addAll(catalog?.models(settingsForm.provider, settingsForm.api).orEmpty())
+        if (none { it.id == settingsForm.model } && settingsForm.model.isNotBlank()) {
+            add(
+                AgentModelUi(
+                    provider = settingsForm.provider,
+                    id = settingsForm.model,
+                    name = modelName,
+                    api = settingsForm.api,
+                ),
+            )
+        }
+    }
+
+    fun selectModel(item: QhAgentModelItem) {
+        val form = settingsForm.copy(model = item.id)
+        if (configStore.saveSettingsForm(form, "")) {
+            settingsForm = configStore.settingsForm()
+            configured = true
+            error = ""
+        } else {
+            error = "切换模型失败，请重试"
+        }
     }
 
     Column(modifier.fillMaxSize()) {
         QhTopAppBar(
             modifier = Modifier.clearFocusOnTap(focusManager, keyboardController),
-            title = { Text("助手", style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                QhAgentModelMenu(
+                    modelName = modelName,
+                    providerName = currentProviderName,
+                    models = topModels.map { QhAgentModelItem(it.id, it.name, it.api) },
+                    selectedModelId = settingsForm.model,
+                    configured = configured,
+                    loading = catalogLoading,
+                    error = catalogError,
+                    onOpen = {
+                        catalogError = ""
+                        requestCatalog()
+                    },
+                    onSelect = ::selectModel,
+                    onOpenSettings = { openPage(AgentSubPage.Settings) },
+                )
+            },
             actions = {
                 QhIconButton(
                     onClick = {
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
+                        followLatest = true
                         host.newConversation()
                     },
                     enabled = configured && !connecting,
                 ) { QhIcon(Icons.Filled.Add, "新会话") }
-                QhIconButton(
-                    onClick = {
-                        focusManager.clearFocus(force = true)
-                        keyboardController?.hide()
-                        showHistory = true
-                        host.requestHistory()
-                    },
-                    enabled = configured && !connecting,
-                ) { QhIcon(Icons.Filled.List, "历史") }
-                QhIconButton(onClick = {
-                    focusManager.clearFocus(force = true)
-                    keyboardController?.hide()
-                    showSettings = true
-                }) {
-                    QhIcon(Icons.Filled.Settings, "设置")
-                }
+                QhMenu(
+                    buttonDescription = "更多",
+                    sections = listOf(
+                        QhMenuSection(
+                            options = listOf(
+                                QhMenuOption(
+                                    "历史记录",
+                                    icon = Icons.Filled.List,
+                                    enabled = configured,
+                                    onClick = { openPage(AgentSubPage.History) },
+                                ),
+                                QhMenuOption(
+                                    "助手设置",
+                                    icon = Icons.Filled.Settings,
+                                    onClick = { openPage(AgentSubPage.Settings) },
+                                ),
+                                QhMenuOption(
+                                    "自定义提示词管理",
+                                    icon = Icons.Filled.Edit,
+                                    onClick = { openPage(AgentSubPage.Prompts) },
+                                ),
+                                QhMenuOption(
+                                    "自定义系统提示词",
+                                    icon = Icons.Filled.SettingsSuggest,
+                                    onClick = { openPage(AgentSubPage.SystemPrompt) },
+                                ),
+                                QhMenuOption(
+                                    "工具管理",
+                                    icon = Icons.Filled.Tune,
+                                    onClick = { openPage(AgentSubPage.Tools) },
+                                ),
+                            ),
+                        ),
+                    ),
+                )
             },
         )
-        if (messages.isEmpty() && streamingText.isEmpty() && !awaitingReply) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clearFocusOnTap(focusManager, keyboardController)
-                    .padding(horizontal = QhSpacing.xl),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(QhSpacing.md),
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty() && streaming == null && !hostState.awaitingReply) {
+                AgentEmptyState(
+                    configured = configured,
+                    connecting = connecting,
+                    prompts = promptItems,
+                    onConfigure = { openPage(AgentSubPage.Settings) },
+                    onPrompt = { prompt ->
+                        draft = if (draft.isBlank()) prompt.content else draft.trimEnd() + "\n" + prompt.content
+                        composerFocus.requestFocus()
+                        keyboardController?.show()
+                    },
+                    onManagePrompts = { openPage(AgentSubPage.Prompts) },
+                    modifier = Modifier.fillMaxSize().clearFocusOnTap(focusManager, keyboardController),
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clearFocusOnTap(focusManager, keyboardController),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = QhSpacing.md,
+                        vertical = QhSpacing.sm,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
                 ) {
-                    if (connecting) {
-                        QhSpinner()
-                        Text(
-                            "正在连接助手",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Muted,
-                        )
-                    } else {
-                        Box(
-                            Modifier.size(64.dp).background(BlueSoft, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            QhIcon(Icons.Outlined.Assistant, null, tint = Blue, size = 30.dp)
-                        }
-                        Text("清辉助手", style = MaterialTheme.typography.titleLarge, color = Ink)
-                        Text(
-                            if (configured) {
-                                "可以直接创建、整理和查询任务。"
-                            } else {
-                                "模型尚未配置。填写接口地址、模型和 API Key 后开始。"
+                    items(messages, key = { it.id }) { message ->
+                        AgentMessageRow(
+                            message = message,
+                            markdown = markdownByMessage[message.id],
+                            truncated = message.id in truncatedMessages,
+                            selectable = selectionMessageId == message.id,
+                            thinkingExpanded = message.id in thinkingExpanded,
+                            expandedTools = toolExpanded,
+                            pendingApprovalCallId = pendingApprovalCallId,
+                            projectNames = projectNames,
+                            onToggleThinking = {
+                                thinkingExpanded = if (message.id in thinkingExpanded) {
+                                    thinkingExpanded - message.id
+                                } else {
+                                    thinkingExpanded + message.id
+                                }
                             },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Muted,
-                            textAlign = TextAlign.Center,
-                        )
-                        if (!configured) {
-                            QhButton(onClick = {
+                            onToggleTool = { callId ->
+                                toolExpanded = if (callId in toolExpanded) {
+                                    toolExpanded - callId
+                                } else {
+                                    toolExpanded + callId
+                                }
+                            },
+                            onReopenApproval = {
+                                host.lastApproval()?.let { raw ->
+                                    runCatching { parseApproval(JSONObject(raw)) }.getOrNull()?.let { approval = it }
+                                }
+                            },
+                            onLongPress = { contextMessage = it },
+                            onTap = {
+                                if (selectionMessageId == message.id) selectionMessageId = null
+                            },
+                            onOpenLink = { openExternalLink(context, it) },
+                            onOpenTask = { taskId ->
                                 focusManager.clearFocus(force = true)
                                 keyboardController?.hide()
-                                showSettings = true
-                            }) { Text("配置模型") }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
-                                listOf(
-                                    "明天下午三点提醒我交周报",
-                                    "这周还有哪些没完成的任务",
-                                    "把「整理书桌」移到生活清单",
-                                ).forEach { suggestion ->
-                                    QhChip(
-                                        label = suggestion,
-                                        selected = false,
-                                        onClick = { draft = suggestion },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        variant = QhChipVariant.Filter,
-                                    )
-                                }
+                                onOpenTask(taskId)
+                            },
+                        )
+                    }
+                    streaming?.let { live ->
+                        item("streaming") {
+                            AgentMessageRow(
+                                message = live,
+                                markdown = streamingMarkdown,
+                                truncated = streamingTruncated,
+                                thinkingExpanded = "streaming" in thinkingExpanded,
+                                streamingThinking = live.thinking.isNotBlank() && live.text.isBlank(),
+                                expandedTools = toolExpanded,
+                                pendingApprovalCallId = pendingApprovalCallId,
+                                projectNames = projectNames,
+                                onToggleThinking = {
+                                    thinkingExpanded = if ("streaming" in thinkingExpanded) {
+                                        thinkingExpanded - "streaming"
+                                    } else {
+                                        thinkingExpanded + "streaming"
+                                    }
+                                },
+                                onToggleTool = { callId ->
+                                    toolExpanded = if (callId in toolExpanded) {
+                                        toolExpanded - callId
+                                    } else {
+                                        toolExpanded + callId
+                                    }
+                                },
+                                onOpenLink = { openExternalLink(context, it) },
+                                onOpenTask = onOpenTask,
+                            )
+                        }
+                    }
+                    if (typing) {
+                        item("typing") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                QhAgentTypingIndicator(Modifier.fillMaxWidth(0.86f))
                             }
                         }
                     }
                 }
+                if (!followLatest && messages.isNotEmpty()) {
+                    BackToLatestButton(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = QhSpacing.md, bottom = QhSpacing.sm),
+                        onClick = {
+                            followLatest = true
+                            scope.launch {
+                                if (itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
+                            }
+                        },
+                    )
+                }
             }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clearFocusOnTap(focusManager, keyboardController),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = QhSpacing.md,
-                    vertical = QhSpacing.sm,
-                ),
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+        }
+
+        if (connecting && messages.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
             ) {
-                items(messages, key = { it.id }) { message ->
-                    AgentMessageRow(
-                        message = message,
-                        markdown = markdownByMessage[message.id],
-                        truncated = message.id in truncatedMessages,
-                        selectable = selectionMessageId == message.id,
-                        onLongPress = { contextMessage = it },
-                        onTap = {
-                            if (selectionMessageId == message.id) selectionMessageId = null
-                        },
-                        onOpenLink = { openExternalLink(context, it) },
-                    )
-                }
-                if (streamingText.isNotBlank()) {
-                    item("streaming") {
-                        AgentMessageRow(
-                            message = AgentChatMessage("streaming", user = false, text = streamingText),
-                            markdown = streamingMarkdown,
-                            truncated = streamingTruncated,
-                            onLongPress = null,
-                            onOpenLink = { openExternalLink(context, it) },
-                        )
-                    }
-                }
-                items(tools, key = { it.callId }) { tool ->
-                    AgentToolRow(tool)
-                }
-                items(results, key = { "result-${it.callId}" }) { result ->
-                    AgentResultCard(
-                        result = result,
-                        onOpenTask = { taskId ->
-                            focusManager.clearFocus(force = true)
-                            keyboardController?.hide()
-                            onOpenTask(taskId)
-                        },
-                        projectNames = projectNames,
-                    )
-                }
-                if (awaitingReply && streamingText.isBlank() &&
-                    tools.none { it.status == "running" || it.status == "pending" } &&
-                    error.isBlank()
-                ) {
-                    item("typing") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                            QhAgentTypingIndicator(Modifier.fillMaxWidth(0.86f))
-                        }
-                    }
-                }
+                QhSpinner()
+                Text(
+                    "正在连接助手",
+                    color = Muted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
         if (!online) {
@@ -481,6 +668,7 @@ internal fun AgentPage(
                         val lastUser = messages.lastOrNull { it.user }?.text.orEmpty()
                         if (lastUser.isNotBlank()) {
                             error = ""
+                            followLatest = true
                             host.send(lastUser)
                         }
                     },
@@ -500,11 +688,18 @@ internal fun AgentPage(
             onDraftChange = { draft = it },
             configured = configured,
             enabled = configured && online && !connecting && hostState.agentReady,
-            busy = runStatus != "idle" || awaitingReply || streamingText.isNotBlank() ||
-                tools.any { it.status == "running" || it.status == "pending" },
+            busy = runStatus != "idle" || hostState.awaitingReply || streaming != null,
+            thinkingLabel = if (reasoning) {
+                "思考·${AgentThinkingLevels.label(effectiveThinking)}"
+            } else {
+                null
+            },
+            onThinkingClick = { thinkingMenuOpen = true },
+            focusRequester = composerFocus,
             onSend = {
                 error = ""
                 selectionMessageId = null
+                followLatest = true
                 host.send(draft)
                 draft = ""
             },
@@ -515,117 +710,160 @@ internal fun AgentPage(
         )
     }
 
-    if (showHistory) {
-        QhAlertDialog(
-            onDismissRequest = { showHistory = false },
-            title = { Text("会话历史") },
-            text = {
-                if (conversations.isEmpty()) {
-                    Text("暂无会话", color = Muted)
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(conversations, key = { it.id }) { conversation ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        host.openConversation(conversation.id)
-                                        showHistory = false
-                                    }
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "打开会话 ${conversation.title}"
-                                    }
-                                    .padding(vertical = QhSpacing.sm),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    conversation.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Ink,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (conversation.current) {
-                                    Text("当前", style = MaterialTheme.typography.bodySmall, color = Blue)
-                                }
-                                QhTextButton(onClick = {
-                                    renameTarget = conversation
-                                    renameText = conversation.title
-                                }) { Text("改名") }
-                                QhTextButton(onClick = { deleteTarget = conversation }) { Text("删除") }
-                            }
-                        }
-                    }
+    if (subPage == AgentSubPage.History) {
+        AgentHistoryPage(
+            conversations = conversations,
+            loading = historyLoading,
+            error = historyError,
+            timeText = { AgentTimeFormat.relative(it) },
+            onBack = ::closePage,
+            onRetry = {
+                historyLoading = true
+                historyError = ""
+                host.requestHistory()
+            },
+            onOpen = { conversation ->
+                host.openConversation(conversation.id)
+                followLatest = true
+                closePage()
+            },
+            onRename = { conversation, title ->
+                host.renameConversation(conversation.id, title)
+            },
+            onDelete = { conversation ->
+                if (conversation.current) {
+                    resetConversationView()
+                    closePage()
                 }
-            },
-            confirmButton = {
-                QhTextButton(onClick = { showHistory = false }) { Text("关闭") }
+                host.deleteConversation(conversation.id)
             },
         )
     }
 
-    renameTarget?.let { target ->
-        QhAlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text("重命名会话") },
-            text = {
-                QhOutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    label = { Text("会话名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+    if (subPage == AgentSubPage.Settings) {
+        AgentAssistantSettingsPage(
+            initial = settingsForm,
+            models = catalog?.models.orEmpty(),
+            loading = catalogLoading,
+            catalogError = catalogError,
+            onRefresh = {
+                catalogError = ""
+                requestCatalog(force = true)
             },
-            confirmButton = {
-                QhTextButton(
-                    enabled = renameText.isNotBlank(),
-                    onClick = {
-                        host.renameConversation(target.id, renameText.trim())
-                        renameTarget = null
-                    },
-                ) { Text("保存") }
-            },
-            dismissButton = {
-                QhTextButton(onClick = { renameTarget = null }) { Text("取消") }
-            },
-        )
-    }
-
-    deleteTarget?.let { target ->
-        QhConfirmDialog(
-            title = "删除会话？",
-            message = "删除后从历史中移除，当前会话会切换到新会话。",
-            confirmLabel = "删除",
-            onConfirm = {
-                host.deleteConversation(target.id)
-                deleteTarget = null
-            },
-            onDismiss = { deleteTarget = null },
-        )
-    }
-
-    if (showSettings) {
-        AgentSettingsPage(
-            initial = configStore.loadDraft(),
-            onDismiss = { showSettings = false },
-            onSave = { baseUrl, model, apiKey, tools, prompt ->
-                val previous = configStore.loadDraft()
-                val saved = configStore.saveSettings(baseUrl, model, apiKey, tools, prompt)
+            onBack = ::closePage,
+            onSave = { form, apiKey ->
+                val previous = settingsForm
+                val saved = configStore.saveSettingsForm(form, apiKey)
                 if (saved) {
-                    val restart = previous.baseUrl != baseUrl ||
-                        previous.model != model ||
-                        apiKey.isNotBlank()
+                    settingsForm = configStore.settingsForm()
                     configured = true
                     error = ""
-                    showSettings = false
+                    closePage()
+                    val restart = previous.provider != form.provider ||
+                        previous.api != form.api ||
+                        previous.baseUrl != form.baseUrl ||
+                        apiKey.isNotBlank()
                     if (restart) {
                         connecting = true
+                        catalog = null
+                        catalogLoading = true
+                        approval = null
+                        deleteConfirm = null
                         host.recreateWebView()
                     }
+                    requestCatalog(force = true)
                 }
                 saved
+            },
+        )
+    }
+
+    if (subPage == AgentSubPage.Prompts) {
+        AgentPromptManagerPage(
+            prompts = promptItems,
+            onBack = ::closePage,
+            onCreate = { label, content ->
+                val validation = validateAgentPrompt(label, content)
+                if (validation != null) {
+                    validation
+                } else {
+                    promptStore.add(label, content)
+                    reloadPrompts()
+                    null
+                }
+            },
+            onUpdate = { id, label, content ->
+                val validation = validateAgentPrompt(label, content)
+                if (validation != null) {
+                    validation
+                } else {
+                    promptStore.update(id, label, content)
+                    reloadPrompts()
+                    null
+                }
+            },
+            onDelete = { id ->
+                promptStore.delete(id)
+                reloadPrompts()
+            },
+        )
+    }
+
+    if (subPage == AgentSubPage.SystemPrompt) {
+        AgentSystemPromptPage(
+            initial = systemPrompt,
+            onBack = ::closePage,
+            onSave = { prompt ->
+                val saved = configStore.saveAgentPromptTemplate(prompt)
+                if (saved) systemPrompt = prompt
+                saved
+            },
+        )
+    }
+
+    if (subPage == AgentSubPage.Tools) {
+        AgentToolSettingsPage(
+            enabledTools = enabledTools,
+            onBack = ::closePage,
+            onToggle = { name, checked ->
+                val next = if (checked) enabledTools + name else enabledTools - name
+                enabledTools = next
+                configStore.saveEnabledTools(next)
+            },
+            onSetAll = { enabled ->
+                val next = if (enabled) AgentToolCatalog.names else emptySet()
+                enabledTools = next
+                configStore.saveEnabledTools(next)
+            },
+        )
+    }
+
+    if (thinkingMenuOpen) {
+        val supported = if (thinkingLevels.isEmpty()) {
+            AgentThinkingLevels.order
+        } else {
+            (listOf("off") + thinkingLevels).distinct()
+        }
+        QhAlertDialog(
+            onDismissRequest = { thinkingMenuOpen = false },
+            title = { Text("思考程度") },
+            text = {
+                Column {
+                    supported.forEach { level ->
+                        AgentThinkingChoiceRow(
+                            label = AgentThinkingLevels.label(level),
+                            selected = level == effectiveThinking,
+                            onClick = {
+                                settingsForm = settingsForm.copy(thinkingLevel = level)
+                                configStore.saveAgentThinkingLevel(level)
+                                thinkingMenuOpen = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                QhTextButton(onClick = { thinkingMenuOpen = false }) { Text("关闭") }
             },
         )
     }
@@ -652,197 +890,31 @@ internal fun AgentPage(
         )
     }
 
-    approval?.let { pending ->
-        QhConfirmDialog(
-            title = "允许执行工具？",
-            message = "${pending.name}\n\n${pending.arguments}",
-            confirmLabel = "允许一次",
-            onConfirm = {
-                host.approveInRuntime(pending.operationId, true)
-                approval = null
-            },
-            onDismiss = {
-                host.approveInRuntime(pending.operationId, false)
-                approval = null
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AgentMessageRow(
-    message: AgentChatMessage,
-    markdown: List<MarkdownBlock>?,
-    truncated: Boolean = false,
-    selectable: Boolean = false,
-    onLongPress: ((AgentChatMessage) -> Unit)? = null,
-    onTap: () -> Unit = {},
-    onOpenLink: (String) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.user) Arrangement.End else Arrangement.Start,
-    ) {
-        Surface(
-            color = if (message.user) BlueSoft else com.qinghui.tasks.Surface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.input),
-            modifier = Modifier.fillMaxWidth(0.86f).combinedClickable(
-                onClick = onTap,
-                onLongClickLabel = "消息操作",
-                onLongClick = if (selectable) {
-                    null
-                } else {
-                    onLongPress?.let { handler -> { handler(message) } }
+    if (pageActive && subPage == null) {
+        approval?.let { pending ->
+            AgentApprovalSheet(
+                approval = pending,
+                onAllow = {
+                    if (pending.name == "task_delete") {
+                        deleteConfirm = pending
+                    } else {
+                        approve(pending, true)
+                    }
                 },
-            ),
-        ) {
-            if (!message.user && markdown != null) {
-                QhMarkdownMessage(
-                    blocks = markdown,
-                    fallback = message.text,
-                    truncated = truncated,
-                    selectable = selectable,
-                    modifier = Modifier.padding(QhSpacing.sm),
-                    onOpenLink = onOpenLink,
-                )
-            } else {
-                val body: @Composable () -> Unit = {
-                    Text(
-                        message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Ink,
-                        modifier = Modifier.padding(QhSpacing.sm),
-                    )
-                }
-                if (selectable) {
-                    SelectionContainer { body() }
-                } else {
-                    body()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentToolRow(tool: AgentToolView) {
-    val label = when (tool.status) {
-        "pending" -> "等待执行"
-        "running" -> "执行中"
-        "done" -> "已完成"
-        else -> tool.status
-    }
-    Surface(
-        color = ControlSurface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.md),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier
-                .padding(QhSpacing.sm)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "工具 ${tool.name}，$label"
-                },
-            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(tool.name, style = MaterialTheme.typography.labelLarge, color = Ink)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
-        }
-    }
-}
-
-@Composable
-private fun AgentResultCard(
-    result: AgentResultView,
-    onOpenTask: (String) -> Unit,
-    projectNames: Map<String, String>,
-) {
-    Surface(
-        color = ControlSurface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.md),
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (result.taskId.isNotBlank() && !result.deleted) {
-                    Modifier
-                        .clickable { onOpenTask(result.taskId) }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "打开任务 ${result.title}"
-                        }
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
-        Column(
-            Modifier.padding(QhSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                if (result.deleted) "任务已移到最近删除" else result.title.ifBlank { "任务已更新" },
-                style = MaterialTheme.typography.titleSmall,
-                color = if (result.failed) HighRed else Ink,
+                onReject = { approve(pending, false) },
+                onDismiss = { approve(pending, false) },
             )
-            val schedule = listOf(result.dueDate, result.dueTime).filter { it.isNotBlank() }.joinToString(" ")
-            if (schedule.isNotBlank()) {
-                Text(schedule, style = MaterialTheme.typography.bodySmall, color = MutedStrong)
-            }
-            if (result.projectId.isNotBlank()) {
-                Text(
-                    "清单：${projectNames[result.projectId] ?: result.projectId}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                )
-            }
         }
-    }
-}
 
-@Composable
-private fun AgentComposer(
-    draft: String,
-    onDraftChange: (String) -> Unit,
-    configured: Boolean,
-    enabled: Boolean,
-    busy: Boolean,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .imePadding()
-            .navigationBarsPadding()
-            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        QhOutlinedTextField(
-            value = draft,
-            onValueChange = onDraftChange,
-            modifier = Modifier.weight(1f),
-            enabled = enabled,
-            placeholder = { Text(if (configured) "输入任务或问题" else "配置模型后开始") },
-            minLines = 1,
-            maxLines = 5,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(
-                onSend = {
-                    if (enabled && !busy && draft.isNotBlank()) onSend()
-                },
-            ),
-        )
-        if (busy) {
-            QhButton(onClick = onStop, variant = QhButtonVariant.Secondary) { Text("停止") }
-        } else {
-            QhButton(
-                onClick = { if (draft.isNotBlank()) onSend() },
-                enabled = enabled && draft.isNotBlank(),
-                variant = QhButtonVariant.Primary,
-            ) { Text("发送") }
+        deleteConfirm?.let { pending ->
+            QhConfirmDialog(
+                title = "删除任务？",
+                message = "任务会移到最近删除，可在历史记录中恢复。",
+                confirmLabel = "删除",
+                destructive = true,
+                onConfirm = { approve(pending, true) },
+                onDismiss = { deleteConfirm = null },
+            )
         }
     }
 }

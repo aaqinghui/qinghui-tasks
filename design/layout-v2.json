@@ -460,9 +460,15 @@
       "label": "助手",
       "page": "assistant",
       "slots": {
-        "messages": "消息与工具卡",
-        "messageMenu": "消息长按菜单",
-        "composer": "输入区"
+        "top": "顶栏模型菜单与更多菜单",
+        "messages": "消息、思考与工具过程",
+        "composer": "输入区与思考程度",
+        "history": "会话历史整屏页",
+        "settings": "助手设置整屏页",
+        "prompts": "自定义提示词整屏页",
+        "systemPrompt": "自定义系统提示词整屏页",
+        "tools": "工具管理整屏页",
+        "approval": "写工具审批面板"
       }
     }
   },

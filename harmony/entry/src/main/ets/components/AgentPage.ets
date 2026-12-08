@@ -1,31 +1,74 @@
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { QhButton, QhChip, QhIconButton, QhSwitch, QhTextButton, QhTextField } from './QhPrimitives';
+import { QhButton, QhChip, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
-import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
-import { QhConfirmDialog } from './QhFeedback';
-import { QhContentDialog } from './QhContentDialog';
 import { QhDialogWindow } from './QhDialogWindow';
 import { QhAgentTypingIndicator } from './QhAgentTypingIndicator';
 import { QhContextAction, QhContextMenu } from './QhContextMenu';
-import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhMenu, QhMenuItem } from './QhMenu';
+import { AgentModelItemUi, QhAgentModelMenu } from './QhAgentModelMenu';
+import {
+  AgentChatMessage,
+  AgentMessageContent,
+  AgentToolCallView,
+  AgentToolResultView,
+  agentToolLabel
+} from './AgentMessageContent';
+import { AgentApprovalField, AgentApprovalSheet, AgentApprovalView } from './AgentApprovalSheet';
+import { AgentConversationView, AgentHistoryPage } from './AgentHistoryPage';
+import { AgentAssistantSettingsPage } from './AgentAssistantSettingsPage';
+import { AgentPromptManagerPage } from './AgentPromptPages';
+import { AgentSystemPromptPage } from './AgentSystemPromptPage';
+import { AgentToolSettingsPage } from './AgentToolSettingsPage';
+import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
-import { QhMarkdownMessage } from './QhMarkdown';
-import { AgentPromptTemplate, AgentPromptVariable, AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
 import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
+import { AgentPrompt } from '../agent/AgentPromptModels';
+import { AgentSettingsDraft, AgentToolCatalog } from '../agent/AgentSettingsModels';
+import {
+  AgentModelCatalog,
+  AgentModelInfo,
+  AgentProviderTable,
+  AgentThinkingLevels
+} from '../agent/AgentModelCatalog';
+import { AgentConfigDefaults } from '../agent/AgentModelConfigModels';
+import { QhAgentPromptChip } from './QhAgentPromptChip';
+import { requestQhInputFocus } from './QhFocus';
+
+const SUB_HISTORY: string = 'history';
+const SUB_SETTINGS: string = 'settings';
+const SUB_PROMPTS: string = 'prompts';
+const SUB_SYSTEM_PROMPT: string = 'systemPrompt';
+const SUB_TOOLS: string = 'tools';
+const CATALOG_TTL_MS: number = 5 * 60 * 1000;
 
 interface AgentMessageJson {
   id?: string;
   role?: string;
   text?: string;
+  thinking?: string;
+  thinkingMs?: number;
+  thinkingSeconds?: number;
+  toolCalls?: AgentToolCallJson[];
 }
 
-interface AgentToolJson {
+interface AgentToolCallJson {
   callId?: string;
   name?: string;
+  arguments?: Object;
   status?: string;
+  inputSummary?: string;
+  resultSummary?: string;
+  result?: AgentToolResultJson | null;
+  error?: string;
+}
+
+interface AgentToolResultJson {
+  task?: AgentResultTaskJson | null;
+  deleted?: boolean;
+  isError?: boolean;
 }
 
 interface AgentResultTaskJson {
@@ -38,163 +81,153 @@ interface AgentResultTaskJson {
   deleted?: boolean;
 }
 
-interface AgentResultJson {
-  callId?: string;
-  toolName?: string;
-  isError?: boolean;
-  deleted?: boolean;
-  task?: AgentResultTaskJson | null;
+interface AgentStreamingJson {
+  text?: string;
+  thinking?: string;
+  thinkingMs?: number;
+  thinkingSeconds?: number;
+  toolCalls?: AgentToolCallJson[];
 }
 
 interface AgentSnapshotJson {
   messages?: AgentMessageJson[];
+  streaming?: AgentStreamingJson | null;
   streamingText?: string;
-  tools?: AgentToolJson[];
-  results?: AgentResultJson[];
+  streamingThinking?: string;
   status?: string;
+}
+
+interface AgentApprovalFieldJson {
+  label?: string;
+  value?: string;
 }
 
 interface AgentApprovalJson {
   operationId?: string;
   name?: string;
+  label?: string;
+  title?: string;
+  summary?: string;
+  fields?: AgentApprovalFieldJson[];
+  warning?: string;
+  details?: Object | null;
   arguments?: Object;
 }
 
-interface AgentConversationJson {
+interface AgentHistoryItemJson {
   id?: string;
   title?: string;
   current?: boolean;
+  updatedAt?: number;
 }
 
 interface AgentHistoryJson {
-  conversations?: AgentConversationJson[];
-}
-
-class AgentChatMessage {
-  id: string;
-  user: boolean;
-  text: string;
-  blocks: MarkdownBlock[];
-  markdownRevision: number;
-  truncated: boolean;
-
-  constructor(
-    id: string,
-    user: boolean,
-    text: string,
-    blocks: MarkdownBlock[] = [],
-    markdownRevision: number = 0,
-    truncated: boolean = false,
-  ) {
-    this.id = id;
-    this.user = user;
-    this.text = text;
-    this.blocks = blocks;
-    this.markdownRevision = markdownRevision;
-    this.truncated = truncated;
-  }
-}
-
-class AgentToolView {
-  callId: string;
-  name: string;
-  status: string;
-
-  constructor(callId: string, name: string, status: string) {
-    this.callId = callId;
-    this.name = name;
-    this.status = status;
-  }
+  conversations?: AgentHistoryItemJson[];
 }
 
 class AgentSnapshotView {
   messages: AgentChatMessage[] = [];
-  streamingText: string = '';
-  tools: AgentToolView[] = [];
-  results: AgentResultView[] = [];
+  streaming: AgentChatMessage = new AgentChatMessage('', false, '');
+  hasStreaming: boolean = false;
   status: string = 'idle';
 }
 
-class AgentResultView {
-  callId: string;
-  toolName: string;
-  taskId: string;
-  title: string;
-  dueDate: string;
-  dueTime: string;
-  projectId: string;
-  deleted: boolean;
-  failed: boolean;
-
-  constructor(callId: string, toolName: string, taskId: string, title: string, dueDate: string, dueTime: string,
-    projectId: string, deleted: boolean, failed: boolean) {
-    this.callId = callId;
-    this.toolName = toolName;
-    this.taskId = taskId;
-    this.title = title;
-    this.dueDate = dueDate;
-    this.dueTime = dueTime;
-    this.projectId = projectId;
-    this.deleted = deleted;
-    this.failed = failed;
-  }
-}
-
-class AgentConversationView {
-  id: string;
-  title: string;
-  current: boolean;
-
-  constructor(id: string, title: string, current: boolean) {
-    this.id = id;
-    this.title = title;
-    this.current = current;
-  }
+function defaultAgentSettings(): AgentSettingsDraft {
+  return new AgentSettingsDraft(
+    AgentConfigDefaults.PROVIDER,
+    AgentConfigDefaults.API,
+    AgentConfigDefaults.BASE_URL,
+    AgentConfigDefaults.MODEL,
+    false,
+    AgentConfigDefaults.PROVIDER,
+    AgentConfigDefaults.THINKING_LEVEL,
+    [],
+    [],
+    '',
+  );
 }
 
 @ComponentV2
 export struct AgentPage {
   @Param dark: boolean = false;
   @Param page: string = '';
+  @Param active: boolean = true;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Local draft: string = '';
-  @Local historyOpen: boolean = false;
-  @Local renameId: string = '';
-  @Local renameTitle: string = '';
-  @Local deleteId: string = '';
-  @Local baseUrl: string = '';
-  private agentScroller: Scroller = new Scroller();
-  private settingsWindow: QhDialogWindow = new QhDialogWindow();
-  private contextWindow: QhDialogWindow = new QhDialogWindow();
-  @Local model: string = '';
-  @Local apiKey: string = '';
-  @Local settingsHasKey: boolean = false;
-  @Local settingsEnabledTools: string[] = [];
-  @Local settingsPrompt: string = '';
-  @Local settingsError: string = '';
-  @Local contextMessageId: string = '';
-  @Local contextMessageUser: boolean = false;
-  @Local contextMessageText: string = '';
-  @Local contextPlain: string = '';
-  @Local selectionMessageId: string = '';
-  @Local topInset: number = 0;
-  @Local bottomInset: number = 0;
+  @Local snapshotView: AgentSnapshotView = new AgentSnapshotView();
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
   @Local streamingBlocks: MarkdownBlock[] = [];
   @Local markdownConversationId: string = '';
   @Local markdownVersions: Map<string, number> = new Map<string, number>();
   @Local truncatedMessages: Map<string, boolean> = new Map<string, boolean>();
   @Local streamingTruncated: boolean = false;
-  @Local lastMessageCount: number = 0;
-  @Local hadStreaming: boolean = false;
+  @Local selectionMessageId: string = '';
+  @Local contextMessageId: string = '';
+  @Local contextMessageUser: boolean = false;
+  @Local contextMessageText: string = '';
+  @Local contextPlain: string = '';
+  @Local followLatest: boolean = true;
+  @Local thinkingExpanded: string[] = [];
+  @Local toolExpanded: string[] = [];
+  @Local subPage: string = '';
+  @Local moreOpen: boolean = false;
+  @Local historyLoading: boolean = false;
+  @Local historyError: string = '';
+  @Local conversations: AgentConversationView[] = [];
+  @Local promptItems: AgentPrompt[] = [];
+  @Local settings: AgentSettingsDraft = defaultAgentSettings();
+  @Local enabledTools: string[] = [];
+  @Local systemPrompt: string = '';
+  @Local catalog: AgentModelCatalog = AgentModelCatalog.parse('');
+  @Local catalogLoaded: boolean = false;
+  @Local catalogLoading: boolean = false;
+  @Local catalogError: string = '';
+  @Local approval: AgentApprovalView = AgentApprovalView.empty();
+  @Local hasApproval: boolean = false;
+  @Local deleteApproval: AgentApprovalView = AgentApprovalView.empty();
+  @Local hasDeleteApproval: boolean = false;
+  @Local topInset: number = 0;
+  @Local bottomInset: number = 0;
+  private agentScroller: Scroller = new Scroller();
+  private subWindow: QhDialogWindow = new QhDialogWindow();
+  private approvalWindow: QhDialogWindow = new QhDialogWindow();
+  private deleteWindow: QhDialogWindow = new QhDialogWindow();
+  private contextWindow: QhDialogWindow = new QhDialogWindow();
+  private thinkingWindow: QhDialogWindow = new QhDialogWindow();
+  private approvalWindowOpen: boolean = false;
+  private approvalRejectOnClose: boolean = false;
+  private userScrolling: boolean = false;
+  private autoScrolling: boolean = false;
+  private catalogRequestedAt: number = 0;
+  private followTimer: number = -1;
 
   aboutToAppear(): void {
-    this.baseUrl = this.host.baseUrl();
-    this.model = this.host.model();
-    this.applyMarkdownJson(this.host.markdownSnapshot());
     this.updateWindowInsets();
+    this.reloadSettings();
+    this.applyMarkdownJson(this.host.markdownSnapshot());
+    this.snapshotView = this.parseSnapshot();
+    this.applyModelsJson();
+    this.applyHistoryJson();
+    if (this.host.approvalJson.length > 0) {
+      this.onApprovalChanged();
+    }
+    this.maybeRequestModels(false);
+    this.scheduleFollow();
+  }
+
+  aboutToDisappear(): void {
+    if (this.followTimer >= 0) {
+      clearTimeout(this.followTimer);
+      this.followTimer = -1;
+    }
+    const ui = this.getUIContext();
+    this.subWindow.close(ui);
+    this.approvalWindow.close(ui);
+    this.deleteWindow.close(ui);
+    this.contextWindow.close(ui);
+    this.thinkingWindow.close(ui);
   }
 
   private updateWindowInsets(): void {
@@ -209,9 +242,161 @@ export struct AgentPage {
     }).catch(() => {});
   }
 
+  private hostContext(): common.UIAbilityContext | undefined {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+  }
+
+  private clearFocusAndKeyboard(): void {
+    this.getUIContext().getFocusController().clearFocus();
+  }
+
+  @Monitor('host.snapshotJson')
+  onSnapshotChanged(): void {
+    this.snapshotView = this.parseSnapshot();
+    this.scheduleFollow();
+  }
+
   @Monitor('host.markdownLatestJson')
   onMarkdownChanged(): void {
     this.applyMarkdownJson(this.host.markdownLatestJson);
+    this.snapshotView = this.parseSnapshot();
+    this.scheduleFollow();
+  }
+
+  @Monitor('host.approvalJson')
+  onApprovalChanged(): void {
+    const raw = this.host.approvalJson;
+    if (raw.length === 0) {
+      const hadApproval = this.hasApproval;
+      const hadDelete = this.hasDeleteApproval;
+      this.hasApproval = false;
+      this.hasDeleteApproval = false;
+      this.approvalRejectOnClose = false;
+      if (hadDelete) {
+        this.deleteWindow.close(this.getUIContext());
+      }
+      if (hadApproval && this.approvalWindowOpen) {
+        this.approvalWindow.close(this.getUIContext());
+      }
+      return;
+    }
+    const parsed = this.parseApproval(raw);
+    if (parsed.operationId.length === 0) {
+      return;
+    }
+    if (this.hasApproval && this.approval.operationId === parsed.operationId && this.approvalWindowOpen) {
+      return;
+    }
+    this.approval = parsed;
+    this.hasApproval = true;
+    if (this.active) {
+      this.openApprovalWindow();
+    }
+  }
+
+  @Monitor('active')
+  onActiveChanged(): void {
+    if (this.active && this.hasApproval && !this.approvalWindowOpen) {
+      this.openApprovalWindow();
+    }
+  }
+
+  @Monitor('host.modelsJson')
+  onModelsChanged(): void {
+    this.applyModelsJson();
+  }
+
+  @Monitor('host.historyJson')
+  onHistoryChanged(): void {
+    this.applyHistoryJson();
+  }
+
+  @Monitor('host.configReady', 'host.hasModelConfig')
+  onConfigReady(): void {
+    this.reloadSettings();
+    this.maybeRequestModels(false);
+  }
+
+  @Monitor('host.promptsReady')
+  onPromptsReady(): void {
+    this.reloadPrompts();
+  }
+
+  @Monitor('host.ready', 'host.connecting')
+  onRuntimeStateChanged(): void {
+    if (this.host.ready && !this.host.connecting && this.host.hasModelConfig &&
+      !this.catalogLoaded && !this.catalogLoading) {
+      this.maybeRequestModels(false);
+    }
+  }
+
+  private reloadSettings(): void {
+    this.settings = this.host.settingsDraft();
+    this.enabledTools = this.host.enabledTools();
+    this.systemPrompt = this.host.promptTemplate();
+    this.reloadPrompts();
+  }
+
+  private reloadPrompts(): void {
+    this.promptItems = this.host.prompts();
+  }
+
+  private applyModelsJson(): void {
+    if (this.host.modelsJson.length === 0) {
+      return;
+    }
+    const parsed = AgentModelCatalog.parse(this.host.modelsJson);
+    if (parsed.providers().length > 0) {
+      this.catalog = parsed;
+      this.catalogLoaded = true;
+      this.catalogError = '';
+    } else {
+      this.catalogError = '模型列表暂不可用';
+    }
+    this.catalogLoading = false;
+  }
+
+  private applyHistoryJson(): void {
+    const raw = this.host.historyJson;
+    if (raw.length === 0) {
+      return;
+    }
+    try {
+      const parsed = JSON.parse(raw) as AgentHistoryJson;
+      const items: AgentConversationView[] = [];
+      for (const item of parsed.conversations ?? []) {
+        if (item.id === undefined || item.id.length === 0) {
+          continue;
+        }
+        items.push(new AgentConversationView(
+          item.id,
+          item.title === undefined || item.title.length === 0 ? '新会话' : item.title,
+          item.current === true,
+          item.updatedAt === undefined ? 0 : item.updatedAt,
+        ));
+      }
+      this.conversations = items;
+      this.historyError = '';
+    } catch (_) {
+      this.historyError = '会话列表加载失败';
+    }
+    this.historyLoading = false;
+  }
+
+  private maybeRequestModels(force: boolean): void {
+    if (!force && this.catalogLoaded && Date.now() - this.catalogRequestedAt < CATALOG_TTL_MS) {
+      return;
+    }
+    if (!force && this.catalogLoading && Date.now() - this.catalogRequestedAt < 10000) {
+      return;
+    }
+    if (!this.host.ready || this.host.connecting) {
+      return;
+    }
+    this.catalogLoading = true;
+    this.catalogError = '';
+    this.catalogRequestedAt = Date.now();
+    this.host.requestModels();
   }
 
   private applyMarkdownJson(json: string): void {
@@ -229,13 +414,14 @@ export struct AgentPage {
     if (conversationChanged) {
       this.selectionMessageId = '';
       this.contextMessageId = '';
+      this.thinkingExpanded = [];
+      this.toolExpanded = [];
     }
     this.markdownConversationId = conversationId;
     const next = new Map<string, MarkdownBlock[]>(this.markdownByMessage);
     const nextVersions = new Map<string, number>(this.markdownVersions);
     const nextTruncated = new Map<string, boolean>(this.truncatedMessages);
-    const messages = event.messages ?? [];
-    for (const item of messages) {
+    for (const item of event.messages ?? []) {
       if (item.id !== undefined && item.id.length > 0) {
         next.set(item.id, item.blocks ?? []);
         nextVersions.set(item.id, (nextVersions.get(item.id) ?? 0) + 1);
@@ -254,6 +440,354 @@ export struct AgentPage {
     this.streamingTruncated = streaming !== undefined && streaming !== null && streaming.truncated === true;
   }
 
+  private prettyArguments(value: Object | undefined | null): string {
+    if (value === undefined || value === null) {
+      return '';
+    }
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  private thinkingSeconds(item: AgentMessageJson | AgentStreamingJson): number {
+    const millis = item.thinkingMs === undefined ? 0 : item.thinkingMs;
+    if (millis > 0) {
+      return Math.max(1, Math.floor(millis / 1000));
+    }
+    const seconds = item.thinkingSeconds === undefined ? 0 : item.thinkingSeconds;
+    return seconds > 0 ? seconds : 0;
+  }
+
+  private parseToolCalls(raw: AgentToolCallJson[] | undefined): AgentToolCallView[] {
+    const calls: AgentToolCallView[] = [];
+    for (const item of raw ?? []) {
+      const callId = item.callId === undefined ? '' : item.callId;
+      const name = item.name === undefined ? '' : item.name;
+      if (callId.length === 0 || name.length === 0) {
+        continue;
+      }
+      const args = item.arguments;
+      let completedFalse = false;
+      if (args !== undefined) {
+        const record = args as Record<string, Object>;
+        const completedValue = record['completed'];
+        completedFalse = typeof completedValue === 'boolean' && completedValue === false;
+      }
+      let resultView: AgentToolResultView | undefined = undefined;
+      const resultRaw = item.result;
+      if (resultRaw !== undefined && resultRaw !== null) {
+        const task = resultRaw.task;
+        resultView = new AgentToolResultView(
+          task === undefined || task === null || task.id === undefined ? '' : task.id,
+          task === undefined || task === null || task.title === undefined ? '' : task.title,
+          task === undefined || task === null || task.dueDate === undefined ? '' : task.dueDate,
+          task === undefined || task === null || task.dueTime === undefined ? '' : task.dueTime,
+          task === undefined || task === null || task.projectId === undefined ? '' : task.projectId,
+          resultRaw.deleted === true,
+          resultRaw.isError === true,
+        );
+      }
+      calls.push(new AgentToolCallView(
+        callId,
+        name,
+        item.status === undefined ? 'unknown' : item.status,
+        item.inputSummary === undefined ? '' : item.inputSummary,
+        item.resultSummary === undefined ? '' : item.resultSummary,
+        item.error === undefined ? '' : item.error,
+        this.prettyArguments(args),
+        completedFalse,
+        resultView,
+      ));
+    }
+    return calls;
+  }
+
+  private parseSnapshot(): AgentSnapshotView {
+    const view = new AgentSnapshotView();
+    const raw = this.host.snapshotJson;
+    if (raw.length === 0) {
+      return view;
+    }
+    try {
+      const parsed = JSON.parse(raw) as AgentSnapshotJson;
+      view.status = parsed.status === undefined ? 'idle' : parsed.status;
+      let index = 0;
+      for (const item of parsed.messages ?? []) {
+        const role = item.role === undefined ? '' : item.role;
+        const id = item.id === undefined || item.id.length === 0 ? String(index) : item.id;
+        const text = item.text === undefined ? '' : item.text;
+        index += 1;
+        if (role === 'user') {
+          if (text.trim().length > 0) {
+            view.messages.push(new AgentChatMessage(id, true, text));
+          }
+          continue;
+        }
+        const thinking = item.thinking === undefined ? '' : item.thinking;
+        const calls = this.parseToolCalls(item.toolCalls);
+        if (text.trim().length === 0 && thinking.trim().length === 0 && calls.length === 0) {
+          continue;
+        }
+        view.messages.push(new AgentChatMessage(
+          id, false, text, thinking, this.thinkingSeconds(item), calls));
+      }
+      const streaming = parsed.streaming;
+      if (streaming !== undefined && streaming !== null) {
+        const text = streaming.text === undefined ? '' : streaming.text;
+        const thinking = streaming.thinking === undefined ? '' : streaming.thinking;
+        const calls = this.parseToolCalls(streaming.toolCalls);
+        if (text.trim().length > 0 || thinking.trim().length > 0 || calls.length > 0) {
+          view.streaming = new AgentChatMessage(
+            'streaming', false, text, thinking, this.thinkingSeconds(streaming), calls);
+          view.hasStreaming = true;
+        }
+      } else {
+        const text = parsed.streamingText === undefined ? '' : parsed.streamingText;
+        const thinking = parsed.streamingThinking === undefined ? '' : parsed.streamingThinking;
+        if (text.trim().length > 0 || thinking.trim().length > 0) {
+          view.streaming = new AgentChatMessage('streaming', false, text, thinking);
+          view.hasStreaming = true;
+        }
+      }
+    } catch (_) {
+      view.status = 'idle';
+    }
+    return view;
+  }
+
+  private parseApproval(raw: string): AgentApprovalView {
+    if (raw.length === 0) {
+      return AgentApprovalView.empty();
+    }
+    try {
+      const parsed = JSON.parse(raw) as AgentApprovalJson;
+      const name = parsed.name === undefined ? '' : parsed.name;
+      const fields: AgentApprovalField[] = [];
+      for (const field of parsed.fields ?? []) {
+        const label = field.label === undefined ? '' : field.label;
+        const value = field.value === undefined ? '' : field.value;
+        if (label.length > 0 || value.length > 0) {
+          fields.push(new AgentApprovalField(label, value));
+        }
+      }
+      let details = '';
+      if (parsed.details !== undefined && parsed.details !== null) {
+        const record = parsed.details as Record<string, Object>;
+        const args = record['arguments'];
+        details = this.prettyArguments(args === undefined ? parsed.details : args);
+      } else {
+        details = this.prettyArguments(parsed.arguments);
+      }
+      const fallbackLabel = agentToolLabel(name);
+      const label = parsed.label === undefined || parsed.label.length === 0 ? fallbackLabel : parsed.label;
+      const title = parsed.title === undefined || parsed.title.length === 0 ? label : parsed.title;
+      return new AgentApprovalView(
+        parsed.operationId === undefined ? '' : parsed.operationId,
+        name,
+        label,
+        title,
+        parsed.summary === undefined ? '' : parsed.summary,
+        fields,
+        parsed.warning === undefined ? '' : parsed.warning,
+        details,
+      );
+    } catch (_) {
+      return AgentApprovalView.empty();
+    }
+  }
+
+  private scheduleFollow(): void {
+    if (!this.followLatest || this.userScrolling) {
+      return;
+    }
+    if (this.followTimer >= 0) {
+      clearTimeout(this.followTimer);
+    }
+    this.followTimer = setTimeout(() => {
+      this.followTimer = -1;
+      if (this.followLatest && !this.userScrolling) {
+        this.autoScrolling = true;
+        this.agentScroller.scrollEdge(Edge.Bottom);
+        setTimeout(() => { this.autoScrolling = false; }, 80);
+      }
+    }, 30);
+  }
+
+  private busy(): boolean {
+    return this.host.awaitingReply || this.snapshotView.status !== 'idle' ||
+      this.snapshotView.hasStreaming;
+  }
+
+  private isEmpty(): boolean {
+    return this.snapshotView.messages.length === 0 && !this.snapshotView.hasStreaming &&
+      !this.host.awaitingReply;
+  }
+
+  private typing(): boolean {
+    return this.host.awaitingReply && !this.snapshotView.hasStreaming && !this.hasApproval &&
+      this.host.error.length === 0;
+  }
+
+  private canCompose(): boolean {
+    return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready;
+  }
+
+  private hasStreaming(): boolean {
+    return this.snapshotView.hasStreaming;
+  }
+
+  private streamingMessage(): AgentChatMessage {
+    return this.snapshotView.streaming;
+  }
+
+  private messageBlocks(id: string): MarkdownBlock[] {
+    const blocks = this.markdownByMessage.get(id);
+    return blocks === undefined ? [] : blocks;
+  }
+
+  private currentModelInfo(): AgentModelInfo | undefined {
+    return this.catalog.find(this.settings.provider, this.settings.api, this.settings.model);
+  }
+
+  private modelDisplayName(): string {
+    if (!this.host.hasModelConfig) {
+      return '未配置模型';
+    }
+    const info = this.currentModelInfo();
+    if (info !== undefined) {
+      return info.displayName();
+    }
+    return this.settings.model.length > 0 ? this.settings.model : '未配置模型';
+  }
+
+  private providerDisplayName(): string {
+    return AgentProviderTable.providerName(this.settings.provider);
+  }
+
+  private topModels(): AgentModelItemUi[] {
+    const items: AgentModelItemUi[] = [];
+    const models = this.catalog.models(this.settings.provider, this.settings.api);
+    for (const model of models) {
+      items.push(new AgentModelItemUi(model.id, model.displayName(), model.api));
+    }
+    if (this.settings.model.length > 0 &&
+      !items.some((item: AgentModelItemUi) => item.id === this.settings.model)) {
+      items.push(new AgentModelItemUi(this.settings.model, this.modelDisplayName(), this.settings.api));
+    }
+    return items;
+  }
+
+  private reasoning(): boolean {
+    const info = this.currentModelInfo();
+    return info !== undefined && info.reasoning;
+  }
+
+  private thinkingChoices(): string[] {
+    const info = this.currentModelInfo();
+    const levels = info === undefined ? [] : info.thinkingLevels;
+    const choices: string[] = [AgentThinkingLevels.OFF];
+    for (const level of levels) {
+      if (level !== AgentThinkingLevels.OFF && choices.indexOf(level) < 0) {
+        choices.push(level);
+      }
+    }
+    if (levels.length === 0) {
+      for (const level of AgentThinkingLevels.all()) {
+        if (choices.indexOf(level) < 0) {
+          choices.push(level);
+        }
+      }
+    }
+    return choices;
+  }
+
+  private effectiveThinking(): string {
+    const info = this.currentModelInfo();
+    const levels = info === undefined ? [] : info.thinkingLevels;
+    return AgentThinkingLevels.clamp(this.settings.thinkingLevel, levels);
+  }
+
+  private thinkingLabel(level: string): string {
+    if (level === 'off') { return '关闭'; }
+    if (level === 'minimal') { return '最小'; }
+    if (level === 'low') { return '低'; }
+    if (level === 'medium') { return '中'; }
+    if (level === 'high') { return '高'; }
+    if (level === 'xhigh') { return '极高'; }
+    if (level === 'max') { return '最大'; }
+    return level;
+  }
+
+  private settingsWith(model: string, thinkingLevel: string): AgentSettingsDraft {
+    const current = this.settings;
+    return new AgentSettingsDraft(
+      current.provider,
+      current.api,
+      current.baseUrl,
+      model,
+      current.hasApiKey,
+      current.keyProvider,
+      thinkingLevel,
+      current.customModels,
+      current.enabledTools,
+      current.promptTemplate,
+    );
+  }
+
+  private selectModel(item: AgentModelItemUi): void {
+    try {
+      this.host.saveModel(this.settings.provider, this.settings.api, item.id);
+      this.settings = this.settingsWith(item.id, this.settings.thinkingLevel);
+      this.host.error = '';
+    } catch (_) {
+      this.host.error = '切换模型失败，请重试';
+    }
+  }
+
+  private selectThinking(level: string): void {
+    try {
+      this.host.saveThinkingLevel(level);
+      this.settings = this.settingsWith(this.settings.model, level);
+    } catch (_) {
+      this.host.error = '保存思考程度失败，请重试';
+    }
+    this.thinkingWindow.close(this.getUIContext());
+  }
+
+  private send(): void {
+    if (!this.canCompose() || this.busy() || this.draft.trim().length === 0) {
+      return;
+    }
+    const text = this.draft;
+    this.host.error = '';
+    this.selectionMessageId = '';
+    this.followLatest = true;
+    this.draft = '';
+    this.host.send(text);
+    this.scheduleFollow();
+  }
+
+  private applyPrompt(prompt: AgentPrompt): void {
+    const content = prompt.content;
+    if (this.draft.trim().length === 0) {
+      this.draft = content;
+    } else {
+      this.draft = `${this.draft.replace(/\s+$/, '')}\n${content}`;
+    }
+    requestQhInputFocus(this.getUIContext(), 'agent-composer');
+  }
+
+  private lastUserText(): string {
+    for (let index = this.snapshotView.messages.length - 1; index >= 0; index -= 1) {
+      if (this.snapshotView.messages[index].user) {
+        return this.snapshotView.messages[index].text;
+      }
+    }
+    return '';
+  }
+
   private openLink(url: string): void {
     if (!/^(https?:|mailto:)/i.test(url.trim())) {
       return;
@@ -264,103 +798,9 @@ export struct AgentPage {
     }
   }
 
-  @Monitor('host.snapshotJson')
-  onSnapshotChanged(): void {
-    const view = this.snapshot();
-    const streamingNow = view.streamingText.length > 0;
-    if (view.messages.length > this.lastMessageCount || (streamingNow && !this.hadStreaming)) {
-      setTimeout(() => {
-        this.agentScroller.scrollEdge(Edge.Bottom);
-      }, 30);
-    }
-    this.lastMessageCount = view.messages.length;
-    this.hadStreaming = streamingNow;
-  }
-
-  @Monitor('host.awaitingReply')
-  onAwaitingChanged(): void {
-    if (this.host.awaitingReply) {
-      setTimeout(() => {
-        this.agentScroller.scrollEdge(Edge.Bottom);
-      }, 30);
-    }
-  }
-
-  private suggestions(): string[] {
-    return [
-      '明天下午三点提醒我交周报',
-      '这周还有哪些没完成的任务',
-      '把「整理书桌」移到生活清单'
-    ];
-  }
-
-  private reloadSettings(): void {
-    this.baseUrl = this.host.baseUrl();
-    this.model = this.host.model();
-    this.apiKey = '';
-    this.settingsHasKey = this.host.hasModelConfig;
-    this.settingsEnabledTools = this.host.enabledTools();
-    this.settingsPrompt = this.host.promptTemplate();
-    this.settingsError = '';
-  }
-
-  private openSettings(): void {
-    this.reloadSettings();
-    this.settingsWindow.show(
-      this.getUIContext(),
-      this.dark,
-      () => { this.settingsPanel() },
-      () => {},
-      'fullScreen',
-    );
-  }
-
-  private toggleTool(name: string): void {
-    if (this.settingsEnabledTools.indexOf(name) >= 0) {
-      this.settingsEnabledTools = this.settingsEnabledTools.filter((item: string) => item !== name);
-    } else {
-      this.settingsEnabledTools = [...this.settingsEnabledTools, name];
-    }
-  }
-
-  private appendPromptVariable(name: string): void {
-    const macro = `{{${name}}}`;
-    if (this.settingsPrompt.length + macro.length > AgentPromptTemplate.MAX_LENGTH) {
-      return;
-    }
-    this.settingsPrompt = this.settingsPrompt.length === 0
-      ? macro : `${this.settingsPrompt} ${macro}`;
-  }
-
-  private saveSettings(): void {
-    if (this.baseUrl.trim().length === 0 || this.model.trim().length === 0) {
-      this.settingsError = '接口地址和模型不能为空';
-      return;
-    }
-    if (!this.settingsHasKey && this.apiKey.trim().length === 0) {
-      this.settingsError = '请填写 API Key';
-      return;
-    }
-    const templateError = AgentPromptTemplate.validate(this.settingsPrompt);
-    if (templateError.length > 0) {
-      this.settingsError = templateError;
-      return;
-    }
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-    this.host.saveSettings(
-      this.baseUrl,
-      this.model,
-      this.apiKey,
-      this.settingsEnabledTools,
-      this.settingsPrompt,
-      context,
-    ).then(() => {
-      this.settingsError = '';
-      this.apiKey = '';
-      this.settingsWindow.close(this.getUIContext());
-    }).catch((error: Error) => {
-      this.settingsError = error.message;
-    });
+  private copyText(text: string): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+    pasteboard.getSystemPasteboard().setData(data).catch(() => {});
   }
 
   private openContextMenu(message: AgentChatMessage): void {
@@ -373,7 +813,7 @@ export struct AgentPage {
     this.contextWindow.show(
       this.getUIContext(),
       this.dark,
-      () => { this.contextMenuPanel() },
+      () => { this.contextMenuPanel(); },
       () => { this.contextMessageId = ''; },
       'bottom',
     );
@@ -391,171 +831,292 @@ export struct AgentPage {
     return actions;
   }
 
-  private copyText(text: string): void {
-    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
-    pasteboard.getSystemPasteboard().setData(data).catch(() => {});
+  private toggleThinking(id: string): void {
+    this.thinkingExpanded = this.thinkingExpanded.indexOf(id) >= 0
+      ? this.thinkingExpanded.filter((item: string) => item !== id)
+      : [...this.thinkingExpanded, id];
   }
 
-  private snapshot(): AgentSnapshotView {
-    const view = new AgentSnapshotView();
-    if (this.host.snapshotJson.length === 0) {
-      return view;
-    }
-    try {
-      const parsed = JSON.parse(this.host.snapshotJson) as AgentSnapshotJson;
-      if (parsed.streamingText !== undefined) {
-        view.streamingText = parsed.streamingText;
-      }
-      if (parsed.status !== undefined) {
-        view.status = parsed.status;
-      }
-      if (parsed.messages !== undefined) {
-        parsed.messages.forEach((item: AgentMessageJson) => {
-          const text = item.text === undefined ? '' : item.text;
-          if (text.length > 0) {
-            const messageId = item.id === undefined ? String(view.messages.length) : item.id;
-            view.messages.push(new AgentChatMessage(
-              messageId,
-              item.role === 'user',
-              text,
-              item.role === 'user' ? [] : (this.markdownByMessage.get(messageId) ?? []),
-              item.role === 'user' ? 0 : (this.markdownVersions.get(messageId) ?? 0),
-              item.role === 'user' ? false : (this.truncatedMessages.get(messageId) ?? false)
-            ));
-          }
-        });
-      }
-      if (parsed.tools !== undefined) {
-        parsed.tools.forEach((item: AgentToolJson) => {
-          view.tools.push(new AgentToolView(
-            item.callId === undefined ? '' : item.callId,
-            item.name === undefined ? '' : item.name,
-            item.status === undefined ? '' : item.status
-          ));
-        });
-      }
-      if (parsed.results !== undefined) {
-        parsed.results.forEach((item: AgentResultJson) => {
-          const task = item.task;
-          view.results.push(new AgentResultView(
-            item.callId === undefined ? '' : item.callId,
-            item.toolName === undefined ? '' : item.toolName,
-            task === undefined || task === null || task.id === undefined ? '' : task.id,
-            task === undefined || task === null || task.title === undefined ? '' : task.title,
-            task === undefined || task === null || task.dueDate === undefined ? '' : task.dueDate,
-            task === undefined || task === null || task.dueTime === undefined ? '' : task.dueTime,
-            task === undefined || task === null || task.projectId === undefined ? '' : task.projectId,
-            item.deleted === true,
-            item.isError === true
-          ));
-        });
-      }
-    } catch (_) {
-      view.status = 'idle';
-    }
-    return view;
+  private toggleTool(callId: string): void {
+    this.toolExpanded = this.toolExpanded.indexOf(callId) >= 0
+      ? this.toolExpanded.filter((item: string) => item !== callId)
+      : [...this.toolExpanded, callId];
   }
 
-  private approval(): AgentApprovalJson | undefined {
-    if (this.host.approvalJson.length === 0) {
-      return undefined;
+  private pendingApprovalCallId(): string {
+    if (!this.hasApproval) {
+      return '';
     }
-    try {
-      return JSON.parse(this.host.approvalJson) as AgentApprovalJson;
-    } catch (_) {
-      return undefined;
+    const value = this.approval.operationId;
+    const index = value.lastIndexOf(':');
+    return index >= 0 ? value.substring(index + 1) : '';
+  }
+
+  private reopenApproval(): void {
+    const raw = this.host.lastApproval();
+    if (raw.length === 0) {
+      return;
+    }
+    const parsed = this.parseApproval(raw);
+    if (parsed.operationId.length === 0) {
+      return;
+    }
+    this.approval = parsed;
+    this.hasApproval = true;
+    this.openApprovalWindow();
+  }
+
+  private openApprovalWindow(): void {
+    this.approvalWindowOpen = true;
+    this.approvalRejectOnClose = true;
+    this.approvalWindow.show(
+      this.getUIContext(),
+      this.dark,
+      () => { this.approvalPanel(); },
+      () => { this.onApprovalWindowClosed(); },
+      'bottom',
+    );
+  }
+
+  private onApprovalWindowClosed(): void {
+    this.approvalWindowOpen = false;
+    const reject = this.approvalRejectOnClose;
+    this.approvalRejectOnClose = false;
+    if (reject && this.hasApproval) {
+      const operationId = this.approval.operationId;
+      this.hasApproval = false;
+      this.host.approveInRuntime(operationId, false);
     }
   }
 
-  private history(): AgentConversationView[] {
-    const items: AgentConversationView[] = [];
-    if (this.host.historyJson.length === 0) {
-      return items;
+  private allowApproval(): void {
+    if (!this.hasApproval) {
+      return;
     }
+    const current = this.approval;
+    if (current.name === 'task_delete') {
+      this.approvalRejectOnClose = false;
+      this.approvalWindow.close(this.getUIContext());
+      this.deleteApproval = current;
+      this.hasDeleteApproval = true;
+      this.deleteWindow.show(
+        this.getUIContext(),
+        this.dark,
+        () => { this.deleteConfirmPanel(); },
+        () => { this.hasDeleteApproval = false; },
+        'dialog',
+      );
+      return;
+    }
+    this.approvalRejectOnClose = false;
+    this.hasApproval = false;
+    this.approvalWindow.close(this.getUIContext());
+    this.host.approveInRuntime(current.operationId, true);
+  }
+
+  private rejectApproval(): void {
+    if (!this.hasApproval) {
+      return;
+    }
+    const operationId = this.approval.operationId;
+    this.approvalRejectOnClose = false;
+    this.hasApproval = false;
+    this.approvalWindow.close(this.getUIContext());
+    this.host.approveInRuntime(operationId, false);
+  }
+
+  private allowDelete(): void {
+    if (!this.hasDeleteApproval) {
+      return;
+    }
+    const operationId = this.deleteApproval.operationId;
+    this.hasDeleteApproval = false;
+    this.hasApproval = false;
+    this.deleteWindow.close(this.getUIContext());
+    this.host.approveInRuntime(operationId, true);
+  }
+
+  private dismissDelete(): void {
+    if (!this.hasDeleteApproval) {
+      return;
+    }
+    this.hasDeleteApproval = false;
+    this.deleteWindow.close(this.getUIContext());
+    if (this.active && this.hasApproval && !this.approvalWindowOpen) {
+      this.openApprovalWindow();
+    }
+  }
+
+  private openSubPage(name: string): void {
+    this.clearFocusAndKeyboard();
+    this.subPage = name;
+    if (name === SUB_HISTORY) {
+      this.historyError = '';
+      this.historyLoading = this.conversations.length === 0;
+      this.host.requestHistory();
+    } else if (name === SUB_SETTINGS) {
+      this.settings = this.host.settingsDraft();
+      this.maybeRequestModels(false);
+    } else if (name === SUB_PROMPTS) {
+      this.reloadPrompts();
+    } else if (name === SUB_SYSTEM_PROMPT) {
+      this.systemPrompt = this.host.promptTemplate();
+    } else if (name === SUB_TOOLS) {
+      this.enabledTools = this.host.enabledTools();
+    }
+    this.subWindow.show(
+      this.getUIContext(),
+      this.dark,
+      () => { this.subPageHost(); },
+      () => { this.subPage = ''; },
+      'fullScreen',
+    );
+  }
+
+  private closeSubPage(): void {
+    this.subWindow.close(this.getUIContext());
+  }
+
+  private async saveAssistantSettings(draft: AgentSettingsDraft, apiKey: string): Promise<string> {
+    const previous = this.settings;
+    const restart = apiKey.trim().length > 0 || previous.provider !== draft.provider ||
+      previous.api !== draft.api || previous.baseUrl !== draft.baseUrl;
     try {
-      const parsed = JSON.parse(this.host.historyJson) as AgentHistoryJson;
-      if (parsed.conversations !== undefined) {
-        parsed.conversations.forEach((item: AgentConversationJson) => {
-          if (item.id !== undefined) {
-            items.push(new AgentConversationView(
-              item.id,
-              item.title === undefined ? '新会话' : item.title,
-              item.current === true
-            ));
-          }
-        });
+      await this.host.saveSettingsDraft(draft, apiKey, this.hostContext());
+      this.settings = this.host.settingsDraft();
+      this.enabledTools = this.host.enabledTools();
+      this.systemPrompt = this.host.promptTemplate();
+      if (restart) {
+        this.catalog = AgentModelCatalog.parse('');
+        this.catalogLoaded = false;
       }
-    } catch (_) {
-      return [];
+      this.maybeRequestModels(true);
+      return '';
+    } catch (error) {
+      const failure = error as Error;
+      return failure.message.length > 0 ? failure.message : '无法保存 API Key，请重新填写';
     }
+  }
+
+  private saveSystemPrompt(prompt: string): string {
+    try {
+      this.host.savePromptTemplate(prompt);
+      this.systemPrompt = prompt;
+      return '';
+    } catch (_) {
+      return '保存失败，请稍后重试';
+    }
+  }
+
+  private toggleToolEnabled(name: string, checked: boolean): void {
+    const next = checked
+      ? (this.enabledTools.indexOf(name) >= 0 ? this.enabledTools : [...this.enabledTools, name])
+      : this.enabledTools.filter((item: string) => item !== name);
+    this.enabledTools = next;
+    try {
+      this.host.saveTools(next);
+    } catch (_) {
+      this.host.error = '保存失败，请稍后重试';
+    }
+  }
+
+  private setAllTools(checked: boolean): void {
+    this.enabledTools = checked ? AgentToolCatalog.names() : [];
+    try {
+      this.host.saveTools(this.enabledTools);
+    } catch (_) {
+      this.host.error = '保存失败，请稍后重试';
+    }
+  }
+
+  private moreItems(): QhMenuItem[] {
+    const items: QhMenuItem[] = [];
+    items.push({
+      id: 'history',
+      label: '历史记录',
+      icon: 'list',
+      enabled: this.host.hasModelConfig,
+      action: () => { this.openSubPage(SUB_HISTORY); }
+    });
+    items.push({
+      id: 'settings',
+      label: '助手设置',
+      icon: 'settings',
+      action: () => { this.openSubPage(SUB_SETTINGS); }
+    });
+    items.push({
+      id: 'prompts',
+      label: '自定义提示词管理',
+      icon: 'edit',
+      action: () => { this.openSubPage(SUB_PROMPTS); }
+    });
+    items.push({
+      id: 'system-prompt',
+      label: '自定义系统提示词',
+      icon: 'settings_suggest',
+      action: () => { this.openSubPage(SUB_SYSTEM_PROMPT); }
+    });
+    items.push({
+      id: 'tools',
+      label: '工具管理',
+      icon: 'tune',
+      action: () => { this.openSubPage(SUB_TOOLS); }
+    });
     return items;
   }
 
-  private toolLabel(status: string): string {
-    if (status === 'pending') { return '等待执行'; }
-    if (status === 'running') { return '执行中'; }
-    if (status === 'done') { return '已完成'; }
-    return status;
-  }
-
-  private busy(view: AgentSnapshotView): boolean {
-    return this.host.awaitingReply || view.status !== 'idle' || view.streamingText.length > 0;
-  }
-
-  private canCompose(): boolean {
-    return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready;
-  }
-
-  private hasActiveTool(): boolean {
-    return this.snapshot().tools.some((tool: AgentToolView) =>
-      tool.status === 'running' || tool.status === 'pending');
-  }
-
-  private projectLabel(projectId: string): string {
-    const name = this.projectNames.get(projectId);
-    return name === undefined || name.length === 0 ? projectId : name;
-  }
-
-  private lastUserText(): string {
-    const messages = this.snapshot().messages;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index].user) {
-        return messages[index].text;
-      }
+  private promptRows(): AgentPrompt[][] {
+    const rows: AgentPrompt[][] = [];
+    for (let index = 0; index < this.promptItems.length; index += 2) {
+      rows.push(this.promptItems.slice(index, index + 2));
     }
-    return '';
+    return rows;
   }
 
   @Builder
-  topActions() {
+  topBar() {
     Row({ space: QhSpacing.xxs }) {
+      QhAgentModelMenu({
+        dark: this.dark,
+        triggerId: 'agent-model',
+        modelName: this.modelDisplayName(),
+        providerName: this.providerDisplayName(),
+        models: this.topModels(),
+        selectedModelId: this.settings.model,
+        configured: this.host.hasModelConfig,
+        loading: this.catalogLoading,
+        error: this.catalogError,
+        onOpen: () => { this.maybeRequestModels(false); },
+        onSelect: (item: AgentModelItemUi) => { this.selectModel(item); },
+        onOpenSettings: () => { this.openSubPage(SUB_SETTINGS); }
+      })
+      Blank()
       QhIconButton({
         icon: 'add',
         label: '新会话',
         dark: this.dark,
-        iconColor: qhColors(this.dark).ink,
-        isEnabled: this.host.hasModelConfig && !this.host.connecting,
-        onTap: () => { this.host.newConversation(); }
-      })
-      QhIconButton({
-        icon: 'list',
-        label: '历史',
-        dark: this.dark,
-        iconColor: qhColors(this.dark).ink,
         isEnabled: this.host.hasModelConfig && !this.host.connecting,
         onTap: () => {
-          this.host.requestHistory();
-          this.historyOpen = true;
+          this.clearFocusAndKeyboard();
+          this.followLatest = true;
+          this.host.newConversation();
         }
       })
-      QhIconButton({
-        icon: 'settings',
-        label: '设置',
+      QhMenu({
+        triggerId: 'agent-more',
+        triggerLabel: '更多',
         dark: this.dark,
-        iconColor: qhColors(this.dark).ink,
-        onTap: () => { this.openSettings(); }
+        items: this.moreItems(),
+        open: this.moreOpen,
+        onVisibilityChange: (visible: boolean) => { this.moreOpen = visible; }
       })
     }
+    .width('100%')
+    .constraintSize({ minHeight: 56 })
+    .padding({ left: QhSpacing.xs, right: QhSpacing.xxs, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
+    .backgroundColor(qhColors(this.dark).surface)
+    .alignItems(VerticalAlign.Center)
+    .onClick(() => { this.clearFocusAndKeyboard(); })
   }
 
   @Builder
@@ -567,9 +1128,8 @@ export struct AgentPage {
           .fontSize(QhType.bodyMediumSize)
           .fontColor(qhColors(this.dark).muted)
       } else {
-      Column({ space: QhSpacing.md }) {
-        Stack() {
-          QhIcon({ name: 'assistant', iconSize: 30, color: qhColors(this.dark).primary })
+        Stack({ alignContent: Alignment.Center }) {
+          QhIcon({ name: 'assistant', color: qhColors(this.dark).primary, iconSize: 30 })
         }
         .width(64)
         .height(64)
@@ -581,132 +1141,326 @@ export struct AgentPage {
           .fontColor(qhColors(this.dark).ink)
         Text(this.host.hasModelConfig
           ? '可以直接创建、整理和查询任务。'
-          : '模型尚未配置。填写接口地址、模型和 API Key 后开始。')
+          : '模型尚未配置。填写提供商、接口地址、模型和 API Key 后开始。')
           .fontSize(QhType.bodyMediumSize)
+          .lineHeight(QhType.bodyMediumLine)
           .fontColor(qhColors(this.dark).muted)
           .textAlign(TextAlign.Center)
-      }
-      .width('100%')
-      .alignItems(HorizontalAlign.Center)
-
-      if (!this.host.hasModelConfig) {
-        QhButton({
-          label: '配置模型',
-          dark: this.dark,
-          onTap: () => { this.openSettings(); }
-        })
-      } else {
-        Column({ space: QhSpacing.xs }) {
-          ForEach(this.suggestions(), (suggestion: string) => {
-            QhChip({
-              label: suggestion,
-              selected: false,
-              dark: this.dark,
-              wide: true,
-              onTap: () => { this.draft = suggestion; }
-            })
-          }, (suggestion: string) => suggestion)
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-      }
-      }
-    }
-    .width('100%')
-  }
-
-  @Builder
-  messageRow(message: AgentChatMessage, selectable: boolean = false, allowMenu: boolean = true) {
-    Row() {
-      Column() {
-        if (!message.user && message.blocks.length > 0) {
-          Column() {
-            QhMarkdownMessage({
-              blocks: message.blocks,
-              fallback: message.text,
-              truncated: message.truncated,
-              selectable: selectable,
-              dark: this.dark,
-              onOpenLink: (url: string) => { this.openLink(url); }
-            })
+        if (!this.host.hasModelConfig) {
+          QhButton({
+            label: '配置模型',
+            dark: this.dark,
+            onTap: () => { this.openSubPage(SUB_SETTINGS); }
+          })
+        } else if (this.promptItems.length === 0) {
+          Text('还没有自定义提示词')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+          QhTextButton({
+            label: '添加提示词',
+            dark: this.dark,
+            onTap: () => { this.openSubPage(SUB_PROMPTS); }
+          })
+        } else {
+          Column({ space: QhSpacing.xs }) {
+            ForEach(this.promptRows(), (row: AgentPrompt[], index: number) => {
+              Row({ space: QhSpacing.xs }) {
+                ForEach(row, (prompt: AgentPrompt) => {
+                  Column() {
+                    QhAgentPromptChip({
+                      label: prompt.label,
+                      dark: this.dark,
+                      onTap: () => { this.applyPrompt(prompt); }
+                    })
+                  }
+                  .layoutWeight(1)
+                }, (prompt: AgentPrompt) => prompt.id)
+                if (row.length === 1) {
+                  Blank().layoutWeight(1)
+                }
+              }
+              .width('100%')
+            }, (row: AgentPrompt[], index: number) => `prompt-row-${index}`)
           }
           .width('100%')
-          .height('auto')
-          .padding(QhSpacing.sm)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.input)
-        } else {
-          Text(message.text)
-            .width('100%')
-            .padding(QhSpacing.sm)
-            .copyOption(selectable ? CopyOptions.LocalDevice : CopyOptions.None)
-            .fontSize(QhType.bodyLargeSize)
-            .lineHeight(QhType.bodyLargeLine)
-            .fontColor(qhColors(this.dark).ink)
-            .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
-            .borderRadius(QhRadius.input)
+          QhTextButton({
+            label: '管理提示词',
+            dark: this.dark,
+            onTap: () => { this.openSubPage(SUB_PROMPTS); }
+          })
         }
       }
-      .width('86%')
-      .alignItems(message.user ? HorizontalAlign.End : HorizontalAlign.Start)
-      .gesture(LongPressGesture({ repeat: false }).onAction(() => {
-        if (allowMenu && this.selectionMessageId !== message.id) {
-          this.openContextMenu(message);
-        }
-      }))
-      .onClick(() => {
-        if (this.selectionMessageId === message.id) {
-          this.selectionMessageId = '';
-        }
-      })
     }
     .width('100%')
-    .justifyContent(message.user ? FlexAlign.End : FlexAlign.Start)
+    .padding({ left: QhSpacing.xl, right: QhSpacing.xl })
+    .alignItems(HorizontalAlign.Center)
   }
 
   @Builder
-  toolRow(tool: AgentToolView) {
-    Row({ space: QhSpacing.xs }) {
-      Text(tool.name)
+  backToLatestButton() {
+    Row({ space: QhSpacing.xxs }) {
+      QhIcon({ name: 'arrow_down', color: qhColors(this.dark).primary, iconSize: 18 })
+      Text('回到最新')
         .fontSize(QhType.labelLargeSize)
-        .fontWeight(QhWeights.medium)
         .fontColor(qhColors(this.dark).ink)
-      Text(this.toolLabel(tool.status))
-        .fontSize(QhType.bodySmallSize)
-        .fontColor(qhColors(this.dark).muted)
     }
-    .width('100%')
-    .padding(QhSpacing.sm)
-    .backgroundColor(qhColors(this.dark).controlSurface)
-    .borderRadius(QhRadius.md)
+    .constraintSize({ minHeight: QhControl.minTouch })
+    .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.pill)
+    .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 2 })
+    .margin({ right: QhSpacing.md, bottom: QhSpacing.sm })
+    .onClick(() => {
+      this.followLatest = true;
+      this.agentScroller.scrollEdge(Edge.Bottom);
+    })
     .accessibilityGroup(true)
-    .accessibilityText(`工具 ${tool.name}，${this.toolLabel(tool.status)}`)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText('回到最新')
   }
 
   @Builder
-  renameBody() {
-    Column() {
+  streamingRow() {
+    AgentMessageContent({
+      message: this.streamingMessage(),
+      markdown: this.streamingBlocks,
+      truncated: this.streamingTruncated,
+      selectable: false,
+      thinkingExpanded: this.thinkingExpanded.indexOf('streaming') >= 0,
+      streamingThinking: this.streamingMessage().hasThinking() &&
+        this.streamingMessage().text.trim().length === 0,
+      expandedTools: this.toolExpanded,
+      pendingApprovalCallId: this.pendingApprovalCallId(),
+      projectNames: this.projectNames,
+      dark: this.dark,
+      onToggleThinking: () => { this.toggleThinking('streaming'); },
+      onToggleTool: (callId: string) => { this.toggleTool(callId); },
+      onReopenApproval: (_callId: string) => { this.reopenApproval(); },
+      onTap: () => {},
+      onOpenLink: (url: string) => { this.openLink(url); },
+      onOpenTask: (taskId: string) => { this.onOpenTask(taskId); }
+    })
+  }
+
+  @Builder
+  messageList() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      List({ space: QhSpacing.sm, scroller: this.agentScroller }) {
+        ForEach(this.snapshotView.messages, (message: AgentChatMessage) => {
+          ListItem() {
+            AgentMessageContent({
+              message: message,
+              markdown: this.messageBlocks(message.id),
+              truncated: this.truncatedMessages.get(message.id) === true,
+              selectable: this.selectionMessageId === message.id,
+              thinkingExpanded: this.thinkingExpanded.indexOf(message.id) >= 0,
+              streamingThinking: false,
+              expandedTools: this.toolExpanded,
+              pendingApprovalCallId: this.pendingApprovalCallId(),
+              projectNames: this.projectNames,
+              dark: this.dark,
+              onToggleThinking: () => { this.toggleThinking(message.id); },
+              onToggleTool: (callId: string) => { this.toggleTool(callId); },
+              onReopenApproval: (_callId: string) => { this.reopenApproval(); },
+              onLongPress: (target: AgentChatMessage) => { this.openContextMenu(target); },
+              onTap: () => {
+                if (this.selectionMessageId === message.id) {
+                  this.selectionMessageId = '';
+                }
+              },
+              onOpenLink: (url: string) => { this.openLink(url); },
+              onOpenTask: (taskId: string) => {
+                this.clearFocusAndKeyboard();
+                this.onOpenTask(taskId);
+              }
+            })
+          }
+        }, (message: AgentChatMessage) =>
+          `${message.id}:${this.markdownVersions.get(message.id) ?? 0}`)
+        if (this.hasStreaming()) {
+          ListItem() {
+            this.streamingRow()
+          }
+        }
+        if (this.typing()) {
+          ListItem() {
+            Row() {
+              QhAgentTypingIndicator({ dark: this.dark })
+            }
+            .width('86%')
+          }
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
+      .scrollBar(BarState.Off)
+      .onScrollStart(() => { this.userScrolling = !this.autoScrolling; })
+      .onScrollStop(() => {
+        this.userScrolling = false;
+        if (this.autoScrolling) {
+          return;
+        }
+        this.followLatest = this.agentScroller.isAtEnd();
+      })
+      .onReachEnd(() => { this.followLatest = true; })
+      .onAreaChange(() => { this.scheduleFollow(); })
+      if (!this.followLatest && this.snapshotView.messages.length > 0) {
+        this.backToLatestButton()
+      }
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
+  composer() {
+    Column({ space: QhSpacing.xs }) {
       QhTextField({
-        value: this.renameTitle,
-        label: '会话名称',
+        focusId: 'agent-composer',
+        value: this.draft,
+        placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
         dark: this.dark,
-        labelInside: true,
+        multiline: true,
+        autoGrow: true,
+        submitOnEnter: true,
         filled: true,
-        multiline: false,
-        onValueChange: (value: string) => { this.renameTitle = value; }
+        isEnabled: this.canCompose(),
+        onValueChange: (value: string) => { this.draft = value; },
+        onSubmit: () => { this.send(); }
+      })
+      Row({ space: QhSpacing.xs }) {
+        if (this.reasoning()) {
+          QhChip({
+            label: `思考·${this.thinkingLabel(this.effectiveThinking())}`,
+            selected: true,
+            dark: this.dark,
+            onTap: () => {
+              this.thinkingWindow.show(
+                this.getUIContext(),
+                this.dark,
+                () => { this.thinkingPanel(); },
+                () => {},
+                'dialog',
+              );
+            }
+          })
+        }
+        Blank()
+        if (this.busy()) {
+          QhButton({
+            label: '停止',
+            tone: 'secondary',
+            dark: this.dark,
+            onTap: () => { this.host.stopGeneration(); }
+          })
+        } else {
+          QhButton({
+            label: '发送',
+            dark: this.dark,
+            isEnabled: this.canCompose() && this.draft.trim().length > 0,
+            onTap: () => { this.send(); }
+          })
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm,
+      bottom: QhSpacing.sm })
+    .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  @Builder
+  thinkingPanel() {
+    Column({ space: QhSpacing.xs }) {
+      Text('思考程度')
+        .width('100%')
+        .fontSize(QhType.titleLargeSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      ForEach(this.thinkingChoices(), (level: string) => {
+        Row() {
+          Text(this.thinkingLabel(level))
+            .layoutWeight(1)
+            .fontSize(QhType.bodyLargeSize)
+            .fontColor(qhColors(this.dark).ink)
+          if (level === this.effectiveThinking()) {
+            QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+          }
+        }
+        .width('100%')
+        .constraintSize({ minHeight: QhControl.minTouch })
+        .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+        .onClick(() => { this.selectThinking(level); })
+        .accessibilityGroup(true)
+        .accessibilityRole(AccessibilityRoleType.RADIO)
+        .accessibilityText(this.thinkingLabel(level))
+        .accessibilitySelected(level === this.effectiveThinking())
+      }, (level: string) => level)
+      Row() {
+        Blank()
+        QhTextButton({
+          label: '关闭',
+          dark: this.dark,
+          onTap: () => { this.thinkingWindow.close(this.getUIContext()); }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(QhSpacing.lg)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.xl)
+  }
+
+  @Builder
+  deleteConfirmPanel() {
+    Column({ space: QhSpacing.md }) {
+      Text('删除任务？')
+        .width('100%')
+        .fontSize(QhType.titleLargeSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Text('任务会移到最近删除，可在历史记录中恢复。')
+        .width('100%')
+        .fontSize(QhType.bodyLargeSize)
+        .lineHeight(QhType.bodyLargeLine)
+        .fontColor(qhColors(this.dark).mutedStrong)
+      Row({ space: QhSpacing.xs }) {
+        Blank()
+        QhTextButton({
+          label: '取消',
+          dark: this.dark,
+          onTap: () => { this.dismissDelete(); }
+        })
+        QhTextButton({
+          label: '删除',
+          tone: 'danger',
+          dark: this.dark,
+          onTap: () => { this.allowDelete(); }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(QhSpacing.xl)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.xl)
+  }
+
+  @Builder
+  approvalPanel() {
+    if (this.hasApproval) {
+      AgentApprovalSheet({
+        approval: this.approval,
+        dark: this.dark,
+        bottomInset: this.bottomInset,
+        onAllow: () => { this.allowApproval(); },
+        onReject: () => { this.rejectApproval(); }
       })
     }
-    .width('100%')
-  }
-
-  @Builder
-  settingsSectionTitle(title: string) {
-    Text(title)
-      .width('100%')
-      .padding({ left: 4, top: QhSpacing.sm, bottom: 4 })
-      .fontSize(QhType.labelLargeSize)
-      .fontWeight(QhWeights.semibold)
-      .fontColor(qhColors(this.dark).mutedStrong)
   }
 
   @Builder
@@ -724,530 +1478,164 @@ export struct AgentPage {
   }
 
   @Builder
-  settingsPanel() {
-    Column() {
-      Row({ space: QhSpacing.xs }) {
-        QhTextButton({
-          label: '取消',
-          dark: this.dark,
-          onTap: () => { this.settingsWindow.close(this.getUIContext()); }
-        })
-        Text('助手设置')
-          .layoutWeight(1)
-          .textAlign(TextAlign.Center)
-          .fontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        QhTextButton({
-          label: '保存',
-          dark: this.dark,
-          onTap: () => { this.saveSettings(); }
-        })
+  historyPageHost() {
+    AgentHistoryPage({
+      dark: this.dark,
+      topInset: this.topInset,
+      bottomInset: this.bottomInset,
+      conversations: this.conversations,
+      loading: this.historyLoading,
+      error: this.historyError,
+      onBack: () => { this.closeSubPage(); },
+      onOpen: (conversation: AgentConversationView) => {
+        this.host.openConversation(conversation.id);
+        this.followLatest = true;
+        this.closeSubPage();
+      },
+      onRename: (id: string, title: string) => {
+        this.host.renameConversation(id, title);
+      },
+      onDelete: (conversation: AgentConversationView) => {
+        this.host.deleteConversation(conversation.id);
+        if (conversation.current) {
+          this.followLatest = true;
+          this.closeSubPage();
+        }
+      },
+      onRetry: () => {
+        this.historyError = '';
+        this.historyLoading = true;
+        this.host.requestHistory();
       }
-      .width('100%')
-      .constraintSize({ minHeight: 56 })
-      .padding({ top: this.topInset, left: QhSpacing.xs, right: QhSpacing.xs })
-      .backgroundColor(qhColors(this.dark).surface)
+    })
+  }
 
-      Scroll() {
-        Column({ space: QhSpacing.xs }) {
-          this.settingsSectionTitle('模型')
-          Column({ space: QhSpacing.xs }) {
-            QhTextField({
-              value: this.baseUrl,
-              label: '接口地址',
-              dark: this.dark,
-              labelInside: true,
-              filled: true,
-              multiline: false,
-              onValueChange: (value: string) => { this.baseUrl = value; }
-            })
-            QhTextField({
-              value: this.model,
-              label: '模型',
-              dark: this.dark,
-              labelInside: true,
-              filled: true,
-              multiline: false,
-              onValueChange: (value: string) => { this.model = value; }
-            })
-            QhTextField({
-              value: this.apiKey,
-              label: 'API Key',
-              placeholder: this.settingsHasKey ? '留空表示不修改' : '必填',
-              dark: this.dark,
-              labelInside: true,
-              filled: true,
-              multiline: false,
-              inputType: InputType.Password,
-              onValueChange: (value: string) => { this.apiKey = value; }
-            })
-          }
-          .width('100%')
-          .padding(QhSpacing.sm)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
+  @Builder
+  subPageHost() {
+    if (this.subPage === SUB_HISTORY) {
+      this.historyPageHost()
+    } else if (this.subPage === SUB_SETTINGS) {
+      AgentAssistantSettingsPage({
+        dark: this.dark,
+        topInset: this.topInset,
+        bottomInset: this.bottomInset,
+        initial: this.settings,
+        catalog: this.catalog,
+        loading: this.catalogLoading,
+        catalogError: this.catalogError,
+        onBack: () => { this.closeSubPage(); },
+        onRefresh: () => { this.maybeRequestModels(true); },
+        onSave: (draft: AgentSettingsDraft, apiKey: string) => this.saveAssistantSettings(draft, apiKey)
+      })
+    } else if (this.subPage === SUB_PROMPTS) {
+      AgentPromptManagerPage({
+        dark: this.dark,
+        topInset: this.topInset,
+        bottomInset: this.bottomInset,
+        prompts: this.promptItems,
+        onBack: () => { this.closeSubPage(); },
+        onCreate: (label: string, content: string) => {
+          const saved = this.host.addPrompt(label, content);
+          this.reloadPrompts();
+          return saved ? '' : '保存失败，请稍后重试';
+        },
+        onUpdate: (id: string, label: string, content: string) => {
+          const saved = this.host.updatePrompt(id, label, content);
+          this.reloadPrompts();
+          return saved ? '' : '保存失败，请稍后重试';
+        },
+        onDelete: (id: string) => {
+          this.host.deletePrompt(id);
+          this.reloadPrompts();
+        }
+      })
+    } else if (this.subPage === SUB_SYSTEM_PROMPT) {
+      AgentSystemPromptPage({
+        dark: this.dark,
+        topInset: this.topInset,
+        bottomInset: this.bottomInset,
+        initial: this.systemPrompt,
+        onBack: () => { this.closeSubPage(); },
+        onSave: (prompt: string) => this.saveSystemPrompt(prompt)
+      })
+    } else if (this.subPage === SUB_TOOLS) {
+      AgentToolSettingsPage({
+        dark: this.dark,
+        topInset: this.topInset,
+        bottomInset: this.bottomInset,
+        enabledTools: this.enabledTools,
+        onBack: () => { this.closeSubPage(); },
+        onToggle: (name: string, checked: boolean) => { this.toggleToolEnabled(name, checked); },
+        onSetAll: (checked: boolean) => { this.setAllTools(checked); }
+      })
+    }
+  }
 
-          this.settingsSectionTitle('工具')
-          Column({ space: 2 }) {
-            Column({ space: QhSpacing.xxs }) {
-              Text(`已开启 ${this.settingsEnabledTools.length}/${AgentToolCatalog.tools().length}`)
-                .width('100%')
-                .fontSize(QhType.bodyMediumSize)
-                .fontColor(qhColors(this.dark).mutedStrong)
-              Row({ space: QhSpacing.xs }) {
-                Blank()
-                QhTextButton({
-                  label: '全部开启',
-                  dark: this.dark,
-                  onTap: () => { this.settingsEnabledTools = AgentToolCatalog.names(); }
-                })
-                QhTextButton({
-                  label: '全部关闭',
-                  dark: this.dark,
-                  onTap: () => { this.settingsEnabledTools = []; }
-                })
-              }
-              .width('100%')
-            }
-            .width('100%')
-            .padding({ left: 14, right: 8, top: 4, bottom: 4 })
-            ForEach(AgentToolCatalog.tools(), (tool: AgentToolInfo) => {
-              Row({ space: QhSpacing.xs }) {
-                Column({ space: 2 }) {
-                  Text(tool.label)
-                    .width('100%')
-                    .fontSize(QhType.titleSmallSize)
-                    .fontWeight(QhWeights.medium)
-                    .fontColor(qhColors(this.dark).ink)
-                  Text(tool.description)
-                    .width('100%')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).mutedStrong)
-                }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Start)
-                QhSwitch({
-                  checked: this.settingsEnabledTools.indexOf(tool.name) >= 0,
-                  dark: this.dark,
-                  onCheckedChange: (value: boolean) => { this.toggleTool(tool.name); }
-                })
-              }
-              .width('100%')
-              .constraintSize({ minHeight: 56 })
-              .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-              .onClick(() => { this.toggleTool(tool.name); })
-            }, (tool: AgentToolInfo) => tool.name)
-          }
-          .width('100%')
-          .padding({ top: QhSpacing.xs, bottom: QhSpacing.xs })
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-
-          this.settingsSectionTitle('自定义指令')
-          Column({ space: QhSpacing.xs }) {
-            Text('追加在系统规则之后，不能覆盖时间、审批和工具规则；仅保存在本机。')
-              .width('100%')
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).mutedStrong)
-            QhTextField({
-              value: this.settingsPrompt,
-              label: '指令',
-              placeholder: '例如：回答先给结论，再给必要步骤。',
-              dark: this.dark,
-              multiline: true,
-              autoGrow: true,
-              maxLength: AgentPromptTemplate.MAX_LENGTH,
-              filled: true,
-              onValueChange: (value: string) => { this.settingsPrompt = value; }
-            })
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(AgentPromptTemplate.variables(), (variable: AgentPromptVariable) => {
-                Row() {
-                  QhChip({
-                    label: `{{${variable.name}}}`,
-                    selected: false,
-                    dark: this.dark,
-                    onTap: () => { this.appendPromptVariable(variable.name); }
-                  })
-                }
-                .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
-              }, (variable: AgentPromptVariable) => variable.name)
-            }
-            .width('100%')
-            ForEach(AgentPromptTemplate.variables(), (variable: AgentPromptVariable) => {
-              Text(`{{${variable.name}}}：${variable.description}`)
-                .width('100%')
-                .fontSize(QhType.labelMediumSize)
-                .fontColor(qhColors(this.dark).muted)
-            }, (variable: AgentPromptVariable) => `desc-${variable.name}`)
-            Text(`${this.settingsPrompt.length}/${AgentPromptTemplate.MAX_LENGTH}`)
-              .width('100%')
-              .textAlign(TextAlign.End)
-              .fontSize(QhType.labelMediumSize)
-              .fontColor(qhColors(this.dark).muted)
-          }
-          .width('100%')
-          .padding(QhSpacing.sm)
-          .backgroundColor(qhColors(this.dark).surface)
-          .borderRadius(QhRadius.lg)
-
-          if (this.settingsError.length > 0) {
-            Text(this.settingsError)
-              .width('100%')
-              .fontSize(QhType.bodyMediumSize)
-              .fontColor(qhColors(this.dark).highRed)
-          }
-          Row().height(QhSpacing.xl)
+  build() {
+    Column() {
+      this.topBar()
+      if (this.isEmpty()) {
+        Column() {
+          this.emptyState()
         }
         .width('100%')
-        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.lg + this.bottomInset })
-        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+      } else {
+        this.messageList()
       }
-      .layoutWeight(1)
-      .width('100%')
-      .align(Alignment.TopStart)
-      .scrollBar(BarState.Off)
+      if (!this.host.online) {
+        Text('网络不可用，恢复连接后可继续。')
+          .width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md })
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).amber)
+      }
+      if (this.host.error.length > 0) {
+        Row({ space: QhSpacing.xs }) {
+          Text(this.host.error)
+            .layoutWeight(1)
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).highRed)
+          QhTextButton({
+            label: '重试',
+            dark: this.dark,
+            isEnabled: this.canCompose() && this.lastUserText().length > 0,
+            onTap: () => {
+              const text = this.lastUserText();
+              if (text.length > 0) {
+                this.host.error = '';
+                this.followLatest = true;
+                this.host.send(text);
+              }
+            }
+          })
+        }
+        .width('100%')
+        .padding({ left: QhSpacing.md, right: QhSpacing.md })
+      }
+      if (this.selectionMessageId.length > 0) {
+        Text('长按文字选择，点按气泡退出选择')
+          .width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md })
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
+      if (this.host.connecting && !this.isEmpty()) {
+        Row({ space: QhSpacing.xs }) {
+          QhSpinner({ dark: this.dark, diameter: 18, strokeWidth: 2 })
+          Text('正在连接助手')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+        }
+        .width('100%')
+        .padding({ left: QhSpacing.md, right: QhSpacing.md })
+        .alignItems(VerticalAlign.Center)
+      }
+      this.composer()
     }
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
-  }
-
-  @Builder
-  composer(view: AgentSnapshotView) {
-    Row({ space: QhSpacing.xs }) {
-      QhTextField({
-        value: this.draft,
-        placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
-        dark: this.dark,
-        multiline: true,
-        autoGrow: true,
-        submitOnEnter: true,
-        filled: true,
-        isEnabled: this.canCompose(),
-        onValueChange: (value: string) => { this.draft = value; },
-        onSubmit: () => {
-          if (this.canCompose() && !this.busy(view) && this.draft.trim().length > 0) {
-            this.host.error = '';
-            this.selectionMessageId = '';
-            this.host.send(this.draft);
-            this.draft = '';
-          }
-        }
-      })
-        .layoutWeight(1)
-      if (this.busy(view)) {
-        QhButton({
-          label: '停止',
-          tone: 'secondary',
-          dark: this.dark,
-          onTap: () => { this.host.stopGeneration(); }
-        })
-      } else {
-        QhButton({
-          label: '发送',
-          dark: this.dark,
-          isEnabled: this.canCompose() && this.draft.trim().length > 0,
-          onTap: () => {
-            this.host.error = '';
-            this.selectionMessageId = '';
-            this.host.send(this.draft);
-            this.draft = '';
-          }
-        })
-      }
-    }
-    .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
-    .alignItems(VerticalAlign.Bottom)
-  }
-
-  private isEmpty(): boolean {
-    const view = this.snapshot();
-    return !this.host.awaitingReply && view.messages.length === 0 && view.streamingText.length === 0;
-  }
-
-  private currentStatus(): string {
-    return this.snapshot().status;
-  }
-
-  private currentStreaming(): string {
-    return this.snapshot().streamingText;
-  }
-
-  private approvalOperationId(): string {
-    const value = this.approval();
-    return value === undefined || value.operationId === undefined ? '' : value.operationId;
-  }
-
-  private approvalTitle(): string {
-    const value = this.approval();
-    return value === undefined || value.name === undefined ? '' : value.name;
-  }
-
-  private approvalBody(): string {
-    const value = this.approval();
-    if (value === undefined) {
-      return '';
-    }
-    return `${value.name === undefined ? '' : value.name}\n\n${JSON.stringify(value.arguments, null, 2)}`;
-  }
-
-  @Builder
-  resultCard(result: AgentResultView) {
-    Column({ space: QhSpacing.xxs }) {
-      Text(result.deleted ? '任务已移到最近删除' : (result.title.length > 0 ? result.title : '任务已更新'))
-        .width('100%')
-        .fontSize(QhType.titleSmallSize)
-        .fontWeight(QhWeights.medium)
-        .fontColor(result.failed ? qhColors(this.dark).highRed : qhColors(this.dark).ink)
-      if (`${result.dueDate} ${result.dueTime}`.trim().length > 0) {
-        Text(`${result.dueDate} ${result.dueTime}`.trim())
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-      }
-      if (result.projectId.length > 0) {
-        Text(`清单：${this.projectLabel(result.projectId)}`)
-          .width('100%')
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).muted)
-      }
-    }
-    .width('100%')
-    .padding(QhSpacing.sm)
-    .backgroundColor(qhColors(this.dark).controlSurface)
-    .borderRadius(QhRadius.md)
-    .onClick(() => {
-      if (result.taskId.length > 0 && !result.deleted) {
-        this.onOpenTask(result.taskId);
-      }
-    })
-    .accessibilityGroup(result.taskId.length > 0 && !result.deleted)
-    .accessibilityText(result.taskId.length > 0 && !result.deleted
-      ? `打开任务 ${result.title.length > 0 ? result.title : '任务已更新'}`
-      : result.deleted ? '任务已移到最近删除' : '')
-  }
-
-  @Builder
-  messageList() {
-    List({ space: QhSpacing.sm, scroller: this.agentScroller }) {
-      ForEach(this.snapshot().messages, (message: AgentChatMessage) => {
-        ListItem() {
-          this.messageRow(message, this.selectionMessageId === message.id)
-        }
-      }, (message: AgentChatMessage) => `${message.id}:${message.markdownRevision}`)
-      if (this.currentStreaming().length > 0) {
-        ListItem() {
-          this.messageRow(new AgentChatMessage('streaming', false, this.currentStreaming(), this.streamingBlocks,
-            0, this.streamingTruncated), false, false)
-        }
-      }
-      ForEach(this.snapshot().tools, (tool: AgentToolView) => {
-        ListItem() {
-          this.toolRow(tool)
-        }
-      }, (tool: AgentToolView) => tool.callId)
-      ForEach(this.snapshot().results, (result: AgentResultView) => {
-        ListItem() {
-          this.resultCard(result)
-        }
-      }, (result: AgentResultView) => `result-${result.callId}`)
-      if (this.host.awaitingReply && this.currentStreaming().length === 0 &&
-        !this.hasActiveTool() && this.host.error.length === 0) {
-        ListItem() {
-          Row() {
-            QhAgentTypingIndicator({ dark: this.dark })
-          }
-          .width('86%')
-        }
-      }
-    }
-    .layoutWeight(1)
-    .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
-  }
-
-  @Builder
-  historyBody() {
-    Column({ space: QhSpacing.xs }) {
-      if (this.history().length === 0) {
-        Text('暂无会话')
-          .width('100%')
-          .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-      } else {
-        List({ space: QhSpacing.xs }) {
-          ForEach(this.history(), (conversation: AgentConversationView) => {
-            ListItem() {
-              Row({ space: QhSpacing.xs }) {
-                Text(conversation.title)
-                  .layoutWeight(1)
-                  .fontSize(QhType.bodyLargeSize)
-                  .fontColor(qhColors(this.dark).ink)
-                if (conversation.current) {
-                  Text('当前')
-                    .fontSize(QhType.bodySmallSize)
-                    .fontColor(qhColors(this.dark).primary)
-                }
-                QhTextButton({
-                  label: '改名',
-                  dark: this.dark,
-                  onTap: () => {
-                    this.renameId = conversation.id;
-                    this.renameTitle = conversation.title;
-                  }
-                })
-                QhTextButton({
-                  label: '删除',
-                  dark: this.dark,
-                  onTap: () => { this.deleteId = conversation.id; }
-                })
-              }
-              .width('100%')
-              .constraintSize({ minHeight: 48 })
-              .onClick(() => {
-                this.host.openConversation(conversation.id);
-                this.historyOpen = false;
-              })
-              .accessibilityText(`打开会话 ${conversation.title}`)
-            }
-          }, (conversation: AgentConversationView) => conversation.id)
-        }
-        .width('100%')
-        .constraintSize({ maxHeight: 360 })
-      }
-    }
-    .width('100%')
-  }
-
-  build() {
-    Stack() {
-      Column() {
-        QhTopBar({
-          page: this.page,
-          title: '助手',
-          dark: this.dark,
-          showBrand: false,
-          showSearch: false,
-          showMore: false,
-          showDivider: false,
-          boldTitle: true,
-          trailingAction: () => { this.topActions(); }
-        })
-        if (this.isEmpty()) {
-          Column() {
-            this.emptyState()
-          }
-          .layoutWeight(1)
-          .width('100%')
-          .padding({ left: QhSpacing.xl, right: QhSpacing.xl })
-          .justifyContent(FlexAlign.Center)
-        } else {
-          this.messageList()
-        }
-        if (!this.host.online) {
-          Text('网络不可用，恢复连接后可继续。')
-            .width('100%')
-            .padding({ left: QhSpacing.md, right: QhSpacing.md })
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).amber)
-        }
-        if (this.host.error.length > 0) {
-          Row({ space: QhSpacing.xs }) {
-            Text(this.host.error)
-              .layoutWeight(1)
-              .fontSize(QhType.bodySmallSize)
-              .fontColor(qhColors(this.dark).highRed)
-            QhTextButton({
-              label: '重试',
-              dark: this.dark,
-              isEnabled: this.canCompose() && this.lastUserText().length > 0,
-              onTap: () => {
-                const text = this.lastUserText();
-                if (text.length > 0) {
-                  this.host.error = '';
-                  this.host.send(text);
-                }
-              }
-            })
-          }
-          .width('100%')
-          .padding({ left: QhSpacing.md, right: QhSpacing.md })
-        }
-        if (this.selectionMessageId.length > 0) {
-          Text('长按文字选择，点按气泡退出选择')
-            .width('100%')
-            .padding({ left: QhSpacing.md, right: QhSpacing.md })
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).muted)
-        }
-        this.composer(this.snapshot())
-      }
-      .width('100%')
-      .height('100%')
-
-      if (this.historyOpen) {
-        QhContentDialog({
-          title: '会话历史',
-          dark: this.dark,
-          primaryLabel: '关闭',
-          onPrimary: () => { this.historyOpen = false; },
-          onDismiss: () => { this.historyOpen = false; },
-          body: () => { this.historyBody() }
-        })
-      }
-
-      if (this.renameId.length > 0) {
-        QhContentDialog({
-          title: '重命名会话',
-          dark: this.dark,
-          primaryLabel: '保存',
-          secondaryLabel: '取消',
-          primaryEnabled: this.renameTitle.trim().length > 0,
-          onPrimary: () => {
-            this.host.renameConversation(this.renameId, this.renameTitle);
-            this.renameId = '';
-            this.renameTitle = '';
-          },
-          onSecondary: () => { this.renameId = ''; },
-          onDismiss: () => { this.renameId = ''; },
-          body: () => { this.renameBody() }
-        })
-      }
-
-      if (this.deleteId.length > 0) {
-        QhConfirmDialog({
-          title: '删除会话？',
-          body: '删除后从历史中移除，当前会话会切换到新会话。',
-          confirmLabel: '删除',
-          dark: this.dark,
-          onConfirm: () => {
-            this.host.deleteConversation(this.deleteId);
-            this.deleteId = '';
-          },
-          onDismiss: () => { this.deleteId = ''; }
-        })
-      }
-
-      if (this.approvalOperationId().length > 0) {
-        QhConfirmDialog({
-          title: '允许执行工具？',
-          body: this.approvalBody(),
-          confirmLabel: '允许一次',
-          confirmTone: 'primary',
-          dark: this.dark,
-          onConfirm: () => {
-            this.host.approveInRuntime(this.approvalOperationId(), true);
-          },
-          onDismiss: () => {
-            this.host.approveInRuntime(this.approvalOperationId(), false);
-          }
-        })
-      }
-    }
-    .width('100%')
-    .height('100%')
   }
 }

@@ -52,6 +52,10 @@ class AgentRuntimeHost private constructor(context: Context) {
     @Volatile
     private var lastSnapshotJson: String? = null
     @Volatile
+    private var lastModelsJson: String? = null
+    @Volatile
+    private var lastApprovalJson: String? = null
+    @Volatile
     private var currentConversationId: String = ""
     private val markdownMessages = ConcurrentHashMap<String, JSONObject>()
     @Volatile
@@ -100,6 +104,14 @@ class AgentRuntimeHost private constructor(context: Context) {
     fun isAgentReady(): Boolean = _state.value.agentReady
 
     fun lastSnapshot(): String? = lastSnapshotJson
+
+    fun lastModels(): String? = lastModelsJson
+
+    fun lastApproval(): String? = lastApprovalJson
+
+    fun requestModels() {
+        evaluate("window.QhAgent && window.QhAgent.models()")
+    }
 
     fun lastMarkdown(): JSONObject? {
         if (markdownMessages.isEmpty() && markdownStreaming == null) {
@@ -168,6 +180,13 @@ class AgentRuntimeHost private constructor(context: Context) {
         webView?.destroy()
         webView = null
         currentConversationId = ""
+        lastSnapshotJson = null
+        lastModelsJson = null
+        lastApprovalJson = null
+        markdownMessages.clear()
+        markdownStreaming = null
+        markdownConversationId = ""
+        approvedOperations.clear()
         _state.update { it.copy(ready = false, agentReady = false, awaitingReply = false, error = "") }
         ensureWebView()
     }
@@ -302,6 +321,7 @@ class AgentRuntimeHost private constructor(context: Context) {
                         lastSnapshotJson = json
                         val streaming = event.optString("streamingText")
                         val status = event.optString("status")
+                        if (status == "idle") lastApprovalJson = null
                         _state.update {
                             it.copy(
                                 agentReady = true,
@@ -316,6 +336,9 @@ class AgentRuntimeHost private constructor(context: Context) {
 
                     "agentRun" -> {
                         val phase = event.optString("phase")
+                        if (phase == "settled" || phase == "stopped" || phase == "failed") {
+                            lastApprovalJson = null
+                        }
                         _state.update {
                             it.copy(
                                 awaitingReply = when (phase) {
@@ -326,6 +349,12 @@ class AgentRuntimeHost private constructor(context: Context) {
                             )
                         }
                     }
+
+                    "agentModels" -> lastModelsJson = json
+
+                    "agentApproval" -> lastApprovalJson = json
+
+                    "agentApprovalResolved" -> lastApprovalJson = null
 
                     "agentError" -> _state.update {
                         it.copy(awaitingReply = false)
