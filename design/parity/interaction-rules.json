@@ -139,7 +139,17 @@
     "retryRead": "重试读取",
     "showMore": "显示更多",
     "pendingSyncTemplate": "%d 项还原待同步",
-    "syncNow": "立即同步"
+    "syncNow": "立即同步",
+    "selectAction": "多选",
+    "exitSelection": "退出多选",
+    "selectedCountTemplate": "已选 %d 项",
+    "selectAll": "全选",
+    "deselectAll": "取消全选",
+    "batchDeleteTitleTemplate": "删除选中的 %d 项任务？",
+    "batchDeleteActionTemplate": "删除 %d 项",
+    "batchDeleteBody": "这些任务将从最近删除中移除，之后无法恢复。",
+    "batchDeletedMessageTemplate": "已删除 %d 项任务",
+    "batchDeletingLabel": "正在删除…"
   },
   "forbiddenCalls": {
     "harmony": [

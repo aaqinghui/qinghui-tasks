@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,20 +34,24 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhOrder
 import com.qinghui.tasks.appearance.qhStyle
-import com.qinghui.tasks.design.QhRadius
-import com.qinghui.tasks.design.QhConfirmDialog
-import com.qinghui.tasks.design.QhSnackbarHost
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.formatTrashDeletedAt
+import com.qinghui.tasks.design.QhButton
+import com.qinghui.tasks.design.QhButtonVariant
+import com.qinghui.tasks.design.QhCheckbox
+import com.qinghui.tasks.design.QhConfirmDialog
+import com.qinghui.tasks.design.QhHorizontalDivider
+import com.qinghui.tasks.design.QhIcons as Icons
+import com.qinghui.tasks.design.QhRadius
+import com.qinghui.tasks.design.QhSnackbarHost
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTextButtonVariant
 import com.qinghui.tasks.design.showQhSnackbar
 import com.qinghui.tasks.interaction.QhInteractionRules
-import androidx.compose.material3.SnackbarResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -72,28 +78,45 @@ internal fun RecentlyDeletedScreen(
     val projectById = remember(projects) { projects.associateBy { it.id } }
     val scope = rememberCoroutineScope()
     var choosing by remember { mutableStateOf<Task?>(null) }
-    var deleteCandidate by remember { mutableStateOf<Task?>(null) }
+    var selection by remember { mutableStateOf(RecentlyDeletedSelection()) }
+    var deleteCandidates by remember { mutableStateOf<List<Task>>(emptyList()) }
     var restoringId by remember { mutableStateOf<String?>(null) }
-    var purgingId by remember { mutableStateOf<String?>(null) }
-    val busy = restoringId != null || purgingId != null
+    var purgingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val busy = restoringId != null || purgingIds.isNotEmpty()
     val snackbar = remember { SnackbarHostState() }
+    val rows = deleted
+    val availableIds = rows.orEmpty().map { it.id }
+    val selectedTasks = rows.orEmpty().filter { it.id in selection.ids }
+    val selectedCount = selectedTasks.size
+    val selecting = selection.active
     val close = {
         if (!busy) {
-            if (deleteCandidate != null) deleteCandidate = null
-            else if (choosing != null) choosing = null
-            else state.showRecentlyDeleted = false
+            when {
+                deleteCandidates.isNotEmpty() -> deleteCandidates = emptyList()
+                selection.active -> selection = selection.exit()
+                choosing != null -> choosing = null
+                else -> state.showRecentlyDeleted = false
+            }
         }
     }
-    val rows = deleted
     val order = qhOrder("trash", listOf("items", "dest"))
     val listState = rememberLazyListState()
     val card = qhStyle(QhRole.Card)
     LaunchedEffect(choosing?.id) {
         if (choosing != null) listState.animateScrollToItem(if (order.first() == "dest") 0 else rows.orEmpty().size)
     }
+    LaunchedEffect(rows) {
+        val loaded = rows ?: return@LaunchedEffect
+        if (!selection.active) return@LaunchedEffect
+        val loadedIds = loaded.mapTo(hashSetOf()) { it.id }
+        val pruned = selection.ids intersect loadedIds
+        if (pruned != selection.ids) {
+            selection = if (loaded.isEmpty()) selection.exit() else selection.copy(ids = pruned)
+        }
+    }
 
     fun restore(task: Task, target: TaskProject) {
-        if (busy) return
+        if (busy || selection.active) return
         restoringId = task.id
         choosing = null
         scope.launch {
@@ -120,35 +143,42 @@ internal fun RecentlyDeletedScreen(
         }
     }
 
-    fun purge(task: Task) {
-        if (busy) return
-        purgingId = task.id
-        deleteCandidate = null
+    fun purge(tasks: List<Task>) {
+        if (busy || tasks.isEmpty()) return
+        val ids = tasks.map { it.id }
+        purgingIds = ids.toSet()
+        deleteCandidates = emptyList()
         scope.launch {
             try {
-                commands.purgeFromTrash(state.generation, task.id)
+                commands.purgeFromTrash(state.generation, ids)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                purgingId = null
+                purgingIds = emptySet()
                 snackbar.showQhSnackbar(
                     message = QhInteractionRules.trashDeleteFailure,
                     durationMillis = QhInteractionRules.shortFeedbackMillis,
                 )
                 return@launch
             } finally {
-                purgingId = null
+                purgingIds = emptySet()
             }
             refresh++
             onChanged(emptyList())
+            selection = selection.exit()
+            val message = if (tasks.size == 1) {
+                QhInteractionRules.trashDeletedMessageTemplate.replace("%s", tasks.first().title)
+            } else {
+                QhInteractionRules.trashBatchDeletedMessageTemplate.replace("%d", tasks.size.toString())
+            }
             val result = snackbar.showQhSnackbar(
-                message = QhInteractionRules.trashDeletedMessageTemplate.replace("%s", task.title),
+                message = message,
                 actionLabel = QhInteractionRules.trashUndoAction,
                 durationMillis = QhInteractionRules.shortFeedbackMillis,
             )
             if (result == SnackbarResult.ActionPerformed) {
                 try {
-                    commands.clearTrashPurge(state.generation, task.id)
+                    commands.clearTrashPurge(state.generation, ids)
                     refresh++
                     onChanged(emptyList())
                 } catch (cancelled: CancellationException) {
@@ -163,23 +193,73 @@ internal fun RecentlyDeletedScreen(
         }
     }
 
-    deleteCandidate?.let { task ->
+    deleteCandidates.takeIf { it.isNotEmpty() }?.let { candidates ->
+        val single = candidates.singleOrNull()
         QhConfirmDialog(
-            title = QhInteractionRules.trashDeleteTitle,
-            message = QhInteractionRules.trashDeleteBodyTemplate.replace("%s", task.title),
+            title = if (single == null) {
+                QhInteractionRules.trashBatchDeleteTitleTemplate.replace("%d", candidates.size.toString())
+            } else {
+                QhInteractionRules.trashDeleteTitle
+            },
+            message = if (single == null) {
+                QhInteractionRules.trashBatchDeleteBody
+            } else {
+                QhInteractionRules.trashDeleteBodyTemplate.replace("%s", single.title)
+            },
             confirmLabel = QhInteractionRules.trashDeleteAction,
             destructive = true,
-            onDismiss = { deleteCandidate = null },
-            onConfirm = { purge(task) },
+            onDismiss = { deleteCandidates = emptyList() },
+            onConfirm = { purge(candidates) },
         )
     }
 
-    PageBackHandler(predictive = choosing == null && deleteCandidate == null && !busy, onBack = close)
+    PageBackHandler(predictive = choosing == null && deleteCandidates.isEmpty() && !busy && !selecting, onBack = close)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
-            PlanningTopBar("最近删除", close)
+            if (selecting) {
+                PlanningTopBar(
+                    title = QhInteractionRules.trashSelectedCountTemplate.replace("%d", selectedCount.toString()),
+                    onBack = { selection = selection.exit() },
+                    backIcon = Icons.Filled.Close,
+                    backDescription = QhInteractionRules.trashExitSelection,
+                    actions = {
+                        QhTextButton(
+                            onClick = { selection = selection.toggleAll(availableIds) },
+                            enabled = availableIds.isNotEmpty() && !busy,
+                            modifier = Modifier.testTag("trash-select-all"),
+                        ) {
+                            Text(
+                                if (selection.allSelected(availableIds)) {
+                                    QhInteractionRules.trashDeselectAll
+                                } else {
+                                    QhInteractionRules.trashSelectAll
+                                },
+                            )
+                        }
+                    },
+                )
+            } else {
+                PlanningTopBar(
+                    "最近删除",
+                    close,
+                    actions = {
+                        if (!rows.isNullOrEmpty()) {
+                            QhTextButton(
+                                onClick = {
+                                    choosing = null
+                                    selection = selection.start()
+                                },
+                                modifier = Modifier.testTag("trash-enter-selection"),
+                            ) {
+                                Text(QhInteractionRules.trashSelectAction)
+                            }
+                        }
+                    },
+                )
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).testTag("recently-deleted-list"),
+                state = listState,
                 contentPadding = PaddingValues(QhSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
             ) {
@@ -188,46 +268,90 @@ internal fun RecentlyDeletedScreen(
                         if (rows == null) item { Text(QhInteractionRules.trashLoadingText, color = Muted) }
                         else if (rows.isEmpty()) item { Text(QhInteractionRules.trashEmptyText, color = Muted) }
                         items(rows.orEmpty(), key = { it.id }) { task ->
-                            Surface(color = card.accent?.soft ?: Surface, shape = card.shape(QhRadius.lg)) {
+                            val selected = task.id in selection.ids
+                            val original = projectById[task.projectId]
+                            val background = when {
+                                selected -> card.accent?.soft ?: BlueSoft
+                                else -> card.accent?.soft ?: Surface
+                            }
+                            Surface(
+                                color = background,
+                                shape = card.shape(QhRadius.lg),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("trash-row-${task.id}")
+                                    .then(
+                                        if (selecting) {
+                                            Modifier.clickable(enabled = !busy) {
+                                                selection = selection.toggle(task.id)
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            ) {
                                 Column(Modifier.fillMaxWidth().padding(QhSpacing.sm)) {
-                                    Text(task.title, color = Ink, style = MaterialTheme.typography.titleMedium)
-                                    val original = projectById[task.projectId]
-                                    val label = original?.let(::projectDisplayName) ?: QhInteractionRules.trashOriginalMissing
-                                    val date = task.deletedAt?.let(::formatTrashDeletedAt)
-                                    Text(
-                                        listOfNotNull(label, date).joinToString(" · "),
-                                        color = Muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                    if (task.note.isNotBlank()) Text(task.note, color = Muted, maxLines = 3)
-                                    if (task.checklistItems.isNotEmpty()) {
-                                        Text("${task.checklistItems.size} 项检查项", color = Muted)
-                                    }
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        QhTextButton(
-                                            onClick = {
-                                                if (original == null || original.archived) choosing = task
-                                                else restore(task, original)
-                                            },
-                                            enabled = !busy && task.title.isNotBlank(),
-                                            modifier = Modifier.testTag("restore-task-${task.id}"),
-                                        ) {
-                                            Text(if (restoringId == task.id) QhInteractionRules.trashRestoringLabel else "恢复")
-                                        }
-                                        QhTextButton(
-                                            onClick = { deleteCandidate = task },
-                                            enabled = !busy,
-                                            variant = QhTextButtonVariant.Danger,
-                                            modifier = Modifier.testTag("delete-task-${task.id}"),
-                                        ) {
-                                            Text(
-                                                if (purgingId == task.id) QhInteractionRules.trashDeletingLabel
-                                                else QhInteractionRules.trashDeleteAction,
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        if (selecting) {
+                                            QhCheckbox(
+                                                checked = selected,
+                                                onCheckedChange = { selection = selection.toggle(task.id) },
+                                                enabled = !busy,
+                                                modifier = Modifier.testTag("trash-check-${task.id}"),
                                             )
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(task.title, color = Ink, style = MaterialTheme.typography.titleMedium)
+                                            val label = original?.let(::projectDisplayName)
+                                                ?: QhInteractionRules.trashOriginalMissing
+                                            val date = task.deletedAt?.let(::formatTrashDeletedAt)
+                                            Text(
+                                                listOfNotNull(label, date).joinToString(" · "),
+                                                color = Muted,
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                            if (task.note.isNotBlank()) Text(task.note, color = Muted, maxLines = 3)
+                                            if (task.checklistItems.isNotEmpty()) {
+                                                Text("${task.checklistItems.size} 项检查项", color = Muted)
+                                            }
+                                        }
+                                    }
+                                    if (!selecting) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            QhTextButton(
+                                                onClick = {
+                                                    if (original == null || original.archived) choosing = task
+                                                    else restore(task, original)
+                                                },
+                                                enabled = !busy && task.title.isNotBlank(),
+                                                modifier = Modifier.testTag("restore-task-${task.id}"),
+                                            ) {
+                                                Text(
+                                                    if (restoringId == task.id) {
+                                                        QhInteractionRules.trashRestoringLabel
+                                                    } else {
+                                                        "恢复"
+                                                    },
+                                                )
+                                            }
+                                            QhTextButton(
+                                                onClick = { deleteCandidates = listOf(task) },
+                                                enabled = !busy,
+                                                variant = QhTextButtonVariant.Danger,
+                                                modifier = Modifier.testTag("delete-task-${task.id}"),
+                                            ) {
+                                                Text(
+                                                    if (task.id in purgingIds) {
+                                                        QhInteractionRules.trashDeletingLabel
+                                                    } else {
+                                                        QhInteractionRules.trashDeleteAction
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -260,10 +384,39 @@ internal fun RecentlyDeletedScreen(
                     }
                 }
             }
+            if (selecting) {
+                Surface(color = Surface) {
+                    Column {
+                        QhHorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(QhSpacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            QhButton(
+                                onClick = { deleteCandidates = selectedTasks },
+                                enabled = selectedCount > 0 && !busy,
+                                variant = QhButtonVariant.Danger,
+                                modifier = Modifier.weight(1f).testTag("trash-delete-selected"),
+                            ) {
+                                Text(
+                                    when {
+                                        purgingIds.isNotEmpty() -> QhInteractionRules.trashBatchDeletingLabel
+                                        selectedCount > 0 -> QhInteractionRules.trashBatchDeleteActionTemplate
+                                            .replace("%d", selectedCount.toString())
+                                        else -> QhInteractionRules.trashDeleteAction
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         QhSnackbarHost(
             snackbar,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(vertical = QhSpacing.md),
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                .padding(top = QhSpacing.md, bottom = if (selecting) 72.dp else QhSpacing.md),
         )
     }
 }

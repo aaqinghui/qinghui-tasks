@@ -12,7 +12,6 @@ import { repeatOccurrence } from '../data/RepeatProjection';
 import { QhTextButton } from './QhPrimitives';
 
 const BOARD_VIEWPORT_ID: string = 'qh-list-board';
-const BOARD_COLUMN_WIDTH: number = 264;
 const BOARD_BATCH_SIZE: number = 40;
 
 @ComponentV2
@@ -22,6 +21,16 @@ export struct TaskBoardView {
 
   private stacked(): boolean {
     return qhAppearance('work').layout('board') === 'sections' || this.largeFont;
+  }
+
+  private laneColor(): string {
+    return qhRole('work', 'column').accent.length > 0
+      ? qhRoleColors(this.dark, 'work', 'column').primarySoft : qhColors(this.dark).line;
+  }
+
+  private cardColor(): string {
+    return qhRole('work', 'card').accent.length > 0
+      ? qhRoleColors(this.dark, 'work', 'card').primarySoft : qhColors(this.dark).surface;
   }
 
   private columnId(index: number): string { return `qh-board-column-${index}`; }
@@ -190,11 +199,15 @@ export struct TaskBoardView {
   card(task: Task) {
     Column({ space: QhSpacing.xs }) {
       QhTaskRow({ task: task, today: this.today, categories: this.categories, tags: this.tags,
-        dark: this.dark, largeFont: this.largeFont, showDivider: false,
+        dark: this.dark, largeFont: this.largeFont, showDivider: false, dense: true, showCategory: false,
         onToggle: () => { this.chooseColumn(task, task.completed ? '' : BOARD_COMPLETED); },
         onTap: () => { this.onOpenTask(task); } })
-      QhTextButton({ label: '移到…', dark: this.dark, isEnabled: !this.moving,
-        onTap: () => { this.picked = task; this.onOverlayChange(true); } })
+      Row() {
+        QhTextButton({ label: '移到…', dark: this.dark, isEnabled: !this.moving,
+          onTap: () => { this.picked = task; this.onOverlayChange(true); } })
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.End)
     }
     .priorityGesture(
       GestureGroup(GestureMode.Sequence,
@@ -206,21 +219,22 @@ export struct TaskBoardView {
           .onActionCancel(() => { this.cancelDrag(); })
       )
     )
+    .id(`qh-board-card-${task.id}`)
     .width('100%')
-    .padding(QhSpacing.xs)
+    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
     .borderRadius(qhRole('work', 'card').radius)
-    .backgroundColor(qhColors(this.dark).surface)
+    .backgroundColor(this.cardColor())
     .opacity(this.dragged?.id === task.id ? 0.5 : 1)
   }
 
   @Builder
   cards(group: BoardGroup) {
-    Column({ space: qhRole('work', 'card').gap }) {
+    Column({ space: QhSpacing.xs }) {
       ForEach(group.tasks.slice(0, this.limit), (task: Task) => {
         this.card(task)
       }, (task: Task) => task.id)
       if (group.tasks.length === 0) {
-        Text('暂无任务').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).mutedStrong)
+        Text('暂无任务').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).muted)
           .width('100%').padding(QhSpacing.xs)
       }
       if (group.tasks.length > this.limit) {
@@ -233,17 +247,16 @@ export struct TaskBoardView {
 
   @Builder
   column(group: BoardGroup, index: number) {
-    Column({ space: QhSpacing.sm }) {
+    Column({ space: QhSpacing.xs }) {
       Row({ space: QhSpacing.xs }) {
         Text(group.column.name)
           .layoutWeight(1).fontSize(QhType.titleMediumSize).fontWeight(QhWeights.semibold)
           .fontColor(qhColors(this.dark).ink)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(String(group.tasks.length))
+        Text(`${group.tasks.length} 项`)
           .fontSize(QhType.labelLargeSize).fontColor(qhColors(this.dark).mutedStrong)
       }
       .width('100%')
-      .padding(QhSpacing.xs)
       .accessibilityText(`${group.column.name}，${group.tasks.length} 项`)
       if (this.stacked()) {
         this.cards(group)
@@ -255,10 +268,11 @@ export struct TaskBoardView {
       }
     }
     .id(this.columnId(index))
-    .width(this.stacked() ? '100%' : BOARD_COLUMN_WIDTH)
+    .width(this.stacked() ? '100%' : QhControl.boardColumnWidth)
     .height(this.stacked() ? undefined : '100%')
     .padding(QhSpacing.xs)
-    .backgroundColor(this.dropIndex === index ? qhRoleColors(this.dark, 'work', 'column').primarySoft : qhColors(this.dark).canvas)
+    .backgroundColor(this.dropIndex === index
+      ? qhRoleColors(this.dark, 'work', 'column').primarySoft : this.laneColor())
     .border({ width: this.dropIndex === index ? QhBorder.focus : 0,
       color: qhRoleColors(this.dark, 'work', 'column').primary })
     .borderRadius(qhRole('work', 'column').radius)

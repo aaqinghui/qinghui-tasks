@@ -30,6 +30,8 @@ export struct QhTaskRow {
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
   @Param showDivider: boolean = true;
+  @Param dense: boolean = false;
+  @Param showCategory: boolean = true;
   @Param repeatActionLabel: string = '';
   @Param selectionMode: boolean = false;
   @Param selected: boolean = false;
@@ -288,7 +290,7 @@ export struct QhTaskRow {
           .layoutWeight(1)
           .margin({ left: 5 })
           .alignItems(HorizontalAlign.Start)
-          if (this.category() !== undefined) {
+          if (this.showCategory && this.category() !== undefined) {
             Row({ space: 3 }) {
               Text((this.category() as TaskCategory).icon)
                 .fontSize(10)
@@ -316,10 +318,10 @@ export struct QhTaskRow {
         .layoutWeight(1)
         .constraintSize({ minHeight: QhControl.taskRowMinHeight })
         .padding({
-          left: QhSpacing.sm + Math.min(this.depth, 4) * QhSpacing.sm,
-          right: this.dragEnabled ? QhSpacing.xxs : QhSpacing.sm,
-          top: qhRole(this.appearancePage, 'row').gap,
-          bottom: qhRole(this.appearancePage, 'row').gap
+          left: this.dense ? 0 : QhSpacing.sm + Math.min(this.depth, 4) * QhSpacing.sm,
+          right: this.dense ? 0 : (this.dragEnabled ? QhSpacing.xxs : QhSpacing.sm),
+          top: this.dense ? 0 : qhRole(this.appearancePage, 'row').gap,
+          bottom: this.dense ? 0 : qhRole(this.appearancePage, 'row').gap
         })
         .alignItems(VerticalAlign.Top)
         .onTouch((event: TouchEvent) => {

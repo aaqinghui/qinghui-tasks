@@ -36,7 +36,7 @@ import { common, ConfigurationConstant, systemConfiguration } from '@kit.Ability
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
+import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
 import {
   QhButton,
   QhFloatingActionButton,
@@ -2596,6 +2596,26 @@ struct Index {
   @Builder
   taskPage() {
     Column() {
+      if (!this.searchOpen && this.ordinaryListSelected() && !this.taskSelection.active) {
+        Row() {
+          QhSegmented({
+            labels: ['列表', '看板'],
+            selected: this.showingBoard() ? 1 : 0,
+            fixedWidth: QhControl.boardModeWidth,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              this.boardShownFor = index === 1 ? this.selectedView.projectId : '';
+            }
+          })
+        }
+        .width('100%')
+        .padding({
+          left: QhSpacing.md,
+          right: QhSpacing.md,
+          top: QhSpacing.xs,
+          bottom: QhSpacing.xs
+        })
+      }
       Stack({ alignContent: Alignment.BottomEnd }) {
         if (this.showingBoard()) {
           TaskBoardView({
@@ -3125,8 +3145,6 @@ struct Index {
           searching: this.searchOpen,
           inboxRail: this.selectedView.type === TaskView.inbox,
           namedFilter: this.activeFilterId !== '',
-          boardSelected: this.showingBoard(),
-          onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
           onSaveTemplate: () => { this.saveTemplateProject = this.projects.find((p: TaskProject) => p.id === this.selectedView.projectId); },
           onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
           jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,

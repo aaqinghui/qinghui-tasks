@@ -743,11 +743,11 @@
       "presentation": "inline",
       "android": [
         ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "if (original == null || original.archived) choosing = task"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "if (choosing != null) choosing = null else state.showRecentlyDeleted = false"]
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "choosing != null -> choosing = null"]
       ],
       "harmony": [
         ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.targetChanged", "this.navigation.addLayer(this.dismissTarget)"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.target || this.deleteTarget) { this.dismissTarget(); }"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTargets.length > 0 || this.target !== undefined || this.selecting) { this.dismissTarget(); }"],
         ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "this.targetPicker("]
       ]
     },
@@ -756,13 +756,31 @@
       "scene": "trash",
       "presentation": "choiceDialog",
       "android": [
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "onClick = { deleteCandidate = task }"],
-        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidate?.let {", "QhConfirmDialog("],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "onClick = { deleteCandidates = listOf(task) }"],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidates.takeIf { it.isNotEmpty() }?.let {", "QhConfirmDialog("],
         ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
       ],
       "harmony": [
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restoreLocation", "this.deleteTarget = task"],
-        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTarget !== undefined) {", "QhConfirmDialog("]
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restoreLocation", "this.deleteTargets = [task]"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTargets.length > 0) {", "QhConfirmDialog("]
+      ]
+    },
+    "trash.batchDelete": {
+      "label": "最近删除 → 多选 → 全选 → 批量删除 → 撤销",
+      "scene": "trash",
+      "presentation": "choiceDialog",
+      "android": [
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "selection = selection.start()"],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "selection = selection.toggleAll(availableIds)"],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidates = selectedTasks"],
+        ["RecentlyDeletedScreen.kt#RecentlyDeletedScreen", "deleteCandidates.takeIf { it.isNotEmpty() }?.let {", "QhConfirmDialog("],
+        ["design/QhManagementDialogs.kt#QhConfirmDialog", "QhAlertDialog("]
+      ],
+      "harmony": [
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.startSelection", "this.selecting = true"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.toggleSelectAll", "TrashLifecycle.toggleAllSelected"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "this.deleteTargets = this.selectedTasks()"],
+        ["pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.build", "if (this.deleteTargets.length > 0) {", "QhConfirmDialog("]
       ]
     },
     "external.read": {

@@ -32,6 +32,24 @@ export class TrashLifecycle {
       `${TrashLifecycle.pad2(date.getMinutes())}`;
   }
 
+  static toggleSelected(selected: string[], id: string): string[] {
+    return selected.indexOf(id) >= 0
+      ? selected.filter((value: string) => value !== id)
+      : selected.concat([id]);
+  }
+
+  static toggleAllSelected(selected: string[], available: string[]): string[] {
+    return available.length > 0 && TrashLifecycle.allSelected(selected, available) ? [] : available.slice();
+  }
+
+  static allSelected(selected: string[], available: string[]): boolean {
+    return available.length > 0 && available.every((id: string) => selected.indexOf(id) >= 0);
+  }
+
+  static availableSelected(selected: string[], available: string[]): string[] {
+    return selected.filter((id: string) => available.indexOf(id) >= 0);
+  }
+
   private static pad2(value: number): string {
     return value < 10 ? `0${value}` : `${value}`;
   }
