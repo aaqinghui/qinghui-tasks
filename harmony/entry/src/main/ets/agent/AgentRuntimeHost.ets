@@ -34,7 +34,7 @@ export class AgentRuntimeHost {
   @Trace snapshotJson: string = '';
   @Trace approvalJson: string = '';
   @Trace historyJson: string = '';
-  @Trace markdownJson: string = '';
+  @Trace markdownLatestJson: string = '';
   @Trace hasModelConfig: boolean = false;
   @Trace connecting: boolean = true;
   @Trace online: boolean = true;
@@ -118,11 +118,7 @@ export class AgentRuntimeHost {
           }
           const streaming = markdownEvent.streaming;
           this.markdownStreaming = streaming !== undefined && streaming !== null ? JSON.stringify(streaming) : '';
-          const all: string[] = [];
-          this.markdownMessages.forEach((value: string) => {
-            all.push(value);
-          });
-          this.markdownJson = `{"type":"agentMarkdown","conversationId":${JSON.stringify(this.markdownConversationId)},"reset":true,"messages":[${all.join(',')}],"streaming":${this.markdownStreaming.length > 0 ? this.markdownStreaming : 'null'}}`;
+          this.markdownLatestJson = message;
           this.lastEvent = 'agent markdown';
         }
       } else if (type === 'agentHistory') {
@@ -183,6 +179,14 @@ export class AgentRuntimeHost {
     const repository = TaskRepository.shared();
     await repository.initialize(context);
     this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
+  }
+
+  markdownSnapshot(): string {
+    const all: string[] = [];
+    this.markdownMessages.forEach((value: string) => {
+      all.push(value);
+    });
+    return `{"type":"agentMarkdown","conversationId":${JSON.stringify(this.markdownConversationId)},"reset":true,"messages":[${all.join(',')}],"streaming":${this.markdownStreaming.length > 0 ? this.markdownStreaming : 'null'}}`;
   }
 
   hasConfig(): boolean {

@@ -32,6 +32,7 @@ export interface MarkdownBlock {
 export interface MarkdownMessagePayload {
   id?: string;
   blocks?: MarkdownBlock[];
+  truncated?: boolean;
 }
 
 export interface MarkdownEvent {
@@ -50,4 +51,68 @@ export function parseMarkdownEvent(json: string): MarkdownEvent | undefined {
   } catch (_) {
     return undefined;
   }
+}
+
+function appendInlineText(nodes: MarkdownInline[] | undefined, out: string[]): void {
+  if (nodes === undefined) {
+    return;
+  }
+  for (const node of nodes) {
+    if (node.kind === 'text' || node.kind === 'code') {
+      out.push(node.text ?? '');
+    } else if (node.kind === 'break') {
+      out.push('\n');
+    } else {
+      appendInlineText(node.inlines, out);
+    }
+  }
+}
+
+function appendBlockText(blocks: MarkdownBlock[] | undefined, out: string[]): void {
+  if (blocks === undefined) {
+    return;
+  }
+  for (const block of blocks) {
+    if (block.kind === 'heading' || block.kind === 'paragraph') {
+      appendInlineText(block.inlines, out);
+      out.push('\n');
+    } else if (block.kind === 'list') {
+      (block.items ?? []).forEach((item: MarkdownListItem, index: number) => {
+        if (item.task !== undefined) {
+          out.push(item.task.checked === true ? '☑ ' : '☐ ');
+        } else {
+          out.push(block.ordered === true ? `${(block.start ?? 1) + index}. ` : '• ');
+        }
+        appendBlockText(item.blocks, out);
+      });
+    } else if (block.kind === 'quote') {
+      appendBlockText(block.blocks, out);
+    } else if (block.kind === 'code') {
+      out.push(block.text ?? '');
+      out.push('\n');
+    } else if (block.kind === 'table') {
+      (block.header ?? []).forEach((cell: MarkdownInline[]) => {
+        appendInlineText(cell, out);
+        out.push(' | ');
+      });
+      if ((block.header ?? []).length > 0) {
+        out.push('\n');
+      }
+      (block.rows ?? []).forEach((row: MarkdownInline[][]) => {
+        row.forEach((cell: MarkdownInline[]) => {
+          appendInlineText(cell, out);
+          out.push(' | ');
+        });
+        out.push('\n');
+      });
+    } else if (block.kind === 'hr') {
+      out.push('\n');
+    }
+  }
+}
+
+export function markdownPlainText(blocks: MarkdownBlock[]): string {
+  const out: string[] = [];
+  appendBlockText(blocks, out);
+  return out.join('').trim();
 }

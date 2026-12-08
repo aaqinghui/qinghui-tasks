@@ -18,6 +18,30 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g"
 
 jobs:
+  agent-runtime:
+    name: Agent Runtime
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/agent-runtime/package-lock.json
+
+      - name: 安装依赖
+        working-directory: tools/agent-runtime
+        run: npm ci
+
+      - name: 测试运行时与 Markdown
+        working-directory: tools/agent-runtime
+        run: npm test
+
+      - name: 构建运行时
+        working-directory: tools/agent-runtime
+        run: npm run build
+
   cli-skill:
     name: CLI 与 Skill
     runs-on: ubuntu-latest

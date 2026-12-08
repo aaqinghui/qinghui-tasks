@@ -351,7 +351,11 @@ function publishMarkdown(messages, streamingText, running) {
     }
     const result = markdownForMessage(message.id, message.text);
     if (reset || result.changed) {
-      changed.push({ id: String(message.id), blocks: result.ast.blocks });
+      changed.push({
+        id: String(message.id),
+        blocks: result.ast.blocks,
+        truncated: result.ast.truncated === true,
+      });
     }
   }
   const currentStreaming = running && typeof streamingText === "string" ? streamingText : "";
@@ -364,13 +368,18 @@ function publishMarkdown(messages, streamingText, running) {
         ast: markdownToAst(currentStreaming),
       };
     }
-    streaming = { id: "streaming", blocks: streamingMarkdownCache.ast.blocks };
+    streaming = {
+      id: "streaming",
+      blocks: streamingMarkdownCache.ast.blocks,
+      truncated: streamingMarkdownCache.ast.truncated === true,
+    };
   } else {
     streamingMarkdownCache = { text: "", ast: null };
   }
   if (reset || changed.length > 0 || streamingChanged) {
     post({
       type: "agentMarkdown",
+      v: 1,
       conversationId: String(state.conversation.id),
       reset,
       messages: changed,

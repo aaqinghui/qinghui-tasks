@@ -48,6 +48,11 @@ import com.qinghui.tasks.design.QhTextButton
 import org.json.JSONArray
 import org.json.JSONObject
 
+private val MarkdownQuoteBarWidth = 3.dp
+private val MarkdownRuleHeight = 1.dp
+private val MarkdownTableCellWidth = 120.dp
+private val MarkdownListMarkerMinWidth = 18.dp
+
 internal data class MarkdownInline(
     val kind: String,
     val text: String = "",
@@ -193,6 +198,7 @@ internal fun QhMarkdownMessage(
     fallback: String,
     rawText: String,
     showActions: Boolean = true,
+    truncated: Boolean = false,
     modifier: Modifier = Modifier,
     onOpenLink: (String) -> Unit,
 ) {
@@ -212,6 +218,13 @@ internal fun QhMarkdownMessage(
         ) {
             blocks.forEach { block ->
                 QhMarkdownBlockView(block, onOpenLink)
+            }
+            if (truncated) {
+                Text(
+                    "内容过长，仅显示前一部分",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Muted,
+                )
             }
             if (showActions) {
                 val clipboard = LocalClipboardManager.current
@@ -305,7 +318,7 @@ private fun QhMarkdownBlockView(block: MarkdownBlock, onOpenLink: (String) -> Un
             modifier = Modifier.height(IntrinsicSize.Min).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
         ) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(Line))
+            Box(Modifier.width(MarkdownQuoteBarWidth).fillMaxHeight().background(Line))
             Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                 block.blocks.forEach { child -> QhMarkdownBlockView(child, onOpenLink) }
             }
@@ -313,7 +326,7 @@ private fun QhMarkdownBlockView(block: MarkdownBlock, onOpenLink: (String) -> Un
         "code" -> QhMarkdownCodeBlock(block)
         "table" -> QhMarkdownTable(block, onOpenLink)
         "hr" -> Box(
-            Modifier.fillMaxWidth().height(1.dp).background(Line),
+            Modifier.fillMaxWidth().height(MarkdownRuleHeight).background(Line),
         )
         else -> Unit
     }
@@ -336,7 +349,7 @@ private fun QhMarkdownList(block: MarkdownBlock, onOpenLink: (String) -> Unit) {
                     marker,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (item.checked == true) Muted else Ink,
-                    modifier = Modifier.widthIn(min = 18.dp),
+                    modifier = Modifier.widthIn(min = MarkdownListMarkerMinWidth),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -431,7 +444,7 @@ private fun QhMarkdownTableRow(
                     "right" -> TextAlign.End
                     else -> TextAlign.Start
                 },
-                modifier = Modifier.width(120.dp).padding(
+                modifier = Modifier.width(MarkdownTableCellWidth).padding(
                     horizontal = QhSpacing.sm,
                     vertical = QhSpacing.xs,
                 ),

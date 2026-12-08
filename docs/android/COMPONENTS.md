@@ -10,6 +10,15 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 安卓 1.5 复用 `SettingsHome`、单选色样和矩阵任务卡的规则见[我的与设置](APPEARANCE_V2.md#安卓-15-的个人设置)。共享设计手册第 2 页讲矩阵，第 7 页讲设置与外观。
 
+## 助手消息与 Markdown
+
+助手页复用 `AgentPage.kt` 的 `QhAgentMessage` 气泡；assistant 正文由 `QhMarkdown.kt` 按块渲染隐藏 Runtime 生成的 `v:1` AST。块级组件为标题、段落、列表、引用、代码块、表格和分隔线；行内用 `AnnotatedString` 承接粗体、斜体、删除线、行内代码和链接。
+
+- 代码块和表格放在各自的横向滚动容器内，列宽固定，长内容不挤压气泡。
+- 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
+- 消息底部提供“复制”和“复制 Markdown”；正文在 `SelectionContainer` 内支持原生选择。
+- 流式解析由 Runtime 每 120ms 合批，页面只替换变化的 Markdown 状态；生成结束后 Runtime 再做完整解析。
+
 ## 任务详情、今天页与开关
 
 任务列表、矩阵、搜索和日历共用 `QhTaskEditor`。打开已有任务进入阅读面板。短任务按内容取高，长任务的初始高度上限约为可用屏高的 78%。`QhTaskDetailSheet` 负责从底部滑入、上滑或点把手展开和系统栏避让。文字与既有待办在同一条纵向滚动区域内。点标题或正文，`QhTaskDetailText` 才切为可输入字段并定位光标。新建任务从主加号、桌面快捷入口和「新任务」直接进入编辑创建态；`QuickAddDialog` 只承接分享文字等外部快速捕获。详情里改动日期、标签或完成状态也会显示保存操作，退出时可继续编辑或放弃草稿。[设计手册第 9 页](../../design/ui-guide.html#p9)

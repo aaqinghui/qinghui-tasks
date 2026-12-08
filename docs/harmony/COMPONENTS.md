@@ -2,6 +2,15 @@
 
 鸿蒙底部表单通过 `QhFormHost` 和 `QhModalFrame`。遮罩在原位渐入，卡片独立位移。等待组件就绪后安排到下一帧，继续使用路由局部的返回层。排期和主月历引用 `interaction/QhInteractionRules.ets`，任务完成和撤销以同一个实例目标提交到工作区事务。参照及设备走查阶段见[双端界面基础](../UI_FOUNDATION.md)。
 
+## 助手消息与 Markdown
+
+助手页复用 `AgentPage.ets` 的消息气泡；assistant 正文由 `components/QhMarkdown.ets` 按块渲染共享 Runtime 生成的 `v:1` AST。块级使用原生 `Column`/`Row`/`Text` 组合，行内用 `Span`；不引入 `StyledString` 或 WebView 渲染正文。
+
+- 代码块和表格使用横向 `Scroll` 与固定列宽；`height('auto')` 让长代码和全部表格行完整展开，不设固定高度。
+- 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
+- 消息底部提供“复制”和“复制 Markdown”；正文通过 `copyOption(CopyOptions.LocalDevice)` 支持选择复制。
+- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息，新消息或开始流式时自动滚到底部。
+
 ## 1. 验收基线
 
 组件结构以 `design/parity/ANATOMY.md` 为准；颜色、尺寸、字体和动效以

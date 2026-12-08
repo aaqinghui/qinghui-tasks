@@ -1,9 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhTextButton } from './QhPrimitives';
-import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { MarkdownBlock, MarkdownInline, MarkdownListItem, markdownPlainText } from '../agent/AgentMarkdownModels';
 
-import { MarkdownBlock, MarkdownInline, MarkdownListItem } from '../agent/AgentMarkdownModels';
+const MARKDOWN_TABLE_CELL_WIDTH: number = 120;
+const MARKDOWN_LIST_MARKER_WIDTH: number = 20;
+const MARKDOWN_QUOTE_BAR_WIDTH: number = 3;
 
 class InlineSegment {
   text: string;
@@ -54,70 +57,6 @@ function flattenInlines(
   }
 }
 
-function appendInlineText(nodes: MarkdownInline[] | undefined, out: string[]): void {
-  if (nodes === undefined) {
-    return;
-  }
-  for (const node of nodes) {
-    if (node.kind === 'text' || node.kind === 'code') {
-      out.push(node.text ?? '');
-    } else if (node.kind === 'break') {
-      out.push('\n');
-    } else {
-      appendInlineText(node.inlines, out);
-    }
-  }
-}
-
-function appendBlockText(blocks: MarkdownBlock[] | undefined, out: string[]): void {
-  if (blocks === undefined) {
-    return;
-  }
-  for (const block of blocks) {
-    if (block.kind === 'heading' || block.kind === 'paragraph') {
-      appendInlineText(block.inlines, out);
-      out.push('\n');
-    } else if (block.kind === 'list') {
-      (block.items ?? []).forEach((item: MarkdownListItem, index: number) => {
-        if (item.task !== undefined) {
-          out.push(item.task.checked === true ? '☑ ' : '☐ ');
-        } else {
-          out.push(block.ordered === true ? `${(block.start ?? 1) + index}. ` : '• ');
-        }
-        appendBlockText(item.blocks, out);
-      });
-    } else if (block.kind === 'quote') {
-      appendBlockText(block.blocks, out);
-    } else if (block.kind === 'code') {
-      out.push(block.text ?? '');
-      out.push('\n');
-    } else if (block.kind === 'table') {
-      (block.header ?? []).forEach((cell: MarkdownInline[]) => {
-        appendInlineText(cell, out);
-        out.push(' | ');
-      });
-      if ((block.header ?? []).length > 0) {
-        out.push('\n');
-      }
-      (block.rows ?? []).forEach((row: MarkdownInline[][]) => {
-        row.forEach((cell: MarkdownInline[]) => {
-          appendInlineText(cell, out);
-          out.push(' | ');
-        });
-        out.push('\n');
-      });
-    } else if (block.kind === 'hr') {
-      out.push('\n');
-    }
-  }
-}
-
-export function markdownPlainText(blocks: MarkdownBlock[]): string {
-  const out: string[] = [];
-  appendBlockText(blocks, out);
-  return out.join('').trim();
-}
-
 function safeOpenLink(context: common.UIAbilityContext | undefined, url: string): void {
   if (context === undefined) {
     return;
@@ -128,18 +67,38 @@ function safeOpenLink(context: common.UIAbilityContext | undefined, url: string)
   context.openLink(url.trim()).catch(() => {});
 }
 
+function tableWidth(block: MarkdownBlock): number {
+  let columns = (block.header ?? []).length;
+  (block.rows ?? []).forEach((row: MarkdownInline[][]) => {
+    columns = Math.max(columns, row.length);
+  });
+  return Math.max(1, columns) * MARKDOWN_TABLE_CELL_WIDTH;
+}
+
+function tableAlign(align: string[], index: number): TextAlign {
+  if (align.length > index && align[index] === 'center') {
+    return TextAlign.Center;
+  }
+  if (align.length > index && align[index] === 'right') {
+    return TextAlign.End;
+  }
+  return TextAlign.Start;
+}
+
 @ComponentV2
 export struct QhMarkdownInlineText {
   @Param inlines: MarkdownInline[] = [];
   @Param dark: boolean = false;
   @Param baseSize: number = QhType.bodyLargeSize;
-  @Param bold: boolean = false;
+  @Param lineHeight: number = QhType.bodyLargeLine;
+  @Param fontWeight: FontWeight = QhWeights.regular;
   @Param color: string = '';
+  @Param textAlign: TextAlign = TextAlign.Start;
   @Event onOpenLink: (url: string) => void = () => {};
 
   private segments(): InlineSegment[] {
     const result: InlineSegment[] = [];
-    flattenInlines(this.inlines, this.bold, false, false, '', result);
+    flattenInlines(this.inlines, false, false, false, '', result);
     return result;
   }
 
@@ -150,18 +109,25 @@ export struct QhMarkdownInlineText {
           Span(segment.text)
             .fontSize(this.baseSize)
             .fontFamily('monospace')
-            .fontWeight(segment.bold ? FontWeight.Bold : FontWeight.Normal)
+            .fontWeight(segment.bold ? QhWeights.bold : this.fontWeight)
             .fontStyle(segment.italic ? FontStyle.Italic : FontStyle.Normal)
             .fontColor(qhColors(this.dark).ink)
-            .textBackgroundStyle({ color: qhColors(this.dark).controlSurface, radius: 4 })
+            .decoration({
+              type: segment.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
+              color: qhColors(this.dark).ink
+            })
+            .textBackgroundStyle({ color: qhColors(this.dark).controlSurface })
         } else if (segment.href.length > 0) {
           Span(segment.text)
             .fontSize(this.baseSize)
             .fontFamily('HarmonyOS Sans')
-            .fontWeight(segment.bold ? FontWeight.Bold : FontWeight.Normal)
+            .fontWeight(segment.bold ? QhWeights.bold : this.fontWeight)
             .fontStyle(segment.italic ? FontStyle.Italic : FontStyle.Normal)
             .fontColor(qhColors(this.dark).primary)
-            .decoration({ type: TextDecorationType.Underline, color: qhColors(this.dark).primary })
+            .decoration({
+              type: segment.strike ? TextDecorationType.LineThrough : TextDecorationType.Underline,
+              color: qhColors(this.dark).primary
+            })
             .onClick(() => {
               this.onOpenLink(segment.href);
             })
@@ -169,18 +135,126 @@ export struct QhMarkdownInlineText {
           Span(segment.text)
             .fontSize(this.baseSize)
             .fontFamily('HarmonyOS Sans')
-            .fontWeight(segment.bold ? FontWeight.Bold : FontWeight.Normal)
+            .fontWeight(segment.bold ? QhWeights.bold : this.fontWeight)
             .fontStyle(segment.italic ? FontStyle.Italic : FontStyle.Normal)
             .fontColor(this.color.length > 0 ? this.color : qhColors(this.dark).ink)
             .decoration({
               type: segment.strike ? TextDecorationType.LineThrough : TextDecorationType.None,
-              color: qhColors(this.dark).primary
+              color: qhColors(this.dark).ink
             })
         }
       }, (segment: InlineSegment, index: number) => `${index}:${segment.text}:${segment.href}`)
     }
     .width('100%')
+    .lineHeight(this.lineHeight)
+    .textAlign(this.textAlign)
     .copyOption(CopyOptions.LocalDevice)
+  }
+}
+
+@ComponentV2
+struct QhMarkdownCodeBlock {
+  @Param text: string = '';
+  @Param lang: string = '';
+  @Param dark: boolean = false;
+
+  build() {
+    Column() {
+      Row({ space: QhSpacing.xs }) {
+        Text(this.lang.length > 0 ? this.lang : '代码')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).muted)
+          .layoutWeight(1)
+        QhTextButton({
+          label: '复制',
+          dark: this.dark,
+          onTap: () => {
+            const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.text);
+            pasteboard.getSystemPasteboard().setData(data).catch(() => {});
+          }
+        })
+      }
+      .width('100%')
+      .padding({ left: QhSpacing.sm, right: QhSpacing.xs, top: QhSpacing.xxs })
+      Scroll() {
+        Column() {
+          Text(this.text)
+            .fontSize(QhType.bodySmallSize)
+            .lineHeight(QhType.bodySmallLine)
+            .fontFamily('monospace')
+            .fontColor(qhColors(this.dark).ink)
+            .textAlign(TextAlign.Start)
+            .padding({ left: QhSpacing.sm, right: QhSpacing.sm, bottom: QhSpacing.sm })
+        }
+        .width('auto')
+        .height('auto')
+        .alignItems(HorizontalAlign.Start)
+      }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .align(Alignment.TopStart)
+      .width('100%')
+      .height('auto')
+    }
+    .width('100%')
+    .backgroundColor(qhColors(this.dark).controlSurface)
+    .borderRadius(QhRadius.md)
+  }
+}
+
+@ComponentV2
+struct QhMarkdownTableBlock {
+  @Param block: MarkdownBlock = { kind: 'table' };
+  @Param dark: boolean = false;
+  @Event onOpenLink: (url: string) => void = () => {};
+
+  private openLink(url: string): void {
+    this.onOpenLink(url);
+  }
+
+  @Builder
+  tableRow(cells: MarkdownInline[][], align: string[], header: boolean) {
+    Row() {
+      ForEach(cells, (cell: MarkdownInline[], index: number) => {
+        Column() {
+          QhMarkdownInlineText({
+            inlines: cell,
+            dark: this.dark,
+            baseSize: QhType.bodyMediumSize,
+            lineHeight: QhType.bodyMediumLine,
+            fontWeight: header ? QhWeights.semibold : QhWeights.regular,
+            textAlign: tableAlign(align, index),
+            onOpenLink: (url: string) => { this.openLink(url); }
+          })
+        }
+        .width(MARKDOWN_TABLE_CELL_WIDTH)
+        .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+        .backgroundColor(header ? qhColors(this.dark).controlSurface : Color.Transparent)
+      }, (cell: MarkdownInline[], index: number) => `cell:${index}`)
+    }
+    .width(tableWidth(this.block))
+    .alignItems(VerticalAlign.Top)
+  }
+
+  build() {
+    Scroll() {
+      Column() {
+        if ((this.block.header ?? []).length > 0) {
+          this.tableRow(this.block.header ?? [], this.block.align ?? [], true)
+        }
+        ForEach(this.block.rows ?? [], (row: MarkdownInline[][], index: number) => {
+          this.tableRow(row, this.block.align ?? [], false)
+        }, (row: MarkdownInline[][], index: number) => `row:${index}`)
+      }
+      .width(tableWidth(this.block))
+      .height('auto')
+      .alignItems(HorizontalAlign.Start)
+    }
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .align(Alignment.TopStart)
+    .width('100%')
+    .height('auto')
   }
 }
 
@@ -190,6 +264,7 @@ export struct QhMarkdownMessage {
   @Param fallback: string = '';
   @Param rawText: string = '';
   @Param showActions: boolean = true;
+  @Param truncated: boolean = false;
   @Param dark: boolean = false;
   @Event onOpenLink: (url: string) => void = () => {};
 
@@ -200,22 +275,27 @@ export struct QhMarkdownMessage {
     }
   }
 
-  private codeHeight(text: string): number {
-    const lines = text.split('\n').length;
-    return Math.max(72, Math.min(320, 40 + lines * 20));
+  @Builder
+  headingView(block: MarkdownBlock) {
+    QhMarkdownInlineText({
+      inlines: block.inlines ?? [],
+      dark: this.dark,
+      baseSize: (block.level ?? 1) <= 1 ? QhType.headlineSize
+        : (block.level ?? 1) === 2 ? QhType.titleLargeSize
+          : (block.level ?? 1) === 3 ? QhType.titleMediumSize : QhType.bodyLargeSize,
+      lineHeight: (block.level ?? 1) <= 1 ? QhType.headlineLine
+        : (block.level ?? 1) === 2 ? QhType.titleLargeLine
+          : (block.level ?? 1) === 3 ? QhType.titleMediumLine : QhType.bodyLargeLine,
+      fontWeight: (block.level ?? 1) <= 1 || (block.level ?? 1) >= 4
+        ? QhWeights.bold : QhWeights.semibold,
+      onOpenLink: (url: string) => { this.openLink(url); }
+    })
   }
 
   @Builder
   blockView(block: MarkdownBlock) {
     if (block.kind === 'heading') {
-      QhMarkdownInlineText({
-        inlines: block.inlines ?? [],
-        dark: this.dark,
-        baseSize: (block.level ?? 1) <= 1 ? QhType.headlineSize
-          : (block.level ?? 1) === 2 ? QhType.titleLargeSize : QhType.titleMediumSize,
-        bold: true,
-        onOpenLink: (url: string) => { this.openLink(url); }
-      })
+      this.headingView(block)
     } else if (block.kind === 'paragraph') {
       QhMarkdownInlineText({
         inlines: block.inlines ?? [],
@@ -232,11 +312,19 @@ export struct QhMarkdownMessage {
       }
       .width('100%')
       .padding({ left: QhSpacing.sm })
-      .border({ width: { left: 3 }, color: qhColors(this.dark).line })
+      .border({ width: { left: MARKDOWN_QUOTE_BAR_WIDTH }, color: qhColors(this.dark).line })
     } else if (block.kind === 'code') {
-      this.codeView(block)
+      QhMarkdownCodeBlock({
+        text: block.text ?? '',
+        lang: block.lang ?? '',
+        dark: this.dark,
+      })
     } else if (block.kind === 'table') {
-      this.tableView(block)
+      QhMarkdownTableBlock({
+        block: block,
+        dark: this.dark,
+        onOpenLink: (url: string) => { this.openLink(url); }
+      })
     } else if (block.kind === 'hr') {
       Row()
         .width('100%')
@@ -254,8 +342,9 @@ export struct QhMarkdownMessage {
             ? (item.task.checked === true ? '☑' : '☐')
             : (block.ordered === true ? `${(block.start ?? 1) + index}.` : '•'))
             .fontSize(QhType.bodyLargeSize)
-            .fontColor(qhColors(this.dark).ink)
-            .width(20)
+            .lineHeight(QhType.bodyLargeLine)
+            .fontColor(item.task !== undefined && item.task.checked === true ? qhColors(this.dark).muted : qhColors(this.dark).ink)
+            .constraintSize({ minWidth: MARKDOWN_LIST_MARKER_WIDTH })
           Column({ space: QhSpacing.xxs }) {
             ForEach(item.blocks ?? [], (child: MarkdownBlock, childIndex: number) => {
               this.blockView(child)
@@ -270,84 +359,6 @@ export struct QhMarkdownMessage {
     .width('100%')
   }
 
-  @Builder
-  codeView(block: MarkdownBlock) {
-    Column() {
-      Row({ space: QhSpacing.xs }) {
-        Text((block.lang ?? '').length > 0 ? (block.lang ?? '') : '代码')
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).muted)
-          .layoutWeight(1)
-        QhTextButton({
-          label: '复制',
-          dark: this.dark,
-          onTap: () => {
-            const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, block.text ?? '');
-            pasteboard.getSystemPasteboard().setData(data).catch(() => {});
-          }
-        })
-      }
-      .width('100%')
-      .padding({ left: QhSpacing.sm, right: QhSpacing.xs, top: QhSpacing.xxs })
-      Scroll() {
-        Column() {
-          Text(block.text ?? '')
-            .fontSize(QhType.bodySmallSize)
-            .fontFamily('monospace')
-            .fontColor(qhColors(this.dark).ink)
-            .textAlign(TextAlign.Start)
-            .padding({ left: QhSpacing.sm, right: QhSpacing.sm, bottom: QhSpacing.sm })
-        }
-        .alignItems(HorizontalAlign.Start)
-      }
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
-      .align(Alignment.TopStart)
-      .width('100%')
-      .height(this.codeHeight(block.text ?? ''))
-    }
-    .width('100%')
-    .backgroundColor(qhColors(this.dark).controlSurface)
-    .borderRadius(12)
-  }
-
-  @Builder
-  tableView(block: MarkdownBlock) {
-    Column() {
-      if ((block.header ?? []).length > 0) {
-        this.tableRow(block.header ?? [], block.align ?? [], true)
-      }
-      ForEach(block.rows ?? [], (row: MarkdownInline[][], index: number) => {
-        this.tableRow(row, block.align ?? [], false)
-      }, (row: MarkdownInline[][], index: number) => `row:${index}`)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  @Builder
-  tableRow(cells: MarkdownInline[][], align: string[], header: boolean) {
-    Row() {
-      ForEach(cells, (cell: MarkdownInline[], index: number) => {
-        Column() {
-          QhMarkdownInlineText({
-            inlines: cell,
-            dark: this.dark,
-            bold: header,
-            onOpenLink: (url: string) => { this.openLink(url); }
-          })
-        }
-        .layoutWeight(1)
-        .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
-        .alignItems(align.length > index && align[index] === 'center'
-          ? HorizontalAlign.Center
-          : (align.length > index && align[index] === 'right' ? HorizontalAlign.End : HorizontalAlign.Start))
-        .backgroundColor(header ? qhColors(this.dark).controlSurface : Color.Transparent)
-      }, (cell: MarkdownInline[], index: number) => `cell:${index}`)
-    }
-    .alignItems(VerticalAlign.Top)
-  }
-
   build() {
     if (this.blocks.length === 0) {
       Text(this.fallback)
@@ -359,6 +370,12 @@ export struct QhMarkdownMessage {
         ForEach(this.blocks, (block: MarkdownBlock, index: number) => {
           this.blockView(block)
         }, (block: MarkdownBlock, index: number) => `block:${index}:${block.kind}`)
+        if (this.truncated) {
+          Text('内容过长，仅显示前一部分')
+            .width('100%')
+            .fontSize(QhType.labelMediumSize)
+            .fontColor(qhColors(this.dark).muted)
+        }
         if (this.showActions) {
           Row({ space: QhSpacing.xs }) {
             Blank()

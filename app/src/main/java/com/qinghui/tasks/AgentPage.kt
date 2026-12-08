@@ -118,7 +118,9 @@ internal fun AgentPage(
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
     var markdownByMessage by remember { mutableStateOf<Map<String, List<MarkdownBlock>>>(emptyMap()) }
+    var truncatedMessages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var streamingMarkdown by remember { mutableStateOf<List<MarkdownBlock>?>(null) }
+    var streamingTruncated by remember { mutableStateOf(false) }
     var markdownConversationId by remember { mutableStateOf("") }
     var tools by remember { mutableStateOf<List<AgentToolView>>(emptyList()) }
     var results by remember { mutableStateOf<List<AgentResultView>>(emptyList()) }
@@ -219,15 +221,20 @@ internal fun AgentPage(
                 val conversationId = event.optString("conversationId")
                 val reset = event.optBoolean("reset") || conversationId != markdownConversationId
                 val next = if (reset) mutableMapOf() else markdownByMessage.toMutableMap()
+                val nextTruncated = if (reset) mutableSetOf() else truncatedMessages.toMutableSet()
                 markdownConversationId = conversationId
                 val raw = event.optJSONArray("messages") ?: JSONArray()
                 for (index in 0 until raw.length()) {
                     val item = raw.optJSONObject(index) ?: continue
-                    next[item.optString("id")] = parseMarkdownBlocks(item.optJSONArray("blocks"))
+                    val id = item.optString("id")
+                    next[id] = parseMarkdownBlocks(item.optJSONArray("blocks"))
+                    if (item.optBoolean("truncated")) nextTruncated.add(id) else nextTruncated.remove(id)
                 }
                 markdownByMessage = next
+                truncatedMessages = nextTruncated
                 val streaming = event.optJSONObject("streaming")
                 streamingMarkdown = streaming?.let { parseMarkdownBlocks(it.optJSONArray("blocks")) }
+                streamingTruncated = streaming?.optBoolean("truncated") == true
             }
             "agentApproval" -> {
                 approval = AgentApprovalView(
@@ -387,6 +394,7 @@ internal fun AgentPage(
                     AgentMessageRow(
                         message = message,
                         markdown = markdownByMessage[message.id],
+                        truncated = message.id in truncatedMessages,
                         onOpenLink = { openExternalLink(context, it) },
                     )
                 }
@@ -396,6 +404,7 @@ internal fun AgentPage(
                             message = AgentChatMessage("streaming", user = false, text = streamingText),
                             markdown = streamingMarkdown,
                             showActions = false,
+                            truncated = streamingTruncated,
                             onOpenLink = { openExternalLink(context, it) },
                         )
                     }
@@ -592,6 +601,7 @@ private fun AgentMessageRow(
     message: AgentChatMessage,
     markdown: List<MarkdownBlock>?,
     showActions: Boolean = true,
+    truncated: Boolean = false,
     onOpenLink: (String) -> Unit,
 ) {
     Row(
@@ -609,6 +619,7 @@ private fun AgentMessageRow(
                     fallback = message.text,
                     rawText = message.text,
                     showActions = showActions,
+                    truncated = truncated,
                     modifier = Modifier.padding(QhSpacing.sm),
                     onOpenLink = onOpenLink,
                 )
