@@ -23,6 +23,25 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
+## 助手页面 · Android 1.10.0（58）与 HarmonyOS 1.10.0（26）
+
+功能分支：`feat(both)/agent-production`；审查修正：`3ffe80a6`；合入 main：`3ffe80a6`；发布分支：`release/1.10.0`；tag：`v1.10.0`。
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.10.0（58），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.10.0-58.apk`；本地 release 构建 `app/build/outputs/apk/release/app-release.apk` | Release `458d65f6a64d14e924ce8f2e9a201f563afbbce9fb1da1399d5f8838f80da202`；本地 `01623c55724d1af12846140f816a77f75a7da2e425ff86ca09b380c4c6e91929` |
+| HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `547648d1c3fe20728fdf3c4463782a70f760129b74ff115fffd50d2d234d6c43` |
+
+- 正式 GitHub Release：[`v1.10.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.10.0)，更新日志见 [`docs/releases/v1.10.0.md`](releases/v1.10.0.md)。Release 同时附带 [`qinghui-cli-v0.3.2`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.2) 的 CLI/Skill；CLI 资产校验和、`qinghui version` 输出 `0.3.2` 和 Skill 包内容已核对。
+- 助手从底栏第 5 项进入，Android 与 HarmonyOS 共用 Pi 运行时、8 个工具、逐次审批、业务结果卡、会话历史/重命名/删除和 Durable 恢复。
+- Android 数据库升级到 v19、HarmonyOS RelationalStore 升级到 v14，新增 `agent_operations`；模型 API Key 分别保存在 Android Keystore 和 HarmonyOS Asset Store，不进入源码或 Git。
+- 门禁：Android JVM 214/214、Lint 0 error、`assembleRelease` 通过，正式包 `com.qinghui.tasks` 1.10.0（58），release 证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`；HarmonyOS Hypium 432/432、HAP 构建通过；运行时 `npm test` 与 `npm run build` 通过，真实模型 E2E 覆盖创建任务、审批、业务卡、两会话、重命名、删除当前会话、空快照和 Markdown AST。CLI `go test ./...`、`go vet ./...` 通过；服务端 `go vet ./...` 通过，`go test ./...` 仍有既有 `TestAdminSessionAuditAndDeviceLogin` 失败（自 v1.9.1 以来 `server/` 无改动）。
+- 设备验收（需求方当轮授权）：Android `emulator-5556` 完成助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史、重命名、删除当前会话、冷启动恢复和 200% 字体；HarmonyOS `127.0.0.1:5555` 完成模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史、重命名、删除当前会话、HAP 覆盖安装后冷启动恢复。
+- 修复回归：全新安装后先进入助手（无配置），再保存 API Key，运行时重建并进入可发送状态；发送、回复和冷启动恢复复测通过。修复提交 `ba06cf8b`。
+- Markdown 提交 `4bbb8cd6`（合入 main `e44a8b96`）与审查修正 `3ffe80a6`：共享运行时用 `markdown-it` 生成版本化 AST，Android/HarmonyOS 块级 Qh 原生渲染；覆盖标题、段落、粗斜体/删除线、行内代码、列表/任务列表、引用、代码块、表格、链接和分隔线，流式按 120ms 合批并只更新变化消息。Android `emulator-5556` 实测表格横向滚动、代码块横向滚动与复制、复制 Markdown 原文；HarmonyOS `127.0.0.1:5555` 实测标题/列表/表格/代码块/复制按钮渲染。审查修正后 HarmonyOS 代码块和表格改为按内容展开的横向滚动，切换会话清理旧 Markdown，长消息手动纵向滚动和横向触摸滑动尚未在真机复核。
+- 双端助手 UI 对齐提交 `42354b4b`：鸿蒙 AI 气泡、工具/结果卡表面色与圆角、空态建议、审批参数和确认色、模型设置字段与密码显隐、输入区多行与键盘发送；Android 修复输入区与键盘重复留白、点击外部/系统返回后输入框持续聚焦。Android `emulator-5556` 实测手势/三键导航键盘、焦点、200% 字体与深色；HarmonyOS `127.0.0.1:5555` 实测键盘避让、底栏复位、深色和大字号。Harmony 真实 AI 气泡、工具行、结果卡、审批/历史弹窗未用真实消息目视验收，依据源码和 Android 同状态参照；Harmony 系统最大字号未实测。
+- 未做：HarmonyOS 最大字号、TalkBack、视觉金标、HarmonyOS `requestInStream` HTTP 错误状态和通知实际触发。HarmonyOS 端仍为 unsigned Debug HAP。
+
 ## 最近删除生命周期 · Android 1.9.1（57）正式包与 HarmonyOS 0.4.1（25）
 
 功能提交：`cdba76c`；审查修正：`1d7dfb7`；合入 main：`7d7938d`。
