@@ -2,8 +2,8 @@ package com.qinghui.tasks.design
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -38,11 +38,9 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface as BubbleColor
+import com.qinghui.tasks.interaction.QhInteractionRules
 import kotlinx.coroutines.delay
 import kotlin.coroutines.coroutineContext
-
-private const val TypingDelayMillis = 150L
-private const val TypingDotCycleMillis = 900
 
 /**
  * Assistant placeholder shown while a submitted run has not produced visible output yet.
@@ -54,7 +52,7 @@ internal fun QhAgentTypingIndicator(modifier: Modifier = Modifier) {
     var reduceMotion by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         reduceMotion = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-        delay(TypingDelayMillis)
+        delay(QhInteractionRules.agentWaitDelayMillis.toLong())
         visible = true
     }
     if (!visible) return
@@ -85,15 +83,20 @@ private fun TypingDots(reduceMotion: Boolean) {
         return
     }
     val transition = rememberInfiniteTransition(label = "agent-typing")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(QhInteractionRules.agentWaitCycleMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "agent-typing-phase",
+    )
+    val active = phase.toInt().coerceIn(0, 2)
     repeat(3) { index ->
-        val alpha by transition.animateFloat(
-            initialValue = 0.3f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(TypingDotCycleMillis / 2, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-                initialStartOffset = StartOffset(index * (TypingDotCycleMillis / 6)),
-            ),
+        val alpha by animateFloatAsState(
+            targetValue = if (active == index) 1f else 0.3f,
+            animationSpec = tween(QhInteractionRules.standardMillis),
             label = "agent-typing-dot-$index",
         )
         Dot(alpha)

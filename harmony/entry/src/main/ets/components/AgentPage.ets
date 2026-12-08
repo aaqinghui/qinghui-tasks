@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhChip, QhIconButton, QhSwitch, QhTextButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
@@ -6,7 +7,7 @@ import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
 import { QhConfirmDialog } from './QhFeedback';
 import { QhContentDialog } from './QhContentDialog';
-import { QhModalFrame } from './QhModalFrame';
+import { QhDialogWindow } from './QhDialogWindow';
 import { QhAgentTypingIndicator } from './QhAgentTypingIndicator';
 import { QhContextAction, QhContextMenu } from './QhContextMenu';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
@@ -159,13 +160,14 @@ export struct AgentPage {
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Local draft: string = '';
-  @Local settingsOpen: boolean = false;
   @Local historyOpen: boolean = false;
   @Local renameId: string = '';
   @Local renameTitle: string = '';
   @Local deleteId: string = '';
   @Local baseUrl: string = '';
   private agentScroller: Scroller = new Scroller();
+  private settingsWindow: QhDialogWindow = new QhDialogWindow();
+  private contextWindow: QhDialogWindow = new QhDialogWindow();
   @Local model: string = '';
   @Local apiKey: string = '';
   @Local settingsHasKey: boolean = false;
@@ -177,6 +179,8 @@ export struct AgentPage {
   @Local contextMessageText: string = '';
   @Local contextPlain: string = '';
   @Local selectionMessageId: string = '';
+  @Local topInset: number = 0;
+  @Local bottomInset: number = 0;
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
   @Local streamingBlocks: MarkdownBlock[] = [];
   @Local markdownConversationId: string = '';
@@ -190,7 +194,22 @@ export struct AgentPage {
     this.baseUrl = this.host.baseUrl();
     this.model = this.host.model();
     this.applyMarkdownJson(this.host.markdownSnapshot());
-  }  @Monitor('host.markdownLatestJson')
+    this.updateWindowInsets();
+  }
+
+  private updateWindowInsets(): void {
+    const context = this.getUIContext().getHostContext();
+    if (context === undefined) {
+      return;
+    }
+    window.getLastWindow(context as common.UIAbilityContext).then((windowClass: window.Window) => {
+      const system = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      this.topInset = this.getUIContext().px2vp(system.topRect.height);
+      this.bottomInset = this.getUIContext().px2vp(system.bottomRect.height);
+    }).catch(() => {});
+  }
+
+  @Monitor('host.markdownLatestJson')
   onMarkdownChanged(): void {
     this.applyMarkdownJson(this.host.markdownLatestJson);
   }
@@ -201,10 +220,15 @@ export struct AgentPage {
       return;
     }
     const conversationId = event.conversationId ?? '';
-    if (event.reset === true || conversationId !== this.markdownConversationId) {
+    const conversationChanged = conversationId.length > 0 && conversationId !== this.markdownConversationId;
+    if (event.reset === true || conversationChanged) {
       this.markdownByMessage = new Map<string, MarkdownBlock[]>();
       this.markdownVersions = new Map<string, number>();
       this.truncatedMessages = new Map<string, boolean>();
+    }
+    if (conversationChanged) {
+      this.selectionMessageId = '';
+      this.contextMessageId = '';
     }
     this.markdownConversationId = conversationId;
     const next = new Map<string, MarkdownBlock[]>(this.markdownByMessage);
@@ -282,7 +306,13 @@ export struct AgentPage {
 
   private openSettings(): void {
     this.reloadSettings();
-    this.settingsOpen = true;
+    this.settingsWindow.show(
+      this.getUIContext(),
+      this.dark,
+      () => { this.settingsPanel() },
+      () => {},
+      'fullScreen',
+    );
   }
 
   private toggleTool(name: string): void {
@@ -325,9 +355,9 @@ export struct AgentPage {
       this.settingsPrompt,
       context,
     ).then(() => {
-      this.settingsOpen = false;
       this.settingsError = '';
       this.apiKey = '';
+      this.settingsWindow.close(this.getUIContext());
     }).catch((error: Error) => {
       this.settingsError = error.message;
     });
@@ -340,6 +370,13 @@ export struct AgentPage {
     const blocks = this.markdownByMessage.get(message.id);
     this.contextPlain = blocks === undefined || blocks.length === 0
       ? message.text : markdownPlainText(blocks);
+    this.contextWindow.show(
+      this.getUIContext(),
+      this.dark,
+      () => { this.contextMenuPanel() },
+      () => { this.contextMessageId = ''; },
+      'bottom',
+    );
   }
 
   private contextActions(): QhContextAction[] {
@@ -463,6 +500,10 @@ export struct AgentPage {
 
   private busy(view: AgentSnapshotView): boolean {
     return this.host.awaitingReply || view.status !== 'idle' || view.streamingText.length > 0;
+  }
+
+  private canCompose(): boolean {
+    return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready;
   }
 
   private hasActiveTool(): boolean {
@@ -669,13 +710,27 @@ export struct AgentPage {
   }
 
   @Builder
+  contextMenuPanel() {
+    QhContextMenu({
+      title: this.contextMessageUser ? '你的消息' : '助手回复',
+      actions: this.contextActions(),
+      dark: this.dark,
+      bottomInset: this.bottomInset,
+      onAction: (action: QhContextAction) => {
+        action.onAction();
+        this.contextWindow.close(this.getUIContext());
+      }
+    })
+  }
+
+  @Builder
   settingsPanel() {
     Column() {
       Row({ space: QhSpacing.xs }) {
         QhTextButton({
           label: '取消',
           dark: this.dark,
-          onTap: () => { this.settingsOpen = false; }
+          onTap: () => { this.settingsWindow.close(this.getUIContext()); }
         })
         Text('助手设置')
           .layoutWeight(1)
@@ -690,8 +745,8 @@ export struct AgentPage {
         })
       }
       .width('100%')
-      .height(56)
-      .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
+      .constraintSize({ minHeight: 56 })
+      .padding({ top: this.topInset, left: QhSpacing.xs, right: QhSpacing.xs })
       .backgroundColor(qhColors(this.dark).surface)
 
       Scroll() {
@@ -846,7 +901,7 @@ export struct AgentPage {
           Row().height(QhSpacing.xl)
         }
         .width('100%')
-        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.lg })
+        .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.lg + this.bottomInset })
         .alignItems(HorizontalAlign.Start)
       }
       .layoutWeight(1)
@@ -870,11 +925,10 @@ export struct AgentPage {
         autoGrow: true,
         submitOnEnter: true,
         filled: true,
-        isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting,
+        isEnabled: this.canCompose(),
         onValueChange: (value: string) => { this.draft = value; },
         onSubmit: () => {
-          if (this.host.hasModelConfig && this.host.online && !this.host.connecting &&
-            !this.busy(view) && this.draft.trim().length > 0) {
+          if (this.canCompose() && !this.busy(view) && this.draft.trim().length > 0) {
             this.host.error = '';
             this.selectionMessageId = '';
             this.host.send(this.draft);
@@ -894,8 +948,7 @@ export struct AgentPage {
         QhButton({
           label: '发送',
           dark: this.dark,
-          isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting &&
-            this.draft.trim().length > 0,
+          isEnabled: this.canCompose() && this.draft.trim().length > 0,
           onTap: () => {
             this.host.error = '';
             this.selectionMessageId = '';
@@ -1175,24 +1228,6 @@ export struct AgentPage {
             this.deleteId = '';
           },
           onDismiss: () => { this.deleteId = ''; }
-        })
-      }
-
-      if (this.settingsOpen) {
-        QhModalFrame({
-          dark: this.dark,
-          onDismiss: () => { this.settingsOpen = false; },
-          panel: () => { this.settingsPanel() }
-        })
-      }
-
-      if (this.contextMessageId.length > 0) {
-        QhContextMenu({
-          page: this.page,
-          title: this.contextMessageUser ? '你的消息' : '助手回复',
-          actions: this.contextActions(),
-          dark: this.dark,
-          onDismiss: () => { this.contextMessageId = ''; }
         })
       }
 

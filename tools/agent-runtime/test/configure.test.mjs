@@ -35,8 +35,19 @@ const conversation = await harness.root(BACKGROUND_CONTEXT, {
 
 // Every shape the runtime sends: all tools (null), a subset, and none (empty array).
 await conversation.configure({ instructions: "第二条消息", tools: [tool] }, BACKGROUND_CONTEXT);
+const subset = await conversation.agent(BACKGROUND_CONTEXT);
+assert.equal(subset.instructions, "第二条消息");
+assert.deepEqual(subset.tools.map((item) => item.name), ["task_list"]);
+
 await conversation.configure({ instructions: "第三条消息", tools: [] }, BACKGROUND_CONTEXT);
+const none = await conversation.agent(BACKGROUND_CONTEXT);
+assert.equal(none.instructions, "第三条消息");
+assert.deepEqual(none.tools.map((item) => item.name), []);
+
 await conversation.configure({ instructions: "第四条消息", tools: null }, BACKGROUND_CONTEXT);
+const all = await conversation.agent(BACKGROUND_CONTEXT);
+assert.equal(all.instructions, "第四条消息");
+assert.deepEqual(all.tools.map((item) => item.name), ["task_list"]);
 
 assert.ok(conversation.id !== undefined);
 console.log("configure.test.mjs: OK");

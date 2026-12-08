@@ -124,26 +124,10 @@ class AgentModelConfigStore(context: Context) {
             .toString()
     }
 
-    private fun readEnabledTools(): Set<String> {
-        if (!preferences.contains(KEY_ENABLED_TOOLS)) {
-            return AgentToolCatalog.names
-        }
-        val raw = preferences.getString(KEY_ENABLED_TOOLS, null)
-        if (raw.isNullOrBlank()) {
-            return emptySet()
-        }
-        return runCatching {
-            val array = JSONArray(raw)
-            buildSet {
-                for (index in 0 until array.length()) {
-                    val name = array.optString(index)
-                    if (AgentToolCatalog.isKnown(name)) add(name)
-                }
-            }
-        }.getOrElse {
-            raw.split(',').map { it.trim() }.filter { AgentToolCatalog.isKnown(it) }.toSet()
-        }
-    }
+    private fun readEnabledTools(): Set<String> = AgentToolCatalog.parseEnabled(
+        preferences.getString(KEY_ENABLED_TOOLS, null),
+        preferences.contains(KEY_ENABLED_TOOLS),
+    )
 
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)

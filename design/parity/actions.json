@@ -10,7 +10,7 @@
     },
     "inputSheet": {
       "android": ["QhBottomFormHost("],
-      "harmony": ["QhFormHost({presentation:'sheet'"]
+      "harmony": ["QhFormHost({presentation:'sheet'", "openCustomDialog("]
     },
     "taskDetail": {
       "android": ["QhTaskDetailSheet("],
@@ -31,6 +31,10 @@
     "menu": {
       "android": ["QhDropdownMenu("],
       "harmony": ["QhMenu({"]
+    },
+    "windowPage": {
+      "android": ["Dialog("],
+      "harmony": ["openCustomDialog("]
     }
   },
   "sceneOnly": ["about", "agenda", "caldisplay", "calendar", "calmenu", "confirm", "controls", "drawer", "inbox", "matrix", "menu", "search", "settings", "settingsOptions", "shell", "siyuan", "today", "todaymenu", "upcoming", "widget", "weekWidget", "workspaceResults", "year"],
@@ -39,15 +43,27 @@
       "label": "助手消息 → 长按复制或选择文本",
       "scene": "assistant",
       "presentation": "inputSheet",
-      "dismissOnBackdrop": true,
       "android": [
         ["AgentPage.kt#AgentPage", "contextMessage?.let {", "QhContextMenu("],
         ["design/QhContextMenu.kt#QhContextMenu", "QhBottomFormHost("]
       ],
       "harmony": [
         ["components/AgentPage.ets#AgentPage.messageRow", ".onAction(", "this.openContextMenu(message)"],
-        ["components/AgentPage.ets#AgentPage.build", "if (this.contextMessageId.length > 0) {", "QhContextMenu("],
-        ["components/QhContextMenu.ets#QhContextMenu.build", "QhFormHost({ presentation: 'sheet'"]
+        ["components/AgentPage.ets#AgentPage.openContextMenu", "this.contextWindow.show("],
+        ["components/QhDialogWindow.ets#QhDialogWindow.show", "openCustomDialog("]
+      ]
+    },
+    "agent.settings": {
+      "label": "助手 → 助手设置",
+      "scene": "assistant",
+      "presentation": "windowPage",
+      "android": [
+        ["AgentPage.kt#AgentPage", "if (showSettings) {", "AgentSettingsPage("],
+        ["AgentSettingsPage.kt#AgentSettingsPage", "Dialog("]
+      ],
+      "harmony": [
+        ["components/AgentPage.ets#AgentPage.openSettings", "this.settingsWindow.show("],
+        ["components/QhDialogWindow.ets#QhDialogWindow.show", "openCustomDialog("]
       ]
     },
     "template.browse": {

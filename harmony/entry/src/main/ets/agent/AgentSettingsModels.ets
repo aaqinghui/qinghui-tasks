@@ -38,6 +38,26 @@ export class AgentToolCatalog {
     const tool = AgentToolCatalog.tools().find((item: AgentToolInfo) => item.name === name);
     return tool !== undefined && tool.write;
   }
+
+  /**
+   * A missing key keeps every tool enabled; an explicit empty value disables all.
+   * The comma fallback reads configurations written before the JSON array format.
+   */
+  static parseEnabled(raw: string, present: boolean): string[] {
+    if (!present) {
+      return AgentToolCatalog.names();
+    }
+    if (raw.trim().length === 0) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(raw) as string[];
+      return AgentToolCatalog.names().filter((name: string) => parsed.indexOf(name) >= 0);
+    } catch (_) {
+      const selected: string[] = raw.split(',').map((name: string) => name.trim());
+      return AgentToolCatalog.names().filter((name: string) => selected.indexOf(name) >= 0);
+    }
+  }
 }
 
 export class AgentPromptVariable {
@@ -50,6 +70,7 @@ export class AgentPromptVariable {
   }
 }
 
+/** Mirrors tools/agent-runtime/src/instructions.mjs; keep variables and messages in sync. */
 export class AgentPromptTemplate {
   static readonly MAX_LENGTH: number = 2000;
 
@@ -66,14 +87,17 @@ export class AgentPromptTemplate {
   static unknownVariables(template: string): string[] {
     const known: string[] = AgentPromptTemplate.variables().map((item: AgentPromptVariable) => item.name);
     const unknown: string[] = [];
-    const pattern: RegExp = /\{\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*\}\}/g;
-    let match: RegExpExecArray | null = pattern.exec(template);
-    while (match !== null) {
-      const name = match[1];
+    let index = template.indexOf('{{');
+    while (index >= 0) {
+      const close = template.indexOf('}}', index + 2);
+      if (close < 0) {
+        break;
+      }
+      const name = template.substring(index + 2, close).trim();
       if (known.indexOf(name) < 0 && unknown.indexOf(name) < 0) {
         unknown.push(name);
       }
-      match = pattern.exec(template);
+      index = template.indexOf('{{', close + 2);
     }
     return unknown;
   }
@@ -83,13 +107,18 @@ export class AgentPromptTemplate {
     if (template.length > AgentPromptTemplate.MAX_LENGTH) {
       return `提示词不能超过 ${AgentPromptTemplate.MAX_LENGTH} 个字符`;
     }
-    const unknown = AgentPromptTemplate.unknownVariables(template);
-    if (unknown.length > 0) {
-      return `未知变量：${unknown.map((name: string) => `{{${name}}}`).join('、')}`;
-    }
-    const open = template.lastIndexOf('{{');
-    if (open >= 0 && template.indexOf('}}', open + 2) < 0) {
-      return '变量缺少结束的 }}';
+    const known: string[] = AgentPromptTemplate.variables().map((item: AgentPromptVariable) => item.name);
+    let index = template.indexOf('{{');
+    while (index >= 0) {
+      const close = template.indexOf('}}', index + 2);
+      if (close < 0) {
+        return '变量缺少结束的 }}';
+      }
+      const name = template.substring(index + 2, close).trim();
+      if (known.indexOf(name) < 0) {
+        return `未知变量：{{${name}}}`;
+      }
+      index = template.indexOf('{{', close + 2);
     }
     return '';
   }

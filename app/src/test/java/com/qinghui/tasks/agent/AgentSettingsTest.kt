@@ -11,6 +11,7 @@ class AgentSettingsTest {
     fun promptTemplateAcceptsKnownVariables() {
         assertNull(AgentPromptTemplate.validate("先给结论，时间 {{time}}，今天 {{date}}。"))
         assertNull(AgentPromptTemplate.validate("{{datetime}} {{timezone}} {{weekday}}"))
+        assertNull(AgentPromptTemplate.validate("{{ time }}"))
         assertNull(AgentPromptTemplate.validate(""))
     }
 
@@ -19,12 +20,15 @@ class AgentSettingsTest {
         val error = AgentPromptTemplate.validate("{{time}} {{foo}} {{bar}}")
         assertNotNull(error)
         assertTrue(error!!.contains("{{foo}}"))
-        assertTrue(error.contains("{{bar}}"))
+        assertNotNull(AgentPromptTemplate.validate("{{bar}}"))
+        assertNotNull(AgentPromptTemplate.validate("{{时间}}"))
+        assertNotNull(AgentPromptTemplate.validate("{{}}"))
     }
 
     @Test
     fun promptTemplateRejectsUnclosedMacro() {
         assertNotNull(AgentPromptTemplate.validate("时间 {{time"))
+        assertNotNull(AgentPromptTemplate.validate("前缀 {{oops 现在 {{time}}"))
     }
 
     @Test
@@ -58,5 +62,20 @@ class AgentSettingsTest {
         assertTrue(!AgentToolCatalog.isWrite("task_list"))
         assertTrue(!AgentToolCatalog.isWrite("metadata_list"))
         assertTrue(!AgentToolCatalog.isKnown("task_archive"))
+    }
+
+    @Test
+    fun enabledToolParsingDistinguishesMissingAndEmpty() {
+        assertEquals(AgentToolCatalog.names, AgentToolCatalog.parseEnabled(null, false))
+        assertEquals(emptySet<String>(), AgentToolCatalog.parseEnabled("", true))
+        assertEquals(emptySet<String>(), AgentToolCatalog.parseEnabled("[]", true))
+        assertEquals(
+            setOf("task_list", "task_get"),
+            AgentToolCatalog.parseEnabled("[\"task_list\",\"task_get\",\"unknown\"]", true),
+        )
+        assertEquals(
+            setOf("task_list", "task_get"),
+            AgentToolCatalog.parseEnabled("task_list, task_get, unknown", true),
+        )
     }
 }

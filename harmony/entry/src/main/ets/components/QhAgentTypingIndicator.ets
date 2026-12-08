@@ -1,5 +1,6 @@
 import { accessibility } from '@kit.AccessibilityKit';
 import { QhRadius, QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 /**
  * Assistant placeholder shown while a submitted run has not produced visible output yet.
@@ -21,9 +22,9 @@ export struct QhAgentTypingIndicator {
       if (!this.reduceMotion) {
         this.timer = setInterval(() => {
           this.tick = (this.tick + 1) % 3;
-        }, 300);
+        }, QhInteractionRules.agentWaitStepMillis);
       }
-    }, 150);
+    }, QhInteractionRules.agentWaitDelayMillis);
   }
 
   aboutToDisappear(): void {
@@ -46,7 +47,7 @@ export struct QhAgentTypingIndicator {
             .height(6)
             .fill(qhColors(this.dark).muted)
             .opacity(this.reduceMotion ? 0.55 : (this.tick === index ? 1 : 0.3))
-            .animation({ duration: this.reduceMotion ? 0 : 180, curve: Curve.EaseOut })
+            .animation({ duration: this.reduceMotion ? 0 : QhInteractionRules.standardMillis, curve: Curve.EaseOut })
         }, (index: number) => `agent-typing-dot-${index}`)
         Text('正在回复')
           .fontSize(QhType.bodyMediumSize)

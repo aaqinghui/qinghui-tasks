@@ -51,6 +51,8 @@ class AgentRuntimeHost private constructor(context: Context) {
     private val approvedOperations = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var lastSnapshotJson: String? = null
+    @Volatile
+    private var currentConversationId: String = ""
     private val markdownMessages = ConcurrentHashMap<String, JSONObject>()
     @Volatile
     private var markdownStreaming: JSONObject? = null
@@ -113,6 +115,7 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun send(text: String) {
         if (text.isBlank()) return
+        if (!_state.value.ready || !_state.value.agentReady) return
         _state.update { it.copy(awaitingReply = true) }
         evaluate("window.QhAgent && window.QhAgent.send(${JSONObject.quote(text)})")
     }
@@ -124,6 +127,7 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun newConversation() {
         _state.update { it.copy(awaitingReply = false) }
+        currentConversationId = ""
         evaluate("window.QhAgent && window.QhAgent.newConversation()")
     }
 
@@ -134,6 +138,7 @@ class AgentRuntimeHost private constructor(context: Context) {
     fun openConversation(id: String) {
         if (id.isBlank()) return
         _state.update { it.copy(awaitingReply = false) }
+        currentConversationId = id
         evaluate("window.QhAgent && window.QhAgent.openConversation(${JSONObject.quote(id)})")
     }
 
@@ -162,7 +167,8 @@ class AgentRuntimeHost private constructor(context: Context) {
         container?.removeAllViews()
         webView?.destroy()
         webView = null
-        _state.update { it.copy(ready = false, awaitingReply = false, error = "") }
+        currentConversationId = ""
+        _state.update { it.copy(ready = false, agentReady = false, awaitingReply = false, error = "") }
         ensureWebView()
     }
 
@@ -272,7 +278,15 @@ class AgentRuntimeHost private constructor(context: Context) {
         fun postMessage(json: String) {
             runCatching {
                 val event = JSONObject(json)
-                when (event.optString("type")) {
+                val type = event.optString("type")
+                val eventConversationId = event.optString("conversationId")
+                if (type == "agentRun" && eventConversationId.isNotBlank() &&
+                    currentConversationId.isNotBlank() &&
+                    eventConversationId != currentConversationId
+                ) {
+                    return@runCatching
+                }
+                when (type) {
                     "ready" -> _state.update {
                         it.copy(
                             ready = true,
@@ -282,26 +296,19 @@ class AgentRuntimeHost private constructor(context: Context) {
                     }
 
                     "agentSnapshot" -> {
+                        if (eventConversationId.isNotBlank()) {
+                            currentConversationId = eventConversationId
+                        }
                         lastSnapshotJson = json
                         val streaming = event.optString("streamingText")
-                        val rawTools = event.optJSONArray("tools")
-                        var activeTool = false
-                        if (rawTools != null) {
-                            for (index in 0 until rawTools.length()) {
-                                val status = rawTools.optJSONObject(index)?.optString("status").orEmpty()
-                                if (status == "running" || status == "pending") {
-                                    activeTool = true
-                                    break
-                                }
-                            }
-                        }
+                        val status = event.optString("status")
                         _state.update {
                             it.copy(
                                 agentReady = true,
-                                awaitingReply = if (streaming.isNotBlank() || activeTool) {
-                                    false
-                                } else {
-                                    it.awaitingReply
+                                awaitingReply = when {
+                                    streaming.isNotBlank() -> false
+                                    status == "streaming" || status == "tool" -> true
+                                    else -> it.awaitingReply
                                 },
                             )
                         }
@@ -324,9 +331,16 @@ class AgentRuntimeHost private constructor(context: Context) {
                         it.copy(awaitingReply = false)
                     }
 
-                    "agentReady" -> _state.update { it.copy(agentReady = true) }
+                    "agentReady" -> {
+                        if (eventConversationId.isNotBlank()) {
+                            currentConversationId = eventConversationId
+                        }
+                        _state.update { it.copy(agentReady = true, awaitingReply = false) }
+                    }
 
-                    "agentConfigMissing" -> _state.update { it.copy(agentReady = false) }
+                    "agentConfigMissing" -> _state.update {
+                        it.copy(agentReady = false, awaitingReply = false)
+                    }
 
                     "agentMarkdown" -> {
                         val conversationId = event.optString("conversationId")

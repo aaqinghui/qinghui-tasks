@@ -19,6 +19,7 @@
     "inline": {"source": "父页面、选中项与滚动", "held": "可直接拖动时的中间位置", "settled": "更新后的内容和结果", "returned": "关闭或退出局部状态后恢复父页"},
     "drawer": {"source": "原任务主页", "held": "侧栏、正文和遮罩同进度", "cancelled": "回拖取消位置", "settled": "点范围后的主页", "returned": "系统返回正确层级"},
     "gallery": {"source": "演示入口", "settled": "组件默认、选中及禁用状态"},
+    "windowPage": {"source": "助手页齿轮与当前设置", "firstFrame": "覆盖底栏的整屏页、取消与保存", "applied": "保存后运行时按需重载", "returned": "取消或保存回到助手"},
     "systemWidget": {"source": "系统卡片入口与对象", "settled": "已到达对应任务或快速录入", "returned": "按平台返回约定结束"}
   },
   "examples": {

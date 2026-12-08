@@ -68,7 +68,15 @@ def function_body(path, name):
         offset = 2
     else:
         owner, method = name.split('.', 1)
-        words = block(tokens(source), f'struct {owner} {{')
+        words = None
+        for keyword in ('struct', 'class'):
+            try:
+                words = block(tokens(source), f'{keyword} {owner} {{')
+                break
+            except ValueError:
+                continue
+        if words is None:
+            raise ValueError(f'{owner} 声明命中 0 处')
         # Only declarations at the root of the ArkUI struct count.
         depth, starts = 0, []
         for index, word in enumerate(words):

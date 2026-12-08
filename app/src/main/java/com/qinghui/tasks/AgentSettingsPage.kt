@@ -103,9 +103,7 @@ internal fun AgentSettingsPage(
                 QhTopAppBar(
                     title = { Text("助手设置", style = MaterialTheme.typography.headlineSmall) },
                     navigationIcon = {
-                        QhIconButton(onClick = onDismiss) {
-                            QhIcon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                        }
+                        QhTextButton(onClick = onDismiss) { Text("取消") }
                     },
                     actions = {
                         QhTextButton(onClick = { save() }) { Text("保存") }
@@ -226,7 +224,7 @@ internal fun AgentSettingsPage(
                             QhOutlinedTextField(
                                 value = prompt,
                                 onValueChange = {
-                                    if (it.length <= AgentPromptTemplate.MAX_LENGTH) prompt = it
+                                    prompt = it.take(AgentPromptTemplate.MAX_LENGTH)
                                 },
                                 label = { Text("指令") },
                                 placeholder = { Text("例如：回答先给结论，再给必要步骤。") },

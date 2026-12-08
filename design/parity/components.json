@@ -236,14 +236,14 @@
       "variants": ["typing"],
       "states": ["waiting", "reduced-motion"],
       "minHeight": 40,
-      "behavior": "Appears 150ms after send while no visible reply exists; three staggered dots, static under reduced motion"
+      "behavior": "Appears 150ms after send while no visible reply exists; three sequential dots, static under reduced motion"
     },
     {
       "name": "QhContextMenu",
       "variants": ["message"],
       "states": ["open", "dismissed"],
       "minTouch": 48,
-      "behavior": "Long-press target opens a bottom action menu; the action runs before the menu dismisses"
+      "behavior": "Window-level bottom action sheet; the action runs before the host dismisses it"
     }
   ]
 }

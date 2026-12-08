@@ -1,5 +1,7 @@
 package com.qinghui.tasks.agent
 
+import org.json.JSONArray
+
 /** The tools the assistant may use. The runtime owns the same names and filters per conversation. */
 data class AgentToolInfo(
     val name: String,
@@ -27,4 +29,28 @@ object AgentToolCatalog {
     fun isKnown(name: String): Boolean = name in names
 
     fun isWrite(name: String): Boolean = tools.firstOrNull { it.name == name }?.write == true
+
+    /**
+     * A missing key keeps every tool enabled; an explicit empty value disables all.
+     * The comma fallback reads configurations written before the JSON array format.
+     */
+    fun parseEnabled(raw: String?, present: Boolean): Set<String> {
+        if (!present) {
+            return names
+        }
+        if (raw.isNullOrBlank()) {
+            return emptySet()
+        }
+        return runCatching {
+            val array = JSONArray(raw)
+            buildSet {
+                for (index in 0 until array.length()) {
+                    val name = array.optString(index)
+                    if (isKnown(name)) add(name)
+                }
+            }
+        }.getOrElse {
+            raw.split(',').map { it.trim() }.filter { isKnown(it) }.toSet()
+        }
+    }
 }

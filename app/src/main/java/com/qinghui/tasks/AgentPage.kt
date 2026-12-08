@@ -121,6 +121,7 @@ internal fun AgentPage(
     var online by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<AgentChatMessage>>(emptyList()) }
     var streamingText by remember { mutableStateOf("") }
+    var runStatus by remember { mutableStateOf("idle") }
     var markdownByMessage by remember { mutableStateOf<Map<String, List<MarkdownBlock>>>(emptyMap()) }
     var truncatedMessages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var streamingMarkdown by remember { mutableStateOf<List<MarkdownBlock>?>(null) }
@@ -158,6 +159,7 @@ internal fun AgentPage(
                 configured = true
                 connecting = false
                 error = ""
+                runStatus = "idle"
                 contextMessage = null
                 selectionMessageId = null
             }
@@ -172,6 +174,7 @@ internal fun AgentPage(
             }
             "agentSnapshot" -> {
                 connecting = false
+                runStatus = event.optString("status", "idle")
                 val next = mutableListOf<AgentChatMessage>()
                 val rawMessages = event.optJSONArray("messages") ?: JSONArray()
                 for (index in 0 until rawMessages.length()) {
@@ -271,6 +274,7 @@ internal fun AgentPage(
             "agentTaskChanged" -> onTaskChanged()
             "agentError" -> {
                 connecting = false
+                runStatus = "idle"
                 error = event.optString("message", "助手暂时不可用")
             }
         }
@@ -495,8 +499,8 @@ internal fun AgentPage(
             draft = draft,
             onDraftChange = { draft = it },
             configured = configured,
-            enabled = configured && online && !connecting,
-            busy = awaitingReply || streamingText.isNotBlank() ||
+            enabled = configured && online && !connecting && hostState.agentReady,
+            busy = runStatus != "idle" || awaitingReply || streamingText.isNotBlank() ||
                 tools.any { it.status == "running" || it.status == "pending" },
             onSend = {
                 error = ""
@@ -504,7 +508,10 @@ internal fun AgentPage(
                 host.send(draft)
                 draft = ""
             },
-            onStop = { host.stopGeneration() },
+            onStop = {
+                runStatus = "idle"
+                host.stopGeneration()
+            },
         )
     }
 
@@ -683,7 +690,11 @@ private fun AgentMessageRow(
             modifier = Modifier.fillMaxWidth(0.86f).combinedClickable(
                 onClick = onTap,
                 onLongClickLabel = "消息操作",
-                onLongClick = onLongPress?.let { handler -> { handler(message) } },
+                onLongClick = if (selectable) {
+                    null
+                } else {
+                    onLongPress?.let { handler -> { handler(message) } }
+                },
             ),
         ) {
             if (!message.user && markdown != null) {

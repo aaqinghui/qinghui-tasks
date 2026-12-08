@@ -36,9 +36,13 @@ assert.deepEqual(unknownTemplateVariables("没有变量"), []);
 
 assert.equal(validatePromptTemplate("").ok, true);
 assert.equal(validatePromptTemplate("时间 {{time}}").ok, true);
+assert.equal(validatePromptTemplate("{{ time }}").ok, true);
 assert.equal(validatePromptTemplate("{{unknown}}").ok, false);
 assert.match(validatePromptTemplate("{{unknown}}").error, /未知变量/);
 assert.equal(validatePromptTemplate("{{time").ok, false);
+assert.equal(validatePromptTemplate("前缀 {{oops 现在 {{time}}").ok, false);
+assert.equal(validatePromptTemplate("{{时间}}").ok, false);
+assert.equal(validatePromptTemplate("{{}}").ok, false);
 assert.equal(validatePromptTemplate("字".repeat(MAX_PROMPT_TEMPLATE_LENGTH)).ok, true);
 assert.equal(validatePromptTemplate("字".repeat(MAX_PROMPT_TEMPLATE_LENGTH + 1)).ok, false);
 

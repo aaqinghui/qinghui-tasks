@@ -71,25 +71,7 @@ export class AgentModelConfigStore {
       return AgentToolCatalog.names();
     }
     const raw = this.store.getSync('enabled_tools', '__missing__') as string;
-    if (raw === '__missing__') {
-      return AgentToolCatalog.names();
-    }
-    if (raw.length === 0) {
-      return [];
-    }
-    try {
-      const parsed = JSON.parse(raw) as string[];
-      const selected: string[] = [];
-      parsed.forEach((name: string) => {
-        if (AgentToolCatalog.isKnown(name) && selected.indexOf(name) < 0) {
-          selected.push(name);
-        }
-      });
-      return AgentToolCatalog.names().filter((name: string) => selected.indexOf(name) >= 0);
-    } catch (_) {
-      const selected: string[] = raw.split(',').map((name: string) => name.trim());
-      return AgentToolCatalog.names().filter((name: string) => selected.indexOf(name) >= 0);
-    }
+    return AgentToolCatalog.parseEnabled(raw === '__missing__' ? '' : raw, raw !== '__missing__');
   }
 
   promptTemplate(): string {

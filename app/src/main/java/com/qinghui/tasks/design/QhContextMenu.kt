@@ -39,7 +39,7 @@ internal data class QhContextAction(
     val onClick: () -> Unit,
 )
 
-/** A bottom action menu for long-press targets; dismisses before invoking the action. */
+/** A window-level bottom action menu for long-press targets; the action runs before the host dismisses it. */
 @Composable
 internal fun QhContextMenu(
     title: String?,
@@ -50,7 +50,7 @@ internal fun QhContextMenu(
         onDismiss = onDismiss,
         dismissOnBackdrop = true,
         panelModifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        shape = RoundedCornerShape(topStart = QhRadius.xl, topEnd = QhRadius.xl),
         backdrop = Color.Black.copy(alpha = 0.3f),
         color = AppSurface,
     ) {

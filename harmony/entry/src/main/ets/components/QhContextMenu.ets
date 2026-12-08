@@ -1,6 +1,5 @@
-import { QhFormHost, QhSheetHandle } from './QhFormHost';
-import { qhRole } from '../theme/AppearanceTheme';
-import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhSheetHandle } from './QhFormHost';
+import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 
 export class QhContextAction {
   label: string;
@@ -14,29 +13,16 @@ export class QhContextAction {
   }
 }
 
-/** A bottom action menu for long-press targets; dismisses before invoking the action. */
+/** The panel body; the page hosts it in a window-level bottom dialog. */
 @ComponentV2
 export struct QhContextMenu {
-  @Param page: string = '';
   @Param title: string = '';
   @Param actions: QhContextAction[] = [];
   @Param dark: boolean = false;
-  @Event onDismiss: () => void = () => {};
+  @Param bottomInset: number = 0;
+  @Event onAction: (action: QhContextAction) => void = (action: QhContextAction) => {};
 
   build() {
-    QhFormHost({
-      presentation: 'sheet',
-      customPanel: true,
-      dismissOnBackdrop: true,
-      page: this.page,
-      dark: this.dark,
-      onDismiss: this.onDismiss,
-      body: () => { this.panel() }
-    })
-  }
-
-  @Builder
-  panel() {
     Column({ space: 2 }) {
       QhSheetHandle({ dark: this.dark })
       if (this.title.length > 0) {
@@ -60,8 +46,7 @@ export struct QhContextMenu {
         .constraintSize({ minHeight: 48 })
         .padding({ left: 14, right: 14, top: 13, bottom: 13 })
         .onClick(() => {
-          action.onAction();
-          this.onDismiss();
+          this.onAction(action);
         })
         .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText(action.label)
@@ -69,11 +54,11 @@ export struct QhContextMenu {
       Row().height(QhSpacing.sm)
     }
     .width('100%')
-    .padding({ left: 12, right: 12, top: 6, bottom: 8 })
+    .padding({ left: 12, right: 12, top: 6, bottom: 8 + this.bottomInset })
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius({
-      topLeft: qhRole(this.page, 'sheet').radius,
-      topRight: qhRole(this.page, 'sheet').radius
+      topLeft: QhRadius.xl,
+      topRight: QhRadius.xl
     })
   }
 }

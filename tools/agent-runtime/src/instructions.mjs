@@ -71,15 +71,22 @@ export function unknownTemplateVariables(template) {
     return [];
   }
   const unknown = new Set();
-  for (const match of template.matchAll(/\{\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*\}\}/g)) {
-    if (!TEMPLATE_VARIABLES.includes(match[1])) {
-      unknown.add(match[1]);
+  let index = template.indexOf("{{");
+  while (index >= 0) {
+    const close = template.indexOf("}}", index + 2);
+    if (close < 0) {
+      break;
     }
+    const name = template.slice(index + 2, close).trim();
+    if (!TEMPLATE_VARIABLES.includes(name)) {
+      unknown.add(name);
+    }
+    index = template.indexOf("{{", close + 2);
   }
   return [...unknown];
 }
 
-/** Stable validation shared by the native editors and the runtime. */
+/** Validation mirrored by the native editors; keep the variable list and messages in sync. */
 export function validatePromptTemplate(template) {
   const value = typeof template === "string" ? template : "";
   if (value.length > MAX_PROMPT_TEMPLATE_LENGTH) {
@@ -89,17 +96,21 @@ export function validatePromptTemplate(template) {
       unknown: [],
     };
   }
-  const unknown = unknownTemplateVariables(value);
-  if (unknown.length > 0) {
-    return {
-      ok: false,
-      error: `未知变量：${unknown.map((name) => `{{${name}}}`).join("、")}`,
-      unknown,
-    };
-  }
-  const open = value.lastIndexOf("{{");
-  if (open >= 0 && value.indexOf("}}", open + 2) < 0) {
-    return { ok: false, error: "变量缺少结束的 }}", unknown: [] };
+  let index = value.indexOf("{{");
+  while (index >= 0) {
+    const close = value.indexOf("}}", index + 2);
+    if (close < 0) {
+      return { ok: false, error: "变量缺少结束的 }}", unknown: [] };
+    }
+    const name = value.slice(index + 2, close).trim();
+    if (!TEMPLATE_VARIABLES.includes(name)) {
+      return {
+        ok: false,
+        error: `未知变量：{{${name}}}`,
+        unknown: [name],
+      };
+    }
+    index = value.indexOf("{{", close + 2);
   }
   return { ok: true, error: "", unknown: [] };
 }
