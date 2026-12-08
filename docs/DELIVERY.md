@@ -30,7 +30,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.10.0（58），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.10.0-58.apk` | 以 Release 同名 `.sha256` 为准 |
-| HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `9f6e4955a94b8d20f9168501e1546a9de09ae75dd043795cce21ea70ea216512` |
+| HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `4eca9cc6b6a3c7bb41958af1787d21bde9d8f6e650e9db72ec5d520b3b3ddb86` |
 
 - 更新日志：[`docs/releases/v1.10.0.md`](releases/v1.10.0.md)。Release 同时附带最新 CLI tag 的 CLI/Skill。
 - 助手从底栏第 5 项进入，Android 与 HarmonyOS 共用 Pi 运行时、8 个工具、逐次审批、业务结果卡、会话历史/重命名/删除和 Durable 恢复。
@@ -38,6 +38,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 - 门禁：Android `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过；HarmonyOS Hypium 427/427、HAP 构建通过；运行时真实模型 E2E 覆盖创建任务、审批、业务卡、两会话、重命名、删除当前会话和空快照断言。
 - 设备验收（需求方当轮授权）：Android `emulator-5556` 完成助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史、重命名、删除当前会话、冷启动恢复和 200% 字体；HarmonyOS `127.0.0.1:5555` 完成模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史、重命名、删除当前会话、HAP 覆盖安装后冷启动恢复。
 - 修复回归：全新安装后先进入助手（无配置），再保存 API Key，运行时重建并进入可发送状态；发送、回复和冷启动恢复复测通过。修复提交 `ba06cf8b`。
+- 双端助手 UI 对齐提交 `42354b4b`：鸿蒙 AI 气泡、工具/结果卡表面色与圆角、空态建议、审批参数和确认色、模型设置字段与密码显隐、输入区多行与键盘发送；Android 修复输入区与键盘重复留白、点击外部/系统返回后输入框持续聚焦。Android `emulator-5556` 实测手势/三键导航键盘、焦点、200% 字体与深色；HarmonyOS `127.0.0.1:5555` 实测键盘避让、底栏复位、深色和大字号。Harmony 真实 AI 气泡、工具行、结果卡、审批/历史弹窗未用真实消息目视验收，依据源码和 Android 同状态参照；Harmony 系统最大字号未实测。
 - 未做：HarmonyOS 最大字号、TalkBack、视觉金标、HarmonyOS `requestInStream` HTTP 错误状态和通知实际触发。HarmonyOS 端仍为 unsigned Debug HAP。
 
 ## 最近删除生命周期 · Android 1.9.1（57）正式包与 HarmonyOS 0.4.1（25）
