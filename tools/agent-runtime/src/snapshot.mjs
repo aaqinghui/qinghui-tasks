@@ -75,6 +75,40 @@ export function toolResultData(message) {
   return details;
 }
 
+/**
+ * Thrown tool errors reach pi as plain text (`CODE: message`). Keep the
+ * user-facing part so a failed row can explain itself instead of always
+ * showing the generic fallback.
+ */
+export function toolResultError(message) {
+  if (!message || message.isError !== true || !Array.isArray(message.content)) {
+    return "";
+  }
+  const block = message.content.find((item) => item && item.type === "text" &&
+    typeof item.text === "string");
+  let raw = block ? block.text.trim() : "";
+  if (raw.length === 0) {
+    return "";
+  }
+  // pi wraps thrown tool errors as `<harness>\n[error] CODE: message\n</harness>`.
+  const harness = raw.match(/^<harness>\s*\[error\]\s*([\s\S]*?)\s*<\/harness>$/);
+  if (harness) {
+    raw = harness[1].trim();
+  } else {
+    raw = raw.replace(/^<harness>\s*/, "").replace(/\s*<\/harness>$/, "");
+    raw = raw.replace(/^\[error\]\s*/, "");
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return typeof parsed.message === "string" ? parsed.message.trim().slice(0, 300) : "";
+    }
+  } catch (_) {
+    // Plain text from a thrown error, not JSON.
+  }
+  return raw.replace(/^[A-Z][A-Z0-9_]*:\s*/, "").slice(0, 300);
+}
+
 function normalizedTask(task) {
   if (!task || typeof task !== "object") {
     return null;
@@ -122,10 +156,11 @@ export function toolResultsFromEntries(entries) {
     const callId = typeof message.toolCallId === "string" ? message.toolCallId : "";
     const isError = message.isError === true;
     const rejected = data !== null && data.code === "USER_REJECTED";
+    const errorText = rejected ? "" : toolResultError(message);
     const task = normalizedTask(taskOf(data));
     const deleted = deletedOf(toolName, data, isError);
     if (callId.length > 0) {
-      byCallId.set(callId, { data, task, deleted, isError, rejected });
+      byCallId.set(callId, { data, task, deleted, isError, rejected, errorText });
     }
     if (!task && !deleted) {
       continue;
@@ -219,7 +254,7 @@ function attachResult(call, result, resolveProjectName) {
     if (result.isError) {
       const message = result.data && typeof result.data.message === "string"
         ? result.data.message
-        : "工具执行失败";
+        : result.errorText || "工具执行失败";
       call.error = message;
     }
     const summary = summarizeToolResult(call.name, result.data, result.isError, {

@@ -163,6 +163,26 @@ assert.equal(failedMessages[0].toolCalls[0].status, "failed");
 assert.equal(failedMessages[0].toolCalls[0].result.isError, true);
 assert.equal(failedMessages[0].toolCalls[0].resultSummary, "执行失败");
 
+// Thrown tool errors keep their Chinese message instead of the generic fallback.
+const thrownEntries = [
+  entry(22, "pi.assistant", {
+    role: "assistant",
+    content: [{ type: "toolCall", id: "call_thrown", name: "task_create", arguments: { title: "交周报" } }],
+  }),
+  entry(23, "pi.tool-result", {
+    role: "toolResult",
+    toolCallId: "call_thrown",
+    toolName: "task_create",
+    isError: true,
+    content: [{ type: "text", text: "<harness>\n[error] INVALID_ARGUMENT: 时间格式必须是 HH:mm\n</harness>" }],
+    details: null,
+  }),
+];
+const thrown = toolResultsFromEntries(thrownEntries);
+const thrownMessages = buildSnapshotMessages(thrownEntries, { byCallId: thrown.byCallId });
+assert.equal(thrownMessages[0].toolCalls[0].status, "failed");
+assert.equal(thrownMessages[0].toolCalls[0].error, "时间格式必须是 HH:mm");
+
 // Read summaries accept both Android (direct) and HarmonyOS (wrapped) shapes.
 assert.equal(
   summarizeToolResult("metadata_list", {
