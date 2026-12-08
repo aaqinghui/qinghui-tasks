@@ -17,8 +17,14 @@ import com.qinghui.tasks.data.Task
 internal class PlanningDrag {
     var point by mutableStateOf<Offset?>(null)
         private set
+    var activeTaskId by mutableStateOf<String?>(null)
+        private set
+    fun start(task: Task) { activeTaskId = task.id }
     fun move(to: Offset) { point = to }
-    fun cancel() { point = null }
+    fun cancel() {
+        point = null
+        activeTaskId = null
+    }
 }
 
 @Composable
@@ -36,6 +42,7 @@ internal fun Modifier.planningDrag(
         detectDragGesturesAfterLongPress(
             onDragStart = { offset ->
                 moved = false
+                drag.start(task)
                 coordinates.toRoot(offset)?.let(drag::move)
             },
             onDrag = { change, _ ->

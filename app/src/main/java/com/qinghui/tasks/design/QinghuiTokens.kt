@@ -33,6 +33,8 @@ internal object QhControl {
     val taskRowMinHeight = 56.dp
     val taskScheduleToolMaxWidth = 132.dp
     val calendarCellMinHeight = 78.dp
+    val boardColumnWidth = 205.dp
+    val boardModeWidth = 148.dp
     val taskCheckTouch = 40.dp
     val taskCheckInner = 21.dp
     val sheetHandleWidth = 36.dp
