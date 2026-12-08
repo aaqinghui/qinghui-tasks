@@ -39,11 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.commands.TaskCommandCoordinator
@@ -176,7 +178,7 @@ internal fun ProjectBoard(
     val columns = remember(project.id, tasks, statuses) { projectBoardColumns(project.id, statuses, tasks) }
     val byColumn = remember(tasks) { tasksInManualOrder(tasks).groupBy { it.boardColumn() } }
     val drag = remember(project.id) { PlanningDrag() }
-    val sections = qhBoardUsesSections()
+    val sections = qhBoardUsesSections() || LocalDensity.current.fontScale >= 1.5f
     val targets = remember(project.id, columns, sections) { mutableMapOf<Pair<String, String?>, Rect>() }
     val columnStyle = qhStyle(QhRole.Column)
     val cardStyle = qhStyle(QhRole.Card)
@@ -223,12 +225,20 @@ internal fun ProjectBoard(
         }
     }
     val columnTitle: @Composable (ProjectBoardColumn, Color) -> Unit = { column, background ->
-        Text(column.name, color = heading.accent?.emphasis ?: Ink, style = MaterialTheme.typography.titleMedium)
-        Text(
-            "${byColumn[column.id].orEmpty().size} 项",
-            color = qhReadableContentColor(MutedStrong, background),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                column.name,
+                modifier = Modifier.weight(1f),
+                color = heading.accent?.emphasis ?: Ink,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+            )
+            Text(
+                "${byColumn[column.id].orEmpty().size} 项",
+                color = qhReadableContentColor(MutedStrong, background),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -248,16 +258,22 @@ internal fun ProjectBoard(
                     item("column:${column.id}") {
                         val target = column.id to null
                         DisposableEffect(target) { onDispose { targets.remove(target) } }
+                        val highlighted by remember(column, drag, targets) {
+                            derivedStateOf {
+                                column.available && drag.point?.let { targets[target]?.contains(it) } == true
+                            }
+                        }
+                        val laneBackground = if (highlighted) columnStyle.accent?.soft ?: BlueSoft else laneColor
                         Column(
                             Modifier.fillMaxWidth().onGloballyPositioned { targets[target] = it.boundsInRoot() }
-                                .background(laneColor, shape).padding(QhSpacing.xs)
+                                .background(laneBackground, shape).padding(QhSpacing.xs)
                                 .testTag("board-column-${column.id}"),
                         ) {
-                            columnTitle(column, laneColor)
+                            columnTitle(column, laneBackground)
                             if (cards.isEmpty()) {
                                 Text(
                                     "暂无任务",
-                                    color = qhReadableContentColor(MutedStrong, laneColor),
+                                    color = qhReadableContentColor(MutedStrong, laneBackground),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(QhSpacing.xs),
                                 )

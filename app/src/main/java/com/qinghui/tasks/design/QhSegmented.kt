@@ -1,12 +1,9 @@
 package com.qinghui.tasks.design
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -51,33 +48,37 @@ internal fun QhSegmented(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(44.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = QhControl.minTouch)
                 .clip(shape)
                 .background(Line)
-                .padding(QhSpacing.xxs)
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
         ) {
             labels.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                        .clip(shape)
-                        .background(if (selected) Surface else Color.Transparent)
+                    modifier = Modifier.weight(1f).heightIn(min = QhControl.minTouch)
                         .selectable(
                             selected = selected,
                             role = Role.Tab,
                             onClick = { onSelect(index) },
-                        ),
+                        )
+                        .padding(horizontal = QhSpacing.xxs, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        label,
-                        color = if (selected) selectedColor else MutedStrong,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp)
+                            .clip(shape)
+                            .background(if (selected) Surface else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (selected) selectedColor else MutedStrong,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 2,
+                        )
+                    }
                 }
             }
         }
