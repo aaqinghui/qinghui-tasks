@@ -37,6 +37,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 - Android 数据库升级到 v19、HarmonyOS RelationalStore 升级到 v14，新增 `agent_operations`；模型 API Key 分别保存在 Android Keystore 和 HarmonyOS Asset Store，不进入源码或 Git。
 - 门禁：Android `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过；HarmonyOS Hypium 427/427、HAP 构建通过；运行时真实模型 E2E 覆盖创建任务、审批、业务卡、两会话、重命名、删除当前会话和空快照断言。
 - 设备验收（需求方当轮授权）：Android `emulator-5556` 完成助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史、重命名、删除当前会话、冷启动恢复和 200% 字体；HarmonyOS `127.0.0.1:5555` 完成模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史、重命名、删除当前会话、HAP 覆盖安装后冷启动恢复。
+- 修复回归：全新安装后先进入助手（无配置），再保存 API Key，运行时重建并进入可发送状态；发送、回复和冷启动恢复复测通过。修复提交 `ba06cf8b`。
 - 未做：HarmonyOS 最大字号、TalkBack、视觉金标、HarmonyOS `requestInStream` HTTP 错误状态和通知实际触发。HarmonyOS 端仍为 unsigned Debug HAP。
 
 ## 最近删除生命周期 · Android 1.9.1（57）正式包与 HarmonyOS 0.4.1（25）
