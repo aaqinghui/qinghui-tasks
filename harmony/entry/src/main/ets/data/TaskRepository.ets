@@ -1970,9 +1970,23 @@ export class TaskRepository {
     return purged.length;
   }
 
-  async purgeFromTrash(taskId: string): Promise<boolean> {
-    const purged = await this.purgeFromTrashMany([taskId]);
-    return purged.length > 0;
+  private async trashTasksById(transaction: relationalStore.Transaction, ids: string[],
+    purged: boolean): Promise<Task[]> {
+    const tasks: Task[] = [];
+    for (let start = 0; start < ids.length; start += 200) {
+      const chunk = ids.slice(start, start + 200);
+      const values = await transaction.querySql(
+        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
+         WHERE id IN (${chunk.map((_id: string) => '?').join(', ')})
+           AND deleted = 1 AND purged_at ${purged ? '= 0' : '> 0'}`,
+        chunk
+      );
+      const rows = this.readTasks(values);
+      for (const row of rows) {
+        tasks.push(row);
+      }
+    }
+    return tasks;
   }
 
   async purgeFromTrashMany(taskIds: string[]): Promise<Task[]> {
@@ -1983,12 +1997,7 @@ export class TaskRepository {
     const now = Date.now();
     const purged = await this.taskTransaction(async (transaction: relationalStore.Transaction):
       Promise<Task[]> => {
-      const values = await transaction.querySql(
-        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
-         WHERE id IN (${ids.map((_id: string) => '?').join(', ')}) AND deleted = 1 AND purged_at = 0`,
-        ids
-      );
-      const tasks = this.readTasks(values);
+      const tasks = await this.trashTasksById(transaction, ids, true);
       const changes = tasks.map((task: Task): TaskEditChange =>
         new TaskEditChange(task, withTrashPurged(task, now)));
       if (changes.length > 0) {
@@ -2002,11 +2011,6 @@ export class TaskRepository {
     return purged;
   }
 
-  async clearTrashPurge(taskId: string): Promise<boolean> {
-    const restored = await this.clearTrashPurgeMany([taskId]);
-    return restored.length > 0;
-  }
-
   async clearTrashPurgeMany(taskIds: string[]): Promise<Task[]> {
     const ids = Array.from(new Set(taskIds.filter((id: string) => id.length > 0)));
     if (ids.length === 0) {
@@ -2015,12 +2019,7 @@ export class TaskRepository {
     const now = Date.now();
     const restored = await this.taskTransaction(async (transaction: relationalStore.Transaction):
       Promise<Task[]> => {
-      const values = await transaction.querySql(
-        `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
-         WHERE id IN (${ids.map((_id: string) => '?').join(', ')}) AND deleted = 1 AND purged_at > 0`,
-        ids
-      );
-      const tasks = this.readTasks(values);
+      const tasks = await this.trashTasksById(transaction, ids, false);
       const changes = tasks.map((task: Task): TaskEditChange =>
         new TaskEditChange(task, withoutTrashPurge(task, now)));
       if (changes.length > 0) {

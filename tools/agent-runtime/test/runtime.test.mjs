@@ -193,6 +193,12 @@ await waitFor(() => {
 });
 const replacementConversationId = messages.filter((message) => message.type === "agentHistory").pop()
   .conversations[0].id;
+assert.ok(messages.some((message) => message.type === "agentMarkdown" &&
+  Array.isArray(message.messages) &&
+  message.messages.some((item) => Array.isArray(item.blocks) && item.blocks.length > 0)),
+  "expected Markdown AST for assistant messages");
+assert.ok(messages.some((message) => message.type === "agentMarkdown" && message.streaming !== null),
+  "expected streaming Markdown AST while the model runs");
 const replacementSnapshot = messages.filter((message) => message.type === "agentSnapshot").pop();
 assert.equal(replacementSnapshot.conversationId, replacementConversationId);
 assert.equal(replacementSnapshot.messages.length, 0,

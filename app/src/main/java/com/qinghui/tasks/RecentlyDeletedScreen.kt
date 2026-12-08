@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhOrder
@@ -149,7 +151,7 @@ internal fun RecentlyDeletedScreen(
         purgingIds = ids.toSet()
         deleteCandidates = emptyList()
         scope.launch {
-            try {
+            val outcome = try {
                 commands.purgeFromTrash(state.generation, ids)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -166,10 +168,11 @@ internal fun RecentlyDeletedScreen(
             refresh++
             onChanged(emptyList())
             selection = selection.exit()
-            val message = if (tasks.size == 1) {
+            val affected = outcome.affectedCount
+            val message = if (tasks.size == 1 && affected <= 1) {
                 QhInteractionRules.trashDeletedMessageTemplate.replace("%s", tasks.first().title)
             } else {
-                QhInteractionRules.trashBatchDeletedMessageTemplate.replace("%d", tasks.size.toString())
+                QhInteractionRules.trashBatchDeletedMessageTemplate.replace("%d", affected.toString())
             }
             val result = snackbar.showQhSnackbar(
                 message = message,
@@ -219,7 +222,7 @@ internal fun RecentlyDeletedScreen(
             if (selecting) {
                 PlanningTopBar(
                     title = QhInteractionRules.trashSelectedCountTemplate.replace("%d", selectedCount.toString()),
-                    onBack = { selection = selection.exit() },
+                    onBack = { if (!busy) selection = selection.exit() },
                     backIcon = Icons.Filled.Close,
                     backDescription = QhInteractionRules.trashExitSelection,
                     actions = {
@@ -249,6 +252,7 @@ internal fun RecentlyDeletedScreen(
                                     choosing = null
                                     selection = selection.start()
                                 },
+                                enabled = !busy,
                                 modifier = Modifier.testTag("trash-enter-selection"),
                             ) {
                                 Text(QhInteractionRules.trashSelectAction)
@@ -297,7 +301,14 @@ internal fun RecentlyDeletedScreen(
                                                 checked = selected,
                                                 onCheckedChange = { selection = selection.toggle(task.id) },
                                                 enabled = !busy,
-                                                modifier = Modifier.testTag("trash-check-${task.id}"),
+                                                modifier = Modifier.testTag("trash-check-${task.id}")
+                                                    .semantics {
+                                                        contentDescription = if (selected) {
+                                                            "取消选择：${task.title}"
+                                                        } else {
+                                                            "选择：${task.title}"
+                                                        }
+                                                    },
                                             )
                                         }
                                         Column(Modifier.weight(1f)) {
@@ -400,11 +411,11 @@ internal fun RecentlyDeletedScreen(
                                 modifier = Modifier.weight(1f).testTag("trash-delete-selected"),
                             ) {
                                 Text(
-                                    when {
-                                        purgingIds.isNotEmpty() -> QhInteractionRules.trashBatchDeletingLabel
-                                        selectedCount > 0 -> QhInteractionRules.trashBatchDeleteActionTemplate
+                                    if (purgingIds.isNotEmpty()) {
+                                        QhInteractionRules.trashBatchDeletingLabel
+                                    } else {
+                                        QhInteractionRules.trashBatchDeleteActionTemplate
                                             .replace("%d", selectedCount.toString())
-                                        else -> QhInteractionRules.trashDeleteAction
                                     },
                                 )
                             }

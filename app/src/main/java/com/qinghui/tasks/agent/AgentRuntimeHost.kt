@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -49,6 +50,11 @@ class AgentRuntimeHost private constructor(context: Context) {
     private val approvedOperations = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var lastSnapshotJson: String? = null
+    private val markdownMessages = ConcurrentHashMap<String, JSONObject>()
+    @Volatile
+    private var markdownStreaming: JSONObject? = null
+    @Volatile
+    private var markdownConversationId: String = ""
 
     private val httpBridge = AgentHttpBridge { event ->
         evaluate("window.QhHostHttp && window.QhHostHttp.dispatch(${JSONObject.quote(event)})")
@@ -91,6 +97,18 @@ class AgentRuntimeHost private constructor(context: Context) {
     fun isAgentReady(): Boolean = _state.value.agentReady
 
     fun lastSnapshot(): String? = lastSnapshotJson
+
+    fun lastMarkdown(): JSONObject? {
+        if (markdownMessages.isEmpty() && markdownStreaming == null) {
+            return null
+        }
+        return JSONObject()
+            .put("type", "agentMarkdown")
+            .put("conversationId", markdownConversationId)
+            .put("reset", true)
+            .put("messages", JSONArray(markdownMessages.values.toList()))
+            .put("streaming", markdownStreaming ?: JSONObject.NULL)
+    }
 
     fun send(text: String) {
         if (text.isBlank()) return
@@ -258,6 +276,25 @@ class AgentRuntimeHost private constructor(context: Context) {
                     "agentReady" -> _state.update { it.copy(agentReady = true) }
 
                     "agentConfigMissing" -> _state.update { it.copy(agentReady = false) }
+
+                    "agentMarkdown" -> {
+                        val conversationId = event.optString("conversationId")
+                        if (event.optBoolean("reset") || conversationId != markdownConversationId) {
+                            markdownMessages.clear()
+                            markdownStreaming = null
+                            markdownConversationId = conversationId
+                        }
+                        val messages = event.optJSONArray("messages") ?: JSONArray()
+                        for (index in 0 until messages.length()) {
+                            val item = messages.optJSONObject(index) ?: continue
+                            val id = item.optString("id")
+                            if (id.isNotBlank()) {
+                                markdownMessages[id] = item
+                            }
+                        }
+                        markdownStreaming = event.optJSONObject("streaming")
+                        _state.update { it.copy(agentReady = true) }
+                    }
 
                     "error" -> _state.update {
                         it.copy(error = event.optString("error"), ready = false, agentReady = false)

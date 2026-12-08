@@ -20,6 +20,7 @@ internal data class TaskCommandOutcome(
     val undoTask: Task? = null,
     val message: String? = null,
     val applied: Boolean = true,
+    val affectedCount: Int = 0,
 )
 
 internal data class TaskOrganizationOutcome(
@@ -215,7 +216,7 @@ internal class TaskCommandCoordinator(
                 val purged = repository.purgeFromTrash(ids)
                 if (purged.isEmpty()) error("任务已从最近删除中移除")
                 val message = if (purged.size == 1) "已删除「${purged.first().title}」" else "已删除 ${purged.size} 项任务"
-                TaskCommandOutcome(message = message)
+                TaskCommandOutcome(message = message, affectedCount = purged.size)
             }
         }
 
@@ -224,7 +225,7 @@ internal class TaskCommandCoordinator(
             withContext(Dispatchers.IO) {
                 val restored = repository.clearTrashPurge(ids)
                 if (restored.isEmpty()) error("任务已同步，无法撤销")
-                TaskCommandOutcome(message = "已撤销删除")
+                TaskCommandOutcome(message = "已撤销删除", affectedCount = restored.size)
             }
         }
 

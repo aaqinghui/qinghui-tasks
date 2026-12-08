@@ -5,13 +5,15 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "sync": "node scripts/sync-assets.mjs",
-    "test": "node test/runtime.test.mjs"
+    "test": "node test/runtime.test.mjs",
+    "test:markdown": "node test/markdown.test.mjs"
   },
   "dependencies": {
     "@earendil-works/chord": "1.8.0",
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-durable": "1.8.0",
-    "@earendil-works/pi-schema": "1.8.0"
+    "@earendil-works/pi-schema": "1.8.0",
+    "markdown-it": "15.0.3"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

@@ -10,12 +10,14 @@ import {
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
 import { arr, bool, num, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import { markdownToAst } from "./markdown.mjs";
 
 const context = BACKGROUND_CONTEXT;
 const DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
 const DEFAULT_MODEL = "deepseek-v4.1-flash";
 const DATABASE_NAME = "qh-agent-v1";
 const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
+const MARKDOWN_INTERVAL_MS = 120;
 
 let state = null;
 let starting = null;
@@ -26,6 +28,11 @@ let taskResultsInitialized = false;
 const announcedTaskChanges = new Set();
 const pendingApprovals = new Map();
 const httpRequests = new Map();
+const markdownCache = new Map();
+let streamingMarkdownCache = { text: "", ast: null };
+let lastStreamingMarkdownText = "";
+let lastMarkdownAt = 0;
+let markdownReset = true;
 
 function dispatchHttp(raw) {
   const event = JSON.parse(raw);
@@ -307,6 +314,74 @@ function announceTaskChanges(results) {
   }
 }
 
+function resetMarkdown() {
+  markdownCache.clear();
+  streamingMarkdownCache = { text: "", ast: null };
+  lastStreamingMarkdownText = "";
+  lastMarkdownAt = 0;
+  markdownReset = true;
+}
+
+function markdownForMessage(id, text) {
+  const key = String(id);
+  const cached = markdownCache.get(key);
+  if (cached && cached.text === text) {
+    return { ast: cached.ast, changed: false };
+  }
+  const ast = markdownToAst(text);
+  markdownCache.set(key, { text, ast });
+  return { ast, changed: true };
+}
+
+function publishMarkdown(messages, streamingText, running) {
+  if (!state) {
+    return;
+  }
+  const now = Date.now();
+  const force = markdownReset || !running;
+  if (!force && now - lastMarkdownAt < MARKDOWN_INTERVAL_MS) {
+    return;
+  }
+  const reset = markdownReset;
+  const changed = [];
+  for (const message of messages) {
+    if (!message || message.role !== "assistant" || typeof message.text !== "string" ||
+        message.text.length === 0) {
+      continue;
+    }
+    const result = markdownForMessage(message.id, message.text);
+    if (reset || result.changed) {
+      changed.push({ id: String(message.id), blocks: result.ast.blocks });
+    }
+  }
+  const currentStreaming = running && typeof streamingText === "string" ? streamingText : "";
+  let streaming = null;
+  let streamingChanged = currentStreaming !== lastStreamingMarkdownText;
+  if (currentStreaming.length > 0) {
+    if (streamingMarkdownCache.text !== currentStreaming) {
+      streamingMarkdownCache = {
+        text: currentStreaming,
+        ast: markdownToAst(currentStreaming),
+      };
+    }
+    streaming = { id: "streaming", blocks: streamingMarkdownCache.ast.blocks };
+  } else {
+    streamingMarkdownCache = { text: "", ast: null };
+  }
+  if (reset || changed.length > 0 || streamingChanged) {
+    post({
+      type: "agentMarkdown",
+      conversationId: String(state.conversation.id),
+      reset,
+      messages: changed,
+      streaming,
+    });
+    lastStreamingMarkdownText = currentStreaming;
+    markdownReset = false;
+    lastMarkdownAt = now;
+  }
+}
+
 function publishSnapshot(view) {
   if (!state) {
     return;
@@ -339,16 +414,19 @@ function publishSnapshot(view) {
   } else {
     lastFailureSignature = "";
   }
+  const messages = messagesFromEntries(view.entries);
+  const streamingText = textOf(generation);
   post({
     type: "agentSnapshot",
     conversationId: String(state.conversation.id),
     status: live.run ? (generation ? "streaming" : "tool") : "idle",
-    messages: messagesFromEntries(view.entries),
+    messages,
     results,
-    streamingText: textOf(generation),
+    streamingText,
     tools,
     failure,
   });
+  publishMarkdown(messages, streamingText, Boolean(live.run));
 }
 
 function nativeTool(name, description, parameters) {
@@ -528,6 +606,7 @@ async function openRuntime(config) {
   });
   taskResultsInitialized = false;
   announcedTaskChanges.clear();
+  resetMarkdown();
   return { harness, conversation, watch, config };
 }
 
@@ -647,6 +726,7 @@ async function newConversation() {
     announcedTaskChanges.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
+    resetMarkdown();
     publishSnapshot(watch.value);
     post({ type: "agentReady", conversationId: String(conversation.id) });
   } catch (error) {
@@ -846,6 +926,7 @@ async function openConversation(id) {
     announcedTaskChanges.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
+    resetMarkdown();
     publishSnapshot(watch.value);
     post({ type: "agentReady", conversationId: String(conversation.id) });
   } catch (error) {

@@ -234,7 +234,7 @@ export struct TaskBoardView {
         this.card(task)
       }, (task: Task) => task.id)
       if (group.tasks.length === 0) {
-        Text('暂无任务').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).muted)
+        Text('暂无任务').fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).mutedStrong)
           .width('100%').padding(QhSpacing.xs)
       }
       if (group.tasks.length > this.limit) {
