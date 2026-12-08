@@ -102,6 +102,7 @@ export struct QhConfirmDialog {
   @Param title: string = '';
   @Param body: string = '';
   @Param confirmLabel: string = '';
+  @Param confirmTone: string = 'danger';
   @Param cancelLabel: string = '取消';
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
@@ -137,7 +138,7 @@ export struct QhConfirmDialog {
       Row({ space: qhRole(this.scope(), 'dialog').gap }) {
         Blank()
         QhTextButton({ label: this.cancelLabel, dark: this.dark, onTap: this.onCancel })
-        QhTextButton({ label: this.confirmLabel, tone: 'danger', dark: this.dark, contrastSafe: false,
+        QhTextButton({ label: this.confirmLabel, tone: this.confirmTone, dark: this.dark, contrastSafe: false,
           onTap: this.onConfirm })
       }
       .width('100%')

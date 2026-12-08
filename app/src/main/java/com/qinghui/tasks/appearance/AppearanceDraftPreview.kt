@@ -45,9 +45,9 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.qinghui.tasks.AppTextSize
 import com.qinghui.tasks.Canvas
-import com.qinghui.tasks.ControlSurface
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
+import com.qinghui.tasks.Line
 import com.qinghui.tasks.MatrixBoard
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.QinghuiTheme
@@ -237,8 +237,8 @@ private fun DraftBoard() {
     val lanes = listOf("待处理" to "准备会议", "进行中" to "整理素材", "已完成" to "核对日程")
     val section: @Composable (Pair<String, String>, Modifier) -> Unit = { (name, task), modifier ->
         Column(
-            modifier.background(qhStyle(QhRole.Column).accent?.soft ?: ControlSurface, shape)
-                .padding(qhStyle(QhRole.Column).space(QhSpacing.sm)),
+            modifier.background(qhStyle(QhRole.Column).accent?.soft ?: Line, shape)
+                .padding(QhSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
         ) {
             Text(name, style = MaterialTheme.typography.titleSmall)

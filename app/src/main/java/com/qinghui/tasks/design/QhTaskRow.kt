@@ -88,6 +88,8 @@ internal fun QhTaskRow(
     groupDate: String? = null,
     completionTransition: Boolean = false,
     completionPending: Boolean = false,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues? = null,
+    showCategory: Boolean = true,
 ) {
     val context = LocalContext.current
     val largeFont = LocalDensity.current.fontScale >= 1.5f
@@ -139,7 +141,12 @@ internal fun QhTaskRow(
                         }
                     },
                 )
-                .padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
+                .padding(
+                    contentPadding ?: androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = QhSpacing.sm,
+                        vertical = style.space(QhSpacing.xs),
+                    ),
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
@@ -323,7 +330,7 @@ internal fun QhTaskRow(
                 }
             }
             Spacer(Modifier.width(QhSpacing.xs))
-            if (!externalEvent) {
+            if (!externalEvent && showCategory) {
                 Box {
                     TaskCategoryBadge(task.categoryId, categories)
                 }

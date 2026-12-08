@@ -58,6 +58,7 @@ export class QhColors {
   ink: string;
   canvas: string;
   surface: string;
+  controlSurface: string;
   muted: string;
   mutedStrong: string;
   line: string;
@@ -89,6 +90,7 @@ export class QhColors {
     this.muted = dark ? '#929CB1' : '#8B93A7';
     this.mutedStrong = dark ? '#BCC5D5' : '#6F778A';
     this.line = dark ? '#2A3040' : '#E8EBF2';
+    this.controlSurface = mixQhColor(hexChannels(this.surface), this.line, 0.32);
     this.interactiveOutline = dark ? this.muted : this.mutedStrong;
     this.green = dark ? '#66C7AB' : '#4FAF91';
     this.greenSoft = dark ? '#17362E' : '#EAF7F2';
@@ -221,6 +223,8 @@ export class QhControl {
   static readonly bottomBarHeight: number = 64;
   static readonly taskRowMinHeight: number = 56;
   static readonly taskScheduleToolMaxWidth: number = 132;
+  static readonly boardColumnWidth: number = 205;
+  static readonly boardModeWidth: number = 148;
   static readonly taskCheckTouch: number = 40;
   static readonly taskCheckInner: number = 21;
   static readonly sheetHandleWidth: number = 36;

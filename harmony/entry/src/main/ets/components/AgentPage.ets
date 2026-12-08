@@ -4,7 +4,7 @@ import { QhTopBar } from './QhNavigation';
 import { QhIcon } from './QhIcon';
 import { QhConfirmDialog } from './QhFeedback';
 import { QhContentDialog } from './QhContentDialog';
-import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 
 interface AgentMessageJson {
@@ -168,6 +168,13 @@ export struct AgentPage {
     ];
   }
 
+  private openConfig(): void {
+    this.baseUrl = this.host.baseUrl();
+    this.model = this.host.model();
+    this.apiKey = '';
+    this.configOpen = true;
+  }
+
   private snapshot(): AgentSnapshotView {
     const view = new AgentSnapshotView();
     if (this.host.snapshotJson.length === 0) {
@@ -292,14 +299,16 @@ export struct AgentPage {
         icon: 'add',
         label: '新会话',
         dark: this.dark,
-        isEnabled: this.host.hasModelConfig && !this.host.connecting && this.host.online,
+        iconColor: qhColors(this.dark).ink,
+        isEnabled: this.host.hasModelConfig && !this.host.connecting,
         onTap: () => { this.host.newConversation(); }
       })
       QhIconButton({
         icon: 'list',
         label: '历史',
         dark: this.dark,
-        isEnabled: this.host.hasModelConfig && !this.host.connecting && this.host.online,
+        iconColor: qhColors(this.dark).ink,
+        isEnabled: this.host.hasModelConfig && !this.host.connecting,
         onTap: () => {
           this.host.requestHistory();
           this.historyOpen = true;
@@ -309,7 +318,8 @@ export struct AgentPage {
         icon: 'settings',
         label: '设置',
         dark: this.dark,
-        onTap: () => { this.configOpen = true; }
+        iconColor: qhColors(this.dark).ink,
+        onTap: () => { this.openConfig(); }
       })
     }
   }
@@ -323,9 +333,9 @@ export struct AgentPage {
           .fontSize(QhType.bodyMediumSize)
           .fontColor(qhColors(this.dark).muted)
       } else {
-      Column({ space: QhSpacing.sm }) {
+      Column({ space: QhSpacing.md }) {
         Stack() {
-          QhIcon({ name: 'assistant', iconSize: 32, color: qhColors(this.dark).primary })
+          QhIcon({ name: 'assistant', iconSize: 30, color: qhColors(this.dark).primary })
         }
         .width(64)
         .height(64)
@@ -349,7 +359,7 @@ export struct AgentPage {
         QhButton({
           label: '配置模型',
           dark: this.dark,
-          onTap: () => { this.configOpen = true; }
+          onTap: () => { this.openConfig(); }
         })
       } else {
         Column({ space: QhSpacing.xs }) {
@@ -358,7 +368,7 @@ export struct AgentPage {
               label: suggestion,
               selected: false,
               dark: this.dark,
-              outlined: true,
+              wide: true,
               onTap: () => { this.draft = suggestion; }
             })
           }, (suggestion: string) => suggestion)
@@ -381,8 +391,8 @@ export struct AgentPage {
         .fontSize(QhType.bodyLargeSize)
         .lineHeight(QhType.bodyLargeLine)
         .fontColor(qhColors(this.dark).ink)
-        .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).canvas)
-        .borderRadius(QhSpacing.sm)
+        .backgroundColor(message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
+        .borderRadius(QhRadius.input)
     }
     .width('100%')
     .justifyContent(message.user ? FlexAlign.End : FlexAlign.Start)
@@ -401,8 +411,10 @@ export struct AgentPage {
     }
     .width('100%')
     .padding(QhSpacing.sm)
-    .backgroundColor(qhColors(this.dark).canvas)
-    .borderRadius(QhSpacing.sm)
+    .backgroundColor(qhColors(this.dark).controlSurface)
+    .borderRadius(QhRadius.md)
+    .accessibilityGroup(true)
+    .accessibilityText(`工具 ${tool.name}，${this.toolLabel(tool.status)}`)
   }
 
   @Builder
@@ -413,6 +425,7 @@ export struct AgentPage {
         label: '会话名称',
         dark: this.dark,
         labelInside: true,
+        filled: true,
         multiline: false,
         onValueChange: (value: string) => { this.renameTitle = value; }
       })
@@ -428,6 +441,7 @@ export struct AgentPage {
         label: '接口地址',
         dark: this.dark,
         labelInside: true,
+        filled: true,
         multiline: false,
         onValueChange: (value: string) => { this.baseUrl = value; }
       })
@@ -436,6 +450,7 @@ export struct AgentPage {
         label: '模型',
         dark: this.dark,
         labelInside: true,
+        filled: true,
         multiline: false,
         onValueChange: (value: string) => { this.model = value; }
       })
@@ -444,6 +459,7 @@ export struct AgentPage {
         label: 'API Key',
         dark: this.dark,
         labelInside: true,
+        filled: true,
         multiline: false,
         inputType: InputType.Password,
         onValueChange: (value: string) => { this.apiKey = value; }
@@ -459,9 +475,20 @@ export struct AgentPage {
         value: this.draft,
         placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
         dark: this.dark,
-        multiline: false,
+        multiline: true,
+        autoGrow: true,
+        submitOnEnter: true,
+        filled: true,
         isEnabled: this.host.hasModelConfig && this.host.online && !this.host.connecting,
-        onValueChange: (value: string) => { this.draft = value; }
+        onValueChange: (value: string) => { this.draft = value; },
+        onSubmit: () => {
+          if (this.host.hasModelConfig && this.host.online && !this.host.connecting &&
+            !this.busy(view) && this.draft.trim().length > 0) {
+            this.host.error = '';
+            this.host.send(this.draft);
+            this.draft = '';
+          }
+        }
       })
         .layoutWeight(1)
       if (this.busy(view)) {
@@ -518,7 +545,7 @@ export struct AgentPage {
     if (value === undefined) {
       return '';
     }
-    return `${value.name === undefined ? '' : value.name}\n\n${JSON.stringify(value.arguments)}`;
+    return `${value.name === undefined ? '' : value.name}\n\n${JSON.stringify(value.arguments, null, 2)}`;
   }
 
   @Builder
@@ -544,15 +571,17 @@ export struct AgentPage {
     }
     .width('100%')
     .padding(QhSpacing.sm)
-    .backgroundColor(qhColors(this.dark).canvas)
-    .borderRadius(QhSpacing.sm)
+    .backgroundColor(qhColors(this.dark).controlSurface)
+    .borderRadius(QhRadius.md)
     .onClick(() => {
       if (result.taskId.length > 0 && !result.deleted) {
         this.onOpenTask(result.taskId);
       }
     })
-    .accessibilityText(result.deleted ? '任务已移到最近删除' :
-      `打开任务 ${result.title.length > 0 ? result.title : '任务已更新'}`)
+    .accessibilityGroup(result.taskId.length > 0 && !result.deleted)
+    .accessibilityText(result.taskId.length > 0 && !result.deleted
+      ? `打开任务 ${result.title.length > 0 ? result.title : '任务已更新'}`
+      : result.deleted ? '任务已移到最近删除' : '')
   }
 
   @Builder
@@ -581,7 +610,7 @@ export struct AgentPage {
     }
     .layoutWeight(1)
     .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm })
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
   }
 
   @Builder
@@ -599,8 +628,6 @@ export struct AgentPage {
               Row({ space: QhSpacing.xs }) {
                 Text(conversation.title)
                   .layoutWeight(1)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .fontSize(QhType.bodyLargeSize)
                   .fontColor(qhColors(this.dark).ink)
                 if (conversation.current) {
@@ -649,7 +676,8 @@ export struct AgentPage {
           showBrand: false,
           showSearch: false,
           showMore: false,
-          showDivider: true,
+          showDivider: false,
+          boldTitle: true,
           trailingAction: () => { this.topActions(); }
         })
         if (this.isEmpty()) {
@@ -767,6 +795,7 @@ export struct AgentPage {
           title: '允许执行工具？',
           body: this.approvalBody(),
           confirmLabel: '允许一次',
+          confirmTone: 'primary',
           dark: this.dark,
           onConfirm: () => {
             this.host.approveInRuntime(this.approvalOperationId(), true);

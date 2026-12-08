@@ -36,7 +36,7 @@ import { common, ConfigurationConstant, systemConfiguration } from '@kit.Ability
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { QhBottomBar, QhTopBar } from '../components/QhNavigation';
+import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
 import {
   QhButton,
   QhFloatingActionButton,
@@ -293,6 +293,9 @@ struct Index {
   private readonly formLaunchListener = (): void => {
     this.consumePendingLaunches();
   };
+  private readonly keyboardHeightListener = (height: number): void => {
+    this.keyboardVisible = height > 0;
+  };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
       outcome.status === SyncTaskStatus.conflict) {
@@ -365,6 +368,8 @@ struct Index {
   @Local upcomingCount: number = 0;
   @Local completedCount: number = 0;
   @Local activeSection: string = MainSection.tasks;
+  @Local keyboardVisible: boolean = false;
+  private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local mainSections: string[] = MainSection.defaults();
   @Local drawerOpen: boolean = false;
@@ -494,6 +499,8 @@ struct Index {
 
   aboutToDisappear(): void {
     this.dismissSnackbar();
+    this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
+    this.shellWindow = undefined;
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
     unsubscribeTaskChanged(this.taskChangeListener);
@@ -622,6 +629,11 @@ struct Index {
       return;
     }
     window.getLastWindow(hostContext as common.UIAbilityContext).then((windowClass: window.Window) => {
+      if (this.shellWindow !== windowClass) {
+        this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
+        this.shellWindow = windowClass;
+        windowClass.on('keyboardHeightChange', this.keyboardHeightListener);
+      }
       this.applyCutoutInsets(windowClass);
       windowClass.setWindowSystemBarProperties({
         statusBarColor: colors.surface,
@@ -2584,6 +2596,26 @@ struct Index {
   @Builder
   taskPage() {
     Column() {
+      if (!this.searchOpen && this.ordinaryListSelected() && !this.taskSelection.active) {
+        Row() {
+          QhSegmented({
+            labels: ['列表', '看板'],
+            selected: this.showingBoard() ? 1 : 0,
+            fixedWidth: QhControl.boardModeWidth,
+            dark: this.dark,
+            onSelect: (index: number) => {
+              this.boardShownFor = index === 1 ? this.selectedView.projectId : '';
+            }
+          })
+        }
+        .width('100%')
+        .padding({
+          left: QhSpacing.md,
+          right: QhSpacing.md,
+          top: QhSpacing.xs,
+          bottom: QhSpacing.xs
+        })
+      }
       Stack({ alignContent: Alignment.BottomEnd }) {
         if (this.showingBoard()) {
           TaskBoardView({
@@ -3113,8 +3145,6 @@ struct Index {
           searching: this.searchOpen,
           inboxRail: this.selectedView.type === TaskView.inbox,
           namedFilter: this.activeFilterId !== '',
-          boardSelected: this.showingBoard(),
-          onBoardSelected: (board: boolean) => { this.boardShownFor = board ? this.selectedView.projectId : ''; },
           onSaveTemplate: () => { this.saveTemplateProject = this.projects.find((p: TaskProject) => p.id === this.selectedView.projectId); },
           onApplyTemplate: () => { this.pathStack.pushPathByName('templates', '', true); },
           jumpActive: this.searchJumpActive || this.managerOrigin !== undefined,
@@ -3187,7 +3217,7 @@ struct Index {
             this.openBatchAction(TaskBatchAction.move);
           }
         })
-      } else {
+      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant)) {
         QhBottomBar({
           page: this.activeAppearancePage(),
           largeFont: this.largeFont,

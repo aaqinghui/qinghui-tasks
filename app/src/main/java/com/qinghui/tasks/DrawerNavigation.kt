@@ -56,33 +56,42 @@ internal fun DrawerNavigationHost(
     navigation: DrawerNavigation,
     gesturesEnabled: Boolean,
     drawerContent: @Composable () -> Unit,
+    overlay: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val state = navigation.drawer
     var drawerWidth by remember { mutableIntStateOf(0) }
     val layers = remember { ShellPageLayers() }
     CompositionLocalProvider(LocalPageLayers provides layers, LocalDrawerMoving provides navigation.selecting) {
-        DismissibleNavigationDrawer(
-            drawerState = state,
-            gesturesEnabled = state.isOpen || gesturesEnabled,
-            drawerContent = {
-                Box(Modifier.onSizeChanged { drawerWidth = it.width }.testTag("navigation-drawer")) { drawerContent() }
-            },
-        ) {
-            Box(Modifier.fillMaxSize().testTag("drawer-destination")) {
-                content()
-                if (state.currentValue == DrawerValue.Open || state.targetValue == DrawerValue.Open) {
-                    Box(Modifier.matchParentSize().drawBehind {
-                        val offset = state.currentOffset
-                        if (drawerWidth > 0 && offset.isFinite()) {
-                            val progress = (1f + offset / drawerWidth).coerceIn(0f, 1f)
-                            drawRect(Color.Black.copy(alpha = 0.28f * progress))
-                        }
-                    }.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "关闭侧栏") {
-                        navigation.close()
-                    })
+        Box(Modifier.fillMaxSize()) {
+            DismissibleNavigationDrawer(
+                drawerState = state,
+                gesturesEnabled = state.isOpen || gesturesEnabled,
+                drawerContent = {
+                    Box(Modifier.onSizeChanged { drawerWidth = it.width }.testTag("navigation-drawer")) { drawerContent() }
+                },
+            ) {
+                Box(Modifier.fillMaxSize().testTag("drawer-destination")) {
+                    content()
+                    // Keep the scrim until the sheet has finished closing. targetValue flips to
+                    // Closed immediately on select, so using it alone removes the dim layer while
+                    // the drawer is still covering the page and flashes the destination.
+                    if (state.currentValue != DrawerValue.Closed || state.targetValue != DrawerValue.Closed) {
+                        Box(Modifier.matchParentSize().drawBehind {
+                            val offset = state.currentOffset
+                            if (drawerWidth > 0 && offset.isFinite()) {
+                                val progress = (1f + offset / drawerWidth).coerceIn(0f, 1f)
+                                drawRect(Color.Black.copy(alpha = 0.28f * progress))
+                            }
+                        }.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "关闭侧栏") {
+                            navigation.close()
+                        })
+                    }
                 }
             }
+            // Full-screen tools selected from the drawer sit above the sheet, matching
+            // HarmonyOS NavDestination order. The drawer still closes in the same frame.
+            overlay()
         }
     }
 }

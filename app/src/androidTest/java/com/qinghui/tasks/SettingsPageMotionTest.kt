@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -173,6 +174,27 @@ class SettingsPageMotionTest {
             val left = child.localToRoot(Offset.Zero).x
             assertTrue("侧栏选择整屏页面时，目的地也参与同一次推入", left > 0f && left < width)
         }
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun pageTransitionCoversTheFirstPushFrame() {
+        var visible by mutableStateOf(false)
+        var canvasArgb = 0
+        compose.setContent {
+            val canvas = Canvas
+            SideEffect { canvasArgb = canvas.toArgb() }
+            Box(Modifier.fillMaxSize().background(Color.Red)) {
+                PageTransition(visible = visible, onBack = { visible = false }) {
+                    Box(Modifier.fillMaxSize().testTag("archive-page"))
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { visible = true }
+        compose.mainClock.advanceTimeBy(160)
+        val image = compose.onRoot().captureToImage()
+        val pixel = image.toPixelMap()[image.width - 8, image.height / 2]
+        assertEquals(canvasArgb, pixel.toArgb())
         compose.mainClock.autoAdvance = true
     }
 

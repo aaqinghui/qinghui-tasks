@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1400,6 +1401,88 @@ private fun QinghuiApp(
                 }
             }
         } },
+        overlay = {
+            SettingsShellHost(
+                state = settingsShellState,
+                appSettings = appSettings,
+                appPreferences = appPreferences,
+                syncController = syncController,
+                syncUi = syncUi,
+                siyuanSettings = settings,
+                s3Settings = s3Settings,
+                httpSettings = httpSettings,
+                conflictTasks = conflictTasks,
+                externalCalendarController = externalCalendarController,
+                coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
+                onRefreshConflicts = {
+                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
+                },
+            )
+
+            PlanningScreensHost(
+                planning, templates, tasks, projects, organizerRefresh, appSettings.trashRetentionDays, taskCommands, repository,
+                onOpenProject = { openList(it) }, onReminderAccess = ::requestReminderAccess,
+                onSync = { requestSync(manual = true) },
+            ) {
+                requestReminderAccess(it)
+                refresh()
+                requestSync(manual = false)
+            }
+            PageTransition(visible = showManagement, onBack = { showManagement = false }) { QhAppearanceScene("manage") {
+                WorkspaceManagementScreen(
+                    projects = projects,
+                    categories = categories,
+                    filters = savedFilters,
+                    tasks = tasks,
+                    onBack = { showManagement = false },
+                    onCreateProject = { showNewProject = true },
+                    onEditProject = { editingProject = it },
+                    onArchiveProject = ::toggleProjectArchive,
+                    onCreateFilter = { showNewFilter = true },
+                    onEditFilter = { editingFilter = it },
+                    onDeleteFilter = ::deleteFilter,
+                    initialSection = managementStart,
+                    onViewFilter = { filter ->
+                        openNamedFilter(filter)
+                        showManagement = false
+                        managedResult = true
+                    },
+                    hiddenFilterKeys = hiddenFilterKeys,
+                    onFilterVisibility = { key, visible -> hiddenFilterKeys = taskFilterStore.setVisible(key, visible) },
+                    onCreateCategory = { showNewCategory = true },
+                    onEditCategory = { editingCategory = it },
+                    onDeleteCategory = ::deleteCategory,
+                    onAddTag = { projectId, name ->
+                        val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                        if (tags.none { it.name.equals(name, ignoreCase = true) }) saveProjectTags(projectId, listOf(ProjectTag(name = name)))
+                    },
+                    onRenameTag = { projectId, id, name ->
+                        val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
+                        if (tags.none { it.id != id && it.name.equals(name, ignoreCase = true) }) {
+                            tags.firstOrNull { it.id == id }?.let { saveProjectTags(projectId, listOf(it.copy(name = name))) }
+                        }
+                    },
+                    onDeleteTag = ::deleteTag,
+                    organizerEdits = planning.overview?.metadataEdits.orEmpty(),
+                    organizerError = planning.error,
+                    onResolveOrganizer = planning::resolve,
+                    onRetryOrganizer = { requestSync(manual = true) },
+                )
+            } }
+            PageTransition(visible = showCompletedTasks, onBack = { showCompletedTasks = false }) { QhAppearanceScene("archive") {
+                CompletedTasksArchiveScreen(
+                    tasks = tasks.filter { it.completed }.sortedByDescending { it.updatedAt },
+                    categories = categories,
+                    projects = projects,
+                    kanbanStatuses = kanbanStatuses,
+                    onBack = { showCompletedTasks = false },
+                    onToggle = { task -> toggleTaskCompletion(task) },
+                    onEdit = ::requestTaskEdit,
+                    onTaskQuickActions = ::requestTaskQuickActions,
+                    onSkipOccurrence = ::skipRepeatOccurrence,
+                )
+            } }
+        },
     ) {
     Scaffold(
         modifier = Modifier.qhShellPageParent().hidePlanningPageBackground(
@@ -1489,6 +1572,7 @@ private fun QinghuiApp(
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
                     MainSection.Assistant -> AgentPage(
+                        modifier = Modifier.consumeWindowInsets(innerPadding),
                         onOpenTask = { taskId ->
                             scope.launch {
                                 val task = tasks.firstOrNull { it.id == taskId }
@@ -1948,23 +2032,6 @@ private fun QinghuiApp(
             },
         )
     }
-    SettingsShellHost(
-        state = settingsShellState,
-        appSettings = appSettings,
-        appPreferences = appPreferences,
-        syncController = syncController,
-        syncUi = syncUi,
-        siyuanSettings = settings,
-        s3Settings = s3Settings,
-        httpSettings = httpSettings,
-        conflictTasks = conflictTasks,
-        externalCalendarController = externalCalendarController,
-        coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
-        onRefreshConflicts = {
-            conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
-        },
-    )
-
     if (showNewProject) {
         QhNewProjectDialog(
             onDismiss = { showNewProject = false },
@@ -2039,69 +2106,6 @@ private fun QinghuiApp(
         )
     }
 
-    PlanningScreensHost(
-        planning, templates, tasks, projects, organizerRefresh, appSettings.trashRetentionDays, taskCommands, repository,
-        onOpenProject = { openList(it) }, onReminderAccess = ::requestReminderAccess,
-        onSync = { requestSync(manual = true) },
-    ) {
-        requestReminderAccess(it)
-        refresh()
-        requestSync(manual = false)
     }
-    PageTransition(visible = showManagement, onBack = { showManagement = false }) { QhAppearanceScene("manage") {
-        WorkspaceManagementScreen(
-            projects = projects,
-            categories = categories,
-            filters = savedFilters,
-            tasks = tasks,
-            onBack = { showManagement = false },
-            onCreateProject = { showNewProject = true },
-            onEditProject = { editingProject = it },
-            onArchiveProject = ::toggleProjectArchive,
-            onCreateFilter = { showNewFilter = true },
-            onEditFilter = { editingFilter = it },
-            onDeleteFilter = ::deleteFilter,
-            initialSection = managementStart,
-            onViewFilter = { filter ->
-                openNamedFilter(filter)
-                showManagement = false
-                managedResult = true
-            },
-            hiddenFilterKeys = hiddenFilterKeys,
-            onFilterVisibility = { key, visible -> hiddenFilterKeys = taskFilterStore.setVisible(key, visible) },
-            onCreateCategory = { showNewCategory = true },
-            onEditCategory = { editingCategory = it },
-            onDeleteCategory = ::deleteCategory,
-            onAddTag = { projectId, name ->
-                val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
-                if (tags.none { it.name.equals(name, ignoreCase = true) }) saveProjectTags(projectId, listOf(ProjectTag(name = name)))
-            },
-            onRenameTag = { projectId, id, name ->
-                val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
-                if (tags.none { it.id != id && it.name.equals(name, ignoreCase = true) }) {
-                    tags.firstOrNull { it.id == id }?.let { saveProjectTags(projectId, listOf(it.copy(name = name))) }
-                }
-            },
-            onDeleteTag = ::deleteTag,
-            organizerEdits = planning.overview?.metadataEdits.orEmpty(),
-            organizerError = planning.error,
-            onResolveOrganizer = planning::resolve,
-            onRetryOrganizer = { requestSync(manual = true) },
-        )
-    } }
-    PageTransition(visible = showCompletedTasks, onBack = { showCompletedTasks = false }) { QhAppearanceScene("archive") {
-        CompletedTasksArchiveScreen(
-            tasks = tasks.filter { it.completed }.sortedByDescending { it.updatedAt },
-            categories = categories,
-            projects = projects,
-            kanbanStatuses = kanbanStatuses,
-            onBack = { showCompletedTasks = false },
-            onToggle = { task -> toggleTaskCompletion(task) },
-            onEdit = ::requestTaskEdit,
-            onTaskQuickActions = ::requestTaskQuickActions,
-            onSkipOccurrence = ::skipRepeatOccurrence,
-        )
-    }
-    } }
     }
 }

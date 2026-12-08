@@ -130,7 +130,9 @@ def definitions(design):
         "undoAction", "undoFailed", "loadingText", "emptyText", "originalMissing",
         "restoringLabel", "deletingLabel", "restoreSuccessTemplate", "restoreFailure",
         "deleteFailure", "restorePickerTitle", "readError", "retryRead", "showMore",
-        "pendingSyncTemplate", "syncNow",
+        "pendingSyncTemplate", "syncNow", "selectAction", "exitSelection",
+        "selectedCountTemplate", "selectAll", "deselectAll", "batchDeleteTitleTemplate",
+        "batchDeleteActionTemplate", "batchDeleteBody", "batchDeletedMessageTemplate", "batchDeletingLabel",
     }:
         raise ValueError("最近删除生命周期须覆盖保留时间和删除反馈")
     retention = trash["retentionOptions"]
@@ -151,6 +153,9 @@ def definitions(design):
             "loadingText", "emptyText", "originalMissing", "restoringLabel", "deletingLabel",
             "restoreSuccessTemplate", "restoreFailure", "deleteFailure", "restorePickerTitle",
             "readError", "retryRead", "showMore", "pendingSyncTemplate", "syncNow",
+            "selectAction", "exitSelection", "selectedCountTemplate", "selectAll",
+            "deselectAll", "batchDeleteTitleTemplate", "batchDeleteActionTemplate", "batchDeleteBody",
+            "batchDeletedMessageTemplate", "batchDeletingLabel",
         )
     ):
         raise ValueError("最近删除生命周期文案须为非空文本")
@@ -266,6 +271,16 @@ def definitions(design):
     settings_constants["trashShowMore"] = trash["showMore"]
     settings_constants["trashPendingSyncTemplate"] = trash["pendingSyncTemplate"]
     settings_constants["trashSyncNow"] = trash["syncNow"]
+    settings_constants["trashSelectAction"] = trash["selectAction"]
+    settings_constants["trashExitSelection"] = trash["exitSelection"]
+    settings_constants["trashSelectedCountTemplate"] = trash["selectedCountTemplate"]
+    settings_constants["trashSelectAll"] = trash["selectAll"]
+    settings_constants["trashDeselectAll"] = trash["deselectAll"]
+    settings_constants["trashBatchDeleteTitleTemplate"] = trash["batchDeleteTitleTemplate"]
+    settings_constants["trashBatchDeleteActionTemplate"] = trash["batchDeleteActionTemplate"]
+    settings_constants["trashBatchDeleteBody"] = trash["batchDeleteBody"]
+    settings_constants["trashBatchDeletedMessageTemplate"] = trash["batchDeletedMessageTemplate"]
+    settings_constants["trashBatchDeletingLabel"] = trash["batchDeletingLabel"]
     account_constants = {
         "accountSwitchEntry": account_sync["switchEntry"],
         "accountLogoutEntry": account_sync["logoutEntry"],

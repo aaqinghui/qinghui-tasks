@@ -39,6 +39,11 @@ export struct AppearanceDraftPreview {
   private layout(key: string): string { return this.resolved.layout(key); }
   private radius(role: string): number { return this.resolved.role(role).radius; }
   private gap(role: string): number { return this.resolved.role(role).gap; }
+
+  private laneColor(): string {
+    return this.resolved.role('column').accent.length > 0
+      ? this.colors('column').primarySoft : this.colors('column').line;
+  }
   private inline(key: string): boolean {
     return appearanceInlineField(this.layout(key), this.viewportWidth, this.largeFont);
   }
@@ -150,7 +155,7 @@ export struct AppearanceDraftPreview {
           .width(this.layout('board') === 'sections' ? '100%' : 126)
           .padding(this.gap('column'))
           .borderRadius(this.radius('column'))
-          .backgroundColor(this.colors('column').canvas)
+          .backgroundColor(this.laneColor())
         }, (label: string) => label)
       }
       .width(this.layout('board') === 'sections' ? '100%' : undefined)

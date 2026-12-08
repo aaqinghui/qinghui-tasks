@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import com.qinghui.tasks.data.DayPlanItem
 import com.qinghui.tasks.data.OrganizerRow
@@ -57,14 +59,21 @@ import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 
 @Composable
-internal fun PlanningTopBar(title: String, onBack: () -> Unit) {
+internal fun PlanningTopBar(
+    title: String,
+    onBack: () -> Unit,
+    backIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    backDescription: String = "返回",
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     QhTopAppBar(
         title = { Text(title, color = Ink, style = MaterialTheme.typography.titleLarge) },
         navigationIcon = {
             QhIconButton(onClick = onBack) {
-                QhIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                QhIcon(backIcon, contentDescription = backDescription)
             }
         },
+        actions = actions,
     )
 }
 

@@ -269,6 +269,7 @@ export struct QhChip {
   @Param isEnabled: boolean = true;
   @Param outlined: boolean = false;
   @Param segment: boolean = false;
+  @Param wide: boolean = false;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
@@ -278,6 +279,9 @@ export struct QhChip {
     }
     if (this.segment) {
       return colors.transparent;
+    }
+    if (this.wide) {
+      return colors.controlSurface;
     }
     if (this.outlined) {
       return this.pressed ? colors.line : colors.canvas;
@@ -299,19 +303,21 @@ export struct QhChip {
           QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
         }
         Text(this.label)
-          .layoutWeight(this.outlined || this.segment ? 1 : 0)
+          .layoutWeight(this.outlined || this.segment || this.wide ? 1 : 0)
           .fontSize(QhType.labelLargeSize)
           .fontWeight(QhWeights.medium)
           .fontColor(this.selected ? qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
-            : (this.outlined ? qhRoleColors(this.dark, this.appearancePage, 'chip').ink : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong))
-          .textAlign(this.outlined || this.segment ? TextAlign.Center : TextAlign.Start)
-          .maxLines(this.outlined ? 2 : 1)
-        if (this.outlined) {
+            : (this.outlined || this.wide ? qhRoleColors(this.dark, this.appearancePage, 'chip').ink
+              : qhRoleColors(this.dark, this.appearancePage, 'chip').mutedStrong))
+          .textAlign(this.wide ? TextAlign.Start
+            : (this.outlined || this.segment ? TextAlign.Center : TextAlign.Start))
+          .maxLines(this.outlined || this.wide ? 2 : 1)
+        if (this.outlined && !this.wide) {
           QhIcon({ name: 'check', color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark), iconSize: QhControl.iconSm })
             .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
         }
       }
-      .width(this.outlined || this.segment ? '100%' : undefined)
+      .width(this.outlined || this.segment || this.wide ? '100%' : undefined)
       .justifyContent(this.segment ? FlexAlign.Center : FlexAlign.Start)
       .constraintSize({ minHeight: this.segment ? QhControl.minTouch : 36 })
       .padding({
@@ -328,7 +334,7 @@ export struct QhChip {
         color: qhAccentContent(qhRoleColors(this.dark, this.appearancePage, 'chip'), this.dark)
       })
     }
-    .width(this.outlined || this.segment ? '100%' : undefined)
+    .width(this.outlined || this.segment || this.wide ? '100%' : undefined)
     .constraintSize({ minHeight: QhControl.minTouch })
     .borderRadius(qhRole(this.appearancePage, 'chip').radius)
     .opacity(this.isEnabled ? 1 : QhOpacity.disabled)
@@ -527,6 +533,7 @@ export struct QhCheckbox {
   @Param indeterminate: boolean = false;
   @Param dark: boolean = false;
   @Param isEnabled: boolean = true;
+  @Param accessibilityLabel: string = '';
   @Event onCheckedChange: (checked: boolean) => void = (checked: boolean) => {};
 
   build() {
@@ -561,7 +568,8 @@ export struct QhCheckbox {
         this.onCheckedChange(!this.checked);
       }
     })
-    .accessibilityText(this.checked ? '取消选择' : '选择')
+    .accessibilityText(this.accessibilityLabel.length > 0
+      ? this.accessibilityLabel : (this.checked ? '取消选择' : '选择'))
   }
 }
 
@@ -655,7 +663,11 @@ export struct QhTextField {
   @Param isError: boolean = false;
   @Param inputType: InputType = InputType.Normal;
   @Param maxLength: number = 100000;
+  @Param autoGrow: boolean = false;
+  @Param submitOnEnter: boolean = false;
+  @Param filled: boolean = false;
   @Event onValueChange: (value: string) => void = (value: string) => {};
+  @Event onSubmit: () => void = () => {};
   @Local focused: boolean = false;
 
   private labelFloats(): boolean {
@@ -679,6 +691,12 @@ export struct QhTextField {
     return qhRoleColors(this.dark, this.appearancePage, 'input').line;
   }
 
+  private fieldBackground(): string {
+    return this.filled
+      ? qhRoleColors(this.dark, this.appearancePage, 'input').controlSurface
+      : qhRoleColors(this.dark, this.appearancePage, 'input').canvas;
+  }
+
   build() {
     Column({ space: QhSpacing.xs }) {
       if (this.label.length > 0 && !this.labelInside) {
@@ -697,7 +715,40 @@ export struct QhTextField {
             .fontColor(this.isError ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed
               : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
         }
-        if (this.multiline) {
+        if (this.multiline && this.autoGrow) {
+          TextArea({ text: this.value, placeholder: this.inlinePlaceholder() })
+            .id(this.focusId)
+            .width('100%')
+            .constraintSize({ minHeight: 56 })
+            .maxLines(5, { overflowMode: MaxLinesMode.SCROLL })
+            .textOverflow(TextOverflow.Clip)
+            .fontSize(QhType.bodyLargeSize)
+            .fontColor(qhRoleColors(this.dark, this.appearancePage, 'input').ink)
+            .placeholderColor(this.isError
+              ? qhRoleColors(this.dark, this.appearancePage, 'input').highRed
+              : qhRoleColors(this.dark, this.appearancePage, 'input').mutedStrong)
+            .caretColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
+            .selectedBackgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').primary)
+            .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').transparent)
+            .border({ width: 0 })
+            .padding({ top: QhSpacing.md, bottom: QhSpacing.md })
+            .enabled(this.isEnabled)
+            .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.NEW_LINE)
+            .onSubmit((_enterKey: EnterKeyType) => {
+              if (this.submitOnEnter) {
+                this.onSubmit();
+              }
+            })
+            .onFocus(() => {
+              this.focused = true;
+            })
+            .onBlur(() => {
+              this.focused = false;
+            })
+            .onChange((value: string) => {
+              this.onValueChange(value);
+            })
+        } else if (this.multiline) {
           TextArea({ text: this.value, placeholder: this.inlinePlaceholder() })
             .id(this.focusId)
             .width('100%')
@@ -713,6 +764,12 @@ export struct QhTextField {
             .border({ width: 0 })
             .padding(0)
             .enabled(this.isEnabled)
+            .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.NEW_LINE)
+            .onSubmit((_enterKey: EnterKeyType) => {
+              if (this.submitOnEnter) {
+                this.onSubmit();
+              }
+            })
             .onFocus(() => {
               this.focused = true;
             })
@@ -742,6 +799,12 @@ export struct QhTextField {
             .border({ width: 0 })
             .padding(0)
             .enabled(this.isEnabled)
+            .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.Done)
+            .onSubmit((_enterKey: EnterKeyType) => {
+              if (this.submitOnEnter) {
+                this.onSubmit();
+              }
+            })
             .onFocus(() => {
               this.focused = true;
             })
@@ -758,13 +821,15 @@ export struct QhTextField {
       .padding({
         left: qhRole(this.appearancePage, 'input').gap,
         right: qhRole(this.appearancePage, 'input').gap,
-        top: this.labelInside ? (this.labelFloats() ? 4 : 2) : (this.multiline ? QhSpacing.sm : 0),
-        bottom: this.labelInside ? (this.multiline ? QhSpacing.xs : 2) : (this.multiline ? QhSpacing.sm : 0)
+        top: this.labelInside ? (this.labelFloats() ? 4 : 2)
+          : (this.multiline && !this.autoGrow ? QhSpacing.sm : 0),
+        bottom: this.labelInside ? (this.multiline && !this.autoGrow ? QhSpacing.xs : 2)
+          : (this.multiline && !this.autoGrow ? QhSpacing.sm : 0)
       })
-      .backgroundColor(qhRoleColors(this.dark, this.appearancePage, 'input').canvas)
+      .backgroundColor(this.fieldBackground())
       .border({
-        width: this.focused || this.isError ? QhBorder.focus :
-          (qhAppearance(this.appearancePage).layout('divider') === 'inset' ? QhBorder.hairline : 0),
+        width: this.focused || this.isError ? QhBorder.focus
+          : (this.filled ? 0 : (qhAppearance(this.appearancePage).layout('divider') === 'inset' ? QhBorder.hairline : 0)),
         color: this.computeBorderColor()
       })
       .borderRadius(qhRole(this.appearancePage, 'input').radius)

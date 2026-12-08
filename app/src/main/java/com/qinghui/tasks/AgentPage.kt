@@ -2,23 +2,30 @@ package com.qinghui.tasks
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,13 +37,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.agent.AgentModelConfigStore
@@ -51,6 +64,7 @@ import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
+import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
@@ -75,6 +89,17 @@ private data class AgentResultView(
     val failed: Boolean,
 )
 
+private fun Modifier.clearFocusOnTap(
+    focusManager: FocusManager,
+    keyboardController: SoftwareKeyboardController?,
+): Modifier = pointerInput(Unit) {
+    detectTapGestures {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AgentPage(
     onOpenTask: (String) -> Unit = {},
@@ -83,6 +108,8 @@ internal fun AgentPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val host = remember(context) { AgentRuntimeHost.shared(context) }
     val configStore = remember(context) { AgentModelConfigStore(context) }
     var configured by remember { mutableStateOf(host.hasConfig()) }
@@ -102,6 +129,15 @@ internal fun AgentPage(
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<AgentConversationView?>(null) }
     val listState = rememberLazyListState()
+    var imeWasVisible by remember { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
+
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible) {
+            focusManager.clearFocus(force = true)
+        }
+        imeWasVisible = imeVisible
+    }
 
     fun applyEvent(event: JSONObject) {
         when (event.optString("type")) {
@@ -221,20 +257,31 @@ internal fun AgentPage(
 
     Column(modifier.fillMaxSize()) {
         QhTopAppBar(
-            title = { Text("助手", style = MaterialTheme.typography.titleLarge) },
+            modifier = Modifier.clearFocusOnTap(focusManager, keyboardController),
+            title = { Text("助手", style = MaterialTheme.typography.headlineSmall) },
             actions = {
                 QhIconButton(
-                    onClick = { host.newConversation() },
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                        host.newConversation()
+                    },
                     enabled = configured && !connecting,
                 ) { QhIcon(Icons.Filled.Add, "新会话") }
                 QhIconButton(
                     onClick = {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
                         showHistory = true
                         host.requestHistory()
                     },
                     enabled = configured && !connecting,
                 ) { QhIcon(Icons.Filled.List, "历史") }
-                QhIconButton(onClick = { showConfig = true }) {
+                QhIconButton(onClick = {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                    showConfig = true
+                }) {
                     QhIcon(Icons.Filled.Settings, "设置")
                 }
             },
@@ -244,6 +291,7 @@ internal fun AgentPage(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clearFocusOnTap(focusManager, keyboardController)
                     .padding(horizontal = QhSpacing.xl),
                 contentAlignment = Alignment.Center,
             ) {
@@ -277,7 +325,11 @@ internal fun AgentPage(
                             textAlign = TextAlign.Center,
                         )
                         if (!configured) {
-                            QhButton(onClick = { showConfig = true }) { Text("配置模型") }
+                            QhButton(onClick = {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                showConfig = true
+                            }) { Text("配置模型") }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
                                 listOf(
@@ -301,7 +353,10 @@ internal fun AgentPage(
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clearFocusOnTap(focusManager, keyboardController),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     horizontal = QhSpacing.md,
                     vertical = QhSpacing.sm,
@@ -322,7 +377,15 @@ internal fun AgentPage(
                     AgentToolRow(tool)
                 }
                 items(results, key = { "result-${it.callId}" }) { result ->
-                    AgentResultCard(result, onOpenTask, projectNames)
+                    AgentResultCard(
+                        result = result,
+                        onOpenTask = { taskId ->
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            onOpenTask(taskId)
+                        },
+                        projectNames = projectNames,
+                    )
                 }
             }
         }
@@ -360,6 +423,7 @@ internal fun AgentPage(
         AgentComposer(
             draft = draft,
             onDraftChange = { draft = it },
+            configured = configured,
             enabled = configured && online && !connecting,
             busy = streamingText.isNotBlank() || tools.any { it.status == "running" || it.status == "pending" },
             onSend = {
@@ -504,7 +568,7 @@ private fun AgentMessageRow(message: AgentChatMessage) {
     ) {
         Surface(
             color = if (message.user) BlueSoft else com.qinghui.tasks.Surface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.input),
             modifier = Modifier.fillMaxWidth(0.86f),
         ) {
             SelectionContainer {
@@ -529,7 +593,7 @@ private fun AgentToolRow(tool: AgentToolView) {
     }
     Surface(
         color = ControlSurface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.md),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -555,7 +619,7 @@ private fun AgentResultCard(
 ) {
     Surface(
         color = ControlSurface,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.md),
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -599,6 +663,7 @@ private fun AgentResultCard(
 private fun AgentComposer(
     draft: String,
     onDraftChange: (String) -> Unit,
+    configured: Boolean,
     enabled: Boolean,
     busy: Boolean,
     onSend: () -> Unit,
@@ -618,10 +683,15 @@ private fun AgentComposer(
             onValueChange = onDraftChange,
             modifier = Modifier.weight(1f),
             enabled = enabled,
-            placeholder = { Text(if (enabled) "输入任务或问题" else "配置模型后开始") },
+            placeholder = { Text(if (configured) "输入任务或问题" else "配置模型后开始") },
             minLines = 1,
             maxLines = 5,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(
+                onSend = {
+                    if (enabled && !busy && draft.isNotBlank()) onSend()
+                },
+            ),
         )
         if (busy) {
             QhButton(onClick = onStop, variant = QhButtonVariant.Secondary) { Text("停止") }
@@ -645,11 +715,15 @@ private fun AgentConfigDialog(
     var baseUrl by remember { mutableStateOf(initialBaseUrl) }
     var model by remember { mutableStateOf(initialModel) }
     var apiKey by remember { mutableStateOf("") }
+    var apiKeyVisible by remember { mutableStateOf(false) }
     QhAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("模型设置") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+            ) {
                 QhOutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
@@ -669,18 +743,28 @@ private fun AgentConfigDialog(
                     onValueChange = { apiKey = it },
                     label = { Text("API Key") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (apiKeyVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        QhIconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                            QhIcon(
+                                if (apiKeyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (apiKeyVisible) "隐藏密码" else "显示密码",
+                                tint = MutedStrong,
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
             QhTextButton(
-                onClick = {
-                    if (baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()) {
-                        onSave(baseUrl, model, apiKey)
-                    }
-                },
+                enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(),
+                onClick = { onSave(baseUrl, model, apiKey) },
             ) { Text("保存") }
         },
         dismissButton = { QhTextButton(onClick = onDismiss) { Text("取消") } },

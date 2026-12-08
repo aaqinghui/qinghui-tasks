@@ -194,7 +194,8 @@ export const APPEARANCE_PAGES: Record<string, string> = {
   "external": "订阅与只读日程",
   "drawer": "侧边栏",
   "controls": "控件状态",
-  "widget": "桌面小组件"
+  "widget": "桌面小组件",
+  "assistant": "助手"
 };
 
 export const APPEARANCE_SCENES: Record<string, AppearanceScene> = {
@@ -468,6 +469,14 @@ export const APPEARANCE_SCENES: Record<string, AppearanceScene> = {
     "slots": {
       "tasks": "今天",
       "quick": "快速入口"
+    }
+  },
+  "assistant": {
+    "label": "助手",
+    "page": "assistant",
+    "slots": {
+      "messages": "消息与工具卡",
+      "composer": "输入区"
     }
   }
 };
