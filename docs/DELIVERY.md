@@ -30,7 +30,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.10.0（58），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.10.0-58.apk` | 以 Release 同名 `.sha256` 为准 |
-| HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `4eca9cc6b6a3c7bb41958af1787d21bde9d8f6e650e9db72ec5d520b3b3ddb86` |
+| HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `6351eea2bd17e70ae9f5e75d99f5c611728fc7f7cf391ca278e6472758aa4c7f` |
 
 - 更新日志：[`docs/releases/v1.10.0.md`](releases/v1.10.0.md)。Release 同时附带最新 CLI tag 的 CLI/Skill。
 - 助手从底栏第 5 项进入，Android 与 HarmonyOS 共用 Pi 运行时、8 个工具、逐次审批、业务结果卡、会话历史/重命名/删除和 Durable 恢复。
