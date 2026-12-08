@@ -29,10 +29,10 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| Android 1.10.0（58），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.10.0-58.apk`；本地 release 构建 `app/build/outputs/apk/release/app-release.apk` | Release 以同名 `.sha256` 为准；本地 `01623c55724d1af12846140f816a77f75a7da2e425ff86ca09b380c4c6e91929` |
+| Android 1.10.0（58），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.10.0-58.apk`；本地 release 构建 `app/build/outputs/apk/release/app-release.apk` | Release `458d65f6a64d14e924ce8f2e9a201f563afbbce9fb1da1399d5f8838f80da202`；本地 `01623c55724d1af12846140f816a77f75a7da2e425ff86ca09b380c4c6e91929` |
 | HarmonyOS 1.10.0（26）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `547648d1c3fe20728fdf3c4463782a70f760129b74ff115fffd50d2d234d6c43` |
 
-- 更新日志：[`docs/releases/v1.10.0.md`](releases/v1.10.0.md)。Release 同时附带最新 CLI tag 的 CLI/Skill。
+- 正式 GitHub Release：[`v1.10.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.10.0)，更新日志见 [`docs/releases/v1.10.0.md`](releases/v1.10.0.md)。Release 同时附带 [`qinghui-cli-v0.3.2`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.2) 的 CLI/Skill；CLI 资产校验和、`qinghui version` 输出 `0.3.2` 和 Skill 包内容已核对。
 - 助手从底栏第 5 项进入，Android 与 HarmonyOS 共用 Pi 运行时、8 个工具、逐次审批、业务结果卡、会话历史/重命名/删除和 Durable 恢复。
 - Android 数据库升级到 v19、HarmonyOS RelationalStore 升级到 v14，新增 `agent_operations`；模型 API Key 分别保存在 Android Keystore 和 HarmonyOS Asset Store，不进入源码或 Git。
 - 门禁：Android JVM 214/214、Lint 0 error、`assembleRelease` 通过，正式包 `com.qinghui.tasks` 1.10.0（58），release 证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`；HarmonyOS Hypium 432/432、HAP 构建通过；运行时 `npm test` 与 `npm run build` 通过，真实模型 E2E 覆盖创建任务、审批、业务卡、两会话、重命名、删除当前会话、空快照和 Markdown AST。CLI `go test ./...`、`go vet ./...` 通过；服务端 `go vet ./...` 通过，`go test ./...` 仍有既有 `TestAdminSessionAuditAndDeviceLogin` 失败（自 v1.9.1 以来 `server/` 无改动）。
