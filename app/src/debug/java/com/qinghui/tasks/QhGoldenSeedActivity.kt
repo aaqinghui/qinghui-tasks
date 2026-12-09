@@ -18,7 +18,6 @@ import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
-import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import java.time.LocalDate
@@ -207,7 +206,6 @@ class QhGoldenSeedActivity : Activity() {
                     expiresAt = "",
                 )
                 HttpSettingsStore(context).setAutoSyncEnabled(false)
-                SiyuanSettingsStore(context).save("https://notes.example.com", "fixture-siyuan-token")
                 S3SettingsStore(context).save(
                     endpoint = "https://s3.example.com",
                     bucket = "qinghui-reference",
@@ -218,7 +216,7 @@ class QhGoldenSeedActivity : Activity() {
                 )
             }
             "reference-sync-error" -> {
-                SiyuanSettingsStore(context).recordSyncStatus("登录失败：服务器地址不可达，请检查网络")
+                S3SettingsStore(context).recordSyncStatus("登录失败：服务器地址不可达，请检查网络")
             }
             "reference-external" -> {
                 HttpSettingsStore(context).saveSession(

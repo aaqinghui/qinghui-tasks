@@ -38,7 +38,6 @@ import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
-import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.SyncController
 import com.qinghui.tasks.sync.SyncEvent
 import com.qinghui.tasks.sync.SyncUiState
@@ -78,7 +77,6 @@ internal fun SettingsShellHost(
     appPreferences: AppPreferences,
     syncController: SyncController,
     syncUi: SyncUiState,
-    siyuanSettings: SiyuanSettingsStore,
     s3Settings: S3SettingsStore,
     httpSettings: HttpSettingsStore,
     conflictTasks: List<Task>,
@@ -122,11 +120,9 @@ internal fun SettingsShellHost(
 
     if (navigation.syncPanelVisible) {
         QhSyncSettings(
-            initialUrl = siyuanSettings.baseUrl(),
-            tokenAlreadySaved = siyuanSettings.token().isNotBlank(),
-            initialAutoSync = siyuanSettings.autoSyncEnabled(),
             httpConfigured = httpSettings.isConfigured(),
             httpAutoSync = httpSettings.autoSyncEnabled(),
+            s3Configured = s3Settings.isConfigured(),
             lastSyncAt = syncUi.lastSyncAt,
             syncStatus = syncUi.syncStatus,
             syncing = syncUi.syncing,
@@ -141,10 +137,7 @@ internal fun SettingsShellHost(
                     state.dispatch(SettingsNavigationAction.OpenConflicts)
                 }
             },
-            onSave = syncController::saveSiyuan,
-            onAutoSyncChanged = syncController::setSiyuanAutoSync,
             onHttpAutoSyncChanged = syncController::setHttpAutoSync,
-            onTestConnection = syncController::requestSiyuanConnectionTest,
             onSync = { syncController.requestSync(manual = true) },
             onExportBackup = {
                 val filename = syncController.suggestedBackupFileName()
@@ -202,12 +195,14 @@ internal fun SettingsShellHost(
             initialRegion = s3Settings.region(),
             initialAccessKeyId = s3Settings.accessKeyId(),
             secretAlreadySaved = s3Settings.hasSecret(),
+            initialAutoSync = s3Settings.autoSyncEnabled(),
             syncing = syncUi.syncing,
             syncingMessage = syncUi.syncingMessage,
             syncStatus = syncUi.syncStatus,
             onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
             onSave = syncController::saveS3,
             onTestConnection = syncController::requestS3ConnectionTest,
+            onAutoSyncChanged = syncController::setS3AutoSync,
             onSync = {
                 state.dispatch(SettingsNavigationAction.Back)
                 syncController.requestSync(manual = true)
@@ -332,7 +327,7 @@ internal fun SettingsShellHost(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        "本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。",
+                        "本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置 S3 兼容存储备份。",
                         color = Muted,
                         style = MaterialTheme.typography.bodyMedium,
                     )

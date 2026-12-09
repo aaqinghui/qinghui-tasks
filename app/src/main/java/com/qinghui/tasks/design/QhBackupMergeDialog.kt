@@ -29,7 +29,7 @@ internal fun QhBackupMergeDialog(
                 )
                 Text(backup.backupCounts().description())
                 Text(
-                    "只补入本机不存在的 ID；已有任务、分类、清单和看板状态保持原样。任务的重复实例状态、删除标记、思源同步基线与冲突信息会随备份恢复。",
+                    "只补入本机不存在的 ID；已有任务、分类、清单和看板状态保持原样。任务的重复实例状态、删除标记、同步基线与冲突信息会随备份恢复。",
                     color = Muted,
                     fontSize = 12.sp,
                 )
