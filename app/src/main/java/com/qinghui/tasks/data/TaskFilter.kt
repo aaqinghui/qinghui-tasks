@@ -82,6 +82,17 @@ fun TaskFilterCriteria.toFilterJson(): JSONObject = JSONObject()
     .put("dateScope", dateScope.name)
     .put("includeCompleted", includeCompleted)
 
+fun parseTaskFilterCriteria(raw: JSONObject): TaskFilterCriteria = TaskFilterCriteria(
+    projectId = raw.optString("projectId", "全部"),
+    categoryId = raw.optString("categoryId", "全部"),
+    tagId = raw.optString("tagId", "全部"),
+    priority = raw.optString("priority", "全部"),
+    dateScope = TaskFilterDateScope.entries.firstOrNull {
+        it.name == raw.optString("dateScope", "")
+    } ?: TaskFilterDateScope.All,
+    includeCompleted = raw.optBoolean("includeCompleted", false),
+)
+
 fun parseSavedTaskFilter(raw: JSONObject): SavedTaskFilter? {
     val name = raw.optString("name", "").trim()
     if (name.isBlank()) return null
@@ -89,19 +100,40 @@ fun parseSavedTaskFilter(raw: JSONObject): SavedTaskFilter? {
     return SavedTaskFilter(
         id = raw.optString("id", "").ifBlank { "filter_${UUID.randomUUID()}" },
         name = name,
-        criteria = TaskFilterCriteria(
-            projectId = criteria.optString("projectId", "全部"),
-            categoryId = criteria.optString("categoryId", "全部"),
-            tagId = criteria.optString("tagId", "全部"),
-            priority = criteria.optString("priority", "全部"),
-            dateScope = TaskFilterDateScope.entries.firstOrNull {
-                it.name == criteria.optString("dateScope", "")
-            } ?: TaskFilterDateScope.All,
-            includeCompleted = criteria.optBoolean("includeCompleted", false),
-        ),
+        criteria = parseTaskFilterCriteria(criteria),
         updatedAt = raw.optLong("updatedAt", System.currentTimeMillis()),
         version = raw.optLong("version", 1L),
         deleted = raw.optBoolean("deleted", false),
+    )
+}
+
+/** Returns the tombstone written when a saved filter is deleted. */
+internal fun SavedTaskFilter.tombstone(now: Long = System.currentTimeMillis()): SavedTaskFilter =
+    copy(
+        updatedAt = maxOf(now, updatedAt + 1),
+        version = version + 1,
+        deleted = true,
+    )
+
+/**
+ * Builds the row to persist when a saved filter is created or edited. Returns null when the
+ * caller is editing a stale copy or a filter that no longer exists.
+ */
+internal fun defineSavedFilter(
+    rows: List<SavedTaskFilter>,
+    original: SavedTaskFilter?,
+    name: String,
+    criteria: TaskFilterCriteria,
+    now: Long = System.currentTimeMillis(),
+): SavedTaskFilter? {
+    if (original == null) return SavedTaskFilter(name = name.trim(), criteria = criteria)
+    val current = rows.find { it.id == original.id && !it.deleted } ?: return null
+    if (current != original) return null
+    return current.copy(
+        name = name.trim(),
+        criteria = criteria,
+        version = current.version + 1,
+        updatedAt = maxOf(now, current.updatedAt + 1),
     )
 }
 

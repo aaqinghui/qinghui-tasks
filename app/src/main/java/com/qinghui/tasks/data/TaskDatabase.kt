@@ -10,7 +10,9 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 20) {
+) : SQLiteOpenHelper(context, databaseName, null, 21) {
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -61,6 +63,8 @@ class TaskDatabase(
         OrganizerStore.createTables(db)
         createTaskOutbox(db)
         createAgentOperations(db)
+        SqliteMetadataDao.createTables(db)
+        MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -250,9 +254,23 @@ class TaskDatabase(
             db.execSQL("ALTER TABLE tasks ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE tasks ADD COLUMN all_day INTEGER NOT NULL DEFAULT -1")
         }
+        if (oldVersion < 21) {
+            SqliteMetadataDao.createTables(db)
+            MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
+
+    /**
+     * Metadata DAO backed by this database. The first access also finishes the legacy
+     * SharedPreferences backfill if it did not run during create/upgrade.
+     */
+    internal fun metadata(): MetadataDao {
+        val dao = SqliteMetadataDao(writableDatabase)
+        MetadataBootstrap.initialize(dao) { AndroidMetadataPreferences.read(appContext) }
+        return dao
+    }
 
     private fun restoreKnownCompletionTimes(db: SQLiteDatabase) {
         val known = buildList {
