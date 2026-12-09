@@ -23,6 +23,10 @@ data class Task(
     val dueTime: String = "",
     val endDate: String = "",
     val endTime: String = "",
+    /** IANA zone captured when the task was created; blank means legacy/unknown and falls back to the device zone. */
+    val timezone: String = java.time.ZoneId.systemDefault().id,
+    /** Whether the task is scheduled without a clock time. Defaults follow the initial schedule. */
+    val allDay: Boolean = dueTime.isBlank() && endTime.isBlank(),
     val url: String = "",
     val reminderTimesJson: String = "",
     val repeatJson: String = "",

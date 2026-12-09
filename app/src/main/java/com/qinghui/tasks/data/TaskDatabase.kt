@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 19) {
+) : SQLiteOpenHelper(context, databaseName, null, 20) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -24,6 +24,8 @@ class TaskDatabase(
                 due_time TEXT NOT NULL DEFAULT '',
                 end_date TEXT NOT NULL DEFAULT '',
                 end_time TEXT NOT NULL DEFAULT '',
+                timezone TEXT NOT NULL DEFAULT '',
+                all_day INTEGER NOT NULL DEFAULT -1,
                 url TEXT NOT NULL DEFAULT '',
                 reminder_times_json TEXT NOT NULL DEFAULT '',
                 repeat_json TEXT NOT NULL DEFAULT '',
@@ -243,6 +245,10 @@ class TaskDatabase(
         }
         if (oldVersion < 19) {
             createAgentOperations(db)
+        }
+        if (oldVersion < 20) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN all_day INTEGER NOT NULL DEFAULT -1")
         }
     }
 
@@ -676,6 +682,8 @@ class TaskDatabase(
         put("due_time", dueTime)
         put("end_date", endDate)
         put("end_time", endTime)
+        put("timezone", timezone)
+        put("all_day", if (allDay) 1 else 0)
         put("url", url)
         put("reminder_times_json", reminderTimesJson)
         put("repeat_json", repeatJson)
@@ -717,6 +725,8 @@ class TaskDatabase(
         dueTime = getString(getColumnIndexOrThrow("due_time")),
         endDate = getString(getColumnIndexOrThrow("end_date")),
         endTime = getString(getColumnIndexOrThrow("end_time")),
+        timezone = getString(getColumnIndexOrThrow("timezone")),
+        allDay = readAllDay(getColumnIndexOrThrow("all_day")),
         url = getString(getColumnIndexOrThrow("url")),
         reminderTimesJson = getString(getColumnIndexOrThrow("reminder_times_json")),
         repeatJson = getString(getColumnIndexOrThrow("repeat_json")),
@@ -746,6 +756,13 @@ class TaskDatabase(
         httpConflictRemoteJson = getString(getColumnIndexOrThrow("http_conflict_remote_json")),
         httpConflictRemoteDeleted = getInt(getColumnIndexOrThrow("http_conflict_remote_deleted")) != 0,
     )
+
+    private fun Cursor.readAllDay(index: Int): Boolean {
+        val stored = getInt(index)
+        if (stored >= 0) return stored != 0
+        return getString(getColumnIndexOrThrow("due_time")).isBlank() &&
+            getString(getColumnIndexOrThrow("end_time")).isBlank()
+    }
 
     private fun findById(db: SQLiteDatabase, id: String): Task? = db.query(
         "tasks", null, "id = ?", arrayOf(id), null, null, null,

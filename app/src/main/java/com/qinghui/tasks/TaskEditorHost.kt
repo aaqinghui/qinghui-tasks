@@ -140,6 +140,7 @@ private fun QhTaskEditorResult.editTask(existing: Task?, defaultDate: String): T
     return task.copy(
         title = title.trim(), note = note.trim(), checklistItemsJson = checklistItemsJson, tagIdsJson = tagIdsJson,
         dueDate = taskDate, deadlineDate = deadlineDate, dueTime = time, endDate = endDate, endTime = endTime,
+        allDay = time.isBlank() && endTime.isBlank(),
         url = url.trim(), reminderTimesJson = reminderTimesJson, repeatJson = repeatJson, priority = priority,
         kanbanStatus = kanbanStatus, categoryId = categoryId, projectId = projectId,
         sortOrder = if (projectId == existing?.projectId) task.sortOrder else 0,

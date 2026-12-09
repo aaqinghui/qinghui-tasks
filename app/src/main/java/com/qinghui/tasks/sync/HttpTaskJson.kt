@@ -39,8 +39,8 @@ internal fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().a
     put("dueTime", dueTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
     put("endDate", endDate.takeIf(String::isNotBlank) ?: JSONObject.NULL)
     put("endTime", endTime.takeIf(String::isNotBlank) ?: JSONObject.NULL)
-    put("timezone", java.time.ZoneId.systemDefault().id)
-    put("allDay", scheduleTime.isBlank())
+    put("timezone", timezone.ifBlank { java.time.ZoneId.systemDefault().id })
+    put("allDay", allDay)
     put("sortOrder", sortOrder)
     put("sortOrderExplicit", true)
     put("version", serverVersion)
@@ -115,12 +115,15 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     }
     val status = json.optString("status", "open")
     val completed = json.optBoolean("completed", status == "completed")
+    val cancelled = status == "cancelled" && !completed
     val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
     val deletedAt = taskTimestamp(json.opt("deletedAt"))
     val purgedAt = if (deletedAt != null) taskTimestamp(json.opt("purgedAt")) else null
     val projectId = json.optString("projectId", "inbox").takeUnless { it.isBlank() || it == "null" } ?: "inbox"
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
     val columnId = columnRaw.removePrefix("${projectId}__")
+    val dueTime = json.optString("dueTime", "").takeUnless { it == "null" }.orEmpty()
+    val endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty()
     return Task(
         id = id,
         title = json.optString("title", "未命名任务"),
@@ -129,14 +132,18 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         tagIdsJson = TaskTagIds.encode(tags),
         dueDate = json.optString("dueDate", "").takeUnless { it == "null" }.orEmpty(),
         deadlineDate = json.readDeadlineDate(previous?.deadlineDate.orEmpty()),
-        dueTime = json.optString("dueTime", "").takeUnless { it == "null" }.orEmpty(),
+        dueTime = dueTime,
         endDate = json.optString("endDate", "").takeUnless { it == "null" }.orEmpty(),
-        endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty(),
+        endTime = endTime,
+        timezone = json.optString("timezone", "").takeUnless { it == "null" }.orEmpty()
+            .ifBlank { previous?.timezone.orEmpty() },
+        allDay = if (json.has("allDay") && !json.isNull("allDay")) json.optBoolean("allDay")
+        else dueTime.isBlank() && endTime.isBlank(),
         url = json.optString("url", "").takeUnless { it == "null" }.orEmpty(),
         reminderTimesJson = if (reminderTimes.isEmpty()) "" else JSONArray(reminderTimes).toString(),
         repeatJson = json.keepLegacyInstanceDeadlines(json.optJSONObject("repeat")?.toString().orEmpty(), previous),
         priority = TaskPriority.fromWire(json.optString("priority", "none")),
-        kanbanStatus = columnId,
+        kanbanStatus = if (cancelled) "abandoned" else columnId,
         categoryId = json.optString("categoryId", "life").takeUnless { it == "null" }.orEmpty().ifBlank { "life" },
         projectId = projectId,
         parentId = json.optString("parentId", "").takeUnless { it == "null" || it.isBlank() },
