@@ -1,4 +1,11 @@
-import { remoteScope, sha256 } from './RemoteStoreTransport';
+import { autoSyncPreference } from './BackgroundSyncPolicy';
+import {
+  remoteEndpoint,
+  remoteScope,
+  remoteSecret,
+  sha256,
+  S3Config
+} from './RemoteStoreTransport';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 
@@ -8,6 +15,9 @@ const BUCKET_KEY: string = 'bucket';
 const OBJECT_KEY: string = 'object_key';
 const REGION_KEY: string = 'region';
 const ACCESS_KEY_ID_KEY: string = 'access_key_id';
+const AUTO_SYNC_ENABLED_KEY: string = 'auto_sync_enabled';
+const LAST_SYNC_AT_KEY: string = 'last_sync_at';
+const LAST_SYNC_STATUS_KEY: string = 'last_sync_status';
 
 export class S3Preferences {
   private static instance: S3Preferences | undefined = undefined;
@@ -58,6 +68,80 @@ export class S3Preferences {
     return this.value(ACCESS_KEY_ID_KEY, '');
   }
 
+  async getAutoSyncEnabled(): Promise<boolean> {
+    if (this.store === undefined) {
+      return autoSyncPreference(undefined);
+    }
+    const stored = await this.store.get(AUTO_SYNC_ENABLED_KEY, true);
+    return autoSyncPreference(typeof stored === 'boolean' ? stored : undefined);
+  }
+
+  async setAutoSyncEnabled(enabled: boolean): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(AUTO_SYNC_ENABLED_KEY, enabled);
+    await this.store.flush();
+  }
+
+  async getLastSyncAt(): Promise<number> {
+    if (this.store === undefined) {
+      return 0;
+    }
+    const stored = await this.store.get(LAST_SYNC_AT_KEY, 0);
+    return typeof stored === 'number' && Number.isFinite(stored) && stored > 0
+      ? Math.floor(stored)
+      : 0;
+  }
+
+  async setLastSyncAt(value: number): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(LAST_SYNC_AT_KEY, Math.max(0, Math.floor(value)));
+    await this.store.flush();
+  }
+
+  async getLastSyncStatus(): Promise<string> {
+    return this.value(LAST_SYNC_STATUS_KEY, '');
+  }
+
+  async setLastSyncStatus(value: string): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(LAST_SYNC_STATUS_KEY, value);
+    await this.store.flush();
+  }
+
+  async loadConfig(): Promise<S3Config | undefined> {
+    try {
+      const endpoint = (await this.getEndpoint()).trim();
+      const bucket = (await this.getBucket()).trim();
+      const objectKey = (await this.getObjectKey()).trim().replace(/^\/+/, '');
+      const region = (await this.getRegion()).trim();
+      const accessKeyId = (await this.getAccessKeyId()).trim();
+      if (!endpoint || !bucket || !objectKey || !region || !accessKeyId) {
+        return undefined;
+      }
+      const normalized = remoteEndpoint(endpoint).href.replace(/\/+$/, '');
+      const secret = await (await remoteSecret('s3', normalized, accessKeyId)).read();
+      if (!secret.found || secret.error.length > 0 || secret.token.length === 0) {
+        return undefined;
+      }
+      return {
+        endpoint: normalized,
+        bucket: bucket,
+        key: objectKey,
+        region: region,
+        id: accessKeyId,
+        secret: secret.token
+      };
+    } catch (error) {
+      return undefined;
+    }
+  }
+
   async save(
     endpoint: string,
     bucket: string,
@@ -85,6 +169,9 @@ export class S3Preferences {
     await this.store.delete(OBJECT_KEY);
     await this.store.delete(REGION_KEY);
     await this.store.delete(ACCESS_KEY_ID_KEY);
+    await this.store.delete(AUTO_SYNC_ENABLED_KEY);
+    await this.store.delete(LAST_SYNC_AT_KEY);
+    await this.store.delete(LAST_SYNC_STATUS_KEY);
     await this.store.flush();
   }
 }

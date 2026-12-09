@@ -75,15 +75,20 @@ import { publishTaskChanged } from './TaskChangeBus';
 import { ExternalCalendarCache } from './ExternalCalendarCache';
 import { publishExternalCalendarChanged } from './ExternalCalendarChangeBus';
 import {
+  AutoSyncTarget,
   backgroundPostRunAction,
   BackgroundPostRunAction,
   backgroundWakeDecision,
-  BackgroundWakeDecision
+  BackgroundWakeDecision,
+  resolveAutoSyncTarget
 } from './BackgroundSyncPolicy';
 import { SyncProcessLease, SyncProcessLock } from './SyncProcessLock';
 import { SyncRunCoordinator } from './SyncRunCoordinator';
 import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
 import { ReminderService } from '../reminders/ReminderService';
+import { S3Preferences } from './S3Preferences';
+import { runS3Exclusive } from './S3BackupService';
+import { S3Config } from './RemoteStoreTransport';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
@@ -175,6 +180,7 @@ export class SyncEngine {
   private repository: TaskRepository = TaskRepository.shared();
   private externalCache: ExternalCalendarCache = ExternalCalendarCache.shared();
   private backgroundScheduler: BackgroundSyncScheduler = BackgroundSyncScheduler.shared();
+  private s3Preferences: S3Preferences = S3Preferences.shared();
   private processLock: SyncProcessLock = SyncProcessLock.shared();
   private syncCoordinator: SyncRunCoordinator = new SyncRunCoordinator();
   private context: common.Context | undefined = undefined;
@@ -221,6 +227,7 @@ export class SyncEngine {
   ): Promise<void> {
     await this.repository.initialize(context);
     await this.settings.initialize(context);
+    await this.s3Preferences.initialize(context);
     await this.externalCache.initialize(context);
     await this.backgroundScheduler.initialize(context);
     if (restoreBackgroundWork) {
@@ -813,14 +820,24 @@ export class SyncEngine {
     if (now - this.lastAutoSyncAt < AUTO_SYNC_INTERVAL_MS) {
       return new SyncOutcome(SyncTaskStatus.idle, '');
     }
-    if (!await this.settings.getAutoSyncEnabled()) {
+    const httpAutoSyncEnabled = await this.settings.getAutoSyncEnabled();
+    const authenticated = await this.settings.isAuthenticated();
+    if (httpAutoSyncEnabled && authenticated) {
+      this.lastAutoSyncAt = now;
+      return this.syncNow(true);
+    }
+    if (this.context !== undefined) {
+      await this.s3Preferences.initialize(this.context);
+    }
+    if (!await this.s3Preferences.getAutoSyncEnabled()) {
       return new SyncOutcome(SyncTaskStatus.idle, '');
     }
-    if (!await this.settings.isAuthenticated()) {
+    const config = await this.s3Preferences.loadConfig();
+    if (config === undefined) {
       return new SyncOutcome(SyncTaskStatus.idle, '');
     }
     this.lastAutoSyncAt = now;
-    return this.syncNow(true);
+    return this.runS3Sync(config);
   }
 
   async syncNow(foregroundOnly: boolean = false): Promise<SyncOutcome> {
@@ -851,6 +868,9 @@ export class SyncEngine {
   }
 
   async runBackgroundSync(): Promise<SyncOutcome> {
+    if (this.context !== undefined) {
+      await this.s3Preferences.initialize(this.context);
+    }
     const autoSyncEnabled = await this.settings.getAutoSyncEnabled();
     const authenticated = await this.settings.isAuthenticated();
     const account = await this.settings.getAccount();
@@ -860,17 +880,33 @@ export class SyncEngine {
       const secure = await this.secure.read();
       sessionAvailable = secure.found && secure.error.length === 0;
     }
-    const decision: BackgroundWakeDecision = backgroundWakeDecision(
+    const s3Config = await this.s3Preferences.loadConfig();
+    const s3AutoSyncEnabled = await this.s3Preferences.getAutoSyncEnabled();
+    const target = resolveAutoSyncTarget(
       autoSyncEnabled,
       authenticated,
       account !== undefined,
-      sessionAvailable
+      sessionAvailable,
+      s3Config !== undefined,
+      s3AutoSyncEnabled
     );
-    if (!decision.shouldSync) {
+    if (target === AutoSyncTarget.none) {
+      const decision: BackgroundWakeDecision = backgroundWakeDecision(
+        autoSyncEnabled,
+        authenticated,
+        account !== undefined,
+        sessionAvailable,
+        s3Config !== undefined,
+        s3AutoSyncEnabled
+      );
       if (decision.shouldCancelWork) {
         this.backgroundScheduler.cancel();
       }
       return new SyncOutcome(SyncTaskStatus.idle, decision.reason);
+    }
+    if (target === AutoSyncTarget.s3 && s3Config !== undefined) {
+      console.info('QH background sync target=s3');
+      return this.runS3Sync(s3Config);
     }
     console.info(
       `QH background sync start revision=${revisionBefore} ` +
@@ -886,6 +922,21 @@ export class SyncEngine {
       this.backgroundScheduler.cancel();
     }
     return outcome;
+  }
+
+  private async runS3Sync(config: S3Config): Promise<SyncOutcome> {
+    try {
+      const message = await runS3Exclusive(this.requireContext(), config, false);
+      await this.s3Preferences.setLastSyncAt(Date.now());
+      await this.s3Preferences.setLastSyncStatus(message);
+      console.info(`QH s3 sync finish message=${message}`);
+      return new SyncOutcome(SyncTaskStatus.success, message);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'S3 同步失败';
+      await this.s3Preferences.setLastSyncStatus(message);
+      console.error(`QH s3 sync failed message=${message}`);
+      return new SyncOutcome(SyncTaskStatus.failed, message);
+    }
   }
 
   private async runSync(foregroundOnly: boolean): Promise<SyncOutcome> {
