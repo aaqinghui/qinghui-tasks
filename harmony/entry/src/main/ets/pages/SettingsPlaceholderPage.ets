@@ -300,6 +300,11 @@ export struct SettingsPlaceholderPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      .onClick(() => {
+        if (isEnabled) {
+          onChange(!checked);
+        }
+      })
       QhSwitch({
         checked: checked,
         dark: this.dark,

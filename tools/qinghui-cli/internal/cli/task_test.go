@@ -141,6 +141,38 @@ func TestTaskAddRepeatLunarDryRun(t *testing.T) {
 	}
 }
 
+func TestTaskAddRepeatLunarAcceptsLeapAnchor(t *testing.T) {
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: "http://127.0.0.1:1", Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runApp(t, app,
+		"--config", configPath, "--json",
+		"task", "add", "--title", "闰月生日", "--date", "2025-07-25",
+		"--repeat-lunar", "06-01", "--dry-run"); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Request struct {
+			Repeat struct {
+				LunarMonth int  `json:"lunarMonth"`
+				LunarDay   int  `json:"lunarDay"`
+				LunarLeap  bool `json:"lunarLeap"`
+			} `json:"repeat"`
+		} `json:"request"`
+	}
+	if err := json.Unmarshal(app.Out.(*bytes.Buffer).Bytes(), &result); err != nil {
+		t.Fatalf("output = %s: %v", app.Out.(*bytes.Buffer).String(), err)
+	}
+	repeat := result.Request.Repeat
+	if repeat.LunarMonth != 6 || repeat.LunarDay != 1 || !repeat.LunarLeap {
+		t.Fatalf("repeat = %+v", repeat)
+	}
+}
+
 func TestTaskAddRepeatLunarWithoutDateUsesNextOccurrence(t *testing.T) {
 	app, _ := testApp(t)
 	configPath := filepath.Join(t.TempDir(), "config.json")

@@ -390,6 +390,21 @@ internal object LunarCalendarData {
                 LocalDate.of(2026, 9, 20), LocalDate.of(2026, 10, 10),
             ),
         ),
+        2027 to LunarYearSchedule(
+            offRanges = listOf(
+                LunarOffRange(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 3)),
+                LunarOffRange(LocalDate.of(2027, 2, 5), LocalDate.of(2027, 2, 13)),
+                LunarOffRange(LocalDate.of(2027, 4, 3), LocalDate.of(2027, 4, 5)),
+                LunarOffRange(LocalDate.of(2027, 5, 1), LocalDate.of(2027, 5, 5)),
+                LunarOffRange(LocalDate.of(2027, 6, 9), LocalDate.of(2027, 6, 9)),
+                LunarOffRange(LocalDate.of(2027, 9, 15), LocalDate.of(2027, 9, 15)),
+                LunarOffRange(LocalDate.of(2027, 10, 1), LocalDate.of(2027, 10, 7)),
+            ),
+            workdays = setOf(
+                LocalDate.of(2027, 1, 31), LocalDate.of(2027, 2, 14), LocalDate.of(2027, 5, 8), LocalDate.of(2027, 9, 26),
+                LocalDate.of(2027, 10, 9),
+            ),
+        ),
     )
 
     val conversionSamples: List<LunarConversionSample> = listOf(

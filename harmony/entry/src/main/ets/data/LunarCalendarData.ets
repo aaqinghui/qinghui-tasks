@@ -166,6 +166,21 @@ export const LUNAR_SCHEDULES: LunarYearScheduleData[] = [
     '2026-09-20',
     '2026-10-10',
   ] },
+  { year: 2027, off: [
+    { start: '2027-01-01', end: '2027-01-03' },
+    { start: '2027-02-05', end: '2027-02-13' },
+    { start: '2027-04-03', end: '2027-04-05' },
+    { start: '2027-05-01', end: '2027-05-05' },
+    { start: '2027-06-09', end: '2027-06-09' },
+    { start: '2027-09-15', end: '2027-09-15' },
+    { start: '2027-10-01', end: '2027-10-07' },
+  ], work: [
+    '2027-01-31',
+    '2027-02-14',
+    '2027-05-08',
+    '2027-09-26',
+    '2027-10-09',
+  ] },
 ];
 
 export interface LunarConversionSampleData { solar: string; lunarYear: number; lunarMonth: number; lunarDay: number; isLeapMonth: boolean; }

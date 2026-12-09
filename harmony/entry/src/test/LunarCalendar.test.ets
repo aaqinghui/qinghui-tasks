@@ -206,12 +206,25 @@ export default function lunarCalendarTest() {
       expect(empty.size).assertEqual(0);
     });
 
-    it('marks statutory festival days as rest in years without a schedule', 0, () => {
-      const annotations = LunarCalendar.annotations(['2027-01-01', '2027-02-06'], true, true, false);
-      expect(annotationOn(annotations, '2027-01-01').secondary).assertEqual('元旦');
-      expect(annotationOn(annotations, '2027-01-01').badge).assertEqual('休');
+    it('uses the published 2027 schedule for rest and makeup workdays', 0, () => {
+      const annotations = LunarCalendar.annotations(
+        ['2027-01-02', '2027-01-31', '2027-02-06'],
+        true,
+        true,
+        false
+      );
+      expect(annotationOn(annotations, '2027-01-02').badge).assertEqual('休');
+      expect(annotationOn(annotations, '2027-01-31').badge).assertEqual('班');
       expect(annotationOn(annotations, '2027-02-06').secondary).assertEqual('春节');
       expect(annotationOn(annotations, '2027-02-06').badge).assertEqual('休');
+    });
+
+    it('marks statutory festival days as rest in years without a schedule', 0, () => {
+      const annotations = LunarCalendar.annotations(['2028-01-01', '2028-01-26'], true, true, false);
+      expect(annotationOn(annotations, '2028-01-01').secondary).assertEqual('元旦');
+      expect(annotationOn(annotations, '2028-01-01').badge).assertEqual('休');
+      expect(annotationOn(annotations, '2028-01-26').secondary).assertEqual('春节');
+      expect(annotationOn(annotations, '2028-01-26').badge).assertEqual('休');
     });
 
     it('resolves every generated recurrence sample date', 0, () => {

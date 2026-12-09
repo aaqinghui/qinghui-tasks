@@ -97,6 +97,20 @@ class LunarCalendarTest {
     }
 
     @Test
+    fun `published 2027 schedule marks rest and makeup workdays`() {
+        val dates = listOf(
+            LocalDate.of(2027, 1, 2),
+            LocalDate.of(2027, 1, 31),
+            LocalDate.of(2027, 2, 6),
+        )
+        val annotations = LunarCalendar.annotations(dates, showLunar = true, showHolidays = true, showObservances = false)
+        assertEquals(LunarDayBadge.Rest, annotations.getValue(LocalDate.of(2027, 1, 2)).badge)
+        assertEquals(LunarDayBadge.Work, annotations.getValue(LocalDate.of(2027, 1, 31)).badge)
+        assertEquals("春节", annotations.getValue(LocalDate.of(2027, 2, 6)).secondary)
+        assertEquals(LunarDayBadge.Rest, annotations.getValue(LocalDate.of(2027, 2, 6)).badge)
+    }
+
+    @Test
     fun `observances only appear when enabled`() {
         val dates = listOf(LocalDate.of(2026, 12, 13), LocalDate.of(2026, 12, 20))
         val without = LunarCalendar.annotations(dates, showLunar = true, showHolidays = true, showObservances = false)

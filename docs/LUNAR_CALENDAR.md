@@ -78,7 +78,7 @@
 
 唯一源文件：`design/parity/lunar-calendar.json`。
 
-- 1900–2100 农历年表、24 节气分钟偏移、节日定义、2024–2026 国务院放假安排、转换/节气/重复测试样本。
+- 1900–2100 农历年表、24 节气分钟偏移、节日定义、2024–2027 国务院放假安排、转换/节气/重复测试样本。
 - `python3 tools/generate_lunar_calendar.py --write` 生成：
   - `app/src/main/java/com/qinghui/tasks/data/LunarCalendarData.kt`
   - `harmony/entry/src/main/ets/data/LunarCalendarData.ets`

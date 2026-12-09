@@ -319,12 +319,15 @@ func newTaskEditCommand(app *App) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				lunarLeap := false
 				if cmd.Flags().Changed("date") {
-					if err := validateLunarDate(flags.date, month, day); err != nil {
+					leap, err := validateLunarDate(flags.date, month, day)
+					if err != nil {
 						return err
 					}
+					lunarLeap = leap
 				}
-				repeat, err := lunarRepeatJSON(month, day)
+				repeat, err := lunarRepeatJSON(month, day, lunarLeap)
 				if err != nil {
 					return err
 				}
@@ -548,10 +551,13 @@ func lunarRepeatForAdd(app *App, value, date string) (json.RawMessage, string, e
 		return nil, "", err
 	}
 	dueDate := date
+	lunarLeap := false
 	if dueDate != "" {
-		if err := validateLunarDate(dueDate, month, day); err != nil {
+		leap, err := validateLunarDate(dueDate, month, day)
+		if err != nil {
 			return nil, "", err
 		}
+		lunarLeap = leap
 	} else {
 		location, err := time.LoadLocation(app.Timezone())
 		if err != nil {
@@ -563,7 +569,7 @@ func lunarRepeatForAdd(app *App, value, date string) (json.RawMessage, string, e
 		}
 		dueDate = next.Format("2006-01-02")
 	}
-	repeat, err := lunarRepeatJSON(month, day)
+	repeat, err := lunarRepeatJSON(month, day, lunarLeap)
 	if err != nil {
 		return nil, "", err
 	}
@@ -586,31 +592,31 @@ func parseRepeatLunar(value string) (int, int, error) {
 	return month, day, nil
 }
 
-func validateLunarDate(value string, month, day int) error {
+func validateLunarDate(value string, month, day int) (bool, error) {
 	parsed, err := time.Parse("2006-01-02", value)
 	if err != nil {
-		return NewUsageError("--date 必须是 YYYY-MM-DD")
+		return false, NewUsageError("--date 必须是 YYYY-MM-DD")
 	}
 	converted, ok := lunar.SolarToLunar(parsed)
 	if !ok {
-		return NewUsageError("--date 超出农历支持范围（1900-01-31 至 2100-12-31）")
+		return false, NewUsageError("--date 超出农历支持范围（1900-01-31 至 2100-12-31）")
 	}
-	if converted.Month != month || converted.Day != day || converted.IsLeapMonth {
+	if converted.Month != month || converted.Day != day {
 		leap := ""
 		if converted.IsLeapMonth {
 			leap = "闰"
 		}
-		return NewUsageError(fmt.Sprintf(
+		return false, NewUsageError(fmt.Sprintf(
 			"--date %s 对应农历%s%d月%d日，与 --repeat-lunar %02d-%02d 不一致",
 			value, leap, converted.Month, converted.Day, month, day))
 	}
-	return nil
+	return converted.IsLeapMonth, nil
 }
 
-func lunarRepeatJSON(month, day int) (json.RawMessage, error) {
+func lunarRepeatJSON(month, day int, lunarLeap bool) (json.RawMessage, error) {
 	encoded, err := json.Marshal(map[string]any{
 		"enabled": true, "type": "yearly_lunar", "interval": 1,
-		"lunarMonth": month, "lunarDay": day, "lunarLeap": false, "endType": "never",
+		"lunarMonth": month, "lunarDay": day, "lunarLeap": lunarLeap, "endType": "never",
 	})
 	if err != nil {
 		return nil, NewError("INTERNAL", 1, err)
