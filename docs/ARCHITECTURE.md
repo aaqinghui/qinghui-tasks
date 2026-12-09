@@ -35,7 +35,7 @@ MainActivity / MainShellState / Compose UI
 TaskRepository + Metadata stores
         |
         +---- SQLite TaskDatabase
-        +---- SharedPreferences metadata (temporary debt)
+        +---- SQLite metadata tables (v21)
         +---- Keystore credential stores
         |
         v
@@ -70,7 +70,6 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
   S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
   设置导航、文件 launcher 与外部日历页面也已拆出。剩余主要结构债是任务编辑器
   草稿状态和最终数据刷新接线。
-- 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
 - Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。
