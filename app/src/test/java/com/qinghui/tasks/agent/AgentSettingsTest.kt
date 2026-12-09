@@ -41,6 +41,7 @@ class AgentSettingsTest {
     fun toolCatalogMatchesRuntimeToolSet() {
         assertEquals(
             setOf(
+                "current_time",
                 "metadata_list",
                 "task_list",
                 "task_get",
@@ -61,7 +62,25 @@ class AgentSettingsTest {
         assertTrue(AgentToolCatalog.isWrite("task_delete"))
         assertTrue(!AgentToolCatalog.isWrite("task_list"))
         assertTrue(!AgentToolCatalog.isWrite("metadata_list"))
+        assertTrue(!AgentToolCatalog.isWrite("current_time"))
         assertTrue(!AgentToolCatalog.isKnown("task_archive"))
+    }
+
+    @Test
+    fun newToolsDefaultOnForExistingSelections() {
+        val oldTools = setOf("task_list", "task_get")
+        assertEquals(
+            oldTools + "current_time",
+            AgentToolCatalog.upgradeEnabled(oldTools, 0),
+        )
+        val all = AgentToolCatalog.names
+        assertEquals(all, AgentToolCatalog.upgradeEnabled(all, 0))
+        assertEquals(emptySet<String>(), AgentToolCatalog.upgradeEnabled(emptySet(), 0, addNewTools = false))
+        assertEquals(emptySet<String>(), AgentToolCatalog.upgradeEnabled(emptySet(), AgentToolCatalog.VERSION))
+        assertEquals(
+            oldTools,
+            AgentToolCatalog.upgradeEnabled(oldTools, AgentToolCatalog.VERSION),
+        )
     }
 
     @Test

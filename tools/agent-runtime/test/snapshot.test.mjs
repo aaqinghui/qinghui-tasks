@@ -203,6 +203,16 @@ assert.equal(
   "共 1 条任务，结果已截断",
 );
 assert.equal(summarizeToolResult("task_list", { tasks: [] }, false), "没有匹配的任务");
+assert.equal(
+  summarizeToolResult("current_time", {
+    datetime: "2026-12-08 20:34",
+    weekday: "星期二",
+  }, false),
+  "2026-12-08 20:34（星期二）",
+);
+assert.equal(summarizeToolResult("current_time", null, false), "已读取当前时间");
+assert.equal(summarizeToolResult("current_time", {}, true), "执行失败");
+assert.equal(summarizeToolInput("current_time", {}), "");
 assert.equal(summarizeToolResult("task_delete", { deleted: true }, false), "任务已移到最近删除");
 assert.equal(
   summarizeToolResult("task_delete", { task: null, alreadyDeleted: true }, false),

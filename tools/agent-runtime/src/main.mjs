@@ -15,6 +15,7 @@ import {
   resolveThinkingLevel,
 } from "./catalog.mjs";
 import { normalizeConfig } from "./config.mjs";
+import { createCurrentTimeTool } from "./current-time-tool.mjs";
 import { buildInstructions, normalizeEnabledTools } from "./instructions.mjs";
 import { markdownToAst } from "./markdown.mjs";
 import {
@@ -516,7 +517,16 @@ async function requestApproval(operationId, name, args, callId) {
   });
 }
 
+/**
+ * Read-only clock tool. It runs inside the shared runtime so Android and HarmonyOS return the
+ * same shape; the instant is read per call, not per session.
+ */
+const currentTimeTool = createCurrentTimeTool({
+  readConfig: () => (state && state.config ? state.config : readConfig()),
+});
+
 const QINGHUI_TOOLS = [
+  currentTimeTool,
   nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
     kind: opt(str()),
   })),
@@ -653,7 +663,7 @@ async function openRuntime(config) {
       agent,
     }, context);
   }
-  // A restored transcript keeps its old instructions; refresh time and tool filters.
+  // A restored transcript keeps its old instructions; refresh timezone, tool rules and filters.
   await applyAgentConfig(conversation, config, models);
   const watch = await conversation.watch(context, { min: 50, max: 100 });
   watch.start(async (call) => {
@@ -758,7 +768,7 @@ async function send(text, requestId) {
   postAgentRun("submitted", id, conversationId);
   try {
     const models = await applyRuntimeModels(config);
-    // Refresh instructions with the current time and apply the enabled-tool filter.
+    // Refresh instructions (timezone and tool rules) and apply the enabled-tool filter.
     await applyAgentConfig(conversation, config, models);
     const submission = await conversation.submit({
       type: "input",
@@ -1019,7 +1029,7 @@ async function openConversation(id) {
     await state.watch.stop();
     const config = readConfig();
     const models = await applyRuntimeModels(config);
-    // Restored conversations keep their old instructions; refresh time and tool filters.
+    // Restored conversations keep their old instructions; refresh timezone, tool rules and filters.
     await applyAgentConfig(conversation, config, models);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {

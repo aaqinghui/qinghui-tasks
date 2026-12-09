@@ -7,6 +7,7 @@
 export const WRITE_TOOLS = ["task_create", "task_update", "task_complete", "task_move", "task_delete"];
 
 const TOOL_LABELS = {
+  current_time: "获取当前时间",
   metadata_list: "读取清单与分类",
   task_list: "查询任务",
   task_get: "读取任务",
@@ -187,6 +188,15 @@ export function summarizeToolResult(name, data, isError, context = {}) {
     return "执行失败";
   }
   switch (name) {
+    case "current_time": {
+      const value = object(data);
+      if (!value) return "已读取当前时间";
+      const datetime = text(value.datetime);
+      const weekday = text(value.weekday);
+      return datetime.length > 0
+        ? `${datetime}${weekday.length > 0 ? `（${weekday}）` : ""}`
+        : "已读取当前时间";
+    }
     case "metadata_list": {
       const counts = metadataCounts(data);
       if (!counts) return "";

@@ -309,6 +309,41 @@ class AgentModelConfigTest {
     }
 
     @Test
+    fun existingToolSelectionGainsNewTimeToolOnce() {
+        val preferences = configured().apply {
+            values[AgentConfigKeys.ENABLED_TOOLS] =
+                JSONArray(listOf("task_list", "task_get")).toString()
+        }
+        val store = store(preferences)
+
+        assertEquals(
+            setOf("task_list", "task_get", "current_time"),
+            store.loadDraft().enabledTools,
+        )
+        assertEquals(
+            AgentToolCatalog.VERSION.toString(),
+            preferences.values[AgentConfigKeys.TOOLS_VERSION],
+        )
+
+        assertTrue(store.saveTools(setOf("task_list", "task_get")))
+        assertEquals(setOf("task_list", "task_get"), store.loadDraft().enabledTools)
+    }
+
+    @Test
+    fun explicitAllOffStaysOffOnUpgrade() {
+        val preferences = configured().apply {
+            values[AgentConfigKeys.ENABLED_TOOLS] = "[]"
+        }
+        val store = store(preferences)
+
+        assertEquals(emptySet<String>(), store.loadDraft().enabledTools)
+        assertEquals(
+            AgentToolCatalog.VERSION.toString(),
+            preferences.values[AgentConfigKeys.TOOLS_VERSION],
+        )
+    }
+
+    @Test
     fun fieldSavesWorkBeforeAKeyIsConfigured() {
         val store = store(FakePreferences())
 

@@ -39,6 +39,7 @@ const PREF_KEY_PROVIDER: string = 'key_provider';
 const PREF_THINKING_LEVEL: string = 'thinking_level';
 const PREF_CUSTOM_MODELS: string = 'custom_models';
 const PREF_ENABLED_TOOLS: string = 'enabled_tools';
+const PREF_TOOLS_VERSION: string = 'tools_version';
 const PREF_PROMPT_TEMPLATE: string = 'prompt_template';
 const PREF_SESSION_ID: string = 'session_id';
 const PREF_PROVIDERS: string = 'providers';
@@ -634,7 +635,25 @@ export class AgentModelConfigStore {
       return AgentToolCatalog.names();
     }
     const raw = this.store.getSync(PREF_ENABLED_TOOLS, MISSING) as string;
-    return AgentToolCatalog.parseEnabled(raw === MISSING ? '' : raw, raw !== MISSING);
+    const present = raw !== MISSING;
+    const parsed = AgentToolCatalog.parseEnabled(present ? raw : '', present);
+    const versionRaw = this.store.getSync(PREF_TOOLS_VERSION, MISSING) as string;
+    const storedVersion = versionRaw === MISSING ? 0 : Number(versionRaw);
+    if (storedVersion >= AgentToolCatalog.version()) {
+      return parsed;
+    }
+    // Tools introduced after the stored version default on once; an explicit save records
+    // the current version so turning the tool off later stays off. An explicit all-off
+    // selection stays off instead of gaining the new tool.
+    const explicitAllOff = present && parsed.length === 0;
+    const upgraded = AgentToolCatalog.upgradeEnabled(parsed, storedVersion, !explicitAllOff);
+    if (present) {
+      const known = AgentToolCatalog.names().filter((name: string) => upgraded.indexOf(name) >= 0);
+      this.store.putSync(PREF_ENABLED_TOOLS, JSON.stringify(known));
+    }
+    this.store.putSync(PREF_TOOLS_VERSION, AgentToolCatalog.version().toString());
+    this.store.flushSync();
+    return upgraded;
   }
 
   promptTemplate(): string {
@@ -883,6 +902,7 @@ export class AgentModelConfigStore {
     }
     const selected = AgentToolCatalog.names().filter((name: string) => enabled.indexOf(name) >= 0);
     store.putSync(PREF_ENABLED_TOOLS, JSON.stringify(selected));
+    store.putSync(PREF_TOOLS_VERSION, AgentToolCatalog.version().toString());
     store.flushSync();
   }
 
