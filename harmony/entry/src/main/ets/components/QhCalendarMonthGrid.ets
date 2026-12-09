@@ -205,7 +205,7 @@ export struct QhCalendarMonthGrid {
   }
 
   private dateCircleSize(): number {
-    return this.annotationsEnabled() && this.largeFont ? 32 : 26;
+    return this.annotationsEnabled() && this.largeFont ? 36 : 26;
   }
 
   private secondaryColor(cell: CalendarCellData): string {
@@ -312,8 +312,13 @@ export struct QhCalendarMonthGrid {
   }
 
   private showTaskBars(): boolean {
-    return QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent) &&
-      this.taskAreaHeight() >= 12;
+    if (!QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent)) {
+      return false;
+    }
+    const slots = QhInteractionRules.calendarMonthCellSlotCount(this.maxTasksPerDay, this.maxTasksPerDay);
+    const slotHeight = QhInteractionRules.calendarMonthCellSlotHeight(
+      this.taskAreaHeight(), slots, QhInteractionRules.calendarTaskBarGap);
+    return slotHeight >= 8;
   }
 
 

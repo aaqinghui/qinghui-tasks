@@ -85,7 +85,7 @@ internal data class AppSettings(
             maxTitleChars = normalizeCalendarTitleChars(calendarTitleChars),
             showLunar = calendarShowLunar,
             showHolidays = calendarShowHolidays,
-            showObservances = calendarShowObservances,
+            showObservances = calendarShowHolidays && calendarShowObservances,
         )
 }
 
@@ -287,6 +287,15 @@ internal class AppPreferences(context: Context) {
 
     suspend fun setCalendarShowObservances(value: Boolean) {
         store.edit { it[Keys.CALENDAR_SHOW_OBSERVANCES] = value }
+    }
+
+    /** Drop a stale observance flag left by builds that allowed it without holidays. */
+    suspend fun normalizeCalendarDisplayFlags() {
+        store.edit { preferences ->
+            if (preferences[Keys.CALENDAR_SHOW_HOLIDAYS] != true) {
+                preferences[Keys.CALENDAR_SHOW_OBSERVANCES] = false
+            }
+        }
     }
 
 }

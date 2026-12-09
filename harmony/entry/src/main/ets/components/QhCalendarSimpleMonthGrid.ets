@@ -41,7 +41,7 @@ export struct QhCalendarSimpleMonthGrid {
   }
 
   private dateCircleSize(): number {
-    return this.annotationsEnabled() && this.largeFont ? 32 : 26;
+    return this.annotationsEnabled() && this.largeFont ? 36 : 26;
   }
 
   private secondaryColor(cell: CalendarCellData): string {

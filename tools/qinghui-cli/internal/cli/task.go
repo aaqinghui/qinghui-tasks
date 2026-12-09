@@ -260,6 +260,9 @@ func newTaskEditCommand(app *App) *cobra.Command {
 			}
 			patch := map[string]any{"version": current.Version}
 			changed := false
+			if flags.clearDate && repeatType(current.Repeat) == "yearly_lunar" {
+				return NewUsageError("任务使用农历重复；清除日期前请先更换重复规则")
+			}
 			setPatchString(cmd, patch, "title", flags.title, &changed)
 			setPatchString(cmd, patch, "note", flags.note, &changed)
 			setPatchString(cmd, patch, "deadlineDate", flags.deadline, &changed)
@@ -315,6 +318,9 @@ func newTaskEditCommand(app *App) *cobra.Command {
 				if flags.repeatJSON != "" {
 					return NewUsageError("--repeat-lunar 与 --repeat-json 不能同时使用")
 				}
+				if flags.clearDate {
+					return NewUsageError("--clear-date 与 --repeat-lunar 不能同时使用")
+				}
 				month, day, err := parseRepeatLunar(flags.repeatLunar)
 				if err != nil {
 					return err
@@ -351,6 +357,12 @@ func newTaskEditCommand(app *App) *cobra.Command {
 				}
 				patch["repeat"] = json.RawMessage(flags.repeatJSON)
 				changed = true
+			}
+			if cmd.Flags().Changed("date") && flags.repeatLunar == "" && flags.repeatJSON == "" {
+				if repeat, ok := syncRepeatAnchor(current.Repeat, flags.date); ok {
+					patch["repeat"] = repeat
+					changed = true
+				}
 			}
 			if !changed {
 				return NewUsageError("没有提供需要修改的字段")
@@ -554,6 +566,52 @@ func taskIDs(tasks []api.Task, limit int) string {
 		result = append(result, task.ID[:min(12, len(task.ID))])
 	}
 	return strings.Join(result, ", ")
+}
+
+func repeatType(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var config map[string]any
+	if json.Unmarshal(raw, &config) != nil {
+		return ""
+	}
+	value, _ := config["type"].(string)
+	return value
+}
+
+func syncRepeatAnchor(raw json.RawMessage, date string) (json.RawMessage, bool) {
+	if len(raw) == 0 {
+		return nil, false
+	}
+	var config map[string]any
+	if json.Unmarshal(raw, &config) != nil || config["enabled"] != true {
+		return nil, false
+	}
+	parsed, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return nil, false
+	}
+	switch config["type"] {
+	case "yearly":
+		config["months"] = []int{int(parsed.Month())}
+		config["monthDays"] = []int{parsed.Day()}
+	case "yearly_lunar":
+		converted, ok := lunar.SolarToLunar(parsed)
+		if !ok {
+			return nil, false
+		}
+		config["lunarMonth"] = converted.Month
+		config["lunarDay"] = converted.Day
+		config["lunarLeap"] = converted.IsLeapMonth
+	default:
+		return nil, false
+	}
+	encoded, err := json.Marshal(config)
+	if err != nil {
+		return nil, false
+	}
+	return json.RawMessage(encoded), true
 }
 
 func lunarRepeatForAdd(app *App, value, date string) (json.RawMessage, string, error) {

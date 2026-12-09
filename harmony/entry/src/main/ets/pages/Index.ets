@@ -896,7 +896,14 @@ struct Index {
       this.calendarWeekGrid = savedWeekGrid;
       this.calendarShowLunar = savedShowLunar;
       this.calendarShowHolidays = savedShowHolidays;
-      this.calendarShowObservances = savedShowObservances;
+      if (!savedShowHolidays && savedShowObservances) {
+        this.calendarShowObservances = false;
+        AppPreferences.shared().setCalendarShowObservances(false).catch(() => {
+          console.error('QH calendar observance normalization failed');
+        });
+      } else {
+        this.calendarShowObservances = savedShowObservances;
+      }
       this.calendarCategoryIds = savedCategories;
       this.calendarProjectId = savedProject.length > 0 ? savedProject : 'all';
       this.calendarTagId = savedTag.length > 0 ? savedTag : 'all';

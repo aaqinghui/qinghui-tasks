@@ -1,5 +1,6 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.syncRepeatAnchorMap
 import com.qinghui.tasks.validateLunarRepeat
 import java.security.MessageDigest
 
@@ -174,6 +175,10 @@ class AgentToolExecutor(
                 current.dueDate.orEmpty()
             }
             validateLunarRepeat(patch.mapValue("repeat"), dueDate)?.let { throw invalid(it) }
+        }
+        if (patch.containsKey("dueDate") && patch["dueDate"] == null &&
+            current.repeat?.get("type") == "yearly_lunar") {
+            throw invalid("农历重复需要任务日期")
         }
         val metadata = store.metadata()
         if (patch.containsKey("projectId")) {
@@ -400,7 +405,15 @@ class AgentToolExecutor(
                 "url" -> updated.copy(url = value as? String)
                 "priority" -> updated.copy(priority = value as String)
                 "pinned" -> updated.copy(pinned = value as Boolean)
-                "dueDate" -> updated.copy(dueDate = value as? String)
+                "dueDate" -> {
+                    val date = value as? String
+                    val next = updated.copy(dueDate = date)
+                    if (!patch.containsKey("repeat") && !date.isNullOrBlank()) {
+                        next.copy(repeat = syncRepeatAnchorMap(updated.repeat, date))
+                    } else {
+                        next
+                    }
+                }
                 "dueTime" -> updated.copy(dueTime = value as? String)
                 "endDate" -> updated.copy(endDate = value as? String)
                 "endTime" -> updated.copy(endTime = value as? String)

@@ -113,6 +113,27 @@ internal fun simpleRepeatConfig(type: String, date: String, previousJson: String
     return config.toString()
 }
 
+/** Keep map-based agent repeat anchors aligned with a changed task date. */
+internal fun syncRepeatAnchorMap(repeat: Map<String, Any?>?, dueDate: String): Map<String, Any?>? {
+    if (repeat == null || repeat["enabled"] != true) return repeat
+    val date = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return repeat
+    return when (repeat["type"]) {
+        "yearly" -> repeat + mapOf(
+            "months" to listOf(date.monthValue),
+            "monthDays" to listOf(date.dayOfMonth),
+        )
+        "yearly_lunar" -> {
+            val lunar = LunarCalendar.fromSolar(date) ?: return repeat
+            repeat + mapOf(
+                "lunarMonth" to lunar.month,
+                "lunarDay" to lunar.day,
+                "lunarLeap" to lunar.isLeapMonth,
+            )
+        }
+        else -> repeat
+    }
+}
+
 /** Validate an agent-supplied lunar repeat against the task date. */
 internal fun validateLunarRepeat(repeat: Map<String, Any?>?, dueDate: String): String? {
     if (repeat == null || repeat["enabled"] != true || repeat["type"] != "yearly_lunar") return null

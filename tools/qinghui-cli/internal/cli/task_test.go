@@ -269,6 +269,96 @@ func TestTaskEditRepeatLunarKeepsExistingDate(t *testing.T) {
 	}
 }
 
+func TestTaskEditDateSyncsLunarRepeatAnchor(t *testing.T) {
+	var patch map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"task": map[string]any{
+					"id": "task_123456789012", "title": "农历生日", "projectId": "inbox",
+					"status": "open", "version": 1, "dueDate": "2026-12-13",
+					"repeat": map[string]any{
+						"enabled": true, "type": "yearly_lunar", "interval": 1,
+						"lunarMonth": 11, "lunarDay": 5, "lunarLeap": false, "endType": "never",
+					},
+				},
+			})
+		case http.MethodPatch:
+			_ = json.NewDecoder(r.Body).Decode(&patch)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"task": map[string]any{
+					"id": "task_123456789012", "title": "农历生日", "projectId": "inbox",
+					"status": "open", "version": 2, "dueDate": "2026-12-20",
+				},
+			})
+		default:
+			t.Errorf("unexpected method %s", r.Method)
+		}
+	}))
+	defer server.Close()
+
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: server.URL, Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runApp(t, app,
+		"--config", configPath, "--json",
+		"task", "edit", "task_123456789012", "--date", "2026-12-20"); err != nil {
+		t.Fatal(err)
+	}
+	if patch["dueDate"] != "2026-12-20" {
+		t.Fatalf("dueDate = %+v", patch["dueDate"])
+	}
+	repeat, ok := patch["repeat"].(map[string]any)
+	if !ok || repeat["lunarDay"] != float64(12) {
+		t.Fatalf("repeat = %+v", patch["repeat"])
+	}
+}
+
+func TestTaskEditClearDateRejectsLunarRepeat(t *testing.T) {
+	patchSeen := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPatch {
+			patchSeen = true
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"task": map[string]any{
+				"id": "task_123456789012", "title": "农历生日", "projectId": "inbox",
+				"status": "open", "version": 1, "dueDate": "2026-12-13",
+				"repeat": map[string]any{
+					"enabled": true, "type": "yearly_lunar", "interval": 1,
+					"lunarMonth": 11, "lunarDay": 5, "endType": "never",
+				},
+			},
+		})
+	}))
+	defer server.Close()
+
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: server.URL, Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := runApp(t, app,
+		"--config", configPath,
+		"task", "edit", "task_123456789012", "--clear-date")
+	if err == nil || !strings.Contains(err.Error(), "农历重复") {
+		t.Fatalf("error = %v", err)
+	}
+	if patchSeen {
+		t.Fatal("clear-date should be rejected before patching")
+	}
+}
+
 func TestTaskEditRepeatLunarValidatesProvidedDate(t *testing.T) {
 	patchSeen := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

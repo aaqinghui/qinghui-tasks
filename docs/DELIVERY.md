@@ -29,12 +29,12 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | 本地 `app/build/outputs/apk/release/app-release.apk` | `e78b69c6c6c61f3c389523756a9d96700069132dcf573e93125c452488d98181` |
-| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `1741f6b87baa0c647184d45dae55397bed23a771bc370d664ec3fd5e3db11651` |
+| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | 本地 `app/build/outputs/apk/release/app-release.apk` | `2d6a7e94a801b989768af8a6e0cb3e0a289d82251ddf58362dfe964e72692472` |
+| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `cfe9e7c48e853ae28ac0cd002ccdc6eaa7f6121059e1fe5855babeee64a95c9a` |
 
 - 入口：Android/HarmonyOS 均为「我的 → 月视图显示」，三个开关默认关闭；开启后月视图在日期下显示农历/节气/节日，法定假期显示「休」，调休上班显示「班」。任务编辑与快速录入的重复频率新增「每年农历」；CLI 新增 `--repeat-lunar MM-DD`；Agent 的 `repeat` 支持 `yearly_lunar`。
 - 数据：`design/parity/lunar-calendar.json` 是唯一源，生成 Android、HarmonyOS 和 CLI 数据；覆盖 1900–2100 农历、24 节气（含逐年天文修正）、40 个节日与 2024–2027 国务院放假安排。`python3 tools/generate_lunar_calendar.py --check` 通过。
-- 门禁：Android JVM 297/297、Lint 0 error、Debug 与 Release 构建通过；Release 包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`。HarmonyOS Hypium 507/507、Debug HAP 构建通过。CLI `go test ./...`、`go vet ./...` 通过；共享数据和 UI 接线检查通过。
+- 门禁：Android JVM 300/300、Lint 0 error、Debug 与 Release 构建通过；Release 包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`。HarmonyOS Hypium 507/507、Debug HAP 构建通过。CLI `go test ./...`、`go vet ./...` 通过；共享数据和 UI 接线检查通过。
 - 未做设备验收：需求方提醒共享模拟器可能被其他会话占用；本次未把开发过程中的画面作为验收证据，也未在真机或模拟器完成最终走查。HarmonyOS 交付物仍为 unsigned Debug HAP。
 - 已知：CLI 源码已支持 `--repeat-lunar`，但尚未发布新的 CLI tag；下次 CLI 发布时一并构建。iOS 月视图未改动；旧 iOS 遇到 `yearly_lunar` 不展开，不会生成错误日期。
 
