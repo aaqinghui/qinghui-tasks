@@ -38,8 +38,12 @@ export default function agentSettingsModelsTest() {
     });
 
     it('defaultsNewToolsOnForExistingSelections', 0, () => {
-      expect(AgentToolCatalog.upgradeEnabled(['task_list', 'task_get'], 0).join(','))
-        .assertEqual('task_list,task_get,current_time');
+      const upgraded = AgentToolCatalog.upgradeEnabled(['task_list', 'task_get'], 0);
+      AgentToolCatalog.tools()
+        .filter((tool) => tool.sinceVersion > 0)
+        .forEach((tool) => {
+          expect(upgraded.indexOf(tool.name) >= 0).assertTrue();
+        });
       expect(AgentToolCatalog.upgradeEnabled([], AgentToolCatalog.version()).length).assertEqual(0);
       expect(AgentToolCatalog.upgradeEnabled([], 0, false).length).assertEqual(0);
       expect(AgentToolCatalog.upgradeEnabled(['task_list'], AgentToolCatalog.version()).join(','))

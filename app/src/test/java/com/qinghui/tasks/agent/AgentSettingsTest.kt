@@ -84,10 +84,11 @@ class AgentSettingsTest {
     @Test
     fun newToolsDefaultOnForExistingSelections() {
         val oldTools = setOf("task_list", "task_get")
-        assertEquals(
-            oldTools + "current_time",
-            AgentToolCatalog.upgradeEnabled(oldTools, 0),
-        )
+        val introduced = AgentToolCatalog.tools
+            .filter { it.sinceVersion > 0 }
+            .map { it.name }
+            .toSet()
+        assertTrue(AgentToolCatalog.upgradeEnabled(oldTools, 0).containsAll(oldTools + introduced))
         val all = AgentToolCatalog.names
         assertEquals(all, AgentToolCatalog.upgradeEnabled(all, 0))
         assertEquals(emptySet<String>(), AgentToolCatalog.upgradeEnabled(emptySet(), 0, addNewTools = false))

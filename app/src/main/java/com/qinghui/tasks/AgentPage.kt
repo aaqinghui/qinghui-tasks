@@ -1028,7 +1028,11 @@ internal fun AgentPage(
             AgentApprovalSheet(
                 approval = pending,
                 onAllow = {
-                    if (pending.name == "task_delete" || pending.name == "task_purge") {
+                    if (pending.name in setOf(
+                            "task_delete", "task_purge",
+                            "category_delete", "tag_delete", "filter_delete",
+                        )
+                    ) {
                         deleteConfirm = pending
                     } else {
                         approve(pending, true)
@@ -1040,15 +1044,29 @@ internal fun AgentPage(
         }
 
         deleteConfirm?.let { pending ->
-            val purge = pending.name == "task_purge"
+            val (title, message, label) = when (pending.name) {
+                "task_purge" -> Triple("彻底删除任务？", "彻底删除后无法恢复。", "彻底删除")
+                "category_delete" -> Triple(
+                    "删除分类？",
+                    "仅未使用的分类可以删除；仍有任务使用时会被拒绝，删除后不可恢复。",
+                    "删除分类",
+                )
+                "tag_delete" -> Triple(
+                    "删除标签？",
+                    "任务上的该标签会被移除，删除后不可恢复。",
+                    "删除标签",
+                )
+                "filter_delete" -> Triple(
+                    "删除筛选器？",
+                    "保存的筛选条件会被移除。",
+                    "删除筛选器",
+                )
+                else -> Triple("删除任务？", "任务会移到最近删除，可在历史记录中恢复。", "删除")
+            }
             QhConfirmDialog(
-                title = if (purge) "彻底删除任务？" else "删除任务？",
-                message = if (purge) {
-                    "彻底删除后无法恢复。"
-                } else {
-                    "任务会移到最近删除，可在历史记录中恢复。"
-                },
-                confirmLabel = if (purge) "彻底删除" else "删除",
+                title = title,
+                message = message,
+                confirmLabel = label,
                 destructive = true,
                 onConfirm = { approve(pending, true) },
                 onDismiss = { deleteConfirm = null },
