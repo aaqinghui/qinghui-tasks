@@ -1,7 +1,9 @@
 package com.qinghui.tasks
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,8 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
@@ -35,11 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.design.QhAgentPromptChip
+import com.qinghui.tasks.design.QhAgentThinkingChip
 import com.qinghui.tasks.design.QhButton
-import com.qinghui.tasks.design.QhButtonVariant
-import com.qinghui.tasks.design.QhChip
-import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
@@ -120,24 +124,27 @@ internal fun BackToLatestButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
-            .clickable(onClick = onClick)
+            .size(40.dp)
+            .pressScale(interaction, pressedScale = 0.94f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
             .semantics {
                 role = Role.Button
                 contentDescription = "回到最新"
             },
-        color = Ink,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.pill),
-        shadowElevation = 3.dp,
+        color = com.qinghui.tasks.Surface,
+        shape = CircleShape,
+        border = BorderStroke(0.5.dp, Line),
+        shadowElevation = 4.dp,
     ) {
-        Row(
-            Modifier.padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
-        ) {
-            QhIcon(Icons.Filled.ArrowDownward, null, tint = com.qinghui.tasks.Surface, size = 18.dp)
-            Text("回到最新", style = MaterialTheme.typography.labelLarge, color = com.qinghui.tasks.Surface)
+        Box(contentAlignment = Alignment.Center) {
+            QhIcon(Icons.Filled.ArrowDownward, null, tint = Ink, size = 20.dp)
         }
     }
 }
@@ -173,21 +180,24 @@ internal fun AgentComposer(
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val fixedLabel = MaterialTheme.typography.labelMedium
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val stopInteraction = remember { MutableInteractionSource() }
     Column(
         Modifier
             .fillMaxWidth()
             .imePadding()
             .navigationBarsPadding()
-            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
+            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
     ) {
         Surface(
             color = com.qinghui.tasks.Surface,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.xl),
-            border = androidx.compose.foundation.BorderStroke(0.5.dp, Line),
+            border = BorderStroke(0.5.dp, Line),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                Modifier.padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xs),
+                Modifier.padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xxs),
                 verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
             ) {
                 QhOutlinedTextField(
@@ -208,26 +218,44 @@ internal fun AgentComposer(
                     ),
                 )
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
                 ) {
                     if (thinkingLabel != null) {
-                        QhChip(
-                            label = thinkingLabel,
-                            selected = true,
-                            onClick = onThinkingClick,
-                            variant = QhChipVariant.Filter,
-                        )
+                        QhAgentThinkingChip(label = thinkingLabel, onClick = onThinkingClick)
                     }
                     Spacer(Modifier.weight(1f))
                     if (busy) {
-                        QhButton(onClick = onStop, variant = QhButtonVariant.Secondary) { Text("停止") }
+                        Box(
+                            Modifier
+                                .heightIn(min = 36.dp)
+                                .clip(CircleShape)
+                                .background(ControlSurface)
+                                .pressScale(stopInteraction, pressedScale = 0.96f)
+                                .clickable(
+                                    interactionSource = stopInteraction,
+                                    indication = null,
+                                    onClick = onStop,
+                                )
+                                .semantics { role = Role.Button }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "停止",
+                                style = fixedLabel.copy(
+                                    fontSize = (14f / fontScale).sp,
+                                    lineHeight = (18f / fontScale).sp,
+                                ),
+                                color = Ink,
+                                maxLines = 1,
+                            )
+                        }
                     } else {
                         val active = enabled && draft.isNotBlank()
                         Box(
                             Modifier
-                                .size(44.dp)
+                                .size(40.dp)
                                 .background(
                                     if (active) Ink else ControlSurface,
                                     CircleShape,
@@ -237,7 +265,7 @@ internal fun AgentComposer(
                             QhIconButton(
                                 onClick = { if (draft.isNotBlank()) onSend() },
                                 enabled = active,
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 QhIcon(
                                     Icons.Filled.ArrowUpward,

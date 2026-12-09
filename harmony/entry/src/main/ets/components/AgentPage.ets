@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { QhButton, QhChip, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
+import { QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { QhIcon } from './QhIcon';
 import { QhDialogWindow } from './QhDialogWindow';
@@ -18,12 +18,13 @@ import {
 } from './AgentMessageContent';
 import { AgentApprovalField, AgentApprovalSheet, AgentApprovalView } from './AgentApprovalSheet';
 import { AgentConversationView, AgentHistoryPage } from './AgentHistoryPage';
+import { QhAgentThinkingChip } from './QhAgentThinkingChip';
 import { AgentAssistantSettingsPage } from './AgentAssistantSettingsPage';
 import { AgentProviderSettingsPage } from './AgentProviderSettingsPage';
 import { AgentPromptManagerPage } from './AgentPromptPages';
 import { AgentSystemPromptPage } from './AgentSystemPromptPage';
 import { AgentToolSettingsPage } from './AgentToolSettingsPage';
-import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
 import { AgentPrompt } from '../agent/AgentPromptModels';
@@ -48,7 +49,6 @@ const SUB_PROVIDERS: string = 'providers';
 const SUB_PROMPTS: string = 'prompts';
 const SUB_SYSTEM_PROMPT: string = 'systemPrompt';
 const SUB_TOOLS: string = 'tools';
-const SEND_BUTTON_SIZE: number = 44;
 
 interface AgentMessageJson {
   id?: string;
@@ -177,6 +177,7 @@ export struct AgentPage {
   @Local contextMessageText: string = '';
   @Local contextPlain: string = '';
   @Local followLatest: boolean = true;
+  @Local backPressed: boolean = false;
   @Local thinkingExpanded: string[] = [];
   @Local toolExpanded: string[] = [];
   @Local subPage: string = '';
@@ -1323,34 +1324,35 @@ export struct AgentPage {
 
   @Builder
   backToLatestButton() {
-    Row({ space: QhSpacing.xxs }) {
-      QhIcon({ name: 'arrow_down', color: qhColors(this.dark).surface, iconSize: 18 })
-      Text('回到最新')
-        .fontSize(QhType.labelLargeSize)
-        .fontColor(qhColors(this.dark).surface)
+    Row() {
+      QhIcon({ name: 'arrow_down', color: qhColors(this.dark).ink, iconSize: 20 })
     }
-    .constraintSize({ minHeight: QhControl.minTouch })
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-    .backgroundColor(qhColors(this.dark).ink)
-    .borderRadius(QhRadius.pill)
+    .width(40)
+    .height(40)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .backgroundColor(qhColors(this.dark).surface)
+    .border({ width: 0.5, color: qhColors(this.dark).line })
+    .borderRadius(20)
     .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 2 })
+    .margin({ right: QhSpacing.xs, bottom: QhSpacing.sm })
+    .scale({ x: this.backPressed ? 0.94 : 1, y: this.backPressed ? 0.94 : 1 })
+    .animation({ duration: QhMotion.pressMs })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.backPressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.backPressed = false;
+      }
+    })
     .onClick(() => {
+      this.backPressed = false;
       this.followLatest = true;
       this.agentScroller.scrollEdge(Edge.Bottom);
     })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText('回到最新')
-  }
-
-  @Builder
-  backToLatestRow() {
-    Row() {
-      Blank()
-      this.backToLatestButton()
-    }
-    .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
   }
 
   @Builder
@@ -1439,6 +1441,9 @@ export struct AgentPage {
       })
       .onReachEnd(() => { this.followLatest = true; })
       .onAreaChange(() => { this.scheduleFollow(); })
+      if (!this.followLatest && this.snapshotView.messages.length > 0) {
+        this.backToLatestButton()
+      }
     }
     .width('100%')
     .layoutWeight(1)
@@ -1462,9 +1467,8 @@ export struct AgentPage {
           onSubmit: () => { this.send(); }
         })
         Row({ space: QhSpacing.xs }) {
-          QhChip({
+          QhAgentThinkingChip({
             label: `思考·${this.thinkingLabel(this.effectiveThinking())}`,
-            selected: true,
             dark: this.dark,
             onTap: () => {
               this.thinkingWindow.show(
@@ -1478,12 +1482,21 @@ export struct AgentPage {
           })
           Blank()
           if (this.busy()) {
-            QhButton({
-              label: '停止',
-              tone: 'secondary',
-              dark: this.dark,
-              onTap: () => { this.host.stopGeneration(); }
-            })
+            Row() {
+              Text('停止')
+                .fontSize('14vp')
+                .lineHeight('18vp')
+                .fontColor(qhColors(this.dark).ink)
+                .maxLines(1)
+            }
+            .height(36)
+            .padding({ left: 12, right: 12 })
+            .backgroundColor(qhColors(this.dark).controlSurface)
+            .borderRadius(18)
+            .onClick(() => { this.host.stopGeneration(); })
+            .accessibilityGroup(true)
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityText('停止')
           } else {
             Stack({ alignContent: Alignment.Center }) {
               QhIcon({
@@ -1493,9 +1506,9 @@ export struct AgentPage {
                 iconSize: 20
               })
             }
-            .width(SEND_BUTTON_SIZE)
-            .height(SEND_BUTTON_SIZE)
-            .borderRadius(SEND_BUTTON_SIZE / 2)
+            .width(40)
+            .height(40)
+            .borderRadius(20)
             .backgroundColor(this.canSend()
               ? qhColors(this.dark).ink : qhColors(this.dark).controlSurface)
             .onClick(() => {
@@ -1509,17 +1522,18 @@ export struct AgentPage {
           }
         }
         .width('100%')
+        .height(40)
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .padding(QhSpacing.xs)
+      .padding({ left: QhSpacing.xs, right: QhSpacing.xs, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
       .backgroundColor(qhColors(this.dark).surface)
       .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
       .borderRadius(QhRadius.xl)
     }
     .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs,
-      bottom: QhSpacing.xs })
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xxs,
+      bottom: QhSpacing.xxs })
     .backgroundColor(qhColors(this.dark).canvas)
   }
 
@@ -1787,9 +1801,6 @@ export struct AgentPage {
         .justifyContent(FlexAlign.Center)
       } else {
         this.messageList()
-      }
-      if (!this.followLatest && this.snapshotView.messages.length > 0) {
-        this.backToLatestRow()
       }
       if (!this.host.online) {
         Text('网络不可用，恢复连接后可继续。')

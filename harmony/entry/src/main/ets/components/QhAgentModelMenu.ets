@@ -327,7 +327,7 @@ export struct QhAgentModelMenu {
     Row({ space: QhSpacing.xxs }) {
       QhIcon({ name: 'assistant', color: qhColors(this.dark).primary, iconSize: 20 })
       Text(this.modelName)
-        .layoutWeight(1)
+        .flexShrink(1)
         .fontSize(`${QhType.titleLargeSize}vp`)
         .lineHeight(`${QhType.titleLargeLine}vp`)
         .fontWeight(QhWeights.medium)
