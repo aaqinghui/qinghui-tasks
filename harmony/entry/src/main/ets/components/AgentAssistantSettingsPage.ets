@@ -41,7 +41,6 @@ export struct AgentAssistantSettingsPage {
   @Local model: string = '';
   @Local models: AgentModelEntry[] = [];
   @Local apiKey: string = '';
-  @Local apiKeyVisible: boolean = false;
   @Local query: string = '';
   @Local searchOpen: boolean = false;
   @Local error: string = '';
@@ -73,7 +72,6 @@ export struct AgentAssistantSettingsPage {
     this.model = this.initial.selectedModel;
     this.models = this.initial.models.slice();
     this.apiKey = '';
-    this.apiKeyVisible = false;
     this.query = '';
     this.searchOpen = false;
     this.error = '';
@@ -275,7 +273,7 @@ export struct AgentAssistantSettingsPage {
     }
     .width('100%')
     .constraintSize({ minHeight: 56 })
-    .padding({ top: this.topInset, left: QhSpacing.xs, right: QhSpacing.xs })
+    .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).surface)
     .alignItems(VerticalAlign.Center)
   }
@@ -615,32 +613,21 @@ export struct AgentAssistantSettingsPage {
           this.error = '';
         }
       })
-      Row({ space: QhSpacing.xs }) {
-        QhTextField({
-          value: this.apiKey,
-          label: 'API Key',
-          placeholder: this.keyStored() ? '留空表示不修改' : '必填',
-          dark: this.dark,
-          labelInside: true,
-          filled: true,
-          multiline: false,
-          maxLength: 400,
-          inputType: this.apiKeyVisible ? InputType.Normal : InputType.Password,
-          onValueChange: (value: string) => {
-            this.apiKey = value;
-            this.error = '';
-          }
-        })
-          .layoutWeight(1)
-        QhIconButton({
-          icon: this.apiKeyVisible ? 'visibility_off' : 'visibility',
-          label: this.apiKeyVisible ? '隐藏密码' : '显示密码',
-          dark: this.dark,
-          iconSize: 20,
-          onTap: () => { this.apiKeyVisible = !this.apiKeyVisible; }
-        })
-      }
-      .width('100%')
+      QhTextField({
+        value: this.apiKey,
+        label: 'API Key',
+        placeholder: this.keyStored() ? '留空表示不修改' : '必填',
+        dark: this.dark,
+        labelInside: true,
+        filled: true,
+        multiline: false,
+        maxLength: 400,
+        inputType: InputType.Password,
+        onValueChange: (value: string) => {
+          this.apiKey = value;
+          this.error = '';
+        }
+      })
       if (this.keyStored()) {
         Text('已保存，留空表示不修改')
           .width('100%')

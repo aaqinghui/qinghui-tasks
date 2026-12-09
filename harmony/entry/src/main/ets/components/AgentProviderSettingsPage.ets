@@ -144,7 +144,6 @@ export struct AgentProviderSettingsPage {
       })
     }
     .width('100%')
-    .padding({ top: this.topInset })
     .backgroundColor(qhColors(this.dark).surface)
   }
 
@@ -420,7 +419,8 @@ export struct AgentProviderSettingsPage {
               ListItem() {
                 this.providerRow(profile)
               }
-            }, (profile: AgentProviderProfile) => profile.id)
+            }, (profile: AgentProviderProfile) =>
+              `${profile.id}:${profile.enabled ? '1' : '0'}:${profile.name}:${profile.api}:${profile.selectedModel}:${profile.models.length}`)
             if (this.toggleError.length > 0) {
               ListItem() {
                 Text(this.toggleError)

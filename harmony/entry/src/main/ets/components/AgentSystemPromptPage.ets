@@ -73,7 +73,7 @@ export struct AgentSystemPromptPage {
     }
     .width('100%')
     .constraintSize({ minHeight: 56 })
-    .padding({ top: this.topInset, left: QhSpacing.xs, right: QhSpacing.xs })
+    .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).surface)
     .alignItems(VerticalAlign.Center)
   }

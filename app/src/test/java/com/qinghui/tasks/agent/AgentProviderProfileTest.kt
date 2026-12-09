@@ -44,6 +44,17 @@ class AgentProviderProfileTest {
     }
 
     @Test
+    fun freshInstallStartsWithNoProviders() {
+        val config = store(FakePreferences())
+
+        assertTrue(config.profiles().isEmpty())
+        assertNull(config.activeProfile())
+        assertEquals("", config.activeProfileId())
+        assertFalse(config.hasStoredKey())
+        assertNull(config.load())
+    }
+
+    @Test
     fun legacyConfigMigratesIntoOneProfile() {
         val preferences = legacyPreferences()
         val config = store(preferences)

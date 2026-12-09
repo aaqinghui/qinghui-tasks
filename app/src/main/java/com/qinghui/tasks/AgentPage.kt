@@ -194,6 +194,7 @@ internal fun AgentPage(
             return
         }
         catalogError = ""
+        catalog = null
         catalogLoading = true
         host.requestModels()
     }
@@ -490,7 +491,9 @@ internal fun AgentPage(
 
     BackHandler(enabled = pageActive && subPage != null) {
         when (subPage) {
-            AgentSubPage.Providers -> openPage(AgentSubPage.Settings)
+            AgentSubPage.Providers -> {
+                if (profiles.isEmpty()) closePage() else openPage(AgentSubPage.Settings)
+            }
             else -> closePage()
         }
     }
@@ -864,7 +867,9 @@ internal fun AgentPage(
         AgentProviderSettingsPage(
             profiles = profiles,
             activeProfileId = activeProfileId,
-            onBack = { openPage(AgentSubPage.Settings) },
+            onBack = {
+                if (profiles.isEmpty()) closePage() else openPage(AgentSubPage.Settings)
+            },
             onSelect = { profile ->
                 if (activateProfile(profile.id)) {
                     openPage(AgentSubPage.Settings)

@@ -424,6 +424,22 @@ class AgentModelConfigStore internal constructor(
 
     private fun ensureProfiles() {
         if (preferences.contains(AgentConfigKeys.PROVIDERS)) return
+        // A brand-new install has no provider configuration and must start with an empty
+        // provider list. Only migrate when a legacy single-provider configuration exists.
+        val hasLegacyConfig = preferences.contains(AgentConfigKeys.PROVIDER) ||
+            preferences.contains(AgentConfigKeys.API) ||
+            preferences.contains(AgentConfigKeys.BASE_URL) ||
+            preferences.contains(AgentConfigKeys.MODEL) ||
+            preferences.contains(AgentConfigKeys.KEY_PROVIDER) ||
+            preferences.contains(AgentConfigKeys.CUSTOM_MODELS) ||
+            preferences.contains(AgentConfigKeys.THINKING_LEVEL) ||
+            readStoredKey() != null
+        if (!hasLegacyConfig) {
+            preferences.putString(AgentConfigKeys.PROVIDERS, "[]")
+            preferences.putString(AgentConfigKeys.ACTIVE_PROVIDER, "")
+            preferences.putString(AgentConfigKeys.PROVIDER_KEYS, "{}")
+            return
+        }
         migratingProfiles = true
         val draft = try {
             loadDraft()

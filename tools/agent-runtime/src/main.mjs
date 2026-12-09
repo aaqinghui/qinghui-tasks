@@ -25,6 +25,7 @@ import {
   toolResultsFromEntries,
 } from "./snapshot.mjs";
 import { buildApprovalPreview, previewApproval, projectsOf } from "./tools.mjs";
+import { fetchRemoteModels } from "./remote-models.mjs";
 
 const context = BACKGROUND_CONTEXT;
 const DATABASE_NAME = "qh-agent-v1";
@@ -1041,9 +1042,11 @@ async function openConversation(id) {
   }
 }
 
-function models() {
+async function models() {
+  const config = readConfig();
   try {
-    post(buildCatalog(readConfig()));
+    const remoteModels = await fetchRemoteModels(config);
+    post(buildCatalog(config, remoteModels));
   } catch (error) {
     postError(error, "MODELS_FAILED");
   }

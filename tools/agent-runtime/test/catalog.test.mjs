@@ -171,3 +171,18 @@ assert.equal(resolved.provider, "deepseek");
 assert.equal(models.getProvider("deepseek").id, "deepseek");
 
 console.log("catalog.test.mjs: OK");
+
+// A confirmed remote refresh replaces the active provider's directory with the fetched list.
+const remoteCatalog = buildCatalog(base, [
+  { id: "remote-flash", name: "Remote Flash" },
+  { id: "remote-pro", name: "Remote Pro" },
+]);
+const remoteDeepseek = remoteCatalog.providers.find((provider) => provider.id === "deepseek");
+assert.ok(remoteDeepseek.models.some((model) => model.id === "remote-flash"));
+assert.ok(remoteDeepseek.models.some((model) => model.id === "remote-pro"));
+assert.ok(remoteDeepseek.models.some((model) => model.id === base.model));
+assert.ok(!remoteDeepseek.models.some((model) => model.id === "deepseek-v4-pro"));
+const staticDeepseek = catalog.providers.find((provider) => provider.id === "deepseek");
+assert.ok(staticDeepseek.models.some((model) => model.id === "deepseek-v4-pro"));
+
+console.log("catalog.test.mjs: remote OK");

@@ -9,7 +9,7 @@ globalThis.QhHost = {
       // Legacy shape: no provider/api/thinkingLevel/customModels.
       baseUrl: "https://api.deepseek.com",
       model: "deepseek-flash",
-      apiKey: "",
+      apiKey: "sk-test",
       timezone: "Asia/Shanghai",
       now: "2026-12-09T10:00:00Z",
       enabledTools: ["metadata_list", "task_list", "task_get"],
@@ -21,14 +21,32 @@ globalThis.QhHost = {
   callTool() {
     throw new Error("read tools are not expected in this test");
   },
+  startHttp(requestId, method, url) {
+    assert.equal(method, "GET");
+    assert.equal(url, "https://api.deepseek.com/models");
+    const payload = JSON.stringify({
+      data: [
+        { id: "deepseek-flash", display_name: "DeepSeek Flash" },
+        { id: "remote-pro", display_name: "Remote Pro" },
+      ],
+    });
+    setTimeout(() => {
+      const dispatch = globalThis.QhHostHttp.dispatch;
+      dispatch(JSON.stringify({ type: "headers", requestId, status: 200, headers: {} }));
+      dispatch(JSON.stringify({
+        type: "chunk",
+        requestId,
+        data: Buffer.from(payload, "utf8").toString("base64"),
+      }));
+      dispatch(JSON.stringify({ type: "end", requestId }));
+    }, 0);
+  },
+  cancelHttp() {},
 };
 
 await import("../src/main.mjs");
 await new Promise((resolve) => setTimeout(resolve, 0));
 
-// Without an API key the runtime reports the missing config but the catalog
-// still answers, because the static directory does not need credentials.
-assert.ok(events.some((event) => event.type === "agentConfigMissing"));
 assert.equal(typeof globalThis.QhAgent.models, "function");
 await globalThis.QhAgent.models();
 await new Promise((resolve) => setTimeout(resolve, 0));
@@ -48,6 +66,8 @@ const deepseek = catalog.providers.find((provider) => provider.id === "deepseek"
 assert.equal(deepseek.name, "DeepSeek");
 const flash = deepseek.models.find((model) => model.id === "deepseek-flash");
 assert.ok(flash);
+assert.equal(flash.name, "DeepSeek Flash");
+assert.ok(deepseek.models.some((model) => model.id === "remote-pro"));
 assert.equal(flash.api, "openai-completions");
 assert.deepEqual(flash.thinkingLevels, ["off", "low", "high", "max"]);
 assert.equal(typeof flash.contextWindow, "number");

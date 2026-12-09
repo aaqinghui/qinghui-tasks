@@ -133,7 +133,6 @@ export struct AgentHistoryPage {
       })
     }
     .width('100%')
-    .padding({ top: this.topInset })
     .backgroundColor(qhColors(this.dark).surface)
   }
 

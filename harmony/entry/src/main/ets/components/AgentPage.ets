@@ -315,7 +315,11 @@ export struct AgentPage {
   @Monitor('backSignal')
   onBackSignalChanged(): void {
     if (this.subPage === SUB_PROVIDERS) {
-      this.openSubPage(SUB_SETTINGS);
+      if (this.profiles.length === 0) {
+        this.closeSubPage();
+      } else {
+        this.openSubPage(SUB_SETTINGS);
+      }
     } else if (this.subPage.length > 0) {
       this.closeSubPage();
     }
@@ -425,6 +429,8 @@ export struct AgentPage {
       return;
     }
     this.catalogError = '';
+    this.catalog = AgentModelCatalog.parse('');
+    this.catalogLoaded = false;
     this.catalogLoading = true;
     this.host.requestModels();
   }
@@ -1672,7 +1678,13 @@ export struct AgentPage {
       bottomInset: this.bottomInset,
       profiles: this.profiles,
       activeProfileId: this.activeProfileId,
-      onBack: () => { this.openSubPage(SUB_SETTINGS); },
+      onBack: () => {
+        if (this.profiles.length === 0) {
+          this.closeSubPage();
+        } else {
+          this.openSubPage(SUB_SETTINGS);
+        }
+      },
       onSelect: (profile: AgentProviderProfile) => {
         if (this.activateProfile(profile.id)) {
           this.openSubPage(SUB_SETTINGS);
@@ -1689,6 +1701,9 @@ export struct AgentPage {
     if (this.subPage === SUB_HISTORY) {
       this.historyPageHost()
     } else if (this.subPage === SUB_SETTINGS) {
+      if (this.profiles.length === 0) {
+        this.providerSettingsHost()
+      } else {
       AgentAssistantSettingsPage({
         dark: this.dark,
         topInset: this.topInset,
@@ -1704,6 +1719,7 @@ export struct AgentPage {
         onSave: (profile: AgentProviderProfile, apiKey: string) =>
           this.saveProfile(profile, apiKey)
       })
+      }
     } else if (this.subPage === SUB_PROVIDERS) {
       this.providerSettingsHost()
     } else if (this.subPage === SUB_PROMPTS) {

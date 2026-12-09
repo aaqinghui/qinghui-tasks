@@ -199,9 +199,53 @@ function catalogModel(model) {
   };
 }
 
-function catalogForProvider(config, id) {
+function remoteCatalogModels(config, id, remoteModels, knownModels) {
+  const models = [];
+  const ids = new Set();
+  const known = new Map();
+  for (const model of knownModels) {
+    if (model && model.api === config.api && typeof model.id === "string") {
+      known.set(model.id, model);
+    }
+  }
+  for (const remote of remoteModels) {
+    const idValue = remote && typeof remote.id === "string" ? remote.id.trim() : "";
+    if (idValue.length === 0 || ids.has(idValue)) {
+      continue;
+    }
+    ids.add(idValue);
+    const baseModel = known.get(idValue);
+    if (baseModel) {
+      models.push(catalogModel({ ...baseModel, name: remote.name || baseModel.name }));
+    } else {
+      models.push(catalogModel(minimalModel({
+        ...config,
+        provider: id,
+        api: config.api,
+      }, idValue, remote.name || idValue)));
+    }
+  }
+  if (!models.some((model) => model.id === config.model)) {
+    const current = known.get(config.model);
+    models.push(current
+      ? catalogModel(current)
+      : catalogModel(minimalModel(config, config.model, config.model)));
+  }
+  return models;
+}
+
+function catalogForProvider(config, id, remoteModels = null) {
   const factory = FACTORIES[id];
   const provider = factory();
+  if (id === config.provider && Array.isArray(remoteModels)) {
+    return {
+      id,
+      name: config.providerName || provider.name || PROVIDER_NAMES[id],
+      baseUrls: { ...(PROVIDER_BASE_URLS[id] || {}) },
+      apis: [...(PROVIDER_APIS[id] || [])],
+      models: remoteCatalogModels(config, id, remoteModels, provider.getModels()),
+    };
+  }
   const models = [];
   const ids = new Set();
   for (const model of provider.getModels()) {
@@ -238,7 +282,20 @@ function catalogForProvider(config, id) {
   };
 }
 
-function customCatalogFor(config) {
+function customCatalogFor(config, remoteModels = null) {
+  if (config.provider === "custom" && Array.isArray(remoteModels)) {
+    const baseUrls = {};
+    for (const api of API_IDS) {
+      baseUrls[api] = config.baseUrl;
+    }
+    return {
+      id: "custom",
+      name: config.providerName || PROVIDER_NAMES.custom,
+      baseUrls,
+      apis: [...PROVIDER_APIS.custom],
+      models: remoteCatalogModels(config, "custom", remoteModels, []),
+    };
+  }
   const models = [];
   const ids = new Set();
   for (const record of config.customModels) {
@@ -269,10 +326,14 @@ function customCatalogFor(config) {
   };
 }
 
-/** The `agentModels` event payload. Static catalogs only; no network, no API key. */
-export function buildCatalog(config) {
-  const providers = BUILTIN_PROVIDER_IDS.map((id) => catalogForProvider(config, id));
-  providers.push(customCatalogFor(config));
+/**
+ * The `agentModels` event payload. `remoteModels` is present only after an explicit,
+ * confirmed refresh; without it this returns the bundled static directory.
+ */
+export function buildCatalog(config, remoteModels = null) {
+  const providers = BUILTIN_PROVIDER_IDS.map((id) =>
+    catalogForProvider(config, id, id === config.provider ? remoteModels : null));
+  providers.push(customCatalogFor(config, remoteModels));
   return {
     type: "agentModels",
     v: 1,

@@ -103,8 +103,11 @@ export class AgentModelConfigStore {
         this.legacyKey = secret;
       }
     }
-    this.migrateIfNeeded();
-    const migrated = this.ensureProfiles();
+    const freshInstall = !this.hasLegacyConfig();
+    if (!freshInstall) {
+      this.migrateIfNeeded();
+    }
+    const migrated = this.ensureProfiles(freshInstall);
     let keysChanged = migrated;
     if (this.legacyKey.length > 0) {
       const first = this.profiles()[0];
@@ -454,14 +457,36 @@ export class AgentModelConfigStore {
     store.flushSync();
   }
 
+  /** Whether this install carries a pre-profile single-provider configuration. */
+  private hasLegacyConfig(): boolean {
+    if (this.legacyKey.length > 0 || this.providerKeys.size > 0) {
+      return true;
+    }
+    const store = this.store;
+    if (store === undefined) {
+      return false;
+    }
+    const keys: string[] = [
+      PREF_PROVIDER, PREF_API, PREF_BASE_URL, PREF_MODEL, PREF_KEY_PROVIDER,
+      PREF_THINKING_LEVEL, PREF_CUSTOM_MODELS,
+    ];
+    return keys.some((key: string) => store.hasSync(key));
+  }
+
   /** Creates the first profile from the legacy single-provider configuration. */
-  private ensureProfiles(): boolean {
+  private ensureProfiles(freshInstall: boolean = false): boolean {
     const store = this.store;
     if (store === undefined) {
       return false;
     }
     const rawProviders = store.getSync(PREF_PROVIDERS, MISSING);
     if (typeof rawProviders === 'string' && rawProviders !== MISSING) {
+      return false;
+    }
+    if (freshInstall) {
+      store.putSync(PREF_PROVIDERS, '[]');
+      store.putSync(PREF_ACTIVE_PROVIDER, '');
+      store.flushSync();
       return false;
     }
     const provider = AgentProviderProfileLogic.normalizePreset(
