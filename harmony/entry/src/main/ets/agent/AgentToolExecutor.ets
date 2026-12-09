@@ -1,17 +1,35 @@
 import {
   AgentApproval,
+  AgentBatchFailure,
+  AgentBatchTarget,
   AgentCandidate,
+  AgentCategory,
   AgentChecklistItem,
+  AgentFilter,
   AgentMetadataSnapshot,
   AgentOperation,
   AgentOperationStatus,
   AgentProject,
+  AgentTag,
   AgentTask,
   AgentTaskPage,
   AgentTaskQuery,
   AgentToolDetails,
   AgentToolFailure,
   AgentToolResult,
+  CategoryCreateInput,
+  CategoryDeleteInput,
+  CategoryUpdateInput,
+  FilterCreateInput,
+  FilterDeleteInput,
+  FilterUpdateInput,
+  ProjectCreateInput,
+  ProjectUpdateInput,
+  TagCreateInput,
+  TagDeleteInput,
+  TagUpdateInput,
+  TaskBatchMoveInput,
+  TaskBatchRescheduleInput,
   TaskCompleteInput,
   TaskCreateInput,
   TaskDeleteInput,
@@ -19,6 +37,8 @@ import {
   TaskListInput,
   TaskMoveInput,
   TaskPatch,
+  TaskPurgeInput,
+  TaskRestoreInput,
   TaskUpdateInput
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
@@ -31,6 +51,9 @@ const MAX_CHECKLIST_ITEMS = 100;
 const MAX_CHECKLIST_TITLE = 500;
 const MAX_KANBAN_STATUS = 64;
 const MAX_PARENT_DEPTH = 32;
+const MAX_BATCH_TASKS = 200;
+const COLOR_PATTERN = /^#([a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/;
+const FILTER_DATE_SCOPES = ['All', 'Today', 'Overdue', 'Next7Days', 'NoDate'];
 
 interface RepeatConfigView {
   enabled?: boolean;
@@ -180,6 +203,71 @@ function validateTags(tags: string[]): void {
   }
 }
 
+function metadataName(value: string, max: number): string {
+  const name = value.trim();
+  if (name.length === 0 || name.length > max) {
+    throw invalid(`名称需为 1 到 ${max} 个字符`);
+  }
+  return name;
+}
+
+function metadataColor(value: string | null, fallback: string): string {
+  const color = value === null || value.trim().length === 0 ? fallback : value.trim();
+  if (!COLOR_PATTERN.test(color)) {
+    throw invalid('颜色必须是 #RRGGBB 或 #AARRGGBB');
+  }
+  return color;
+}
+
+/** Project icons are not part of the local model or the HTTP project contract. */
+function rejectProjectIcon(icon: string | null): void {
+  if (icon !== null && icon.trim().length > 0) {
+    throw new AgentToolFailure('UNSUPPORTED_FIELD', '清单暂不支持图标');
+  }
+}
+
+interface FilterCriteriaData {
+  projectId: string;
+  categoryId: string;
+  tagId: string;
+  priority: string;
+  dateScope: string;
+  includeCompleted: boolean;
+}
+
+function validateFilterCriteria(raw: Object | null): Object {
+  if (raw === null) {
+    throw invalid('criteria 不能为空');
+  }
+  const values = raw as FilterCriteriaData;
+  const allowed = ['projectId', 'categoryId', 'tagId', 'priority', 'dateScope', 'includeCompleted'];
+  Object.keys(raw).forEach((key: string) => {
+    if (allowed.indexOf(key) < 0) {
+      throw invalid(`不支持的筛选条件：${key}`);
+    }
+  });
+  const dateScope = values.dateScope === undefined ? 'All' : values.dateScope;
+  if (FILTER_DATE_SCOPES.indexOf(dateScope) < 0) {
+    throw invalid('dateScope 不合法');
+  }
+  const priority = values.priority === undefined ? '全部' : values.priority;
+  if (['全部', 'none', 'low', 'medium', 'high'].indexOf(priority) < 0) {
+    throw invalid('priority 不合法');
+  }
+  if (values.includeCompleted !== undefined && typeof values.includeCompleted !== 'boolean') {
+    throw invalid('includeCompleted 必须是布尔值');
+  }
+  const criteria: FilterCriteriaData = {
+    projectId: values.projectId === undefined ? '全部' : values.projectId,
+    categoryId: values.categoryId === undefined ? '全部' : values.categoryId,
+    tagId: values.tagId === undefined ? '全部' : values.tagId,
+    priority: priority,
+    dateScope: dateScope,
+    includeCompleted: values.includeCompleted === true
+  };
+  return criteria;
+}
+
 function validateReminders(times: string[]): void {
   for (let index = 0; index < times.length; index += 1) {
     validateClock(times[index], 'reminderTimes');
@@ -262,7 +350,7 @@ export class AgentToolExecutor {
         case 'task_list':
           return this.taskList(payload as TaskListInput);
         case 'task_get':
-          return this.taskGet((payload as TaskGetInput).taskId);
+          return this.taskGet(payload as TaskGetInput);
         case 'task_create':
           return this.taskCreate(payload as TaskCreateInput, operationId, approval);
         case 'task_update':
@@ -273,6 +361,36 @@ export class AgentToolExecutor {
           return this.taskMove(payload as TaskMoveInput, operationId, approval);
         case 'task_delete':
           return this.taskDelete(payload as TaskDeleteInput, operationId, approval);
+        case 'task_restore':
+          return this.taskRestore(payload as TaskRestoreInput, operationId, approval);
+        case 'task_purge':
+          return this.taskPurge(payload as TaskPurgeInput, operationId, approval);
+        case 'task_batch_reschedule':
+          return this.taskBatchReschedule(payload as TaskBatchRescheduleInput, operationId, approval);
+        case 'task_batch_move':
+          return this.taskBatchMove(payload as TaskBatchMoveInput, operationId, approval);
+        case 'project_create':
+          return this.projectCreate(payload as ProjectCreateInput, operationId, approval);
+        case 'project_update':
+          return this.projectUpdate(payload as ProjectUpdateInput, operationId, approval);
+        case 'category_create':
+          return this.categoryCreate(payload as CategoryCreateInput, operationId, approval);
+        case 'category_update':
+          return this.categoryUpdate(payload as CategoryUpdateInput, operationId, approval);
+        case 'category_delete':
+          return this.categoryDelete(payload as CategoryDeleteInput, operationId, approval);
+        case 'tag_create':
+          return this.tagCreate(payload as TagCreateInput, operationId, approval);
+        case 'tag_update':
+          return this.tagUpdate(payload as TagUpdateInput, operationId, approval);
+        case 'tag_delete':
+          return this.tagDelete(payload as TagDeleteInput, operationId, approval);
+        case 'filter_create':
+          return this.filterCreate(payload as FilterCreateInput, operationId, approval);
+        case 'filter_update':
+          return this.filterUpdate(payload as FilterUpdateInput, operationId, approval);
+        case 'filter_delete':
+          return this.filterDelete(payload as FilterDeleteInput, operationId, approval);
         default:
           throw invalid(`未知工具：${name}`);
       }
@@ -293,8 +411,9 @@ export class AgentToolExecutor {
   }
 
   taskList(input: TaskListInput): AgentToolResult {
-    if (input.status !== 'open' && input.status !== 'completed' && input.status !== 'all') {
-      throw invalid('status 只能是 open、completed 或 all');
+    if (input.status !== 'open' && input.status !== 'completed' && input.status !== 'all' &&
+      input.status !== 'deleted') {
+      throw invalid('status 只能是 open、completed、all 或 deleted');
     }
     if (input.limit < 1 || input.limit > 1000) {
       throw invalid('limit 必须在 1 到 1000 之间');
@@ -317,11 +436,11 @@ export class AgentToolExecutor {
     return result;
   }
 
-  taskGet(taskId: string): AgentToolResult {
-    if (taskId.trim().length === 0) {
+  taskGet(input: TaskGetInput): AgentToolResult {
+    if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
-    const task = this.store.getTask(taskId, false);
+    const task = this.store.getTask(input.taskId, input.includeDeleted === true);
     if (task === undefined) {
       throw notFound('任务不存在');
     }
@@ -575,6 +694,468 @@ export class AgentToolExecutor {
     return result;
   }
 
+  taskRestore(input: TaskRestoreInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.requireApproval(approval, AgentApproval.explicitConfirmed);
+    const opId = this.requireOperationId(operationId);
+    const previous = this.loadOperation(opId, 'task_restore');
+    if (previous !== undefined && previous.status === AgentOperationStatus.done) {
+      return this.replayed(previous);
+    }
+    if (input.taskId.trim().length === 0) {
+      throw invalid('taskId 不能为空');
+    }
+    validateVersion(input.expectedVersion);
+    const current = this.store.getTask(input.taskId, true);
+    if (current === undefined) {
+      throw notFound('任务不存在');
+    }
+    this.savePending(previous, opId, 'task_restore', input.taskId, input.expectedVersion);
+    if (!current.deleted) {
+      const result = this.mutationResult(current, this.store.metadata().revision, true);
+      this.saveDone(previous, opId, 'task_restore', input.taskId, result);
+      return result;
+    }
+    if (current.version !== input.expectedVersion) {
+      throw conflict('任务版本已变化，请重新读取后再试');
+    }
+    const mutation = this.store.restoreTask(input.taskId, input.expectedVersion);
+    const result = this.mutationResult(mutation.task, mutation.revision, false);
+    this.saveDone(previous, opId, 'task_restore', input.taskId, result);
+    return result;
+  }
+
+  taskPurge(input: TaskPurgeInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.requireApproval(approval, AgentApproval.explicitConfirmed);
+    const opId = this.requireOperationId(operationId);
+    const previous = this.loadOperation(opId, 'task_purge');
+    if (previous !== undefined && previous.status === AgentOperationStatus.done) {
+      return this.replayed(previous);
+    }
+    if (input.taskId.trim().length === 0) {
+      throw invalid('taskId 不能为空');
+    }
+    validateVersion(input.expectedVersion);
+    const current = this.store.getTask(input.taskId, true);
+    if (current === undefined) {
+      throw notFound('任务不存在');
+    }
+    if (!current.deleted) {
+      throw invalid('任务不在最近删除中');
+    }
+    this.savePending(previous, opId, 'task_purge', input.taskId, input.expectedVersion);
+    if (current.version !== input.expectedVersion) {
+      throw conflict('任务版本已变化，请重新读取后再试');
+    }
+    const mutation = this.store.purgeTask(input.taskId, input.expectedVersion);
+    const result = new AgentToolResult(true);
+    result.purged = true;
+    result.alreadyPurged = mutation.replayed;
+    result.revision = mutation.revision;
+    this.saveDone(previous, opId, 'task_purge', input.taskId, result);
+    return result;
+  }
+
+  taskBatchReschedule(input: TaskBatchRescheduleInput, operationId: string,
+    approval: AgentApproval): AgentToolResult {
+    this.requireApproval(approval, AgentApproval.explicitConfirmed);
+    const opId = this.requireOperationId(operationId);
+    const previous = this.loadOperation(opId, 'task_batch_reschedule');
+    if (previous !== undefined && previous.status === AgentOperationStatus.done) {
+      return this.replayed(previous);
+    }
+    this.validateBatchTargets(input.tasks);
+    validateDate(input.dueDate, 'dueDate');
+    if (input.dueDate.length === 0) {
+      throw invalid('dueDate 不能为空');
+    }
+    const patch = new TaskPatch();
+    patch.dueDate = input.dueDate;
+    patch.mark('dueDate');
+    if (input.hasDueTime) {
+      validateClock(input.dueTime, 'dueTime');
+      patch.dueTime = input.dueTime;
+      patch.mark('dueTime');
+    }
+    if (input.hasEndDate) {
+      validateDate(input.endDate, 'endDate');
+      patch.endDate = input.endDate;
+      patch.mark('endDate');
+    }
+    if (input.hasEndTime) {
+      validateClock(input.endTime, 'endTime');
+      patch.endTime = input.endTime;
+      patch.mark('endTime');
+    }
+    if (input.hasTimezone) {
+      normalizeTimeZone(input.timezone);
+      patch.timezone = input.timezone;
+      patch.mark('timezone');
+    }
+    this.savePending(previous, opId, 'task_batch_reschedule', '', 0);
+    const result = this.applyBatch(input.tasks, patch);
+    this.saveDone(previous, opId, 'task_batch_reschedule', '', result);
+    return result;
+  }
+
+  taskBatchMove(input: TaskBatchMoveInput, operationId: string,
+    approval: AgentApproval): AgentToolResult {
+    this.requireApproval(approval, AgentApproval.explicitConfirmed);
+    const opId = this.requireOperationId(operationId);
+    const previous = this.loadOperation(opId, 'task_batch_move');
+    if (previous !== undefined && previous.status === AgentOperationStatus.done) {
+      return this.replayed(previous);
+    }
+    this.validateBatchTargets(input.tasks);
+    if (input.projectId.trim().length === 0) {
+      throw invalid('projectId 不能为空');
+    }
+    this.validateProject(this.store.metadata(), input.projectId);
+    const patch = new TaskPatch();
+    patch.setProject(input.projectId);
+    this.savePending(previous, opId, 'task_batch_move', '', 0);
+    const result = this.applyBatch(input.tasks, patch);
+    this.saveDone(previous, opId, 'task_batch_move', '', result);
+    return result;
+  }
+
+  private validateBatchTargets(targets: AgentBatchTarget[]): void {
+    if (targets.length < 1 || targets.length > MAX_BATCH_TASKS) {
+      throw invalid(`tasks 必须包含 1 到 ${MAX_BATCH_TASKS} 项`);
+    }
+    targets.forEach((target: AgentBatchTarget) => {
+      if (target.taskId.trim().length === 0) {
+        throw invalid('taskId 不能为空');
+      }
+      validateVersion(target.expectedVersion);
+    });
+  }
+
+  private applyBatch(targets: AgentBatchTarget[], patch: TaskPatch): AgentToolResult {
+    const updated: AgentTask[] = [];
+    const failed: AgentBatchFailure[] = [];
+    targets.forEach((target: AgentBatchTarget) => {
+      try {
+        const current = this.store.getTask(target.taskId, false);
+        if (current === undefined) {
+          throw notFound('任务不存在');
+        }
+        let next: AgentTask;
+        if (this.patchApplied(current, patch)) {
+          next = current;
+        } else if (current.version !== target.expectedVersion) {
+          throw conflict('任务版本已变化，请重新读取后再试');
+        } else {
+          next = this.store.updateTask(this.applyPatch(current, patch), target.expectedVersion).task;
+        }
+        updated.push(next);
+      } catch (error) {
+        if (error instanceof AgentToolFailure) {
+          failed.push(new AgentBatchFailure(target.taskId, error.code, error.message));
+        } else {
+          failed.push(new AgentBatchFailure(target.taskId, 'INTERNAL', String(error)));
+        }
+      }
+    });
+    const result = new AgentToolResult(true);
+    result.updated = updated;
+    result.failed = failed;
+    result.revision = this.store.metadata().revision;
+    return result;
+  }
+
+  projectCreate(input: ProjectCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('project_create', operationId, approval, (): AgentToolResult => {
+      const name = metadataName(input.name, 60);
+      rejectProjectIcon(input.icon);
+      const color = metadataColor(input.color, '#5479D4');
+      const project = new AgentProject(this.newMetadataId('project'), name);
+      project.color = color;
+      const result = new AgentToolResult(true);
+      result.project = this.store.createProject(project);
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  projectUpdate(input: ProjectUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('project_update', operationId, approval, (): AgentToolResult => {
+      if (input.projectId === 'inbox') {
+        throw invalid('默认清单不能修改');
+      }
+      validateVersion(input.expectedVersion);
+      if (input.patch.present.length === 0) {
+        throw invalid('patch 不能为空');
+      }
+      const allowed = ['name', 'color', 'icon', 'archived'];
+      input.patch.present.forEach((key: string) => {
+        if (allowed.indexOf(key) < 0) {
+          throw invalid(`不支持的字段：${key}`);
+        }
+      });
+      rejectProjectIcon(input.patch.icon);
+      const current = this.store.metadata().projects.find((item: AgentProject) => item.id === input.projectId);
+      if (current === undefined) {
+        throw new AgentToolFailure('PROJECT_NOT_FOUND', `清单不存在：${input.projectId}`);
+      }
+      const updated = new AgentProject(current.id, current.name, current.archived);
+      updated.color = current.color;
+      updated.icon = current.icon;
+      updated.version = current.version;
+      if (input.patch.has('name')) {
+        updated.name = metadataName(input.patch.name ?? '', 60);
+      }
+      if (input.patch.has('color')) {
+        updated.color = metadataColor(input.patch.color, current.color);
+      }
+      if (input.patch.has('archived')) {
+        if (input.patch.archived === null) {
+          throw invalid('archived 必须是布尔值');
+        }
+        updated.archived = input.patch.archived;
+      }
+      const saved = this.sameProject(current, updated) ? current :
+        this.store.updateProject(updated, input.expectedVersion);
+      const result = new AgentToolResult(true);
+      result.project = saved;
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  categoryCreate(input: CategoryCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('category_create', operationId, approval, (): AgentToolResult => {
+      const name = metadataName(input.name, 40);
+      const color = metadataColor(input.color, '#27AE60');
+      const icon = input.icon === null ? '' : input.icon.trim();
+      const category = new AgentCategory(this.newMetadataId('category'), name);
+      category.color = color;
+      category.icon = icon;
+      const result = new AgentToolResult(true);
+      result.category = this.store.createCategory(category);
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  categoryUpdate(input: CategoryUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('category_update', operationId, approval, (): AgentToolResult => {
+      validateVersion(input.expectedVersion);
+      if (input.patch.present.length === 0) {
+        throw invalid('patch 不能为空');
+      }
+      const allowed = ['name', 'color', 'icon'];
+      input.patch.present.forEach((key: string) => {
+        if (allowed.indexOf(key) < 0) {
+          throw invalid(`不支持的字段：${key}`);
+        }
+      });
+      const current = this.store.metadata().categories.find((item: AgentCategory) => item.id === input.categoryId);
+      if (current === undefined) {
+        throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${input.categoryId}`);
+      }
+      const updated = new AgentCategory(current.id, current.name);
+      updated.color = current.color;
+      updated.icon = current.icon;
+      updated.version = current.version;
+      if (input.patch.has('name')) {
+        updated.name = metadataName(input.patch.name ?? '', 40);
+      }
+      if (input.patch.has('color')) {
+        updated.color = metadataColor(input.patch.color, current.color);
+      }
+      if (input.patch.has('icon')) {
+        updated.icon = input.patch.icon ?? '';
+      }
+      const saved = this.sameCategory(current, updated) ? current :
+        this.store.updateCategory(updated, input.expectedVersion);
+      const result = new AgentToolResult(true);
+      result.category = saved;
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  categoryDelete(input: CategoryDeleteInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('category_delete', operationId, approval, (): AgentToolResult => {
+      validateVersion(input.expectedVersion);
+      const current = this.store.metadata().categories.find((item: AgentCategory) => item.id === input.categoryId);
+      if (current === undefined) {
+        throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${input.categoryId}`);
+      }
+      if (current.version !== input.expectedVersion) {
+        throw conflict('分类已变化，请重新读取后再试');
+      }
+      const result = new AgentToolResult(true);
+      result.deleted = true;
+      result.revision = this.store.deleteCategory(input.categoryId, input.expectedVersion);
+      return result;
+    });
+  }
+
+  tagCreate(input: TagCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('tag_create', operationId, approval, (): AgentToolResult => {
+      if (input.projectId.trim().length === 0) {
+        throw invalid('projectId 不能为空');
+      }
+      this.validateProject(this.store.metadata(), input.projectId);
+      const name = metadataName(input.name, 40);
+      const color = metadataColor(input.color, '#5479D4');
+      const tag = new AgentTag(this.newMetadataId('tag'), input.projectId, name);
+      tag.color = color;
+      const result = new AgentToolResult(true);
+      result.tag = this.store.createTag(tag);
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  tagUpdate(input: TagUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('tag_update', operationId, approval, (): AgentToolResult => {
+      validateVersion(input.expectedVersion);
+      if (input.patch.present.length === 0) {
+        throw invalid('patch 不能为空');
+      }
+      const allowed = ['name', 'color'];
+      input.patch.present.forEach((key: string) => {
+        if (allowed.indexOf(key) < 0) {
+          throw invalid(`不支持的字段：${key}`);
+        }
+      });
+      const current = this.store.metadata().tags.find((item: AgentTag) => item.id === input.tagId);
+      if (current === undefined) {
+        throw new AgentToolFailure('TAG_NOT_FOUND', `标签不存在：${input.tagId}`);
+      }
+      const updated = new AgentTag(current.id, current.projectId, current.name);
+      updated.color = current.color;
+      updated.version = current.version;
+      if (input.patch.has('name')) {
+        updated.name = metadataName(input.patch.name ?? '', 40);
+      }
+      if (input.patch.has('color')) {
+        updated.color = metadataColor(input.patch.color, current.color);
+      }
+      const saved = this.sameTag(current, updated) ? current :
+        this.store.updateTag(updated, input.expectedVersion);
+      const result = new AgentToolResult(true);
+      result.tag = saved;
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  tagDelete(input: TagDeleteInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('tag_delete', operationId, approval, (): AgentToolResult => {
+      validateVersion(input.expectedVersion);
+      const current = this.store.metadata().tags.find((item: AgentTag) => item.id === input.tagId);
+      if (current === undefined) {
+        throw new AgentToolFailure('TAG_NOT_FOUND', `标签不存在：${input.tagId}`);
+      }
+      if (current.version !== input.expectedVersion) {
+        throw conflict('标签已变化，请重新读取后再试');
+      }
+      const result = new AgentToolResult(true);
+      result.deleted = true;
+      result.revision = this.store.deleteTag(input.tagId, input.expectedVersion);
+      return result;
+    });
+  }
+
+  filterCreate(input: FilterCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('filter_create', operationId, approval, (): AgentToolResult => {
+      const name = metadataName(input.name, 40);
+      const criteria = validateFilterCriteria(input.criteria);
+      const filter = new AgentFilter(this.newMetadataId('filter'), name, criteria);
+      const result = new AgentToolResult(true);
+      result.filter = this.store.createFilter(filter);
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  filterUpdate(input: FilterUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('filter_update', operationId, approval, (): AgentToolResult => {
+      validateVersion(input.expectedVersion);
+      if (input.patch.present.length === 0) {
+        throw invalid('patch 不能为空');
+      }
+      const allowed = ['name', 'criteria'];
+      input.patch.present.forEach((key: string) => {
+        if (allowed.indexOf(key) < 0) {
+          throw invalid(`不支持的字段：${key}`);
+        }
+      });
+      const current = this.store.metadata().filters.find((item: AgentFilter) => item.id === input.filterId);
+      if (current === undefined) {
+        throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${input.filterId}`);
+      }
+      const updated = new AgentFilter(
+        current.id,
+        input.patch.has('name') ? metadataName(input.patch.name ?? '', 40) : current.name,
+        input.patch.has('criteria') ? validateFilterCriteria(input.patch.criteria) : current.criteria
+      );
+      updated.version = current.version;
+      const saved = this.sameFilter(current, updated) ? current :
+        this.store.updateFilter(updated, input.expectedVersion);
+      const result = new AgentToolResult(true);
+      result.filter = saved;
+      result.revision = this.store.metadata().revision;
+      return result;
+    });
+  }
+
+  filterDelete(input: FilterDeleteInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    return this.metadataTool('filter_delete', operationId, approval, (): AgentToolResult => {
+      validateVersion(input.expectedVersion);
+      const current = this.store.metadata().filters.find((item: AgentFilter) => item.id === input.filterId);
+      if (current === undefined) {
+        throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${input.filterId}`);
+      }
+      if (current.version !== input.expectedVersion) {
+        throw conflict('筛选器已变化，请重新读取后再试');
+      }
+      const result = new AgentToolResult(true);
+      result.deleted = true;
+      result.revision = this.store.deleteFilter(input.filterId, input.expectedVersion);
+      return result;
+    });
+  }
+
+  private metadataTool(tool: string, operationId: string, approval: AgentApproval,
+    body: () => AgentToolResult): AgentToolResult {
+    this.requireApproval(approval, AgentApproval.previewConfirmed);
+    const opId = this.requireOperationId(operationId);
+    const previous = this.loadOperation(opId, tool);
+    if (previous !== undefined && previous.status === AgentOperationStatus.done) {
+      return this.replayed(previous);
+    }
+    this.savePending(previous, opId, tool, '', 0);
+    const result = body();
+    this.saveDone(previous, opId, tool, '', result);
+    return result;
+  }
+
+  private newMetadataId(prefix: string): string {
+    return `${prefix}_agent_${Date.now()}_${Math.floor(Math.random() * 1_000_000)}`;
+  }
+
+  private sameProject(left: AgentProject, right: AgentProject): boolean {
+    return left.name === right.name && left.color === right.color &&
+      left.icon === right.icon && left.archived === right.archived;
+  }
+
+  private sameCategory(left: AgentCategory, right: AgentCategory): boolean {
+    return left.name === right.name && left.color === right.color && left.icon === right.icon;
+  }
+
+  private sameTag(left: AgentTag, right: AgentTag): boolean {
+    return left.name === right.name && left.color === right.color;
+  }
+
+  private sameFilter(left: AgentFilter, right: AgentFilter): boolean {
+    return left.name === right.name &&
+      JSON.stringify(left.criteria ?? {}) === JSON.stringify(right.criteria ?? {});
+  }
+
   private createResult(task: AgentTask, replayed: boolean): AgentToolResult {
     const result = new AgentToolResult(true);
     result.task = task;
@@ -599,6 +1180,15 @@ export class AgentToolExecutor {
     result.task = stored.task;
     result.tasks = stored.tasks;
     result.metadata = stored.metadata;
+    result.project = stored.project;
+    result.category = stored.category;
+    result.tag = stored.tag;
+    result.filter = stored.filter;
+    result.updated = stored.updated;
+    result.failed = stored.failed;
+    result.deleted = stored.deleted;
+    result.purged = stored.purged;
+    result.affectedTasks = stored.affectedTasks;
     result.revision = stored.revision;
     result.truncated = stored.truncated;
     result.warnings = stored.warnings;
@@ -606,7 +1196,10 @@ export class AgentToolExecutor {
       result.replayed = true;
     } else if (operation.tool === 'task_delete') {
       result.alreadyDeleted = true;
-    } else {
+    } else if (operation.tool === 'task_purge') {
+      result.alreadyPurged = true;
+    } else if (operation.tool === 'task_restore' || operation.tool === 'task_update' ||
+      operation.tool === 'task_complete' || operation.tool === 'task_move') {
       result.reconciled = true;
     }
     return result;

@@ -21,7 +21,22 @@ const WRITE_TOOLS: string[] = [
   'task_update',
   'task_complete',
   'task_move',
-  'task_delete'
+  'task_delete',
+  'task_restore',
+  'task_purge',
+  'task_batch_reschedule',
+  'task_batch_move',
+  'project_create',
+  'project_update',
+  'category_create',
+  'category_update',
+  'category_delete',
+  'tag_create',
+  'tag_update',
+  'tag_delete',
+  'filter_create',
+  'filter_update',
+  'filter_delete'
 ];
 
 @ObservedV2

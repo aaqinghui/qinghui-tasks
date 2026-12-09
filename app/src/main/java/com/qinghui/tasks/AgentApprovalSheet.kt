@@ -50,7 +50,9 @@ internal fun AgentApprovalSheet(
     onDismiss: () -> Unit,
 ) {
     var detailsOpen by remember(approval.operationId) { mutableStateOf(false) }
-    val destructive = approval.name == "task_delete"
+    val destructive = approval.name in setOf(
+        "task_delete", "task_purge", "category_delete", "tag_delete", "filter_delete",
+    )
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = true,

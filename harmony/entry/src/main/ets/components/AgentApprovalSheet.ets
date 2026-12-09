@@ -61,7 +61,8 @@ export struct AgentApprovalSheet {
   @Local detailsOpen: boolean = false;
 
   private destructive(): boolean {
-    return this.approval.name === 'task_delete';
+    return ['task_delete', 'task_purge', 'category_delete', 'tag_delete', 'filter_delete']
+      .indexOf(this.approval.name) >= 0;
   }
 
   @Builder

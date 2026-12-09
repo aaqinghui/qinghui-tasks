@@ -57,6 +57,7 @@ export class InMemoryAgentToolStore implements AgentToolStore {
 
   readonly tasks: Map<string, AgentTask>;
   readonly operations: Map<string, AgentOperation>;
+  private readonly purged: Set<string> = new Set<string>();
 
   constructor(
     projects: AgentProject[] = [new AgentProject('inbox', '收集箱'), new AgentProject('work', '工作')],
@@ -97,7 +98,11 @@ export class InMemoryAgentToolStore implements AgentToolStore {
     const all = Array.from(this.tasks.values());
     for (let index = 0; index < all.length; index += 1) {
       const task = all[index];
-      if (task.deleted) {
+      if (query.status === 'deleted') {
+        if (!task.deleted || this.purged.has(task.id)) {
+          continue;
+        }
+      } else if (task.deleted) {
         continue;
       }
       if (query.projectId !== null && task.projectId !== query.projectId) {
@@ -208,5 +213,203 @@ export class InMemoryAgentToolStore implements AgentToolStore {
 
   putOperation(operation: AgentOperation): void {
     this.operations.set(operation.id, operation);
+  }
+
+  restoreTask(taskId: string, expectedVersion: number): AgentMutation {
+    const current = this.tasks.get(taskId);
+    if (current === undefined) {
+      throw new AgentToolFailure('NOT_FOUND', `任务不存在：${taskId}`);
+    }
+    if (!current.deleted) {
+      return new AgentMutation(current, this.revision, true);
+    }
+    if (current.version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '任务版本已变化，请重新读取后再试');
+    }
+    const updated = cloneTask(current);
+    updated.deleted = false;
+    updated.deletedAt = null;
+    updated.updatedAt = this.now();
+    updated.version = current.version + 1;
+    this.tasks.set(taskId, updated);
+    this.revision += 1;
+    return new AgentMutation(updated, this.revision);
+  }
+
+  purgeTask(taskId: string, expectedVersion: number): AgentMutation {
+    const current = this.tasks.get(taskId);
+    if (current === undefined) {
+      throw new AgentToolFailure('NOT_FOUND', `任务不存在：${taskId}`);
+    }
+    if (!current.deleted) {
+      throw new AgentToolFailure('INVALID_ARGUMENT', '任务不在最近删除中');
+    }
+    if (this.purged.has(taskId)) {
+      return new AgentMutation(current, this.revision, true);
+    }
+    if (current.version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '任务版本已变化，请重新读取后再试');
+    }
+    const updated = cloneTask(current);
+    updated.updatedAt = this.now();
+    updated.version = current.version + 1;
+    this.tasks.set(taskId, updated);
+    this.purged.add(taskId);
+    this.revision += 1;
+    return new AgentMutation(updated, this.revision);
+  }
+
+  createProject(project: AgentProject): AgentProject {
+    this.projects.push(project);
+    this.revision += 1;
+    return project;
+  }
+
+  updateProject(project: AgentProject, expectedVersion: number): AgentProject {
+    const index = this.projects.findIndex((item: AgentProject) => item.id === project.id);
+    if (index < 0) {
+      throw new AgentToolFailure('PROJECT_NOT_FOUND', `清单不存在：${project.id}`);
+    }
+    if (this.projects[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '清单已变化，请重新读取后再试');
+    }
+    project.version = this.projects[index].version + 1;
+    this.projects[index] = project;
+    this.revision += 1;
+    return project;
+  }
+
+  createCategory(category: AgentCategory): AgentCategory {
+    this.categories.push(category);
+    this.revision += 1;
+    return category;
+  }
+
+  updateCategory(category: AgentCategory, expectedVersion: number): AgentCategory {
+    const index = this.categories.findIndex((item: AgentCategory) => item.id === category.id);
+    if (index < 0) {
+      throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${category.id}`);
+    }
+    if (this.categories[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '分类已变化，请重新读取后再试');
+    }
+    category.version = this.categories[index].version + 1;
+    this.categories[index] = category;
+    this.revision += 1;
+    return category;
+  }
+
+  deleteCategory(categoryId: string, expectedVersion: number): number {
+    const index = this.categories.findIndex((item: AgentCategory) => item.id === categoryId);
+    if (index < 0) {
+      throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${categoryId}`);
+    }
+    if (this.categories[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '分类已变化，请重新读取后再试');
+    }
+    let usage = 0;
+    this.tasks.forEach((task: AgentTask) => {
+      if (!task.deleted && task.categoryId === categoryId) {
+        usage += 1;
+      }
+    });
+    if (usage > 0) {
+      throw new AgentToolFailure('CATEGORY_IN_USE', `分类仍有 ${usage} 个任务，请先改用其他分类`);
+    }
+    this.categories.splice(index, 1);
+    this.revision += 1;
+    return this.revision;
+  }
+
+  createTag(tag: AgentTag): AgentTag {
+    if (!this.projects.some((item: AgentProject) => item.id === tag.projectId)) {
+      throw new AgentToolFailure('PROJECT_NOT_FOUND', `清单不存在：${tag.projectId}`);
+    }
+    this.tags.push(tag);
+    this.revision += 1;
+    return tag;
+  }
+
+  updateTag(tag: AgentTag, expectedVersion: number): AgentTag {
+    const index = this.tags.findIndex((item: AgentTag) => item.id === tag.id);
+    if (index < 0) {
+      throw new AgentToolFailure('TAG_NOT_FOUND', `标签不存在：${tag.id}`);
+    }
+    if (this.tags[index].projectId !== tag.projectId) {
+      throw new AgentToolFailure('INVALID_ARGUMENT', '标签不能移到其他清单');
+    }
+    if (this.tags[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '标签已变化，请重新读取后再试');
+    }
+    const oldName = this.tags[index].name;
+    tag.version = this.tags[index].version + 1;
+    this.tags[index] = tag;
+    this.tasks.forEach((task: AgentTask, taskId: string) => {
+      if (task.tagNames.indexOf(oldName) >= 0) {
+        const next = cloneTask(task);
+        next.tagNames = task.tagNames.map((name: string) => name === oldName ? tag.name : name);
+        next.updatedAt = this.now();
+        next.version = task.version + 1;
+        this.tasks.set(taskId, next);
+      }
+    });
+    this.revision += 1;
+    return tag;
+  }
+
+  deleteTag(tagId: string, expectedVersion: number): number {
+    const index = this.tags.findIndex((item: AgentTag) => item.id === tagId);
+    if (index < 0) {
+      throw new AgentToolFailure('TAG_NOT_FOUND', `标签不存在：${tagId}`);
+    }
+    if (this.tags[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '标签已变化，请重新读取后再试');
+    }
+    const name = this.tags[index].name;
+    this.tags.splice(index, 1);
+    this.tasks.forEach((task: AgentTask, taskId: string) => {
+      if (task.tagNames.indexOf(name) >= 0) {
+        const next = cloneTask(task);
+        next.tagNames = task.tagNames.filter((item: string) => item !== name);
+        next.updatedAt = this.now();
+        next.version = task.version + 1;
+        this.tasks.set(taskId, next);
+      }
+    });
+    this.revision += 1;
+    return this.revision;
+  }
+
+  createFilter(filter: AgentFilter): AgentFilter {
+    this.filters.push(filter);
+    this.revision += 1;
+    return filter;
+  }
+
+  updateFilter(filter: AgentFilter, expectedVersion: number): AgentFilter {
+    const index = this.filters.findIndex((item: AgentFilter) => item.id === filter.id);
+    if (index < 0) {
+      throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${filter.id}`);
+    }
+    if (this.filters[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '筛选器已变化，请重新读取后再试');
+    }
+    filter.version = this.filters[index].version + 1;
+    this.filters[index] = filter;
+    this.revision += 1;
+    return filter;
+  }
+
+  deleteFilter(filterId: string, expectedVersion: number): number {
+    const index = this.filters.findIndex((item: AgentFilter) => item.id === filterId);
+    if (index < 0) {
+      throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${filterId}`);
+    }
+    if (this.filters[index].version !== expectedVersion) {
+      throw new AgentToolFailure('VERSION_CONFLICT', '筛选器已变化，请重新读取后再试');
+    }
+    this.filters.splice(index, 1);
+    this.revision += 1;
+    return this.revision;
   }
 }

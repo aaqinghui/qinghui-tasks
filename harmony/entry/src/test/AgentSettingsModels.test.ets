@@ -28,8 +28,8 @@ export default function agentSettingsModelsTest() {
       expect(AgentPromptTemplate.validate(long).length > 0).assertTrue();
     });
 
-    it('exposesNineToolsAndWriteFlags', 0, () => {
-      expect(AgentToolCatalog.names().length).assertEqual(9);
+    it('exposesAllToolsAndWriteFlags', 0, () => {
+      expect(AgentToolCatalog.names().length).assertEqual(24);
       expect(AgentToolCatalog.isWrite('task_create')).assertTrue();
       expect(AgentToolCatalog.isWrite('task_delete')).assertTrue();
       expect(AgentToolCatalog.isWrite('task_list')).assertFalse();
@@ -47,7 +47,7 @@ export default function agentSettingsModelsTest() {
     });
 
     it('distinguishesMissingAndEmptyEnabledTools', 0, () => {
-      expect(AgentToolCatalog.parseEnabled('', false).length).assertEqual(9);
+      expect(AgentToolCatalog.parseEnabled('', false).length).assertEqual(24);
       expect(AgentToolCatalog.parseEnabled('', true).length).assertEqual(0);
       expect(AgentToolCatalog.parseEnabled('[]', true).length).assertEqual(0);
       expect(AgentToolCatalog.parseEnabled('["task_list","task_get","unknown"]', true).join(','))

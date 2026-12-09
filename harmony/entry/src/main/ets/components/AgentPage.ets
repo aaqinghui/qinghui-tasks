@@ -1009,7 +1009,7 @@ export struct AgentPage {
       return;
     }
     const current = this.approval;
-    if (current.name === 'task_delete') {
+    if (current.name === 'task_delete' || current.name === 'task_purge') {
       this.approvalRejectOnClose = false;
       this.approvalWindow.close(this.getUIContext());
       this.deleteApproval = current;
@@ -1583,12 +1583,14 @@ export struct AgentPage {
   @Builder
   deleteConfirmPanel() {
     Column({ space: QhSpacing.md }) {
-      Text('删除任务？')
+      Text(this.deleteApproval.name === 'task_purge' ? '彻底删除任务？' : '删除任务？')
         .width('100%')
         .fontSize(QhType.titleLargeSize)
         .fontWeight(QhWeights.semibold)
         .fontColor(qhColors(this.dark).ink)
-      Text('任务会移到最近删除，可在历史记录中恢复。')
+      Text(this.deleteApproval.name === 'task_purge'
+        ? '彻底删除后无法恢复。'
+        : '任务会移到最近删除，可在历史记录中恢复。')
         .width('100%')
         .fontSize(QhType.bodyLargeSize)
         .lineHeight(QhType.bodyLargeLine)
@@ -1601,7 +1603,7 @@ export struct AgentPage {
           onTap: () => { this.dismissDelete(); }
         })
         QhTextButton({
-          label: '删除',
+          label: this.deleteApproval.name === 'task_purge' ? '彻底删除' : '删除',
           tone: 'danger',
           dark: this.dark,
           onTap: () => { this.allowDelete(); }

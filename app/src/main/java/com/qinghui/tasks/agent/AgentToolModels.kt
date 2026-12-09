@@ -109,6 +109,30 @@ fun AgentTag.toMap(): Map<String, Any?> = mapOf(
     "version" to version,
 )
 
+fun AgentProject.toMap(): Map<String, Any?> = mapOf(
+    "id" to id,
+    "name" to name,
+    "color" to color,
+    "icon" to icon,
+    "archived" to archived,
+    "version" to version,
+)
+
+fun AgentCategory.toMap(): Map<String, Any?> = mapOf(
+    "id" to id,
+    "name" to name,
+    "color" to color,
+    "icon" to icon,
+    "version" to version,
+)
+
+fun AgentFilter.toMap(): Map<String, Any?> = mapOf(
+    "id" to id,
+    "name" to name,
+    "criteria" to criteria,
+    "version" to version,
+)
+
 data class AgentChecklistItem(
     val id: String,
     val title: String,
@@ -179,6 +203,7 @@ data class AgentTask(
         "completedAt" to completedAt?.let { iso(it) },
         "createdAt" to iso(createdAt),
         "updatedAt" to iso(updatedAt),
+        "deleted" to deleted,
         "deletedAt" to deletedAt?.let { iso(it) },
         "version" to version,
         "updatedBy" to "agent",

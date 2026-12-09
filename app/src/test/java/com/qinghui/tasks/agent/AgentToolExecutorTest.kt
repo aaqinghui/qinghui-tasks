@@ -796,4 +796,316 @@ class AgentToolExecutorTest {
         assertFalse(result.ok)
         assertEquals("INVALID_ARGUMENT", result.code)
     }
+
+    private fun tool(
+        executor: AgentToolExecutor,
+        name: String,
+        args: Map<String, Any?>,
+        operationId: String,
+        approval: AgentApproval = AgentApproval.EXPLICIT_CONFIRMED,
+    ): AgentToolResult = runBlocking {
+        executor.execute(AgentToolCall(name, args, operationId, approval))
+    }
+
+    private fun deletedTask(
+        executor: AgentToolExecutor,
+        operationId: String = "trash-create",
+    ): Map<*, *> {
+        val created = taskFrom(create(executor, operationId))
+        val result = tool(
+            executor,
+            "task_delete",
+            mapOf("taskId" to created["id"], "expectedVersion" to created["version"]),
+            "$operationId-delete",
+        )
+        assertTrue("delete failed: ${result.code}", result.ok)
+        return created
+    }
+
+    @Test
+    fun deletedListRestoreAndPurge() {
+        val (executor, _) = executor()
+        val created = deletedTask(executor)
+        val taskId = created["id"] as String
+
+        val listed = tool(executor, "task_list", mapOf("status" to "deleted"), "list-trash")
+        assertTrue(listed.ok)
+        assertEquals(1, (listed.data["tasks"] as List<*>).size)
+
+        val hidden = tool(executor, "task_get", mapOf("taskId" to taskId), "get-hidden")
+        assertFalse(hidden.ok)
+        assertEquals("NOT_FOUND", hidden.code)
+
+        val visible = tool(
+            executor,
+            "task_get",
+            mapOf("taskId" to taskId, "includeDeleted" to true),
+            "get-trash",
+        )
+        assertTrue(visible.ok)
+        assertEquals(true, (visible.data as Map<*, *>)["deleted"])
+
+        val restored = tool(
+            executor,
+            "task_restore",
+            mapOf("taskId" to taskId, "expectedVersion" to 2),
+            "restore-1",
+        )
+        assertTrue(restored.ok)
+        assertEquals(false, (restored.data["task"] as Map<*, *>)["deleted"])
+
+        val trashAfter = tool(executor, "task_list", mapOf("status" to "deleted"), "list-trash-2")
+        assertEquals(0, (trashAfter.data["tasks"] as List<*>).size)
+
+        val replay = tool(
+            executor,
+            "task_restore",
+            mapOf("taskId" to taskId, "expectedVersion" to 2),
+            "restore-1",
+        )
+        assertTrue(replay.ok)
+
+        val deletedAgain = tool(
+            executor,
+            "task_delete",
+            mapOf("taskId" to taskId, "expectedVersion" to 3),
+            "delete-again",
+        )
+        assertTrue(deletedAgain.ok)
+        val purged = tool(
+            executor,
+            "task_purge",
+            mapOf("taskId" to taskId, "expectedVersion" to 4),
+            "purge-1",
+        )
+        assertTrue(purged.ok)
+        assertEquals(true, purged.data["purged"])
+        val trashEmpty = tool(executor, "task_list", mapOf("status" to "deleted"), "list-trash-3")
+        assertEquals(0, (trashEmpty.data["tasks"] as List<*>).size)
+    }
+
+    @Test
+    fun restoreRejectsStaleVersion() {
+        val (executor, _) = executor()
+        val created = deletedTask(executor, "stale-create")
+        val result = tool(
+            executor,
+            "task_restore",
+            mapOf("taskId" to created["id"], "expectedVersion" to 1),
+            "restore-stale",
+        )
+        assertFalse(result.ok)
+        assertEquals("VERSION_CONFLICT", result.code)
+    }
+
+    @Test
+    fun batchRescheduleAllowsPartialSuccessAndReplays() {
+        val (executor, _) = executor()
+        val first = taskFrom(create(executor, "batch-a", createArgs(title = "A")))
+        val second = taskFrom(create(executor, "batch-b", createArgs(title = "B")))
+        val stale = taskFrom(create(executor, "batch-c", createArgs(title = "C")))
+        val bumped = tool(
+            executor,
+            "task_update",
+            mapOf(
+                "taskId" to stale["id"],
+                "expectedVersion" to 1,
+                "patch" to mapOf("title" to "C2"),
+            ),
+            "batch-bump",
+            AgentApproval.PREVIEW_CONFIRMED,
+        )
+        assertTrue(bumped.ok)
+
+        val args = mapOf(
+            "tasks" to listOf(
+                mapOf("taskId" to first["id"], "expectedVersion" to 1),
+                mapOf("taskId" to second["id"], "expectedVersion" to 1),
+                mapOf("taskId" to stale["id"], "expectedVersion" to 1),
+            ),
+            "dueDate" to "2026-12-20",
+            "dueTime" to "09:00",
+        )
+        val result = tool(executor, "task_batch_reschedule", args, "batch-reschedule")
+        assertTrue(result.ok)
+        assertEquals(2, (result.data["updated"] as List<*>).size)
+        assertEquals(1, (result.data["failed"] as List<*>).size)
+        val failure = (result.data["failed"] as List<*>).first() as Map<*, *>
+        assertEquals("VERSION_CONFLICT", failure["code"])
+
+        val replay = tool(executor, "task_batch_reschedule", args, "batch-reschedule")
+        assertTrue(replay.ok)
+        assertEquals(2, (replay.data["updated"] as List<*>).size)
+    }
+
+    @Test
+    fun batchMoveMovesEveryFreshTask() {
+        val (executor, store) = executor()
+        val first = taskFrom(create(executor, "move-a", createArgs(title = "A")))
+        val second = taskFrom(create(executor, "move-b", createArgs(title = "B")))
+        val result = tool(
+            executor,
+            "task_batch_move",
+            mapOf(
+                "tasks" to listOf(
+                    mapOf("taskId" to first["id"], "expectedVersion" to 1),
+                    mapOf("taskId" to second["id"], "expectedVersion" to 1),
+                ),
+                "projectId" to "inbox",
+            ),
+            "batch-move",
+        )
+        assertTrue(result.ok)
+        assertEquals(2, (result.data["updated"] as List<*>).size)
+        assertEquals("inbox", store.tasks[first["id"] as String]?.projectId)
+        assertEquals("inbox", store.tasks[second["id"] as String]?.projectId)
+    }
+
+    @Test
+    fun projectCategoryTagAndFilterCrud() {
+        val (executor, store) = executor()
+
+        val project = tool(
+            executor,
+            "project_create",
+            mapOf("name" to "新清单", "color" to "#112233"),
+            "project-create",
+        )
+        assertTrue("project create: ${project.code}", project.ok)
+        val projectMap = project.data["project"] as Map<*, *>
+        val projectId = projectMap["id"] as String
+        assertEquals("新清单", projectMap["name"])
+
+        val renamed = tool(
+            executor,
+            "project_update",
+            mapOf(
+                "projectId" to projectId,
+                "expectedVersion" to projectMap["version"],
+                "patch" to mapOf("name" to "改名清单", "archived" to true),
+            ),
+            "project-update",
+        )
+        assertTrue(renamed.ok)
+        assertEquals(true, (renamed.data["project"] as Map<*, *>)["archived"])
+
+        val blockedIcon = tool(
+            executor,
+            "project_create",
+            mapOf("name" to "图标清单", "icon" to "📁"),
+            "project-icon",
+        )
+        assertFalse(blockedIcon.ok)
+        assertEquals("UNSUPPORTED_FIELD", blockedIcon.code)
+
+        val category = tool(
+            executor,
+            "category_create",
+            mapOf("name" to "新分类", "color" to "#334455", "icon" to "📚"),
+            "category-create",
+        )
+        assertTrue(category.ok)
+        val categoryMap = category.data["category"] as Map<*, *>
+        val categoryId = categoryMap["id"] as String
+
+        val bumpedCategory = tool(
+            executor,
+            "category_update",
+            mapOf(
+                "categoryId" to categoryId,
+                "expectedVersion" to categoryMap["version"],
+                "patch" to mapOf("name" to "改名分类"),
+            ),
+            "category-update",
+        )
+        assertTrue(bumpedCategory.ok)
+
+        assertTrue(create(executor, "category-use", createArgs(categoryId = categoryId)).ok)
+        val inUse = tool(
+            executor,
+            "category_delete",
+            mapOf("categoryId" to categoryId, "expectedVersion" to 2),
+            "category-delete-in-use",
+        )
+        assertFalse(inUse.ok)
+        assertEquals("CATEGORY_IN_USE", inUse.code)
+
+        val tag = tool(
+            executor,
+            "tag_create",
+            mapOf("projectId" to "work", "name" to "紧急", "color" to "#AA0000"),
+            "tag-create",
+        )
+        assertTrue("tag create: ${tag.code}", tag.ok)
+        val tagMap = tag.data["tag"] as Map<*, *>
+        val tagId = tagMap["id"] as String
+        assertTrue(
+            create(
+                executor,
+                "tag-task",
+                createArgs(title = "带标签").toMutableMap().apply {
+                    put("tagNames", listOf("紧急"))
+                },
+            ).ok,
+        )
+
+        val renamedTag = tool(
+            executor,
+            "tag_update",
+            mapOf(
+                "tagId" to tagId,
+                "expectedVersion" to tagMap["version"],
+                "patch" to mapOf("name" to "重要"),
+            ),
+            "tag-update",
+        )
+        assertTrue(renamedTag.ok)
+
+        val deletedTag = tool(
+            executor,
+            "tag_delete",
+            mapOf("tagId" to tagId, "expectedVersion" to 2),
+            "tag-delete",
+        )
+        assertTrue(deletedTag.ok)
+        assertTrue(store.tasks.values.none { "重要" in it.tagNames })
+
+        val filter = tool(
+            executor,
+            "filter_create",
+            mapOf(
+                "name" to "本周高优",
+                "criteria" to mapOf(
+                    "priority" to "high",
+                    "dateScope" to "Next7Days",
+                    "includeCompleted" to false,
+                ),
+            ),
+            "filter-create",
+        )
+        assertTrue("filter create: ${filter.code}", filter.ok)
+        val filterMap = filter.data["filter"] as Map<*, *>
+        val filterId = filterMap["id"] as String
+
+        val updatedFilter = tool(
+            executor,
+            "filter_update",
+            mapOf(
+                "filterId" to filterId,
+                "expectedVersion" to filterMap["version"],
+                "patch" to mapOf("name" to "本周紧急"),
+            ),
+            "filter-update",
+        )
+        assertTrue(updatedFilter.ok)
+
+        val deletedFilter = tool(
+            executor,
+            "filter_delete",
+            mapOf("filterId" to filterId, "expectedVersion" to 2),
+            "filter-delete",
+        )
+        assertTrue(deletedFilter.ok)
+        assertTrue(runBlocking { store.metadata().filters.none { it.id == filterId } })
+    }
 }

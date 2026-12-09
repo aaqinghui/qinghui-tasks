@@ -1,20 +1,41 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   AgentApproval,
+  AgentBatchTarget,
   AgentChecklistItem,
   AgentOperationStatus,
   AgentTask,
   AgentToolResult,
+  CategoryCreateInput,
+  CategoryDeleteInput,
+  FilterCreateInput,
+  FilterDeleteInput,
   MetadataListInput,
+  ProjectCreateInput,
+  TagCreateInput,
+  TagDeleteInput,
+  TaskBatchMoveInput,
+  TaskBatchRescheduleInput,
   TaskCompleteInput,
   TaskCreateInput,
   TaskDeleteInput,
   TaskListInput,
   TaskPatch,
+  TaskPurgeInput,
+  TaskRestoreInput,
   TaskUpdateInput
 } from '../main/ets/agent/AgentToolModels';
 import { AgentToolExecutor } from '../main/ets/agent/AgentToolExecutor';
 import { InMemoryAgentToolStore } from './InMemoryAgentToolStore';
+
+class FilterCriteriaTest {
+  projectId: string = '全部';
+  categoryId: string = '全部';
+  tagId: string = '全部';
+  priority: string = '全部';
+  dateScope: string = 'All';
+  includeCompleted: boolean = false;
+}
 
 interface LunarRepeatJson {
   enabled: boolean;
@@ -477,6 +498,152 @@ export default function agentToolExecutorTest() {
       const result = create(executor, 'create-bad-time', input);
       expect(result.ok).assertFalse();
       expect(result.message.includes('时区')).assertTrue();
+    });
+
+    it('trashListRestoreAndPurge', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const created = taskFrom(create(executor, 'trash-create'));
+
+      const remove = new TaskDeleteInput();
+      remove.taskId = created.id;
+      remove.expectedVersion = created.version;
+      const removed = executor.execute('task_delete', remove, 'trash-delete', AgentApproval.explicitConfirmed);
+      expect(removed.ok).assertTrue();
+
+      const list = new TaskListInput();
+      list.status = 'deleted';
+      const trash = executor.execute('task_list', list);
+      expect(trash.tasks?.length).assertEqual(1);
+
+      const restore = new TaskRestoreInput();
+      restore.taskId = created.id;
+      restore.expectedVersion = 2;
+      const restored = executor.execute('task_restore', restore, 'trash-restore', AgentApproval.explicitConfirmed);
+      expect(restored.ok).assertTrue();
+      expect(restored.task?.deleted).assertFalse();
+
+      const removeAgain = new TaskDeleteInput();
+      removeAgain.taskId = created.id;
+      removeAgain.expectedVersion = 3;
+      expect(executor.execute('task_delete', removeAgain, 'trash-delete-2', AgentApproval.explicitConfirmed).ok)
+        .assertTrue();
+
+      const purge = new TaskPurgeInput();
+      purge.taskId = created.id;
+      purge.expectedVersion = 4;
+      const purged = executor.execute('task_purge', purge, 'trash-purge', AgentApproval.explicitConfirmed);
+      expect(purged.ok).assertTrue();
+      expect(purged.purged).assertTrue();
+      const empty = executor.execute('task_list', list);
+      expect(empty.tasks?.length).assertEqual(0);
+    });
+
+    it('batchRescheduleAllowsPartialSuccess', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const first = taskFrom(create(executor, 'batch-a'));
+      const second = taskFrom(create(executor, 'batch-b'));
+
+      const update = new TaskUpdateInput();
+      update.taskId = second.id;
+      update.expectedVersion = second.version;
+      update.patch.title = '已改';
+      update.patch.mark('title');
+      expect(executor.execute('task_update', update, 'batch-bump', AgentApproval.previewConfirmed).ok)
+        .assertTrue();
+
+      const batch = new TaskBatchRescheduleInput();
+      batch.dueDate = '2026-12-20';
+      batch.hasDueTime = true;
+      batch.dueTime = '09:00';
+      const stale = new AgentBatchTarget();
+      stale.taskId = second.id;
+      stale.expectedVersion = first.version;
+      const fresh = new AgentBatchTarget();
+      fresh.taskId = first.id;
+      fresh.expectedVersion = first.version;
+      batch.tasks = [fresh, stale];
+      const result = executor.execute('task_batch_reschedule', batch, 'batch-run', AgentApproval.explicitConfirmed);
+      expect(result.ok).assertTrue();
+      expect(result.updated.length).assertEqual(1);
+      expect(result.failed.length).assertEqual(1);
+      expect(result.failed[0].code).assertEqual('VERSION_CONFLICT');
+    });
+
+    it('metadataCrudRejectsUnsafeDeletes', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+
+      const project = new ProjectCreateInput();
+      project.name = '新清单';
+      project.color = '#112233';
+      const projectResult = executor.execute('project_create', project, 'project-create',
+        AgentApproval.previewConfirmed);
+      expect(projectResult.ok).assertTrue();
+      expect(projectResult.project?.name).assertEqual('新清单');
+
+      const category = new CategoryCreateInput();
+      category.name = '新分类';
+      category.color = '#334455';
+      category.icon = '📚';
+      const categoryResult = executor.execute('category_create', category, 'category-create',
+        AgentApproval.previewConfirmed);
+      expect(categoryResult.ok).assertTrue();
+      if (categoryResult.category === null) {
+        throw new Error('missing category');
+      }
+
+      const inUseTask = createInput();
+      inUseTask.title = '使用分类';
+      inUseTask.categoryId = categoryResult.category.id;
+      taskFrom(create(executor, 'category-use', inUseTask));
+      const removeCategory = new CategoryDeleteInput();
+      removeCategory.categoryId = categoryResult.category.id;
+      removeCategory.expectedVersion = categoryResult.category.version;
+      const blocked = executor.execute('category_delete', removeCategory, 'category-delete',
+        AgentApproval.explicitConfirmed);
+      expect(blocked.ok).assertFalse();
+      expect(blocked.code).assertEqual('CATEGORY_IN_USE');
+
+      const tag = new TagCreateInput();
+      tag.projectId = 'work';
+      tag.name = '紧急';
+      tag.color = '#AA0000';
+      const tagResult = executor.execute('tag_create', tag, 'tag-create', AgentApproval.previewConfirmed);
+      expect(tagResult.ok).assertTrue();
+      if (tagResult.tag === null) {
+        throw new Error('missing tag');
+      }
+      const tagged = createInput();
+      tagged.title = '带标签';
+      tagged.tagNames = ['紧急'];
+      taskFrom(create(executor, 'tag-task', tagged));
+      const removeTag = new TagDeleteInput();
+      removeTag.tagId = tagResult.tag.id;
+      removeTag.expectedVersion = tagResult.tag.version;
+      expect(executor.execute('tag_delete', removeTag, 'tag-delete', AgentApproval.explicitConfirmed).ok)
+        .assertTrue();
+      expect(store.tasks.values().next().value?.tagNames.indexOf('紧急')).assertEqual(-1);
+
+      const filter = new FilterCreateInput();
+      filter.name = '本周高优';
+      const criteria = new FilterCriteriaTest();
+      criteria.priority = 'high';
+      criteria.dateScope = 'Next7Days';
+      filter.criteria = criteria;
+      const filterResult = executor.execute('filter_create', filter, 'filter-create',
+        AgentApproval.previewConfirmed);
+      expect(filterResult.ok).assertTrue();
+      if (filterResult.filter === null) {
+        throw new Error('missing filter');
+      }
+      const removeFilter = new FilterDeleteInput();
+      removeFilter.filterId = filterResult.filter.id;
+      removeFilter.expectedVersion = filterResult.filter.version;
+      expect(executor.execute('filter_delete', removeFilter, 'filter-delete',
+        AgentApproval.explicitConfirmed).ok).assertTrue();
+      expect(store.metadata().filters.length).assertEqual(0);
     });
   });
 }

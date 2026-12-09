@@ -1028,7 +1028,7 @@ internal fun AgentPage(
             AgentApprovalSheet(
                 approval = pending,
                 onAllow = {
-                    if (pending.name == "task_delete") {
+                    if (pending.name == "task_delete" || pending.name == "task_purge") {
                         deleteConfirm = pending
                     } else {
                         approve(pending, true)
@@ -1040,10 +1040,15 @@ internal fun AgentPage(
         }
 
         deleteConfirm?.let { pending ->
+            val purge = pending.name == "task_purge"
             QhConfirmDialog(
-                title = "删除任务？",
-                message = "任务会移到最近删除，可在历史记录中恢复。",
-                confirmLabel = "删除",
+                title = if (purge) "彻底删除任务？" else "删除任务？",
+                message = if (purge) {
+                    "彻底删除后无法恢复。"
+                } else {
+                    "任务会移到最近删除，可在历史记录中恢复。"
+                },
+                confirmLabel = if (purge) "彻底删除" else "删除",
                 destructive = true,
                 onConfirm = { approve(pending, true) },
                 onDismiss = { deleteConfirm = null },

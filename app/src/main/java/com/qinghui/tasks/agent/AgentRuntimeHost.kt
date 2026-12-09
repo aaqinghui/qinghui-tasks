@@ -405,6 +405,11 @@ class AgentRuntimeHost private constructor(context: Context) {
         private const val RUNTIME_URL = "https://appassets.androidplatform.net/assets/agent/index.html"
         private val WRITE_TOOLS = setOf(
             "task_create", "task_update", "task_complete", "task_move", "task_delete",
+            "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
+            "project_create", "project_update",
+            "category_create", "category_update", "category_delete",
+            "tag_create", "tag_update", "tag_delete",
+            "filter_create", "filter_update", "filter_delete",
         )
 
         @Volatile
