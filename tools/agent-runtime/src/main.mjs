@@ -591,7 +591,7 @@ const QINGHUI_TOOLS = [
     taskId: str(),
     expectedVersion: num(),
   })),
-  nativeTool("task_restore", "从最近删除恢复任务；需要宿主二次确认。", obj({
+  nativeTool("task_restore", "从最近删除恢复任务；需要宿主确认。", obj({
     taskId: str(),
     expectedVersion: num(),
   })),
