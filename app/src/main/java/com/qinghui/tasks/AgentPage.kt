@@ -188,6 +188,10 @@ internal fun AgentPage(
     /** Remote models are only requested after the user confirms the refresh action. */
     fun requestRemoteModels() {
         if (catalogLoading) return
+        if (!host.isAgentReady()) {
+            catalogError = "助手尚未连接，请稍后再试"
+            return
+        }
         catalogError = ""
         catalogLoading = true
         host.requestModels()
@@ -208,6 +212,12 @@ internal fun AgentPage(
     fun closePage() {
         subPage = null
         onPageOpenChange(false)
+    }
+
+    LaunchedEffect(pageActive) {
+        if (!pageActive && subPage != null) {
+            closePage()
+        }
     }
 
     fun resetConversationView() {

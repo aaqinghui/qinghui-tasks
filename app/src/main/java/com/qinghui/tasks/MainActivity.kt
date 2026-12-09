@@ -400,9 +400,6 @@ private fun QinghuiApp(
     var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var agentPageOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(mainSection) {
-        if (mainSection != MainSection.Assistant) agentPageOpen = false
-    }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }

@@ -1204,14 +1204,6 @@ export struct AgentPage {
     return items;
   }
 
-  private promptRows(): AgentPrompt[][] {
-    const rows: AgentPrompt[][] = [];
-    for (let index = 0; index < this.promptItems.length; index += 2) {
-      rows.push(this.promptItems.slice(index, index + 2));
-    }
-    return rows;
-  }
-
   @Builder
   topBar() {
     Row({ space: QhSpacing.xxs }) {
@@ -1297,25 +1289,17 @@ export struct AgentPage {
             .fontSize(QhType.bodySmallSize)
             .fontColor(qhColors(this.dark).muted)
         } else {
-          Column({ space: QhSpacing.xs }) {
-            ForEach(this.promptRows(), (row: AgentPrompt[], index: number) => {
-              Row({ space: QhSpacing.xs }) {
-                ForEach(row, (prompt: AgentPrompt) => {
-                  Column() {
-                    QhAgentPromptChip({
-                      label: prompt.label,
-                      dark: this.dark,
-                      onTap: () => { this.applyPrompt(prompt); }
-                    })
-                  }
-                  .layoutWeight(1)
-                }, (prompt: AgentPrompt) => prompt.id)
-                if (row.length === 1) {
-                  Blank().layoutWeight(1)
-                }
+          Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+            ForEach(this.promptItems, (prompt: AgentPrompt) => {
+              Row() {
+                QhAgentPromptChip({
+                  label: prompt.label,
+                  dark: this.dark,
+                  onTap: () => { this.applyPrompt(prompt); }
+                })
               }
-              .width('100%')
-            }, (row: AgentPrompt[], index: number) => `prompt-row-${index}`)
+              .margin({ right: QhSpacing.xs, bottom: QhSpacing.xs })
+            }, (prompt: AgentPrompt) => prompt.id)
           }
           .width('100%')
         }

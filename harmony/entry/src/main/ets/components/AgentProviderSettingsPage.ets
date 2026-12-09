@@ -161,6 +161,7 @@ export struct AgentProviderSettingsPage {
       .height(36)
       .borderRadius(QhRadius.sm)
       .backgroundColor(qhColors(this.dark).primarySoft)
+      .onClick(() => { this.onSelect(profile); })
       Column({ space: 1 }) {
         Row({ space: QhSpacing.xs }) {
           Text(profile.name)
@@ -184,6 +185,7 @@ export struct AgentProviderSettingsPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+      .onClick(() => { this.onSelect(profile); })
       QhSwitch({
         checked: profile.enabled,
         dark: this.dark,
@@ -196,7 +198,6 @@ export struct AgentProviderSettingsPage {
     .backgroundColor(qhColors(this.dark).surface)
     .borderRadius(QhRadius.md)
     .alignItems(VerticalAlign.Center)
-    .onClick(() => { this.onSelect(profile); })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(`${profile.name}，${this.providerSubtitle(profile)}${profile.id === this.activeProfileId ? '，当前' : ''}`)

@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +49,7 @@ import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AgentEmptyState(
     configured: Boolean,
@@ -91,19 +94,19 @@ internal fun AgentEmptyState(
                 } else if (prompts.isEmpty()) {
                     Text("还没有自定义提示词", style = MaterialTheme.typography.bodySmall, color = Muted)
                 } else {
-                    prompts.chunked(2).forEach { rowItems ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-                        ) {
-                            rowItems.forEach { prompt ->
-                                QhAgentPromptChip(
-                                    label = prompt.label,
-                                    onClick = { onPrompt(prompt) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            QhSpacing.xs,
+                            Alignment.CenterHorizontally,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                    ) {
+                        prompts.forEach { prompt ->
+                            QhAgentPromptChip(
+                                label = prompt.label,
+                                onClick = { onPrompt(prompt) },
+                            )
                         }
                     }
                 }

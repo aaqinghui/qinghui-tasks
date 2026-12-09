@@ -16,7 +16,6 @@ export struct QhAgentPromptChip {
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
-    .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
     .justifyContent(FlexAlign.Center)
