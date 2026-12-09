@@ -1926,7 +1926,7 @@
           checklist: [], status: "long", url: "", createdAt: Date.now() - 86400000 * 4
         },
         {
-          id: "t_sync", title: "提交跨端同步验收记录", note: "记录思源、S3 与冲突处理三个场景的实际结果。",
+          id: "t_sync", title: "提交跨端同步验收记录", note: "记录 S3、HTTP 与冲突处理三个场景的实际结果。",
           date: isoOffset(4), time: "16:00", endDate: "", endTime: "17:00", projectId: "qinghui", categoryId: "work",
           tags: ["sync", "prototype"], priority: "high", completed: false, repeat: "", reminders: ["15:30"],
           checklist: [], status: "next", url: "", createdAt: Date.now() - 86400000 * 5
@@ -1938,7 +1938,7 @@
           checklist: [], status: "", url: "", createdAt: Date.now() - 3600000 * 4
         },
         {
-          id: "t_conflict", title: "研究离线同步冲突提示的文案", note: "需要同时表达“保留手机版”和“采用思源版”的后果。",
+          id: "t_conflict", title: "研究离线同步冲突提示的文案", note: "需要同时表达“保留手机版”和“采用云端版”的后果。",
           date: "", time: "", endDate: "", endTime: "", projectId: "inbox", categoryId: "work",
           tags: ["triage", "sync"], priority: "low", completed: false, repeat: "", reminders: [],
           checklist: [], status: "long", url: "", createdAt: Date.now() - 86400000
@@ -3472,11 +3472,11 @@
             <div class="settings-hero">
               <div class="kicker">LOCAL FIRST</div>
               <h3>数据先保存在本机</h3>
-              <p>任务变更后再合并到思源或 S3。发生两端同时修改时，保留冲突而不是静默覆盖。</p>
+              <p>任务变更后再合并到 HTTP 或 S3。发生两端同时修改时，保留冲突而不是静默覆盖。</p>
             </div>
             <div class="settings-card">
               <h4>同步状态</h4>
-              <div class="settings-line"><span class="status-dot"></span><span>思源任务笔记管理</span><span class="spacer"></span><strong style="color:var(--green)">已连接</strong></div>
+              <div class="settings-line"><span class="status-dot"></span><span>S3 兼容存储</span><span class="spacer"></span><strong style="color:var(--green)">已连接</strong></div>
               <div class="settings-line"><span class="status-dot"></span><span>S3 兼容存储</span><span class="spacer"></span><strong style="color:var(--green)">已配置</strong></div>
               <div class="settings-line"><span>最近同步</span><span class="spacer"></span><span>今天 ${time}</span></div>
               <button class="secondary-btn" style="width:100%;margin-top:7px" data-action="simulate-sync">${icon("sync", "xs")} 立即同步</button>
@@ -3497,7 +3497,7 @@
             <div class="settings-card">
               <h4>当前原型的边界</h4>
               <div class="settings-line"><span>已模拟任务、清单、分类、标签、矩阵与日历</span></div>
-              <div class="settings-line"><span>未连接真实思源与 S3，只展示交互和视觉</span></div>
+              <div class="settings-line"><span>未连接真实服务器与 S3，只展示交互和视觉</span></div>
             </div>
           </div>
         </div>`;

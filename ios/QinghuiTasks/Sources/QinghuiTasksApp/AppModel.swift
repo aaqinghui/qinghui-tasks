@@ -130,9 +130,9 @@ final class TaskListModel {
         persist(updated)
     }
 
-    func synchronize(siyuanURL: String, siyuanToken: String, s3: S3ConnectionConfig?) async {
+    func synchronize(s3: S3ConnectionConfig?) async {
         guard !isSyncing else { syncQueued = true; return }
-        guard !siyuanURL.isEmpty || s3 != nil else { syncStatus = "尚未配置同步服务"; return }
+        guard s3 != nil else { syncStatus = "尚未配置同步服务"; return }
         isSyncing = true
         defer {
             isSyncing = false
@@ -146,12 +146,6 @@ final class TaskListModel {
             var backup = try store.loadBackup()
             var summaries: [String] = []
             var failures: [String] = []
-            if !siyuanURL.isEmpty, !siyuanToken.isEmpty, let url = URL(string: siyuanURL) {
-                do {
-                    backup = try await SiYuanSyncClient(configuration: SiYuanConnectionConfig(baseURL: url, token: siyuanToken)).sync(local: backup)
-                    summaries.append("思源完成")
-                } catch { failures.append("思源：\(error.localizedDescription)") }
-            }
             if let s3 {
                 do {
                     backup = try await S3SyncClient(configuration: s3).sync(local: backup)
@@ -174,8 +168,6 @@ final class TaskListModel {
     func syncFromSavedSettings() async {
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "sync.autoEnabled") == nil || defaults.bool(forKey: "sync.autoEnabled") else { return }
-        let siyuanURL = defaults.string(forKey: "siyuan.baseURL") ?? ""
-        let token = KeychainCredentialStore.load(service: "com.qinghui.tasks", account: "siyuan-token") ?? ""
         let endpoint = defaults.string(forKey: "s3.endpoint") ?? ""
         let bucket = defaults.string(forKey: "s3.bucket") ?? ""
         let accessKey = defaults.string(forKey: "s3.accessKey") ?? ""
@@ -190,8 +182,8 @@ final class TaskListModel {
                 secretAccessKey: secret
             )
         } else { nil }
-        if (!siyuanURL.isEmpty && !token.isEmpty) || s3 != nil {
-            await synchronize(siyuanURL: siyuanURL, siyuanToken: token, s3: s3)
+        if s3 != nil {
+            await synchronize(s3: s3)
         }
     }
 
