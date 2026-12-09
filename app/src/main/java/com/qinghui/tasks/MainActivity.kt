@@ -2064,7 +2064,7 @@ private fun QinghuiApp(
                     icon = icon,
                     updatedAt = System.currentTimeMillis(),
                 )
-                val updatedCategories = categories + category
+                val updatedCategories = categoryStore.all() + category
                 categories = updatedCategories
                 categoryStore.save(updatedCategories, markDirty = true)
                 requestSync(manual = false)

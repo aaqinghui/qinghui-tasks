@@ -471,14 +471,12 @@ class AgentToolExecutor(
             val name = metadataName(call.arguments.requireString("name"), 60)
             rejectProjectIcon(call.arguments.optionalString("icon"))
             val color = metadataColor(call.arguments.optionalString("color"), "#5479D4")
-            val saved = store.createProject(
-                AgentProject(
-                    id = newMetadataId("project"),
-                    name = name,
-                    color = color,
-                ),
+            val id = newMetadataId("project", requireOperationId(call))
+            val metadata = store.metadata()
+            val saved = metadata.projects.firstOrNull { it.id == id } ?: store.createProject(
+                AgentProject(id = id, name = name, color = color),
             )
-            mapOf("project" to saved.toMap(), "revision" to store.metadata().revision)
+            mapOf("project" to saved.toMap(), "revision" to metadata.revision)
         }
 
     private suspend fun projectUpdate(call: AgentToolCall): AgentToolResult =
@@ -521,15 +519,12 @@ class AgentToolExecutor(
             val name = metadataName(call.arguments.requireString("name"), 40)
             val color = metadataColor(call.arguments.optionalString("color"), "#27AE60")
             val icon = call.arguments.optionalString("icon")?.trim().orEmpty()
-            val saved = store.createCategory(
-                AgentCategory(
-                    id = newMetadataId("category"),
-                    name = name,
-                    color = color,
-                    icon = icon,
-                ),
+            val id = newMetadataId("category", requireOperationId(call))
+            val metadata = store.metadata()
+            val saved = metadata.categories.firstOrNull { it.id == id } ?: store.createCategory(
+                AgentCategory(id = id, name = name, color = color, icon = icon),
             )
-            mapOf("category" to saved.toMap(), "revision" to store.metadata().revision)
+            mapOf("category" to saved.toMap(), "revision" to metadata.revision)
         }
 
     private suspend fun categoryUpdate(call: AgentToolCall): AgentToolResult =
@@ -582,15 +577,12 @@ class AgentToolExecutor(
             val name = metadataName(call.arguments.requireString("name"), 40)
             val color = metadataColor(call.arguments.optionalString("color"), "#5479D4")
             validateProject(store.metadata(), projectId)
-            val saved = store.createTag(
-                AgentTag(
-                    id = newMetadataId("tag"),
-                    projectId = projectId,
-                    name = name,
-                    color = color,
-                ),
+            val id = newMetadataId("tag", requireOperationId(call))
+            val metadata = store.metadata()
+            val saved = metadata.tags.firstOrNull { it.id == id } ?: store.createTag(
+                AgentTag(id = id, projectId = projectId, name = name, color = color),
             )
-            mapOf("tag" to saved.toMap(), "revision" to store.metadata().revision)
+            mapOf("tag" to saved.toMap(), "revision" to metadata.revision)
         }
 
     private suspend fun tagUpdate(call: AgentToolCall): AgentToolResult =
@@ -639,10 +631,12 @@ class AgentToolExecutor(
         metadataOperation(call, "filter_create", AgentApproval.PREVIEW_CONFIRMED) {
             val name = metadataName(call.arguments.requireString("name"), 40)
             val criteria = validateFilterCriteria(call.arguments.mapValue("criteria"))
-            val saved = store.createFilter(
-                AgentFilter(id = newMetadataId("filter"), name = name, criteria = criteria),
+            val id = newMetadataId("filter", requireOperationId(call))
+            val metadata = store.metadata()
+            val saved = metadata.filters.firstOrNull { it.id == id } ?: store.createFilter(
+                AgentFilter(id = id, name = name, criteria = criteria),
             )
-            mapOf("filter" to saved.toMap(), "revision" to store.metadata().revision)
+            mapOf("filter" to saved.toMap(), "revision" to metadata.revision)
         }
 
     private suspend fun filterUpdate(call: AgentToolCall): AgentToolResult =
@@ -763,8 +757,12 @@ class AgentToolExecutor(
         return raw
     }
 
-    private fun newMetadataId(prefix: String): String =
-        "${prefix}_agent_${java.util.UUID.randomUUID()}"
+    private fun newMetadataId(prefix: String, operationId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(("qinghui-agent-meta:$prefix:$operationId").toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }.take(24)
+        return "${prefix}_agent_$hex"
+    }
 
     private suspend fun loadOperation(operationId: String, tool: String): AgentOperation? {
         val operation = store.getOperation(operationId)
@@ -935,6 +933,11 @@ class AgentToolExecutor(
                 throw invalid("title 不能为空")
             }
         }
+        patch.optionalString("note")
+        patch.optionalString("url")
+        patch.optionalString("priority")?.let(::validatePriority)
+        patch.optionalBoolean("pinned")
+        patch.optionalString("projectId")
         if (patch.containsKey("priority")) {
             validatePriority(patch["priority"] as? String ?: "none")
         }

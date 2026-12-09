@@ -69,6 +69,7 @@ internal fun PlanningScreensHost(
                 trashRetentionDays,
                 commands,
                 onTaskChanged,
+                onSync,
             )
         }
     }
