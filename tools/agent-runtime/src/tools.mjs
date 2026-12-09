@@ -678,9 +678,9 @@ export function buildApprovalPreview(name, args, context = {}) {
   if (checklistInput !== null) {
     inputParts.push(checklistInput.length > 0 ? `清单项 ${checklistInput.length} 项` : "清空清单项");
   }
-  const inputSummary = inputParts.length > 0
-    ? inputParts.join(" · ")
-    : summarizeToolInput(name, value, context);
+  const inputSummary = (name === "task_batch_reschedule" || name === "task_batch_move" || isMetadataTool)
+    ? summarizeToolInput(name, value, context)
+    : (inputParts.length > 0 ? inputParts.join(" · ") : summarizeToolInput(name, value, context));
 
   return {
     label,

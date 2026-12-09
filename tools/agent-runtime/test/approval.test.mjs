@@ -199,6 +199,7 @@ assert.equal(batchSchedule.title, "批量改期");
 assert.match(batchSchedule.summary, /2 个任务/);
 assert.ok(batchSchedule.fields.some((field) => field.label === "任务数" && field.value === "2"));
 assert.match(batchSchedule.warning, /版本/);
+assert.match(batchSchedule.inputSummary, /2 个任务/);
 
 const archive = buildApprovalPreview("project_update", {
   projectId: "work",
