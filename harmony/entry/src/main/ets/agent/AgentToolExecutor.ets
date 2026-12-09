@@ -688,6 +688,7 @@ export class AgentToolExecutor {
     this.savePending(previous, opId, 'task_delete', input.taskId, input.expectedVersion);
     if (current.deleted) {
       const result = new AgentToolResult(true);
+      result.deleted = true;
       result.alreadyDeleted = true;
       result.revision = this.store.metadata().revision;
       this.saveDone(previous, opId, 'task_delete', input.taskId, result);
@@ -701,6 +702,7 @@ export class AgentToolExecutor {
       throw notFound('任务不存在');
     }
     const result = new AgentToolResult(true);
+    result.deleted = true;
     result.alreadyDeleted = false;
     result.revision = mutation.revision;
     this.saveDone(previous, opId, 'task_delete', input.taskId, result);
@@ -881,11 +883,14 @@ export class AgentToolExecutor {
       const name = metadataName(input.name, 60);
       rejectProjectIcon(input.icon);
       const color = metadataColor(input.color, '#5479D4');
-      const project = new AgentProject(this.newMetadataId('project'), name);
+      const id = this.newMetadataId('project', operationId);
+      const metadata = this.store.metadata();
+      const existing = metadata.projects.find((item: AgentProject) => item.id === id);
+      const project = new AgentProject(id, name);
       project.color = color;
       const result = new AgentToolResult(true);
-      result.project = this.store.createProject(project);
-      result.revision = this.store.metadata().revision;
+      result.project = existing !== undefined ? existing : this.store.createProject(project);
+      result.revision = metadata.revision;
       return result;
     });
   }
@@ -940,12 +945,15 @@ export class AgentToolExecutor {
       const name = metadataName(input.name, 40);
       const color = metadataColor(input.color, '#27AE60');
       const icon = input.icon === null ? '' : input.icon.trim();
-      const category = new AgentCategory(this.newMetadataId('category'), name);
+      const id = this.newMetadataId('category', operationId);
+      const metadata = this.store.metadata();
+      const existing = metadata.categories.find((item: AgentCategory) => item.id === id);
+      const category = new AgentCategory(id, name);
       category.color = color;
       category.icon = icon;
       const result = new AgentToolResult(true);
-      result.category = this.store.createCategory(category);
-      result.revision = this.store.metadata().revision;
+      result.category = existing !== undefined ? existing : this.store.createCategory(category);
+      result.revision = metadata.revision;
       return result;
     });
   }
@@ -1013,11 +1021,14 @@ export class AgentToolExecutor {
       this.validateProject(this.store.metadata(), input.projectId);
       const name = metadataName(input.name, 40);
       const color = metadataColor(input.color, '#5479D4');
-      const tag = new AgentTag(this.newMetadataId('tag'), input.projectId, name);
+      const id = this.newMetadataId('tag', operationId);
+      const metadata = this.store.metadata();
+      const existing = metadata.tags.find((item: AgentTag) => item.id === id);
+      const tag = new AgentTag(id, input.projectId, name);
       tag.color = color;
       const result = new AgentToolResult(true);
-      result.tag = this.store.createTag(tag);
-      result.revision = this.store.metadata().revision;
+      result.tag = existing !== undefined ? existing : this.store.createTag(tag);
+      result.revision = metadata.revision;
       return result;
     });
   }
@@ -1077,10 +1088,13 @@ export class AgentToolExecutor {
     return this.metadataTool('filter_create', operationId, approval, (): AgentToolResult => {
       const name = metadataName(input.name, 40);
       const criteria = validateFilterCriteria(input.criteria);
-      const filter = new AgentFilter(this.newMetadataId('filter'), name, criteria);
+      const id = this.newMetadataId('filter', operationId);
+      const metadata = this.store.metadata();
+      const existing = metadata.filters.find((item: AgentFilter) => item.id === id);
+      const filter = new AgentFilter(id, name, criteria);
       const result = new AgentToolResult(true);
-      result.filter = this.store.createFilter(filter);
-      result.revision = this.store.metadata().revision;
+      result.filter = existing !== undefined ? existing : this.store.createFilter(filter);
+      result.revision = metadata.revision;
       return result;
     });
   }
@@ -1147,8 +1161,14 @@ export class AgentToolExecutor {
     return result;
   }
 
-  private newMetadataId(prefix: string): string {
-    return `${prefix}_agent_${Date.now()}_${Math.floor(Math.random() * 1_000_000)}`;
+  private newMetadataId(prefix: string, operationId: string): string {
+    const raw = `qinghui-agent-meta:${prefix}:${operationId}`;
+    let hash = 2166136261;
+    for (let index = 0; index < raw.length; index += 1) {
+      hash ^= raw.charCodeAt(index);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return `${prefix}_agent_${hash.toString(16).padStart(8, '0')}`;
   }
 
   private sameProject(left: AgentProject, right: AgentProject): boolean {

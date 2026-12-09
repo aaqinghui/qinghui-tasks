@@ -33,6 +33,16 @@ const DATABASE_NAME = "qh-agent-v1";
 const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
 const MARKDOWN_INTERVAL_MS = 120;
 
+/** Every native tool that writes business data should request a background sync. */
+const SYNC_TRIGGER_TOOLS = [
+  "task_create", "task_update", "task_complete", "task_move", "task_delete",
+  "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
+  "project_create", "project_update",
+  "category_create", "category_update", "category_delete",
+  "tag_create", "tag_update", "tag_delete",
+  "filter_create", "filter_update", "filter_delete",
+];
+
 let state = null;
 let starting = null;
 let requestSequence = 0;
@@ -270,8 +280,7 @@ function announceTaskChanges(results) {
       continue;
     }
     announcedTaskChanges.add(result.callId);
-    if (result.isError || result.deleted ||
-        !["task_create", "task_update", "task_complete", "task_move", "task_delete"].includes(result.toolName)) {
+    if (result.isError || !SYNC_TRIGGER_TOOLS.includes(result.toolName)) {
       continue;
     }
     post({
