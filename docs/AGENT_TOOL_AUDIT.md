@@ -308,6 +308,17 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 
 这四项仍以本地 Repository 为事实源，不改变服务端协议；工具行摘要和审批面板只展示用户可理解的字段，不暴露 `taskId`、`operationId` 或内部 JSON。
 
+### 9.4 剩余 AI 可操作能力（2026-12-09）
+
+在 9.3 的任务字段扩展之后，补充审计确认的剩余能力，移动端工具目录共 24 个。共享运行时 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、鸿蒙 `AgentToolSettingsModels` 使用同一组名称与中文说明；写工具逐次审批，工具管理页按现有目录自动展示。
+
+- 最近删除与批量：`task_list.status` 增加 `deleted`，`task_get.includeDeleted` 读取最近删除；`task_restore`、`task_purge` 只处理软删除任务，彻底删除后不可恢复。`task_batch_reschedule`、`task_batch_move` 接受 `tasks: [{taskId, expectedVersion}]`，一次审批逐项执行，返回 `updated` 和 `failed`，允许部分成功。
+- 元数据写入：`project_create/update`、`category_create/update/delete`、`tag_create/update/delete`、`filter_create/update/delete`。项目写入复用 organizer 项目路径；分类和筛选器复用各自 Store 的脏标记；标签删除同时清理任务上的引用。分类仍有任务使用时返回 `CATEGORY_IN_USE`，保持端上现有删除语义。
+- 版本语义：项目和分类以 `modifiedAt`/`updatedAt` 作为不透明版本；标签在 Android 使用 organizer 行的 `editedAt`/同步版本，在鸿蒙使用 `tags.updated_at`；筛选器使用自身 `version`。版本不一致返回 `VERSION_CONFLICT`，不静默覆盖。
+- 幂等：所有写工具沿用 `operationId` + `AgentOperation`；单任务工具按当前状态对账，批量工具对已符合目标状态的任务记入 `updated` 而不重复写入。
+- 协议限制：`project_create/update` 的 `icon` 参数会返回 `UNSUPPORTED_FIELD`。本地 `TaskProject`、organizer 项目和 `/v1/projects` 都不保存项目图标；不新增服务端字段。
+- 共享运行时的工具行、审批字段和结果摘要同步更新；批量结果摘要为“已更新 N 个，失败 M 个”，彻底删除审批明确标注“不可恢复”。
+
 ## 10. 下一步
 
 1. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures，字段与审批按第 9 节冻结。
