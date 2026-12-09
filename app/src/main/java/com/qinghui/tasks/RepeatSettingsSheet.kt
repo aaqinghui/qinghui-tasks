@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.data.LunarCalendar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ internal fun RepeatSettingsSheet(
     val base = remember(baseDate) {
         runCatching { LocalDate.parse(baseDate) }.getOrElse { LocalDate.now() }
     }
+    val baseLunar = remember(base) { LunarCalendar.fromSolar(base) }
     var draftJson by remember(currentJson, baseDate) { mutableStateOf(currentJson) }
     var intervalText by remember(currentJson, baseDate) {
         mutableStateOf(
@@ -106,7 +108,7 @@ internal fun RepeatSettingsSheet(
         "daily" -> "天"
         "weekly" -> "周"
         "monthly" -> "月"
-        "yearly" -> "年"
+        "yearly", "yearly_lunar" -> "年"
         else -> "次"
     }
     val intervalValid = !enabled || (interval != null && interval in 1..99)
@@ -176,13 +178,14 @@ internal fun RepeatSettingsSheet(
                         "weekly" to "每周",
                         "monthly" to "每月",
                         "yearly" to "每年",
+                        "yearly_lunar" to "每年农历",
                     ).forEach { (value, label) ->
                         CategoryChip(label, enabled && type == value) {
                             selectType(value)
                         }
                     }
                 }
-                if (enabled && type !in setOf("daily", "weekly", "monthly", "yearly")) {
+                if (enabled && type !in setOf("daily", "weekly", "monthly", "yearly", "yearly_lunar")) {
                     Surface(color = ControlSurface, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
                         Text(
                             "当前规则：${repeatRuleLabel(draftJson)}。选择上方频率可改为常用规则。",
@@ -293,6 +296,18 @@ internal fun RepeatSettingsSheet(
                     Text("每年日期", color = Ink, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "每年 ${base.monthValue} 月 ${base.dayOfMonth} 日；修改任务日期可同步调整。",
+                        color = Muted,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (enabled && type == "yearly_lunar") {
+                    Text("每年农历日期", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (baseLunar != null) {
+                            "每年${LunarCalendar.repeatLabel(baseLunar.month, baseLunar.day, baseLunar.isLeapMonth)}；修改任务日期可同步调整。"
+                        } else {
+                            "当前日期超出农历范围；修改任务日期可同步调整。"
+                        },
                         color = Muted,
                         fontSize = 12.sp,
                     )

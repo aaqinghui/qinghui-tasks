@@ -3,6 +3,8 @@ package com.qinghui.tasks
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.design.timedTaskWindow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CalendarDisplayTest {
@@ -27,6 +29,26 @@ class CalendarDisplayTest {
         assertEquals("完成周报并同", calendarTaskDisplayTitle("完成周报并同步项目进度", 6))
         assertEquals("短标题", calendarTaskDisplayTitle("短标题", 6))
         assertEquals("完成周报", calendarTaskDisplayTitle("完成周报同步", 4))
+    }
+
+    @Test
+    fun lunarAndHolidaySwitchesDefaultOffAndFlowIntoCalendarDisplay() {
+        val defaults = AppSettings()
+        assertFalse(defaults.calendarShowLunar)
+        assertFalse(defaults.calendarShowHolidays)
+        assertFalse(defaults.calendarShowObservances)
+        assertFalse(defaults.calendarDisplay.showLunar)
+        assertFalse(defaults.calendarDisplay.showHolidays)
+        assertFalse(defaults.calendarDisplay.showObservances)
+
+        val enabled = defaults.copy(
+            calendarShowLunar = true,
+            calendarShowHolidays = true,
+            calendarShowObservances = true,
+        )
+        assertTrue(enabled.calendarDisplay.showLunar)
+        assertTrue(enabled.calendarDisplay.showHolidays)
+        assertTrue(enabled.calendarDisplay.showObservances)
     }
 
     @Test

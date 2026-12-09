@@ -56,6 +56,9 @@ export struct QhCalendarMonthGrid {
   @Param expandedDate: string = '';
   @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
+  @Param showLunar: boolean = false;
+  @Param showHolidays: boolean = false;
+  @Param largeFont: boolean = false;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -180,7 +183,62 @@ export struct QhCalendarMonthGrid {
   }
 
   private taskAreaHeight(): number {
-    return Math.max(0, this.rowHeight() - QhInteractionRules.calendarTaskCellDateReserve);
+    return Math.max(0, this.rowHeight() - this.dateReserve());
+  }
+
+  private annotationsEnabled(): boolean {
+    return this.showLunar || this.showHolidays;
+  }
+
+  private dateReserve(): number {
+    if (!this.annotationsEnabled()) {
+      return QhInteractionRules.calendarTaskCellDateReserve;
+    }
+    return this.largeFont ? 60 : 52;
+  }
+
+  private dateSize(): number {
+    if (!this.annotationsEnabled()) {
+      return 28;
+    }
+    return this.largeFont ? 40 : 34;
+  }
+
+  private dateCircleSize(): number {
+    return this.annotationsEnabled() && this.largeFont ? 36 : 26;
+  }
+
+  private secondaryColor(cell: CalendarCellData): string {
+    if (!cell.inMonth) {
+      return qhColors(this.dark).muted;
+    }
+    if (cell.statutoryHoliday) {
+      return qhColors(this.dark).holidayRed;
+    }
+    return cell.holidayName.length > 0
+      ? qhColors(this.dark).ink
+      : qhColors(this.dark).mutedStrong;
+  }
+
+  private badgeColor(badge: string): string {
+    return badge === '休'
+      ? qhColors(this.dark).holidayRed
+      : qhColors(this.dark).mutedStrong;
+  }
+
+  private cellAccessibilityText(cell: CalendarCellData): string {
+    let text = cell.date;
+    if (cell.lunarText.length > 0) {
+      text += `，${cell.lunarText}`;
+    }
+    if (cell.dayBadge.length > 0) {
+      text += `，${cell.dayBadge}`;
+    }
+    text += `，${cell.tasks.length + this.externalForDate(cell.date).length} 项日程`;
+    if (cell.tasks.length > 0) {
+      text += `，${cell.tasks[0].title}`;
+    }
+    return text;
   }
 
   private taskGap(): number {
@@ -254,7 +312,13 @@ export struct QhCalendarMonthGrid {
   }
 
   private showTaskBars(): boolean {
-    return QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent);
+    if (!QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent)) {
+      return false;
+    }
+    const slots = QhInteractionRules.calendarMonthCellSlotCount(this.maxTasksPerDay, this.maxTasksPerDay);
+    const slotHeight = QhInteractionRules.calendarMonthCellSlotHeight(
+      this.taskAreaHeight(), slots, QhInteractionRules.calendarTaskBarGap);
+    return slotHeight >= 8;
   }
 
 
@@ -453,26 +517,47 @@ export struct QhCalendarMonthGrid {
       Stack({ alignContent: Alignment.Center }) {
         if (this.isSelected(cell)) {
           Row()
-            .width(26)
-            .height(26)
+            .width(this.dateCircleSize())
+            .height(this.dateCircleSize())
             .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .backgroundColor(qhRoleColors(this.dark, 'calendar', 'date').primary)
         } else if (cell.isToday) {
           Row()
-            .width(26)
-            .height(26)
+            .width(this.dateCircleSize())
+            .height(this.dateCircleSize())
             .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .border({ width: QhBorder.focus, color: qhRoleColors(this.dark, 'calendar', 'date').primary })
         }
         Text(`${cell.dayOfMonth}`)
           .fontSize(QhType.labelLargeSize)
+          .maxFontScale(this.annotationsEnabled() ? 1.6 : 2.0)
           .fontWeight(this.isSelected(cell) || cell.isToday ? QhWeights.semibold : QhWeights.regular)
           .fontColor(this.isSelected(cell)
             ? qhRoleColors(this.dark, 'calendar', 'date').onPrimary
             : (cell.inMonth ? qhColors(this.dark).ink : qhColors(this.dark).muted))
+        if (cell.dayBadge.length > 0) {
+          Text(cell.dayBadge)
+            .width(9)
+            .position({ x: this.dateSize() - 9, y: 0 })
+            .fontSize(9)
+            .maxFontScale(1.0)
+            .fontWeight(QhWeights.bold)
+            .textAlign(TextAlign.Center)
+            .fontColor(this.badgeColor(cell.dayBadge))
+        }
       }
-      .width(28)
-      .height(28)
+      .width(this.dateSize())
+      .height(this.dateSize())
+      if (cell.lunarText.length > 0) {
+        Text(cell.lunarText)
+          .width('100%')
+          .fontSize(10)
+          .maxFontScale(1.25)
+          .fontColor(this.secondaryColor(cell))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(qhAppearance('calendar').explicitMonthLeft() ? TextAlign.Start : TextAlign.Center)
+      }
       if (cell.inMonth) {
         Stack({ alignContent: Alignment.Top }) {
           Row() { this.categoryDots(cell) }
@@ -514,10 +599,7 @@ export struct QhCalendarMonthGrid {
     .onClick(() => {
       this.onSelectDate(cell.date);
     })
-    .accessibilityText(
-      `${cell.date}，${cell.tasks.length + this.externalForDate(cell.date).length} 项日程` +
-      (cell.tasks.length > 0 ? `，${cell.tasks[0].title}` : '')
-    )
+    .accessibilityText(this.cellAccessibilityText(cell))
   }
 
   @Builder

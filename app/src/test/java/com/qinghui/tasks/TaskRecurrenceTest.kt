@@ -92,6 +92,153 @@ class TaskRecurrenceTest {
     }
 
     @Test
+    fun `yearly lunar rule follows the stored lunar month and day`() {
+        val task = Task(
+            id = "lunar-birthday",
+            title = "农历生日",
+            dueDate = "2026-12-13",
+            repeatJson = """
+                {"enabled":true,"type":"yearly_lunar","interval":1,
+                 "lunarMonth":11,"lunarDay":5,"lunarLeap":false,"endType":"never"}
+            """.trimIndent(),
+        )
+
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse("2026-12-13"),
+            LocalDate.parse("2029-12-31"),
+        )
+
+        assertEquals(
+            listOf("2026-12-13", "2027-12-02", "2028-12-20", "2029-12-09"),
+            occurrences.map { it.repeatInstanceDate },
+        )
+    }
+
+    @Test
+    fun `yearly lunar end count counts lunar instances`() {
+        val task = Task(
+            id = "lunar-count",
+            title = "农历纪念",
+            dueDate = "2026-12-13",
+            repeatJson = """
+                {"enabled":true,"type":"yearly_lunar","interval":1,
+                 "lunarMonth":11,"lunarDay":5,"lunarLeap":false,
+                 "endType":"count","endCount":3}
+            """.trimIndent(),
+        )
+
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse("2026-12-13"),
+            LocalDate.parse("2031-12-31"),
+        )
+
+        assertEquals(
+            listOf("2026-12-13", "2027-12-02", "2028-12-20"),
+            occurrences.map { it.repeatInstanceDate },
+        )
+    }
+
+    @Test
+    fun `yearly lunar interval skips lunar years`() {
+        val task = Task(
+            id = "lunar-interval",
+            title = "隔年农历纪念",
+            dueDate = "2026-12-13",
+            repeatJson = """
+                {"enabled":true,"type":"yearly_lunar","interval":2,
+                 "lunarMonth":11,"lunarDay":5,"lunarLeap":false,"endType":"never"}
+            """.trimIndent(),
+        )
+
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse("2026-12-13"),
+            LocalDate.parse("2031-12-31"),
+        )
+
+        assertEquals(
+            listOf("2026-12-13", "2028-12-20", "2030-11-29"),
+            occurrences.map { it.repeatInstanceDate },
+        )
+    }
+
+    @Test
+    fun `yearly lunar leap anchor falls back to the regular month`() {
+        val task = Task(
+            id = "lunar-leap",
+            title = "闰月生日",
+            dueDate = "2023-03-22",
+            repeatJson = """
+                {"enabled":true,"type":"yearly_lunar","interval":1,
+                 "lunarMonth":2,"lunarDay":1,"lunarLeap":true,"endType":"never"}
+            """.trimIndent(),
+        )
+
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse("2023-03-22"),
+            LocalDate.parse("2024-12-31"),
+        )
+
+        assertEquals(
+            listOf("2023-03-22", "2024-03-10"),
+            occurrences.map { it.repeatInstanceDate },
+        )
+        assertEquals(
+            listOf("2023-03-22"),
+            task.repeatOccurrences(
+                LocalDate.parse("2023-01-01"),
+                LocalDate.parse("2023-12-31"),
+            ).map { it.repeatInstanceDate },
+        )
+        assertEquals(
+            listOf("2024-03-10"),
+            task.repeatOccurrences(
+                LocalDate.parse("2024-01-01"),
+                LocalDate.parse("2024-12-31"),
+            ).map { it.repeatInstanceDate },
+        )
+    }
+
+    @Test
+    fun `yearly lunar regular anchor ignores the leap month`() {
+        val task = Task(
+            id = "lunar-regular",
+            title = "普通二月生日",
+            dueDate = "2023-02-20",
+            repeatJson = """
+                {"enabled":true,"type":"yearly_lunar","interval":1,
+                 "lunarMonth":2,"lunarDay":1,"lunarLeap":false,"endType":"never"}
+            """.trimIndent(),
+        )
+
+        val occurrences = task.repeatOccurrences(
+            LocalDate.parse("2023-02-20"),
+            LocalDate.parse("2023-12-31"),
+        )
+
+        assertEquals(listOf("2023-02-20"), occurrences.map { it.repeatInstanceDate })
+    }
+
+    @Test
+    fun `yearly lunar rejects invalid month and day`() {
+        val task = Task(
+            id = "lunar-invalid",
+            title = "无效农历规则",
+            dueDate = "2026-12-13",
+            repeatJson = """
+                {"enabled":true,"type":"yearly_lunar","interval":1,
+                 "lunarMonth":13,"lunarDay":5,"endType":"never"}
+            """.trimIndent(),
+        )
+
+        assertTrue(
+            task.repeatOccurrences(
+                LocalDate.parse("2026-12-13"),
+                LocalDate.parse("2028-12-31"),
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun `an edited instance moved from outside the range is still projected`() {
         val task = Task(
             id = "moved",
@@ -121,5 +268,16 @@ class TaskRecurrenceTest {
             edited,
             task.repeatOccurrence(LocalDate.parse("2026-11-01")),
         )
+    }
+
+    @Test
+    fun invalidLunarRuleDoesNotExpand() {
+        val task = Task(
+            id = "invalid-lunar",
+            title = "无效农历",
+            dueDate = "2026-12-13",
+            repeatJson = """{"enabled":true,"type":"yearly_lunar","interval":1,"lunarMonth":13,"lunarDay":5,"endType":"never"}""",
+        )
+        assertTrue(task.repeatOccurrences(LocalDate.of(2026, 1, 1), LocalDate.of(2030, 12, 31)).isEmpty())
     }
 }

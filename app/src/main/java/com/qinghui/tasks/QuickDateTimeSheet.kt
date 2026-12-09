@@ -135,6 +135,7 @@ internal fun QuickDateTimeSheet(
         val range = tab == QuickDateTimeTab.Range.name
         val start = if (range && allDay) "" else dueTime
         val end = if (range && !allDay) endTime else ""
+        val anchoredRepeat = syncRepeatDateAnchor(repeatJson, dateText)
         onApply(
             QuickDateTimeValue(
                 date = dateText,
@@ -142,7 +143,7 @@ internal fun QuickDateTimeSheet(
                 endDate = if (range) endDateText else "",
                 endTime = end,
                 reminderTime = reminderTime,
-                repeatJson = repeatJson,
+                repeatJson = anchoredRepeat,
                 allDay = range && allDay,
             ),
         )
@@ -592,6 +593,7 @@ private fun repeatJsonSummary(json: String): String {
     if (json.isBlank()) return "无"
     val config = runCatching { JSONObject(json) }.getOrNull() ?: return "无"
     if (!config.optBoolean("enabled", false)) return "无"
+    if (config.optString("type") == "yearly_lunar") return repeatRuleLabel(json)
     val unit = when (config.optString("type")) {
         "daily" -> "天"
         "weekly" -> "周"

@@ -62,6 +62,7 @@ internal data class QinghuiColors(
     val green: Color,
     val greenSoft: Color,
     val highRed: Color,
+    val holidayRed: Color,
     val redSoft: Color,
     val amber: Color,
     val amberSoft: Color,
@@ -121,6 +122,7 @@ internal fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors
             green = Color(0xFF66C7AB),
             greenSoft = Color(0xFF17362E),
             highRed = Color(0xFFFF8F8C),
+            holidayRed = Color(0xFFFF9A96),
             redSoft = Color(0xFF3B2022),
             amber = Color(0xFFF0B65A),
             amberSoft = Color(0xFF3B2E1A),
@@ -141,6 +143,7 @@ internal fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors
             green = Color(0xFF4FAF91),
             greenSoft = Color(0xFFEAF7F2),
             highRed = Color(0xFFE26966),
+            holidayRed = Color(0xFFC43D3A),
             redSoft = Color(0xFFFFF1F0),
             amber = Color(0xFFE0A23E),
             amberSoft = Color(0xFFFFF7E8),
@@ -165,6 +168,7 @@ internal fun QinghuiColors.withMaterialAccents(
     green = materialScheme.secondary,
     greenSoft = materialScheme.secondaryContainer,
     highRed = materialScheme.error,
+    holidayRed = materialScheme.error,
     redSoft = materialScheme.errorContainer,
     amber = materialScheme.tertiary,
     amberSoft = materialScheme.tertiaryContainer,
@@ -233,6 +237,11 @@ internal val HighRed: Color
     @Composable
     @ReadOnlyComposable
     get() = LocalQinghuiColors.current.highRed
+
+internal val HolidayRed: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalQinghuiColors.current.holidayRed
 
 internal val RedSoft: Color
     @Composable

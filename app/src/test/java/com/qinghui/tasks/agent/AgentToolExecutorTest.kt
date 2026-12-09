@@ -175,6 +175,111 @@ class AgentToolExecutorTest {
     }
 
     @Test
+    fun createRejectsMismatchedLunarRepeat() {
+        val (executor, _) = executor()
+        val args = createArgs().toMutableMap().apply {
+            put("dueDate", "2026-12-13")
+            put(
+                "repeat",
+                mapOf(
+                    "enabled" to true,
+                    "type" to "yearly_lunar",
+                    "lunarMonth" to 11,
+                    "lunarDay" to 6,
+                    "lunarLeap" to false,
+                ),
+            )
+        }
+        val result = create(executor, "create-lunar", args)
+        assertFalse(result.ok)
+        assertTrue(result.message.contains("不一致"))
+    }
+
+    @Test
+    fun updateDateSyncsLunarRepeatAnchor() {
+        val (executor, _) = executor()
+        val created = taskFrom(
+            create(
+                executor,
+                "create-lunar",
+                createArgs().toMutableMap().apply {
+                    put("dueDate", "2026-12-13")
+                    put(
+                        "repeat",
+                        mapOf(
+                            "enabled" to true,
+                            "type" to "yearly_lunar",
+                            "lunarMonth" to 11,
+                            "lunarDay" to 5,
+                            "lunarLeap" to false,
+                        ),
+                    )
+                },
+            ),
+        )
+        val result = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to created["id"],
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("dueDate" to "2026-12-20"),
+                    ),
+                    operationId = "update-lunar",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertTrue(result.ok)
+        val task = result.data["task"] as Map<*, *>
+        val repeat = task["repeat"] as Map<*, *>
+        assertEquals(11, (repeat["lunarMonth"] as Number).toInt())
+        assertEquals(12, (repeat["lunarDay"] as Number).toInt())
+        assertEquals("2026-12-20", task["dueDate"])
+    }
+
+    @Test
+    fun updateRejectsClearingDateOnLunarRepeat() {
+        val (executor, _) = executor()
+        val created = taskFrom(
+            create(
+                executor,
+                "create-lunar",
+                createArgs().toMutableMap().apply {
+                    put("dueDate", "2026-12-13")
+                    put(
+                        "repeat",
+                        mapOf(
+                            "enabled" to true,
+                            "type" to "yearly_lunar",
+                            "lunarMonth" to 11,
+                            "lunarDay" to 5,
+                            "lunarLeap" to false,
+                        ),
+                    )
+                },
+            ),
+        )
+        val result = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to created["id"],
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("dueDate" to null),
+                    ),
+                    operationId = "update-lunar-clear",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertFalse(result.ok)
+        assertTrue(result.message.contains("农历重复"))
+    }
+
+    @Test
     fun completeReconcilesWhenTaskAlreadyCompleted() {
         val (executor, store) = executor()
         val created = taskFrom(create(executor))

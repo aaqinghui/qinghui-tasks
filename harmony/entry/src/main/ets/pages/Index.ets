@@ -431,6 +431,9 @@ struct Index {
   @Local calendarViewMode: string = CalendarViewMode.month;
   @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
   @Local calendarWeekGrid: boolean = true;
+  @Local calendarShowLunar: boolean = false;
+  @Local calendarShowHolidays: boolean = false;
+  @Local calendarShowObservances: boolean = false;
   @Local calendarCategoryIds: string[] = [];
   @Local calendarProjectId: string = 'all';
   @Local calendarTagId: string = 'all';
@@ -881,6 +884,9 @@ struct Index {
       const savedProject = await AppPreferences.shared().getCalendarProject();
       const savedTag = await AppPreferences.shared().getCalendarTag();
       const savedWeekGrid = await AppPreferences.shared().getCalendarWeekGrid();
+      const savedShowLunar = await AppPreferences.shared().getCalendarShowLunar();
+      const savedShowHolidays = await AppPreferences.shared().getCalendarShowHolidays();
+      const savedShowObservances = await AppPreferences.shared().getCalendarShowObservances();
       this.calendarViewMode = isCalendarViewMode(savedView) ? savedView : CalendarViewMode.month;
       this.calendarSelectedDate = isValidIsoDate(savedDate) ? savedDate : todayIso();
       this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
@@ -888,6 +894,16 @@ struct Index {
         ? savedStyle
         : CalendarMonthStyle.schedule;
       this.calendarWeekGrid = savedWeekGrid;
+      this.calendarShowLunar = savedShowLunar;
+      this.calendarShowHolidays = savedShowHolidays;
+      if (!savedShowHolidays && savedShowObservances) {
+        this.calendarShowObservances = false;
+        AppPreferences.shared().setCalendarShowObservances(false).catch(() => {
+          console.error('QH calendar observance normalization failed');
+        });
+      } else {
+        this.calendarShowObservances = savedShowObservances;
+      }
       this.calendarCategoryIds = savedCategories;
       this.calendarProjectId = savedProject.length > 0 ? savedProject : 'all';
       this.calendarTagId = savedTag.length > 0 ? savedTag : 'all';
@@ -2145,7 +2161,8 @@ struct Index {
   get calendarPendingCount(): number {
     if (this.calendarViewMode === CalendarViewMode.month) {
       const projection = this.calendarMonthCache.get(this.calendarVisibleTasks, this.calendarMonth, todayIso(),
-        this.completedMode === CompletedTasksMode.hide, this.listRevision);
+        this.completedMode === CompletedTasksMode.hide, this.listRevision,
+        this.calendarShowLunar, this.calendarShowHolidays, this.calendarShowObservances);
       const taskCount = calendarMonthTasksOnDate(
         projection,
         this.calendarSelectedDate
@@ -2806,6 +2823,9 @@ struct Index {
         month: this.calendarMonth,
         monthStyle: this.calendarMonthStyle,
         weekGrid: this.calendarWeekGrid,
+        showLunar: this.calendarShowLunar,
+        showHolidays: this.calendarShowHolidays,
+        showObservances: this.calendarShowObservances,
         maxTasksPerDay: this.calendarMaxTasks,
         maxTitleChars: this.calendarTitleChars,
         expandedDate: this.calendarExpandedDate,
@@ -3701,6 +3721,9 @@ struct Index {
         trashRetentionDays: this.trashRetentionDays,
         calendarMaxTasks: this.calendarMaxTasks,
         calendarTitleChars: this.calendarTitleChars,
+        showLunar: this.calendarShowLunar,
+        showHolidays: this.calendarShowHolidays,
+        showObservances: this.calendarShowObservances,
         mainSections: this.mainSections,
         onClose: () => {
           this.popChildPage();
@@ -3721,6 +3744,24 @@ struct Index {
           this.calendarTitleChars = value;
           AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
             console.error('QH calendar title length save failed');
+          });
+        },
+        onCalendarShowLunarChange: (value: boolean) => {
+          this.calendarShowLunar = value;
+          AppPreferences.shared().setCalendarShowLunar(value).catch(() => {
+            console.error('QH calendar lunar display save failed');
+          });
+        },
+        onCalendarShowHolidaysChange: (value: boolean) => {
+          this.calendarShowHolidays = value;
+          AppPreferences.shared().setCalendarShowHolidays(value).catch(() => {
+            console.error('QH calendar holiday display save failed');
+          });
+        },
+        onCalendarShowObservancesChange: (value: boolean) => {
+          this.calendarShowObservances = value;
+          AppPreferences.shared().setCalendarShowObservances(value).catch(() => {
+            console.error('QH calendar observance display save failed');
           });
         },
         onMainSectionsChange: (sections: string[]) => {

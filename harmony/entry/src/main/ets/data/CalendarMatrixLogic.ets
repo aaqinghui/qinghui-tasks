@@ -7,6 +7,7 @@ import {
   repeatOccurrences,
   supportsRepeatExpansion
 } from './RepeatProjection';
+import { LunarCalendar, LunarDayAnnotation } from './LunarCalendar';
 
 export class CalendarCellData {
   date: string;
@@ -17,6 +18,10 @@ export class CalendarCellData {
   tasks: Task[] = [];
   visibleTasks: Task[] = [];
   overflowCount: number = 0;
+  lunarText: string = '';
+  holidayName: string = '';
+  dayBadge: string = '';
+  statutoryHoliday: boolean = false;
 
   constructor(date: string, dayOfMonth: number, inMonth: boolean, isToday: boolean, isSelected: boolean) {
     this.date = date;
@@ -48,6 +53,9 @@ export class CalendarMonthProjectionCache {
   private tasks: Task[] = [];
   private today: string = '';
   private hideCompleted: boolean = false;
+  private showLunar: boolean = false;
+  private showHolidays: boolean = false;
+  private showObservances: boolean = false;
   private revision: number = -1;
   private entries: Map<string, CalendarMonthData> = new Map();
 
@@ -56,13 +64,20 @@ export class CalendarMonthProjectionCache {
     month: string,
     today: string,
     hideCompleted: boolean = false,
-    revision: number = 0
+    revision: number = 0,
+    showLunar: boolean = false,
+    showHolidays: boolean = false,
+    showObservances: boolean = false
   ): CalendarMonthData {
     if (this.tasks !== tasks || this.today !== today || this.hideCompleted !== hideCompleted ||
-      this.revision !== revision) {
+      this.revision !== revision || this.showLunar !== showLunar ||
+      this.showHolidays !== showHolidays || this.showObservances !== showObservances) {
       this.tasks = tasks;
       this.today = today;
       this.hideCompleted = hideCompleted;
+      this.showLunar = showLunar;
+      this.showHolidays = showHolidays;
+      this.showObservances = showObservances;
       this.revision = revision;
       this.entries.clear();
     }
@@ -72,7 +87,8 @@ export class CalendarMonthProjectionCache {
       this.entries.set(month, cached);
       return cached;
     }
-    const projection = buildCalendarMonth(tasks, month, '', today, hideCompleted);
+    const projection = buildCalendarMonth(tasks, month, '', today, hideCompleted,
+      showLunar, showHolidays, showObservances);
     this.entries.set(month, projection);
     if (this.entries.size > 7) {
       const oldest = this.entries.keys().next();
@@ -85,6 +101,9 @@ export class CalendarMonthProjectionCache {
     this.tasks = [];
     this.today = '';
     this.hideCompleted = false;
+    this.showLunar = false;
+    this.showHolidays = false;
+    this.showObservances = false;
     this.revision = -1;
     this.entries.clear();
   }
@@ -343,7 +362,10 @@ export function buildCalendarMonth(
   month: string,
   selectedDate: string,
   today: string,
-  hideCompleted: boolean = false
+  hideCompleted: boolean = false,
+  showLunar: boolean = false,
+  showHolidays: boolean = false,
+  showObservances: boolean = false
 ): CalendarMonthData {
   const result = new CalendarMonthData();
   result.month = month;
@@ -355,6 +377,8 @@ export function buildCalendarMonth(
   const windowStart = dates[0];
   const windowEnd = dates[dates.length - 1];
   const byDate = buildCalendarTaskBuckets(tasks, windowStart, windowEnd, hideCompleted);
+  const annotations: Map<string, LunarDayAnnotation> =
+    LunarCalendar.annotations(dates, showLunar, showHolidays, showObservances);
   const weeks: CalendarWeekData[] = [];
   for (let index = 0; index < dates.length; index += 7) {
     const cells: CalendarCellData[] = [];
@@ -368,6 +392,13 @@ export function buildCalendarMonth(
         date === today,
         date === selectedDate
       );
+      const annotation = annotations.get(date);
+      if (annotation !== undefined) {
+        cell.lunarText = annotation.secondary;
+        cell.holidayName = annotation.holidayName;
+        cell.dayBadge = annotation.badge;
+        cell.statutoryHoliday = annotation.statutoryHoliday;
+      }
       cell.tasks = byDate[date];
       cell.visibleTasks = cell.tasks.slice(0, 2);
       cell.overflowCount = Math.max(0, cell.tasks.length - cell.visibleTasks.length);

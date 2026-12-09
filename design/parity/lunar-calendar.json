@@ -1,0 +1,2237 @@
+{
+  "version": 1,
+  "source": "中国科学院紫金山天文台历法数据、sxtwl 天文节气计算与国务院办公厅节假日安排；1900-2100 农历表",
+  "lunarInfo": [
+    "0x04bd8",
+    "0x04ae0",
+    "0x0a570",
+    "0x054d5",
+    "0x0d260",
+    "0x0d950",
+    "0x16554",
+    "0x056a0",
+    "0x09ad0",
+    "0x055d2",
+    "0x04ae0",
+    "0x0a5b6",
+    "0x0a4d0",
+    "0x0d250",
+    "0x1d255",
+    "0x0b540",
+    "0x0d6a0",
+    "0x0ada2",
+    "0x095b0",
+    "0x14977",
+    "0x04970",
+    "0x0a4b0",
+    "0x0b4b5",
+    "0x06a50",
+    "0x06d40",
+    "0x1ab54",
+    "0x02b60",
+    "0x09570",
+    "0x052f2",
+    "0x04970",
+    "0x06566",
+    "0x0d4a0",
+    "0x0ea50",
+    "0x06e95",
+    "0x05ad0",
+    "0x02b60",
+    "0x186e3",
+    "0x092e0",
+    "0x1c8d7",
+    "0x0c950",
+    "0x0d4a0",
+    "0x1d8a6",
+    "0x0b550",
+    "0x056a0",
+    "0x1a5b4",
+    "0x025d0",
+    "0x092d0",
+    "0x0d2b2",
+    "0x0a950",
+    "0x0b557",
+    "0x06ca0",
+    "0x0b550",
+    "0x15355",
+    "0x04da0",
+    "0x0a5b0",
+    "0x14573",
+    "0x052b0",
+    "0x0a9a8",
+    "0x0e950",
+    "0x06aa0",
+    "0x0aea6",
+    "0x0ab50",
+    "0x04b60",
+    "0x0aae4",
+    "0x0a570",
+    "0x05260",
+    "0x0f263",
+    "0x0d950",
+    "0x05b57",
+    "0x056a0",
+    "0x096d0",
+    "0x04dd5",
+    "0x04ad0",
+    "0x0a4d0",
+    "0x0d4d4",
+    "0x0d250",
+    "0x0d558",
+    "0x0b540",
+    "0x0b6a0",
+    "0x195a6",
+    "0x095b0",
+    "0x049b0",
+    "0x0a974",
+    "0x0a4b0",
+    "0x0b27a",
+    "0x06a50",
+    "0x06d40",
+    "0x0af46",
+    "0x0ab60",
+    "0x09570",
+    "0x04af5",
+    "0x04970",
+    "0x064b0",
+    "0x074a3",
+    "0x0ea50",
+    "0x06b58",
+    "0x055c0",
+    "0x0ab60",
+    "0x096d5",
+    "0x092e0",
+    "0x0c960",
+    "0x0d954",
+    "0x0d4a0",
+    "0x0da50",
+    "0x07552",
+    "0x056a0",
+    "0x0abb7",
+    "0x025d0",
+    "0x092d0",
+    "0x0cab5",
+    "0x0a950",
+    "0x0b4a0",
+    "0x0baa4",
+    "0x0ad50",
+    "0x055d9",
+    "0x04ba0",
+    "0x0a5b0",
+    "0x15176",
+    "0x052b0",
+    "0x0a930",
+    "0x07954",
+    "0x06aa0",
+    "0x0ad50",
+    "0x05b52",
+    "0x04b60",
+    "0x0a6e6",
+    "0x0a4e0",
+    "0x0d260",
+    "0x0ea65",
+    "0x0d530",
+    "0x05aa0",
+    "0x076a3",
+    "0x096d0",
+    "0x04afb",
+    "0x04ad0",
+    "0x0a4d0",
+    "0x1d0b6",
+    "0x0d250",
+    "0x0d520",
+    "0x0dd45",
+    "0x0b5a0",
+    "0x056d0",
+    "0x055b2",
+    "0x049b0",
+    "0x0a577",
+    "0x0a4b0",
+    "0x0aa50",
+    "0x1b255",
+    "0x06d20",
+    "0x0ada0",
+    "0x14b63",
+    "0x09370",
+    "0x049f8",
+    "0x04970",
+    "0x064b0",
+    "0x168a6",
+    "0x0ea50",
+    "0x06b20",
+    "0x1a6c4",
+    "0x0aae0",
+    "0x0a2e0",
+    "0x0d2e3",
+    "0x0c960",
+    "0x0d557",
+    "0x0d4a0",
+    "0x0da50",
+    "0x05d55",
+    "0x056a0",
+    "0x0a6d0",
+    "0x055d4",
+    "0x052d0",
+    "0x0a9b8",
+    "0x0a950",
+    "0x0b4a0",
+    "0x0b6a6",
+    "0x0ad50",
+    "0x055a0",
+    "0x0aba4",
+    "0x0a5b0",
+    "0x052b0",
+    "0x0b273",
+    "0x06930",
+    "0x07337",
+    "0x06aa0",
+    "0x0ad50",
+    "0x14b55",
+    "0x04b60",
+    "0x0a570",
+    "0x054e4",
+    "0x0d160",
+    "0x0e968",
+    "0x0d520",
+    "0x0daa0",
+    "0x16aa6",
+    "0x056d0",
+    "0x04ae0",
+    "0x0a9d4",
+    "0x0a2d0",
+    "0x0d150",
+    "0x0f252",
+    "0x0d520"
+  ],
+  "solarTermInfo": [
+    0,
+    21208,
+    42467,
+    63836,
+    85337,
+    107014,
+    128867,
+    150921,
+    173149,
+    195551,
+    218072,
+    240693,
+    263343,
+    285989,
+    308563,
+    331033,
+    353350,
+    375494,
+    397447,
+    419210,
+    440795,
+    462224,
+    483532,
+    504758
+  ],
+  "solarTermNames": [
+    "小寒",
+    "大寒",
+    "立春",
+    "雨水",
+    "惊蛰",
+    "春分",
+    "清明",
+    "谷雨",
+    "立夏",
+    "小满",
+    "芒种",
+    "夏至",
+    "小暑",
+    "大暑",
+    "立秋",
+    "处暑",
+    "白露",
+    "秋分",
+    "寒露",
+    "霜降",
+    "立冬",
+    "小雪",
+    "大雪",
+    "冬至"
+  ],
+  "festivals": [
+    {
+      "id": "new_year",
+      "name": "元旦",
+      "category": "statutory",
+      "solar": [
+        1,
+        1
+      ]
+    },
+    {
+      "id": "valentines_day",
+      "name": "情人节",
+      "category": "common",
+      "solar": [
+        2,
+        14
+      ]
+    },
+    {
+      "id": "womens_day",
+      "name": "妇女节",
+      "category": "common",
+      "solar": [
+        3,
+        8
+      ]
+    },
+    {
+      "id": "arbor_day",
+      "name": "植树节",
+      "category": "common",
+      "solar": [
+        3,
+        12
+      ]
+    },
+    {
+      "id": "consumers_day",
+      "name": "消费者权益日",
+      "category": "observance",
+      "solar": [
+        3,
+        15
+      ]
+    },
+    {
+      "id": "water_day",
+      "name": "世界水日",
+      "category": "observance",
+      "solar": [
+        3,
+        22
+      ]
+    },
+    {
+      "id": "april_fools",
+      "name": "愚人节",
+      "category": "common",
+      "solar": [
+        4,
+        1
+      ]
+    },
+    {
+      "id": "earth_day",
+      "name": "地球日",
+      "category": "observance",
+      "solar": [
+        4,
+        22
+      ]
+    },
+    {
+      "id": "labour_day",
+      "name": "劳动节",
+      "category": "statutory",
+      "solar": [
+        5,
+        1
+      ]
+    },
+    {
+      "id": "youth_day",
+      "name": "青年节",
+      "category": "observance",
+      "solar": [
+        5,
+        4
+      ]
+    },
+    {
+      "id": "nurses_day",
+      "name": "护士节",
+      "category": "observance",
+      "solar": [
+        5,
+        12
+      ]
+    },
+    {
+      "id": "childrens_day",
+      "name": "儿童节",
+      "category": "common",
+      "solar": [
+        6,
+        1
+      ]
+    },
+    {
+      "id": "party_day",
+      "name": "建党节",
+      "category": "observance",
+      "solar": [
+        7,
+        1
+      ]
+    },
+    {
+      "id": "army_day",
+      "name": "建军节",
+      "category": "observance",
+      "solar": [
+        8,
+        1
+      ]
+    },
+    {
+      "id": "doctors_day",
+      "name": "医师节",
+      "category": "observance",
+      "solar": [
+        8,
+        19
+      ]
+    },
+    {
+      "id": "teachers_day",
+      "name": "教师节",
+      "category": "common",
+      "solar": [
+        9,
+        10
+      ]
+    },
+    {
+      "id": "national_day",
+      "name": "国庆节",
+      "category": "statutory",
+      "solar": [
+        10,
+        1
+      ]
+    },
+    {
+      "id": "halloween_eve",
+      "name": "万圣夜",
+      "category": "common",
+      "solar": [
+        10,
+        31
+      ]
+    },
+    {
+      "id": "halloween",
+      "name": "万圣节",
+      "category": "common",
+      "solar": [
+        11,
+        1
+      ]
+    },
+    {
+      "id": "journalists_day",
+      "name": "记者节",
+      "category": "observance",
+      "solar": [
+        11,
+        8
+      ]
+    },
+    {
+      "id": "singles_day",
+      "name": "光棍节",
+      "category": "common",
+      "solar": [
+        11,
+        11
+      ]
+    },
+    {
+      "id": "nanjing_memorial",
+      "name": "国家公祭日",
+      "category": "observance",
+      "solar": [
+        12,
+        13
+      ]
+    },
+    {
+      "id": "macao_return",
+      "name": "澳门回归",
+      "category": "observance",
+      "solar": [
+        12,
+        20
+      ]
+    },
+    {
+      "id": "christmas_eve",
+      "name": "平安夜",
+      "category": "common",
+      "solar": [
+        12,
+        24
+      ]
+    },
+    {
+      "id": "christmas",
+      "name": "圣诞节",
+      "category": "common",
+      "solar": [
+        12,
+        25
+      ]
+    },
+    {
+      "id": "spring_festival",
+      "name": "春节",
+      "category": "statutory",
+      "lunar": [
+        1,
+        1
+      ]
+    },
+    {
+      "id": "lantern_festival",
+      "name": "元宵节",
+      "category": "common",
+      "lunar": [
+        1,
+        15
+      ]
+    },
+    {
+      "id": "dragon_head",
+      "name": "龙抬头",
+      "category": "common",
+      "lunar": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "dragon_boat",
+      "name": "端午节",
+      "category": "statutory",
+      "lunar": [
+        5,
+        5
+      ]
+    },
+    {
+      "id": "qixi",
+      "name": "七夕",
+      "category": "common",
+      "lunar": [
+        7,
+        7
+      ]
+    },
+    {
+      "id": "ghost_festival",
+      "name": "中元节",
+      "category": "observance",
+      "lunar": [
+        7,
+        15
+      ]
+    },
+    {
+      "id": "mid_autumn",
+      "name": "中秋节",
+      "category": "statutory",
+      "lunar": [
+        8,
+        15
+      ]
+    },
+    {
+      "id": "double_ninth",
+      "name": "重阳节",
+      "category": "common",
+      "lunar": [
+        9,
+        9
+      ]
+    },
+    {
+      "id": "laba",
+      "name": "腊八节",
+      "category": "common",
+      "lunar": [
+        12,
+        8
+      ]
+    },
+    {
+      "id": "little_new_year",
+      "name": "小年",
+      "category": "common",
+      "lunar": [
+        12,
+        23
+      ]
+    },
+    {
+      "id": "new_years_eve",
+      "name": "除夕",
+      "category": "common",
+      "lunarLastDay": true
+    },
+    {
+      "id": "qingming",
+      "name": "清明节",
+      "category": "statutory",
+      "solarTerm": "清明"
+    },
+    {
+      "id": "mothers_day",
+      "name": "母亲节",
+      "category": "common",
+      "nthWeekday": {
+        "month": 5,
+        "week": 2,
+        "weekday": 7
+      }
+    },
+    {
+      "id": "fathers_day",
+      "name": "父亲节",
+      "category": "common",
+      "nthWeekday": {
+        "month": 6,
+        "week": 3,
+        "weekday": 7
+      }
+    },
+    {
+      "id": "thanksgiving",
+      "name": "感恩节",
+      "category": "common",
+      "nthWeekday": {
+        "month": 11,
+        "week": 4,
+        "weekday": 4
+      }
+    }
+  ],
+  "annualSchedules": {
+    "2024": {
+      "off": [
+        {
+          "start": "2024-01-01",
+          "end": "2024-01-01",
+          "name": "元旦"
+        },
+        {
+          "start": "2024-02-10",
+          "end": "2024-02-17",
+          "name": "春节"
+        },
+        {
+          "start": "2024-04-04",
+          "end": "2024-04-06",
+          "name": "清明节"
+        },
+        {
+          "start": "2024-05-01",
+          "end": "2024-05-05",
+          "name": "劳动节"
+        },
+        {
+          "start": "2024-06-08",
+          "end": "2024-06-10",
+          "name": "端午节"
+        },
+        {
+          "start": "2024-09-15",
+          "end": "2024-09-17",
+          "name": "中秋节"
+        },
+        {
+          "start": "2024-10-01",
+          "end": "2024-10-07",
+          "name": "国庆节"
+        }
+      ],
+      "work": [
+        "2024-02-04",
+        "2024-02-18",
+        "2024-04-07",
+        "2024-04-28",
+        "2024-05-11",
+        "2024-09-14",
+        "2024-09-29",
+        "2024-10-12"
+      ]
+    },
+    "2025": {
+      "off": [
+        {
+          "start": "2025-01-01",
+          "end": "2025-01-01",
+          "name": "元旦"
+        },
+        {
+          "start": "2025-01-28",
+          "end": "2025-02-04",
+          "name": "春节"
+        },
+        {
+          "start": "2025-04-04",
+          "end": "2025-04-06",
+          "name": "清明节"
+        },
+        {
+          "start": "2025-05-01",
+          "end": "2025-05-05",
+          "name": "劳动节"
+        },
+        {
+          "start": "2025-05-31",
+          "end": "2025-06-02",
+          "name": "端午节"
+        },
+        {
+          "start": "2025-10-01",
+          "end": "2025-10-08",
+          "name": "国庆节、中秋节"
+        }
+      ],
+      "work": [
+        "2025-01-26",
+        "2025-02-08",
+        "2025-04-27",
+        "2025-09-28",
+        "2025-10-11"
+      ]
+    },
+    "2026": {
+      "off": [
+        {
+          "start": "2026-01-01",
+          "end": "2026-01-03",
+          "name": "元旦"
+        },
+        {
+          "start": "2026-02-15",
+          "end": "2026-02-23",
+          "name": "春节"
+        },
+        {
+          "start": "2026-04-04",
+          "end": "2026-04-06",
+          "name": "清明节"
+        },
+        {
+          "start": "2026-05-01",
+          "end": "2026-05-05",
+          "name": "劳动节"
+        },
+        {
+          "start": "2026-06-19",
+          "end": "2026-06-21",
+          "name": "端午节"
+        },
+        {
+          "start": "2026-09-25",
+          "end": "2026-09-27",
+          "name": "中秋节"
+        },
+        {
+          "start": "2026-10-01",
+          "end": "2026-10-07",
+          "name": "国庆节"
+        }
+      ],
+      "work": [
+        "2026-01-04",
+        "2026-02-14",
+        "2026-02-28",
+        "2026-05-09",
+        "2026-09-20",
+        "2026-10-10"
+      ]
+    },
+    "2027": {
+      "off": [
+        {
+          "start": "2027-01-01",
+          "end": "2027-01-03",
+          "name": "元旦"
+        },
+        {
+          "start": "2027-02-05",
+          "end": "2027-02-13",
+          "name": "春节"
+        },
+        {
+          "start": "2027-04-03",
+          "end": "2027-04-05",
+          "name": "清明节"
+        },
+        {
+          "start": "2027-05-01",
+          "end": "2027-05-05",
+          "name": "劳动节"
+        },
+        {
+          "start": "2027-06-09",
+          "end": "2027-06-09",
+          "name": "端午节"
+        },
+        {
+          "start": "2027-09-15",
+          "end": "2027-09-15",
+          "name": "中秋节"
+        },
+        {
+          "start": "2027-10-01",
+          "end": "2027-10-07",
+          "name": "国庆节"
+        }
+      ],
+      "work": [
+        "2027-01-31",
+        "2027-02-14",
+        "2027-05-08",
+        "2027-09-26",
+        "2027-10-09"
+      ]
+    }
+  },
+  "conversionSamples": [
+    {
+      "solar": "1900-01-31",
+      "lunarYear": 1900,
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2024-02-10",
+      "lunarYear": 2024,
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2025-01-29",
+      "lunarYear": 2025,
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2025-07-25",
+      "lunarYear": 2025,
+      "lunarMonth": 6,
+      "lunarDay": 1,
+      "isLeapMonth": true
+    },
+    {
+      "solar": "2026-02-17",
+      "lunarYear": 2026,
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2026-12-09",
+      "lunarYear": 2026,
+      "lunarMonth": 11,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2026-12-21",
+      "lunarYear": 2026,
+      "lunarMonth": 11,
+      "lunarDay": 13,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2027-02-06",
+      "lunarYear": 2027,
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2020-01-25",
+      "lunarYear": 2020,
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2020-05-23",
+      "lunarYear": 2020,
+      "lunarMonth": 4,
+      "lunarDay": 1,
+      "isLeapMonth": true
+    },
+    {
+      "solar": "2023-03-22",
+      "lunarYear": 2023,
+      "lunarMonth": 2,
+      "lunarDay": 1,
+      "isLeapMonth": true
+    },
+    {
+      "solar": "2023-02-20",
+      "lunarYear": 2023,
+      "lunarMonth": 2,
+      "lunarDay": 1,
+      "isLeapMonth": false
+    },
+    {
+      "solar": "2033-12-22",
+      "lunarYear": 2033,
+      "lunarMonth": 11,
+      "lunarDay": 1,
+      "isLeapMonth": true
+    },
+    {
+      "solar": "2099-12-31",
+      "lunarYear": 2099,
+      "lunarMonth": 11,
+      "lunarDay": 20,
+      "isLeapMonth": false
+    }
+  ],
+  "solarTermSamples": [
+    {
+      "date": "2024-01-06",
+      "term": "小寒"
+    },
+    {
+      "date": "2024-01-20",
+      "term": "大寒"
+    },
+    {
+      "date": "2024-02-04",
+      "term": "立春"
+    },
+    {
+      "date": "2024-02-19",
+      "term": "雨水"
+    },
+    {
+      "date": "2024-03-05",
+      "term": "惊蛰"
+    },
+    {
+      "date": "2024-03-20",
+      "term": "春分"
+    },
+    {
+      "date": "2024-04-04",
+      "term": "清明"
+    },
+    {
+      "date": "2024-04-19",
+      "term": "谷雨"
+    },
+    {
+      "date": "2024-05-05",
+      "term": "立夏"
+    },
+    {
+      "date": "2024-05-20",
+      "term": "小满"
+    },
+    {
+      "date": "2024-06-05",
+      "term": "芒种"
+    },
+    {
+      "date": "2024-06-21",
+      "term": "夏至"
+    },
+    {
+      "date": "2024-07-06",
+      "term": "小暑"
+    },
+    {
+      "date": "2024-07-22",
+      "term": "大暑"
+    },
+    {
+      "date": "2024-08-07",
+      "term": "立秋"
+    },
+    {
+      "date": "2024-08-22",
+      "term": "处暑"
+    },
+    {
+      "date": "2024-09-07",
+      "term": "白露"
+    },
+    {
+      "date": "2024-09-22",
+      "term": "秋分"
+    },
+    {
+      "date": "2024-10-08",
+      "term": "寒露"
+    },
+    {
+      "date": "2024-10-23",
+      "term": "霜降"
+    },
+    {
+      "date": "2024-11-07",
+      "term": "立冬"
+    },
+    {
+      "date": "2024-11-22",
+      "term": "小雪"
+    },
+    {
+      "date": "2024-12-06",
+      "term": "大雪"
+    },
+    {
+      "date": "2024-12-21",
+      "term": "冬至"
+    },
+    {
+      "date": "2025-01-05",
+      "term": "小寒"
+    },
+    {
+      "date": "2025-01-20",
+      "term": "大寒"
+    },
+    {
+      "date": "2025-02-03",
+      "term": "立春"
+    },
+    {
+      "date": "2025-02-18",
+      "term": "雨水"
+    },
+    {
+      "date": "2025-03-05",
+      "term": "惊蛰"
+    },
+    {
+      "date": "2025-03-20",
+      "term": "春分"
+    },
+    {
+      "date": "2025-04-04",
+      "term": "清明"
+    },
+    {
+      "date": "2025-04-20",
+      "term": "谷雨"
+    },
+    {
+      "date": "2025-05-05",
+      "term": "立夏"
+    },
+    {
+      "date": "2025-05-21",
+      "term": "小满"
+    },
+    {
+      "date": "2025-06-05",
+      "term": "芒种"
+    },
+    {
+      "date": "2025-06-21",
+      "term": "夏至"
+    },
+    {
+      "date": "2025-07-07",
+      "term": "小暑"
+    },
+    {
+      "date": "2025-07-22",
+      "term": "大暑"
+    },
+    {
+      "date": "2025-08-07",
+      "term": "立秋"
+    },
+    {
+      "date": "2025-08-23",
+      "term": "处暑"
+    },
+    {
+      "date": "2025-09-07",
+      "term": "白露"
+    },
+    {
+      "date": "2025-09-23",
+      "term": "秋分"
+    },
+    {
+      "date": "2025-10-08",
+      "term": "寒露"
+    },
+    {
+      "date": "2025-10-23",
+      "term": "霜降"
+    },
+    {
+      "date": "2025-11-07",
+      "term": "立冬"
+    },
+    {
+      "date": "2025-11-22",
+      "term": "小雪"
+    },
+    {
+      "date": "2025-12-07",
+      "term": "大雪"
+    },
+    {
+      "date": "2025-12-21",
+      "term": "冬至"
+    },
+    {
+      "date": "2026-01-05",
+      "term": "小寒"
+    },
+    {
+      "date": "2026-01-20",
+      "term": "大寒"
+    },
+    {
+      "date": "2026-02-04",
+      "term": "立春"
+    },
+    {
+      "date": "2026-02-18",
+      "term": "雨水"
+    },
+    {
+      "date": "2026-03-05",
+      "term": "惊蛰"
+    },
+    {
+      "date": "2026-03-20",
+      "term": "春分"
+    },
+    {
+      "date": "2026-04-05",
+      "term": "清明"
+    },
+    {
+      "date": "2026-04-20",
+      "term": "谷雨"
+    },
+    {
+      "date": "2026-05-05",
+      "term": "立夏"
+    },
+    {
+      "date": "2026-05-21",
+      "term": "小满"
+    },
+    {
+      "date": "2026-06-05",
+      "term": "芒种"
+    },
+    {
+      "date": "2026-06-21",
+      "term": "夏至"
+    },
+    {
+      "date": "2026-07-07",
+      "term": "小暑"
+    },
+    {
+      "date": "2026-07-23",
+      "term": "大暑"
+    },
+    {
+      "date": "2026-08-07",
+      "term": "立秋"
+    },
+    {
+      "date": "2026-08-23",
+      "term": "处暑"
+    },
+    {
+      "date": "2026-09-07",
+      "term": "白露"
+    },
+    {
+      "date": "2026-09-23",
+      "term": "秋分"
+    },
+    {
+      "date": "2026-10-08",
+      "term": "寒露"
+    },
+    {
+      "date": "2026-10-23",
+      "term": "霜降"
+    },
+    {
+      "date": "2026-11-07",
+      "term": "立冬"
+    },
+    {
+      "date": "2026-11-22",
+      "term": "小雪"
+    },
+    {
+      "date": "2026-12-07",
+      "term": "大雪"
+    },
+    {
+      "date": "2026-12-22",
+      "term": "冬至"
+    },
+    {
+      "date": "2027-01-05",
+      "term": "小寒"
+    },
+    {
+      "date": "2027-01-20",
+      "term": "大寒"
+    },
+    {
+      "date": "2027-02-04",
+      "term": "立春"
+    },
+    {
+      "date": "2027-02-19",
+      "term": "雨水"
+    },
+    {
+      "date": "2027-03-06",
+      "term": "惊蛰"
+    },
+    {
+      "date": "2027-03-21",
+      "term": "春分"
+    },
+    {
+      "date": "2027-04-05",
+      "term": "清明"
+    },
+    {
+      "date": "2027-04-20",
+      "term": "谷雨"
+    },
+    {
+      "date": "2027-05-06",
+      "term": "立夏"
+    },
+    {
+      "date": "2027-05-21",
+      "term": "小满"
+    },
+    {
+      "date": "2027-06-06",
+      "term": "芒种"
+    },
+    {
+      "date": "2027-06-21",
+      "term": "夏至"
+    },
+    {
+      "date": "2027-07-07",
+      "term": "小暑"
+    },
+    {
+      "date": "2027-07-23",
+      "term": "大暑"
+    },
+    {
+      "date": "2027-08-08",
+      "term": "立秋"
+    },
+    {
+      "date": "2027-08-23",
+      "term": "处暑"
+    },
+    {
+      "date": "2027-09-08",
+      "term": "白露"
+    },
+    {
+      "date": "2027-09-23",
+      "term": "秋分"
+    },
+    {
+      "date": "2027-10-08",
+      "term": "寒露"
+    },
+    {
+      "date": "2027-10-23",
+      "term": "霜降"
+    },
+    {
+      "date": "2027-11-07",
+      "term": "立冬"
+    },
+    {
+      "date": "2027-11-22",
+      "term": "小雪"
+    },
+    {
+      "date": "2027-12-07",
+      "term": "大雪"
+    },
+    {
+      "date": "2027-12-22",
+      "term": "冬至"
+    }
+  ],
+  "recurrenceSamples": [
+    {
+      "base": "2026-12-13",
+      "lunarMonth": 11,
+      "lunarDay": 5,
+      "lunarLeap": false,
+      "next": [
+        "2027-12-02",
+        "2028-12-20",
+        "2029-12-09",
+        "2030-11-29"
+      ]
+    },
+    {
+      "base": "2026-02-17",
+      "lunarMonth": 1,
+      "lunarDay": 1,
+      "lunarLeap": false,
+      "next": [
+        "2027-02-06",
+        "2028-01-26",
+        "2029-02-13",
+        "2030-02-03"
+      ]
+    }
+  ],
+  "solarTermCorrections": [
+    {
+      "year": 1909,
+      "termIndex": 1,
+      "date": "1909-01-21"
+    },
+    {
+      "year": 1910,
+      "termIndex": 2,
+      "date": "1910-02-05"
+    },
+    {
+      "year": 1910,
+      "termIndex": 6,
+      "date": "1910-04-06"
+    },
+    {
+      "year": 1911,
+      "termIndex": 8,
+      "date": "1911-05-07"
+    },
+    {
+      "year": 1912,
+      "termIndex": 0,
+      "date": "1912-01-07"
+    },
+    {
+      "year": 1912,
+      "termIndex": 18,
+      "date": "1912-10-09"
+    },
+    {
+      "year": 1917,
+      "termIndex": 9,
+      "date": "1917-05-21"
+    },
+    {
+      "year": 1917,
+      "termIndex": 22,
+      "date": "1917-12-08"
+    },
+    {
+      "year": 1935,
+      "termIndex": 10,
+      "date": "1935-06-06"
+    },
+    {
+      "year": 1942,
+      "termIndex": 1,
+      "date": "1942-01-21"
+    },
+    {
+      "year": 1943,
+      "termIndex": 2,
+      "date": "1943-02-05"
+    },
+    {
+      "year": 1943,
+      "termIndex": 6,
+      "date": "1943-04-06"
+    },
+    {
+      "year": 1945,
+      "termIndex": 0,
+      "date": "1945-01-06"
+    },
+    {
+      "year": 1947,
+      "termIndex": 23,
+      "date": "1947-12-23"
+    },
+    {
+      "year": 1950,
+      "termIndex": 7,
+      "date": "1950-04-20"
+    },
+    {
+      "year": 1950,
+      "termIndex": 22,
+      "date": "1950-12-08"
+    },
+    {
+      "year": 1951,
+      "termIndex": 23,
+      "date": "1951-12-23"
+    },
+    {
+      "year": 1952,
+      "termIndex": 5,
+      "date": "1952-03-21"
+    },
+    {
+      "year": 1955,
+      "termIndex": 13,
+      "date": "1955-07-23"
+    },
+    {
+      "year": 1956,
+      "termIndex": 3,
+      "date": "1956-02-20"
+    },
+    {
+      "year": 1957,
+      "termIndex": 20,
+      "date": "1957-11-08"
+    },
+    {
+      "year": 1958,
+      "termIndex": 12,
+      "date": "1958-07-07"
+    },
+    {
+      "year": 1958,
+      "termIndex": 15,
+      "date": "1958-08-23"
+    },
+    {
+      "year": 1960,
+      "termIndex": 16,
+      "date": "1960-09-07"
+    },
+    {
+      "year": 1961,
+      "termIndex": 11,
+      "date": "1961-06-21"
+    },
+    {
+      "year": 1973,
+      "termIndex": 8,
+      "date": "1973-05-05"
+    },
+    {
+      "year": 1974,
+      "termIndex": 21,
+      "date": "1974-11-23"
+    },
+    {
+      "year": 1975,
+      "termIndex": 1,
+      "date": "1975-01-21"
+    },
+    {
+      "year": 1975,
+      "termIndex": 17,
+      "date": "1975-09-23"
+    },
+    {
+      "year": 1976,
+      "termIndex": 2,
+      "date": "1976-02-05"
+    },
+    {
+      "year": 1977,
+      "termIndex": 4,
+      "date": "1977-03-06"
+    },
+    {
+      "year": 1977,
+      "termIndex": 14,
+      "date": "1977-08-07"
+    },
+    {
+      "year": 1978,
+      "termIndex": 0,
+      "date": "1978-01-06"
+    },
+    {
+      "year": 1978,
+      "termIndex": 21,
+      "date": "1978-11-23"
+    },
+    {
+      "year": 1979,
+      "termIndex": 9,
+      "date": "1979-05-21"
+    },
+    {
+      "year": 1980,
+      "termIndex": 2,
+      "date": "1980-02-05"
+    },
+    {
+      "year": 1980,
+      "termIndex": 23,
+      "date": "1980-12-22"
+    },
+    {
+      "year": 1981,
+      "termIndex": 4,
+      "date": "1981-03-06"
+    },
+    {
+      "year": 1982,
+      "termIndex": 0,
+      "date": "1982-01-06"
+    },
+    {
+      "year": 1983,
+      "termIndex": 22,
+      "date": "1983-12-08"
+    },
+    {
+      "year": 1984,
+      "termIndex": 13,
+      "date": "1984-07-22"
+    },
+    {
+      "year": 1984,
+      "termIndex": 23,
+      "date": "1984-12-22"
+    },
+    {
+      "year": 1985,
+      "termIndex": 5,
+      "date": "1985-03-21"
+    },
+    {
+      "year": 1987,
+      "termIndex": 12,
+      "date": "1987-07-07"
+    },
+    {
+      "year": 1988,
+      "termIndex": 13,
+      "date": "1988-07-22"
+    },
+    {
+      "year": 1989,
+      "termIndex": 3,
+      "date": "1989-02-19"
+    },
+    {
+      "year": 1989,
+      "termIndex": 16,
+      "date": "1989-09-07"
+    },
+    {
+      "year": 1990,
+      "termIndex": 11,
+      "date": "1990-06-21"
+    },
+    {
+      "year": 1990,
+      "termIndex": 20,
+      "date": "1990-11-08"
+    },
+    {
+      "year": 1991,
+      "termIndex": 12,
+      "date": "1991-07-07"
+    },
+    {
+      "year": 1991,
+      "termIndex": 15,
+      "date": "1991-08-23"
+    },
+    {
+      "year": 1994,
+      "termIndex": 11,
+      "date": "1994-06-21"
+    },
+    {
+      "year": 1997,
+      "termIndex": 10,
+      "date": "1997-06-05"
+    },
+    {
+      "year": 2006,
+      "termIndex": 8,
+      "date": "2006-05-05"
+    },
+    {
+      "year": 2006,
+      "termIndex": 14,
+      "date": "2006-08-07"
+    },
+    {
+      "year": 2007,
+      "termIndex": 21,
+      "date": "2007-11-23"
+    },
+    {
+      "year": 2008,
+      "termIndex": 1,
+      "date": "2008-01-21"
+    },
+    {
+      "year": 2008,
+      "termIndex": 17,
+      "date": "2008-09-22"
+    },
+    {
+      "year": 2009,
+      "termIndex": 2,
+      "date": "2009-02-04"
+    },
+    {
+      "year": 2010,
+      "termIndex": 4,
+      "date": "2010-03-06"
+    },
+    {
+      "year": 2010,
+      "termIndex": 14,
+      "date": "2010-08-07"
+    },
+    {
+      "year": 2011,
+      "termIndex": 0,
+      "date": "2011-01-06"
+    },
+    {
+      "year": 2011,
+      "termIndex": 21,
+      "date": "2011-11-23"
+    },
+    {
+      "year": 2012,
+      "termIndex": 1,
+      "date": "2012-01-21"
+    },
+    {
+      "year": 2012,
+      "termIndex": 9,
+      "date": "2012-05-20"
+    },
+    {
+      "year": 2012,
+      "termIndex": 22,
+      "date": "2012-12-07"
+    },
+    {
+      "year": 2013,
+      "termIndex": 2,
+      "date": "2013-02-04"
+    },
+    {
+      "year": 2013,
+      "termIndex": 13,
+      "date": "2013-07-22"
+    },
+    {
+      "year": 2013,
+      "termIndex": 23,
+      "date": "2013-12-22"
+    },
+    {
+      "year": 2014,
+      "termIndex": 4,
+      "date": "2014-03-06"
+    },
+    {
+      "year": 2015,
+      "termIndex": 0,
+      "date": "2015-01-06"
+    },
+    {
+      "year": 2016,
+      "termIndex": 22,
+      "date": "2016-12-07"
+    },
+    {
+      "year": 2017,
+      "termIndex": 13,
+      "date": "2017-07-22"
+    },
+    {
+      "year": 2017,
+      "termIndex": 23,
+      "date": "2017-12-22"
+    },
+    {
+      "year": 2018,
+      "termIndex": 3,
+      "date": "2018-02-19"
+    },
+    {
+      "year": 2018,
+      "termIndex": 5,
+      "date": "2018-03-21"
+    },
+    {
+      "year": 2019,
+      "termIndex": 11,
+      "date": "2019-06-21"
+    },
+    {
+      "year": 2020,
+      "termIndex": 12,
+      "date": "2020-07-06"
+    },
+    {
+      "year": 2020,
+      "termIndex": 15,
+      "date": "2020-08-22"
+    },
+    {
+      "year": 2020,
+      "termIndex": 22,
+      "date": "2020-12-07"
+    },
+    {
+      "year": 2022,
+      "termIndex": 3,
+      "date": "2022-02-19"
+    },
+    {
+      "year": 2022,
+      "termIndex": 16,
+      "date": "2022-09-07"
+    },
+    {
+      "year": 2023,
+      "termIndex": 11,
+      "date": "2023-06-21"
+    },
+    {
+      "year": 2023,
+      "termIndex": 19,
+      "date": "2023-10-24"
+    },
+    {
+      "year": 2023,
+      "termIndex": 20,
+      "date": "2023-11-08"
+    },
+    {
+      "year": 2024,
+      "termIndex": 15,
+      "date": "2024-08-22"
+    },
+    {
+      "year": 2026,
+      "termIndex": 10,
+      "date": "2026-06-05"
+    },
+    {
+      "year": 2030,
+      "termIndex": 10,
+      "date": "2030-06-05"
+    },
+    {
+      "year": 2035,
+      "termIndex": 8,
+      "date": "2035-05-05"
+    },
+    {
+      "year": 2035,
+      "termIndex": 14,
+      "date": "2035-08-07"
+    },
+    {
+      "year": 2037,
+      "termIndex": 1,
+      "date": "2037-01-20"
+    },
+    {
+      "year": 2039,
+      "termIndex": 14,
+      "date": "2039-08-07"
+    },
+    {
+      "year": 2040,
+      "termIndex": 0,
+      "date": "2040-01-06"
+    },
+    {
+      "year": 2040,
+      "termIndex": 18,
+      "date": "2040-10-08"
+    },
+    {
+      "year": 2040,
+      "termIndex": 21,
+      "date": "2040-11-22"
+    },
+    {
+      "year": 2041,
+      "termIndex": 1,
+      "date": "2041-01-20"
+    },
+    {
+      "year": 2041,
+      "termIndex": 9,
+      "date": "2041-05-20"
+    },
+    {
+      "year": 2042,
+      "termIndex": 2,
+      "date": "2042-02-04"
+    },
+    {
+      "year": 2043,
+      "termIndex": 4,
+      "date": "2043-03-06"
+    },
+    {
+      "year": 2043,
+      "termIndex": 14,
+      "date": "2043-08-07"
+    },
+    {
+      "year": 2044,
+      "termIndex": 0,
+      "date": "2044-01-06"
+    },
+    {
+      "year": 2044,
+      "termIndex": 21,
+      "date": "2044-11-22"
+    },
+    {
+      "year": 2045,
+      "termIndex": 1,
+      "date": "2045-01-20"
+    },
+    {
+      "year": 2045,
+      "termIndex": 7,
+      "date": "2045-04-19"
+    },
+    {
+      "year": 2045,
+      "termIndex": 9,
+      "date": "2045-05-20"
+    },
+    {
+      "year": 2045,
+      "termIndex": 22,
+      "date": "2045-12-07"
+    },
+    {
+      "year": 2046,
+      "termIndex": 2,
+      "date": "2046-02-04"
+    },
+    {
+      "year": 2046,
+      "termIndex": 13,
+      "date": "2046-07-22"
+    },
+    {
+      "year": 2046,
+      "termIndex": 23,
+      "date": "2046-12-22"
+    },
+    {
+      "year": 2047,
+      "termIndex": 4,
+      "date": "2047-03-06"
+    },
+    {
+      "year": 2048,
+      "termIndex": 0,
+      "date": "2048-01-06"
+    },
+    {
+      "year": 2048,
+      "termIndex": 11,
+      "date": "2048-06-20"
+    },
+    {
+      "year": 2049,
+      "termIndex": 12,
+      "date": "2049-07-06"
+    },
+    {
+      "year": 2049,
+      "termIndex": 15,
+      "date": "2049-08-22"
+    },
+    {
+      "year": 2049,
+      "termIndex": 22,
+      "date": "2049-12-07"
+    },
+    {
+      "year": 2050,
+      "termIndex": 13,
+      "date": "2050-07-22"
+    },
+    {
+      "year": 2050,
+      "termIndex": 23,
+      "date": "2050-12-22"
+    },
+    {
+      "year": 2051,
+      "termIndex": 3,
+      "date": "2051-02-19"
+    },
+    {
+      "year": 2051,
+      "termIndex": 16,
+      "date": "2051-09-07"
+    },
+    {
+      "year": 2052,
+      "termIndex": 11,
+      "date": "2052-06-20"
+    },
+    {
+      "year": 2053,
+      "termIndex": 12,
+      "date": "2053-07-06"
+    },
+    {
+      "year": 2053,
+      "termIndex": 15,
+      "date": "2053-08-22"
+    },
+    {
+      "year": 2053,
+      "termIndex": 22,
+      "date": "2053-12-07"
+    },
+    {
+      "year": 2054,
+      "termIndex": 23,
+      "date": "2054-12-22"
+    },
+    {
+      "year": 2055,
+      "termIndex": 3,
+      "date": "2055-02-19"
+    },
+    {
+      "year": 2055,
+      "termIndex": 10,
+      "date": "2055-06-05"
+    },
+    {
+      "year": 2055,
+      "termIndex": 16,
+      "date": "2055-09-07"
+    },
+    {
+      "year": 2056,
+      "termIndex": 11,
+      "date": "2056-06-20"
+    },
+    {
+      "year": 2056,
+      "termIndex": 19,
+      "date": "2056-10-23"
+    },
+    {
+      "year": 2056,
+      "termIndex": 20,
+      "date": "2056-11-07"
+    },
+    {
+      "year": 2059,
+      "termIndex": 3,
+      "date": "2059-02-19"
+    },
+    {
+      "year": 2059,
+      "termIndex": 10,
+      "date": "2059-06-05"
+    },
+    {
+      "year": 2063,
+      "termIndex": 10,
+      "date": "2063-06-05"
+    },
+    {
+      "year": 2068,
+      "termIndex": 8,
+      "date": "2068-05-04"
+    },
+    {
+      "year": 2068,
+      "termIndex": 14,
+      "date": "2068-08-06"
+    },
+    {
+      "year": 2070,
+      "termIndex": 1,
+      "date": "2070-01-20"
+    },
+    {
+      "year": 2070,
+      "termIndex": 9,
+      "date": "2070-05-20"
+    },
+    {
+      "year": 2070,
+      "termIndex": 17,
+      "date": "2070-09-22"
+    },
+    {
+      "year": 2071,
+      "termIndex": 2,
+      "date": "2071-02-04"
+    },
+    {
+      "year": 2071,
+      "termIndex": 6,
+      "date": "2071-04-05"
+    },
+    {
+      "year": 2072,
+      "termIndex": 14,
+      "date": "2072-08-06"
+    },
+    {
+      "year": 2073,
+      "termIndex": 0,
+      "date": "2073-01-05"
+    },
+    {
+      "year": 2073,
+      "termIndex": 21,
+      "date": "2073-11-22"
+    },
+    {
+      "year": 2074,
+      "termIndex": 1,
+      "date": "2074-01-20"
+    },
+    {
+      "year": 2074,
+      "termIndex": 9,
+      "date": "2074-05-20"
+    },
+    {
+      "year": 2075,
+      "termIndex": 2,
+      "date": "2075-02-04"
+    },
+    {
+      "year": 2075,
+      "termIndex": 13,
+      "date": "2075-07-22"
+    },
+    {
+      "year": 2075,
+      "termIndex": 23,
+      "date": "2075-12-22"
+    },
+    {
+      "year": 2076,
+      "termIndex": 4,
+      "date": "2076-03-05"
+    },
+    {
+      "year": 2077,
+      "termIndex": 0,
+      "date": "2077-01-05"
+    },
+    {
+      "year": 2077,
+      "termIndex": 21,
+      "date": "2077-11-22"
+    },
+    {
+      "year": 2078,
+      "termIndex": 1,
+      "date": "2078-01-20"
+    },
+    {
+      "year": 2078,
+      "termIndex": 7,
+      "date": "2078-04-19"
+    },
+    {
+      "year": 2078,
+      "termIndex": 12,
+      "date": "2078-07-06"
+    },
+    {
+      "year": 2078,
+      "termIndex": 22,
+      "date": "2078-12-07"
+    },
+    {
+      "year": 2079,
+      "termIndex": 2,
+      "date": "2079-02-04"
+    },
+    {
+      "year": 2079,
+      "termIndex": 13,
+      "date": "2079-07-22"
+    },
+    {
+      "year": 2079,
+      "termIndex": 23,
+      "date": "2079-12-22"
+    },
+    {
+      "year": 2080,
+      "termIndex": 4,
+      "date": "2080-03-05"
+    },
+    {
+      "year": 2080,
+      "termIndex": 5,
+      "date": "2080-03-20"
+    },
+    {
+      "year": 2081,
+      "termIndex": 0,
+      "date": "2081-01-05"
+    },
+    {
+      "year": 2081,
+      "termIndex": 11,
+      "date": "2081-06-20"
+    },
+    {
+      "year": 2082,
+      "termIndex": 1,
+      "date": "2082-01-20"
+    },
+    {
+      "year": 2082,
+      "termIndex": 12,
+      "date": "2082-07-06"
+    },
+    {
+      "year": 2082,
+      "termIndex": 15,
+      "date": "2082-08-22"
+    },
+    {
+      "year": 2082,
+      "termIndex": 22,
+      "date": "2082-12-07"
+    },
+    {
+      "year": 2083,
+      "termIndex": 13,
+      "date": "2083-07-22"
+    },
+    {
+      "year": 2083,
+      "termIndex": 23,
+      "date": "2083-12-22"
+    },
+    {
+      "year": 2084,
+      "termIndex": 3,
+      "date": "2084-02-19"
+    },
+    {
+      "year": 2084,
+      "termIndex": 16,
+      "date": "2084-09-06"
+    },
+    {
+      "year": 2085,
+      "termIndex": 11,
+      "date": "2085-06-20"
+    },
+    {
+      "year": 2086,
+      "termIndex": 12,
+      "date": "2086-07-06"
+    },
+    {
+      "year": 2086,
+      "termIndex": 15,
+      "date": "2086-08-22"
+    },
+    {
+      "year": 2086,
+      "termIndex": 22,
+      "date": "2086-12-07"
+    },
+    {
+      "year": 2087,
+      "termIndex": 23,
+      "date": "2087-12-22"
+    },
+    {
+      "year": 2088,
+      "termIndex": 3,
+      "date": "2088-02-19"
+    },
+    {
+      "year": 2088,
+      "termIndex": 10,
+      "date": "2088-06-04"
+    },
+    {
+      "year": 2088,
+      "termIndex": 16,
+      "date": "2088-09-06"
+    },
+    {
+      "year": 2089,
+      "termIndex": 11,
+      "date": "2089-06-20"
+    },
+    {
+      "year": 2089,
+      "termIndex": 19,
+      "date": "2089-10-23"
+    },
+    {
+      "year": 2089,
+      "termIndex": 20,
+      "date": "2089-11-07"
+    },
+    {
+      "year": 2092,
+      "termIndex": 3,
+      "date": "2092-02-19"
+    },
+    {
+      "year": 2092,
+      "termIndex": 10,
+      "date": "2092-06-04"
+    },
+    {
+      "year": 2097,
+      "termIndex": 14,
+      "date": "2097-08-06"
+    }
+  ]
+}

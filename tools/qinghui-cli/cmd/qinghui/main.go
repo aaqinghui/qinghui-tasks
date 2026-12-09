@@ -10,7 +10,7 @@ import (
 	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/cli"
 )
 
-var version = "0.3.2-dev"
+var version = "0.3.3-dev"
 
 func main() {
 	app := cli.New(version)

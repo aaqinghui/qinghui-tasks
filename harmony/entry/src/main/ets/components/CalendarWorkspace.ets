@@ -38,6 +38,9 @@ export struct CalendarWorkspace {
   @Param pendingCount: number = 0;
   @Param monthStyle: string = CalendarMonthStyle.schedule;
   @Param weekGrid: boolean = true;
+  @Param showLunar: boolean = false;
+  @Param showHolidays: boolean = false;
+  @Param showObservances: boolean = false;
   @Param categoryId: string = 'all';
   @Param expandedDate: string = '';
   @Param completedMode: string = CompletedTasksMode.collapse;
@@ -165,6 +168,10 @@ export struct CalendarWorkspace {
       selectedDate: this.selectedDate,
       expandedDate: this.expandedDate,
       styleMode: this.monthStyle,
+      showLunar: this.showLunar,
+      showHolidays: this.showHolidays,
+      showObservances: this.showObservances,
+      largeFont: this.largeFont,
       maxTasksPerDay: this.maxTasksPerDay,
       maxTitleChars: this.maxTitleChars,
       today: this.today,

@@ -532,7 +532,7 @@ const QINGHUI_TOOLS = [
   nativeTool("task_get", "按完整 ID 读取任务。", obj({
     taskId: str(),
   })),
-  nativeTool("task_create", "创建任务；需要宿主预览确认。", obj({
+  nativeTool("task_create", "创建任务；需要宿主预览确认。repeat 可传 {enabled:true,type:'yearly_lunar',lunarMonth:11,lunarDay:5,lunarLeap:false,interval:1,endType:'never'} 表示每年农历重复。", obj({
     title: str(),
     note: opt(str()),
     url: opt(str()),

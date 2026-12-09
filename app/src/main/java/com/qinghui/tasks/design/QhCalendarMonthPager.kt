@@ -117,11 +117,19 @@ internal fun QhCalendarMonthPager(
         if (active && expandedDate != null && expandedDate != selectedDate) expandedDate = null
     }
     val fontScale = LocalDensity.current.fontScale
+    val annotationsEnabled = calendarDisplay.showLunar || calendarDisplay.showHolidays
     Box(
         modifier = if (monthStyle == CalendarMonthStyle.Schedule) {
             modifier.fillMaxWidth()
         } else {
-            modifier.fillMaxWidth().height(if (fontScale >= 1.5f) 400.dp else 320.dp)
+            modifier.fillMaxWidth().height(
+                when {
+                    annotationsEnabled && fontScale >= 1.5f -> 460.dp
+                    annotationsEnabled -> 380.dp
+                    fontScale >= 1.5f -> 400.dp
+                    else -> 320.dp
+                },
+            )
         },
     ) {
         HorizontalPager(

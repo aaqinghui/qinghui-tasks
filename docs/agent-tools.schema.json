@@ -460,7 +460,7 @@
     },
     "RepeatRule": {
       "type": "object",
-      "description": "任务级重复规则，字段与 docs/DATA_MODEL.md 的 repeat 规则一致；第一版不做 occurrence 级操作。",
+      "description": "任务级重复规则，字段与 docs/DATA_MODEL.md 的 repeat 规则一致；第一版不做 occurrence 级操作。type 可为 daily/weekly/monthly/yearly/yearly_lunar/custom/ebbinghaus。yearly_lunar 使用 lunarMonth（1–12）、lunarDay（1–30）、lunarLeap（boolean，锚点是否为闰月），interval 按农历年计算，且不得同时提供 months/monthDays。",
       "additionalProperties": true
     },
     "Task": {

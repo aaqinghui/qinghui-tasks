@@ -137,7 +137,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external、completing；完成停留期保持行、顶部待办数和分区计数，禁止详情/快捷操作，随后收纳并显示撤销；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口。常态卡片用表面与色条分隔 |
-| `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
+| `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、农历/节日与休班标记、日期点击和展开回调 |
 | `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、按起止时间占格的定时任务、空档创建和单次翻页 |
 | `QhCalendarListView` | `QhCalendarList.kt` | 列表视图使用日期卡，日期与计数同组，包含只读外部日程，跨日任务按覆盖日期显示 |
 | `CalendarFilterSheet` | `CalendarFilterSheet.kt` | 日历/矩阵共用底部筛选面板；内容自适应高度，大字号或长列表内部滚动；来源/分类、清单、标签、清除和应用由页面状态驱动 |
@@ -189,7 +189,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 矩阵四象限已收口到 `QhMatrixQuadrant`，`MatrixBoard` 只负责分组和编排。
 日程/简约月历的日期头、7 列日期格、任务条和 `+N` 已收口到
-`QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` /
+`QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` / `LunarCalendar` /
 `QhCalendarTaskMarks`。
 月份 Pager、月页展开布局、筛选 Sheet 和年视图已分别收口到
 `QhCalendarMonthPager`、`QhCalendarMonthPage`、`CalendarFilterSheet` 和
