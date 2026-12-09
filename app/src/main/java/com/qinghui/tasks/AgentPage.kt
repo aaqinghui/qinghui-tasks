@@ -95,6 +95,7 @@ import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -411,10 +412,20 @@ internal fun AgentPage(
         contentRevision,
         followLatest,
         scrollInProgress,
+        imeVisible,
     ) {
         if (followLatest && !scrollInProgress && itemCount > 0) {
             listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
         }
+    }
+    LaunchedEffect(listState, followLatest, itemCount, imeVisible) {
+        snapshotFlow { listState.layoutInfo.viewportEndOffset }
+            .distinctUntilChanged()
+            .collect {
+                if (followLatest && !listState.isScrollInProgress && itemCount > 0) {
+                    listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
+                }
+            }
     }
 
     val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
@@ -670,24 +681,19 @@ internal fun AgentPage(
                         }
                     }
                 }
-            }
-        }
-
-        if (!followLatest && messages.isNotEmpty()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                BackToLatestButton(
-                    onClick = {
-                        followLatest = true
-                        scope.launch {
-                            if (itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
-                        }
-                    },
-                )
+                if (!followLatest && messages.isNotEmpty()) {
+                    BackToLatestButton(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = QhSpacing.md, bottom = QhSpacing.sm),
+                        onClick = {
+                            followLatest = true
+                            scope.launch {
+                                if (itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
+                            }
+                        },
+                    )
+                }
             }
         }
 

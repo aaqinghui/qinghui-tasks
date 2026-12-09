@@ -418,11 +418,11 @@
 | 用户手指上滑 | 立即 `followLatest=false`，不强行拉回 |
 | 用户滑回底部 | `followLatest=true`，隐藏“回到最新” |
 | 点击“回到最新” | `followLatest=true`，滚动到底部 |
-| 点击输入框 | 不改变 `followLatest`，不强制滚动 |
+| 点击输入框 / 键盘升起 | 不改变 `followLatest`；在底部时重新贴底，保证最后一条完整位于输入区上方 |
 | 从子页返回 | 保持离开前的 `followLatest` 和滚动位置 |
 | 流式结束 | 不改变 `followLatest`；如果仍在底部则保持 |
 
-- “回到最新”按钮位于输入区上方、消息列表右下角，显示下箭头和“回到最新”。
+- “回到最新”是消息区右下角的紧凑圆形浮出按钮，只显示下箭头；不占独立布局行，不显示整行横幅。
 - 仅在 `followLatest=false` 且列表非空时显示。
 - 判定“在底部”使用 8dp 阈值；共享规则登记到 `design/parity/interaction-rules.json`。
 - 滚动使用 `scrollToItem(lastIndex, largeOffset)` 或平台等价能力，确保长流式消息的尾部可见，而不是只对齐消息顶部。

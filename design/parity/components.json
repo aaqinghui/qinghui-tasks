@@ -532,6 +532,19 @@
       "behavior": "Model title trigger; searchable model list grouped by provider; current check; settings footer; anchored menu or bottom sheet"
     },
     {
+      "name": "QhAgentThinkingChip",
+      "variants": [
+        "thinking"
+      ],
+      "states": [
+        "default",
+        "pressed"
+      ],
+      "minTouch": 36,
+      "radius": 15,
+      "behavior": "Compact thinking-level entry under the composer; fixed label size so 200% font does not grow the composer row; opens the thinking-level sheet"
+    },
+    {
       "name": "QhAgentPromptChip",
       "variants": [
         "prompt"
