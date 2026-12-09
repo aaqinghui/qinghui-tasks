@@ -10,12 +10,12 @@
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
 - 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡，由 `QhDialogWindow` 以窗口级底部操作表打开 `QhContextMenu`，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才启用 `copyOption(CopyOptions.LocalDevice)`，再次长按文字选择；代码块保留自己的复制按钮。
 - 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
-- 顶栏模型名由 `QhAgentModelMenu.ets` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；锚定用 `bindPopup`，底部布局用 `bindSheet`。
+- 顶栏模型名由 `QhAgentModelMenu.ets` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；锚定用 `bindPopup`，底部布局用 `bindSheet`。顶栏和菜单内的模型名单行、字号固定，不随系统字体缩放，避免截断或换行。
 - 助手消息内使用 `AgentMessageContent.ets` 的思考行（默认折叠）和工具行（状态、输入/结果摘要、详情）；工具结果带任务时内嵌业务卡。
 - 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。
 - 空态提示词使用 `QhAgentPromptChip` 的等价组合；点击把内容填入或追加到输入框。
 - 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别由 `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentProviderSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets` 打开；根组件统一为 `QhAssistantPage`，在助手主分区内替换会话并隐藏底栏，不使用 `QhDialogWindow` 或遮罩。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
-- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息；发送和流式增长时贴底，用户上滑打断并显示“回到最新”，回到底部或点按恢复。
+- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息；发送和流式增长时贴底，用户上滑打断并在输入区上方独立一行显示“回到最新”，不覆盖消息正文；回到底部或点按恢复。
 
 
 ## 1. 验收基线

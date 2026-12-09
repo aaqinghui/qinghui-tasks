@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,8 +36,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.Blue
@@ -101,6 +102,7 @@ internal fun QhAgentModelMenu(
 
     Row(
         modifier = Modifier
+            .fillMaxWidth()
             .heightIn(min = QhControl.minTouch)
             .onGloballyPositioned { anchor = it.boundsInWindow() }
             .clickable {
@@ -125,13 +127,18 @@ internal fun QhAgentModelMenu(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(QhSpacing.xxs),
     ) {
         QhIcon(QhIcons.Outlined.Assistant, null, tint = Blue, size = 20.dp)
+        val titleStyle = MaterialTheme.typography.titleMedium
+        val fontScale = LocalDensity.current.fontScale
         Text(
             modelName,
-            style = MaterialTheme.typography.titleMedium,
+            style = titleStyle.copy(
+                fontSize = (titleStyle.fontSize.value / fontScale).sp,
+                lineHeight = (titleStyle.lineHeight.value / fontScale).sp,
+            ),
             color = Ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 210.dp),
+            modifier = Modifier.weight(1f, fill = false),
         )
         QhIcon(QhIcons.Filled.KeyboardArrowDown, null, tint = MutedStrong, size = 18.dp)
     }
@@ -313,9 +320,14 @@ private fun QhAgentModelRow(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(QhSpacing.xs),
     ) {
         Column(Modifier.weight(1f)) {
+            val rowStyle = MaterialTheme.typography.bodyLarge
+            val rowFontScale = LocalDensity.current.fontScale
             Text(
                 item.name.ifBlank { item.id },
-                style = MaterialTheme.typography.bodyLarge,
+                style = rowStyle.copy(
+                    fontSize = (rowStyle.fontSize.value / rowFontScale).sp,
+                    lineHeight = (rowStyle.lineHeight.value / rowFontScale).sp,
+                ),
                 color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

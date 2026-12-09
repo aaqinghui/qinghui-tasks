@@ -169,7 +169,8 @@ export struct QhAgentModelMenu {
       Column({ space: 1 }) {
         Text(item.displayName())
           .width('100%')
-          .fontSize(QhType.bodyLargeSize)
+          .fontSize(`${QhType.bodyLargeSize}vp`)
+          .lineHeight(`${QhType.bodyLargeLine}vp`)
           .fontColor(qhColors(this.dark).ink)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -326,8 +327,9 @@ export struct QhAgentModelMenu {
     Row({ space: QhSpacing.xxs }) {
       QhIcon({ name: 'assistant', color: qhColors(this.dark).primary, iconSize: 20 })
       Text(this.modelName)
-        .constraintSize({ maxWidth: 190 })
-        .fontSize(QhType.titleLargeSize)
+        .layoutWeight(1)
+        .fontSize(`${QhType.titleLargeSize}vp`)
+        .lineHeight(`${QhType.titleLargeLine}vp`)
         .fontWeight(QhWeights.medium)
         .fontColor(qhColors(this.dark).ink)
         .maxLines(1)
@@ -335,6 +337,7 @@ export struct QhAgentModelMenu {
       QhIcon({ name: 'chevron_down', color: qhColors(this.dark).mutedStrong, iconSize: 18 })
     }
     .id(this.triggerId)
+    .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.xxs, right: QhSpacing.xxs })
     .alignItems(VerticalAlign.Center)

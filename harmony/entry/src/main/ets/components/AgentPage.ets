@@ -1216,22 +1216,24 @@ export struct AgentPage {
   @Builder
   topBar() {
     Row({ space: QhSpacing.xxs }) {
-      QhAgentModelMenu({
-        dark: this.dark,
-        triggerId: 'agent-model',
-        modelName: this.modelDisplayName(),
-        providerName: this.providerDisplayName(),
-        models: this.topModels(),
-        selectedModelId: this.settings.model,
-        selectedProfileId: this.activeProfileId,
-        configured: this.host.hasModelConfig,
-        loading: false,
-        error: '',
-        onOpen: () => {},
-        onSelect: (item: AgentModelItemUi) => { this.selectModel(item); },
-        onOpenSettings: () => { this.openSubPage(SUB_SETTINGS); }
-      })
-      Blank()
+      Row() {
+        QhAgentModelMenu({
+          dark: this.dark,
+          triggerId: 'agent-model',
+          modelName: this.modelDisplayName(),
+          providerName: this.providerDisplayName(),
+          models: this.topModels(),
+          selectedModelId: this.settings.model,
+          selectedProfileId: this.activeProfileId,
+          configured: this.host.hasModelConfig,
+          loading: false,
+          error: '',
+          onOpen: () => {},
+          onSelect: (item: AgentModelItemUi) => { this.selectModel(item); },
+          onOpenSettings: () => { this.openSubPage(SUB_SETTINGS); }
+        })
+      }
+      .layoutWeight(1)
       QhIconButton({
         icon: 'add',
         label: '新会话',
@@ -1332,7 +1334,6 @@ export struct AgentPage {
     .backgroundColor(qhColors(this.dark).ink)
     .borderRadius(QhRadius.pill)
     .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 2 })
-    .margin({ right: QhSpacing.md, bottom: QhSpacing.sm })
     .onClick(() => {
       this.followLatest = true;
       this.agentScroller.scrollEdge(Edge.Bottom);
@@ -1340,6 +1341,16 @@ export struct AgentPage {
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText('回到最新')
+  }
+
+  @Builder
+  backToLatestRow() {
+    Row() {
+      Blank()
+      this.backToLatestButton()
+    }
+    .width('100%')
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
   }
 
   @Builder
@@ -1428,9 +1439,6 @@ export struct AgentPage {
       })
       .onReachEnd(() => { this.followLatest = true; })
       .onAreaChange(() => { this.scheduleFollow(); })
-      if (!this.followLatest && this.snapshotView.messages.length > 0) {
-        this.backToLatestButton()
-      }
     }
     .width('100%')
     .layoutWeight(1)
@@ -1779,6 +1787,9 @@ export struct AgentPage {
         .justifyContent(FlexAlign.Center)
       } else {
         this.messageList()
+      }
+      if (!this.followLatest && this.snapshotView.messages.length > 0) {
+        this.backToLatestRow()
       }
       if (!this.host.online) {
         Text('网络不可用，恢复连接后可继续。')

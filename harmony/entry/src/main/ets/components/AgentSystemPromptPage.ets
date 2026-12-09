@@ -63,7 +63,7 @@ export struct AgentSystemPromptPage {
         .fontSize(QhType.titleLargeSize)
         .fontWeight(QhWeights.semibold)
         .fontColor(qhColors(this.dark).ink)
-        .maxLines(1)
+        .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       QhTextButton({
         label: '保存',

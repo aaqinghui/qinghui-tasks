@@ -670,19 +670,24 @@ internal fun AgentPage(
                         }
                     }
                 }
-                if (!followLatest && messages.isNotEmpty()) {
-                    BackToLatestButton(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = QhSpacing.md, bottom = QhSpacing.sm),
-                        onClick = {
-                            followLatest = true
-                            scope.launch {
-                                if (itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
-                            }
-                        },
-                    )
-                }
+            }
+        }
+
+        if (!followLatest && messages.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                BackToLatestButton(
+                    onClick = {
+                        followLatest = true
+                        scope.launch {
+                            if (itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
+                        }
+                    },
+                )
             }
         }
 
