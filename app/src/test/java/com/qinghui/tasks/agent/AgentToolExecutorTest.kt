@@ -456,6 +456,7 @@ class AgentToolExecutorTest {
         val task = taskFrom(create(executor, "create-child", args))
         assertEquals(parent["id"], task["parentId"])
         assertEquals("doing", task["kanbanStatus"])
+        assertEquals("doing", task["kanbanColumnId"])
         assertEquals(42, (task["sortOrder"] as Number).toInt())
         val checklist = task["checklistItems"] as List<*>
         assertEquals(2, checklist.size)
@@ -694,6 +695,7 @@ class AgentToolExecutorTest {
         assertTrue(applied.ok)
         val task = applied.data["task"] as Map<*, *>
         assertEquals("done", task["kanbanStatus"])
+        assertEquals("done", task["kanbanColumnId"])
         assertEquals(7, (task["sortOrder"] as Number).toInt())
 
         val cleared = runBlocking {
@@ -712,6 +714,7 @@ class AgentToolExecutorTest {
         }
         assertTrue(cleared.ok)
         assertEquals("", (cleared.data["task"] as Map<*, *>)["kanbanStatus"])
+        assertEquals(null, (cleared.data["task"] as Map<*, *>)["kanbanColumnId"])
     }
 
     @Test

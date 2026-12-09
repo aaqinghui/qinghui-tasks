@@ -123,6 +123,7 @@ class AgentTaskJson {
   deadlineDate: string | null;
   parentId: string | null;
   checklistItems: AgentChecklistItem[];
+  kanbanColumnId: string | null;
   kanbanStatus: string;
   sortOrder: number;
   tagNames: string[];
@@ -153,6 +154,7 @@ class AgentTaskJson {
     this.deadlineDate = task.deadlineDate;
     this.parentId = task.parentId;
     this.checklistItems = task.checklistItems;
+    this.kanbanColumnId = task.kanbanStatus.length > 0 ? task.kanbanStatus : null;
     this.kanbanStatus = task.kanbanStatus;
     this.sortOrder = task.sortOrder;
     this.tagNames = task.tagNames;

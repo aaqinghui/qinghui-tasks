@@ -157,7 +157,7 @@ data class AgentTask(
         "parentId" to parentId,
         "projectId" to projectId,
         "categoryId" to categoryId,
-        "kanbanColumnId" to null,
+        "kanbanColumnId" to kanbanStatus.takeIf { it.isNotBlank() },
         "kanbanStatus" to kanbanStatus,
         "title" to title,
         "note" to note,

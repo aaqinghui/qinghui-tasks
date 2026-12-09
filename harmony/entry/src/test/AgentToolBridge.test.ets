@@ -15,6 +15,7 @@ interface BridgeTaskJson {
   title?: string;
   projectId?: string;
   checklistItems?: BridgeChecklistJson[];
+  kanbanColumnId?: string | null;
   kanbanStatus?: string;
   sortOrder?: number;
 }
@@ -110,6 +111,7 @@ export default function agentToolBridgeTest() {
       expect(firstId !== undefined && firstId.length > 0).assertTrue();
       expect(task.checklistItems[1].completed).assertTrue();
       expect(task.kanbanStatus).assertEqual('doing');
+      expect(task.kanbanColumnId).assertEqual('doing');
       expect(task.sortOrder).assertEqual(3);
     });
   });
