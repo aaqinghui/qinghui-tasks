@@ -222,6 +222,57 @@ assert.equal(summarizeToolResult("task_move", {
   task: { title: "交周报", projectId: "work" },
 }, false, { projectName }), "已移到「工作」");
 assert.equal(summarizeToolResult("task_create", { task: { title: "交周报" } }, false), "已创建「交周报」");
+assert.equal(summarizeToolInput("task_list", { status: "deleted" }), "查询最近删除");
+assert.equal(
+  summarizeToolResult("task_batch_reschedule", { updated: [{}, {}], failed: [{}] }, false),
+  "已更新 2 个，失败 1 个",
+);
+assert.equal(
+  summarizeToolResult("task_batch_move", { updated: [], failed: [] }, false),
+  "已更新 0 个，失败 0 个",
+);
+assert.equal(summarizeToolResult("task_restore", { task: { title: "交周报" } }, false), "已恢复「交周报」");
+assert.equal(summarizeToolResult("task_purge", { purged: true }, false), "已彻底删除任务");
+assert.equal(
+  summarizeToolResult("project_create", { project: { name: "工作" } }, false),
+  "已创建清单「工作」",
+);
+assert.equal(
+  summarizeToolResult("project_update", { project: { name: "工作" } }, false),
+  "已更新清单「工作」",
+);
+assert.equal(
+  summarizeToolResult("category_delete", { deleted: true }, false),
+  "分类已删除",
+);
+assert.equal(
+  summarizeToolResult("tag_delete", { deleted: true, affectedTasks: 3 }, false),
+  "已删除标签，更新 3 个任务",
+);
+assert.equal(
+  summarizeToolResult("filter_create", { filter: { name: "本周" } }, false),
+  "已创建筛选器「本周」",
+);
+assert.equal(
+  summarizeToolInput("task_batch_reschedule", {
+    tasks: [{}, {}],
+    dueDate: "2026-12-20",
+    dueTime: "09:00",
+  }),
+  "2 个任务 · 2026-12-20 09:00",
+);
+assert.equal(
+  summarizeToolInput("task_batch_move", {
+    tasks: [{}, {}],
+    projectId: "work",
+  }, { projectName }),
+  "2 个任务 · 移到「工作」",
+);
+assert.equal(
+  summarizeToolInput("category_create", { name: "新分类", color: "#334455" }),
+  "新分类 · #334455",
+);
+
 
 assert.equal(
   summarizeToolInput("task_create", {

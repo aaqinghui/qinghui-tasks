@@ -539,8 +539,9 @@ const QINGHUI_TOOLS = [
     query: opt(str()),
     limit: opt(num()),
   })),
-  nativeTool("task_get", "按完整 ID 读取任务。", obj({
+  nativeTool("task_get", "按完整 ID 读取任务；includeDeleted 可读取最近删除中的任务。", obj({
     taskId: str(),
+    includeDeleted: opt(bool()),
   })),
   nativeTool("task_create", "创建任务；需要宿主预览确认。repeat 可传 {enabled:true,type:'yearly_lunar',lunarMonth:11,lunarDay:5,lunarLeap:false,interval:1,endType:'never'} 表示每年农历重复。checklistItems 最多 100 项，title 非空且不超过 500 字；parentId 必须是未删除任务且不能形成循环。", obj({
     title: str(),
@@ -588,6 +589,112 @@ const QINGHUI_TOOLS = [
   })),
   nativeTool("task_delete", "软删除任务；需要宿主二次确认。", obj({
     taskId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_restore", "从最近删除恢复任务；需要宿主二次确认。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_purge", "彻底删除最近删除中的任务，不可恢复；需要宿主二次确认。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_batch_reschedule", "把多个任务改到同一日期；一次审批，允许部分成功。tasks 每项包含 taskId 和 expectedVersion。", obj({
+    tasks: arr(obj({
+      taskId: str(),
+      expectedVersion: num(),
+    }), { description: "待改期任务，1-200 项" }),
+    dueDate: str({ description: "YYYY-MM-DD" }),
+    dueTime: opt(str({ description: "HH:mm；省略时保留原时间" })),
+    endDate: opt(str({ description: "YYYY-MM-DD；省略时保留原结束日期" })),
+    endTime: opt(str({ description: "HH:mm；省略时保留原结束时间" })),
+    timezone: opt(str({ description: "IANA 时区；省略时保留原时区" })),
+  })),
+  nativeTool("task_batch_move", "把多个任务移到同一清单；一次审批，允许部分成功。tasks 每项包含 taskId 和 expectedVersion。", obj({
+    tasks: arr(obj({
+      taskId: str(),
+      expectedVersion: num(),
+    }), { description: "待移动任务，1-200 项" }),
+    projectId: str(),
+  })),
+  nativeTool("project_create", "新建清单；需要宿主确认。清单图标暂不支持。", obj({
+    name: str(),
+    color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+    icon: opt(str({ description: "暂不支持，传入非空值会返回 UNSUPPORTED_FIELD" })),
+  })),
+  nativeTool("project_update", "修改清单名称、颜色或归档状态；需要宿主确认。", obj({
+    projectId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+      icon: opt(str({ description: "暂不支持，传入非空值会返回 UNSUPPORTED_FIELD" })),
+      archived: opt(bool()),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("category_create", "新建分类；需要宿主确认。", obj({
+    name: str(),
+    color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+    icon: opt(str({ description: "分类图标，最多 16 个字符" })),
+  })),
+  nativeTool("category_update", "修改分类名称、颜色或图标；需要宿主确认。", obj({
+    categoryId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+      icon: opt(str()),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("category_delete", "删除未使用的分类；仍有任务使用时会被拒绝；需要宿主二次确认。", obj({
+    categoryId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("tag_create", "在清单下新建标签；需要宿主确认。", obj({
+    projectId: str(),
+    name: str(),
+    color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+  })),
+  nativeTool("tag_update", "修改标签名称或颜色；需要宿主确认。", obj({
+    tagId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("tag_delete", "删除标签并移除任务上的引用；需要宿主二次确认。", obj({
+    tagId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("filter_create", "保存一个筛选器；需要宿主确认。", obj({
+    name: str(),
+    criteria: obj({
+      projectId: opt(str({ description: "清单 ID 或 全部" })),
+      categoryId: opt(str({ description: "分类 ID 或 全部" })),
+      tagId: opt(str({ description: "标签 ID 或 全部" })),
+      priority: opt(str({ description: "全部、none、low、medium 或 high" })),
+      dateScope: opt(str({ description: "All、Today、Overdue、Next7Days 或 NoDate" })),
+      includeCompleted: opt(bool()),
+    }),
+  })),
+  nativeTool("filter_update", "修改筛选器名称或条件；需要宿主确认。", obj({
+    filterId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      criteria: opt(obj({
+        projectId: opt(str()),
+        categoryId: opt(str()),
+        tagId: opt(str()),
+        priority: opt(str()),
+        dateScope: opt(str()),
+        includeCompleted: opt(bool()),
+      })),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("filter_delete", "删除保存的筛选器；需要宿主二次确认。", obj({
+    filterId: str(),
     expectedVersion: num(),
   })),
 ];
