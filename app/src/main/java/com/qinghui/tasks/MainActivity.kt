@@ -164,6 +164,9 @@ class MainActivity : ComponentActivity() {
         updatePendingTask(intent)
         val appPreferences = AppPreferences(applicationContext)
         setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                appPreferences.normalizeCalendarDisplayFlags()
+            }
             val loadedSettings = appPreferences.settings.collectAsStateWithLifecycle(initialValue = null)
             val appSettings = loadedSettings.value ?: return@setContent
             QinghuiTheme(
