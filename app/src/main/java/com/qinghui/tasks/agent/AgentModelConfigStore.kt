@@ -22,6 +22,7 @@ internal object AgentConfigKeys {
     const val SESSION = "session_id"
     const val API_KEY = "api_key"
     const val ENABLED_TOOLS = "enabled_tools"
+    const val TOOLS_VERSION = "tools_version"
     const val PROMPT_TEMPLATE = "prompt_template"
     const val PROVIDER = "provider"
     const val API = "api"
@@ -590,6 +591,7 @@ class AgentModelConfigStore internal constructor(
             AgentCustomModel.toJsonString(customModels),
         )
         preferences.putString(AgentConfigKeys.ENABLED_TOOLS, JSONArray(tools).toString())
+        preferences.putString(AgentConfigKeys.TOOLS_VERSION, AgentToolCatalog.VERSION.toString())
         preferences.putString(AgentConfigKeys.PROMPT_TEMPLATE, draft.promptTemplate.trim())
         preferences.putString(AgentConfigKeys.SESSION, sessionId)
         preferences.putString(AgentConfigKeys.API_KEY, encryptedKey)
@@ -637,6 +639,7 @@ class AgentModelConfigStore internal constructor(
         loadDraft()
         val tools = AgentToolCatalog.tools.map { it.name }.filter { it in enabledTools }
         preferences.putString(AgentConfigKeys.ENABLED_TOOLS, JSONArray(tools).toString())
+        preferences.putString(AgentConfigKeys.TOOLS_VERSION, AgentToolCatalog.VERSION.toString())
         return true
     }
 
@@ -702,10 +705,30 @@ class AgentModelConfigStore internal constructor(
             .toString()
     }
 
-    private fun readEnabledTools(): Set<String> = AgentToolCatalog.parseEnabled(
-        preferences.getString(AgentConfigKeys.ENABLED_TOOLS),
-        preferences.contains(AgentConfigKeys.ENABLED_TOOLS),
-    )
+    /**
+     * Tools introduced after the stored catalog version default on once. Writing the version
+     * back makes a later explicit off choice stable across restarts.
+     */
+    private fun readEnabledTools(): Set<String> {
+        val present = preferences.contains(AgentConfigKeys.ENABLED_TOOLS)
+        val parsed = AgentToolCatalog.parseEnabled(
+            preferences.getString(AgentConfigKeys.ENABLED_TOOLS),
+            present,
+        )
+        val storedVersion = preferences.getString(AgentConfigKeys.TOOLS_VERSION)
+            ?.toIntOrNull()
+            ?: 0
+        if (storedVersion >= AgentToolCatalog.VERSION) {
+            return parsed
+        }
+        val upgraded = AgentToolCatalog.upgradeEnabled(parsed, storedVersion)
+        if (present) {
+            val known = AgentToolCatalog.tools.map { it.name }.filter { it in upgraded }
+            preferences.putString(AgentConfigKeys.ENABLED_TOOLS, JSONArray(known).toString())
+        }
+        preferences.putString(AgentConfigKeys.TOOLS_VERSION, AgentToolCatalog.VERSION.toString())
+        return upgraded
+    }
 
     private fun readStoredKey(): String? =
         runCatching { cipher.decrypt(preferences.getString(AgentConfigKeys.API_KEY)) }

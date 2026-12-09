@@ -8,10 +8,22 @@ data class AgentToolInfo(
     val label: String,
     val description: String,
     val write: Boolean,
+    /** Catalog revision that introduced the tool; used to default new read tools on upgrade. */
+    val sinceVersion: Int = 0,
 )
 
 object AgentToolCatalog {
+    /** Bump when adding a tool so existing explicit tool selections gain it once. */
+    const val VERSION = 1
+
     val tools: List<AgentToolInfo> = listOf(
+        AgentToolInfo(
+            "current_time",
+            "获取当前时间",
+            "读取当前日期、时间、星期和时区。",
+            false,
+            sinceVersion = VERSION,
+        ),
         AgentToolInfo("metadata_list", "读取清单与分类", "读取清单、分类、标签和筛选器。", false),
         AgentToolInfo("task_list", "查询任务", "按日期、清单或关键词查询任务。", false),
         AgentToolInfo("task_get", "查看任务详情", "按任务 ID 读取完整任务。", false),
@@ -29,6 +41,21 @@ object AgentToolCatalog {
     fun isKnown(name: String): Boolean = name in names
 
     fun isWrite(name: String): Boolean = tools.firstOrNull { it.name == name }?.write == true
+
+    /** Tools introduced after the stored catalog version; old selections keep their choices. */
+    fun introducedAfter(version: Int): Set<String> =
+        tools.filter { it.sinceVersion > version }.map { it.name }.toSet()
+
+    /**
+     * Existing installs saved only the tools known at the time. Add tools introduced since
+     * then once; after the store records [VERSION], an explicit off choice stays off.
+     */
+    fun upgradeEnabled(parsed: Set<String>, storedVersion: Int): Set<String> {
+        if (storedVersion >= VERSION) {
+            return parsed
+        }
+        return parsed + introducedAfter(storedVersion)
+    }
 
     /**
      * A missing key keeps every tool enabled; an explicit empty value disables all.

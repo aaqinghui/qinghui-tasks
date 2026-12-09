@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   MAX_PROMPT_TEMPLATE_LENGTH,
   buildInstructions,
+  currentTimeData,
   normalizeEnabledTools,
   renderTemplate,
   timeParts,
@@ -46,17 +47,36 @@ assert.equal(validatePromptTemplate("{{}}").ok, false);
 assert.equal(validatePromptTemplate("字".repeat(MAX_PROMPT_TEMPLATE_LENGTH)).ok, true);
 assert.equal(validatePromptTemplate("字".repeat(MAX_PROMPT_TEMPLATE_LENGTH + 1)).ok, false);
 
-const all = ["metadata_list", "task_list", "task_get"];
+const all = ["current_time", "metadata_list", "task_list", "task_get"];
 assert.deepEqual(normalizeEnabledTools(undefined, all), all);
 assert.deepEqual(normalizeEnabledTools(null, all), all);
 assert.deepEqual(normalizeEnabledTools([], all), []);
 assert.deepEqual(normalizeEnabledTools(["task_get", "missing", "task_get"], all), ["task_get"]);
 assert.deepEqual(normalizeEnabledTools("task_get", all), all);
 
+const clock = currentTimeData(shanghai, new Date("2026-12-08T12:34:00Z"));
+assert.equal(clock.date, "2026-12-08");
+assert.equal(clock.time, "20:34");
+assert.equal(clock.datetime, "2026-12-08 20:34");
+assert.equal(clock.weekday, "星期二");
+assert.equal(clock.timezone, "Asia/Shanghai");
+assert.equal(clock.iso, "2026-12-08T12:34:00.000Z");
+assert.equal(clock.epochMillis, Date.parse("2026-12-08T12:34:00Z"));
+
 const withTools = buildInstructions(shanghai, { tools: all, promptTemplate: "" });
-assert.match(withTools, /当前时间：2026-12-08 20:34（星期二）/);
+assert.match(withTools, /时区：Asia\/Shanghai/);
+assert.match(withTools, /先调用 current_time/);
+assert.doesNotMatch(withTools, /当前时间：/);
+assert.doesNotMatch(withTools, /2026-12-08 20:34/);
 assert.doesNotMatch(withTools, /本轮没有可用工具/);
 assert.doesNotMatch(withTools, /自定义指令/);
+
+const withoutTimeTool = buildInstructions(shanghai, {
+  tools: ["metadata_list", "task_list", "task_get"],
+  promptTemplate: "",
+});
+assert.match(withoutTimeTool, /本轮没有 current_time 工具/);
+assert.doesNotMatch(withoutTimeTool, /先调用 current_time/);
 
 const withoutTools = buildInstructions(shanghai, { tools: [], promptTemplate: "" });
 assert.match(withoutTools, /本轮没有可用工具/);
@@ -68,11 +88,11 @@ const custom = buildInstructions(shanghai, {
 assert.match(custom, /以下自定义指令由用户配置/);
 assert.match(custom, /回答先给结论。\n今天是 2026-12-08。/);
 
-const later = buildInstructions(
-  { now: "2026-12-09T01:05:00Z", timezone: "Asia/Shanghai" },
+const otherZone = buildInstructions(
+  { now: "2026-12-09T01:05:00Z", timezone: "UTC" },
   { tools: all, promptTemplate: "" },
 );
-assert.match(later, /当前时间：2026-12-09 09:05（星期三）/);
-assert.notEqual(withTools, later);
+assert.match(otherZone, /时区：UTC/);
+assert.notEqual(withTools, otherZone);
 
 console.log("instructions.test.mjs: OK");

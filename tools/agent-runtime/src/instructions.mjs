@@ -128,18 +128,45 @@ export function normalizeEnabledTools(enabledTools, allToolNames) {
   return all.filter((name) => selected.has(name));
 }
 
-/** The single system prompt used by every run; rebuilt per message with fresh time. */
+/**
+ * Current wall-clock data returned by the read-only `current_time` tool.
+ * `now` is read at call time so a long conversation never reuses an earlier instant.
+ */
+export function currentTimeData(config = {}, now = new Date()) {
+  const parsed = now instanceof Date ? now : new Date(now);
+  const instant = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const parts = timeParts({ ...config, now: instant.toISOString() });
+  return {
+    ...parts,
+    iso: instant.toISOString(),
+    epochMillis: instant.getTime(),
+  };
+}
+
+/**
+ * The single system prompt used by every run. Time-sensitive values are intentionally not
+ * baked in: the model reads them through `current_time` when a request needs them, so a
+ * long-lived conversation cannot keep using the instant captured when it was created.
+ */
 export function buildInstructions(config, options = {}) {
   const parts = timeParts(config);
   const tools = Array.isArray(options.tools) ? options.tools : [];
+  const hasTimeTool = tools.includes("current_time");
   const lines = [
     "你是清辉清单的助手。",
-    `当前时间：${parts.datetime}（${parts.weekday}），时区：${parts.timezone}，今天：${parts.date}。`,
+    `时区：${parts.timezone}。`,
+  ];
+  if (hasTimeTool) {
+    lines.push("需要当前日期、时间或星期时，先调用 current_time；不要凭记忆推断今天、明天或下周。");
+    lines.push("涉及相对日期时，按 current_time 返回的时区换算成 YYYY-MM-DD 和 HH:mm。");
+  } else {
+    lines.push("本轮没有 current_time 工具，无法确认当前日期和时间；用户询问时间或使用相对日期时，请如实说明无法确认。");
+  }
+  lines.push(
     "用户要求创建、修改、完成、移动或删除任务时，直接调用对应工具；不要编造任务 ID。",
-    "涉及相对日期（今天、明天、下周）时，按上面的时区换算成 YYYY-MM-DD 和 HH:mm。",
     "写操作会由宿主逐次审批；用户拒绝后会收到错误结果，请如实说明，不要重试。",
     "回答使用简洁中文；创建或修改任务后，用业务卡字段复述标题、日期时间和清单。",
-  ];
+  );
   if (tools.length === 0) {
     lines.push("本轮没有可用工具，只能回答和解释，不能读写任务；不要声称已经创建、修改或查询任务。");
   }

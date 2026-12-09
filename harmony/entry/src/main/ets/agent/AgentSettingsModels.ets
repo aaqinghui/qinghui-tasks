@@ -3,18 +3,27 @@ export class AgentToolInfo {
   label: string;
   description: string;
   write: boolean;
+  /** Catalog revision that introduced the tool; used to default new read tools on upgrade. */
+  sinceVersion: number;
 
-  constructor(name: string, label: string, description: string, write: boolean) {
+  constructor(name: string, label: string, description: string, write: boolean, sinceVersion: number = 0) {
     this.name = name;
     this.label = label;
     this.description = description;
     this.write = write;
+    this.sinceVersion = sinceVersion;
   }
 }
 
 export class AgentToolCatalog {
+  /** Bump when adding a tool so existing explicit tool selections gain it once. */
+  static version(): number {
+    return 1;
+  }
+
   static tools(): AgentToolInfo[] {
     return [
+      new AgentToolInfo('current_time', '获取当前时间', '读取当前日期、时间、星期和时区。', false, 1),
       new AgentToolInfo('metadata_list', '读取清单与分类', '读取清单、分类、标签和筛选器。', false),
       new AgentToolInfo('task_list', '查询任务', '按日期、清单或关键词查询任务。', false),
       new AgentToolInfo('task_get', '查看任务详情', '按任务 ID 读取完整任务。', false),
@@ -37,6 +46,30 @@ export class AgentToolCatalog {
   static isWrite(name: string): boolean {
     const tool = AgentToolCatalog.tools().find((item: AgentToolInfo) => item.name === name);
     return tool !== undefined && tool.write;
+  }
+
+  /** Tools introduced after the stored catalog version; old selections keep their choices. */
+  static introducedAfter(version: number): string[] {
+    return AgentToolCatalog.tools()
+      .filter((tool: AgentToolInfo) => tool.sinceVersion > version)
+      .map((tool: AgentToolInfo) => tool.name);
+  }
+
+  /**
+   * Existing installs saved only the tools known at the time. Add tools introduced since
+   * then once; after the store records version(), an explicit off choice stays off.
+   */
+  static upgradeEnabled(parsed: string[], storedVersion: number): string[] {
+    if (storedVersion >= AgentToolCatalog.version()) {
+      return parsed;
+    }
+    const upgraded = parsed.slice();
+    for (const name of AgentToolCatalog.introducedAfter(storedVersion)) {
+      if (upgraded.indexOf(name) < 0) {
+        upgraded.push(name);
+      }
+    }
+    return upgraded;
   }
 
   /**

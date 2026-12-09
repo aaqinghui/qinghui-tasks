@@ -20,7 +20,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 - 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
 - 输入区使用 `AgentComposer`：思考程度入口为 `QhAgentThinkingChip` 紧凑胶囊，发送为 40dp、停止为 36dp 的紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
 - 顶栏模型名由 `QhAgentModelMenu` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；窄屏走底部面板，宽屏走锚定菜单。顶栏和菜单内的模型名单行、字号固定，不随系统字体缩放，避免截断或换行。
-- 助手消息内使用 `QhAgentThinkingRow` 显示思考过程（默认折叠）和 `QhAgentToolRow` 显示工具状态、输入/结果摘要与详情；工具结果带任务时内嵌业务卡。
+- 助手消息内使用 `QhAgentThinkingRow` 显示思考过程（默认折叠）和 `QhAgentToolRow` 显示工具状态、输入/结果摘要与详情；工具结果带任务时内嵌业务卡。`current_time` 等只读工具由共享 Runtime 在调用时刻执行，不进入原生审批；读取结果按同一工具行显示摘要。
 - 写工具由 `QhAgentApprovalSheet` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。
 - 空态提示词使用 `QhAgentPromptChip`；点击把内容填入或追加到输入框。
 - 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别是覆盖底栏的真实整屏页，共用 `design/QhAssistantPage.kt` 作为页根，不使用 Dialog 或蒙层：`AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentProviderSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。

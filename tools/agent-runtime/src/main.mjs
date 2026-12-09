@@ -15,7 +15,7 @@ import {
   resolveThinkingLevel,
 } from "./catalog.mjs";
 import { normalizeConfig } from "./config.mjs";
-import { buildInstructions, normalizeEnabledTools } from "./instructions.mjs";
+import { buildInstructions, currentTimeData, normalizeEnabledTools } from "./instructions.mjs";
 import { markdownToAst } from "./markdown.mjs";
 import {
   applyLiveToolStatuses,
@@ -516,7 +516,27 @@ async function requestApproval(operationId, name, args, callId) {
   });
 }
 
+/**
+ * Read-only clock tool. It runs inside the shared runtime so Android and HarmonyOS return the
+ * same shape; the instant is read per call, not per session.
+ */
+const currentTimeTool = defineTool({
+  name: "current_time",
+  description: "读取当前日期、时间、星期和时区。涉及今天、明天、下周或任何相对日期时先调用，不要凭记忆推断。",
+  parameters: obj({}),
+  replay: "safe",
+  execute: async () => {
+    const config = state && state.config ? state.config : readConfig();
+    const data = currentTimeData(config);
+    return {
+      output: [{ type: "text", text: JSON.stringify(data) }],
+      details: data,
+    };
+  },
+});
+
 const QINGHUI_TOOLS = [
+  currentTimeTool,
   nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
     kind: opt(str()),
   })),
