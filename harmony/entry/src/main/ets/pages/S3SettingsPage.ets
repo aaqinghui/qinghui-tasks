@@ -259,7 +259,7 @@ export struct S3SettingsPage {
         dark: this.dark,
         page: 'backup',
         title: 'S3 连接说明',
-        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。自动同步可在思源同步设置中开启。仅本地 MinIO 测试使用 HTTP。',
+        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。仅本地 MinIO 测试使用 HTTP。',
         confirmLabel: '知道了',
         cancelLabel: '',
         onCancel: () => { this.helpOpen = false; },
