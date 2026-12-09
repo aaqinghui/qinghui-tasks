@@ -1267,7 +1267,7 @@ export struct SyncSettingsPage {
     QhDivider({ dark: this.dark })
     Text('S3 兼容存储（可选）').width('100%').fontSize(QhType.titleSmallSize)
       .fontWeight(QhWeights.semibold).fontColor(qhColors(this.dark).ink)
-    Text('未登录清辉服务器时，可手动同步任务、清单和元数据。')
+    Text('未登录清辉服务器时，可按「自动同步」开关在后台同步，也可手动同步任务、清单和元数据。')
       .width('100%')
       .fontSize(QhType.bodySmallSize)
       .lineHeight(QhType.bodySmallLine)

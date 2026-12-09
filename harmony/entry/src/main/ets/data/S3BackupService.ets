@@ -1,8 +1,32 @@
 import { http } from '@kit.NetworkKit';
+import { common } from '@kit.AbilityKit';
 import { TaskRepository } from './TaskRepository';
 import { BackupLimits, decodeTaskBackup } from './TaskBackup';
 import { planRemoteBackup } from './RemoteBackupMerge';
 import { remoteBytes, S3Config, s3Request } from './RemoteStoreTransport';
+import { SyncProcessLease, SyncProcessLock } from './SyncProcessLock';
+
+/** Serializes manual and automatic S3 runs with the same cross-process lock as HTTP sync. */
+export async function runS3Exclusive(
+  context: common.Context,
+  config: S3Config,
+  checkOnly: boolean
+): Promise<string> {
+  let lease: SyncProcessLease;
+  try {
+    lease = await SyncProcessLock.shared().tryAcquire(context);
+  } catch (error) {
+    throw new Error('无法建立同步互斥锁，本次同步已停止；本机任务未受影响。');
+  }
+  if (!lease.acquired) {
+    throw new Error(lease.busy ? '同步已在另一进程中执行，请稍后重试。' : '同步互斥状态不可用，请稍后重试。');
+  }
+  try {
+    return await exchangeS3(config, checkOnly);
+  } finally {
+    lease.release();
+  }
+}
 
 export async function exchangeS3(config: S3Config, checkOnly: boolean): Promise<string> {
   const repository = TaskRepository.shared();

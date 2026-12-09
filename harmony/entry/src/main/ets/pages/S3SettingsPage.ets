@@ -1,13 +1,14 @@
 import { remoteEndpoint, remoteSecret, S3Config } from '../data/RemoteStoreTransport';
-import { exchangeS3 } from '../data/S3BackupService';
+import { runS3Exclusive } from '../data/S3BackupService';
 import { TaskRepository } from '../data/TaskRepository';
 import { common } from '@kit.AbilityKit';
-import { QhSpacing, QhType, qhColors } from '../theme/QinghuiTheme';
+import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhFormHost } from '../components/QhFormHost';
-import { QhTextButton, QhTextField } from '../components/QhPrimitives';
+import { QhSwitch, QhTextButton, QhTextField } from '../components/QhPrimitives';
 import { QhDialog } from '../components/QhFeedback';
 import { QhSettingsSurface } from '../components/QhSettings';
 import { S3Preferences } from '../data/S3Preferences';
+import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
 
 @ComponentV2
 export struct S3SettingsPage {
@@ -22,6 +23,7 @@ export struct S3SettingsPage {
   @Local secret: string = '';
   @Local accessKeyId: string = '';
   @Local savedSecretAvailable: boolean = false;
+  @Local autoSyncEnabled: boolean = true;
   @Local status: string = '';
   @Local statusTone: string = 'muted';
   @Local busy: boolean = false;
@@ -47,6 +49,11 @@ export struct S3SettingsPage {
       this.objectKey = await store.getObjectKey();
       this.region = await store.getRegion();
       this.accessKeyId = await store.getAccessKeyId();
+      this.autoSyncEnabled = await store.getAutoSyncEnabled();
+      const lastStatus = await store.getLastSyncStatus();
+      if (lastStatus.length > 0 && this.status.length === 0) {
+        this.setStatus(lastStatus, this.storedStatusTone(lastStatus));
+      }
       if (this.endpoint.trim() && this.accessKeyId.trim()) {
         const saved = await (await remoteSecret(
           's3',
@@ -67,6 +74,13 @@ export struct S3SettingsPage {
     this.statusTone = tone;
   }
 
+  private storedStatusTone(message: string): string {
+    if (message.indexOf('失败') >= 0 || message.indexOf('无法') >= 0 || message.indexOf('错误') >= 0) {
+      return 'danger';
+    }
+    return 'muted';
+  }
+
   private statusColor(): string {
     if (this.statusTone === 'success') {
       return qhColors(this.dark).green;
@@ -85,10 +99,30 @@ export struct S3SettingsPage {
       this.region.trim().length > 0;
   }
 
+  private async changeAutoSync(enabled: boolean): Promise<void> {
+    if (this.busy) { return; }
+    const previous = this.autoSyncEnabled;
+    this.autoSyncEnabled = enabled;
+    try {
+      await S3Preferences.shared().setAutoSyncEnabled(enabled);
+      await BackgroundSyncScheduler.shared().reconcile();
+      this.setStatus(
+        enabled ? '自动同步已开启，未登录服务器时后台会按系统调度同步 S3。' : '自动同步已关闭，后台 S3 调度已取消。',
+        'muted'
+      );
+    } catch (error) {
+      this.autoSyncEnabled = previous;
+      await S3Preferences.shared().setAutoSyncEnabled(previous);
+      this.setStatus('自动同步设置保存失败，请重试。', 'danger');
+    }
+  }
+
   private async run(action: string): Promise<void> {
     if (!this.valid() || this.busy) { return; }
     this.busy = true;
     try {
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext === undefined) { throw new Error('无法读取本机设置，请重新打开页面'); }
       if (this.generation !== TaskRepository.shared().accountGeneration) { throw new Error('账号已切换，请重新打开'); }
       const endpoint = remoteEndpoint(this.endpoint).href.replace(/\/+$/, '');
       const store = await remoteSecret('s3', endpoint, this.accessKeyId.trim());
@@ -98,10 +132,23 @@ export struct S3SettingsPage {
       const config: S3Config = { endpoint: endpoint, bucket: this.bucket.trim(), key: this.objectKey.trim(), region: this.region.trim(), id: this.accessKeyId.trim(), secret: secret };
       if (this.secret) { await store.save(secret); }
       this.savedSecretAvailable = true;
-      await S3Preferences.shared().save(endpoint, config.bucket, config.key, config.region, config.id);
+      const prefs = S3Preferences.shared();
+      await prefs.save(endpoint, config.bucket, config.key, config.region, config.id);
       this.secret = '';
-      this.setStatus(await exchangeS3(config, action === 'check'), 'success');
-    } catch (error) { this.setStatus((error as Error).message || '操作失败，请重试', 'danger'); }
+      await BackgroundSyncScheduler.shared().reconcile();
+      const message = await runS3Exclusive(hostContext as common.UIAbilityContext, config, action === 'check');
+      if (action !== 'check') {
+        await prefs.setLastSyncAt(Date.now());
+        await prefs.setLastSyncStatus(message);
+      }
+      this.setStatus(message, 'success');
+    } catch (error) {
+      const message = (error as Error).message || '操作失败，请重试';
+      if (action !== 'check') {
+        await S3Preferences.shared().setLastSyncStatus(message);
+      }
+      this.setStatus(message, 'danger');
+    }
     finally { this.busy = false; }
   }
 
@@ -118,6 +165,8 @@ export struct S3SettingsPage {
       this.region = 'us-east-1';
       this.accessKeyId = '';
       this.savedSecretAvailable = false;
+      this.autoSyncEnabled = true;
+      await BackgroundSyncScheduler.shared().reconcile();
       this.setStatus('已清除本机 S3 界面配置。', 'muted');
     } catch (error) {
       this.setStatus('清除失败，请重试。', 'danger');
@@ -194,6 +243,20 @@ export struct S3SettingsPage {
           inputType: InputType.Password,
           onValueChange: (value: string) => { this.secret = value; }
         })
+        Row({ space: QhSpacing.sm }) {
+          Column({ space: 2 }) {
+            Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
+              .fontColor(qhColors(this.dark).ink)
+            Text('未登录服务器时，后台按系统调度同步 S3 备份')
+              .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          QhSwitch({
+            checked: this.autoSyncEnabled,
+            dark: this.dark,
+            isEnabled: !this.busy,
+            onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
+          })
+        }.width('100%').alignItems(VerticalAlign.Center)
         Row() {
           QhTextButton({
             label: '清除配置',
@@ -259,7 +322,7 @@ export struct S3SettingsPage {
         dark: this.dark,
         page: 'backup',
         title: 'S3 连接说明',
-        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。仅本地 MinIO 测试使用 HTTP。',
+        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。仅本地 MinIO 测试使用 HTTP。开启自动同步后，未登录服务器时由后台按系统调度同步。',
         confirmLabel: '知道了',
         cancelLabel: '',
         onCancel: () => { this.helpOpen = false; },

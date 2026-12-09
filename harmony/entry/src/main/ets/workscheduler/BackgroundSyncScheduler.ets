@@ -10,6 +10,7 @@ import {
   BACKGROUND_SYNC_NETWORK_ANY
 } from '../data/BackgroundSyncPolicy';
 import { HttpSettingsStore } from '../data/HttpSettingsStore';
+import { S3Preferences } from '../data/S3Preferences';
 import { SecureSessionStore } from '../data/SecureSessionStore';
 
 const DOMAIN: number = 0x0000;
@@ -27,6 +28,7 @@ export class BackgroundSyncRegistration {
 export class BackgroundSyncScheduler {
   private static instance: BackgroundSyncScheduler | undefined = undefined;
   private context: common.Context | undefined = undefined;
+  private s3Preferences: S3Preferences = S3Preferences.shared();
 
   static shared(): BackgroundSyncScheduler {
     if (BackgroundSyncScheduler.instance === undefined) {
@@ -38,10 +40,14 @@ export class BackgroundSyncScheduler {
   async initialize(context: common.Context): Promise<void> {
     this.context = context;
     await HttpSettingsStore.shared().initialize(context);
+    await this.s3Preferences.initialize(context);
   }
 
   async reconcile(): Promise<BackgroundSyncDecision> {
     const settings = HttpSettingsStore.shared();
+    if (this.context !== undefined) {
+      await this.s3Preferences.initialize(this.context);
+    }
     const autoSyncEnabled = await settings.getAutoSyncEnabled();
     const authenticated = await settings.isAuthenticated();
     const account = await settings.getAccount();
@@ -50,11 +56,15 @@ export class BackgroundSyncScheduler {
       const secure = await SecureSessionStore.shared().read();
       sessionAvailable = secure.found && secure.error.length === 0;
     }
+    const s3Configured = (await this.s3Preferences.loadConfig()) !== undefined;
+    const s3AutoSyncEnabled = await this.s3Preferences.getAutoSyncEnabled();
     const decision = backgroundSyncDecision(
       autoSyncEnabled,
       authenticated,
       account !== undefined,
-      sessionAvailable
+      sessionAvailable,
+      s3Configured,
+      s3AutoSyncEnabled
     );
     if (decision.shouldRegister) {
       const registration = await this.registration();

@@ -40,6 +40,7 @@ import taskFormProjectionTest from './TaskFormProjection.test';
 import weekFormProjectionTest from './WeekFormProjection.test';
 import formLaunchLogicTest from './FormLaunchLogic.test';
 import backgroundSyncPolicyTest from './BackgroundSyncPolicy.test';
+import s3AutoSyncPreferenceTest from './S3AutoSyncPreference.test';
 import syncRunCoordinatorTest from './SyncRunCoordinator.test';
 import timeWheelLogicTest from './TimeWheelLogic.test';
 import dayPlanLogicTest from './DayPlanLogic.test';
@@ -93,6 +94,7 @@ export default function testsuite() {
   weekFormProjectionTest();
   formLaunchLogicTest();
   backgroundSyncPolicyTest();
+  s3AutoSyncPreferenceTest();
   syncRunCoordinatorTest();
   sessionOwnerTest();
   timeWheelLogicTest();
