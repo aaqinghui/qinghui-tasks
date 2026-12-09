@@ -542,7 +542,7 @@ const QINGHUI_TOOLS = [
   nativeTool("task_get", "按完整 ID 读取任务。", obj({
     taskId: str(),
   })),
-  nativeTool("task_create", "创建任务；需要宿主预览确认。repeat 可传 {enabled:true,type:'yearly_lunar',lunarMonth:11,lunarDay:5,lunarLeap:false,interval:1,endType:'never'} 表示每年农历重复。", obj({
+  nativeTool("task_create", "创建任务；需要宿主预览确认。repeat 可传 {enabled:true,type:'yearly_lunar',lunarMonth:11,lunarDay:5,lunarLeap:false,interval:1,endType:'never'} 表示每年农历重复。checklistItems 最多 100 项，title 非空且不超过 500 字；parentId 必须是未删除任务且不能形成循环。", obj({
     title: str(),
     note: opt(str()),
     url: opt(str()),
@@ -555,13 +555,21 @@ const QINGHUI_TOOLS = [
     endDate: opt(str({ description: "YYYY-MM-DD" })),
     endTime: opt(str({ description: "HH:mm" })),
     deadlineDate: opt(str({ description: "YYYY-MM-DD" })),
+    parentId: opt(str({ description: "父任务完整 ID；必须存在且不能形成循环" })),
+    checklistItems: opt(arr(obj({
+      id: opt(str({ description: "省略时生成稳定 ID" })),
+      title: str({ description: "清单项标题，1-500 字" }),
+      completed: opt(bool()),
+    }), { description: "清单项列表，最多 100 项" })),
+    kanbanStatus: opt(str({ description: "看板状态值；空字符串表示无，不创建新列" })),
+    sortOrder: opt(num({ description: "手动排序，非负整数" })),
     tagNames: opt(arr(str(), { description: "标签名" })),
     reminderTimes: opt(arr(str({ description: "HH:mm" }), {
       description: "HH:mm 格式的提醒时间列表；省略时按 dueTime 提醒",
     })),
     repeat: opt(unknown()),
   })),
-  nativeTool("task_update", "更新任务；需要宿主展示 diff。", obj({
+  nativeTool("task_update", "更新任务；需要宿主展示 diff。patch 支持 title、note、url、priority、pinned、dueDate、dueTime、endDate、endTime、deadlineDate、projectId、categoryId、tagNames、reminderTimes、repeat、parentId、checklistItems、kanbanStatus、sortOrder；checklistItems 传完整数组，空数组清空。", obj({
     taskId: str(),
     expectedVersion: num(),
     patch: unknown(),

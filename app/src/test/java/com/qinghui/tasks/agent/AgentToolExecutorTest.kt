@@ -436,4 +436,305 @@ class AgentToolExecutorTest {
         assertEquals("INVALID_ARGUMENT", result.code)
         assertNotNull(result.message)
     }
+
+    @Test
+    fun createPersistsChecklistParentKanbanAndSortOrder() {
+        val (executor, _) = executor()
+        val parent = taskFrom(create(executor, "create-parent", createArgs(title = "父任务")))
+        val args = createArgs(title = "子任务").toMutableMap().apply {
+            put("parentId", parent["id"])
+            put(
+                "checklistItems",
+                listOf(
+                    mapOf("title" to "准备材料"),
+                    mapOf("id" to "custom-1", "title" to "发送邮件", "completed" to true),
+                ),
+            )
+            put("kanbanStatus", "  doing  ")
+            put("sortOrder", 42)
+        }
+        val task = taskFrom(create(executor, "create-child", args))
+        assertEquals(parent["id"], task["parentId"])
+        assertEquals("doing", task["kanbanStatus"])
+        assertEquals(42, (task["sortOrder"] as Number).toInt())
+        val checklist = task["checklistItems"] as List<*>
+        assertEquals(2, checklist.size)
+        val first = checklist[0] as Map<*, *>
+        val second = checklist[1] as Map<*, *>
+        assertTrue((first["id"] as String).isNotBlank())
+        assertEquals("准备材料", first["title"])
+        assertEquals(false, first["completed"])
+        assertEquals("custom-1", second["id"])
+        assertEquals(true, second["completed"])
+    }
+
+    @Test
+    fun updateReplacesAndClearsChecklistItems() {
+        val (executor, _) = executor()
+        val created = taskFrom(
+            create(
+                executor,
+                "create-checklist",
+                createArgs().toMutableMap().apply {
+                    put("checklistItems", listOf(mapOf("title" to "第一项")))
+                },
+            ),
+        )
+        val taskId = created["id"] as String
+        val replaced = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf(
+                            "checklistItems" to listOf(
+                                mapOf("title" to "第二项"),
+                                mapOf("title" to "第三项", "completed" to true),
+                            ),
+                        ),
+                    ),
+                    operationId = "update-checklist",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertTrue(replaced.ok)
+        assertEquals(2, ((replaced.data["task"] as Map<*, *>)["checklistItems"] as List<*>).size)
+        val cleared = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 2,
+                        "patch" to mapOf("checklistItems" to emptyList<Any>()),
+                    ),
+                    operationId = "update-checklist-clear",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertTrue(cleared.ok)
+        assertEquals(0, ((cleared.data["task"] as Map<*, *>)["checklistItems"] as List<*>).size)
+    }
+
+    @Test
+    fun checklistValidationRejectsDuplicatesLimitsAndBlankTitles() {
+        val (executor, _) = executor()
+        val duplicateIds = create(
+            executor,
+            "create-duplicate",
+            createArgs().toMutableMap().apply {
+                put(
+                    "checklistItems",
+                    listOf(
+                        mapOf("id" to "same", "title" to "一"),
+                        mapOf("id" to "same", "title" to "二"),
+                    ),
+                )
+            },
+        )
+        assertFalse(duplicateIds.ok)
+        assertEquals("INVALID_ARGUMENT", duplicateIds.code)
+
+        val tooMany = create(
+            executor,
+            "create-too-many",
+            createArgs().toMutableMap().apply {
+                put("checklistItems", (0 until 101).map { mapOf("title" to "项$it") })
+            },
+        )
+        assertFalse(tooMany.ok)
+        assertEquals("INVALID_ARGUMENT", tooMany.code)
+
+        val blankTitle = create(
+            executor,
+            "create-blank",
+            createArgs().toMutableMap().apply {
+                put("checklistItems", listOf(mapOf("title" to "   ")))
+            },
+        )
+        assertFalse(blankTitle.ok)
+        assertEquals("INVALID_ARGUMENT", blankTitle.code)
+
+        val longTitle = create(
+            executor,
+            "create-long",
+            createArgs().toMutableMap().apply {
+                put("checklistItems", listOf(mapOf("title" to "长".repeat(501))))
+            },
+        )
+        assertFalse(longTitle.ok)
+        assertEquals("INVALID_ARGUMENT", longTitle.code)
+    }
+
+    @Test
+    fun parentMustExistAndRejectCycles() {
+        val (executor, _) = executor()
+        val missing = create(
+            executor,
+            "create-missing-parent",
+            createArgs(title = "无父任务").toMutableMap().apply { put("parentId", "task_missing") },
+        )
+        assertFalse(missing.ok)
+        assertEquals("PARENT_NOT_FOUND", missing.code)
+
+        val first = taskFrom(create(executor, "create-a", createArgs(title = "A")))
+        val second = taskFrom(create(executor, "create-b", createArgs(title = "B")))
+        val firstId = first["id"] as String
+        val secondId = second["id"] as String
+
+        val selfParent = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to firstId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("parentId" to firstId),
+                    ),
+                    operationId = "update-self-parent",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertFalse(selfParent.ok)
+        assertEquals("INVALID_ARGUMENT", selfParent.code)
+
+        val linkSecond = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to secondId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("parentId" to firstId),
+                    ),
+                    operationId = "update-link-second",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertTrue(linkSecond.ok)
+
+        val cycle = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to firstId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("parentId" to secondId),
+                    ),
+                    operationId = "update-cycle",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertFalse(cycle.ok)
+        assertEquals("INVALID_ARGUMENT", cycle.code)
+        assertTrue(cycle.message.contains("循环"))
+    }
+
+    @Test
+    fun kanbanStatusAndSortOrderValidation() {
+        val (executor, _) = executor()
+        val created = taskFrom(create(executor))
+        val taskId = created["id"] as String
+        val tooLong = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("kanbanStatus" to "x".repeat(65)),
+                    ),
+                    operationId = "update-kanban-long",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertFalse(tooLong.ok)
+        assertEquals("INVALID_ARGUMENT", tooLong.code)
+
+        val negative = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("sortOrder" to -1),
+                    ),
+                    operationId = "update-sort-negative",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertFalse(negative.ok)
+        assertEquals("INVALID_ARGUMENT", negative.code)
+
+        val applied = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("kanbanStatus" to "done", "sortOrder" to 7),
+                    ),
+                    operationId = "update-kanban-sort",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertTrue(applied.ok)
+        val task = applied.data["task"] as Map<*, *>
+        assertEquals("done", task["kanbanStatus"])
+        assertEquals(7, (task["sortOrder"] as Number).toInt())
+
+        val cleared = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 2,
+                        "patch" to mapOf("kanbanStatus" to ""),
+                    ),
+                    operationId = "update-kanban-clear",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertTrue(cleared.ok)
+        assertEquals("", (cleared.data["task"] as Map<*, *>)["kanbanStatus"])
+    }
+
+    @Test
+    fun taskListSearchesChecklistUrlTagsProjectAndKanban() = runBlocking {
+        val (executor, _) = executor()
+        val args = createArgs(title = "普通标题").toMutableMap().apply {
+            put("url", "https://example.com/report")
+            put("checklistItems", listOf(mapOf("title" to "检查发票")))
+            put("tagNames", listOf("紧急"))
+            put("kanbanStatus", "review")
+        }
+        assertTrue(create(executor, "create-search", args).ok)
+
+        suspend fun count(query: String): Int {
+            val result = executor.execute(AgentToolCall("task_list", mapOf("query" to query)))
+            assertTrue(result.ok)
+            return (result.data["tasks"] as List<*>).size
+        }
+
+        assertEquals(1, count("发票"))
+        assertEquals(1, count("report"))
+        assertEquals(1, count("紧急"))
+        assertEquals(1, count("review"))
+        assertEquals(1, count("工作"))
+    }
 }

@@ -1,5 +1,6 @@
 import {
   AgentApproval,
+  AgentChecklistItem,
   AgentMetadataSnapshot,
   AgentTask,
   AgentToolDetails,
@@ -16,6 +17,12 @@ import {
   TaskUpdateInput
 } from './AgentToolModels';
 import { AgentToolExecutor } from './AgentToolExecutor';
+
+interface ChecklistItemJson {
+  id?: string;
+  title?: string;
+  completed?: boolean;
+}
 
 interface TaskListJson {
   from?: string;
@@ -44,6 +51,10 @@ interface TaskCreateJson {
   endDate?: string | null;
   endTime?: string | null;
   deadlineDate?: string | null;
+  parentId?: string | null;
+  checklistItems?: ChecklistItemJson[];
+  kanbanStatus?: string;
+  sortOrder?: number;
   tagNames?: string[];
   reminderTimes?: string[];
   repeat?: Object | null;
@@ -62,6 +73,10 @@ interface TaskPatchJson {
   deadlineDate?: string | null;
   projectId?: string;
   categoryId?: string | null;
+  parentId?: string | null;
+  checklistItems?: ChecklistItemJson[];
+  kanbanStatus?: string;
+  sortOrder?: number;
   tagNames?: string[];
   reminderTimes?: string[];
   repeat?: Object | null;
@@ -106,6 +121,10 @@ class AgentTaskJson {
   endDate: string | null;
   endTime: string | null;
   deadlineDate: string | null;
+  parentId: string | null;
+  checklistItems: AgentChecklistItem[];
+  kanbanStatus: string;
+  sortOrder: number;
   tagNames: string[];
   reminderTimes: string[];
   repeat: Object | null;
@@ -132,6 +151,10 @@ class AgentTaskJson {
     this.endDate = task.endDate;
     this.endTime = task.endTime;
     this.deadlineDate = task.deadlineDate;
+    this.parentId = task.parentId;
+    this.checklistItems = task.checklistItems;
+    this.kanbanStatus = task.kanbanStatus;
+    this.sortOrder = task.sortOrder;
     this.tagNames = task.tagNames;
     this.reminderTimes = task.reminderTimes;
     this.repeat = task.repeat;
@@ -198,6 +221,11 @@ function taskCreateFromJson(raw: TaskCreateJson): TaskCreateInput {
   input.endDate = raw.endDate === undefined ? null : raw.endDate;
   input.endTime = raw.endTime === undefined ? null : raw.endTime;
   input.deadlineDate = raw.deadlineDate === undefined ? null : raw.deadlineDate;
+  input.parentId = raw.parentId === undefined ? null : raw.parentId;
+  input.checklistItems = (raw.checklistItems ?? []).map((item: ChecklistItemJson): AgentChecklistItem =>
+    new AgentChecklistItem(item.id ?? '', item.title ?? '', item.completed === true));
+  input.kanbanStatus = raw.kanbanStatus ?? '';
+  input.sortOrder = raw.sortOrder ?? 0;
   input.tagNames = raw.tagNames ?? [];
   input.reminderTimes = raw.reminderTimes === undefined ? null : raw.reminderTimes;
   input.repeat = raw.repeat === undefined ? null : raw.repeat;
@@ -253,6 +281,23 @@ function taskPatchFromJson(raw: TaskPatchJson): TaskPatch {
   if (raw.categoryId !== undefined) {
     patch.categoryId = raw.categoryId;
     patch.mark('categoryId');
+  }
+  if (raw.parentId !== undefined) {
+    patch.parentId = raw.parentId;
+    patch.mark('parentId');
+  }
+  if (raw.checklistItems !== undefined) {
+    patch.checklistItems = raw.checklistItems.map((item: ChecklistItemJson): AgentChecklistItem =>
+      new AgentChecklistItem(item.id ?? '', item.title ?? '', item.completed === true));
+    patch.mark('checklistItems');
+  }
+  if (raw.kanbanStatus !== undefined) {
+    patch.kanbanStatus = raw.kanbanStatus;
+    patch.mark('kanbanStatus');
+  }
+  if (raw.sortOrder !== undefined) {
+    patch.sortOrder = raw.sortOrder;
+    patch.mark('sortOrder');
   }
   if (raw.tagNames !== undefined) {
     patch.tagNames = raw.tagNames;

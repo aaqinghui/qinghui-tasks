@@ -24,6 +24,10 @@ const PATCH_LABELS = {
   url: "链接",
   projectId: "清单",
   categoryId: "分类",
+  parentId: "父任务",
+  checklistItems: "清单项",
+  kanbanStatus: "看板状态",
+  sortOrder: "手动排序",
   priority: "优先级",
   pinned: "置顶",
   dueDate: "截止日期",
@@ -111,6 +115,15 @@ function countText(count, unit) {
   return count > 0 ? `${count} ${unit}` : "";
 }
 
+/** Compact checklist progress, e.g. "清单项 2/3"; empty when the task has no checklist. */
+function checklistProgress(task) {
+  if (!task || !Array.isArray(task.checklistItems) || task.checklistItems.length === 0) {
+    return "";
+  }
+  const done = task.checklistItems.filter((item) => item && item.completed === true).length;
+  return `清单项 ${done}/${task.checklistItems.length}`;
+}
+
 function metadataCounts(data) {
   const value = object(data);
   if (!value) {
@@ -157,6 +170,9 @@ export function summarizeToolInput(name, args, context = {}) {
       if (when.length > 0) parts.push(when);
       const project = projectNameFor(text(value.projectId) || "inbox", context);
       if (project.length > 0) parts.push(project);
+      if (Array.isArray(value.checklistItems) && value.checklistItems.length > 0) {
+        parts.push(`清单项 ${value.checklistItems.length} 项`);
+      }
       return parts.join(" · ");
     }
     case "task_update": {
@@ -168,6 +184,9 @@ export function summarizeToolInput(name, args, context = {}) {
       if (text(patch.projectId).length > 0) {
         const project = projectNameFor(text(patch.projectId), context);
         if (project.length > 0) parts.push(project);
+      }
+      if (Array.isArray(patch.checklistItems)) {
+        parts.push(patch.checklistItems.length > 0 ? `清单项 ${patch.checklistItems.length} 项` : "清空清单项");
       }
       return parts.join(" · ");
     }
@@ -221,15 +240,21 @@ export function summarizeToolResult(name, data, isError, context = {}) {
     case "task_get": {
       const task = taskOf(data);
       if (!task) return "";
-      return task.completed === true ? "已完成" : "未完成";
+      const status = task.completed === true ? "已完成" : "未完成";
+      const progress = checklistProgress(task);
+      return progress.length > 0 ? `${status} · ${progress}` : status;
     }
     case "task_create": {
       const task = taskOf(data);
-      return task && text(task.title).length > 0 ? `已创建「${text(task.title)}」` : "任务已创建";
+      if (!task || text(task.title).length === 0) return "任务已创建";
+      const progress = checklistProgress(task);
+      return `已创建「${text(task.title)}」${progress.length > 0 ? ` · ${progress}` : ""}`;
     }
     case "task_update": {
       const task = taskOf(data);
-      return task && text(task.title).length > 0 ? `已更新「${text(task.title)}」` : "修改已保存";
+      if (!task || text(task.title).length === 0) return "修改已保存";
+      const progress = checklistProgress(task);
+      return `已更新「${text(task.title)}」${progress.length > 0 ? ` · ${progress}` : ""}`;
     }
     case "task_complete": {
       const task = taskOf(data);
@@ -353,6 +378,10 @@ export function buildApprovalPreview(name, args, context = {}) {
     pushField(fields, "结束", formatSchedule(value.endDate, value.endTime));
     pushField(fields, "优先级", PRIORITY_LABELS[text(value.priority)] || "");
     pushField(fields, "标签", Array.isArray(value.tagNames) ? value.tagNames.join("、") : "");
+    if (Array.isArray(value.checklistItems) && value.checklistItems.length > 0) {
+      pushField(fields, "清单项", `${value.checklistItems.length} 项`);
+    }
+    pushField(fields, "看板", text(value.kanbanStatus));
     if (text(value.note).length > 0) {
       pushField(fields, "备注", text(value.note).slice(0, 80));
     }
@@ -364,6 +393,13 @@ export function buildApprovalPreview(name, args, context = {}) {
     }
     if (Object.prototype.hasOwnProperty.call(patch, "tagNames") && Array.isArray(patch.tagNames)) {
       pushField(fields, "标签", patch.tagNames.join("、"));
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "checklistItems")) {
+      const count = Array.isArray(patch.checklistItems) ? patch.checklistItems.length : 0;
+      pushField(fields, "清单项", count > 0 ? `${count} 项` : "清空");
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "kanbanStatus")) {
+      pushField(fields, "看板", text(patch.kanbanStatus) || "清除");
     }
     if (Object.prototype.hasOwnProperty.call(patch, "note")) {
       pushField(fields, "备注", text(patch.note).slice(0, 80));
@@ -404,6 +440,12 @@ export function buildApprovalPreview(name, args, context = {}) {
   const inputWhen = formatSchedule(schedule.date, schedule.time);
   if (inputWhen.length > 0) inputParts.push(inputWhen);
   if (project.length > 0) inputParts.push(project);
+  const checklistInput = Array.isArray(value.checklistItems)
+    ? value.checklistItems
+    : (Array.isArray(patch.checklistItems) ? patch.checklistItems : null);
+  if (checklistInput !== null) {
+    inputParts.push(checklistInput.length > 0 ? `清单项 ${checklistInput.length} 项` : "清空清单项");
+  }
   const inputSummary = inputParts.length > 0
     ? inputParts.join(" · ")
     : summarizeToolInput(name, value, context);

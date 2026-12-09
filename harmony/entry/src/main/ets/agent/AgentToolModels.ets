@@ -86,6 +86,18 @@ export class AgentMetadataSnapshot {
   }
 }
 
+export class AgentChecklistItem {
+  id: string;
+  title: string;
+  completed: boolean;
+
+  constructor(id: string, title: string, completed: boolean = false) {
+    this.id = id;
+    this.title = title;
+    this.completed = completed;
+  }
+}
+
 export class AgentTask {
   id: string;
   title: string;
@@ -102,6 +114,10 @@ export class AgentTask {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  parentId: string | null = null;
+  checklistItems: AgentChecklistItem[] = [];
+  kanbanStatus: string = '';
+  sortOrder: number = 0;
   tagNames: string[] = [];
   reminderTimes: string[] = [];
   repeat: Object | null = null;
@@ -116,6 +132,40 @@ export class AgentTask {
     this.id = id;
     this.title = title;
   }
+}
+
+/** Shared keyword matching for task_list: title, note, URL, checklist titles, tags, project,
+ * category and the raw kanban status value. Missing kanban column names are not invented. */
+export function matchesTaskSearch(
+  task: AgentTask,
+  query: string,
+  projects: AgentProject[] = [],
+  categories: AgentCategory[] = []
+): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return true;
+  }
+  const hit = (value: string | null): boolean =>
+    value !== null && value.toLowerCase().includes(needle);
+  if (hit(task.title) || hit(task.note) || hit(task.url)) {
+    return true;
+  }
+  if (task.checklistItems.some((item: AgentChecklistItem) => hit(item.title))) {
+    return true;
+  }
+  if (task.tagNames.some((name: string) => hit(name))) {
+    return true;
+  }
+  const project = projects.find((candidate: AgentProject) => candidate.id === task.projectId);
+  if (project !== undefined && hit(project.name)) {
+    return true;
+  }
+  const category = categories.find((candidate: AgentCategory) => candidate.id === task.categoryId);
+  if (category !== undefined && hit(category.name)) {
+    return true;
+  }
+  return hit(task.kanbanStatus);
 }
 
 export class AgentTaskQuery {
@@ -197,6 +247,10 @@ export class TaskPatch {
   deadlineDate: string | null = null;
   projectId: string | null = null;
   categoryId: string | null = null;
+  parentId: string | null = null;
+  checklistItems: AgentChecklistItem[] | null = null;
+  kanbanStatus: string | null = null;
+  sortOrder: number | null = null;
   tagNames: string[] | null = null;
   reminderTimes: string[] | null = null;
   repeat: Object | null = null;
@@ -273,6 +327,10 @@ export class TaskCreateInput {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  parentId: string | null = null;
+  checklistItems: AgentChecklistItem[] = [];
+  kanbanStatus: string = '';
+  sortOrder: number = 0;
   tagNames: string[] = [];
   reminderTimes: string[] | null = null;
   repeat: Object | null = null;

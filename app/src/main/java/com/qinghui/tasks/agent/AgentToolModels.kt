@@ -109,6 +109,18 @@ fun AgentTag.toMap(): Map<String, Any?> = mapOf(
     "version" to version,
 )
 
+data class AgentChecklistItem(
+    val id: String,
+    val title: String,
+    val completed: Boolean = false,
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "id" to id,
+        "title" to title,
+        "completed" to completed,
+    )
+}
+
 data class AgentTask(
     val id: String,
     val title: String,
@@ -125,6 +137,10 @@ data class AgentTask(
     val endDate: String? = null,
     val endTime: String? = null,
     val deadlineDate: String? = null,
+    val parentId: String? = null,
+    val checklistItems: List<AgentChecklistItem> = emptyList(),
+    val kanbanStatus: String = "",
+    val sortOrder: Long = 0L,
     val tagNames: List<String> = emptyList(),
     val reminderTimes: List<String> = emptyList(),
     val repeat: Map<String, Any?>? = null,
@@ -138,10 +154,11 @@ data class AgentTask(
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id,
         "workspaceId" to "local",
-        "parentId" to null,
+        "parentId" to parentId,
         "projectId" to projectId,
         "categoryId" to categoryId,
         "kanbanColumnId" to null,
+        "kanbanStatus" to kanbanStatus,
         "title" to title,
         "note" to note,
         "url" to url,
@@ -156,14 +173,14 @@ data class AgentTask(
         "endTime" to endTime,
         "timezone" to "",
         "allDay" to (dueTime == null),
-        "sortOrder" to 0,
+        "sortOrder" to sortOrder,
         "completedAt" to completedAt?.let { iso(it) },
         "createdAt" to iso(createdAt),
         "updatedAt" to iso(updatedAt),
         "deletedAt" to deletedAt?.let { iso(it) },
         "version" to version,
         "updatedBy" to "agent",
-        "checklistItems" to emptyList<Any>(),
+        "checklistItems" to checklistItems.map { it.toMap() },
         "reminderTimes" to reminderTimes,
         "tagIds" to emptyList<Any>(),
         "tagNames" to tagNames,
@@ -171,6 +188,24 @@ data class AgentTask(
     )
 
     private fun iso(value: Long): String = Instant.ofEpochMilli(value).toString()
+}
+
+/** Shared keyword matching for task_list: title, note, URL, checklist titles, tags, project,
+ * category and the raw kanban status value. Missing kanban column names are not invented. */
+fun AgentTask.matchesSearch(
+    query: String,
+    projects: List<AgentProject> = emptyList(),
+    categories: List<AgentCategory> = emptyList(),
+): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    fun String?.hit(): Boolean = this?.contains(needle, ignoreCase = true) == true
+    if (title.hit() || note.hit() || url.hit()) return true
+    if (checklistItems.any { it.title.hit() }) return true
+    if (tagNames.any { it.hit() }) return true
+    if (projects.firstOrNull { it.id == projectId }?.name.hit() == true) return true
+    if (categories.firstOrNull { it.id == categoryId }?.name.hit() == true) return true
+    return kanbanStatus.hit()
 }
 
 data class AgentTaskQuery(

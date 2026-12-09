@@ -51,9 +51,7 @@ class InMemoryAgentToolStore(
                 }
             }
             .filter { task ->
-                val needle = query.query?.trim().orEmpty()
-                needle.isEmpty() || task.title.contains(needle, ignoreCase = true) ||
-                    task.note.contains(needle, ignoreCase = true)
+                task.matchesSearch(query.query.orEmpty(), projectItems, categoryItems)
             }
             .filter { task ->
                 if (query.from == null && query.to == null) {

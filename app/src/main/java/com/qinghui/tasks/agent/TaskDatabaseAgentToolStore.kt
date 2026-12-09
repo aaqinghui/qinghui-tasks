@@ -6,6 +6,8 @@ import com.qinghui.tasks.data.AgentOperationRecord
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskChecklistItem
+import com.qinghui.tasks.data.TaskChecklistItems
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskTagIds
@@ -71,15 +73,12 @@ class TaskDatabaseAgentToolStore(
             .filter { task -> query.categoryId == null || task.categoryId == query.categoryId }
             .filter { task -> query.from == null || (task.scheduleDate.isNotBlank() && task.scheduleDate >= query.from) }
             .filter { task -> query.to == null || (task.scheduleDate.isNotBlank() && task.scheduleDate <= query.to) }
-            .filter { task ->
-                query.query.isNullOrBlank() ||
-                    task.title.contains(query.query, ignoreCase = true) ||
-                    task.note.contains(query.query, ignoreCase = true)
-            }
+            .map { it.toAgentTask(metadata) }
+            .filter { it.matchesSearch(query.query.orEmpty(), metadata.projects, metadata.categories) }
             .toList()
         val limited = filtered.take(query.limit)
         return AgentTaskPage(
-            tasks = limited.map { it.toAgentTask(metadata) },
+            tasks = limited,
             revision = maxOf(metadata.revision, filtered.maxOfOrNull { it.updatedAt } ?: 0L),
             truncated = filtered.size > limited.size,
         )
@@ -188,6 +187,16 @@ class TaskDatabaseAgentToolStore(
             endDate = endDate.takeIf { it.isNotBlank() },
             endTime = endTime.takeIf { it.isNotBlank() },
             deadlineDate = deadlineDate.takeIf { it.isNotBlank() },
+            parentId = parentId?.takeIf { it.isNotBlank() },
+            checklistItems = checklistItems.map { item ->
+                AgentChecklistItem(
+                    id = item.id,
+                    title = item.title,
+                    completed = item.completed,
+                )
+            },
+            kanbanStatus = kanbanStatus,
+            sortOrder = sortOrder,
             tagNames = tagNames,
             reminderTimes = decodeStringList(reminderTimesJson),
             repeat = repeatJson.takeIf { it.isNotBlank() }?.let { jsonToMap(JSONObject(it)) },
@@ -233,7 +242,14 @@ class TaskDatabaseAgentToolStore(
             pinned = pinned,
             completed = completed,
             completedAt = completedAt,
-            kanbanStatus = if (status == "abandoned") "abandoned" else base.kanbanStatus,
+            parentId = parentId?.takeIf { it.isNotBlank() },
+            checklistItemsJson = TaskChecklistItems.encode(
+                checklistItems.map { item ->
+                    TaskChecklistItem(id = item.id, title = item.title, completed = item.completed)
+                },
+            ),
+            kanbanStatus = kanbanStatus,
+            sortOrder = sortOrder,
             reminderTimesJson = if (reminderTimes.isEmpty()) "" else JSONArray(reminderTimes).toString(),
             repeatJson = repeat?.let { mapToJson(it).toString() }.orEmpty(),
             updatedAt = maxOf(updatedAt, System.currentTimeMillis()),
