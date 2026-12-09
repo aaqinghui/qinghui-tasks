@@ -462,7 +462,21 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	query := s.DB.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID)
+	showDeleted := false
+	if raw := strings.TrimSpace(r.URL.Query().Get("deleted")); raw != "" {
+		parsed, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid deleted filter")
+			return
+		}
+		showDeleted = parsed
+	}
+	query := s.DB.Where("workspace_id = ?", workspace.ID)
+	if showDeleted {
+		query = query.Where("deleted_at IS NOT NULL AND purged_at IS NULL")
+	} else {
+		query = query.Where("deleted_at IS NULL")
+	}
 	if value := strings.TrimSpace(r.URL.Query().Get("projectId")); value != "" {
 		query = query.Where("project_id = ?", value)
 	}
@@ -506,10 +520,15 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var tasks []store.Task
-	err = query.Preload("ChecklistItems").Preload("Reminders").
-		Preload("Tags", "deleted_at IS NULL").
-		Order("due_date IS NULL").Order("due_date").Order("due_time IS NULL").Order("due_time").
-		Order("created_at DESC").Limit(limit).Find(&tasks).Error
+	query = query.Preload("ChecklistItems").Preload("Reminders").
+		Preload("Tags", "deleted_at IS NULL")
+	if showDeleted {
+		query = query.Order("updated_at DESC")
+	} else {
+		query = query.Order("due_date IS NULL").Order("due_date").Order("due_time IS NULL").Order("due_time").
+			Order("created_at DESC")
+	}
+	err = query.Limit(limit).Find(&tasks).Error
 	if err != nil {
 		internalError(w, err)
 		return
@@ -532,7 +551,16 @@ func (s *Server) taskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION", err.Error())
 		return
 	}
-	task, err := s.loadTask(s.DB.Where("workspace_id = ?", workspace.ID), id, false)
+	includeDeleted := false
+	if raw := strings.TrimSpace(r.URL.Query().Get("includeDeleted")); raw != "" {
+		parsed, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid includeDeleted filter")
+			return
+		}
+		includeDeleted = parsed
+	}
+	task, err := s.loadTask(s.DB.Where("workspace_id = ?", workspace.ID), id, includeDeleted)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
@@ -981,6 +1009,122 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 
 func newID(prefix string) string {
 	return prefix + "_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+}
+
+var (
+	errTaskPurged     = errors.New("task was permanently deleted")
+	errTaskNotDeleted = errors.New("task is not in recently deleted")
+)
+
+// restoreTask moves a tombstoned task back into the active list. Replaying a
+// successful restore returns the active task without changing its version.
+func (s *Server) restoreTask(w http.ResponseWriter, r *http.Request) {
+	var payload taskStateRequest
+	if !decodeOptionalJSON(w, r, &payload) {
+		return
+	}
+	id, _ := requiredID(r, "id")
+	workspace, err := requestWorkspace(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	var task store.Task
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
+		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, true)
+		if loadErr != nil {
+			return loadErr
+		}
+		if existing.DeletedAt == nil {
+			task = existing
+			return nil
+		}
+		if existing.PurgedAt != nil {
+			return errTaskPurged
+		}
+		if payload.Version > 0 && payload.Version != existing.Version {
+			return errVersionConflict
+		}
+		restored, restoreErr := s.restoreTaskTx(tx, &workspace, existing, "", deviceID(r))
+		task = restored
+		return restoreErr
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
+		case errors.Is(err, errTaskPurged):
+			writeError(w, http.StatusConflict, "TASK_PURGED", "Task was permanently deleted and cannot be restored")
+		case errors.Is(err, errVersionConflict):
+			writeError(w, http.StatusConflict, "CONFLICT", "Task version is stale")
+		default:
+			writeValidationOrInvariant(w, err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"task": taskMap(task), "revision": workspace.Revision})
+}
+
+// purgeTask hides a task from the recently deleted list. Replaying a purge is
+// idempotent; active tasks must be soft-deleted first.
+func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
+	var payload taskStateRequest
+	if !decodeOptionalJSON(w, r, &payload) {
+		return
+	}
+	id, _ := requiredID(r, "id")
+	workspace, err := requestWorkspace(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	var task store.Task
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
+		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, true)
+		if loadErr != nil {
+			return loadErr
+		}
+		if existing.PurgedAt != nil {
+			task = existing
+			return nil
+		}
+		if existing.DeletedAt == nil {
+			return errTaskNotDeleted
+		}
+		if payload.Version > 0 && payload.Version != existing.Version {
+			return errVersionConflict
+		}
+		now := time.Now().UTC()
+		existing.PurgedAt = &now
+		existing.UpdatedAt = now
+		existing.UpdatedBy = deviceID(r)
+		existing.Version++
+		if updateErr := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
+			"purged_at": existing.PurgedAt, "updated_at": existing.UpdatedAt,
+			"updated_by": existing.UpdatedBy, "version": existing.Version,
+		}).Error; updateErr != nil {
+			return updateErr
+		}
+		if changeErr := s.recordTaskChange(tx, &workspace, existing, "delete", actorID(r), deviceID(r)); changeErr != nil {
+			return changeErr
+		}
+		task = existing
+		return nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
+		case errors.Is(err, errTaskNotDeleted):
+			writeError(w, http.StatusConflict, "TASK_NOT_DELETED", "Only recently deleted tasks can be permanently removed")
+		case errors.Is(err, errVersionConflict):
+			writeError(w, http.StatusConflict, "CONFLICT", "Task version is stale")
+		default:
+			writeValidationOrInvariant(w, err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"task": taskMap(task), "revision": workspace.Revision})
 }
 
 func idempotentTaskID(workspaceID, key string) string {

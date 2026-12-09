@@ -49,6 +49,8 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.Handle("PATCH /v1/tasks/{id}", server.authenticate(http.HandlerFunc(server.patchTask)))
 	mux.Handle("POST /v1/tasks/{id}/complete", server.authenticate(http.HandlerFunc(server.completeTask)))
 	mux.Handle("POST /v1/tasks/{id}/move", server.authenticate(http.HandlerFunc(server.moveTask)))
+	mux.Handle("POST /v1/tasks/{id}/restore", server.authenticate(http.HandlerFunc(server.restoreTask)))
+	mux.Handle("POST /v1/tasks/{id}/purge", server.authenticate(http.HandlerFunc(server.purgeTask)))
 	mux.Handle("DELETE /v1/tasks/{id}", server.authenticate(http.HandlerFunc(server.deleteTask)))
 	mux.Handle("POST /v1/sync/pull", server.authenticate(http.HandlerFunc(server.syncPull)))
 	mux.Handle("POST /v1/sync/push", server.authenticate(http.HandlerFunc(server.syncPush)))
@@ -310,6 +312,30 @@ func recoverMiddleware(next http.Handler) http.Handler {
 func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	raw, ok := decodeRawJSON(w, r)
 	if !ok {
+		return false
+	}
+	if err := json.Unmarshal(raw, target); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION", "Request validation failed")
+		return false
+	}
+	return true
+}
+
+// decodeOptionalJSON accepts an empty body for endpoints whose request fields
+// are all optional, such as restore and purge version hints.
+func decodeOptionalJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	body := http.MaxBytesReader(w, r.Body, 4<<20)
+	defer body.Close()
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION", "Request validation failed")
+		return false
+	}
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return true
+	}
+	if !json.Valid(raw) {
+		writeError(w, http.StatusBadRequest, "VALIDATION", "Request validation failed")
 		return false
 	}
 	if err := json.Unmarshal(raw, target); err != nil {

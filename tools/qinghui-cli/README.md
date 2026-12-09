@@ -164,6 +164,25 @@ qinghui task done a1b2c3d4 --json
 qinghui task done a1b2c3d4 --undo --json
 qinghui task move a1b2c3d4 inbox --json
 qinghui task delete a1b2c3d4 --yes --json
+qinghui task list --status deleted --json
+qinghui task restore a1b2c3d4 --json
+qinghui task purge a1b2c3d4 --yes --json
+
+qinghui task batch-reschedule --id a1b2c3d4 --id e5f6a7b8 \
+  --date 2026-12-10 --time 09:00 --json
+qinghui task batch-move --id a1b2c3d4 --id e5f6a7b8 --project work --json
+
+qinghui project create --name "读书" --color "#123456" --json
+qinghui project update list_123 --name "阅读计划" --archive --json
+qinghui category create --name "工作" --color "#4772FA" --icon "💼" --json
+qinghui category update cat_123 --icon "📚" --json
+qinghui category delete cat_123 --yes --json
+qinghui tag create --project inbox --name "发票" --color "#123456" --json
+qinghui tag update tag_123 --name "报销" --json
+qinghui tag delete tag_123 --yes --json
+qinghui filter create --name "高优先级" --criteria-json '{"priority":"high"}' --json
+qinghui filter update filter_123 --name "本周高优先级" --json
+qinghui filter delete filter_123 --yes --json
 
 qinghui metadata projects
 qinghui metadata categories
@@ -176,6 +195,45 @@ qinghui doctor --json
 
 自然语言任务只能使用文本模式；结构化参数必须使用 `--title`，两种模式不能混用。
 结构化 `--dry-run` 只在客户端生成请求预览，不会写入服务端。
+
+### 任务字段
+
+结构化 `task add` / `task edit` 支持服务端已有的扩展字段：
+
+```bash
+qinghui task add --title "发布检查" \
+  --checklist-item "跑单测" --checklist-item "打标签" \
+  --parent task_parent_123456 \
+  --kanban-status doing \
+  --sort-order 1024 \
+  --task-timezone Asia/Shanghai \
+  --all-day --json
+```
+
+- `--checklist-item` 可重复，所有项初始为未完成；`--checklist-json` 接受
+  `[{"id":"...","title":"...","completed":true}]`，两者互斥。`edit` 传入空数组可清空清单项。
+- `--parent` 设置父任务；`edit --clear-parent` 清除。
+- `--kanban-status` 写入看板列值；`edit --clear-kanban-status` 清除。
+- `--sort-order` 为非负整数；非法值在本地报用法错误。
+- `--task-timezone` 是任务级 IANA 时区，与全局 `--timezone` 不同；非法时区在本地报错。
+- `--all-day` 设置全天；`edit --clear-all-day` 取消全天。
+
+### 最近删除与批量
+
+- `task list --status deleted` 返回最近删除任务；`task restore <id>` 恢复；
+  `task purge <id> --yes` 彻底删除，缺少 `--yes` 直接报用法错误。
+- `task batch-reschedule` 和 `task batch-move` 逐条读取当前版本再写入。单条失败不中断其余
+  任务，JSON 输出同时包含 `updated` 和 `failed`；有失败时退出码非 0（版本冲突为 5）。
+- 批量命令不新增服务端批量端点，复用现有单任务接口。
+
+### 元数据写入
+
+`project`、`category`、`tag`、`filter` 命令组写入服务端元数据。更新和删除先读取当前版本，
+并在请求中带 `baseVersion`/`version`；服务端返回 409 时退出码为 5。删除类命令必须带
+`--yes`。分类仍有未删除任务引用时，服务端返回 `CATEGORY_IN_USE`。
+
+`project update` 不带 `--name` 时沿用当前名称；`--archive` 与 `--unarchive` 互斥。
+`filter` 的 `--criteria-json` 必须是 JSON 对象。
 
 ## Agent 使用约定
 

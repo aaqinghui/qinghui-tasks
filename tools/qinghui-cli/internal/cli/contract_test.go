@@ -217,6 +217,70 @@ func TestContractTaskEditSendsCurrentVersion(t *testing.T) {
 	}
 }
 
+func TestContractCapabilityCommandsAndFlags(t *testing.T) {
+	app, _ := testApp(t)
+	root := NewRootCommand(app)
+	cases := map[string][]string{
+		"task add":              {"checklist-item", "checklist-json", "parent", "kanban-status", "sort-order", "task-timezone", "all-day"},
+		"task edit":             {"checklist-item", "checklist-json", "parent", "kanban-status", "sort-order", "task-timezone", "all-day", "clear-parent", "clear-kanban-status", "clear-all-day"},
+		"task restore":          {},
+		"task purge":            {"yes"},
+		"task batch-reschedule": {"id", "date", "time", "end-date", "end-time", "task-timezone"},
+		"task batch-move":       {"id", "project"},
+		"project create":        {"name", "color"},
+		"project update":        {"name", "color", "archive", "unarchive"},
+		"category create":       {"name", "color", "icon"},
+		"category update":       {"name", "color", "icon"},
+		"category delete":       {"yes"},
+		"tag create":            {"project", "name", "color"},
+		"tag update":            {"name", "color"},
+		"tag delete":            {"yes"},
+		"filter create":         {"name", "criteria-json"},
+		"filter update":         {"name", "criteria-json"},
+		"filter delete":         {"yes"},
+	}
+	for path, flags := range cases {
+		parts := strings.Split(path, " ")
+		cmd, _, err := root.Find(parts)
+		if err != nil || cmd == nil || cmd.Name() != parts[len(parts)-1] {
+			t.Fatalf("command %q not found: %v", path, err)
+		}
+		for _, flag := range flags {
+			if cmd.Flags().Lookup(flag) == nil {
+				t.Errorf("%s missing --%s", path, flag)
+			}
+		}
+	}
+}
+
+func TestContractDestructiveCapabilityCommandsRequireYes(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: "http://127.0.0.1:1", Token: "token",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cases := [][]string{
+		{"task", "purge", "task_contract_123456"},
+		{"category", "delete", "cat_contract_123"},
+		{"tag", "delete", "tag_contract_123"},
+		{"filter", "delete", "filter_contract_123"},
+	}
+	for _, args := range cases {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			app, _ := testApp(t)
+			err := runApp(t, app, append([]string{"--config", configPath, "--json"}, args...)...)
+			if err == nil {
+				t.Fatal("expected a usage error without --yes")
+			}
+			mapped := MapError(err)
+			if mapped.Code != "USAGE" || mapped.ExitCode != 2 {
+				t.Fatalf("mapped = %s/%d", mapped.Code, mapped.ExitCode)
+			}
+		})
+	}
+}
+
 func TestContractToolCatalog(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "..", "docs", "agent-tools.schema.json")
 	raw, err := os.ReadFile(path)

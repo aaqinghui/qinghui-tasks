@@ -27,8 +27,8 @@ V1 是多用户 API。每个账号拥有独立工作区；除注册、登录和�
 当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`REGISTRATION_CLOSED`、`EMAIL_EXISTS`、
 `ACCOUNT_DISABLED`、`RATE_LIMITED`、`NOT_FOUND`、`CONFLICT`、`INVARIANT`、`UPSTREAM`、
 `INTERNAL`、`CSRF_INVALID`、`DEVICE_CODE_NOT_FOUND`、`DEVICE_CODE_APPROVED`、
-`DEVICE_CODE_CONSUMED` 和 `DEVICE_CODE_EXPIRED`。服务端同时返回 `X-Request-Id`，
-错误体中也包含 `requestId`。
+`DEVICE_CODE_CONSUMED`、`DEVICE_CODE_EXPIRED`、`TASK_PURGED`、`TASK_NOT_DELETED` 和
+`CATEGORY_IN_USE`。服务端同时返回 `X-Request-Id`，错误体中也包含 `requestId`。
 
 HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做逻辑判断。
 
@@ -156,6 +156,8 @@ HMAC 后的设备码和用户码。
 | PATCH | `/tasks/{id}` | 部分更新，必须带 `version` |
 | POST | `/tasks/{id}/complete` | 必须带 `version`，更新完成状态 |
 | POST | `/tasks/{id}/move` | 必须带 `version`，更新清单 |
+| POST | `/tasks/{id}/restore` | 恢复最近删除；`version` 可选 |
+| POST | `/tasks/{id}/purge` | 彻底删除最近删除；`version` 可选 |
 | DELETE | `/tasks/{id}` | 软删，保留 tombstone |
 
 创建请求示例：
@@ -189,6 +191,20 @@ mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤�
 旧服务端不返回 `purgedAt` 时，客户端把本地隐藏状态视为本机兼容状态，不因字段缺失
 永久保持 dirty；新服务端会将该状态同步到同一工作区的其他设备。
 独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](adr/0002-personal-planning.md)。
+
+#### 最近删除、恢复和彻底删除
+
+- `GET /tasks?deleted=true` 只返回已软删除且未彻底移除的任务（`deletedAt` 非空、
+  `purgedAt` 为空），按 `updatedAt` 倒序。普通列表仍只返回未删除任务。
+- `GET /tasks/{id}?includeDeleted=true` 可读取单个已软删除任务；不带该参数时返回 404。
+- `POST /tasks/{id}/restore` 把任务从最近删除移回普通列表，保留检查项、提醒和父任务关系。
+  请求体可为空或 `{"version":3}`；版本不匹配返回 409 `CONFLICT`。已恢复的任务再次调用
+  返回 200 和当前任务，不增加版本。已彻底删除的任务返回 409 `TASK_PURGED`。
+- `POST /tasks/{id}/purge` 把已软删除任务标记为彻底删除（`purgedAt` 非空）。请求体可为空
+  或带 `version`。已彻底删除的任务再次调用返回 200，不增加版本。未软删的任务返回
+  409 `TASK_NOT_DELETED`。
+- 两个接口都绑定当前会话工作区；跨工作区任务按不存在返回 404。成功回执与其它任务写操作
+  一致：`{"task": { ... }, "revision": 7}`。
 
 ### 元数据
 
@@ -486,7 +502,7 @@ X-Device-Id: feishu-agent-prod
 
 ### 分类同步能力协商
 
-`GET /v1/metadata` 的可选 `categoryWrites: true` 表示服务端支持 `PUT /v1/organizer/category/{id}`。请求沿用 organizer 的 `baseVersion`、`mutationId`、`updatedAt`、`updatedBy`，`data` 包含 `name`、`color`、`icon` 和 `deleted`。活动记录放在 `categories`，已删除记录放在可选 `categoryTombstones`，两组共用稳定 ID 与版本。客户端在账号工作区内合并；旧服务端仍能读取分类，未上传的改动留在本机。外观、字号和上次访问的主页作为本机偏好保留。
+`GET /v1/metadata` 的可选 `categoryWrites: true` 表示服务端支持 `PUT /v1/organizer/category/{id}`。请求沿用 organizer 的 `baseVersion`、`mutationId`、`updatedAt`、`updatedBy`，`data` 包含 `name`、`color`、`icon` 和 `deleted`。活动记录放在 `categories`，已删除记录放在可选 `categoryTombstones`，两组共用稳定 ID 与版本。客户端在账号工作区内合并；旧服务端仍能读取分类，未上传的改动留在本机。外观、字号和上次访问的主页作为本机偏好保留。删除分类时如果仍有未删除任务引用该分类，服务端返回 409 `CATEGORY_IN_USE`；已删除分类的幂等重放不受此限制。
 
 ### 标签同步与删除
 

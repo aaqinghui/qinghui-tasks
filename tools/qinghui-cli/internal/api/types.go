@@ -64,6 +64,7 @@ type Task struct {
 	CreatedAt      string          `json:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt"`
 	DeletedAt      *string         `json:"deletedAt"`
+	PurgedAt       *string         `json:"purgedAt"`
 	Version        int64           `json:"version"`
 	UpdatedBy      string          `json:"updatedBy"`
 	ChecklistItems []ChecklistItem `json:"checklistItems"`
@@ -89,6 +90,47 @@ type TaskResponse struct {
 	Task     Task  `json:"task"`
 	Revision int64 `json:"revision"`
 	Replayed bool  `json:"replayed"`
+}
+
+type ProjectSnapshot struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Color      string `json:"color"`
+	Archived   bool   `json:"archived"`
+	Version    int64  `json:"version"`
+	ModifiedAt int64  `json:"modifiedAt"`
+}
+
+type ProjectWriteResult struct {
+	Revision int64           `json:"revision"`
+	Project  ProjectSnapshot `json:"project"`
+}
+
+type OrganizerEntity struct {
+	Kind       string          `json:"kind"`
+	ID         string          `json:"id"`
+	Version    int64           `json:"version"`
+	ModifiedAt int64           `json:"modifiedAt"`
+	Data       json.RawMessage `json:"data"`
+}
+
+type OrganizerResult struct {
+	Revision int64           `json:"revision"`
+	Entity   OrganizerEntity `json:"entity"`
+}
+
+type FilterItem struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Criteria  json.RawMessage `json:"criteria"`
+	UpdatedAt int64           `json:"updatedAt"`
+	Version   int64           `json:"version"`
+	Deleted   bool            `json:"deleted"`
+}
+
+type FilterSyncResult struct {
+	Revision int64        `json:"revision"`
+	Filters  []FilterItem `json:"filters"`
 }
 
 type AgentResponse struct {

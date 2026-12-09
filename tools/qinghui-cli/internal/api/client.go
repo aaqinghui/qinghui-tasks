@@ -157,6 +157,14 @@ func (c *Client) Patch(ctx context.Context, path string, payload any, target any
 	return decode(raw, target)
 }
 
+func (c *Client) Put(ctx context.Context, path string, payload any, target any) error {
+	raw, err := c.Do(ctx, http.MethodPut, path, nil, payload, "")
+	if err != nil {
+		return err
+	}
+	return decode(raw, target)
+}
+
 func (c *Client) Delete(ctx context.Context, path string, query url.Values) error {
 	_, err := c.Do(ctx, http.MethodDelete, path, query, nil, "")
 	return err
