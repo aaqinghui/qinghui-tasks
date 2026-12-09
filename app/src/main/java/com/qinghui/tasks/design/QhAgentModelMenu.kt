@@ -56,6 +56,8 @@ internal data class QhAgentModelItem(
     val id: String,
     val name: String,
     val api: String = "",
+    val profileId: String = "",
+    val providerName: String = "",
 )
 
 /**
@@ -70,6 +72,7 @@ internal fun QhAgentModelMenu(
     providerName: String,
     models: List<QhAgentModelItem>,
     selectedModelId: String,
+    selectedProfileId: String = "",
     configured: Boolean = true,
     loading: Boolean = false,
     error: String = "",
@@ -157,14 +160,6 @@ internal fun QhAgentModelMenu(
                 singleLine = true,
             )
             Spacer(Modifier.size(QhSpacing.xxs))
-            if (providerName.isNotBlank()) {
-                Text(
-                    providerName,
-                    modifier = Modifier.padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MutedStrong,
-                )
-            }
             when {
                 loading -> {
                     Row(
@@ -201,15 +196,33 @@ internal fun QhAgentModelMenu(
                         color = Muted,
                     )
                 }
-                else -> filtered.forEach { item ->
-                    QhAgentModelRow(
-                        item = item,
-                        selected = item.id == selectedModelId,
-                        onClick = {
-                            onSelect(item)
-                            close()
-                        },
-                    )
+                else -> {
+                    filtered.groupBy { it.providerName.ifBlank { providerName } }
+                        .forEach { (groupName, items) ->
+                            if (groupName.isNotBlank()) {
+                                Text(
+                                    groupName,
+                                    modifier = Modifier.padding(
+                                        horizontal = QhSpacing.md,
+                                        vertical = QhSpacing.xs,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MutedStrong,
+                                )
+                            }
+                            items.forEach { item ->
+                                QhAgentModelRow(
+                                    item = item,
+                                    selected = item.id == selectedModelId &&
+                                        (selectedProfileId.isBlank() ||
+                                            item.profileId == selectedProfileId),
+                                    onClick = {
+                                        onSelect(item)
+                                        close()
+                                    },
+                                )
+                            }
+                        }
                 }
             }
             Box(

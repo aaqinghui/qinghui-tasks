@@ -13,7 +13,7 @@ class AgentUiModelsTest {
         assertEquals("max", AgentThinkingLevels.clamp("xhigh", listOf("low", "high", "max")))
         assertEquals("off", AgentThinkingLevels.clamp("off", listOf("off", "high")))
         assertEquals("low", AgentThinkingLevels.clamp("max", listOf("low")))
-        assertEquals("off", AgentThinkingLevels.clamp("medium", emptyList()))
+        assertEquals("medium", AgentThinkingLevels.clamp("medium", emptyList()))
     }
 
     @Test

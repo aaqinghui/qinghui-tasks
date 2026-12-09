@@ -93,9 +93,24 @@ class AgentPromptStore internal constructor(
     }
 
     private fun ensureSeeded() {
-        if (preferences.getString(KEY_SEEDED) == SEEDED_VALUE) return
         val existing = decode(preferences.getString(KEY_PROMPTS))
+        if (preferences.getString(KEY_SEEDED) == SEEDED_VALUE) {
+            val migrated = migrateLegacyDefaults(existing)
+            if (migrated != null) write(migrated)
+            return
+        }
         write(existing.ifEmpty { defaultPrompts(clock()) })
+    }
+
+    /**
+     * Older builds seeded personal examples. Replace those seed rows with the universal set
+     * while preserving any prompts the user wrote themselves.
+     */
+    private fun migrateLegacyDefaults(prompts: List<AgentPrompt>): List<AgentPrompt>? {
+        val legacyIds = LEGACY_SEED_IDS
+        if (prompts.none { it.id in legacyIds }) return null
+        val custom = prompts.filterNot { it.id in legacyIds || it.id in SEED_IDS }
+        return defaultPrompts(clock()) + custom
     }
 
     private fun write(prompts: List<AgentPrompt>) {
@@ -150,9 +165,16 @@ class AgentPromptStore internal constructor(
         private const val SEEDED_VALUE = "1"
 
         private val DEFAULT_PROMPTS = listOf(
-            PromptSeed("seed-weekly-report", "交周报", "明天下午三点提醒我交周报"),
-            PromptSeed("seed-week-incomplete", "本周未完成", "这周还有哪些没完成的任务"),
-            PromptSeed("seed-move-task", "移动任务", "把「整理书桌」移到生活清单"),
+            PromptSeed("seed-today-incomplete", "今天未完成", "今天还有哪些任务没完成？"),
+            PromptSeed("seed-plan-three", "规划今天", "帮我规划今天最重要的三件事"),
+            PromptSeed("seed-week-done", "本周回顾", "这周完成了哪些任务？"),
+            PromptSeed("seed-remind-meeting", "添加提醒", "明天上午十点提醒我开会"),
+        )
+        private val SEED_IDS = DEFAULT_PROMPTS.map { it.id }.toSet()
+        private val LEGACY_SEED_IDS = setOf(
+            "seed-weekly-report",
+            "seed-week-incomplete",
+            "seed-move-task",
         )
     }
 }

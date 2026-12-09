@@ -118,7 +118,8 @@ export default function agentModelCatalogTest() {
       expect(AgentModelCatalog.clampThinking('minimal', ['off', 'low', 'high'])).assertEqual('low');
       expect(AgentModelCatalog.clampThinking('xhigh', ['off', 'low', 'high', 'max'])).assertEqual('max');
       expect(AgentModelCatalog.clampThinking('medium', AgentThinkingLevels.all())).assertEqual('medium');
-      expect(AgentModelCatalog.clampThinking('medium', [])).assertEqual('off');
+      expect(AgentModelCatalog.clampThinking('medium', [])).assertEqual('medium');
+      expect(AgentModelCatalog.clampThinking('high', [])).assertEqual('high');
       expect(AgentModelCatalog.clampThinking('weird', ['off', 'medium', 'max'])).assertEqual('off');
       expect(AgentModelCatalog.clampThinking('low', ['off', 'low', 'low', 'max'])).assertEqual('low');
       expect(AgentModelCatalog.clampThinking('off', ['low', 'high'])).assertEqual('low');

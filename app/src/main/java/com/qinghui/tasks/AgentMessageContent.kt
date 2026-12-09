@@ -5,11 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,25 +61,48 @@ internal fun AgentMessageRow(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val bubbleMaxWidth = maxWidth * 0.86f
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = if (message.user) Arrangement.End else Arrangement.Start,
-        ) {
-            Surface(
-                color = if (message.user) BlueSoft else com.qinghui.tasks.Surface,
-                shape = RoundedCornerShape(QhRadius.input),
-                modifier = Modifier.widthIn(max = bubbleMaxWidth).combinedClickable(
-                    onClick = onTap,
-                    onLongClickLabel = "消息操作",
-                    onLongClick = if (selectable) {
-                        null
-                    } else {
-                        onLongPress?.let { handler -> { handler(message) } }
-                    },
-                ),
+        if (message.user) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    color = BlueSoft,
+                    shape = RoundedCornerShape(QhRadius.input),
+                    modifier = Modifier.widthIn(max = bubbleMaxWidth).combinedClickable(
+                        onClick = onTap,
+                        onLongClickLabel = "消息操作",
+                        onLongClick = if (selectable) {
+                            null
+                        } else {
+                            onLongPress?.let { handler -> { handler(message) } }
+                        },
+                    ),
+                ) {
+                    Column(Modifier.padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs)) {
+                        val body: @Composable () -> Unit = {
+                            Text(
+                                message.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Ink,
+                            )
+                        }
+                        if (selectable) SelectionContainer { body() } else body()
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = onTap,
+                        onLongClickLabel = "消息操作",
+                        onLongClick = if (selectable) {
+                            null
+                        } else {
+                            onLongPress?.let { handler -> { handler(message) } }
+                        },
+                    ),
             ) {
-            Column(Modifier.padding(QhSpacing.sm)) {
-                if (!message.user && message.hasThinking) {
+                if (message.hasThinking) {
                     AgentThinkingRow(
                         thinking = message.thinking,
                         seconds = message.thinkingSeconds,
@@ -88,7 +116,7 @@ internal fun AgentMessageRow(
                     }
                 }
                 if (message.text.isNotBlank()) {
-                    if (!message.user && markdown != null) {
+                    if (markdown != null) {
                         QhMarkdownMessage(
                             blocks = markdown,
                             fallback = message.text,
@@ -109,7 +137,7 @@ internal fun AgentMessageRow(
                 }
                 if (message.toolCalls.isNotEmpty()) {
                     if (message.text.isNotBlank()) Spacer(Modifier.size(QhSpacing.xs))
-                    Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xs)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs)) {
                         message.toolCalls.forEach { call ->
                             AgentToolCallRow(
                                 call = call,
@@ -128,7 +156,6 @@ internal fun AgentMessageRow(
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -162,18 +189,18 @@ private fun AgentThinkingRow(
             },
     ) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().heightIn(min = 32.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
         ) {
             if (streaming) {
                 QhSpinner()
             } else {
-                QhIcon(Icons.Outlined.Assistant, null, tint = MutedStrong, size = 16.dp)
+                QhIcon(Icons.Outlined.Assistant, null, tint = MutedStrong, size = 15.dp)
             }
             Text(
                 label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 color = MutedStrong,
                 modifier = Modifier.weight(1f),
             )
@@ -185,21 +212,33 @@ private fun AgentThinkingRow(
             )
         }
         if (expanded && thinking.isNotBlank()) {
-            Spacer(Modifier.size(QhSpacing.xs))
             Surface(
                 color = ControlSurface,
-                shape = RoundedCornerShape(QhRadius.sm),
+                shape = RoundedCornerShape(QhRadius.md),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val body: @Composable () -> Unit = {
-                    Text(
-                        thinking,
-                        modifier = Modifier.padding(QhSpacing.sm),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedStrong,
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs),
+                ) {
+                    Box(
+                        Modifier
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .background(Line, RoundedCornerShape(QhRadius.pill)),
                     )
+                    val body: @Composable () -> Unit = {
+                        Text(
+                            thinking,
+                            modifier = Modifier.padding(start = QhSpacing.sm),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedStrong,
+                        )
+                    }
+                    if (selectable) SelectionContainer { body() } else body()
                 }
-                if (selectable) SelectionContainer { body() } else body()
             }
         }
     }
@@ -221,10 +260,8 @@ private fun AgentToolCallRow(
         else -> Muted
     }
     val statusLabel = if (approvalPending) "等待确认" else call.statusLabel()
-    Surface(
-        color = ControlSurface,
-        shape = RoundedCornerShape(QhRadius.md),
-        modifier = Modifier
+    Column(
+        Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle)
             .semantics(mergeDescendants = true) {
@@ -236,93 +273,114 @@ private fun AgentToolCallRow(
                 }
             },
     ) {
-        Column(Modifier.padding(QhSpacing.sm)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-            ) {
-                when {
-                    approvalPending ->
-                        QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
-                    call.status == "running" || call.status == "sleeping" || call.status == "waiting" ->
-                        QhSpinner()
-                    call.completed ->
-                        QhIcon(Icons.Filled.CheckCircle, null, tint = Green, size = 18.dp)
-                    call.status == "failed" || call.result?.failed == true ->
-                        QhIcon(Icons.Filled.Close, null, tint = HighRed, size = 18.dp)
-                    call.status == "pending" ->
-                        QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
-                    else ->
-                        QhIcon(Icons.Filled.Remove, null, tint = Muted, size = 18.dp)
-                }
-                Text(
-                    call.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Ink,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    statusLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = statusColor,
-                )
-                QhIcon(
-                    if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    null,
-                    tint = Muted,
-                    size = 18.dp,
-                )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+        ) {
+            when {
+                approvalPending ->
+                    QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
+                call.status == "running" || call.status == "sleeping" || call.status == "waiting" ->
+                    QhSpinner()
+                call.completed ->
+                    QhIcon(Icons.Filled.CheckCircle, null, tint = Green, size = 18.dp)
+                call.status == "failed" || call.result?.failed == true ->
+                    QhIcon(Icons.Filled.Close, null, tint = HighRed, size = 18.dp)
+                call.status == "pending" ->
+                    QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
+                else ->
+                    QhIcon(Icons.Filled.Remove, null, tint = Muted, size = 18.dp)
             }
+            Text(
+                call.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = Ink,
+            )
             if (call.inputSummary.isNotBlank()) {
                 Text(
                     call.inputSummary,
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedStrong,
-                    modifier = Modifier.padding(start = 26.dp, top = 2.dp),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+            } else {
+                Spacer(Modifier.weight(1f))
             }
-            if (call.resultSummary.isNotBlank() && (call.completed || call.status == "failed")) {
-                Text(
-                    call.resultSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (call.status == "failed" || call.result?.failed == true) HighRed else Muted,
-                    modifier = Modifier.padding(start = 26.dp, top = 2.dp),
+            Text(
+                statusLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor,
+            )
+            QhIcon(
+                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                null,
+                tint = Muted,
+                size = 18.dp,
+            )
+        }
+        if (expanded) {
+            Surface(
+                color = ControlSurface,
+                shape = RoundedCornerShape(QhRadius.md),
+                modifier = Modifier.fillMaxWidth().padding(top = QhSpacing.xxs),
+            ) {
+                Column(
+                    Modifier.padding(QhSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
+                ) {
+                    if (call.inputSummary.isNotBlank()) {
+                        Text(
+                            call.inputSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedStrong,
+                        )
+                    }
+                    if (call.resultSummary.isNotBlank() && (call.completed || call.status == "failed")) {
+                        Text(
+                            call.resultSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (call.status == "failed" || call.result?.failed == true) {
+                                HighRed
+                            } else {
+                                Muted
+                            },
+                        )
+                    }
+                    if (call.error.isNotBlank()) {
+                        Text(
+                            call.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HighRed,
+                        )
+                    }
+                    val raw = call.arguments?.toString(2).orEmpty()
+                    if (raw.isNotBlank()) {
+                        Text(
+                            "原始参数",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Muted,
+                        )
+                        Text(
+                            raw,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MutedStrong,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        call.result?.let { result ->
+            if (result.taskId.isNotBlank() || result.title.isNotBlank() || result.deleted) {
+                Spacer(Modifier.size(QhSpacing.xxs))
+                AgentResultCard(
+                    result = result,
+                    projectNames = projectNames,
+                    onOpenTask = onOpenTask,
                 )
-            }
-            if (expanded) {
-                Spacer(Modifier.size(QhSpacing.xs))
-                if (call.error.isNotBlank()) {
-                    Text(
-                        call.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = HighRed,
-                    )
-                }
-                val raw = call.arguments?.toString(2).orEmpty()
-                if (raw.isNotBlank()) {
-                    Text(
-                        "原始参数",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
-                    Text(
-                        raw,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MutedStrong,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-            call.result?.let { result ->
-                if (result.taskId.isNotBlank() || result.title.isNotBlank() || result.deleted) {
-                    Spacer(Modifier.size(QhSpacing.xs))
-                    AgentResultCard(
-                        result = result,
-                        projectNames = projectNames,
-                        onOpenTask = onOpenTask,
-                    )
-                }
             }
         }
     }
@@ -336,7 +394,8 @@ private fun AgentResultCard(
 ) {
     Surface(
         color = com.qinghui.tasks.Surface,
-        shape = RoundedCornerShape(QhRadius.sm),
+        shape = RoundedCornerShape(QhRadius.md),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, Line),
         modifier = Modifier
             .fillMaxWidth()
             .then(

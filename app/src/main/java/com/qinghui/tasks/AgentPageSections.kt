@@ -39,6 +39,7 @@ import com.qinghui.tasks.design.QhButtonVariant
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
 import com.qinghui.tasks.design.QhIcon
+import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadius
@@ -53,7 +54,6 @@ internal fun AgentEmptyState(
     prompts: List<AgentPromptItem>,
     onConfigure: () -> Unit,
     onPrompt: (AgentPromptItem) -> Unit,
-    onManagePrompts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -90,7 +90,6 @@ internal fun AgentEmptyState(
                     QhButton(onClick = onConfigure) { Text("配置模型") }
                 } else if (prompts.isEmpty()) {
                     Text("还没有自定义提示词", style = MaterialTheme.typography.bodySmall, color = Muted)
-                    QhTextButton(onClick = onManagePrompts) { Text("添加提示词") }
                 } else {
                     prompts.chunked(2).forEach { rowItems ->
                         Row(
@@ -107,7 +106,6 @@ internal fun AgentEmptyState(
                             if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    QhTextButton(onClick = onManagePrompts) { Text("管理提示词") }
                 }
             }
         }
@@ -126,7 +124,7 @@ internal fun BackToLatestButton(
                 role = Role.Button
                 contentDescription = "回到最新"
             },
-        color = com.qinghui.tasks.Surface,
+        color = Ink,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.pill),
         shadowElevation = 3.dp,
     ) {
@@ -135,8 +133,8 @@ internal fun BackToLatestButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
         ) {
-            QhIcon(Icons.Filled.ArrowDownward, null, tint = Blue, size = 18.dp)
-            Text("回到最新", style = MaterialTheme.typography.labelLarge, color = Ink)
+            QhIcon(Icons.Filled.ArrowDownward, null, tint = com.qinghui.tasks.Surface, size = 18.dp)
+            Text("回到最新", style = MaterialTheme.typography.labelLarge, color = com.qinghui.tasks.Surface)
         }
     }
 }
@@ -177,17 +175,17 @@ internal fun AgentComposer(
             .fillMaxWidth()
             .imePadding()
             .navigationBarsPadding()
-            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.sm),
+            .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
     ) {
         Surface(
             color = com.qinghui.tasks.Surface,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.lg),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.xl),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, Line),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                Modifier.padding(QhSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                Modifier.padding(horizontal = QhSpacing.xs, vertical = QhSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.xxs),
             ) {
                 QhOutlinedTextField(
                     value = draft,
@@ -197,6 +195,8 @@ internal fun AgentComposer(
                     placeholder = { Text(if (configured) "输入任务或问题" else "配置模型后开始") },
                     minLines = 1,
                     maxLines = 5,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(QhRadius.md),
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
                         onSend = {
@@ -221,11 +221,29 @@ internal fun AgentComposer(
                     if (busy) {
                         QhButton(onClick = onStop, variant = QhButtonVariant.Secondary) { Text("停止") }
                     } else {
-                        QhButton(
-                            onClick = { if (draft.isNotBlank()) onSend() },
-                            enabled = enabled && draft.isNotBlank(),
-                            variant = QhButtonVariant.Primary,
-                        ) { Text("发送") }
+                        val active = enabled && draft.isNotBlank()
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .background(
+                                    if (active) Ink else ControlSurface,
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            QhIconButton(
+                                onClick = { if (draft.isNotBlank()) onSend() },
+                                enabled = active,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                QhIcon(
+                                    Icons.Filled.ArrowUpward,
+                                    "发送",
+                                    tint = if (active) com.qinghui.tasks.Surface else Muted,
+                                    size = 20.dp,
+                                )
+                            }
+                        }
                     }
                 }
             }

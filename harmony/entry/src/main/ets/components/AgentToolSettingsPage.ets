@@ -1,5 +1,6 @@
 import { AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
 import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhAssistantPage } from './QhAssistantPage';
 import { QhTopBar } from './QhNavigation';
 import { QhSwitch, QhTextButton } from './QhPrimitives';
 import { QhSettingsSurface } from './QhSettings';
@@ -104,7 +105,8 @@ export struct AgentToolSettingsPage {
   }
 
   build() {
-    Column() {
+    QhAssistantPage({ dark: this.dark }) {
+      Column() {
       this.header()
       Scroll() {
         Column({ space: QhSpacing.xs }) {
@@ -154,5 +156,6 @@ export struct AgentToolSettingsPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+    }
   }
 }

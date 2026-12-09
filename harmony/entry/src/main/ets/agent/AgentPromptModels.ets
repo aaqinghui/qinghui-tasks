@@ -41,18 +41,34 @@ export class AgentPromptLibrary {
   static readonly MAX_LABEL_LENGTH: number = 20;
   static readonly MAX_CONTENT_LENGTH: number = 2000;
 
+  /** Universal starting prompts; the same four ship on every platform. */
   static defaults(): AgentPromptSeed[] {
     return [
-      new AgentPromptSeed('交周报', '明天下午三点提醒我交周报'),
-      new AgentPromptSeed('本周未完成', '这周还有哪些没完成的任务'),
-      new AgentPromptSeed('移动任务', '把「整理书桌」移到生活清单'),
+      new AgentPromptSeed('今天未完成', '今天还有哪些任务没完成？'),
+      new AgentPromptSeed('规划今天', '帮我规划今天最重要的三件事'),
+      new AgentPromptSeed('本周回顾', '这周完成了哪些任务？'),
+      new AgentPromptSeed('添加提醒', '明天上午十点提醒我开会'),
     ];
   }
 
   /** Fixed ids keep the first-run seeds stable across launches. */
+  static seedIds(): string[] {
+    return [
+      'seed-today-incomplete',
+      'seed-plan-three',
+      'seed-week-done',
+      'seed-remind-meeting',
+    ];
+  }
+
+  /** Ids seeded by releases before the universal set; they are replaced on first read. */
+  static legacySeedIds(): string[] {
+    return ['seed-weekly-report', 'seed-week-incomplete', 'seed-move-task'];
+  }
+
   static seed(now: number): AgentPrompt[] {
     const seeds = AgentPromptLibrary.defaults();
-    const ids: string[] = ['seed-weekly-report', 'seed-week-incomplete', 'seed-move-task'];
+    const ids = AgentPromptLibrary.seedIds();
     const result: AgentPrompt[] = [];
     for (let index = 0; index < seeds.length; index += 1) {
       result.push(new AgentPrompt(ids[index], seeds[index].label, seeds[index].content, now, now));
@@ -102,10 +118,21 @@ export class AgentPromptLibrary {
     return JSON.stringify(list);
   }
 
-  /** First access seeds the three defaults; after that an intentionally empty library stays empty. */
+  /**
+   * First access seeds the universal defaults; after that an intentionally empty library stays
+   * empty. A library seeded by an older build replaces only its old seed rows and keeps every
+   * prompt the user wrote themselves.
+   */
   static ensureSeeded(list: AgentPrompt[], seeded: boolean, now: number): AgentPromptSeedResult {
     if (seeded) {
-      return new AgentPromptSeedResult(list, true, false);
+      const legacyIds = AgentPromptLibrary.legacySeedIds();
+      if (!list.some((item: AgentPrompt) => legacyIds.indexOf(item.id) >= 0)) {
+        return new AgentPromptSeedResult(list, true, false);
+      }
+      const currentIds = AgentPromptLibrary.seedIds();
+      const custom = list.filter((item: AgentPrompt) =>
+        legacyIds.indexOf(item.id) < 0 && currentIds.indexOf(item.id) < 0);
+      return new AgentPromptSeedResult(AgentPromptLibrary.seed(now).concat(custom), true, true);
     }
     const prompts = list.length === 0 ? AgentPromptLibrary.seed(now) : list;
     return new AgentPromptSeedResult(prompts, true, true);

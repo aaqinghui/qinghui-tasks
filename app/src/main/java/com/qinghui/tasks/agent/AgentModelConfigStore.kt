@@ -28,6 +28,9 @@ internal object AgentConfigKeys {
     const val KEY_PROVIDER = "key_provider"
     const val THINKING_LEVEL = "thinking_level"
     const val CUSTOM_MODELS = "custom_models"
+    const val PROVIDERS = "providers"
+    const val ACTIVE_PROVIDER = "active_provider"
+    const val PROVIDER_KEYS = "provider_keys"
 }
 
 /** Minimal string store so config and prompt logic can be tested without an Android runtime. */
@@ -92,6 +95,8 @@ class AgentModelConfigStore internal constructor(
     private val preferences: AgentStringPreferences,
     private val cipher: AgentSecretCipher,
 ) {
+    private var migratingProfiles = false
+
     constructor(context: Context) : this(
         SharedPreferencesStringStore(
             context.applicationContext.getSharedPreferences(STORE_NAME, Context.MODE_PRIVATE),
@@ -128,6 +133,9 @@ class AgentModelConfigStore internal constructor(
      * configurations written before the provider/protocol contract existed.
      */
     fun loadDraft(): AgentSettingsDraft {
+        if (!migratingProfiles) {
+            ensureProfiles()
+        }
         val rawProvider = preferences.getString(AgentConfigKeys.PROVIDER)
         val rawApi = preferences.getString(AgentConfigKeys.API)
         val rawBaseUrl = preferences.getString(AgentConfigKeys.BASE_URL)
@@ -199,6 +207,280 @@ class AgentModelConfigStore internal constructor(
 
     /** Whether any provider has a stored key. */
     fun hasStoredKey(): Boolean = readStoredKey() != null
+
+    /** User-created provider profiles, in creation order. */
+    fun profiles(): List<AgentProviderProfile> {
+        ensureProfiles()
+        return AgentProviderProfileLogic.decode(
+            preferences.getString(AgentConfigKeys.PROVIDERS),
+        )
+    }
+
+    fun activeProfileId(): String {
+        ensureProfiles()
+        val stored = preferences.getString(AgentConfigKeys.ACTIVE_PROVIDER).orEmpty()
+        val all = profiles()
+        val active = AgentProviderProfileLogic.active(all, stored)
+        if (active != null && active.id != stored) {
+            preferences.putString(AgentConfigKeys.ACTIVE_PROVIDER, active.id)
+        }
+        return active?.id.orEmpty()
+    }
+
+    fun activeProfile(): AgentProviderProfile? {
+        val all = profiles()
+        return AgentProviderProfileLogic.active(all, activeProfileId())
+    }
+
+    fun profile(profileId: String): AgentProviderProfile? =
+        profiles().firstOrNull { it.id == profileId }
+
+    fun hasKeyForProfile(profileId: String): Boolean =
+        providerKeyCipher(profileId) != null
+
+    fun profileKey(profileId: String): String? {
+        val cipherText = providerKeyCipher(profileId) ?: return null
+        return runCatching { cipher.decrypt(cipherText) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** Adds a provider from a preset or custom template and makes it active. */
+    fun addProvider(preset: String, api: String, name: String): AgentProviderProfile? {
+        ensureProfiles()
+        val normalizedPreset = AgentProviderRegistry.normalizeProvider(preset) ?: return null
+        val normalizedApi = AgentProviderRegistry.normalizeApi(normalizedPreset, api)
+        val all = profiles()
+        val profile = AgentProviderProfile(
+            id = "profile-${UUID.randomUUID()}",
+            preset = normalizedPreset,
+            name = AgentProviderProfileLogic.uniqueName(
+                all,
+                AgentProviderProfileLogic.normalizeName(name).ifBlank {
+                    AgentProviderRegistry.name(normalizedPreset)
+                },
+            ),
+            api = normalizedApi,
+            baseUrl = AgentProviderRegistry.defaultBaseUrl(normalizedPreset, normalizedApi),
+            enabled = true,
+        )
+        writeProfiles(all + profile, profile.id)
+        syncLegacy(profile)
+        return profile
+    }
+
+    /**
+     * Saves the editable fields of one provider. A blank [apiKey] keeps the stored key.
+     * Returns false for invalid names/URLs, unsupported protocols or a missing model.
+     */
+    fun updateProvider(
+        profileId: String,
+        name: String,
+        api: String,
+        baseUrl: String,
+        model: String,
+        models: List<AgentModelEntry>,
+        apiKey: String,
+    ): Boolean {
+        ensureProfiles()
+        val all = profiles()
+        val existing = all.firstOrNull { it.id == profileId } ?: return false
+        val normalizedName = AgentProviderProfileLogic.normalizeName(name)
+        if (normalizedName.isEmpty()) return false
+        val normalizedApi = AgentProviderRegistry.normalizeApi(existing.preset, api)
+        val normalizedUrl = baseUrl.trim()
+        val scheme = normalizedUrl.lowercase()
+        if (!scheme.startsWith("http://") && !scheme.startsWith("https://")) return false
+        val cleanModels = models.mapNotNull {
+            AgentProviderProfileLogic.normalizeModel(it.id, it.name)
+        }.distinctBy { it.id }
+        if (cleanModels.isEmpty()) return false
+        val selected = model.trim().takeIf { candidate ->
+            cleanModels.any { it.id == candidate }
+        } ?: cleanModels.first().id
+        val updated = existing.copy(
+            name = normalizedName,
+            api = normalizedApi,
+            baseUrl = normalizedUrl,
+            models = cleanModels,
+            selectedModel = selected,
+        )
+        val key = apiKey.trim()
+        if (key.isNotEmpty()) {
+            if (!saveKeyForProfile(profileId, key)) return false
+        }
+        if (!hasKeyForProfile(profileId)) return false
+        writeProfiles(all.map { if (it.id == profileId) updated else it }, activeProfileId())
+        if (profileId == activeProfileId()) syncLegacy(updated)
+        return true
+    }
+
+    fun setProviderEnabled(profileId: String, enabled: Boolean): Boolean {
+        ensureProfiles()
+        val all = profiles()
+        val next = AgentProviderProfileLogic.setEnabled(all, profileId, enabled) ?: return false
+        val active = activeProfileId()
+        val nextActive = if (enabled) {
+            active
+        } else if (active == profileId) {
+            next.firstOrNull { it.enabled }?.id.orEmpty()
+        } else {
+            active
+        }
+        writeProfiles(next, nextActive)
+        next.firstOrNull { it.id == nextActive }?.let(::syncLegacy)
+        return true
+    }
+
+    /** Makes [profileId] active; returns false when the profile does not exist. */
+    fun selectProvider(profileId: String): Boolean {
+        ensureProfiles()
+        val all = profiles()
+        val profile = all.firstOrNull { it.id == profileId } ?: return false
+        if (!profile.enabled) return false
+        writeProfiles(all, profile.id)
+        syncLegacy(profile)
+        return true
+    }
+
+    fun addModelToProvider(profileId: String, modelId: String, name: String): Boolean {
+        val model = AgentProviderProfileLogic.normalizeModel(modelId, name) ?: return false
+        return mutateProfile(profileId) { profile ->
+            if (profile.models.any { it.id == model.id }) {
+                null
+            } else {
+                AgentProviderProfileLogic.withModel(profile, model)
+            }
+        }
+    }
+
+    fun removeModelFromProvider(profileId: String, modelId: String): Boolean =
+        mutateProfile(profileId) { profile ->
+            if (profile.models.none { it.id == modelId }) {
+                null
+            } else {
+                AgentProviderProfileLogic.withoutModel(profile, modelId)
+            }
+        }
+
+    fun selectModel(profileId: String, modelId: String): Boolean =
+        mutateProfile(profileId) { profile ->
+            val target = profile.models.firstOrNull { it.id == modelId } ?: return@mutateProfile null
+            profile.copy(selectedModel = target.id)
+        }
+
+    /** Adds fetched models without changing the current selection. Returns how many were new. */
+    fun mergeRemoteModels(profileId: String, models: List<AgentModelEntry>): Int {
+        ensureProfiles()
+        val all = profiles()
+        val existing = all.firstOrNull { it.id == profileId } ?: return 0
+        val merged = AgentProviderProfileLogic.mergeModels(existing, models)
+        val added = merged.models.size - existing.models.size
+        if (added <= 0) return 0
+        writeProfiles(all.map { if (it.id == profileId) merged else it }, activeProfileId())
+        if (profileId == activeProfileId()) syncLegacy(merged)
+        return added
+    }
+
+    private fun mutateProfile(
+        profileId: String,
+        transform: (AgentProviderProfile) -> AgentProviderProfile?,
+    ): Boolean {
+        ensureProfiles()
+        val all = profiles()
+        val existing = all.firstOrNull { it.id == profileId } ?: return false
+        val updated = transform(existing) ?: return false
+        writeProfiles(all.map { if (it.id == profileId) updated else it }, activeProfileId())
+        if (profileId == activeProfileId()) syncLegacy(updated)
+        return true
+    }
+
+    private fun writeProfiles(profiles: List<AgentProviderProfile>, activeId: String) {
+        preferences.putString(AgentConfigKeys.PROVIDERS, AgentProviderProfileLogic.encode(profiles))
+        preferences.putString(AgentConfigKeys.ACTIVE_PROVIDER, activeId)
+    }
+
+    /**
+     * Keeps the pre-profile keys usable for the runtime and for older readers. The active
+     * profile is mirrored into provider/api/base_url/model/key_provider/api_key.
+     */
+    private fun syncLegacy(profile: AgentProviderProfile) {
+        val models = profile.models.map {
+            AgentCustomModel(profile.preset, profile.api, it.id, it.name)
+        }
+        preferences.putString(AgentConfigKeys.PROVIDER, profile.preset)
+        preferences.putString(AgentConfigKeys.API, profile.api)
+        preferences.putString(AgentConfigKeys.BASE_URL, profile.baseUrl)
+        preferences.putString(AgentConfigKeys.MODEL, profile.selectedModel)
+        preferences.putString(AgentConfigKeys.KEY_PROVIDER, profile.preset)
+        preferences.putString(
+            AgentConfigKeys.CUSTOM_MODELS,
+            AgentCustomModel.toJsonString(models),
+        )
+        preferences.putString(
+            AgentConfigKeys.API_KEY,
+            providerKeyCipher(profile.id).orEmpty(),
+        )
+        preferences.putString(AgentConfigKeys.ACTIVE_PROVIDER, profile.id)
+    }
+
+    private fun ensureProfiles() {
+        if (preferences.contains(AgentConfigKeys.PROVIDERS)) return
+        migratingProfiles = true
+        val draft = try {
+            loadDraft()
+        } finally {
+            migratingProfiles = false
+        }
+        val profileId = "profile-${UUID.randomUUID()}"
+        val models = LinkedHashMap<String, AgentModelEntry>()
+        draft.customModels
+            .filter { it.provider == draft.provider && it.api == draft.api }
+            .forEach { custom ->
+                models.putIfAbsent(
+                    custom.id,
+                    AgentModelEntry(custom.id, custom.name.ifBlank { custom.id }),
+                )
+            }
+        if (draft.model.isNotBlank()) {
+            models.putIfAbsent(draft.model, AgentModelEntry(draft.model, draft.model))
+        }
+        val profile = AgentProviderProfile(
+            id = profileId,
+            preset = draft.provider,
+            name = AgentProviderRegistry.name(draft.provider),
+            api = draft.api,
+            baseUrl = draft.baseUrl,
+            enabled = true,
+            models = models.values.toList(),
+            selectedModel = draft.model,
+        )
+        preferences.putString(
+            AgentConfigKeys.PROVIDERS,
+            AgentProviderProfileLogic.encode(listOf(profile)),
+        )
+        preferences.putString(AgentConfigKeys.ACTIVE_PROVIDER, profileId)
+        val keys = JSONObject()
+        if (draft.hasApiKey) {
+            preferences.getString(AgentConfigKeys.API_KEY)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { keys.put(profileId, it) }
+        }
+        preferences.putString(AgentConfigKeys.PROVIDER_KEYS, keys.toString())
+    }
+
+    private fun providerKeyCipher(profileId: String): String? {
+        val raw = preferences.getString(AgentConfigKeys.PROVIDER_KEYS) ?: return null
+        val keys = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        return keys.optString(profileId).takeIf { it.isNotBlank() }
+    }
+
+    private fun saveKeyForProfile(profileId: String, key: String): Boolean {
+        val encrypted = runCatching { cipher.encrypt(key) }.getOrNull() ?: return false
+        val raw = preferences.getString(AgentConfigKeys.PROVIDER_KEYS)
+        val keys = runCatching { JSONObject(raw.orEmpty()) }.getOrElse { JSONObject() }
+        keys.put(profileId, encrypted)
+        preferences.putString(AgentConfigKeys.PROVIDER_KEYS, keys.toString())
+        return true
+    }
 
     /** Whether the stored key belongs to [provider] and may be used for it. */
     fun hasKeyFor(provider: String): Boolean {
@@ -385,7 +667,7 @@ class AgentModelConfigStore internal constructor(
         val config = load()
         return JSONObject()
             .put("provider", draft.provider)
-            .put("providerName", AgentProviderRegistry.name(draft.provider))
+            .put("providerName", activeProfile()?.name ?: AgentProviderRegistry.name(draft.provider))
             .put("api", draft.api)
             .put("baseUrl", draft.baseUrl)
             .put("model", draft.model)

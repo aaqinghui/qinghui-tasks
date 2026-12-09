@@ -603,6 +603,29 @@
       ],
       "minHeight": 64,
       "behavior": "Title, relative time, current marker and row menu for rename/delete"
+    },
+    {
+      "name": "QhAssistantPage",
+      "variants": [
+        "page"
+      ],
+      "states": [
+        "default"
+      ],
+      "behavior": "Assistant child page root: replaces the conversation inside the assistant section, hides the bottom bar, no dialog window or scrim"
+    },
+    {
+      "name": "QhAgentProviderRow",
+      "variants": [
+        "provider"
+      ],
+      "states": [
+        "enabled",
+        "disabled",
+        "current"
+      ],
+      "minHeight": 64,
+      "behavior": "User-added provider row with name, protocol, current marker and enable switch; tap selects the profile"
     }
   ]
 }

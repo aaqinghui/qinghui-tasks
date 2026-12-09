@@ -15,18 +15,40 @@ function repeat(char: string, count: number): string {
 
 export default function agentPromptStoreTest() {
   describe('AgentPromptLibrary', () => {
-    it('seedsThreeDefaultsOnFirstAccess', 0, () => {
+    it('seedsFourUniversalDefaultsOnFirstAccess', 0, () => {
       const result: AgentPromptSeedResult = AgentPromptLibrary.ensureSeeded([], false, 1000);
       expect(result.changed).assertTrue();
       expect(result.seeded).assertTrue();
-      expect(result.prompts.length).assertEqual(3);
-      expect(result.prompts[0].label).assertEqual('交周报');
-      expect(result.prompts[0].content).assertEqual('明天下午三点提醒我交周报');
-      expect(result.prompts[1].label).assertEqual('本周未完成');
-      expect(result.prompts[1].content).assertEqual('这周还有哪些没完成的任务');
-      expect(result.prompts[2].label).assertEqual('移动任务');
-      expect(result.prompts[2].content).assertEqual('把「整理书桌」移到生活清单');
+      expect(result.prompts.length).assertEqual(4);
+      expect(result.prompts[0].id).assertEqual('seed-today-incomplete');
+      expect(result.prompts[0].label).assertEqual('今天未完成');
+      expect(result.prompts[0].content).assertEqual('今天还有哪些任务没完成？');
+      expect(result.prompts[1].id).assertEqual('seed-plan-three');
+      expect(result.prompts[1].label).assertEqual('规划今天');
+      expect(result.prompts[1].content).assertEqual('帮我规划今天最重要的三件事');
+      expect(result.prompts[2].id).assertEqual('seed-week-done');
+      expect(result.prompts[2].label).assertEqual('本周回顾');
+      expect(result.prompts[2].content).assertEqual('这周完成了哪些任务？');
+      expect(result.prompts[3].id).assertEqual('seed-remind-meeting');
+      expect(result.prompts[3].label).assertEqual('添加提醒');
+      expect(result.prompts[3].content).assertEqual('明天上午十点提醒我开会');
       expect(result.prompts[0].createdAt).assertEqual(1000);
+    });
+
+    it('replacesLegacySeedsAndKeepsUserPrompts', 0, () => {
+      const legacy: AgentPrompt[] = [
+        new AgentPrompt('seed-weekly-report', '交周报', '明天下午三点提醒我交周报', 1, 1),
+        new AgentPrompt('seed-week-incomplete', '本周未完成', '这周还有哪些没完成的任务', 1, 1),
+        new AgentPrompt('seed-move-task', '移动任务', '把「整理书桌」移到生活清单', 1, 1),
+        new AgentPrompt('mine', '我的提示', '帮我看看明天的安排', 2, 2),
+      ];
+      const result = AgentPromptLibrary.ensureSeeded(legacy, true, 3000);
+      expect(result.changed).assertTrue();
+      expect(result.prompts.length).assertEqual(5);
+      expect(result.prompts[0].id).assertEqual('seed-today-incomplete');
+      expect(result.prompts[4].id).assertEqual('mine');
+      expect(result.prompts[4].content).assertEqual('帮我看看明天的安排');
+      expect(result.prompts.some((item: AgentPrompt) => item.id === 'seed-move-task')).assertFalse();
     });
 
     it('doesNotReseedAnIntentionallyEmptyLibrary', 0, () => {
@@ -49,10 +71,10 @@ export default function agentPromptStoreTest() {
     it('addsUpdatesAndDeletesPrompts', 0, () => {
       const seeded = AgentPromptLibrary.seed(1000);
       const added = AgentPromptLibrary.add(seeded, '  新提示  ', '  新内容  ', 'new-id', 2000);
-      expect(added.length).assertEqual(4);
-      expect(added[3].label).assertEqual('新提示');
-      expect(added[3].content).assertEqual('新内容');
-      expect(added[3].createdAt).assertEqual(2000);
+      expect(added.length).assertEqual(5);
+      expect(added[4].label).assertEqual('新提示');
+      expect(added[4].content).assertEqual('新内容');
+      expect(added[4].createdAt).assertEqual(2000);
 
       const updated = AgentPromptLibrary.update(added, 'new-id', '改名', '改内容', 3000);
       const found = AgentPromptLibrary.find(updated, 'new-id');
@@ -72,16 +94,16 @@ export default function agentPromptStoreTest() {
       }
 
       const removed = AgentPromptLibrary.delete(updated, 'new-id');
-      expect(removed.length).assertEqual(3);
+      expect(removed.length).assertEqual(4);
       expect(AgentPromptLibrary.find(removed, 'new-id') === undefined).assertTrue();
     });
 
     it('serializesAndParsesWithoutLosingFields', 0, () => {
       const seeded = AgentPromptLibrary.seed(1234);
       const parsed = AgentPromptLibrary.parse(AgentPromptLibrary.serialize(seeded));
-      expect(parsed.length).assertEqual(3);
-      expect(parsed[1].id).assertEqual('seed-week-incomplete');
-      expect(parsed[1].label).assertEqual('本周未完成');
+      expect(parsed.length).assertEqual(4);
+      expect(parsed[1].id).assertEqual('seed-plan-three');
+      expect(parsed[1].label).assertEqual('规划今天');
       expect(parsed[1].createdAt).assertEqual(1234);
     });
 

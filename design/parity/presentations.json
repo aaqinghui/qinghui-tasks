@@ -60,6 +60,10 @@
     "windowPage": {
       "name": "窗口整屏页",
       "behavior": "覆盖底栏的窗口级整屏页，取消或保存后回到助手，返回不保留未保存改动。"
+    },
+    "assistantPage": {
+      "name": "助手整屏子页",
+      "behavior": "在助手主分区内替换会话内容的整屏子页，打开时隐藏底栏；不使用窗口、蒙层或弹窗圆角，返回恢复会话、滚动位置和输入草稿。"
     }
   },
   "scenes": {
@@ -632,11 +636,6 @@
       "main/java/com/qinghui/tasks/design/QhDialogs.kt"
     ],
     "androidx.compose.ui.window.Dialog": [
-      "main/java/com/qinghui/tasks/AgentAssistantSettingsPage.kt",
-      "main/java/com/qinghui/tasks/AgentHistoryPage.kt",
-      "main/java/com/qinghui/tasks/AgentPromptPages.kt",
-      "main/java/com/qinghui/tasks/AgentSystemPromptPage.kt",
-      "main/java/com/qinghui/tasks/AgentToolSettingsPage.kt",
       "main/java/com/qinghui/tasks/QhBottomFormHost.kt",
       "main/java/com/qinghui/tasks/QhTaskDetailSheet.kt",
       "main/java/com/qinghui/tasks/appearance/AppearanceDraftPreview.kt",

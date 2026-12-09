@@ -368,6 +368,8 @@ struct Index {
   @Local upcomingCount: number = 0;
   @Local completedCount: number = 0;
   @Local activeSection: string = MainSection.tasks;
+  @Local agentPageOpen: boolean = false;
+  @Local agentBackSignal: number = 0;
   @Local keyboardVisible: boolean = false;
   private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
@@ -589,6 +591,10 @@ struct Index {
     }
     if (this.quickAddOpen) {
       if (this.quickAddBack) { this.quickAddBack(); } else { this.setQuickAddOpen(false); }
+      return true;
+    }
+    if (this.activeSection === MainSection.assistant && this.agentPageOpen) {
+      this.agentBackSignal += 1;
       return true;
     }
     if (this.pathStack.size() === 0 && !this.drawerOpen && !this.searchOpen && this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
@@ -3027,9 +3033,11 @@ struct Index {
             dark: this.dark,
             page: this.activeAppearancePage(),
             active: this.activeSection === MainSection.assistant,
+            backSignal: this.agentBackSignal,
             host: this.host,
             projectNames: this.agentProjectNames(),
-            onOpenTask: (taskId: string) => { this.openEditorById(taskId); }
+            onOpenTask: (taskId: string) => { this.openEditorById(taskId); },
+            onPageOpenChange: (open: boolean) => { this.agentPageOpen = open; }
           })
         }
         .width('100%')
@@ -3224,7 +3232,8 @@ struct Index {
             this.openBatchAction(TaskBatchAction.move);
           }
         })
-      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant)) {
+      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
+        !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
         QhBottomBar({
           page: this.activeAppearancePage(),
           largeFont: this.largeFont,

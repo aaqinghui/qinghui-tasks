@@ -70,10 +70,13 @@ export class AgentThinkingLevels {
 
   /**
    * Mirrors Pi's `clampThinkingLevel`: exact match first, then the nearest higher supported
-   * level, then the nearest lower one. An unknown request uses the first supported level and
-   * a model without supported levels reports `off`.
+   * level, then the nearest lower one. A model without supported levels keeps the requested
+   * level; the runtime still clamps it against the real model before a request.
    */
   static clamp(level: string, supported: string[]): string {
+    if (supported.length === 0) {
+      return level;
+    }
     const available: string[] = [];
     for (const item of supported) {
       const normalized = item.trim().toLowerCase();
@@ -82,7 +85,7 @@ export class AgentThinkingLevels {
       }
     }
     if (available.length === 0) {
-      return AgentThinkingLevels.OFF;
+      return level;
     }
     const requestedRaw = level.trim().toLowerCase();
     if (!AgentThinkingLevels.isKnown(requestedRaw)) {

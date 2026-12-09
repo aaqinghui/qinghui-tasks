@@ -21,26 +21,27 @@ class AgentPromptStoreTest {
     }
 
     @Test
-    fun firstListSeedsThreeDefaultsOnlyOnce() {
+    fun firstListSeedsFourUniversalDefaultsOnlyOnce() {
         val preferences = FakePreferences()
         val store = AgentPromptStore(preferences) { 1_000L }
 
         val first = store.list()
-        assertEquals(3, first.size)
+        assertEquals(4, first.size)
         assertEquals(
-            listOf("交周报", "本周未完成", "移动任务"),
+            listOf("今天未完成", "规划今天", "本周回顾", "添加提醒"),
             first.map { it.label },
         )
         assertEquals(
             listOf(
-                "明天下午三点提醒我交周报",
-                "这周还有哪些没完成的任务",
-                "把「整理书桌」移到生活清单",
+                "今天还有哪些任务没完成？",
+                "帮我规划今天最重要的三件事",
+                "这周完成了哪些任务？",
+                "明天上午十点提醒我开会",
             ),
             first.map { it.content },
         )
         assertEquals(
-            listOf("seed-weekly-report", "seed-week-incomplete", "seed-move-task"),
+            listOf("seed-today-incomplete", "seed-plan-three", "seed-week-done", "seed-remind-meeting"),
             first.map { it.id },
         )
         assertEquals(1_000L, first[0].createdAt)
@@ -75,8 +76,8 @@ class AgentPromptStoreTest {
         assertEquals(10_000L, added.updatedAt)
 
         val withAdded = store.list()
-        assertEquals(4, withAdded.size)
-        assertEquals(seeded.map { it.id }, withAdded.take(3).map { it.id })
+        assertEquals(5, withAdded.size)
+        assertEquals(seeded.map { it.id }, withAdded.take(4).map { it.id })
         assertEquals(added.id, withAdded.last().id)
 
         now = 20_000L
@@ -106,7 +107,7 @@ class AgentPromptStoreTest {
 
         assertNull(store.add("", "内容"))
         assertNull(store.add("标签", "字".repeat(2001)))
-        assertTrue(store.list().size == 3)
+        assertTrue(store.list().size == 4)
     }
 
     @Test
@@ -115,8 +116,28 @@ class AgentPromptStoreTest {
         preferences.values["prompts"] = "not-json"
         val store = AgentPromptStore(preferences) { 5_000L }
 
-        assertEquals(3, store.list().size)
+        assertEquals(4, store.list().size)
         assertEquals("1", preferences.values["seeded"])
+    }
+
+    @Test
+    fun legacySeedsAreReplacedButCustomPromptsStay() {
+        val preferences = FakePreferences()
+        preferences.values["seeded"] = "1"
+        preferences.values["prompts"] = org.json.JSONArray(
+            listOf(
+                mapOf("id" to "seed-weekly-report", "label" to "交周报", "content" to "明天下午三点提醒我交周报"),
+                mapOf("id" to "seed-move-task", "label" to "移动任务", "content" to "把「整理书桌」移到生活清单"),
+                mapOf("id" to "mine", "label" to "我的", "content" to "我的内容"),
+            ).map { org.json.JSONObject(it) },
+        ).toString()
+        val store = AgentPromptStore(preferences) { 7_000L }
+
+        val prompts = store.list()
+        assertEquals(5, prompts.size)
+        assertEquals("我的", prompts.last().label)
+        assertTrue(prompts.none { it.id == "seed-weekly-report" || it.id == "seed-move-task" })
+        assertTrue(prompts.any { it.id == "seed-today-incomplete" })
     }
 
     @Test

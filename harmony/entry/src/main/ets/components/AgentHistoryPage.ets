@@ -1,5 +1,6 @@
 import { AgentTimeFormat } from '../agent/AgentTimeFormat';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhAssistantPage } from './QhAssistantPage';
 import { QhDialogWindow } from './QhDialogWindow';
 import { QhMenu, QhMenuItem } from './QhMenu';
 import { QhTopBar } from './QhNavigation';
@@ -255,7 +256,8 @@ export struct AgentHistoryPage {
   }
 
   build() {
-    Column() {
+    QhAssistantPage({ dark: this.dark }) {
+      Column() {
       this.header()
       if (this.loading && this.conversations.length === 0) {
         Column({ space: QhSpacing.sm }) {
@@ -308,5 +310,6 @@ export struct AgentHistoryPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+    }
   }
 }

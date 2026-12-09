@@ -143,10 +143,11 @@ internal object AgentThinkingLevels {
 
     /**
      * Mirrors Pi's clamp: exact match, then the nearest higher supported level, then the
-     * nearest lower one. A model without supported levels keeps the requested level.
+     * nearest lower one. An unknown model keeps the requested level; the runtime still
+     * clamps it against the real model before a request.
      */
     fun clamp(level: String, supported: List<String>): String {
-        if (supported.isEmpty()) return "off"
+        if (supported.isEmpty()) return level
         if (level in supported) return level
         val target = order.indexOf(level).takeIf { it >= 0 } ?: order.indexOf("medium")
         for (index in target until order.size) {

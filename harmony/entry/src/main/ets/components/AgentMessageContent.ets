@@ -1,6 +1,6 @@
 import { AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
 import { MarkdownBlock } from '../agent/AgentMarkdownModels';
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhMarkdownMessage } from './QhMarkdown';
 import { QhSpinner } from './QhSpinner';
@@ -173,70 +173,92 @@ export struct AgentMessageContent {
       .fontColor(qhColors(this.dark).ink)
   }
 
-  build() {
-    Row() {
-      Column({ space: QhSpacing.xs }) {
-        if (!this.message.user && this.message.hasThinking()) {
-          AgentThinkingRow({
-            thinking: this.message.thinking,
-            seconds: this.message.thinkingSeconds,
-            streaming: this.streamingThinking,
-            expanded: this.thinkingExpanded,
+  @Builder
+  messageBody() {
+    Column({ space: QhSpacing.xs }) {
+      if (!this.message.user && this.message.hasThinking()) {
+        AgentThinkingRow({
+          thinking: this.message.thinking,
+          seconds: this.message.thinkingSeconds,
+          streaming: this.streamingThinking,
+          expanded: this.thinkingExpanded,
+          dark: this.dark,
+          onToggle: () => { this.onToggleThinking(); }
+        })
+      }
+      if (this.message.text.trim().length > 0) {
+        if (!this.message.user && this.markdown.length > 0) {
+          QhMarkdownMessage({
+            blocks: this.markdown,
+            fallback: this.message.text,
+            truncated: this.truncated,
+            selectable: this.selectable,
             dark: this.dark,
-            onToggle: () => { this.onToggleThinking(); }
+            onOpenLink: (url: string) => { this.onOpenLink(url); }
           })
-        }
-        if (this.message.text.trim().length > 0) {
-          if (!this.message.user && this.markdown.length > 0) {
-            QhMarkdownMessage({
-              blocks: this.markdown,
-              fallback: this.message.text,
-              truncated: this.truncated,
-              selectable: this.selectable,
-              dark: this.dark,
-              onOpenLink: (url: string) => { this.onOpenLink(url); }
-            })
-          } else {
-            this.plainBody(this.message.text)
-          }
-        }
-        if (this.message.toolCalls.length > 0) {
-          Column({ space: QhSpacing.xs }) {
-            ForEach(this.message.toolCalls, (call: AgentToolCallView) => {
-              AgentToolCallRow({
-                call: call,
-                expanded: this.expandedTools.indexOf(call.callId) >= 0,
-                approvalPending: call.callId === this.pendingApprovalCallId,
-                projectNames: this.projectNames,
-                dark: this.dark,
-                onToggle: () => {
-                  if (call.callId === this.pendingApprovalCallId || call.status === 'pending') {
-                    if (call.isWrite()) this.onReopenApproval(call.callId);
-                  } else {
-                    this.onToggleTool(call.callId);
-                  }
-                },
-                onOpenTask: (taskId: string) => { this.onOpenTask(taskId); }
-              })
-            }, (call: AgentToolCallView) => `${call.callId}:${call.status}`)
-          }
-          .width('100%')
+        } else {
+          this.plainBody(this.message.text)
         }
       }
-      .constraintSize({ maxWidth: '86%' })
-      .padding(QhSpacing.sm)
-      .backgroundColor(this.message.user ? qhColors(this.dark).primarySoft : qhColors(this.dark).surface)
-      .borderRadius(QhRadius.input)
-      .alignItems(HorizontalAlign.Start)
-      .gesture(LongPressGesture({ repeat: false }).onAction(() => {
-        if (!this.selectable) {
-          this.onLongPress(this.message);
+      if (this.message.toolCalls.length > 0) {
+        Column({ space: QhSpacing.xxs }) {
+          ForEach(this.message.toolCalls, (call: AgentToolCallView) => {
+            AgentToolCallRow({
+              call: call,
+              expanded: this.expandedTools.indexOf(call.callId) >= 0,
+              approvalPending: call.callId === this.pendingApprovalCallId,
+              projectNames: this.projectNames,
+              dark: this.dark,
+              onToggle: () => {
+                if (call.callId === this.pendingApprovalCallId || call.status === 'pending') {
+                  if (call.isWrite()) this.onReopenApproval(call.callId);
+                } else {
+                  this.onToggleTool(call.callId);
+                }
+              },
+              onOpenTask: (taskId: string) => { this.onOpenTask(taskId); }
+            })
+          }, (call: AgentToolCallView) => `${call.callId}:${call.status}`)
         }
-      }))
-      .onClick(() => { this.onTap(); })
+        .width('100%')
+      }
     }
     .width('100%')
-    .justifyContent(this.message.user ? FlexAlign.End : FlexAlign.Start)
+    .alignItems(HorizontalAlign.Start)
+    .gesture(LongPressGesture({ repeat: false }).onAction(() => {
+      if (!this.selectable) {
+        this.onLongPress(this.message);
+      }
+    }))
+    .onClick(() => { this.onTap(); })
+  }
+
+  build() {
+    if (this.message.user) {
+      Row() {
+        Column({ space: QhSpacing.xs }) {
+          this.plainBody(this.message.text)
+        }
+        .constraintSize({ maxWidth: '86%' })
+        .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+        .backgroundColor(qhColors(this.dark).primarySoft)
+        .borderRadius(QhRadius.input)
+        .alignItems(HorizontalAlign.Start)
+        .gesture(LongPressGesture({ repeat: false }).onAction(() => {
+          if (!this.selectable) {
+            this.onLongPress(this.message);
+          }
+        }))
+        .onClick(() => { this.onTap(); })
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.End)
+    } else {
+      Column() {
+        this.messageBody()
+      }
+      .width('100%')
+    }
   }
 }
 
@@ -261,16 +283,17 @@ struct AgentThinkingRow {
   }
 
   build() {
-    Column({ space: QhSpacing.xs }) {
+    Column({ space: QhSpacing.xxs }) {
       Row({ space: QhSpacing.xxs }) {
         if (this.streaming) {
-          QhSpinner({ dark: this.dark, diameter: 16, strokeWidth: 2 })
+          QhSpinner({ dark: this.dark, diameter: 15, strokeWidth: 2 })
         } else {
-          QhIcon({ name: 'assistant', color: qhColors(this.dark).mutedStrong, iconSize: 16 })
+          QhIcon({ name: 'assistant', color: qhColors(this.dark).mutedStrong, iconSize: 15 })
         }
         Text(this.label())
           .layoutWeight(1)
-          .fontSize(QhType.labelLargeSize)
+          .fontSize(QhType.labelMediumSize)
+          .lineHeight(QhType.labelMediumLine)
           .fontColor(qhColors(this.dark).mutedStrong)
           .maxLines(1)
         QhIcon({
@@ -280,7 +303,7 @@ struct AgentThinkingRow {
         })
       }
       .width('100%')
-      .constraintSize({ minHeight: QhControl.minTouch })
+      .constraintSize({ minHeight: 32 })
       .alignItems(VerticalAlign.Center)
       .onClick(() => { this.onToggle(); })
       .accessibilityGroup(true)
@@ -290,15 +313,19 @@ struct AgentThinkingRow {
         Column() {
           Text(this.thinking)
             .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .lineHeight(QhType.bodySmallLine)
+            .fontSize(QhType.bodyMediumSize)
+            .lineHeight(QhType.bodyMediumLine)
             .fontColor(qhColors(this.dark).mutedStrong)
             .copyOption(CopyOptions.LocalDevice)
         }
         .width('100%')
-        .padding(QhSpacing.sm)
+        .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
         .backgroundColor(qhColors(this.dark).controlSurface)
-        .borderRadius(QhRadius.sm)
+        .border({
+          width: { left: 2 },
+          color: qhColors(this.dark).line
+        })
+        .borderRadius(QhRadius.md)
       }
     }
     .width('100%')
@@ -375,7 +402,11 @@ struct AgentToolCallRow {
     .width('100%')
     .padding(QhSpacing.sm)
     .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.sm)
+    .border({
+      width: QhBorder.hairline,
+      color: qhColors(this.dark).line
+    })
+    .borderRadius(QhRadius.md)
     .onClick(() => {
       if (result.taskId.length > 0 && !result.deleted) {
         this.onOpenTask(result.taskId);
@@ -404,12 +435,22 @@ struct AgentToolCallRow {
           QhIcon({ name: 'remove', color: qhColors(this.dark).muted, iconSize: 18 })
         }
         Text(this.call.label())
-          .layoutWeight(1)
           .fontSize(QhType.labelLargeSize)
+          .lineHeight(QhType.labelLargeLine)
           .fontWeight(QhWeights.medium)
           .fontColor(qhColors(this.dark).ink)
-          .maxLines(2)
+          .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.call.inputSummary.length > 0) {
+          Text(this.call.inputSummary)
+            .layoutWeight(1)
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).mutedStrong)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        } else {
+          Blank()
+        }
         Text(this.approvalPending ? '等待确认' : this.call.statusLabel())
           .fontSize(QhType.bodySmallSize)
           .fontColor(this.statusColor())
@@ -421,51 +462,55 @@ struct AgentToolCallRow {
         })
       }
       .width('100%')
+      .constraintSize({ minHeight: 40 })
       .alignItems(VerticalAlign.Center)
-      if (this.call.inputSummary.length > 0) {
-        Text(this.call.inputSummary)
-          .width('100%')
-          .padding({ left: QhSpacing.xl + 2 })
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-      }
-      if (this.call.resultSummary.length > 0 && (this.call.completed() || this.call.status === 'failed')) {
-        Text(this.call.resultSummary)
-          .width('100%')
-          .padding({ left: QhSpacing.xl + 2 })
-          .fontSize(QhType.bodySmallSize)
-          .fontColor(this.call.failed() ? qhColors(this.dark).highRed : qhColors(this.dark).muted)
-      }
+      .onClick(() => { this.onToggle(); })
+      .accessibilityGroup(true)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityText(this.call.accessibleLabel())
       if (this.expanded) {
-        if (this.call.error.length > 0) {
-          Text(this.call.error)
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).highRed)
+        Column({ space: QhSpacing.xxs }) {
+          if (this.call.inputSummary.length > 0) {
+            Text(this.call.inputSummary)
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+          }
+          if (this.call.resultSummary.length > 0 &&
+            (this.call.completed() || this.call.status === 'failed')) {
+            Text(this.call.resultSummary)
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(this.call.failed()
+                ? qhColors(this.dark).highRed : qhColors(this.dark).muted)
+          }
+          if (this.call.error.length > 0) {
+            Text(this.call.error)
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).highRed)
+          }
+          if (this.call.argumentsJson.length > 0) {
+            Text('原始参数')
+              .width('100%')
+              .fontSize(QhType.labelMediumSize)
+              .fontColor(qhColors(this.dark).muted)
+            Text(this.call.argumentsJson)
+              .width('100%')
+              .fontSize(QhType.bodySmallSize)
+              .fontColor(qhColors(this.dark).mutedStrong)
+              .copyOption(CopyOptions.LocalDevice)
+          }
         }
-        if (this.call.argumentsJson.length > 0) {
-          Text('原始参数')
-            .width('100%')
-            .fontSize(QhType.labelMediumSize)
-            .fontColor(qhColors(this.dark).muted)
-          Text(this.call.argumentsJson)
-            .width('100%')
-            .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).mutedStrong)
-            .copyOption(CopyOptions.LocalDevice)
-        }
+        .width('100%')
+        .padding(QhSpacing.sm)
+        .backgroundColor(qhColors(this.dark).controlSurface)
+        .borderRadius(QhRadius.md)
       }
       if (this.hasResultCard()) {
         this.resultCard(this.resultOrEmpty())
       }
     }
     .width('100%')
-    .padding(QhSpacing.sm)
-    .backgroundColor(qhColors(this.dark).controlSurface)
-    .borderRadius(QhRadius.md)
-    .onClick(() => { this.onToggle(); })
-    .accessibilityGroup(true)
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
-    .accessibilityText(this.call.accessibleLabel())
   }
 }

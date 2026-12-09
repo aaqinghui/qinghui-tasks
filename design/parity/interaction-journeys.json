@@ -6,47 +6,160 @@
     "sha256": "00834133d5837171f98eb2324e8a38a7b888860fa43335661b48cef755ba7b75"
   },
   "checkpoints": {
-    "taskHome": {"source": "从侧栏点实际范围", "settled": "选中项、标题、结果对应", "returned": "系统返回落点", "restored": "重开后所选范围"},
-    "mainTab": {"source": "原分区和滚动位置", "firstFrame": "单一选中态、正文即时切换", "restored": "切回来源保留位置"},
-    "childPage": {"source": "实际父页与触发控件", "firstFrame": "新页的标题、正文和安全区", "held": "手势中页面位移", "cancelled": "撤回仍留在子页", "returned": "原来源、焦点与滚动恢复"},
-    "taskDetail": {"source": "对象标识与来源位置", "firstFrame": "阅读首帧和初始高度", "entering": "背景原位变暗，白卡独立移动", "held": "手指按住时的高度", "saving": "保存中的返回和输入", "returned": "最上层先退，来源仍处于原状态"},
-    "formDialog": {"source": "触发动作和已有值", "firstFrame": "正文与动作区一次出现", "waiting": "慢响应或保存中所见", "applied": "同一次提交只执行一次", "returned": "取消或返回原入口"},
-    "inputSheet": {"source": "业务草稿与实际来源", "entering": "遮罩位置和面板初始运动", "keyboard": "可见输入行与面板位置", "applied": "应用结果已回到父草稿", "returned": "子层逐层返回，取消保留原值"},
-    "menu": {"source": "菜单对应记录与触发按钮", "firstFrame": "菜单的锚点与点按区域", "selected": "只作用于所选记录", "returned": "关闭后焦点和原选择"},
-    "choiceDialog": {"source": "初始确认目标或选择值", "firstFrame": "标题与可执行动作", "applied": "单次确认的结果", "returned": "取消或系统返回保持旧值"},
-    "readDialog": {"source": "从两个真实入口打开同一对象", "firstFrame": "来源及完整正文", "settled": "长正文可读到末尾", "returned": "关闭回原查询、列表或日期"},
-    "inlineSearch": {"source": "原页面、筛选与查询", "settled": "切范围只更新结果，两个区段均可点", "returned": "保留原范围或返回实际来源"},
-    "inline": {"source": "父页面、选中项与滚动", "held": "可直接拖动时的中间位置", "settled": "更新后的内容和结果", "returned": "关闭或退出局部状态后恢复父页"},
-    "drawer": {"source": "原任务主页", "held": "侧栏、正文和遮罩同进度", "cancelled": "回拖取消位置", "settled": "点范围后的主页", "returned": "系统返回正确层级"},
-    "gallery": {"source": "演示入口", "settled": "组件默认、选中及禁用状态"},
-    "windowPage": {"source": "助手页齿轮与当前设置", "firstFrame": "覆盖底栏的整屏页、取消与保存", "applied": "保存后运行时按需重载", "returned": "取消或保存回到助手"},
-    "systemWidget": {"source": "系统卡片入口与对象", "settled": "已到达对应任务或快速录入", "returned": "按平台返回约定结束"}
+    "taskHome": {
+      "source": "从侧栏点实际范围",
+      "settled": "选中项、标题、结果对应",
+      "returned": "系统返回落点",
+      "restored": "重开后所选范围"
+    },
+    "mainTab": {
+      "source": "原分区和滚动位置",
+      "firstFrame": "单一选中态、正文即时切换",
+      "restored": "切回来源保留位置"
+    },
+    "childPage": {
+      "source": "实际父页与触发控件",
+      "firstFrame": "新页的标题、正文和安全区",
+      "held": "手势中页面位移",
+      "cancelled": "撤回仍留在子页",
+      "returned": "原来源、焦点与滚动恢复"
+    },
+    "taskDetail": {
+      "source": "对象标识与来源位置",
+      "firstFrame": "阅读首帧和初始高度",
+      "entering": "背景原位变暗，白卡独立移动",
+      "held": "手指按住时的高度",
+      "saving": "保存中的返回和输入",
+      "returned": "最上层先退，来源仍处于原状态"
+    },
+    "formDialog": {
+      "source": "触发动作和已有值",
+      "firstFrame": "正文与动作区一次出现",
+      "waiting": "慢响应或保存中所见",
+      "applied": "同一次提交只执行一次",
+      "returned": "取消或返回原入口"
+    },
+    "inputSheet": {
+      "source": "业务草稿与实际来源",
+      "entering": "遮罩位置和面板初始运动",
+      "keyboard": "可见输入行与面板位置",
+      "applied": "应用结果已回到父草稿",
+      "returned": "子层逐层返回，取消保留原值"
+    },
+    "menu": {
+      "source": "菜单对应记录与触发按钮",
+      "firstFrame": "菜单的锚点与点按区域",
+      "selected": "只作用于所选记录",
+      "returned": "关闭后焦点和原选择"
+    },
+    "choiceDialog": {
+      "source": "初始确认目标或选择值",
+      "firstFrame": "标题与可执行动作",
+      "applied": "单次确认的结果",
+      "returned": "取消或系统返回保持旧值"
+    },
+    "readDialog": {
+      "source": "从两个真实入口打开同一对象",
+      "firstFrame": "来源及完整正文",
+      "settled": "长正文可读到末尾",
+      "returned": "关闭回原查询、列表或日期"
+    },
+    "inlineSearch": {
+      "source": "原页面、筛选与查询",
+      "settled": "切范围只更新结果，两个区段均可点",
+      "returned": "保留原范围或返回实际来源"
+    },
+    "inline": {
+      "source": "父页面、选中项与滚动",
+      "held": "可直接拖动时的中间位置",
+      "settled": "更新后的内容和结果",
+      "returned": "关闭或退出局部状态后恢复父页"
+    },
+    "drawer": {
+      "source": "原任务主页",
+      "held": "侧栏、正文和遮罩同进度",
+      "cancelled": "回拖取消位置",
+      "settled": "点范围后的主页",
+      "returned": "系统返回正确层级"
+    },
+    "gallery": {
+      "source": "演示入口",
+      "settled": "组件默认、选中及禁用状态"
+    },
+    "windowPage": {
+      "source": "助手页齿轮与当前设置",
+      "firstFrame": "覆盖底栏的整屏页、取消与保存",
+      "applied": "保存后运行时按需重载",
+      "returned": "取消或保存回到助手"
+    },
+    "systemWidget": {
+      "source": "系统卡片入口与对象",
+      "settled": "已到达对应任务或快速录入",
+      "returned": "按平台返回约定结束"
+    },
+    "assistantPage": {
+      "source": "助手会话与触发控件",
+      "firstFrame": "替换会话的整屏页与安全区",
+      "held": "返回手势中的页面位移",
+      "returned": "会话、滚动位置与输入草稿恢复"
+    }
   },
   "examples": {
     "account": {
       "scene": "account",
-      "actions": ["settings.account", "settings.sync"],
-      "observations": ["已登录时等待服务器校验期间仍显示当前账号", "旧账号的迟到响应不能修改新会话", "关闭后回实际来源"]
+      "actions": [
+        "settings.account",
+        "settings.sync"
+      ],
+      "observations": [
+        "已登录时等待服务器校验期间仍显示当前账号",
+        "旧账号的迟到响应不能修改新会话",
+        "关闭后回实际来源"
+      ]
     },
     "detail": {
       "scene": "editor",
-      "actions": ["task.edit.schedule", "task.edit.checklist", "task.edit.tags"],
-      "observations": ["日历、搜索和归档打开同一任务", "背景原位变暗白卡独立上移", "子表单优先返回并恢复原来源"]
+      "actions": [
+        "task.edit.schedule",
+        "task.edit.checklist",
+        "task.edit.tags"
+      ],
+      "observations": [
+        "日历、搜索和归档打开同一任务",
+        "背景原位变暗白卡独立上移",
+        "子表单优先返回并恢复原来源"
+      ]
     },
     "schedule": {
       "scene": "quick",
-      "actions": ["task.create.schedule", "task.edit.schedule", "schedule.date"],
-      "observations": ["同日时间段的开始日提前后，两端同时移动结束日", "先关闭子选择器，再返回排期", "取消保留父草稿"]
+      "actions": [
+        "task.create.schedule",
+        "task.edit.schedule",
+        "schedule.date"
+      ],
+      "observations": [
+        "同日时间段的开始日提前后，两端同时移动结束日",
+        "先关闭子选择器，再返回排期",
+        "取消保留父草稿"
+      ]
     },
     "calendar": {
       "scene": "calendar",
       "actions": [],
-      "observations": ["五周到五周与五周到六周的手指停住位置", "借位日期只切月", "展开换选保留首次锚周"]
+      "observations": [
+        "五周到五周与五周到六周的手指停住位置",
+        "借位日期只切月",
+        "展开换选保留首次锚周"
+      ]
     },
     "completion": {
       "scene": "today",
       "actions": [],
-      "observations": ["普通任务与重复实例分别勾选", "撤销只反转本次操作", "超时后任务保持完成"]
+      "observations": [
+        "普通任务与重复实例分别勾选",
+        "撤销只反转本次操作",
+        "超时后任务保持完成"
+      ]
     }
   }
 }

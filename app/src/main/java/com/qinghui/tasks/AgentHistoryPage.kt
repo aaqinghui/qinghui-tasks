@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhAssistantPage
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,8 +31,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.design.QhAlertDialog
 import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhIcon
@@ -68,20 +68,15 @@ internal fun AgentHistoryPage(
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<AgentConversationView?>(null) }
 
-    Dialog(
-        onDismissRequest = onBack,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Canvas) {
-            Column(Modifier.fillMaxSize()) {
-                QhTopAppBar(
-                    title = { Text("会话历史", style = MaterialTheme.typography.headlineSmall) },
-                    navigationIcon = {
-                        QhIconButton(onClick = onBack) {
-                            QhIcon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                        }
-                    },
-                )
+    QhAssistantPage {
+            QhTopAppBar(
+                title = { Text("会话历史", style = MaterialTheme.typography.headlineSmall) },
+                navigationIcon = {
+                    QhIconButton(onClick = onBack) {
+                        QhIcon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                    }
+                },
+            )
                 if (loading && conversations.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("正在加载会话", color = Muted)
@@ -123,8 +118,6 @@ internal fun AgentHistoryPage(
                     }
                 }
             }
-        }
-    }
 
     renameTarget?.let { target ->
         QhAlertDialog(

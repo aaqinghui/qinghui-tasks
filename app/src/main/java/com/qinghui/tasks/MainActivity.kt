@@ -399,6 +399,10 @@ private fun QinghuiApp(
     var managementStart by rememberSaveable(workspaceGeneration) { mutableStateOf(ManagementSection.Lists) }
     var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
+    var agentPageOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(mainSection) {
+        if (mainSection != MainSection.Assistant) agentPageOpen = false
+    }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -1498,6 +1502,8 @@ private fun QinghuiApp(
         bottomBar = {
             if (organization.selecting) {
                 TaskOrganizationActions(organization)
+            } else if (agentPageOpen && mainSection == MainSection.Assistant) {
+                // Assistant child pages are real pages and own the full window.
             } else if (visibleMainSections.size > 1) {
                 QhAppearanceScene(sectionScene(mainSection)) { QhBottomBar(
                     items = visibleMainSections.map { section ->
@@ -1581,6 +1587,7 @@ private fun QinghuiApp(
                             }
                         },
                         onTaskChanged = { syncController.requestSync(manual = false) },
+                        onPageOpenChange = { agentPageOpen = it },
                         projectNames = projects.associate { it.id to it.name },
                     )
                     MainSection.Tasks -> {

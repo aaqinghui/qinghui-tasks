@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhAssistantPage
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,8 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.agent.AgentPromptTemplate
 import com.qinghui.tasks.design.QhChip
 import com.qinghui.tasks.design.QhChipVariant
@@ -61,13 +61,8 @@ internal fun AgentSystemPromptPage(
         }
     }
 
-    Dialog(
-        onDismissRequest = onBack,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Canvas) {
-            Column(Modifier.fillMaxSize()) {
-                QhTopAppBar(
+    QhAssistantPage {
+            QhTopAppBar(
                     title = { Text("自定义系统提示词", style = MaterialTheme.typography.headlineSmall) },
                     navigationIcon = {
                         QhTextButton(onClick = onBack) { Text("取消") }
@@ -155,6 +150,4 @@ internal fun AgentSystemPromptPage(
                     Spacer(Modifier.height(QhSpacing.xl))
                 }
             }
-        }
-    }
 }

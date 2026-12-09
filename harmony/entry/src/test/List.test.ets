@@ -18,6 +18,7 @@ import agentSessionTimeTest from './AgentSessionTime.test';
 import agentModelConfigTest from './AgentModelConfig.test';
 import agentPromptStoreTest from './AgentPromptStore.test';
 import agentModelCatalogTest from './AgentModelCatalog.test';
+import agentProviderProfileTest from './AgentProviderProfile.test';
 import calendarViewLogicTest from './CalendarViewLogic.test';
 import behaviorVectorsTest from './BehaviorVectors.test';
 import reminderPlanTest from './ReminderPlan.test';
@@ -68,6 +69,7 @@ export default function testsuite() {
   agentModelConfigTest();
   agentPromptStoreTest();
   agentModelCatalogTest();
+  agentProviderProfileTest();
   calendarViewLogicTest();
   behaviorVectorsTest();
   reminderPlanTest();

@@ -19,10 +19,11 @@ import {
 import { AgentApprovalField, AgentApprovalSheet, AgentApprovalView } from './AgentApprovalSheet';
 import { AgentConversationView, AgentHistoryPage } from './AgentHistoryPage';
 import { AgentAssistantSettingsPage } from './AgentAssistantSettingsPage';
+import { AgentProviderSettingsPage } from './AgentProviderSettingsPage';
 import { AgentPromptManagerPage } from './AgentPromptPages';
 import { AgentSystemPromptPage } from './AgentSystemPromptPage';
 import { AgentToolSettingsPage } from './AgentToolSettingsPage';
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
 import { AgentPrompt } from '../agent/AgentPromptModels';
@@ -34,15 +35,20 @@ import {
   AgentThinkingLevels
 } from '../agent/AgentModelCatalog';
 import { AgentConfigDefaults } from '../agent/AgentModelConfigModels';
+import {
+  AgentModelEntry,
+  AgentProviderProfile
+} from '../agent/AgentProviderProfiles';
 import { QhAgentPromptChip } from './QhAgentPromptChip';
 import { requestQhInputFocus } from './QhFocus';
 
 const SUB_HISTORY: string = 'history';
 const SUB_SETTINGS: string = 'settings';
+const SUB_PROVIDERS: string = 'providers';
 const SUB_PROMPTS: string = 'prompts';
 const SUB_SYSTEM_PROMPT: string = 'systemPrompt';
 const SUB_TOOLS: string = 'tools';
-const CATALOG_TTL_MS: number = 5 * 60 * 1000;
+const SEND_BUTTON_SIZE: number = 44;
 
 interface AgentMessageJson {
   id?: string;
@@ -152,9 +158,11 @@ export struct AgentPage {
   @Param dark: boolean = false;
   @Param page: string = '';
   @Param active: boolean = true;
+  @Param backSignal: number = 0;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
+  @Event onPageOpenChange: (open: boolean) => void = (_open: boolean) => {};
   @Local draft: string = '';
   @Local snapshotView: AgentSnapshotView = new AgentSnapshotView();
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
@@ -177,6 +185,9 @@ export struct AgentPage {
   @Local historyError: string = '';
   @Local conversations: AgentConversationView[] = [];
   @Local promptItems: AgentPrompt[] = [];
+  @Local profiles: AgentProviderProfile[] = [];
+  @Local activeProfileId: string = '';
+  @Local activeProfileHasKey: boolean = false;
   @Local settings: AgentSettingsDraft = defaultAgentSettings();
   @Local enabledTools: string[] = [];
   @Local systemPrompt: string = '';
@@ -191,7 +202,6 @@ export struct AgentPage {
   @Local topInset: number = 0;
   @Local bottomInset: number = 0;
   private agentScroller: Scroller = new Scroller();
-  private subWindow: QhDialogWindow = new QhDialogWindow();
   private approvalWindow: QhDialogWindow = new QhDialogWindow();
   private deleteWindow: QhDialogWindow = new QhDialogWindow();
   private contextWindow: QhDialogWindow = new QhDialogWindow();
@@ -200,12 +210,11 @@ export struct AgentPage {
   private approvalRejectOnClose: boolean = false;
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
-  private catalogRequestedAt: number = 0;
   private followTimer: number = -1;
 
   aboutToAppear(): void {
     this.updateWindowInsets();
-    this.reloadSettings();
+    this.reloadProfiles();
     this.applyMarkdownJson(this.host.markdownSnapshot());
     this.snapshotView = this.parseSnapshot();
     this.applyModelsJson();
@@ -213,7 +222,6 @@ export struct AgentPage {
     if (this.host.approvalJson.length > 0) {
       this.onApprovalChanged();
     }
-    this.maybeRequestModels(false);
     this.scheduleFollow();
   }
 
@@ -223,7 +231,6 @@ export struct AgentPage {
       this.followTimer = -1;
     }
     const ui = this.getUIContext();
-    this.subWindow.close(ui);
     this.approvalWindow.close(ui);
     this.deleteWindow.close(ui);
     this.contextWindow.close(ui);
@@ -289,15 +296,28 @@ export struct AgentPage {
     }
     this.approval = parsed;
     this.hasApproval = true;
-    if (this.active) {
+    if (this.active && this.subPage.length === 0) {
       this.openApprovalWindow();
     }
   }
 
   @Monitor('active')
   onActiveChanged(): void {
-    if (this.active && this.hasApproval && !this.approvalWindowOpen) {
+    if (!this.active && this.subPage.length > 0) {
+      this.subPage = '';
+      this.onPageOpenChange(false);
+    }
+    if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
       this.openApprovalWindow();
+    }
+  }
+
+  @Monitor('backSignal')
+  onBackSignalChanged(): void {
+    if (this.subPage === SUB_PROVIDERS) {
+      this.openSubPage(SUB_SETTINGS);
+    } else if (this.subPage.length > 0) {
+      this.closeSubPage();
     }
   }
 
@@ -313,8 +333,7 @@ export struct AgentPage {
 
   @Monitor('host.configReady', 'host.hasModelConfig')
   onConfigReady(): void {
-    this.reloadSettings();
-    this.maybeRequestModels(false);
+    this.reloadProfiles();
   }
 
   @Monitor('host.promptsReady')
@@ -324,10 +343,22 @@ export struct AgentPage {
 
   @Monitor('host.ready', 'host.connecting')
   onRuntimeStateChanged(): void {
-    if (this.host.ready && !this.host.connecting && this.host.hasModelConfig &&
-      !this.catalogLoaded && !this.catalogLoading) {
-      this.maybeRequestModels(false);
+    this.reloadProfiles();
+  }
+
+  @Monitor('host.error')
+  onHostErrorChanged(): void {
+    if (this.host.error.length > 0 && this.catalogLoading) {
+      this.catalogLoading = false;
+      this.catalogError = this.host.error;
     }
+  }
+
+  private reloadProfiles(): void {
+    this.profiles = this.host.profiles();
+    this.activeProfileId = this.host.activeProfileId();
+    this.activeProfileHasKey = this.host.hasKeyForProfile(this.activeProfileId);
+    this.reloadSettings();
   }
 
   private reloadSettings(): void {
@@ -383,19 +414,18 @@ export struct AgentPage {
     this.historyLoading = false;
   }
 
-  private maybeRequestModels(force: boolean): void {
-    if (!force && this.catalogLoaded && Date.now() - this.catalogRequestedAt < CATALOG_TTL_MS) {
+  /** Remote models are only requested after the user confirms the refresh action. */
+  private requestRemoteModels(): void {
+    if (this.catalogLoading) {
       return;
     }
-    if (!force && this.catalogLoading && Date.now() - this.catalogRequestedAt < 10000) {
+    if (!this.host.ready) {
+      this.catalogLoading = false;
+      this.catalogError = '助手尚未连接，请稍后再试';
       return;
     }
-    if (!this.host.ready || this.host.connecting) {
-      return;
-    }
-    this.catalogLoading = true;
     this.catalogError = '';
-    this.catalogRequestedAt = Date.now();
+    this.catalogLoading = true;
     this.host.requestModels();
   }
 
@@ -634,6 +664,10 @@ export struct AgentPage {
     return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready;
   }
 
+  private canSend(): boolean {
+    return this.canCompose() && !this.busy() && this.draft.trim().length > 0;
+  }
+
   private hasStreaming(): boolean {
     return this.snapshotView.hasStreaming;
   }
@@ -647,66 +681,106 @@ export struct AgentPage {
     return blocks === undefined ? [] : blocks;
   }
 
-  private currentModelInfo(): AgentModelInfo | undefined {
-    return this.catalog.find(this.settings.provider, this.settings.api, this.settings.model);
+  private activeProfile(): AgentProviderProfile | undefined {
+    const stored = this.profiles.find((profile: AgentProviderProfile) =>
+      profile.id === this.activeProfileId);
+    if (stored !== undefined) {
+      return stored;
+    }
+    const enabled = this.profiles.find((profile: AgentProviderProfile) => profile.enabled);
+    return enabled !== undefined ? enabled : this.profiles[0];
+  }
+
+  private activeProfileModel(): AgentModelEntry | undefined {
+    const profile = this.activeProfile();
+    if (profile === undefined) {
+      return undefined;
+    }
+    return profile.models.find((entry: AgentModelEntry) => entry.id === profile.selectedModel);
+  }
+
+  private currentRemoteModel(): AgentModelInfo | undefined {
+    const profile = this.activeProfile();
+    if (profile === undefined) {
+      return undefined;
+    }
+    return this.catalog.find(profile.preset, profile.api, profile.selectedModel);
   }
 
   private modelDisplayName(): string {
-    if (!this.host.hasModelConfig) {
+    const profile = this.activeProfile();
+    if (profile === undefined || !this.activeProfileHasKey) {
       return '未配置模型';
     }
-    const info = this.currentModelInfo();
-    if (info !== undefined) {
-      return info.displayName();
+    const entry = this.activeProfileModel();
+    if (entry !== undefined) {
+      return entry.displayName();
     }
-    return this.settings.model.length > 0 ? this.settings.model : '未配置模型';
+    return profile.selectedModel.length > 0 ? profile.selectedModel : '未配置模型';
   }
 
   private providerDisplayName(): string {
-    return AgentProviderTable.providerName(this.settings.provider);
+    const profile = this.activeProfile();
+    return profile === undefined ? '' : profile.name;
   }
 
   private topModels(): AgentModelItemUi[] {
     const items: AgentModelItemUi[] = [];
-    const models = this.catalog.models(this.settings.provider, this.settings.api);
-    for (const model of models) {
-      items.push(new AgentModelItemUi(model.id, model.displayName(), model.api));
+    for (const profile of this.profiles) {
+      if (!profile.enabled) {
+        continue;
+      }
+      for (const entry of profile.models) {
+        items.push(new AgentModelItemUi(
+          entry.id,
+          entry.displayName(),
+          profile.api,
+          profile.id,
+          profile.name,
+        ));
+      }
     }
-    if (this.settings.model.length > 0 &&
-      !items.some((item: AgentModelItemUi) => item.id === this.settings.model)) {
-      items.push(new AgentModelItemUi(this.settings.model, this.modelDisplayName(), this.settings.api));
+    const active = this.activeProfile();
+    if (active !== undefined && active.selectedModel.length > 0 &&
+      !items.some((item: AgentModelItemUi) =>
+        item.id === active.selectedModel && item.profileId === active.id)) {
+      items.push(new AgentModelItemUi(
+        active.selectedModel,
+        this.modelDisplayName(),
+        active.api,
+        active.id,
+        active.name,
+      ));
     }
     return items;
   }
 
-  private reasoning(): boolean {
-    const info = this.currentModelInfo();
-    return info !== undefined && info.reasoning;
+  private thinkingLevels(): string[] {
+    const info = this.currentRemoteModel();
+    return info === undefined ? [] : info.thinkingLevels;
   }
 
   private thinkingChoices(): string[] {
-    const info = this.currentModelInfo();
-    const levels = info === undefined ? [] : info.thinkingLevels;
+    const levels = this.thinkingLevels();
     const choices: string[] = [AgentThinkingLevels.OFF];
-    for (const level of levels) {
-      if (level !== AgentThinkingLevels.OFF && choices.indexOf(level) < 0) {
-        choices.push(level);
-      }
-    }
     if (levels.length === 0) {
       for (const level of AgentThinkingLevels.all()) {
         if (choices.indexOf(level) < 0) {
           choices.push(level);
         }
       }
+      return choices;
+    }
+    for (const level of levels) {
+      if (level !== AgentThinkingLevels.OFF && choices.indexOf(level) < 0) {
+        choices.push(level);
+      }
     }
     return choices;
   }
 
   private effectiveThinking(): string {
-    const info = this.currentModelInfo();
-    const levels = info === undefined ? [] : info.thinkingLevels;
-    return AgentThinkingLevels.clamp(this.settings.thinkingLevel, levels);
+    return AgentThinkingLevels.clamp(this.settings.thinkingLevel, this.thinkingLevels());
   }
 
   private thinkingLabel(level: string): string {
@@ -737,12 +811,45 @@ export struct AgentPage {
   }
 
   private selectModel(item: AgentModelItemUi): void {
-    try {
-      this.host.saveModel(this.settings.provider, this.settings.api, item.id);
-      this.settings = this.settingsWith(item.id, this.settings.thinkingLevel);
-      this.host.error = '';
-    } catch (_) {
+    const target = this.profiles.find((profile: AgentProviderProfile) =>
+      profile.id === item.profileId);
+    if (target === undefined ||
+      !target.models.some((entry: AgentModelEntry) => entry.id === item.id)) {
+      return;
+    }
+    const previous = this.activeProfile();
+    if (!this.host.selectProvider(target.id) || !this.host.selectModel(target.id, item.id)) {
       this.host.error = '切换模型失败，请重试';
+      return;
+    }
+    this.reloadProfiles();
+    this.host.error = '';
+    if (!this.activeProfileHasKey) {
+      this.host.error = `「${target.name}」还没有填写 API Key`;
+      this.openSubPage(SUB_SETTINGS);
+      return;
+    }
+    const restart = previous === undefined || previous.id !== target.id ||
+      previous.api !== target.api || previous.baseUrl !== target.baseUrl;
+    if (restart) {
+      this.host.connecting = true;
+      this.host.restartRuntime(this.hostContext()).catch(() => {});
+    }
+  }
+
+  private activateProfile(profileId: string): void {
+    const previous = this.activeProfile();
+    if (!this.host.selectProvider(profileId)) {
+      return;
+    }
+    this.reloadProfiles();
+    this.catalog = AgentModelCatalog.parse('');
+    this.catalogLoaded = false;
+    this.catalogError = '';
+    this.host.error = '';
+    if (previous === undefined || previous.id !== profileId) {
+      this.host.connecting = this.host.hasModelConfig;
+      this.host.restartRuntime(this.hostContext()).catch(() => {});
     }
   }
 
@@ -942,7 +1049,7 @@ export struct AgentPage {
     }
     this.hasDeleteApproval = false;
     this.deleteWindow.close(this.getUIContext());
-    if (this.active && this.hasApproval && !this.approvalWindowOpen) {
+    if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
       this.openApprovalWindow();
     }
   }
@@ -950,13 +1057,13 @@ export struct AgentPage {
   private openSubPage(name: string): void {
     this.clearFocusAndKeyboard();
     this.subPage = name;
+    this.onPageOpenChange(true);
     if (name === SUB_HISTORY) {
       this.historyError = '';
       this.historyLoading = this.conversations.length === 0;
       this.host.requestHistory();
     } else if (name === SUB_SETTINGS) {
-      this.settings = this.host.settingsDraft();
-      this.maybeRequestModels(false);
+      this.reloadProfiles();
     } else if (name === SUB_PROMPTS) {
       this.reloadPrompts();
     } else if (name === SUB_SYSTEM_PROMPT) {
@@ -964,38 +1071,70 @@ export struct AgentPage {
     } else if (name === SUB_TOOLS) {
       this.enabledTools = this.host.enabledTools();
     }
-    this.subWindow.show(
-      this.getUIContext(),
-      this.dark,
-      () => { this.subPageHost(); },
-      () => { this.subPage = ''; },
-      'fullScreen',
-    );
   }
 
   private closeSubPage(): void {
-    this.subWindow.close(this.getUIContext());
+    this.subPage = '';
+    this.onPageOpenChange(false);
+    if (this.active && this.hasApproval && !this.approvalWindowOpen) {
+      this.openApprovalWindow();
+    }
   }
 
-  private async saveAssistantSettings(draft: AgentSettingsDraft, apiKey: string): Promise<string> {
-    const previous = this.settings;
-    const restart = apiKey.trim().length > 0 || previous.provider !== draft.provider ||
-      previous.api !== draft.api || previous.baseUrl !== draft.baseUrl;
-    try {
-      await this.host.saveSettingsDraft(draft, apiKey, this.hostContext());
-      this.settings = this.host.settingsDraft();
-      this.enabledTools = this.host.enabledTools();
-      this.systemPrompt = this.host.promptTemplate();
-      if (restart) {
-        this.catalog = AgentModelCatalog.parse('');
-        this.catalogLoaded = false;
-      }
-      this.maybeRequestModels(true);
-      return '';
-    } catch (error) {
-      const failure = error as Error;
-      return failure.message.length > 0 ? failure.message : '无法保存 API Key，请重新填写';
+  private async saveProfile(profile: AgentProviderProfile, apiKey: string): Promise<string> {
+    const previous = this.activeProfile();
+    const saved = await this.host.updateProvider(
+      profile.id,
+      profile.name,
+      profile.api,
+      profile.baseUrl,
+      profile.selectedModel,
+      profile.models,
+      apiKey,
+    );
+    if (!saved) {
+      return '保存失败，请检查接口地址、模型和 API Key';
     }
+    this.reloadProfiles();
+    this.host.error = '';
+    const restart = previous === undefined || previous.id !== profile.id ||
+      previous.api !== profile.api || previous.baseUrl !== profile.baseUrl ||
+      apiKey.trim().length > 0;
+    if (restart) {
+      this.catalog = AgentModelCatalog.parse('');
+      this.catalogLoaded = false;
+      this.catalogError = '';
+      this.host.connecting = true;
+      await this.host.restartRuntime(this.hostContext());
+    }
+    return '';
+  }
+
+  private addProvider(preset: string, api: string, name: string): string {
+    const added = this.host.addProvider(preset, api, name);
+    if (added === undefined) {
+      return '无法添加提供商';
+    }
+    this.activateProfile(added.id);
+    this.openSubPage(SUB_SETTINGS);
+    return '';
+  }
+
+  private toggleProvider(profile: AgentProviderProfile, enabled: boolean): string {
+    const wasActive = this.activeProfileId === profile.id;
+    if (!this.host.setProviderEnabled(profile.id, enabled)) {
+      return '至少保留一个启用的提供商';
+    }
+    this.reloadProfiles();
+    if (wasActive && !enabled) {
+      this.host.connecting = this.host.hasModelConfig;
+      this.host.restartRuntime(this.hostContext()).catch(() => {});
+    }
+    return '';
+  }
+
+  private remoteModelsFor(profile: AgentProviderProfile): AgentModelInfo[] {
+    return this.catalog.models(profile.preset, profile.api);
   }
 
   private saveSystemPrompt(prompt: string): string {
@@ -1083,10 +1222,11 @@ export struct AgentPage {
         providerName: this.providerDisplayName(),
         models: this.topModels(),
         selectedModelId: this.settings.model,
+        selectedProfileId: this.activeProfileId,
         configured: this.host.hasModelConfig,
         loading: this.catalogLoading,
         error: this.catalogError,
-        onOpen: () => { this.maybeRequestModels(false); },
+        onOpen: () => {},
         onSelect: (item: AgentModelItemUi) => { this.selectModel(item); },
         onOpenSettings: () => { this.openSubPage(SUB_SETTINGS); }
       })
@@ -1156,11 +1296,6 @@ export struct AgentPage {
           Text('还没有自定义提示词')
             .fontSize(QhType.bodySmallSize)
             .fontColor(qhColors(this.dark).muted)
-          QhTextButton({
-            label: '添加提示词',
-            dark: this.dark,
-            onTap: () => { this.openSubPage(SUB_PROMPTS); }
-          })
         } else {
           Column({ space: QhSpacing.xs }) {
             ForEach(this.promptRows(), (row: AgentPrompt[], index: number) => {
@@ -1183,11 +1318,6 @@ export struct AgentPage {
             }, (row: AgentPrompt[], index: number) => `prompt-row-${index}`)
           }
           .width('100%')
-          QhTextButton({
-            label: '管理提示词',
-            dark: this.dark,
-            onTap: () => { this.openSubPage(SUB_PROMPTS); }
-          })
         }
       }
     }
@@ -1199,14 +1329,14 @@ export struct AgentPage {
   @Builder
   backToLatestButton() {
     Row({ space: QhSpacing.xxs }) {
-      QhIcon({ name: 'arrow_down', color: qhColors(this.dark).primary, iconSize: 18 })
+      QhIcon({ name: 'arrow_down', color: qhColors(this.dark).surface, iconSize: 18 })
       Text('回到最新')
         .fontSize(QhType.labelLargeSize)
-        .fontColor(qhColors(this.dark).ink)
+        .fontColor(qhColors(this.dark).surface)
     }
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.sm, right: QhSpacing.sm })
-    .backgroundColor(qhColors(this.dark).surface)
+    .backgroundColor(qhColors(this.dark).ink)
     .borderRadius(QhRadius.pill)
     .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 2 })
     .margin({ right: QhSpacing.md, bottom: QhSpacing.sm })
@@ -1315,22 +1445,22 @@ export struct AgentPage {
 
   @Builder
   composer() {
-    Column({ space: QhSpacing.xs }) {
-      QhTextField({
-        focusId: 'agent-composer',
-        value: this.draft,
-        placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
-        dark: this.dark,
-        multiline: true,
-        autoGrow: true,
-        submitOnEnter: true,
-        filled: true,
-        isEnabled: this.canCompose(),
-        onValueChange: (value: string) => { this.draft = value; },
-        onSubmit: () => { this.send(); }
-      })
-      Row({ space: QhSpacing.xs }) {
-        if (this.reasoning()) {
+    Column() {
+      Column({ space: QhSpacing.xxs }) {
+        QhTextField({
+          focusId: 'agent-composer',
+          value: this.draft,
+          placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
+          dark: this.dark,
+          multiline: true,
+          autoGrow: true,
+          submitOnEnter: true,
+          filled: true,
+          isEnabled: this.canCompose(),
+          onValueChange: (value: string) => { this.draft = value; },
+          onSubmit: () => { this.send(); }
+        })
+        Row({ space: QhSpacing.xs }) {
           QhChip({
             label: `思考·${this.thinkingLabel(this.effectiveThinking())}`,
             selected: true,
@@ -1345,30 +1475,50 @@ export struct AgentPage {
               );
             }
           })
+          Blank()
+          if (this.busy()) {
+            QhButton({
+              label: '停止',
+              tone: 'secondary',
+              dark: this.dark,
+              onTap: () => { this.host.stopGeneration(); }
+            })
+          } else {
+            Stack({ alignContent: Alignment.Center }) {
+              QhIcon({
+                name: 'arrow_up',
+                color: this.canSend()
+                  ? qhColors(this.dark).surface : qhColors(this.dark).muted,
+                iconSize: 20
+              })
+            }
+            .width(SEND_BUTTON_SIZE)
+            .height(SEND_BUTTON_SIZE)
+            .borderRadius(SEND_BUTTON_SIZE / 2)
+            .backgroundColor(this.canSend()
+              ? qhColors(this.dark).ink : qhColors(this.dark).controlSurface)
+            .onClick(() => {
+              if (this.canSend()) {
+                this.send();
+              }
+            })
+            .accessibilityGroup(true)
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityText('发送')
+          }
         }
-        Blank()
-        if (this.busy()) {
-          QhButton({
-            label: '停止',
-            tone: 'secondary',
-            dark: this.dark,
-            onTap: () => { this.host.stopGeneration(); }
-          })
-        } else {
-          QhButton({
-            label: '发送',
-            dark: this.dark,
-            isEnabled: this.canCompose() && this.draft.trim().length > 0,
-            onTap: () => { this.send(); }
-          })
-        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .alignItems(VerticalAlign.Center)
+      .padding(QhSpacing.xs)
+      .backgroundColor(qhColors(this.dark).surface)
+      .border({ width: QhBorder.hairline, color: qhColors(this.dark).line })
+      .borderRadius(QhRadius.xl)
     }
     .width('100%')
-    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm,
-      bottom: QhSpacing.sm })
+    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs,
+      bottom: QhSpacing.xs })
     .backgroundColor(qhColors(this.dark).canvas)
   }
 
@@ -1510,6 +1660,42 @@ export struct AgentPage {
     })
   }
 
+  private settingsProfile(): AgentProviderProfile {
+    const profile = this.activeProfile();
+    if (profile !== undefined) {
+      return profile;
+    }
+    return new AgentProviderProfile(
+      '',
+      this.settings.provider,
+      AgentProviderTable.providerName(this.settings.provider),
+      this.settings.api,
+      this.settings.baseUrl,
+      true,
+      [],
+      this.settings.model,
+    );
+  }
+
+  @Builder
+  providerSettingsHost() {
+    AgentProviderSettingsPage({
+      dark: this.dark,
+      topInset: this.topInset,
+      bottomInset: this.bottomInset,
+      profiles: this.profiles,
+      activeProfileId: this.activeProfileId,
+      onBack: () => { this.openSubPage(SUB_SETTINGS); },
+      onSelect: (profile: AgentProviderProfile) => {
+        this.activateProfile(profile.id);
+        this.openSubPage(SUB_SETTINGS);
+      },
+      onAdd: (preset: string, api: string, name: string) => this.addProvider(preset, api, name),
+      onToggle: (profile: AgentProviderProfile, enabled: boolean) =>
+        this.toggleProvider(profile, enabled)
+    })
+  }
+
   @Builder
   subPageHost() {
     if (this.subPage === SUB_HISTORY) {
@@ -1519,14 +1705,19 @@ export struct AgentPage {
         dark: this.dark,
         topInset: this.topInset,
         bottomInset: this.bottomInset,
-        initial: this.settings,
-        catalog: this.catalog,
+        initial: this.settingsProfile(),
+        hasApiKey: this.activeProfileHasKey,
+        remoteModels: this.remoteModelsFor(this.settingsProfile()),
         loading: this.catalogLoading,
         catalogError: this.catalogError,
         onBack: () => { this.closeSubPage(); },
-        onRefresh: () => { this.maybeRequestModels(true); },
-        onSave: (draft: AgentSettingsDraft, apiKey: string) => this.saveAssistantSettings(draft, apiKey)
+        onOpenProviders: () => { this.openSubPage(SUB_PROVIDERS); },
+        onRefresh: () => { this.requestRemoteModels(); },
+        onSave: (profile: AgentProviderProfile, apiKey: string) =>
+          this.saveProfile(profile, apiKey)
       })
+    } else if (this.subPage === SUB_PROVIDERS) {
+      this.providerSettingsHost()
     } else if (this.subPage === SUB_PROMPTS) {
       AgentPromptManagerPage({
         dark: this.dark,
@@ -1571,7 +1762,8 @@ export struct AgentPage {
     }
   }
 
-  build() {
+  @Builder
+  chatPage() {
     Column() {
       this.topBar()
       if (this.isEmpty()) {
@@ -1637,5 +1829,13 @@ export struct AgentPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  build() {
+    if (this.subPage.length > 0) {
+      this.subPageHost()
+    } else {
+      this.chatPage()
+    }
   }
 }

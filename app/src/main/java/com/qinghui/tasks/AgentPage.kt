@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +64,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.agent.AgentModelCatalog
 import com.qinghui.tasks.agent.AgentModelConfigStore
+import com.qinghui.tasks.agent.AgentModelEntry
 import com.qinghui.tasks.agent.AgentPromptStore
+import com.qinghui.tasks.agent.AgentProviderProfile
 import com.qinghui.tasks.agent.AgentRuntimeHost
 import com.qinghui.tasks.agent.AgentToolCatalog
 import com.qinghui.tasks.design.QhAgentModelItem
@@ -95,9 +98,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class AgentSubPage { History, Settings, Prompts, SystemPrompt, Tools }
-
-private const val CATALOG_TTL_MS = 5 * 60 * 1000L
+private enum class AgentSubPage { History, Settings, Providers, Prompts, SystemPrompt, Tools }
 
 private fun Modifier.clearFocusOnTap(
     focusManager: FocusManager,
@@ -114,6 +115,7 @@ private fun Modifier.clearFocusOnTap(
 internal fun AgentPage(
     onOpenTask: (String) -> Unit = {},
     onTaskChanged: () -> Unit = {},
+    onPageOpenChange: (Boolean) -> Unit = {},
     projectNames: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
@@ -125,7 +127,12 @@ internal fun AgentPage(
     val promptStore = remember(context) { AgentPromptStore(context) }
     val scope = rememberCoroutineScope()
 
-    var settingsForm by remember { mutableStateOf(configStore.settingsForm()) }
+    var profiles by remember { mutableStateOf(configStore.profiles()) }
+    var activeProfileId by remember { mutableStateOf(configStore.activeProfileId()) }
+    var activeProfileHasKey by remember {
+        mutableStateOf(configStore.hasKeyForProfile(configStore.activeProfileId()))
+    }
+    var thinkingLevel by remember { mutableStateOf(configStore.thinkingLevel()) }
     var configured by remember { mutableStateOf(host.hasConfig()) }
     var connecting by remember { mutableStateOf(host.hasConfig() && !host.isAgentReady()) }
     var online by remember { mutableStateOf(true) }
@@ -154,7 +161,6 @@ internal fun AgentPage(
     var catalog by remember { mutableStateOf(AgentModelCatalog.parse(host.lastModels())?.toUi()) }
     var catalogLoading by remember { mutableStateOf(false) }
     var catalogError by remember { mutableStateOf("") }
-    var catalogRequestedAt by remember { mutableLongStateOf(0L) }
     var thinkingMenuOpen by remember { mutableStateOf(false) }
     var promptItems by remember { mutableStateOf(promptStore.list().map { AgentPromptItem(it.id, it.label, it.content) }) }
     var enabledTools by remember { mutableStateOf(configStore.loadDraft().enabledTools) }
@@ -171,11 +177,19 @@ internal fun AgentPage(
         promptItems = promptStore.list().map { AgentPromptItem(it.id, it.label, it.content) }
     }
 
-    fun requestCatalog(force: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!force && catalog != null && now - catalogRequestedAt < CATALOG_TTL_MS) return
-        catalogRequestedAt = now
-        catalogLoading = catalog == null
+    fun reloadProfiles() {
+        profiles = configStore.profiles()
+        activeProfileId = configStore.activeProfileId()
+        activeProfileHasKey = configStore.hasKeyForProfile(activeProfileId)
+        configured = activeProfileHasKey &&
+            profiles.firstOrNull { it.id == activeProfileId }?.selectedModel?.isNotBlank() == true
+    }
+
+    /** Remote models are only requested after the user confirms the refresh action. */
+    fun requestRemoteModels() {
+        if (catalogLoading) return
+        catalogError = ""
+        catalogLoading = true
         host.requestModels()
     }
 
@@ -187,15 +201,13 @@ internal fun AgentPage(
             historyError = ""
             host.requestHistory()
         }
-        if (page == AgentSubPage.Settings) {
-            catalogError = ""
-            requestCatalog()
-        }
         subPage = page
+        onPageOpenChange(true)
     }
 
     fun closePage() {
         subPage = null
+        onPageOpenChange(false)
     }
 
     fun resetConversationView() {
@@ -225,9 +237,6 @@ internal fun AgentPage(
                 runStatus = "idle"
                 contextMessage = null
                 selectionMessageId = null
-                if (catalog == null) {
-                    requestCatalog()
-                }
                 if (historyLoading && subPage == AgentSubPage.History) {
                     host.requestHistory()
                 }
@@ -292,9 +301,6 @@ internal fun AgentPage(
             "agentModels" -> {
                 val parsed = AgentModelCatalog.parse(event.toString())
                 if (parsed != null) {
-                    if (configStore.reconcileModelCatalog(parsed)) {
-                        settingsForm = configStore.settingsForm()
-                    }
                     catalog = parsed.toUi()
                     catalogError = ""
                 } else {
@@ -345,9 +351,6 @@ internal fun AgentPage(
         }
         host.lastApproval()?.let { raw ->
             runCatching { applyEvent(JSONObject(raw)) }
-        }
-        if (configured) {
-            requestCatalog()
         }
         host.events.collectLatest { event -> applyEvent(event) }
     }
@@ -402,40 +405,81 @@ internal fun AgentPage(
         }
     }
 
-    val currentModel = catalog?.model(settingsForm.provider, settingsForm.api, settingsForm.model)
-    val currentProviderName = catalog?.provider(settingsForm.provider)?.name
-        ?: AgentProviderDefaults.provider(settingsForm.provider).name
-    val modelName = if (!configured) {
-        "未配置模型"
-    } else {
-        currentModel?.name?.ifBlank { settingsForm.model }
-            ?: settingsForm.model.ifBlank { "未配置模型" }
+    val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
+        ?: profiles.firstOrNull { it.enabled }
+    val activeModelEntry = activeProfile?.model(activeProfile.selectedModel)
+    val currentProviderName = activeProfile?.name.orEmpty()
+    val currentRemoteModel = activeProfile?.let {
+        catalog?.model(it.preset, it.api, it.selectedModel)
     }
-    val thinkingLevels = currentModel?.thinkingLevels.orEmpty()
-    val effectiveThinking = AgentThinkingLevels.clamp(settingsForm.thinkingLevel, thinkingLevels)
-    val reasoning = currentModel?.reasoning == true
-    val topModels = buildList {
-        addAll(catalog?.models(settingsForm.provider, settingsForm.api).orEmpty())
-        if (none { it.id == settingsForm.model } && settingsForm.model.isNotBlank()) {
-            add(
-                AgentModelUi(
-                    provider = settingsForm.provider,
-                    id = settingsForm.model,
-                    name = modelName,
-                    api = settingsForm.api,
-                ),
+    val modelName = when {
+        activeProfile == null -> "未配置模型"
+        !activeProfileHasKey -> "未配置模型"
+        activeModelEntry != null -> activeModelEntry.displayName
+        activeProfile.selectedModel.isNotBlank() -> activeProfile.selectedModel
+        else -> "未配置模型"
+    }
+    val thinkingLevels = currentRemoteModel?.thinkingLevels.orEmpty()
+    val effectiveThinking = AgentThinkingLevels.clamp(thinkingLevel, thinkingLevels)
+    val topModels = profiles.filter { it.enabled }.flatMap { profile ->
+        profile.models.map { model ->
+            QhAgentModelItem(
+                id = model.id,
+                name = model.displayName,
+                api = profile.api,
+                profileId = profile.id,
+                providerName = profile.name,
             )
         }
     }
 
     fun selectModel(item: QhAgentModelItem) {
-        val form = settingsForm.copy(model = item.id)
-        if (configStore.saveSettingsForm(form, "")) {
-            settingsForm = configStore.settingsForm()
-            configured = true
-            error = ""
-        } else {
+        val target = profiles.firstOrNull { it.id == item.profileId } ?: return
+        if (!target.models.any { it.id == item.id }) return
+        if (!configStore.selectProvider(target.id) ||
+            !configStore.selectModel(target.id, item.id)
+        ) {
             error = "切换模型失败，请重试"
+            return
+        }
+        val previousProfile = activeProfile
+        reloadProfiles()
+        error = ""
+        if (!activeProfileHasKey) {
+            error = "「${target.name}」还没有填写 API Key"
+            openPage(AgentSubPage.Settings)
+            return
+        }
+        val restart = previousProfile?.id != target.id ||
+            previousProfile?.api != target.api ||
+            previousProfile?.baseUrl != target.baseUrl
+        if (restart) {
+            connecting = true
+            approval = null
+            deleteConfirm = null
+            host.recreateWebView()
+        }
+    }
+
+    fun activateProfile(profileId: String) {
+        val previous = profiles.firstOrNull { it.id == activeProfileId }
+        if (!configStore.selectProvider(profileId)) return
+        reloadProfiles()
+        catalog = null
+        catalogError = ""
+        error = ""
+        if (previous?.id != profileId) {
+            connecting = configured
+            approval = null
+            deleteConfirm = null
+            host.recreateWebView()
+        }
+    }
+
+    BackHandler(enabled = pageActive && subPage != null) {
+        when (subPage) {
+            AgentSubPage.Providers -> openPage(AgentSubPage.Settings)
+            else -> closePage()
         }
     }
 
@@ -446,15 +490,13 @@ internal fun AgentPage(
                 QhAgentModelMenu(
                     modelName = modelName,
                     providerName = currentProviderName,
-                    models = topModels.map { QhAgentModelItem(it.id, it.name, it.api) },
-                    selectedModelId = settingsForm.model,
+                    models = topModels,
+                    selectedModelId = activeProfile?.selectedModel.orEmpty(),
+                    selectedProfileId = activeProfileId,
                     configured = configured,
-                    loading = catalogLoading,
-                    error = catalogError,
-                    onOpen = {
-                        catalogError = ""
-                        requestCatalog()
-                    },
+                    loading = false,
+                    error = "",
+                    onOpen = {},
                     onSelect = ::selectModel,
                     onOpenSettings = { openPage(AgentSubPage.Settings) },
                 )
@@ -477,7 +519,6 @@ internal fun AgentPage(
                                 QhMenuOption(
                                     "历史记录",
                                     icon = Icons.Filled.List,
-                                    enabled = configured,
                                     onClick = { openPage(AgentSubPage.History) },
                                 ),
                                 QhMenuOption(
@@ -519,7 +560,6 @@ internal fun AgentPage(
                         composerFocus.requestFocus()
                         keyboardController?.show()
                     },
-                    onManagePrompts = { openPage(AgentSubPage.Prompts) },
                     modifier = Modifier.fillMaxSize().clearFocusOnTap(focusManager, keyboardController),
                 )
             } else {
@@ -529,10 +569,10 @@ internal fun AgentPage(
                         .fillMaxSize()
                         .clearFocusOnTap(focusManager, keyboardController),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = QhSpacing.md,
+                        horizontal = QhSpacing.lg,
                         vertical = QhSpacing.sm,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(QhSpacing.md),
                 ) {
                     items(messages, key = { it.id }) { message ->
                         AgentMessageRow(
@@ -689,11 +729,7 @@ internal fun AgentPage(
             configured = configured,
             enabled = configured && online && !connecting && hostState.agentReady,
             busy = runStatus != "idle" || hostState.awaitingReply || streaming != null,
-            thinkingLabel = if (reasoning) {
-                "思考·${AgentThinkingLevels.label(effectiveThinking)}"
-            } else {
-                null
-            },
+            thinkingLabel = "思考·${AgentThinkingLevels.label(effectiveThinking)}",
             onThinkingClick = { thinkingMenuOpen = true },
             focusRequester = composerFocus,
             onSend = {
@@ -741,39 +777,81 @@ internal fun AgentPage(
     }
 
     if (subPage == AgentSubPage.Settings) {
-        AgentAssistantSettingsPage(
-            initial = settingsForm,
-            models = catalog?.models.orEmpty(),
-            loading = catalogLoading,
-            catalogError = catalogError,
-            onRefresh = {
-                catalogError = ""
-                requestCatalog(force = true)
+        val profile = profiles.firstOrNull { it.id == activeProfileId }
+        if (profile != null) {
+            AgentAssistantSettingsPage(
+                initial = profile,
+                hasApiKey = activeProfileHasKey,
+                remoteModels = catalog?.models(profile.preset, profile.api).orEmpty(),
+                loading = catalogLoading,
+                catalogError = catalogError,
+                onBack = ::closePage,
+                onOpenProviders = { openPage(AgentSubPage.Providers) },
+                onRefresh = { requestRemoteModels() },
+                onSave = { updated, apiKey ->
+                    val previous = configStore.profile(profile.id)
+                    val saved = configStore.updateProvider(
+                        profileId = profile.id,
+                        name = updated.name,
+                        api = updated.api,
+                        baseUrl = updated.baseUrl,
+                        model = updated.selectedModel,
+                        models = updated.models,
+                        apiKey = apiKey,
+                    )
+                    if (saved) {
+                        reloadProfiles()
+                        configured = activeProfileHasKey
+                        error = ""
+                        closePage()
+                        val restart = previous?.api != updated.api ||
+                            previous?.baseUrl != updated.baseUrl ||
+                            apiKey.isNotBlank()
+                        if (restart) {
+                            catalog = null
+                            connecting = true
+                            approval = null
+                            deleteConfirm = null
+                            host.recreateWebView()
+                        }
+                    }
+                    saved
+                },
+            )
+        }
+    }
+
+    if (subPage == AgentSubPage.Providers) {
+        AgentProviderSettingsPage(
+            profiles = profiles,
+            activeProfileId = activeProfileId,
+            onBack = { openPage(AgentSubPage.Settings) },
+            onSelect = { profile ->
+                activateProfile(profile.id)
+                openPage(AgentSubPage.Settings)
             },
-            onBack = ::closePage,
-            onSave = { form, apiKey ->
-                val previous = settingsForm
-                val saved = configStore.saveSettingsForm(form, apiKey)
-                if (saved) {
-                    settingsForm = configStore.settingsForm()
-                    configured = true
-                    error = ""
-                    closePage()
-                    val restart = previous.provider != form.provider ||
-                        previous.api != form.api ||
-                        previous.baseUrl != form.baseUrl ||
-                        apiKey.isNotBlank()
-                    if (restart) {
-                        connecting = true
-                        catalog = null
-                        catalogLoading = true
-                        approval = null
-                        deleteConfirm = null
+            onAdd = { preset, api, name ->
+                val added = configStore.addProvider(preset, api, name)
+                if (added != null) {
+                    activateProfile(added.id)
+                    openPage(AgentSubPage.Settings)
+                    null
+                } else {
+                    "无法添加提供商"
+                }
+            },
+            onToggle = { profile, enabled ->
+                if (configStore.setProviderEnabled(profile.id, enabled)) {
+                    val wasActive = activeProfileId == profile.id
+                    reloadProfiles()
+                    if (wasActive && !enabled) {
+                        connecting = configured
                         host.recreateWebView()
                     }
-                    requestCatalog(force = true)
+                    null
+                } else {
+                    "至少保留一个启用的提供商"
                 }
-                saved
             },
         )
     }
@@ -854,7 +932,7 @@ internal fun AgentPage(
                             label = AgentThinkingLevels.label(level),
                             selected = level == effectiveThinking,
                             onClick = {
-                                settingsForm = settingsForm.copy(thinkingLevel = level)
+                                thinkingLevel = level
                                 configStore.saveAgentThinkingLevel(level)
                                 thinkingMenuOpen = false
                             },

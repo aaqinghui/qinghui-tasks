@@ -1,70 +1,45 @@
-import { AgentCustomModel, AgentSettingsDraft } from '../agent/AgentSettingsModels';
-import {
-  AgentApis,
-  AgentModelCatalog,
-  AgentProviderDefinition,
-  AgentProviderTable
-} from '../agent/AgentModelCatalog';
-import { AgentConfigDefaults, AgentModelConfigLogic } from '../agent/AgentModelConfigModels';
+import { AgentModelEntry, AgentProviderProfile } from '../agent/AgentProviderProfiles';
+import { AgentApis, AgentModelInfo, AgentProviderTable } from '../agent/AgentModelCatalog';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhAssistantPage } from './QhAssistantPage';
 import { QhDialogWindow } from './QhDialogWindow';
 import { QhIcon } from './QhIcon';
 import { QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSettingsSectionTitle, QhSettingsSurface } from './QhSettings';
 import { QhSpinner } from './QhSpinner';
+import { QhMenu, QhMenuItem } from './QhMenu';
 
-const DIALOG_PROVIDER: string = 'provider';
 const DIALOG_PROTOCOL: string = 'protocol';
+const DIALOG_REFRESH: string = 'refresh';
 const DIALOG_ADD_MODEL: string = 'addModel';
 const DIALOG_DELETE_MODEL: string = 'deleteModel';
 
-class AgentModelChoice {
-  id: string;
-  name: string;
-  api: string;
-  custom: boolean;
-
-  constructor(id: string, name: string, api: string, custom: boolean) {
-    this.id = id;
-    this.name = name;
-    this.api = api;
-    this.custom = custom;
-  }
-
-  displayName(): string {
-    return this.name.length > 0 ? this.name : this.id;
-  }
-}
-
-/** Provider / protocol / address / key / model directory form. */
+/**
+ * Settings for one provider profile. Models are local until the user explicitly adds them or
+ * confirms a remote refresh; entering this page never fetches the model directory.
+ */
 @ComponentV2
 export struct AgentAssistantSettingsPage {
   @Param dark: boolean = false;
   @Param topInset: number = 0;
   @Param bottomInset: number = 0;
-  @Param initial: AgentSettingsDraft = new AgentSettingsDraft(
-    AgentConfigDefaults.PROVIDER,
-    AgentConfigDefaults.API,
-    AgentConfigDefaults.BASE_URL,
-    AgentConfigDefaults.MODEL,
-    false,
-    AgentConfigDefaults.PROVIDER,
-    AgentConfigDefaults.THINKING_LEVEL,
-    [],
-    [],
-    '',
-  );
-  @Param catalog: AgentModelCatalog = AgentModelCatalog.parse('');
+  @Param initial: AgentProviderProfile = new AgentProviderProfile(
+    '', 'opencode-go', 'OpenCode Go', 'openai-completions', '', true, [], '');
+  @Param hasApiKey: boolean = false;
+  @Param remoteModels: AgentModelInfo[] = [];
   @Param loading: boolean = false;
   @Param catalogError: string = '';
   @Event onBack: () => void = () => {};
+  @Event onOpenProviders: () => void = () => {};
   @Event onRefresh: () => void = () => {};
-  @Event onSave: (draft: AgentSettingsDraft, apiKey: string) => Promise<string> =
-    (_draft: AgentSettingsDraft, _apiKey: string) => Promise.resolve('');
-  @Local provider: string = AgentConfigDefaults.PROVIDER;
-  @Local api: string = AgentConfigDefaults.API;
-  @Local baseUrl: string = AgentConfigDefaults.BASE_URL;
-  @Local model: string = AgentConfigDefaults.MODEL;
+  @Event onSave: (profile: AgentProviderProfile, apiKey: string) => Promise<string> =
+    (_profile: AgentProviderProfile, _apiKey: string) => Promise.resolve('');
+
+  @Local name: string = '';
+  @Local api: string = 'openai-completions';
+  @Local baseUrl: string = '';
+  @Local model: string = '';
+  @Local models: AgentModelEntry[] = [];
   @Local apiKey: string = '';
   @Local apiKeyVisible: boolean = false;
   @Local query: string = '';
@@ -75,24 +50,75 @@ export struct AgentAssistantSettingsPage {
   @Local addId: string = '';
   @Local addName: string = '';
   @Local addError: string = '';
-  @Local deleteId: string = '';
-  @Local deleteApi: string = '';
-  @Local customModels: AgentCustomModel[] = [];
+  @Local deleteModelId: string = '';
   private dialogWindow: QhDialogWindow = new QhDialogWindow();
 
   aboutToAppear(): void {
-    this.provider = this.initial.provider.length > 0 ? this.initial.provider : AgentConfigDefaults.PROVIDER;
-    this.api = this.initial.api.length > 0 ? this.initial.api : AgentProviderTable.defaultApi(this.provider);
-    this.baseUrl = this.initial.baseUrl;
-    this.model = this.initial.model;
-    this.customModels = this.initial.customModels.slice();
-    this.apiKey = '';
-    this.query = '';
-    this.error = '';
+    this.resetFromProfile();
   }
 
   aboutToDisappear(): void {
     this.dialogWindow.close(this.getUIContext());
+  }
+
+  @Monitor('initial')
+  onInitialChanged(): void {
+    this.resetFromProfile();
+  }
+
+  private resetFromProfile(): void {
+    this.name = this.initial.name;
+    this.api = this.initial.api;
+    this.baseUrl = this.initial.baseUrl;
+    this.model = this.initial.selectedModel;
+    this.models = this.initial.models.slice();
+    this.apiKey = '';
+    this.apiKeyVisible = false;
+    this.query = '';
+    this.searchOpen = false;
+    this.error = '';
+    this.saving = false;
+    this.dialog = '';
+    this.addId = '';
+    this.addName = '';
+    this.addError = '';
+    this.deleteModelId = '';
+  }
+
+  private providerApis(): string[] {
+    const apis = AgentProviderTable.apis(this.initial.preset);
+    return apis.length > 0 ? apis : AgentApis.all();
+  }
+
+  private defaultBaseUrl(api: string): string {
+    return AgentProviderTable.defaultBaseUrl(this.initial.preset, api);
+  }
+
+  private keyStored(): boolean {
+    return this.hasApiKey || this.apiKey.trim().length > 0;
+  }
+
+  private selectedDisplayName(): string {
+    const entry = this.models.find((item: AgentModelEntry) => item.id === this.model);
+    if (entry !== undefined) {
+      return entry.displayName();
+    }
+    return this.model.length > 0 ? this.model : '未选择';
+  }
+
+  private filteredModels(): AgentModelEntry[] {
+    const needle = this.query.trim().toLowerCase();
+    if (needle.length === 0) {
+      return this.models;
+    }
+    return this.models.filter((entry: AgentModelEntry) =>
+      entry.id.toLowerCase().indexOf(needle) >= 0 ||
+      entry.displayName().toLowerCase().indexOf(needle) >= 0);
+  }
+
+  private remoteAvailable(): AgentModelInfo[] {
+    return this.remoteModels.filter((remote: AgentModelInfo) =>
+      !this.models.some((entry: AgentModelEntry) => entry.id === remote.id));
   }
 
   private openDialog(name: string): void {
@@ -110,131 +136,56 @@ export struct AgentAssistantSettingsPage {
     this.dialogWindow.close(this.getUIContext());
   }
 
-  private providerInfo(): AgentProviderDefinition {
-    const found = AgentProviderTable.find(this.provider);
-    if (found !== undefined) {
-      return found;
-    }
-    return new AgentProviderDefinition(this.provider, this.provider, AgentApis.all(), {});
-  }
-
-  private providerApis(): string[] {
-    const apis = AgentProviderTable.apis(this.provider);
-    return apis.length > 0 ? apis : AgentApis.all();
-  }
-
-  private defaultBaseUrl(api: string): string {
-    const value = this.catalog.defaultBaseUrl(this.provider, api);
-    return value.length > 0 ? value : AgentProviderTable.defaultBaseUrl(this.provider, api);
-  }
-
-  private keyForProvider(): boolean {
-    return this.initial.hasApiKey && this.initial.keyProvider === this.provider;
-  }
-
-  private apiShortLabel(api: string): string {
-    return api === AgentApis.OPENAI_COMPLETIONS ? '聊天' : AgentApis.shortName(api);
-  }
-
-  private choices(): AgentModelChoice[] {
-    const result: AgentModelChoice[] = [];
-    const seen: string[] = [];
-    const customIds: string[] = this.customModels
-      .filter((item: AgentCustomModel) => item.provider === this.provider && item.api === this.api)
-      .map((item: AgentCustomModel) => item.id);
-    const models = this.catalog.models(this.provider, this.api);
-    for (const info of models) {
-      if (seen.indexOf(info.id) >= 0) {
-        continue;
-      }
-      seen.push(info.id);
-      result.push(new AgentModelChoice(info.id, info.displayName(), info.api, customIds.indexOf(info.id) >= 0));
-    }
-    for (const custom of this.customModels) {
-      if (custom.provider !== this.provider || custom.api !== this.api || seen.indexOf(custom.id) >= 0) {
-        continue;
-      }
-      seen.push(custom.id);
-      result.push(new AgentModelChoice(custom.id, custom.displayName(), custom.api, true));
-    }
-    if (this.model.length > 0 && seen.indexOf(this.model) < 0) {
-      result.push(new AgentModelChoice(this.model, this.model, this.api, false));
-    }
-    return result;
-  }
-
-  private filteredChoices(): AgentModelChoice[] {
-    const needle = this.query.trim().toLowerCase();
-    if (needle.length === 0) {
-      return this.choices();
-    }
-    return this.choices().filter((choice: AgentModelChoice) =>
-      choice.id.toLowerCase().indexOf(needle) >= 0 || choice.name.toLowerCase().indexOf(needle) >= 0);
-  }
-
-  private firstModel(provider: string, api: string): string {
-    const models = this.catalog.models(provider, api);
-    if (models.length > 0) {
-      return models[0].id;
-    }
-    const custom = this.customModels.find((item: AgentCustomModel) =>
-      item.provider === provider && item.api === api);
-    return custom === undefined ? '' : custom.id;
-  }
-
-  private selectProvider(next: AgentProviderDefinition): void {
-    this.provider = next.id;
-    const apis = AgentProviderTable.apis(next.id);
-    this.api = apis.length > 0 ? apis[0] : AgentApis.OPENAI_COMPLETIONS;
-    this.baseUrl = this.defaultBaseUrl(this.api);
-    this.model = this.firstModel(this.provider, this.api);
-    this.query = '';
-    this.error = '';
-    this.apiKey = '';
-  }
-
   private selectProtocol(next: string): void {
     this.api = next;
-    this.baseUrl = this.defaultBaseUrl(next);
-    this.model = this.firstModel(this.provider, next);
-    this.query = '';
+    const defaultUrl = this.defaultBaseUrl(next);
+    if (defaultUrl.length > 0) {
+      this.baseUrl = defaultUrl;
+    }
     this.error = '';
+    this.closeDialog();
   }
 
   private save(): void {
     if (this.saving) {
       return;
     }
-    const urlError = AgentModelConfigLogic.validateBaseUrl(this.baseUrl);
-    if (urlError.length > 0) {
-      this.error = urlError;
+    const trimmedName = this.name.trim();
+    const url = this.baseUrl.trim();
+    if (trimmedName.length === 0) {
+      this.error = '名称不能为空';
       return;
     }
-    const modelValue = this.model.trim();
-    if (modelValue.length === 0) {
-      this.error = '模型不能为空';
+    if (url.length === 0) {
+      this.error = 'API 地址不能为空';
       return;
     }
-    const keyForProvider = this.keyForProvider();
-    const keyValue = this.apiKey.trim();
-    if (!keyForProvider && keyValue.length === 0) {
+    if (!url.toLowerCase().startsWith('http://') && !url.toLowerCase().startsWith('https://')) {
+      this.error = 'API 地址必须以 http:// 或 https:// 开头';
+      return;
+    }
+    if (this.models.length === 0) {
+      this.error = '请先添加至少一个模型';
+      return;
+    }
+    if (!this.keyStored()) {
       this.error = '请填写 API Key';
       return;
     }
-    const draft = new AgentSettingsDraft(
-      this.provider,
+    const selected = this.models.some((entry: AgentModelEntry) => entry.id === this.model)
+      ? this.model : this.models[0].id;
+    const updated = new AgentProviderProfile(
+      this.initial.id,
+      this.initial.preset,
+      trimmedName,
       this.api,
-      this.baseUrl.trim(),
-      modelValue,
-      keyForProvider || keyValue.length > 0,
-      keyValue.length > 0 || keyForProvider ? this.provider : this.initial.keyProvider,
-      this.initial.thinkingLevel,
-      this.customModels,
-      this.initial.enabledTools,
-      this.initial.promptTemplate,
+      url,
+      this.initial.enabled,
+      this.models.slice(),
+      selected,
     );
     this.saving = true;
-    this.onSave(draft, keyValue).then((message: string) => {
+    this.onSave(updated, this.apiKey.trim()).then((message: string) => {
       this.saving = false;
       if (message.length > 0) {
         this.error = message;
@@ -244,7 +195,7 @@ export struct AgentAssistantSettingsPage {
       }
     }).catch((reason: Error) => {
       this.saving = false;
-      this.error = reason.message;
+      this.error = reason.message.length > 0 ? reason.message : '保存失败，请稍后重试';
     });
   }
 
@@ -254,41 +205,49 @@ export struct AgentAssistantSettingsPage {
       this.addError = '模型 ID 不能为空';
       return;
     }
-    const exists = this.choices().some((choice: AgentModelChoice) => choice.id === id);
-    if (exists) {
+    if (this.models.some((entry: AgentModelEntry) => entry.id === id)) {
       this.addError = '模型已存在';
       return;
     }
-    this.customModels = [...this.customModels,
-      new AgentCustomModel(this.provider, this.api, id, this.addName.trim())];
+    this.models = this.models.concat([new AgentModelEntry(id, this.addName.trim())]);
     this.model = id;
     this.error = '';
     this.closeDialog();
   }
 
   private deleteModel(): void {
-    const id = this.deleteId;
-    const api = this.deleteApi;
+    const id = this.deleteModelId;
     this.closeDialog();
     if (id.length === 0) {
       return;
     }
-    this.customModels = this.customModels.filter((item: AgentCustomModel) =>
-      !(item.provider === this.provider && item.api === api && item.id === id));
+    this.models = this.models.filter((entry: AgentModelEntry) => entry.id !== id);
     if (this.model === id) {
-      const remaining: string[] = [];
-      for (const info of this.catalog.models(this.provider, api)) {
-        if (info.id !== id && remaining.indexOf(info.id) < 0) {
-          remaining.push(info.id);
-        }
-      }
-      for (const item of this.customModels) {
-        if (item.provider === this.provider && item.api === api && remaining.indexOf(item.id) < 0) {
-          remaining.push(item.id);
-        }
-      }
-      this.model = remaining.length > 0 ? remaining[0] : '';
+      this.model = this.models.length > 0 ? this.models[0].id : '';
     }
+  }
+
+  private modelMenuItems(entry: AgentModelEntry): QhMenuItem[] {
+    return [
+      {
+        id: 'select',
+        label: '设为当前',
+        enabled: entry.id !== this.model,
+        action: () => {
+          this.model = entry.id;
+          this.error = '';
+        }
+      },
+      {
+        id: 'delete',
+        label: '删除',
+        icon: 'delete',
+        action: () => {
+          this.deleteModelId = entry.id;
+          this.openDialog(DIALOG_DELETE_MODEL);
+        }
+      },
+    ];
   }
 
   @Builder
@@ -347,17 +306,17 @@ export struct AgentAssistantSettingsPage {
   }
 
   @Builder
-  modelRow(choice: AgentModelChoice) {
+  modelRow(entry: AgentModelEntry) {
     Row({ space: QhSpacing.xs }) {
       Column({ space: 1 }) {
-        Text(choice.displayName())
+        Text(entry.displayName())
           .width('100%')
           .fontSize(QhType.bodyLargeSize)
           .fontColor(qhColors(this.dark).ink)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (choice.name.length > 0 && choice.name !== choice.id) {
-          Text(choice.id)
+        if (entry.displayName() !== entry.id) {
+          Text(entry.id)
             .width('100%')
             .fontSize(QhType.bodySmallSize)
             .fontColor(qhColors(this.dark).muted)
@@ -367,92 +326,149 @@ export struct AgentAssistantSettingsPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      Text(this.apiShortLabel(choice.api))
-        .fontSize(QhType.labelMediumSize)
-        .fontColor(qhColors(this.dark).muted)
-      if (choice.id === this.model) {
-        QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+      if (entry.id === this.model) {
+        Text('当前')
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).primary)
       }
-      if (choice.custom) {
-        QhIconButton({
-          icon: 'delete',
-          label: '删除自定义模型',
-          dark: this.dark,
-          iconSize: 18,
-          onTap: () => {
-            this.deleteId = choice.id;
-            this.deleteApi = choice.api;
-            this.openDialog(DIALOG_DELETE_MODEL);
-          }
-        })
-      }
+      QhMenu({
+        triggerId: `agent-model-menu-${entry.id}`,
+        triggerLabel: '模型操作',
+        dark: this.dark,
+        items: this.modelMenuItems(entry)
+      })
     }
     .width('100%')
     .constraintSize({ minHeight: 56 })
-    .padding({ left: QhSpacing.md, right: QhSpacing.xs, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
+    .padding({ left: QhSpacing.md, right: QhSpacing.xxs, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
-      this.model = choice.id;
+      this.model = entry.id;
       this.error = '';
     })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.RADIO)
-    .accessibilityText(choice.displayName())
-    .accessibilitySelected(choice.id === this.model)
+    .accessibilityText(entry.displayName())
+    .accessibilitySelected(entry.id === this.model)
   }
 
   @Builder
-  pickerRow(label: string, selected: boolean, onTap: () => void) {
-    Row() {
-      Text(label)
-        .layoutWeight(1)
-        .fontSize(QhType.bodyLargeSize)
-        .fontColor(qhColors(this.dark).ink)
-      if (selected) {
-        QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+  remoteModelRow(remote: AgentModelInfo) {
+    Row({ space: QhSpacing.xs }) {
+      Column({ space: 1 }) {
+        Text(remote.displayName())
+          .width('100%')
+          .fontSize(QhType.bodyMediumSize)
+          .fontColor(qhColors(this.dark).ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (remote.name.length > 0 && remote.name !== remote.id) {
+          Text(remote.id)
+            .width('100%')
+            .fontSize(QhType.bodySmallSize)
+            .fontColor(qhColors(this.dark).muted)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
       }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhIconButton({
+        icon: 'add',
+        label: `添加 ${remote.displayName()}`,
+        dark: this.dark,
+        iconSize: 20,
+        onTap: () => {
+          this.models = this.models.concat([
+            new AgentModelEntry(remote.id, remote.name.length > 0 ? remote.name : remote.id)
+          ]);
+          if (this.model.length === 0) {
+            this.model = remote.id;
+          }
+          this.error = '';
+        }
+      })
     }
     .width('100%')
-    .constraintSize({ minHeight: QhControl.minTouch })
-    .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
-    .backgroundColor(selected ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
-    .borderRadius(QhRadius.sm)
-    .onClick(onTap)
-    .accessibilityGroup(true)
-    .accessibilityRole(AccessibilityRoleType.RADIO)
-    .accessibilityText(label)
-    .accessibilitySelected(selected)
-  }
-
-  @Builder
-  providerPickerBody() {
-    Column() {
-      ForEach(AgentProviderTable.all(), (option: AgentProviderDefinition) => {
-        this.pickerRow(option.name, option.id === this.provider, () => {
-          this.selectProvider(option);
-          this.closeDialog();
-        })
-      }, (option: AgentProviderDefinition) => option.id)
-    }
-    .width('100%')
+    .constraintSize({ minHeight: 52 })
+    .padding({ left: QhSpacing.md, right: QhSpacing.xxs })
+    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
   protocolPickerBody() {
     Column() {
       ForEach(this.providerApis(), (option: string) => {
-        this.pickerRow(AgentApis.shortName(option), option === this.api, () => {
-          this.selectProtocol(option);
-          this.closeDialog();
-        })
+        Row() {
+          Text(AgentApis.shortName(option))
+            .layoutWeight(1)
+            .fontSize(QhType.bodyLargeSize)
+            .fontColor(qhColors(this.dark).ink)
+          if (option === this.api) {
+            QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 18 })
+          }
+        }
+        .width('100%')
+        .constraintSize({ minHeight: QhControl.minTouch })
+        .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+        .backgroundColor(option === this.api
+          ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+        .borderRadius(QhRadius.sm)
+        .onClick(() => { this.selectProtocol(option); })
+        .accessibilityGroup(true)
+        .accessibilityRole(AccessibilityRoleType.RADIO)
+        .accessibilityText(AgentApis.shortName(option))
+        .accessibilitySelected(option === this.api)
       }, (option: string) => option)
     }
     .width('100%')
   }
 
   @Builder
-  addModelBody() {
-    Column({ space: QhSpacing.sm }) {
+  refreshPanel() {
+    Column({ space: QhSpacing.md }) {
+      Text('从远端拉取模型？')
+        .width('100%')
+        .fontSize(QhType.titleLargeSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Text('将使用当前 API 地址和密钥向提供商读取模型列表。只有确认后才会发起这次请求。')
+        .width('100%')
+        .fontSize(QhType.bodyLargeSize)
+        .lineHeight(QhType.bodyLargeLine)
+        .fontColor(qhColors(this.dark).mutedStrong)
+      Row({ space: QhSpacing.xs }) {
+        Blank()
+        QhTextButton({
+          label: '取消',
+          dark: this.dark,
+          onTap: () => { this.closeDialog(); }
+        })
+        QhTextButton({
+          label: '拉取',
+          dark: this.dark,
+          onTap: () => {
+            this.closeDialog();
+            this.onRefresh();
+          }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(QhSpacing.xl)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.xl)
+  }
+
+  @Builder
+  addModelPanel() {
+    Column({ space: QhSpacing.md }) {
+      Text('添加模型')
+        .width('100%')
+        .fontSize(QhType.titleLargeSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
       QhTextField({
         value: this.addId,
         label: '模型 ID',
@@ -482,127 +498,103 @@ export struct AgentAssistantSettingsPage {
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).highRed)
       }
+      Row({ space: QhSpacing.xs }) {
+        Blank()
+        QhTextButton({
+          label: '取消',
+          dark: this.dark,
+          onTap: () => { this.closeDialog(); }
+        })
+        QhTextButton({
+          label: '保存',
+          dark: this.dark,
+          onTap: () => { this.addModel(); }
+        })
+      }
+      .width('100%')
     }
     .width('100%')
+    .padding(QhSpacing.lg)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.xl)
+  }
+
+  @Builder
+  deleteModelPanel() {
+    Column({ space: QhSpacing.md }) {
+      Text('删除模型？')
+        .width('100%')
+        .fontSize(QhType.titleLargeSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Text('只会从本机模型列表移除，不会删除提供商上的模型。')
+        .width('100%')
+        .fontSize(QhType.bodyLargeSize)
+        .lineHeight(QhType.bodyLargeLine)
+        .fontColor(qhColors(this.dark).mutedStrong)
+      Row({ space: QhSpacing.xs }) {
+        Blank()
+        QhTextButton({
+          label: '取消',
+          dark: this.dark,
+          onTap: () => { this.closeDialog(); }
+        })
+        QhTextButton({
+          label: '删除',
+          tone: 'danger',
+          dark: this.dark,
+          onTap: () => { this.deleteModel(); }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(QhSpacing.xl)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.xl)
+  }
+
+  @Builder
+  protocolPanel() {
+    Column({ space: QhSpacing.sm }) {
+      Text('选择接口协议')
+        .width('100%')
+        .fontSize(QhType.titleLargeSize)
+        .fontWeight(QhWeights.semibold)
+        .fontColor(qhColors(this.dark).ink)
+      Scroll() {
+        this.protocolPickerBody()
+      }
+      .width('100%')
+      .constraintSize({ maxHeight: 420 })
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Auto)
+      Row() {
+        Blank()
+        QhTextButton({
+          label: '关闭',
+          dark: this.dark,
+          onTap: () => { this.closeDialog(); }
+        })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(QhSpacing.lg)
+    .backgroundColor(qhColors(this.dark).surface)
+    .borderRadius(QhRadius.xl)
   }
 
   @Builder
   dialogPanel() {
-    if (this.dialog === DIALOG_PROVIDER) {
-      Column({ space: QhSpacing.sm }) {
-        Text('选择提供商')
-          .width('100%')
-          .fontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        Scroll() {
-          this.providerPickerBody()
-        }
-        .width('100%')
-        .constraintSize({ maxHeight: 420 })
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Auto)
-        Row() {
-          Blank()
-          QhTextButton({
-            label: '关闭',
-            dark: this.dark,
-            onTap: () => { this.closeDialog(); }
-          })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(QhSpacing.lg)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.xl)
-    } else if (this.dialog === DIALOG_PROTOCOL) {
-      Column({ space: QhSpacing.sm }) {
-        Text('选择接口协议')
-          .width('100%')
-          .fontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        Scroll() {
-          this.protocolPickerBody()
-        }
-        .width('100%')
-        .constraintSize({ maxHeight: 420 })
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Auto)
-        Row() {
-          Blank()
-          QhTextButton({
-            label: '关闭',
-            dark: this.dark,
-            onTap: () => { this.closeDialog(); }
-          })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(QhSpacing.lg)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.xl)
+    if (this.dialog === DIALOG_PROTOCOL) {
+      this.protocolPanel()
+    } else if (this.dialog === DIALOG_REFRESH) {
+      this.refreshPanel()
     } else if (this.dialog === DIALOG_ADD_MODEL) {
-      Column({ space: QhSpacing.md }) {
-        Text('添加模型')
-          .width('100%')
-          .fontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        this.addModelBody()
-        Row({ space: QhSpacing.xs }) {
-          Blank()
-          QhTextButton({
-            label: '取消',
-            dark: this.dark,
-            onTap: () => { this.closeDialog(); }
-          })
-          QhTextButton({
-            label: '保存',
-            dark: this.dark,
-            onTap: () => { this.addModel(); }
-          })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(QhSpacing.lg)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.xl)
+      this.addModelPanel()
     } else if (this.dialog === DIALOG_DELETE_MODEL) {
-      Column({ space: QhSpacing.md }) {
-        Text('删除模型？')
-          .width('100%')
-          .fontSize(QhType.titleLargeSize)
-          .fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        Text('只会从本机模型列表移除，不会删除提供商上的模型。')
-          .width('100%')
-          .fontSize(QhType.bodyLargeSize)
-          .lineHeight(QhType.bodyLargeLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
-        Row({ space: QhSpacing.xs }) {
-          Blank()
-          QhTextButton({
-            label: '取消',
-            dark: this.dark,
-            onTap: () => { this.closeDialog(); }
-          })
-          QhTextButton({
-            label: '删除',
-            tone: 'danger',
-            dark: this.dark,
-            onTap: () => { this.deleteModel(); }
-          })
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding(QhSpacing.xl)
-      .backgroundColor(qhColors(this.dark).surface)
-      .borderRadius(QhRadius.xl)
+      this.deleteModelPanel()
     }
   }
 
@@ -627,7 +619,7 @@ export struct AgentAssistantSettingsPage {
         QhTextField({
           value: this.apiKey,
           label: 'API Key',
-          placeholder: this.keyForProvider() ? '留空表示不修改' : '必填',
+          placeholder: this.keyStored() ? '留空表示不修改' : '必填',
           dark: this.dark,
           labelInside: true,
           filled: true,
@@ -649,6 +641,12 @@ export struct AgentAssistantSettingsPage {
         })
       }
       .width('100%')
+      if (this.keyStored()) {
+        Text('已保存，留空表示不修改')
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .fontColor(qhColors(this.dark).muted)
+      }
     }
     .width('100%')
     .padding(QhSpacing.sm)
@@ -658,7 +656,7 @@ export struct AgentAssistantSettingsPage {
   modelSection() {
     Column({ space: QhSpacing.xs }) {
       Row({ space: QhSpacing.xxs }) {
-        Text(`当前：${this.model.length > 0 ? this.model : '未选择'}`)
+        Text(`当前：${this.selectedDisplayName()}`)
           .layoutWeight(1)
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).mutedStrong)
@@ -670,14 +668,19 @@ export struct AgentAssistantSettingsPage {
           dark: this.dark,
           iconSize: 19,
           active: this.searchOpen,
-          onTap: () => { this.searchOpen = !this.searchOpen; }
+          onTap: () => {
+            this.searchOpen = !this.searchOpen;
+            if (!this.searchOpen) {
+              this.query = '';
+            }
+          }
         })
         QhIconButton({
           icon: 'refresh',
-          label: '刷新模型',
+          label: '从远端拉取模型',
           dark: this.dark,
           iconSize: 19,
-          onTap: () => { this.onRefresh(); }
+          onTap: () => { this.openDialog(DIALOG_REFRESH); }
         })
         QhIconButton({
           icon: 'add',
@@ -710,7 +713,7 @@ export struct AgentAssistantSettingsPage {
       if (this.loading) {
         Row({ space: QhSpacing.xs }) {
           QhSpinner({ dark: this.dark })
-          Text('正在读取模型列表')
+          Text('正在从远端拉取模型')
             .fontSize(QhType.bodySmallSize)
             .fontColor(qhColors(this.dark).muted)
         }
@@ -725,16 +728,27 @@ export struct AgentAssistantSettingsPage {
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).highRed)
       }
-      if (this.filteredChoices().length === 0) {
-        Text('没有匹配的模型')
+      if (this.filteredModels().length === 0) {
+        Text(this.models.length === 0 ? '还没有模型，点加号添加' : '没有匹配的模型')
           .width('100%')
           .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
           .fontSize(QhType.bodyMediumSize)
           .fontColor(qhColors(this.dark).muted)
       } else {
-        ForEach(this.filteredChoices(), (choice: AgentModelChoice) => {
-          this.modelRow(choice)
-        }, (choice: AgentModelChoice) => `${choice.id}:${choice.api}:${choice.custom}`)
+        ForEach(this.filteredModels(), (entry: AgentModelEntry) => {
+          this.modelRow(entry)
+        }, (entry: AgentModelEntry) => entry.id)
+      }
+      if (this.remoteAvailable().length > 0) {
+        Row().height(QhSpacing.xs)
+        Text('远端模型')
+          .width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md })
+          .fontSize(QhType.labelMediumSize)
+          .fontColor(qhColors(this.dark).mutedStrong)
+        ForEach(this.remoteAvailable(), (remote: AgentModelInfo) => {
+          this.remoteModelRow(remote)
+        }, (remote: AgentModelInfo) => remote.id)
       }
     }
     .width('100%')
@@ -742,7 +756,7 @@ export struct AgentAssistantSettingsPage {
   }
 
   build() {
-    Stack() {
+    QhAssistantPage({ dark: this.dark }) {
       Column() {
         this.header()
         Scroll() {
@@ -750,8 +764,8 @@ export struct AgentAssistantSettingsPage {
             QhSettingsSectionTitle({ title: '提供商', dark: this.dark })
             QhSettingsSurface({ dark: this.dark }) {
               Column() {
-                this.valueRow('提供商', this.providerInfo().name, () => {
-                  this.openDialog(DIALOG_PROVIDER);
+                this.valueRow('提供商', this.name.length > 0 ? this.name : this.initial.name, () => {
+                  this.onOpenProviders();
                 })
                 Row()
                   .width('100%')
@@ -794,8 +808,5 @@ export struct AgentAssistantSettingsPage {
       .width('100%')
       .height('100%')
     }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(qhColors(this.dark).canvas)
   }
 }

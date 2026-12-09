@@ -1,5 +1,6 @@
 import { AgentPrompt } from '../agent/AgentPromptModels';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhAssistantPage } from './QhAssistantPage';
 import { QhDialogWindow } from './QhDialogWindow';
 import { QhMenu, QhMenuItem } from './QhMenu';
 import { QhTopBar } from './QhNavigation';
@@ -303,7 +304,8 @@ export struct AgentPromptManagerPage {
   }
 
   build() {
-    Column() {
+    QhAssistantPage({ dark: this.dark }) {
+      Column() {
       this.header()
       if (this.prompts.length === 0) {
         Column({ space: QhSpacing.sm }) {
@@ -337,5 +339,6 @@ export struct AgentPromptManagerPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+    }
   }
 }

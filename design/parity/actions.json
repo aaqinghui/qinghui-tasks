@@ -81,6 +81,14 @@
       "harmony": [
         "openCustomDialog("
       ]
+    },
+    "assistantPage": {
+      "android": [
+        "QhAssistantPage {"
+      ],
+      "harmony": [
+        "QhAssistantPage({"
+      ]
     }
   },
   "sceneOnly": [
@@ -138,7 +146,7 @@
     "agent.settings": {
       "label": "助手 → 助手设置",
       "scene": "assistant",
-      "presentation": "windowPage",
+      "presentation": "assistantPage",
       "android": [
         [
           "AgentPage.kt#AgentPage",
@@ -147,24 +155,24 @@
         ],
         [
           "AgentAssistantSettingsPage.kt#AgentAssistantSettingsPage",
-          "Dialog("
+          "QhAssistantPage {"
         ]
       ],
       "harmony": [
         [
-          "components/AgentPage.ets#AgentPage.openSubPage",
-          "this.subWindow.show("
+          "components/AgentPage.ets#AgentPage.subPageHost",
+          "AgentAssistantSettingsPage({"
         ],
         [
-          "components/QhDialogWindow.ets#QhDialogWindow.show",
-          "openCustomDialog("
+          "components/AgentAssistantSettingsPage.ets#AgentAssistantSettingsPage.build",
+          "QhAssistantPage({"
         ]
       ]
     },
     "agent.history": {
       "label": "助手 → 更多 → 会话历史",
       "scene": "assistant",
-      "presentation": "windowPage",
+      "presentation": "assistantPage",
       "android": [
         [
           "AgentPage.kt#AgentPage",
@@ -173,24 +181,24 @@
         ],
         [
           "AgentHistoryPage.kt#AgentHistoryPage",
-          "Dialog("
+          "QhAssistantPage {"
         ]
       ],
       "harmony": [
         [
-          "components/AgentPage.ets#AgentPage.openSubPage",
-          "this.subWindow.show("
+          "components/AgentPage.ets#AgentPage.subPageHost",
+          "this.historyPageHost()"
         ],
         [
-          "components/QhDialogWindow.ets#QhDialogWindow.show",
-          "openCustomDialog("
+          "components/AgentHistoryPage.ets#AgentHistoryPage.build",
+          "QhAssistantPage({"
         ]
       ]
     },
     "agent.prompts": {
       "label": "助手 → 更多 → 自定义提示词管理",
       "scene": "assistant",
-      "presentation": "windowPage",
+      "presentation": "assistantPage",
       "android": [
         [
           "AgentPage.kt#AgentPage",
@@ -199,24 +207,24 @@
         ],
         [
           "AgentPromptPages.kt#AgentPromptManagerPage",
-          "Dialog("
+          "QhAssistantPage {"
         ]
       ],
       "harmony": [
         [
-          "components/AgentPage.ets#AgentPage.openSubPage",
-          "this.subWindow.show("
+          "components/AgentPage.ets#AgentPage.subPageHost",
+          "AgentPromptManagerPage({"
         ],
         [
-          "components/QhDialogWindow.ets#QhDialogWindow.show",
-          "openCustomDialog("
+          "components/AgentPromptPages.ets#AgentPromptManagerPage.build",
+          "QhAssistantPage({"
         ]
       ]
     },
     "agent.systemPrompt": {
       "label": "助手 → 更多 → 自定义系统提示词",
       "scene": "assistant",
-      "presentation": "windowPage",
+      "presentation": "assistantPage",
       "android": [
         [
           "AgentPage.kt#AgentPage",
@@ -225,24 +233,24 @@
         ],
         [
           "AgentSystemPromptPage.kt#AgentSystemPromptPage",
-          "Dialog("
+          "QhAssistantPage {"
         ]
       ],
       "harmony": [
         [
-          "components/AgentPage.ets#AgentPage.openSubPage",
-          "this.subWindow.show("
+          "components/AgentPage.ets#AgentPage.subPageHost",
+          "AgentSystemPromptPage({"
         ],
         [
-          "components/QhDialogWindow.ets#QhDialogWindow.show",
-          "openCustomDialog("
+          "components/AgentSystemPromptPage.ets#AgentSystemPromptPage.build",
+          "QhAssistantPage({"
         ]
       ]
     },
     "agent.tools": {
       "label": "助手 → 更多 → 工具管理",
       "scene": "assistant",
-      "presentation": "windowPage",
+      "presentation": "assistantPage",
       "android": [
         [
           "AgentPage.kt#AgentPage",
@@ -251,17 +259,17 @@
         ],
         [
           "AgentToolSettingsPage.kt#AgentToolSettingsPage",
-          "Dialog("
+          "QhAssistantPage {"
         ]
       ],
       "harmony": [
         [
-          "components/AgentPage.ets#AgentPage.openSubPage",
-          "this.subWindow.show("
+          "components/AgentPage.ets#AgentPage.subPageHost",
+          "AgentToolSettingsPage({"
         ],
         [
-          "components/QhDialogWindow.ets#QhDialogWindow.show",
-          "openCustomDialog("
+          "components/AgentToolSettingsPage.ets#AgentToolSettingsPage.build",
+          "QhAssistantPage({"
         ]
       ]
     },
@@ -1914,6 +1922,50 @@
         [
           "components/QhExternalCalendar.ets#QhExternalEventDialog.build",
           "QhContentDialog("
+        ]
+      ]
+    },
+    "agent.providers": {
+      "label": "助手设置 → 提供商",
+      "scene": "assistant",
+      "presentation": "assistantPage",
+      "android": [
+        [
+          "AgentPage.kt#AgentPage",
+          "if (subPage == AgentSubPage.Providers) {",
+          "AgentProviderSettingsPage("
+        ],
+        [
+          "AgentProviderSettingsPage.kt#AgentProviderSettingsPage",
+          "QhAssistantPage {"
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentPage.ets#AgentPage.subPageHost",
+          "this.providerSettingsHost()"
+        ],
+        [
+          "components/AgentProviderSettingsPage.ets#AgentProviderSettingsPage.build",
+          "QhAssistantPage({"
+        ]
+      ]
+    },
+    "agent.providersAdd": {
+      "label": "助手设置 → 提供商 → 添加提供商",
+      "scene": "assistant",
+      "presentation": "inputSheet",
+      "dismissOnBackdrop": true,
+      "android": [
+        [
+          "AgentProviderSettingsPage.kt#AgentAddProviderSheet",
+          "QhBottomFormHost("
+        ]
+      ],
+      "harmony": [
+        [
+          "components/AgentProviderSettingsPage.ets#AgentProviderSettingsPage.addProviderSheet",
+          "QhFormHost({presentation:'sheet'"
         ]
       ]
     }

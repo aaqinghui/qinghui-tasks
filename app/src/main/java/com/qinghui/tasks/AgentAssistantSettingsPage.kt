@@ -1,9 +1,10 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhAssistantPage
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,13 +33,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.qinghui.tasks.agent.AgentModelEntry
+import com.qinghui.tasks.agent.AgentProviderProfile
 import com.qinghui.tasks.design.QhAlertDialog
+import com.qinghui.tasks.design.QhButton
+import com.qinghui.tasks.design.QhButtonVariant
 import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhIcon
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhIconButton
+import com.qinghui.tasks.design.QhMenu
+import com.qinghui.tasks.design.QhMenuOption
+import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSettingsSectionTitle
@@ -48,339 +55,302 @@ import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 
-private data class AgentModelChoice(
-    val id: String,
-    val name: String,
-    val api: String,
-    val custom: Boolean,
-)
-
+/**
+ * Settings for the active provider profile. Models are local until the user explicitly adds
+ * them or confirms a remote refresh; entering this page never fetches the model directory.
+ */
 @Composable
 internal fun AgentAssistantSettingsPage(
-    initial: AgentSettingsForm,
-    models: List<AgentModelUi>,
+    initial: AgentProviderProfile,
+    hasApiKey: Boolean,
+    remoteModels: List<AgentModelUi>,
     loading: Boolean,
     catalogError: String,
-    onRefresh: () -> Unit,
     onBack: () -> Unit,
-    onSave: (AgentSettingsForm, String) -> Boolean,
+    onOpenProviders: () -> Unit,
+    onRefresh: () -> Unit,
+    onSave: (AgentProviderProfile, String) -> Boolean,
 ) {
-    var provider by remember(initial) { mutableStateOf(initial.provider.ifBlank { "opencode-go" }) }
-    var api by remember(initial) { mutableStateOf(initial.api.ifBlank { "openai-completions" }) }
-    var baseUrl by remember(initial) { mutableStateOf(initial.baseUrl) }
-    var model by remember(initial) { mutableStateOf(initial.model) }
-    var apiKey by remember(initial) { mutableStateOf("") }
+    var name by remember(initial.id) { mutableStateOf(initial.name) }
+    var api by remember(initial.id) { mutableStateOf(initial.api) }
+    var baseUrl by remember(initial.id) { mutableStateOf(initial.baseUrl) }
+    var model by remember(initial.id) { mutableStateOf(initial.selectedModel) }
+    var models by remember(initial.id) { mutableStateOf(initial.models) }
+    var apiKey by remember(initial.id) { mutableStateOf("") }
     var apiKeyVisible by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var providerPicker by remember { mutableStateOf(false) }
     var protocolPicker by remember { mutableStateOf(false) }
+    var refreshConfirm by remember { mutableStateOf(false) }
     var addModelOpen by remember { mutableStateOf(false) }
     var addModelId by remember { mutableStateOf("") }
     var addModelName by remember { mutableStateOf("") }
     var addModelError by remember { mutableStateOf("") }
-    var deleteModel by remember { mutableStateOf<AgentModelChoice?>(null) }
-    var customModels by remember(initial) { mutableStateOf(initial.customModels) }
+    var deleteModel by remember { mutableStateOf<AgentModelEntry?>(null) }
 
-    val providerInfo = AgentProviderDefaults.provider(provider)
-    val keyForProvider = initial.hasApiKey && initial.keyProvider == provider
-    val catalogModels = models.filter { it.provider == provider && it.api == api }
-    val customChoices = customModels
-        .filter { it.provider == provider && it.api == api }
-        .map { AgentModelChoice(it.id, it.name.ifBlank { it.id }, it.api, custom = true) }
-    val customIds = customChoices.map { it.id }.toSet()
-    val choices = (catalogModels.map {
-        AgentModelChoice(it.id, it.name.ifBlank { it.id }, it.api, custom = it.id in customIds)
-    } + customChoices)
-        .distinctBy { it.id }
-        .let { current ->
-            if (model.isNotBlank() && current.none { it.id == model }) {
-                current + AgentModelChoice(model, model, api, custom = false)
-            } else {
-                current
-            }
-        }
+    val provider = AgentProviderDefaults.provider(initial.preset)
+    val keyStored = hasApiKey || apiKey.isNotBlank()
     val filtered = if (query.isBlank()) {
-        choices
+        models
     } else {
-        choices.filter {
+        models.filter {
             it.id.contains(query.trim(), ignoreCase = true) ||
-                it.name.contains(query.trim(), ignoreCase = true)
+                it.displayName.contains(query.trim(), ignoreCase = true)
         }
     }
-
-    fun firstModel(providerId: String, apiId: String): String {
-        return models.firstOrNull { it.provider == providerId && it.api == apiId }?.id
-            ?: customModels.firstOrNull { it.provider == providerId && it.api == apiId }?.id
-            ?: ""
-    }
-
-    fun selectProvider(next: AgentProviderUi) {
-        provider = next.id
-        api = next.apis.firstOrNull() ?: api
-        baseUrl = next.baseUrls[api] ?: if (next.id == "custom") baseUrl else ""
-        model = firstModel(provider, api)
-        query = ""
-        error = ""
-        apiKey = ""
+    val remoteAvailable = remoteModels.filter { remote ->
+        models.none { it.id == remote.id }
     }
 
     fun selectProtocol(next: String) {
         api = next
-        providerInfo.baseUrls[next]?.takeIf { it.isNotBlank() }?.let { baseUrl = it }
-        model = firstModel(provider, next)
-        query = ""
+        provider.baseUrls[next]?.takeIf { it.isNotBlank() }?.let { baseUrl = it }
         error = ""
     }
 
     fun save() {
+        val trimmedName = name.trim()
         val url = baseUrl.trim()
-        val modelName = model.trim()
-        if (url.isBlank() || modelName.isBlank()) {
-            error = "接口地址和模型不能为空"
+        if (trimmedName.isBlank()) {
+            error = "名称不能为空"
+            return
+        }
+        if (url.isBlank()) {
+            error = "API 地址不能为空"
             return
         }
         if (!url.lowercase().startsWith("http://") && !url.lowercase().startsWith("https://")) {
             error = "API 地址必须以 http:// 或 https:// 开头"
             return
         }
-        if (!keyForProvider && apiKey.isBlank()) {
+        if (models.isEmpty()) {
+            error = "请先添加至少一个模型"
+            return
+        }
+        if (!keyStored) {
             error = "请填写 API Key"
             return
         }
-        val form = AgentSettingsForm(
-            provider = provider,
+        val updated = initial.copy(
+            name = trimmedName,
             api = api,
             baseUrl = url,
-            model = modelName,
-            hasApiKey = keyForProvider || apiKey.isNotBlank(),
-            keyProvider = if (apiKey.isNotBlank() || keyForProvider) provider else initial.keyProvider,
-            thinkingLevel = initial.thinkingLevel,
-            customModels = customModels,
+            models = models,
+            selectedModel = model.ifBlank { models.first().id },
         )
-        if (onSave(form, apiKey.trim())) {
+        if (onSave(updated, apiKey.trim())) {
             error = ""
-            onBack()
         } else {
             error = "保存失败，请检查接口地址、模型和 API Key"
         }
     }
 
-    Dialog(
-        onDismissRequest = onBack,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Canvas) {
-            Column(Modifier.fillMaxSize()) {
-                QhTopAppBar(
-                    title = { Text("助手设置", style = MaterialTheme.typography.headlineSmall) },
-                    navigationIcon = {
-                        QhTextButton(onClick = onBack) { Text("取消") }
-                    },
-                    actions = {
-                        QhTextButton(onClick = ::save) { Text("保存") }
-                    },
-                )
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = QhSpacing.md)
-                        .navigationBarsPadding()
-                        .imePadding(),
-                ) {
-                    QhSettingsSectionTitle("提供商")
-                    QhSettingsSurface {
-                        Column {
-                            AgentSettingValueRow(
-                                label = "提供商",
-                                value = providerInfo.name,
-                                onClick = { providerPicker = true },
-                            )
-                            AgentSettingValueRow(
-                                label = "接口协议",
-                                value = AgentProtocols.label(api),
-                                onClick = { protocolPicker = true },
-                            )
-                        }
+    QhAssistantPage {
+            QhTopAppBar(
+                title = { Text("助手设置", style = MaterialTheme.typography.headlineSmall) },
+                navigationIcon = {
+                    QhTextButton(onClick = onBack) { Text("取消") }
+                },
+                actions = {
+                    QhTextButton(onClick = ::save) { Text("保存") }
+                },
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = QhSpacing.md)
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                QhSettingsSectionTitle("提供商")
+                QhSettingsSurface {
+                    Column {
+                        AgentSettingValueRow(
+                            label = "提供商",
+                            value = name.ifBlank { initial.name },
+                            onClick = onOpenProviders,
+                        )
+                        AgentSettingValueRow(
+                            label = "接口协议",
+                            value = AgentProtocols.label(api),
+                            onClick = { protocolPicker = true },
+                        )
                     }
+                }
 
-                    QhSettingsSectionTitle("接口")
-                    QhSettingsSurface {
-                        Column(
-                            Modifier.padding(horizontal = 16.dp, vertical = QhSpacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-                        ) {
-                            QhOutlinedTextField(
-                                value = baseUrl,
-                                onValueChange = {
-                                    baseUrl = it
-                                    error = ""
-                                },
-                                label = { Text("API 地址") },
-                                placeholder = { Text("https://") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            QhOutlinedTextField(
-                                value = apiKey,
-                                onValueChange = {
-                                    apiKey = it
-                                    error = ""
-                                },
-                                label = { Text("API Key") },
-                                placeholder = { Text(if (keyForProvider) "留空表示不修改" else "必填") },
-                                singleLine = true,
-                                visualTransformation = if (apiKeyVisible) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                                trailingIcon = {
-                                    QhIconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                                        QhIcon(
-                                            if (apiKeyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                            contentDescription = if (apiKeyVisible) "隐藏密码" else "显示密码",
-                                            tint = MutedStrong,
-                                        )
-                                    }
-                                },
-                                supportingText = if (keyForProvider) {
-                                    { Text("已保存，留空表示不修改") }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-
-                    QhSettingsSectionTitle("模型")
-                    QhSettingsSurface {
-                        Column(Modifier.padding(vertical = QhSpacing.xs)) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "当前：${model.ifBlank { "未选择" }}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedStrong,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                QhIconButton(onClick = {
-                                    searchOpen = !searchOpen
-                                    if (!searchOpen) query = ""
-                                }) {
-                                    QhIcon(Icons.Filled.Search, "搜索模型", tint = MutedStrong)
-                                }
-                                QhIconButton(onClick = onRefresh) {
-                                    QhIcon(Icons.Filled.Refresh, "刷新模型", tint = MutedStrong)
-                                }
-                                QhIconButton(onClick = {
-                                    addModelId = ""
-                                    addModelName = ""
-                                    addModelError = ""
-                                    addModelOpen = true
-                                }) {
-                                    QhIcon(Icons.Filled.Add, "添加模型", tint = MutedStrong)
-                                }
-                            }
-                            if (searchOpen) {
-                                QhOutlinedTextField(
-                                    value = query,
-                                    onValueChange = { query = it.take(60) },
-                                    placeholder = { Text("搜索模型") },
-                                    leadingIcon = {
-                                        QhIcon(Icons.Filled.Search, null, tint = MutedStrong, size = 18.dp)
-                                    },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                )
-                            }
-                            if (loading) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-                                ) {
-                                    QhSpinner()
-                                    Text("正在读取模型列表", color = Muted, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                            if (catalogError.isNotBlank()) {
-                                Text(
-                                    catalogError,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                    color = HighRed,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            if (filtered.isEmpty()) {
-                                Text(
-                                    "没有匹配的模型",
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = QhSpacing.sm),
-                                    color = Muted,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                QhSettingsSectionTitle("接口")
+                QhSettingsSurface {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = QhSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                    ) {
+                        QhOutlinedTextField(
+                            value = baseUrl,
+                            onValueChange = {
+                                baseUrl = it
+                                error = ""
+                            },
+                            label = { Text("API 地址") },
+                            placeholder = { Text("https://") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        QhOutlinedTextField(
+                            value = apiKey,
+                            onValueChange = {
+                                apiKey = it
+                                error = ""
+                            },
+                            label = { Text("API Key") },
+                            placeholder = { Text(if (keyStored) "留空表示不修改" else "必填") },
+                            singleLine = true,
+                            visualTransformation = if (apiKeyVisible) {
+                                VisualTransformation.None
                             } else {
-                                filtered.forEach { choice ->
-                                    AgentModelChoiceRow(
-                                        choice = choice,
-                                        selected = choice.id == model,
-                                        onClick = {
-                                            model = choice.id
-                                            error = ""
-                                        },
-                                        onDelete = if (choice.custom) {
-                                            { deleteModel = choice }
-                                        } else {
-                                            null
-                                        },
+                                PasswordVisualTransformation()
+                            },
+                            trailingIcon = {
+                                QhIconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                                    QhIcon(
+                                        if (apiKeyVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (apiKeyVisible) "隐藏密码" else "显示密码",
+                                        tint = MutedStrong,
                                     )
                                 }
+                            },
+                            supportingText = if (keyStored) {
+                                { Text("已保存，留空表示不修改") }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                QhSettingsSectionTitle("模型")
+                QhSettingsSurface {
+                    Column(Modifier.padding(vertical = QhSpacing.xs)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "当前：${models.firstOrNull { it.id == model }?.displayName ?: "未选择"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedStrong,
+                                modifier = Modifier.weight(1f),
+                            )
+                            QhIconButton(onClick = {
+                                searchOpen = !searchOpen
+                                if (!searchOpen) query = ""
+                            }) {
+                                QhIcon(Icons.Filled.Search, "搜索模型", tint = MutedStrong)
+                            }
+                            QhIconButton(onClick = { refreshConfirm = true }) {
+                                QhIcon(Icons.Filled.Refresh, "从远端拉取模型", tint = MutedStrong)
+                            }
+                            QhIconButton(onClick = {
+                                addModelId = ""
+                                addModelName = ""
+                                addModelError = ""
+                                addModelOpen = true
+                            }) {
+                                QhIcon(Icons.Filled.Add, "添加模型", tint = MutedStrong)
+                            }
+                        }
+                        if (searchOpen) {
+                            QhOutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it.take(60) },
+                                placeholder = { Text("搜索模型") },
+                                leadingIcon = {
+                                    QhIcon(Icons.Filled.Search, null, tint = MutedStrong, size = 18.dp)
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            )
+                        }
+                        if (loading) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+                            ) {
+                                QhSpinner()
+                                Text("正在从远端拉取模型", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (catalogError.isNotBlank()) {
+                            Text(
+                                catalogError,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                color = HighRed,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (filtered.isEmpty()) {
+                            Text(
+                                if (models.isEmpty()) "还没有模型，点加号添加" else "没有匹配的模型",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = QhSpacing.sm),
+                                color = Muted,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            filtered.forEach { entry ->
+                                AgentModelEntryRow(
+                                    entry = entry,
+                                    selected = entry.id == model,
+                                    onClick = {
+                                        model = entry.id
+                                        error = ""
+                                    },
+                                    onSelect = {
+                                        model = entry.id
+                                        error = ""
+                                    },
+                                    onDelete = { deleteModel = entry },
+                                )
+                            }
+                        }
+                        if (remoteAvailable.isNotEmpty()) {
+                            Spacer(Modifier.size(QhSpacing.xs))
+                            Text(
+                                "远端模型",
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MutedStrong,
+                            )
+                            remoteAvailable.forEach { remote ->
+                                AgentRemoteModelRow(
+                                    model = remote,
+                                    onAdd = {
+                                        models = models + AgentModelEntry(
+                                            remote.id,
+                                            remote.name.ifBlank { remote.id },
+                                        )
+                                        if (model.isBlank()) model = remote.id
+                                        error = ""
+                                    },
+                                )
                             }
                         }
                     }
-
-                    if (error.isNotBlank()) {
-                        Text(
-                            error,
-                            modifier = Modifier.fillMaxWidth().padding(top = QhSpacing.sm),
-                            color = HighRed,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    Spacer(Modifier.size(QhSpacing.xl))
                 }
+
+                if (error.isNotBlank()) {
+                    Text(
+                        error,
+                        modifier = Modifier.fillMaxWidth().padding(top = QhSpacing.sm),
+                        color = HighRed,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Spacer(Modifier.size(QhSpacing.xl))
             }
         }
-    }
-
-    if (providerPicker) {
-        QhAlertDialog(
-            onDismissRequest = { providerPicker = false },
-            title = { Text("选择提供商") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    AgentProviderDefaults.all.forEach { option ->
-                        AgentChoiceRow(
-                            label = option.name,
-                            selected = option.id == provider,
-                            onClick = {
-                                selectProvider(option)
-                                providerPicker = false
-                            },
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                QhTextButton(onClick = { providerPicker = false }) { Text("关闭") }
-            },
-        )
-    }
 
     if (protocolPicker) {
         QhAlertDialog(
@@ -388,8 +358,8 @@ internal fun AgentAssistantSettingsPage(
             title = { Text("选择接口协议") },
             text = {
                 Column {
-                    providerInfo.apis.forEach { option ->
-                        AgentChoiceRow(
+                    provider.apis.forEach { option ->
+                        AgentProtocolOptionRow(
                             label = AgentProtocols.label(option),
                             selected = option == api,
                             onClick = {
@@ -406,9 +376,24 @@ internal fun AgentAssistantSettingsPage(
         )
     }
 
+    if (refreshConfirm) {
+        QhConfirmDialog(
+            title = "从远端拉取模型？",
+            message = "将使用当前 API 地址和密钥向提供商读取模型列表。只有确认后才会发起这次请求。",
+            confirmLabel = "拉取",
+            onConfirm = {
+                refreshConfirm = false
+                onRefresh()
+            },
+            onDismiss = { refreshConfirm = false },
+        )
+    }
+
     if (addModelOpen) {
         QhAlertDialog(
             onDismissRequest = { addModelOpen = false },
+            modifier = Modifier.imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             title = { Text("添加模型") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(QhSpacing.sm)) {
@@ -439,17 +424,13 @@ internal fun AgentAssistantSettingsPage(
                     val id = addModelId.trim()
                     if (id.isBlank()) {
                         addModelError = "模型 ID 不能为空"
-                    } else if (choices.any { it.id == id }) {
+                    } else if (models.any { it.id == id }) {
                         addModelError = "模型已存在"
                     } else {
-                        customModels = customModels + AgentCustomModelUi(
-                            provider = provider,
-                            api = api,
-                            id = id,
-                            name = addModelName.trim(),
-                        )
+                        models = models + AgentModelEntry(id, addModelName.trim())
                         model = id
                         addModelOpen = false
+                        error = ""
                     }
                 }) { Text("保存") }
             },
@@ -459,18 +440,16 @@ internal fun AgentAssistantSettingsPage(
         )
     }
 
-    deleteModel?.let { choice ->
+    deleteModel?.let { entry ->
         QhConfirmDialog(
             title = "删除模型？",
             message = "只会从本机模型列表移除，不会删除提供商上的模型。",
             confirmLabel = "删除",
             destructive = true,
             onConfirm = {
-                customModels = customModels.filterNot {
-                    it.provider == provider && it.api == choice.api && it.id == choice.id
-                }
-                if (model == choice.id) {
-                    model = choices.firstOrNull { it.id != choice.id }?.id.orEmpty()
+                models = models.filterNot { it.id == entry.id }
+                if (model == entry.id) {
+                    model = models.firstOrNull()?.id.orEmpty()
                 }
                 deleteModel = null
             },
@@ -507,7 +486,7 @@ private fun AgentSettingValueRow(
 }
 
 @Composable
-private fun AgentChoiceRow(
+private fun AgentProtocolOptionRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -517,7 +496,10 @@ private fun AgentChoiceRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
-            .background(if (selected) BlueSoft else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(QhRadius.sm))
+            .background(
+                if (selected) BlueSoft else androidx.compose.ui.graphics.Color.Transparent,
+                RoundedCornerShape(QhRadius.sm),
+            )
             .padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -527,31 +509,32 @@ private fun AgentChoiceRow(
 }
 
 @Composable
-private fun AgentModelChoiceRow(
-    choice: AgentModelChoice,
+private fun AgentModelEntryRow(
+    entry: AgentModelEntry,
     selected: Boolean,
     onClick: () -> Unit,
-    onDelete: (() -> Unit)?,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(start = 16.dp, end = QhSpacing.xxs, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                choice.name,
+                entry.displayName,
                 style = MaterialTheme.typography.bodyLarge,
                 color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (choice.name != choice.id) {
+            if (entry.displayName != entry.id) {
                 Text(
-                    choice.id,
+                    entry.id,
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                     maxLines = 1,
@@ -559,19 +542,56 @@ private fun AgentModelChoiceRow(
                 )
             }
         }
-        Text(
-            AgentProtocols.shortLabel(choice.api),
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted,
-        )
         if (selected) {
+            Text("当前", style = MaterialTheme.typography.labelSmall, color = Blue)
             Spacer(Modifier.width(QhSpacing.xs))
-            QhIcon(Icons.Filled.Check, "当前模型", tint = Blue, size = 18.dp)
         }
-        if (onDelete != null) {
-            QhIconButton(onClick = onDelete) {
-                QhIcon(Icons.Filled.DeleteOutline, "删除自定义模型", tint = MutedStrong)
+        QhMenu(
+            buttonDescription = "模型操作",
+            sections = listOf(
+                QhMenuSection(
+                    options = listOf(
+                        QhMenuOption("设为当前", enabled = !selected, onClick = onSelect),
+                        QhMenuOption("删除", onClick = onDelete),
+                    ),
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AgentRemoteModelRow(
+    model: AgentModelUi,
+    onAdd: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(start = 16.dp, end = QhSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                model.name.ifBlank { model.id },
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (model.name.isNotBlank() && model.name != model.id) {
+                Text(
+                    model.id,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        QhIconButton(onClick = onAdd) {
+            QhIcon(Icons.Filled.Add, "添加 ${model.name.ifBlank { model.id }}", tint = Blue)
         }
     }
 }

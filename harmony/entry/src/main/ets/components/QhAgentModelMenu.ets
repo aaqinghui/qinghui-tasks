@@ -10,15 +10,35 @@ export class AgentModelItemUi {
   id: string;
   name: string;
   api: string;
+  profileId: string;
+  providerName: string;
 
-  constructor(id: string, name: string, api: string = '') {
+  constructor(
+    id: string,
+    name: string,
+    api: string = '',
+    profileId: string = '',
+    providerName: string = '',
+  ) {
     this.id = id;
     this.name = name;
     this.api = api;
+    this.profileId = profileId;
+    this.providerName = providerName;
   }
 
   displayName(): string {
     return this.name.length > 0 ? this.name : this.id;
+  }
+}
+
+class AgentModelGroup {
+  name: string;
+  items: AgentModelItemUi[];
+
+  constructor(name: string, items: AgentModelItemUi[]) {
+    this.name = name;
+    this.items = items;
   }
 }
 
@@ -35,6 +55,7 @@ export struct QhAgentModelMenu {
   @Param providerName: string = '';
   @Param models: AgentModelItemUi[] = [];
   @Param selectedModelId: string = '';
+  @Param selectedProfileId: string = '';
   @Param configured: boolean = true;
   @Param loading: boolean = false;
   @Param error: string = '';
@@ -60,6 +81,27 @@ export struct QhAgentModelMenu {
     }
     return this.models.filter((item: AgentModelItemUi) =>
       item.id.toLowerCase().indexOf(needle) >= 0 || item.name.toLowerCase().indexOf(needle) >= 0);
+  }
+
+  private groups(): AgentModelGroup[] {
+    const groups: AgentModelGroup[] = [];
+    for (const item of this.filtered()) {
+      const name = item.providerName.length > 0 ? item.providerName : this.providerName;
+      const existing = groups.find((group: AgentModelGroup) => group.name === name);
+      if (existing !== undefined) {
+        existing.items.push(item);
+      } else {
+        groups.push(new AgentModelGroup(name, [item]));
+      }
+    }
+    return groups;
+  }
+
+  private isSelected(item: AgentModelItemUi): boolean {
+    if (item.id !== this.selectedModelId) {
+      return false;
+    }
+    return this.selectedProfileId.length === 0 || item.profileId === this.selectedProfileId;
   }
 
   private apiTag(api: string): string {
@@ -148,35 +190,26 @@ export struct QhAgentModelMenu {
           .fontColor(qhColors(this.dark).muted)
           .maxLines(1)
       }
-      if (item.id === this.selectedModelId) {
+      if (this.isSelected(item)) {
         QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 19 })
       }
     }
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
-    .backgroundColor(item.id === this.selectedModelId
+    .backgroundColor(this.isSelected(item)
       ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
     .onClick(() => { this.select(item); })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.MENU_ITEM)
     .accessibilityText(item.displayName())
-    .accessibilitySelected(item.id === this.selectedModelId)
+    .accessibilitySelected(this.isSelected(item))
   }
 
   @Builder
   menuBody() {
     Column() {
       this.searchRow()
-      if (this.providerName.length > 0) {
-        Text(this.providerName)
-          .width('100%')
-          .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs, bottom: QhSpacing.xxs })
-          .fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
       Scroll() {
         Column() {
           if (this.loading) {
@@ -196,7 +229,13 @@ export struct QhAgentModelMenu {
               .fontSize(QhType.bodySmallSize)
               .fontColor(qhColors(this.dark).highRed)
             if (this.selectedModelId.length > 0) {
-              this.modelRow(new AgentModelItemUi(this.selectedModelId, this.modelName))
+              this.modelRow(new AgentModelItemUi(
+                this.selectedModelId,
+                this.modelName,
+                '',
+                this.selectedProfileId,
+                this.providerName,
+              ))
             }
           } else if (this.filtered().length === 0) {
             Text('没有匹配的模型')
@@ -205,9 +244,24 @@ export struct QhAgentModelMenu {
               .fontSize(QhType.bodyMediumSize)
               .fontColor(qhColors(this.dark).muted)
           } else {
-            ForEach(this.filtered(), (item: AgentModelItemUi) => {
-              this.modelRow(item)
-            }, (item: AgentModelItemUi) => item.id)
+            ForEach(this.groups(), (group: AgentModelGroup) => {
+              Column() {
+                if (group.name.length > 0) {
+                  Text(group.name)
+                    .width('100%')
+                    .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xs,
+                      bottom: QhSpacing.xxs })
+                    .fontSize(QhType.labelMediumSize)
+                    .fontColor(qhColors(this.dark).mutedStrong)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                ForEach(group.items, (item: AgentModelItemUi) => {
+                  this.modelRow(item)
+                }, (item: AgentModelItemUi) => `${item.profileId}:${item.id}`)
+              }
+              .width('100%')
+            }, (group: AgentModelGroup) => group.name)
           }
         }
         .width('100%')

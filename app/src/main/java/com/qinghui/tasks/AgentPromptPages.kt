@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.design.QhAssistantPage
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,8 +30,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.design.QhAlertDialog
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhConfirmDialog
@@ -84,13 +84,8 @@ internal fun AgentPromptManagerPage(
         editorError = ""
     }
 
-    Dialog(
-        onDismissRequest = onBack,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Canvas) {
-            Column(Modifier.fillMaxSize()) {
-                QhTopAppBar(
+    QhAssistantPage {
+            QhTopAppBar(
                     title = { Text("自定义提示词", style = MaterialTheme.typography.headlineSmall) },
                     navigationIcon = {
                         QhIconButton(onClick = onBack) {
@@ -133,8 +128,6 @@ internal fun AgentPromptManagerPage(
                     }
                 }
             }
-        }
-    }
 
     editor?.let { draft ->
         QhAlertDialog(

@@ -41,10 +41,11 @@ internal fun QhOutlinedTextField(
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     shape: Shape = qhStyle(QhRole.Input).shape(QhRadius.input),
+    containerColor: androidx.compose.ui.graphics.Color? = null,
 ) {
     val style = qhStyle(QhRole.Input)
     val accent = style.accent?.emphasis ?: Blue
-    val field = style.accent?.soft ?: ControlSurface
+    val field = containerColor ?: style.accent?.soft ?: ControlSurface
     androidx.compose.material3.OutlinedTextField(
         value = value,
         onValueChange = onValueChange,

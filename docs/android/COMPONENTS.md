@@ -22,7 +22,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 - 助手消息内使用 `QhAgentThinkingRow` 显示思考过程（默认折叠）和 `QhAgentToolRow` 显示工具状态、输入/结果摘要与详情；工具结果带任务时内嵌业务卡。
 - 写工具由 `QhAgentApprovalSheet` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。
 - 空态提示词使用 `QhAgentPromptChip`；点击把内容填入或追加到输入框。
-- 历史、助手设置、自定义提示词、自定义系统提示词和工具管理分别是覆盖底栏的整屏 `Dialog`：`AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`。助手设置支持五家提供商 + 自定义、协议、地址、Key 和模型目录；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
+- 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别是覆盖底栏的真实整屏页，共用 `design/QhAssistantPage.kt` 作为页根，不使用 Dialog 或蒙层：`AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentProviderSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
 - 滚动跟随由页面状态维护：发送和流式增长时贴底，用户上滑打断并显示“回到最新”，回到底部或点按恢复；子页返回保留原位置。
 - 流式解析由 Runtime 每 120ms 合批，页面只替换变化的 Markdown 状态；生成结束后 Runtime 再做完整解析。
 

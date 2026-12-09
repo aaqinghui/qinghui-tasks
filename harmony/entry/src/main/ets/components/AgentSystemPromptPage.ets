@@ -1,5 +1,6 @@
 import { AgentPromptTemplate, AgentPromptVariable } from '../agent/AgentSettingsModels';
 import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhAssistantPage } from './QhAssistantPage';
 import { QhChip, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSettingsSurface } from './QhSettings';
 
@@ -78,7 +79,8 @@ export struct AgentSystemPromptPage {
   }
 
   build() {
-    Column() {
+    QhAssistantPage({ dark: this.dark }) {
+      Column() {
       this.header()
       Scroll() {
         Column({ space: QhSpacing.sm }) {
@@ -147,5 +149,6 @@ export struct AgentSystemPromptPage {
     .width('100%')
     .height('100%')
     .backgroundColor(qhColors(this.dark).canvas)
+    }
   }
 }

@@ -8,6 +8,7 @@ import { executeToolJson } from './AgentToolBridge';
 import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
 import { AgentModelConfigStore } from './AgentModelConfigStore';
 import { AgentSettingsDraft } from './AgentSettingsModels';
+import { AgentModelEntry, AgentProviderProfile } from './AgentProviderProfiles';
 import { AgentPrompt } from './AgentPromptModels';
 import { AgentPromptStore } from './AgentPromptStore';
 import { AgentHttpBridge } from './AgentHttpBridge';
@@ -287,6 +288,106 @@ export class AgentRuntimeHost {
     return this.configStore.draft();
   }
 
+  profiles(): AgentProviderProfile[] {
+    return this.configStore.profiles();
+  }
+
+  activeProfileId(): string {
+    return this.configStore.activeProfileId();
+  }
+
+  activeProfile(): AgentProviderProfile | undefined {
+    return this.configStore.activeProfile();
+  }
+
+  profile(profileId: string): AgentProviderProfile | undefined {
+    return this.configStore.profile(profileId);
+  }
+
+  hasKeyForProfile(profileId: string): boolean {
+    return this.configStore.hasKeyForProfile(profileId);
+  }
+
+  profileKey(profileId: string): string {
+    return this.configStore.profileKey(profileId);
+  }
+
+  addProvider(preset: string, api: string, name: string): AgentProviderProfile | undefined {
+    const profile = this.configStore.addProvider(preset, api, name);
+    this.refreshModelConfig();
+    return profile;
+  }
+
+  async updateProvider(
+    profileId: string,
+    name: string,
+    api: string,
+    baseUrl: string,
+    model: string,
+    models: AgentModelEntry[],
+    apiKey: string,
+  ): Promise<boolean> {
+    const saved = await this.configStore.updateProvider(profileId, name, api, baseUrl, model,
+      models, apiKey);
+    this.refreshModelConfig();
+    return saved;
+  }
+
+  setProviderEnabled(profileId: string, enabled: boolean): boolean {
+    const changed = this.configStore.setProviderEnabled(profileId, enabled);
+    this.refreshModelConfig();
+    return changed;
+  }
+
+  selectProvider(profileId: string): boolean {
+    const changed = this.configStore.selectProvider(profileId);
+    this.refreshModelConfig();
+    return changed;
+  }
+
+  addModelToProvider(profileId: string, modelId: string, name: string): boolean {
+    const changed = this.configStore.addModelToProvider(profileId, modelId, name);
+    this.refreshModelConfig();
+    return changed;
+  }
+
+  removeModelFromProvider(profileId: string, modelId: string): boolean {
+    const changed = this.configStore.removeModelFromProvider(profileId, modelId);
+    this.refreshModelConfig();
+    return changed;
+  }
+
+  selectModel(profileId: string, modelId: string): boolean {
+    const changed = this.configStore.selectModel(profileId, modelId);
+    this.refreshModelConfig();
+    return changed;
+  }
+
+  mergeRemoteModels(profileId: string, models: AgentModelEntry[]): number {
+    const added = this.configStore.mergeRemoteModels(profileId, models);
+    this.refreshModelConfig();
+    return added;
+  }
+
+  refreshModelConfig(): void {
+    this.hasModelConfig = this.configStore.hasConfig();
+  }
+
+  /** Rebuilds the hidden runtime page after a provider, address or key change. */
+  async restartRuntime(context?: common.UIAbilityContext): Promise<void> {
+    this.hasModelConfig = this.configStore.hasConfig();
+    this.connecting = true;
+    this.currentConversationId = '';
+    this.approvalJson = '';
+    this.modelsJson = '';
+    if (context !== undefined) {
+      this.fixedOriginLoaded = true;
+      await this.loadFixedOrigin(context);
+    } else {
+      this.runJs('window.QhAgent && window.QhAgent.start()');
+    }
+  }
+
   thinkingLevel(): string {
     return this.configStore.thinkingLevel();
   }
@@ -321,7 +422,7 @@ export class AgentRuntimeHost {
     const previousBaseUrl = this.configStore.baseUrl();
     const changedKey = apiKey.trim().length > 0;
     await this.configStore.saveSettings(draft, apiKey);
-    this.hasModelConfig = true;
+    this.hasModelConfig = this.configStore.hasConfig();
     this.awaitingReply = false;
     const restart = changedKey || previousProvider !== this.configStore.provider() ||
       previousApi !== this.configStore.api() ||
@@ -401,7 +502,7 @@ export class AgentRuntimeHost {
     const previousModel = this.configStore.model();
     const changedKey = apiKey.trim().length > 0;
     await this.configStore.saveSettings(baseUrl, model, apiKey, enabledTools, promptTemplate);
-    this.hasModelConfig = true;
+    this.hasModelConfig = this.configStore.hasConfig();
     this.awaitingReply = false;
     const restart = changedKey || previousBaseUrl !== this.configStore.baseUrl() ||
       previousModel !== this.configStore.model();
