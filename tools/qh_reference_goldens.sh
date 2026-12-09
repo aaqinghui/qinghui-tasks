@@ -179,7 +179,7 @@ open_completed_archive() {
   sleep 2
 }
 
-# 同步与备份：空态、已登录、错误态、思源和 S3。
+# 同步与备份：空态、已登录、错误态和 S3。
 printf 'section sync\n'
 seed reference-sync-empty
 open_settings

@@ -176,7 +176,7 @@ private fun Task.defaultOccurrenceEndDate(occurrenceDate: String): String {
 private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObject, interval: Int): Boolean {
     val days = ChronoUnit.DAYS.between(base, date).toInt()
     if (days < 0) return false
-    val weekday = date.dayOfWeek.value % 7 // SiYuan uses Sunday=0.
+    val weekday = date.dayOfWeek.value % 7 // Legacy repeat JSON uses Sunday=0.
     val weekDays = config.intArray("weekDays")
     val monthDays = config.intArray("monthDays")
     val months = config.intArray("months")

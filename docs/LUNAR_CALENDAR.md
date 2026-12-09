@@ -74,7 +74,7 @@
 - `lunarMonth` 1–12，`lunarDay` 1–30，`interval` 1–99（按农历年）。
 - 不写 `months` / `monthDays`，避免旧客户端误按公历展开。
 - `dueDate` 仍是第一次实例的公历日期，必须与 `lunarMonth`/`lunarDay` 对应；由 UI/CLI 生成时校验。
-- 服务端、同步、思源、备份都按不透明 JSON 原样保存，不需要数据库迁移。
+- 服务端、同步、备份都按不透明 JSON 原样保存，不需要数据库迁移。
 
 ### 共享数据
 

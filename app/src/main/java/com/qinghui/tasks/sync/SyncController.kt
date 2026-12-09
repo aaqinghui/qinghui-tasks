@@ -48,7 +48,6 @@ internal sealed interface SyncEvent {
 internal class SyncController(
     context: Context,
     private val repository: TaskRepository,
-    private val settings: SiyuanSettingsStore,
     private val s3Settings: S3SettingsStore,
     private val httpSettings: HttpSettingsStore,
     private val categoryStore: TaskCategoryStore,
@@ -119,7 +118,6 @@ internal class SyncController(
         }
 
         val httpConfigured = configuration.httpConfigured
-        val siyuanConfigured = configuration.siyuanConfigured
         val s3Configured = configuration.s3Configured
         mutableState.update {
             it.copy(syncing = true, manualSyncing = pull, syncingMessage = "正在同步任务…")
@@ -157,41 +155,17 @@ internal class SyncController(
                                 )
                             }
                         }
-                    } else {
-                        if (siyuanConfigured) {
-                            updateSyncingMessage("正在同步思源任务…")
-                            try {
-                                val result = SiyuanSyncClient(appContext).sync()
-                                result.categories?.let(categoryStore::save)
-                                result.projects?.let(projectStore::save)
-                                result.projectFolders?.let(projectFolderStore::save)
-                                result.kanbanStatuses?.let(kanbanStatusStore::save)
-                                report = report.addSummary(
-                                    siyuanSyncSummary(
-                                        pulled = result.pulled,
-                                        pushed = result.pushed,
-                                        deleted = result.deleted,
-                                        conflicts = result.conflicts,
-                                    ),
-                                )
-                            } catch (error: Exception) {
-                                report = report.addFailure(
-                                    "思源：${error.message ?: "请检查网络和设置"}",
-                                )
-                            }
-                        }
-                        if (s3Configured) {
-                            updateSyncingMessage("正在同步 S3 备份…")
-                            try {
-                                val result = S3SyncClient(appContext).sync()
-                                report = report.addSummary(
-                                    s3SyncSummary(result.pulled, result.pushed),
-                                )
-                            } catch (error: Exception) {
-                                report = report.addFailure(
-                                    "S3：${error.message ?: "请检查网络和设置"}",
-                                )
-                            }
+                    } else if (s3Configured) {
+                        updateSyncingMessage("正在同步 S3 备份…")
+                        try {
+                            val result = S3SyncClient(appContext).sync()
+                            report = report.addSummary(
+                                s3SyncSummary(result.pulled, result.pushed),
+                            )
+                        } catch (error: Exception) {
+                            report = report.addFailure(
+                                "S3：${error.message ?: "请检查网络和设置"}",
+                            )
                         }
                     }
 
@@ -205,8 +179,8 @@ internal class SyncController(
                     if (httpConfigured) {
                         httpSettings.recordSyncStatus(status, syncedAt)
                     } else {
-                        settings.recordSyncCompleted(syncedAt)
-                        settings.recordSyncStatus(status)
+                        s3Settings.recordSyncCompleted(syncedAt)
+                        s3Settings.recordSyncStatus(status)
                     }
                     reconcileRemindersInBackground()
                     if (pull && report.failures.isNotEmpty()) {
@@ -221,7 +195,7 @@ internal class SyncController(
                 if (httpConfigured) {
                     httpSettings.recordSyncStatus(status)
                 } else {
-                    settings.recordSyncStatus(status)
+                    s3Settings.recordSyncStatus(status)
                 }
                 if (pull) {
                     mutableEvents.emit(SyncEvent.TaskPullFailed(status))
@@ -278,40 +252,10 @@ internal class SyncController(
                     s3ConnectionFailure(error)
                 }
                 mutableState.update { it.copy(syncStatus = status) }
-                settings.recordSyncStatus(status)
+                s3Settings.recordSyncStatus(status)
             } finally {
                 mutableState.update {
                     it.copy(syncing = false, syncingMessage = "正在同步任务…")
-                }
-            }
-        }
-    }
-
-    fun requestSiyuanConnectionTest(url: String, token: String) {
-        if (mutableState.value.syncing) return
-        mutableState.update {
-            it.copy(syncing = true, syncingMessage = "正在测试思源连接…")
-        }
-        val effectiveToken = token.ifBlank { settings.token() }
-        scope.launch {
-            try {
-                val status = try {
-                    val result = SiyuanSyncClient(appContext).testConnection(url, effectiveToken)
-                    siyuanConnectionStatus(
-                        taskCount = result.taskCount,
-                        projectCount = result.projectCount,
-                        categoryCount = result.categoryCount,
-                        kanbanStatusCount = result.kanbanStatusCount,
-                        reminderFileMissing = result.reminderFileMissing,
-                    )
-                } catch (error: Exception) {
-                    siyuanConnectionFailure(error)
-                }
-                mutableState.update { it.copy(syncStatus = status) }
-                settings.recordSyncStatus(status)
-            } finally {
-                mutableState.update {
-                    it.copy(syncing = false, syncingMessage = DEFAULT_SYNCING_MESSAGE)
                 }
             }
         }
@@ -774,16 +718,8 @@ internal class SyncController(
         }
     }
 
-    fun saveSiyuan(url: String, token: String) {
-        settings.save(url, token)
-        SyncWorkScheduler.refresh(appContext)
-        mutableEvents.tryEmit(
-            SyncEvent.Message("思源连接信息已保存", long = false),
-        )
-    }
-
-    fun setSiyuanAutoSync(enabled: Boolean) {
-        settings.setAutoSyncEnabled(enabled)
+    fun setS3AutoSync(enabled: Boolean) {
+        s3Settings.setAutoSyncEnabled(enabled)
         SyncWorkScheduler.refresh(appContext)
         if (enabled) requestSync(manual = false)
     }
@@ -965,34 +901,31 @@ internal class SyncController(
     }
 
     fun resolveConflict(task: Task, useRemoteVersion: Boolean) {
+        if (!task.hasHttpSyncConflict) return
         scope.launch {
             runCatching {
-                if (task.hasHttpSyncConflict) {
-                    val remote = HttpSyncClient(appContext).decodeRemoteTask(
-                        task.httpConflictRemoteJson, task.serverRevision, task,
+                val remote = HttpSyncClient(appContext).decodeRemoteTask(
+                    task.httpConflictRemoteJson, task.serverRevision, task,
+                )
+                val deleted = task.httpConflictRemoteDeleted || remote.deleted
+                val updated = when {
+                    useRemoteVersion && deleted -> task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
+                        .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                            httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
+                    useRemoteVersion -> remote
+                    task.deleted && deleted -> task.copy(
+                        serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                        dirty = false, httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
                     )
-                    val deleted = task.httpConflictRemoteDeleted || remote.deleted
-                    val updated = when {
-                        useRemoteVersion && deleted -> task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
-                            .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
-                                httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
-                        useRemoteVersion -> remote
-                        task.deleted && deleted -> task.copy(
-                            serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
-                            dirty = false, httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
-                        )
-                        else -> task.copy(
-                            serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
-                            restorePending = deleted && !task.deleted, dirty = true,
-                            httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
-                        )
-                    }
-                    repository.save(updated)
-                    if (updated.deleted) NotificationScheduler.cancel(appContext, updated.id)
-                    else if (!updated.completed) NotificationScheduler.schedule(appContext, updated)
-                } else {
-                    repository.resolveConflict(task, useRemoteVersion)
+                    else -> task.copy(
+                        serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                        restorePending = deleted && !task.deleted, dirty = true,
+                        httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                    )
                 }
+                repository.save(updated)
+                if (updated.deleted) NotificationScheduler.cancel(appContext, updated.id)
+                else if (!updated.completed) NotificationScheduler.schedule(appContext, updated)
             }.onSuccess {
                 NotificationScheduler.cancel(appContext, task.id)
                 mutableEvents.emit(SyncEvent.DataChanged)
@@ -1001,7 +934,7 @@ internal class SyncController(
                 }
                 requestSync(manual = false)
                 val remaining = repository.all(includeDeleted = true)
-                    .any { it.hasAnySyncConflict }
+                    .any { it.hasHttpSyncConflict }
                 if (!remaining) mutableEvents.emit(SyncEvent.ConflictQueueCleared)
                 mutableEvents.emit(
                     SyncEvent.Message(conflictResolvedMessage(useRemoteVersion), long = true),
@@ -1024,12 +957,12 @@ internal class SyncController(
                 lastSyncAt = if (httpConfigured) {
                     httpSettings.lastSyncAt()
                 } else {
-                    settings.lastSyncAt()
+                    s3Settings.lastSyncAt()
                 },
                 syncStatus = if (httpConfigured) {
                     httpSettings.lastSyncStatus()
                 } else {
-                    settings.lastSyncStatus()
+                    s3Settings.lastSyncStatus()
                 },
                 accountEmail = httpSettings.accountEmail(),
                 accountDisplayName = httpSettings.accountDisplayName(),
@@ -1054,12 +987,12 @@ internal class SyncController(
             lastSyncAt = if (httpConfigured) {
                 httpSettings.lastSyncAt()
             } else {
-                settings.lastSyncAt()
+                s3Settings.lastSyncAt()
             },
             syncStatus = if (httpConfigured) {
                 httpSettings.lastSyncStatus()
             } else {
-                settings.lastSyncStatus()
+                s3Settings.lastSyncStatus()
             },
             accountEmail = httpSettings.accountEmail(),
             accountDisplayName = httpSettings.accountDisplayName(),
@@ -1070,9 +1003,8 @@ internal class SyncController(
     private fun currentConfiguration(): SyncConfiguration = SyncConfiguration(
         httpConfigured = httpSettings.isConfigured(),
         httpAutoSync = httpSettings.autoSyncEnabled(),
-        siyuanConfigured = settings.baseUrl().isNotBlank() && settings.token().isNotBlank(),
-        siyuanAutoSync = settings.autoSyncEnabled(),
         s3Configured = s3Settings.isConfigured(),
+        s3AutoSync = s3Settings.autoSyncEnabled(),
     )
 
     private fun updateSyncingMessage(message: String) {

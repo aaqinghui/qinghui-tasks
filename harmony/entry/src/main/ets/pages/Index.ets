@@ -128,7 +128,6 @@ import {
   unsubscribeFormLaunch,
   unsubscribeTaskChanged
 } from '../data/TaskChangeBus';
-import { SiyuanAutoSync } from '../data/SiyuanAutoSync';
 import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
 import { ShareLaunchIntents } from '../data/ShareLaunchIntents';
 import {
@@ -271,9 +270,6 @@ struct Index {
         this.reload().catch(() => {
           this.showSnackbar('任务列表刷新失败，请重试。', '');
         });
-        if (event.reason !== 'sync-pull' && event.reason !== 'sync-adopt-remote') {
-          this.scheduleSiyuanAutoSync();
-        }
       }
     };
   private readonly noticeListener = (message: string): void => {
@@ -494,10 +490,6 @@ struct Index {
     subscribeFormLaunch(this.formLaunchListener);
     SyncEngine.shared().subscribe(this.syncListener);
     this.host.subscribeTaskChanged(this.agentTaskListener);
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext !== undefined) {
-      SiyuanAutoSync.shared().initialize(hostContext);
-    }
     subscribeExternalCalendarChanged(this.externalCalendarListener);
     this.initialize();
   }
@@ -539,7 +531,6 @@ struct Index {
       SyncEngine.shared().autoSync().catch(() => {
       });
     }
-    this.scheduleSiyuanAutoSync();
   }
 
   onBackPress(): boolean {
@@ -922,14 +913,6 @@ struct Index {
         SyncEngine.shared().autoSync().catch(() => {
         });
       }
-      this.scheduleSiyuanAutoSync();
-    }
-  }
-
-  private scheduleSiyuanAutoSync(): void {
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext !== undefined) {
-      SiyuanAutoSync.shared().schedule(hostContext);
     }
   }
 
@@ -2935,7 +2918,7 @@ struct Index {
     Row() {
       QhDialog({ page: 'settings', dark: this.dark, notice: true, windowHosted: true,
         title: QhInteractionRules.settingsHomeLabel('about'), confirmLabel: '知道了',
-        body: `版本 ${bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName}\n\n本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。\n\n数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用系统安全存储加密保存。`,
+        body: `版本 ${bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName}\n\n本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置 S3 兼容存储备份。\n\n数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用系统安全存储加密保存。`,
         onConfirm: () => { this.closeAbout(); }, onCancel: () => { this.closeAbout(); } })
     }.justifyContent(FlexAlign.Center).width('100%')
   }

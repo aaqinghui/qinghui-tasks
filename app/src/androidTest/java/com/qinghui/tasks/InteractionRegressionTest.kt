@@ -1261,11 +1261,9 @@ class InteractionRegressionTest {
         compose.setContent {
             TestTheme {
                 QhSyncSettings(
-                    initialUrl = "",
-                    tokenAlreadySaved = false,
-                    initialAutoSync = true,
                     httpConfigured = false,
                     httpAutoSync = false,
+                    s3Configured = false,
                     lastSyncAt = 0L,
                     syncStatus = "",
                     syncing = false,
@@ -1275,10 +1273,7 @@ class InteractionRegressionTest {
                     onOpenHttp = { openedServer++ },
                     onOpenS3 = {},
                     onOpenConflicts = {},
-                    onSave = { _, _ -> },
-                    onAutoSyncChanged = {},
                     onHttpAutoSyncChanged = {},
-                    onTestConnection = { _, _ -> },
                     onSync = {},
                     onExportBackup = {},
                     onImportBackup = {},
@@ -1291,7 +1286,7 @@ class InteractionRegressionTest {
         compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithText("配置").performClick()
         compose.runOnIdle { assertEquals(1, openedServer) }
-        compose.onNodeWithText("思源兼容同步（可选）").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("S3 兼容存储（可选）").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("本地 JSON 备份").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()
         compose.runOnIdle { assertEquals(1, dismissed) }
@@ -1310,6 +1305,7 @@ class InteractionRegressionTest {
                     initialRegion = "us-east-1",
                     initialAccessKeyId = "AKIAEXAMPLE",
                     secretAlreadySaved = true,
+                    initialAutoSync = true,
                     syncing = false,
                     syncingMessage = "",
                     syncStatus = "",
@@ -1319,6 +1315,7 @@ class InteractionRegressionTest {
                         true
                     },
                     onTestConnection = {},
+                    onAutoSyncChanged = {},
                     onSync = {},
                     onClear = { cleared++ },
                 )

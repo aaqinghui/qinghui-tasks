@@ -20,9 +20,8 @@ class SyncPresentationTest {
         val http = SyncConfiguration(
             httpConfigured = true,
             httpAutoSync = false,
-            siyuanConfigured = true,
-            siyuanAutoSync = true,
             s3Configured = true,
+            s3AutoSync = true,
         )
         assertEquals(SyncRequestDecision.Ignore, http.decideSyncRequest(manual = false))
         assertEquals(SyncRequestDecision.Run, http.decideSyncRequest(manual = true))
@@ -30,14 +29,82 @@ class SyncPresentationTest {
         val s3Only = SyncConfiguration(
             httpConfigured = false,
             httpAutoSync = false,
-            siyuanConfigured = false,
-            siyuanAutoSync = true,
             s3Configured = true,
+            s3AutoSync = true,
         )
         assertEquals(SyncRequestDecision.Run, s3Only.decideSyncRequest(manual = false))
+        assertEquals(SyncRequestDecision.Run, s3Only.decideSyncRequest(manual = true))
         assertEquals(
             SyncRequestDecision.Ignore,
-            s3Only.copy(siyuanAutoSync = false).decideSyncRequest(manual = false),
+            s3Only.copy(s3AutoSync = false).decideSyncRequest(manual = false),
+        )
+        assertEquals(
+            SyncRequestDecision.Ignore,
+            s3Only.copy(s3Configured = false).decideSyncRequest(manual = false),
+        )
+    }
+
+    @Test
+    fun backgroundWorkUsesS3AutoSyncWhenNoAccountIsBound() {
+        assertEquals(
+            true,
+            shouldRunAutomaticSync(
+                hasBoundAccount = false,
+                httpConfigured = false,
+                httpAutoSync = false,
+                s3Configured = true,
+                s3AutoSync = true,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldRunAutomaticSync(
+                hasBoundAccount = false,
+                httpConfigured = false,
+                httpAutoSync = false,
+                s3Configured = true,
+                s3AutoSync = false,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldRunAutomaticSync(
+                hasBoundAccount = false,
+                httpConfigured = false,
+                httpAutoSync = false,
+                s3Configured = false,
+                s3AutoSync = true,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldRunAutomaticSync(
+                hasBoundAccount = true,
+                httpConfigured = false,
+                httpAutoSync = false,
+                s3Configured = true,
+                s3AutoSync = true,
+            ),
+        )
+        assertEquals(
+            true,
+            shouldRunAutomaticSync(
+                hasBoundAccount = true,
+                httpConfigured = true,
+                httpAutoSync = true,
+                s3Configured = true,
+                s3AutoSync = false,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldRunAutomaticSync(
+                hasBoundAccount = false,
+                httpConfigured = true,
+                httpAutoSync = false,
+                s3Configured = true,
+                s3AutoSync = true,
+            ),
         )
     }
 
@@ -46,9 +113,8 @@ class SyncPresentationTest {
         val empty = SyncConfiguration(
             httpConfigured = false,
             httpAutoSync = false,
-            siyuanConfigured = false,
-            siyuanAutoSync = false,
             s3Configured = false,
+            s3AutoSync = false,
         )
 
         assertEquals(
@@ -63,12 +129,12 @@ class SyncPresentationTest {
         val status = SyncStatusReport()
             .addSummary(httpSyncSummary(pulled = 2, pushed = 3, duplicates = 1, conflicts = 4))
             .addSummary(externalCalendarSyncSummary(subscriptions = 5, events = 6))
-            .addFailure("思源：网络不可用")
+            .addFailure("服务器：网络不可用")
             .addFailure("S3：拒绝访问")
             .status()
 
         assertEquals(
-            "同步失败：思源：网络不可用；S3：拒绝访问；已完成：服务器拉取 2、推送 3、重复 1、冲突 4；外部日历 5 个订阅、6 条日程",
+            "同步失败：服务器：网络不可用；S3：拒绝访问；已完成：服务器拉取 2、推送 3、重复 1、冲突 4；外部日历 5 个订阅、6 条日程",
             status,
         )
     }
@@ -82,10 +148,6 @@ class SyncPresentationTest {
         assertEquals(
             "S3 连接失败：请检查网络和设置",
             s3ConnectionFailure(Exception()),
-        )
-        assertEquals(
-            "连接失败：请检查网络和思源设置",
-            siyuanConnectionFailure(Exception()),
         )
         assertEquals(
             "登录失败：请检查邮箱、密码和服务器",
@@ -118,30 +180,6 @@ class SyncPresentationTest {
             offlineAccountSyncFailure(
                 OfflineAccountAction.Switch,
                 "仍有未同步数据或冲突",
-            ),
-        )
-    }
-
-    @Test
-    fun siyuanConnectionStatusDistinguishesMissingReminderFile() {
-        assertEquals(
-            "连接成功：reminder.json 尚不存在；清单 3，分类 4，看板状态 5",
-            siyuanConnectionStatus(
-                taskCount = 99,
-                projectCount = 3,
-                categoryCount = 4,
-                kanbanStatusCount = 5,
-                reminderFileMissing = true,
-            ),
-        )
-        assertEquals(
-            "连接成功：任务 2，清单 3，分类 4，看板状态 5",
-            siyuanConnectionStatus(
-                taskCount = 2,
-                projectCount = 3,
-                categoryCount = 4,
-                kanbanStatusCount = 5,
-                reminderFileMissing = false,
             ),
         )
     }

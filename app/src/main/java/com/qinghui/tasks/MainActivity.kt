@@ -112,7 +112,6 @@ import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.notifications.NotificationScheduler
-import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.SyncWorkScheduler
@@ -299,7 +298,6 @@ private fun QinghuiApp(
     var drawerHomeSelected by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.drawerHomeSelected) }
     val repository = remember { TaskRepository(context) }
     val taskCommands = remember(repository) { TaskCommandCoordinator(context, repository) }
-    val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
@@ -309,7 +307,6 @@ private fun QinghuiApp(
     val kanbanStatusStore = remember { TaskKanbanStatusStore(context) }
     val syncController = remember(
         repository,
-        settings,
         s3Settings,
         httpSettings,
         categoryStore,
@@ -321,7 +318,6 @@ private fun QinghuiApp(
         SyncController(
             context = context,
             repository = repository,
-            settings = settings,
             s3Settings = s3Settings,
             httpSettings = httpSettings,
             categoryStore = categoryStore,
@@ -1412,14 +1408,13 @@ private fun QinghuiApp(
                 appPreferences = appPreferences,
                 syncController = syncController,
                 syncUi = syncUi,
-                siyuanSettings = settings,
                 s3Settings = s3Settings,
                 httpSettings = httpSettings,
                 conflictTasks = conflictTasks,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
                 onRefreshConflicts = {
-                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
+                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasHttpSyncConflict }
                 },
             )
 

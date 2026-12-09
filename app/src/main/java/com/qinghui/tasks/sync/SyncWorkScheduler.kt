@@ -16,14 +16,15 @@ object SyncWorkScheduler {
 
     fun refresh(context: Context) {
         val appContext = context.applicationContext
-        val siyuan = SiyuanSettingsStore(appContext)
+        val s3 = S3SettingsStore(appContext)
         val http = HttpSettingsStore(appContext)
-        val legacyConfigured = (siyuan.baseUrl().isNotBlank() && siyuan.token().isNotBlank()) || S3SettingsStore(appContext).isConfigured()
-        val configured = if (http.hasBoundAccount() || http.isConfigured()) {
-            http.isConfigured() && http.autoSyncEnabled()
-        } else {
-            siyuan.autoSyncEnabled() && legacyConfigured
-        }
+        val configured = shouldRunAutomaticSync(
+            hasBoundAccount = http.hasBoundAccount(),
+            httpConfigured = http.isConfigured(),
+            httpAutoSync = http.autoSyncEnabled(),
+            s3Configured = s3.isConfigured(),
+            s3AutoSync = s3.autoSyncEnabled(),
+        )
         val workManager = WorkManager.getInstance(appContext)
         if (!configured) {
             workManager.cancelUniqueWork(WORK_NAME)
@@ -43,14 +44,15 @@ object SyncWorkScheduler {
 
     fun requestImmediateSync(context: Context) {
         val appContext = context.applicationContext
-        val siyuan = SiyuanSettingsStore(appContext)
+        val s3 = S3SettingsStore(appContext)
         val http = HttpSettingsStore(appContext)
-        val configured = if (http.hasBoundAccount() || http.isConfigured()) {
-            http.isConfigured() && http.autoSyncEnabled()
-        } else {
-            siyuan.autoSyncEnabled() &&
-                ((siyuan.baseUrl().isNotBlank() && siyuan.token().isNotBlank()) || S3SettingsStore(appContext).isConfigured())
-        }
+        val configured = shouldRunAutomaticSync(
+            hasBoundAccount = http.hasBoundAccount(),
+            httpConfigured = http.isConfigured(),
+            httpAutoSync = http.autoSyncEnabled(),
+            s3Configured = s3.isConfigured(),
+            s3AutoSync = s3.autoSyncEnabled(),
+        )
         if (!configured) return
         val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()
             .setConstraints(

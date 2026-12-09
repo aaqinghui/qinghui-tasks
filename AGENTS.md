@@ -71,7 +71,7 @@ Android 是默认行为参照。需求方确认另一平台的表现更好时，
 ## 1. 产品目标
 
 清辉清单是本地优先、可自托管、支持多用户工作区隔离的任务与日程应用。Android 是主线，
-思源笔记/S3 是现有同步路线；后续 HTTP 后端、Agent CLI 和其他客户端必须
+S3 是现有备份同步路线；后续 HTTP 后端、Agent CLI 和其他客户端必须
 围绕同一套领域语义工作。
 
 衡量完成度时，优先级如下：
@@ -97,7 +97,7 @@ Android 是默认行为参照。需求方确认另一平台的表现更好时，
 - `CalendarMonthView.kt` / `CalendarProjection.kt`：月历网格、异步月份投影和展开布局。
 - `RetainedPageHost.kt`：保留主分区组合，只放置和绘制当前页面。
 - `MatrixBoard.kt` / `QuickAddDialog.kt`：矩阵卡片和贴合 IME 的快速录入面板。
-- `app/src/main/java/com/qinghui/tasks/sync/`：思源、S3、外部日历和 WorkManager 同步。
+- `app/src/main/java/com/qinghui/tasks/sync/`：HTTP、S3、外部日历和 WorkManager 同步。
 - `server/`：Go + GORM 多用户服务器，支持邮箱注册/登录、会话鉴权、工作区隔离、任务 CRUD、revision 同步、Agent 写入与 ICS/CalDAV 外部日历连接器。
 - `server/internal/httpapi/admin_*.go`：实例管理员、管理 Web 会话、CLI 审计和管理 API。
 - `tools/qinghui-cli/`：Go + Cobra 的 `qinghui` 命令行，面向服务器上的 Agent 非交互调用。
@@ -112,7 +112,7 @@ Android 是默认行为参照。需求方确认另一平台的表现更好时，
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
 - `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
-当前主链路：配置清辉服务器后优先使用 HTTP 同步；思源与 S3 为兼容/备份路线。
+当前主链路：配置清辉服务器后优先使用 HTTP 同步；S3 为兼容/备份路线。
 
 账号与工作区约定：会话令牌只通过注册/登录返回，服务端只存 SHA-256 哈希；所有业务
 查询必须绑定会话中的 `workspace_id`。新增表或接口时不得回到全局单用户 Token，

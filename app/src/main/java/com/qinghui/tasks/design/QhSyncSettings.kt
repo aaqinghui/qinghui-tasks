@@ -106,24 +106,14 @@ internal fun QhSyncConflictDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     tasks.forEach { task ->
-                        val isHttpConflict = task.hasHttpSyncConflict
-                        val remoteDeleted = if (isHttpConflict) {
-                            task.httpConflictRemoteDeleted
-                        } else {
-                            task.conflictRemoteDeleted
-                        }
-                        val remoteJson = if (isHttpConflict) {
-                            task.httpConflictRemoteJson
-                        } else {
-                            task.conflictRemoteJson
-                        }
-                        val remoteLabel = if (isHttpConflict) "服务器" else "思源"
+                        val remoteDeleted = task.httpConflictRemoteDeleted
+                        val remoteJson = task.httpConflictRemoteJson
                         val remoteTitle = if (remoteDeleted) {
-                            "$remoteLabel 已删除这项任务"
+                            "服务器已删除这项任务"
                         } else {
                             runCatching {
-                                JSONObject(remoteJson).optString("title", "$remoteLabel 版本")
-                            }.getOrDefault("$remoteLabel 版本")
+                                JSONObject(remoteJson).optString("title", "服务器版本")
+                            }.getOrDefault("服务器版本")
                         }
                         Column(
                             modifier = Modifier.fillMaxWidth()
@@ -139,7 +129,7 @@ internal fun QhSyncConflictDialog(
                                         if (task.deleted) "手机：准备删除" else "手机：${task.title}",
                                         color = Muted, fontSize = 12.sp,
                                     )
-                                } else Text("$remoteLabel：$remoteTitle", color = Muted, fontSize = 12.sp)
+                                } else Text("服务器：$remoteTitle", color = Muted, fontSize = 12.sp)
                             }
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -440,11 +430,9 @@ internal fun QhSyncServerSettings(
 
 @Composable
 internal fun QhSyncSettings(
-    initialUrl: String,
-    tokenAlreadySaved: Boolean,
-    initialAutoSync: Boolean,
     httpConfigured: Boolean,
     httpAutoSync: Boolean,
+    s3Configured: Boolean,
     lastSyncAt: Long,
     syncStatus: String,
     syncing: Boolean,
@@ -454,18 +442,11 @@ internal fun QhSyncSettings(
     onOpenHttp: () -> Unit,
     onOpenS3: () -> Unit,
     onOpenConflicts: () -> Unit,
-    onSave: (String, String) -> Unit,
-    onAutoSyncChanged: (Boolean) -> Unit,
     onHttpAutoSyncChanged: (Boolean) -> Unit,
-    onTestConnection: (String, String) -> Unit,
     onSync: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) = QhAppearanceScene("sync") {
-    var url by rememberSaveable { mutableStateOf(initialUrl) }
-    var token by rememberSaveable { mutableStateOf("") }
-    var showToken by rememberSaveable { mutableStateOf(false) }
-    var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
     val order = qhOrder("sync", listOf("status", "providers", "recover"))
     QhAlertDialog(
         onDismissRequest = onDismiss,
@@ -475,7 +456,7 @@ internal fun QhSyncSettings(
                 Text("同步与备份", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 QhInfoButton(
                     "同步方式说明",
-                    "登录清辉服务器后，同一账号的设备通过服务器同步。思源和 S3 仍可作备份。未配置清辉服务器时，可使用思源或 S3 同步。",
+                    "登录清辉服务器后，同一账号的设备通过服务器同步。未登录时可用 S3 兼容存储同步任务和元数据。",
                 )
             }
         },
@@ -537,63 +518,33 @@ internal fun QhSyncSettings(
                                 }
                             }
                             QhHorizontalDivider()
-                            Text("思源兼容同步（可选）", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            QhOutlinedTextField(
-                                url,
-                                { url = it },
-                                label = { Text("思源服务器地址") },
-                                placeholder = { Text("https://notes.example.com") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("qh-siyuan-url"),
-                            )
-                            QhOutlinedTextField(
-                                token,
-                                { token = it },
-                                label = {
-                                    Text("API Token${if (tokenAlreadySaved) "（留空保留已保存值）" else ""}")
-                                },
-                                trailingIcon = {
-                                    SecretVisibilityButton(showToken) { showToken = !showToken }
-                                },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("qh-siyuan-token"),
-                                visualTransformation = secretTransformation(showToken),
-                            )
-                            QhInfoButton(
-                                "思源连接说明",
-                                "通过 HTTPS 同步思源的提醒、清单和分类。API Token 在本机加密保存。",
-                            )
-                            QhTextButton(
-                                onClick = onOpenS3,
-                                modifier = Modifier.align(Alignment.Start),
-                            ) { Text("配置 S3 兼容存储同步") }
+                            Text("S3 兼容存储（可选）", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("自动同步", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text("应用启动和本机任务变更时同步", color = Muted, fontSize = 11.sp)
-                                }
-                                QhSwitch(
-                                    checked = autoSync,
-                                    onCheckedChange = {
-                                        autoSync = it
-                                        onAutoSyncChanged(it)
-                                    },
+                                Text(
+                                    if (s3Configured) "S3 已配置" else "尚未配置 S3",
+                                    modifier = Modifier.weight(1f),
+                                    color = if (s3Configured) Green else Muted,
+                                    fontSize = 13.sp,
                                 )
+                                QhTextButton(
+                                    onClick = onOpenS3,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
+                                ) { Text(if (s3Configured) "管理" else "配置") }
                             }
-                            QhTextButton(
-                                enabled = !syncing && url.trim().isNotEmpty(),
-                                onClick = { onTestConnection(url, token) },
-                                modifier = Modifier.align(Alignment.Start),
-                            ) { Text("测试连接") }
+                            Text(
+                                "未登录清辉服务器时，可用 S3 兼容存储同步任务、清单和元数据；自动同步在 S3 设置中开启。",
+                                color = Muted,
+                                fontSize = 11.sp,
+                            )
                         }
                         "recover" -> {
                             QhHorizontalDivider()
                             Text("本地 JSON 备份", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "备份任务、分类、项目及思源同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。",
+                                "备份任务、分类、项目及同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。",
                                 color = Muted,
                                 fontSize = 11.sp,
                             )
@@ -614,12 +565,9 @@ internal fun QhSyncSettings(
         confirmButton = {
             QhButton(
                 enabled = !syncing,
-                onClick = {
-                    onSave(url, token)
-                    onSync()
-                },
+                onClick = onSync,
             ) {
-                Text(if (syncing) "同步中…" else "保存并同步")
+                Text(if (syncing) "同步中…" else "立即同步")
             }
         },
         dismissButton = { QhTextButton(onClick = onDismiss) { Text("关闭") } },
@@ -634,12 +582,14 @@ internal fun QhS3Settings(
     initialRegion: String,
     initialAccessKeyId: String,
     secretAlreadySaved: Boolean,
+    initialAutoSync: Boolean,
     syncing: Boolean,
     syncingMessage: String,
     syncStatus: String,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, String, String) -> Boolean,
     onTestConnection: () -> Unit,
+    onAutoSyncChanged: (Boolean) -> Unit,
     onSync: () -> Unit,
     onClear: () -> Unit,
 ) = QhAppearanceScene("backup") {
@@ -651,6 +601,7 @@ internal fun QhS3Settings(
     var secret by rememberSaveable { mutableStateOf("") }
     var showSecret by rememberSaveable { mutableStateOf(false) }
     var savedSecretAvailable by rememberSaveable { mutableStateOf(secretAlreadySaved) }
+    var autoSync by rememberSaveable { mutableStateOf(initialAutoSync) }
     var confirmClear by remember { mutableStateOf(false) }
     fun save(): Boolean {
         val saved = onSave(endpoint, bucket, objectKey, region, accessKeyId, secret)
@@ -666,7 +617,7 @@ internal fun QhS3Settings(
                 Text("S3 兼容存储", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 QhInfoButton(
                     "S3 连接说明",
-                    "任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。自动同步可在思源同步设置中开启。仅本地 MinIO 测试使用 HTTP。",
+                    "任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。未登录清辉服务器时，可在下方开启自动同步。仅本地 MinIO 测试使用 HTTP。",
                 )
             }
         },
@@ -721,6 +672,26 @@ internal fun QhS3Settings(
                                 enabled = !syncing,
                                 onClick = { if (save()) onTestConnection() },
                             ) { Text("测试连接") }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("自动同步", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "未登录清辉服务器时，应用启动和本机任务变更后同步",
+                                    color = Muted,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            QhSwitch(
+                                checked = autoSync,
+                                onCheckedChange = {
+                                    autoSync = it
+                                    onAutoSyncChanged(it)
+                                },
+                            )
                         }
                     } else {
                         if (syncing || syncStatus.isNotBlank()) Text("最近备份", color = Ink, fontWeight = FontWeight.Medium)
