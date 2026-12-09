@@ -168,7 +168,11 @@ class AgentToolExecutor(
         }
         val current = store.getTask(taskId) ?: throw notFound("任务不存在")
         if (patch.containsKey("repeat")) {
-            val dueDate = (patch["dueDate"] as? String) ?: current.dueDate.orEmpty()
+            val dueDate = if (patch.containsKey("dueDate")) {
+                (patch["dueDate"] as? String).orEmpty()
+            } else {
+                current.dueDate.orEmpty()
+            }
             validateLunarRepeat(patch.mapValue("repeat"), dueDate)?.let { throw invalid(it) }
         }
         val metadata = store.metadata()
