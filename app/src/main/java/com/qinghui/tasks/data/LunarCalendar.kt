@@ -67,6 +67,7 @@ internal data class LunarDayAnnotation(
     val secondary: String = "",
     val holidayName: String = "",
     val badge: LunarDayBadge? = null,
+    val statutoryHoliday: Boolean = false,
 )
 
 internal object LunarCalendar {
@@ -251,6 +252,7 @@ internal object LunarCalendar {
                 secondary = secondary,
                 holidayName = holiday?.name.orEmpty(),
                 badge = badge,
+                statutoryHoliday = holiday?.category == LunarFestivalCategory.Statutory,
             )
         }
     }

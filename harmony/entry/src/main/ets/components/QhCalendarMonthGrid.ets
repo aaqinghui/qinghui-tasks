@@ -56,6 +56,8 @@ export struct QhCalendarMonthGrid {
   @Param expandedDate: string = '';
   @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
+  @Param showLunar: boolean = false;
+  @Param showHolidays: boolean = false;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -180,7 +182,50 @@ export struct QhCalendarMonthGrid {
   }
 
   private taskAreaHeight(): number {
-    return Math.max(0, this.rowHeight() - QhInteractionRules.calendarTaskCellDateReserve);
+    return Math.max(0, this.rowHeight() - this.dateReserve());
+  }
+
+  private annotationsEnabled(): boolean {
+    return this.showLunar || this.showHolidays;
+  }
+
+  private dateReserve(): number {
+    return this.annotationsEnabled()
+      ? 50
+      : QhInteractionRules.calendarTaskCellDateReserve;
+  }
+
+  private secondaryColor(cell: CalendarCellData): string {
+    if (!cell.inMonth) {
+      return qhColors(this.dark).muted;
+    }
+    if (cell.statutoryHoliday) {
+      return qhColors(this.dark).highRed;
+    }
+    return cell.holidayName.length > 0
+      ? qhColors(this.dark).ink
+      : qhColors(this.dark).mutedStrong;
+  }
+
+  private badgeColor(badge: string): string {
+    return badge === '休'
+      ? qhColors(this.dark).highRed
+      : qhColors(this.dark).mutedStrong;
+  }
+
+  private cellAccessibilityText(cell: CalendarCellData): string {
+    let text = cell.date;
+    if (cell.lunarText.length > 0) {
+      text += `，${cell.lunarText}`;
+    }
+    if (cell.dayBadge.length > 0) {
+      text += `，${cell.dayBadge}`;
+    }
+    text += `，${cell.tasks.length + this.externalForDate(cell.date).length} 项日程`;
+    if (cell.tasks.length > 0) {
+      text += `，${cell.tasks[0].title}`;
+    }
+    return text;
   }
 
   private taskGap(): number {
@@ -470,9 +515,29 @@ export struct QhCalendarMonthGrid {
           .fontColor(this.isSelected(cell)
             ? qhRoleColors(this.dark, 'calendar', 'date').onPrimary
             : (cell.inMonth ? qhColors(this.dark).ink : qhColors(this.dark).muted))
+        if (cell.dayBadge.length > 0) {
+          Text(cell.dayBadge)
+            .width(9)
+            .position({ x: 19, y: 0 })
+            .fontSize(9)
+            .maxFontScale(1.0)
+            .fontWeight(QhWeights.bold)
+            .textAlign(TextAlign.Center)
+            .fontColor(this.badgeColor(cell.dayBadge))
+        }
       }
       .width(28)
       .height(28)
+      if (cell.lunarText.length > 0) {
+        Text(cell.lunarText)
+          .width('100%')
+          .fontSize(9)
+          .maxFontScale(1.15)
+          .fontColor(this.secondaryColor(cell))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(qhAppearance('calendar').explicitMonthLeft() ? TextAlign.Start : TextAlign.Center)
+      }
       if (cell.inMonth) {
         Stack({ alignContent: Alignment.Top }) {
           Row() { this.categoryDots(cell) }
@@ -514,10 +579,7 @@ export struct QhCalendarMonthGrid {
     .onClick(() => {
       this.onSelectDate(cell.date);
     })
-    .accessibilityText(
-      `${cell.date}，${cell.tasks.length + this.externalForDate(cell.date).length} 项日程` +
-      (cell.tasks.length > 0 ? `，${cell.tasks[0].title}` : '')
-    )
+    .accessibilityText(this.cellAccessibilityText(cell))
   }
 
   @Builder

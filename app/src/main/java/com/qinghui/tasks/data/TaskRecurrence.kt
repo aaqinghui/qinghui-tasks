@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private val supportedRepeatTypes = setOf("daily", "weekly", "monthly", "yearly", "custom", "ebbinghaus")
+private val supportedRepeatTypes = setOf("daily", "weekly", "monthly", "yearly", "yearly_lunar", "custom", "ebbinghaus")
 
 fun Task.supportsRepeatExpansion(): Boolean {
     val repeat = repeatConfiguration ?: return false
@@ -210,6 +210,7 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
                 years >= 0 && years % interval == 0 && date.monthValue == base.monthValue && date.dayOfMonth == base.dayOfMonth
             }
         }
+        "yearly_lunar" -> matchesLunarYearlyRule(date, base, config, interval)
         "custom" -> {
             (weekDays.isEmpty() || weekday in weekDays) &&
                 (monthDays.isEmpty() || date.dayOfMonth in monthDays) &&
@@ -221,6 +222,21 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
         }
         else -> false
     }
+}
+
+private fun matchesLunarYearlyRule(date: LocalDate, base: LocalDate, config: JSONObject, interval: Int): Boolean {
+    val lunarMonth = config.optInt("lunarMonth", 0)
+    val lunarDay = config.optInt("lunarDay", 0)
+    if (lunarMonth !in 1..12 || lunarDay !in 1..30) return false
+    val anchor = LunarCalendar.fromSolar(base) ?: return false
+    val candidate = LunarCalendar.fromSolar(date) ?: return false
+    val yearDiff = candidate.year - anchor.year
+    if (yearDiff < 0 || yearDiff % interval != 0) return false
+    if (candidate.month != lunarMonth || candidate.day != lunarDay) return false
+    if (!config.optBoolean("lunarLeap", false)) return !candidate.isLeapMonth
+    // A leap-month anchor keeps matching the leap month in years that have it and falls back to
+    // the regular month of the same number otherwise, so one lunar year never yields two instances.
+    return if (LunarCalendar.hasLeapMonth(candidate.year, lunarMonth)) candidate.isLeapMonth else !candidate.isLeapMonth
 }
 
 private fun matchesMonthlyWeekdayRule(date: LocalDate, config: JSONObject): Boolean {

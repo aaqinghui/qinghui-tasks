@@ -165,10 +165,14 @@ S3 写回时重新生成统一字段，不能丢掉其他设备已有条目。
 
 ### recurrence_rule
 
-`id`, `task_id`, `type` (`daily/weekly/monthly/yearly/custom/ebbinghaus`),
+`id`, `task_id`, `type` (`daily/weekly/monthly/yearly/yearly_lunar/custom/ebbinghaus`),
 `interval`, `week_days_json`, `month_days_json`, `months_json`,
 `end_type`, `end_date`, `end_count`, `timezone`, `config_json`。
 保留 `config_json` 兼容思源未归一化字段，但通用规则使用显式列。
+
+`yearly_lunar` 按农历年重复，使用 `lunarMonth`（1–12）、`lunarDay`（1–30）和
+`lunarLeap`（锚点是否闰月），`interval` 以农历年为单位；不得同时写 `months` /
+`monthDays`，避免旧客户端按公历每年展开。`dueDate` 仍是第一次实例的公历日期。
 
 Android 当前将同一规则与实例覆盖保存在 `tasks.repeat_json`，并原样映射到
 服务端 `repeat`。数据库只保存系列模板，日/周/月/日历视图在查询区间内动态

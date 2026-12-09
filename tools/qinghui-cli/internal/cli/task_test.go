@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/config"
+	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/lunar"
 )
 
 func testApp(t *testing.T) (*App, string) {
@@ -91,6 +93,182 @@ func TestTaskListUsesConfigAndJSONOutput(t *testing.T) {
 	}
 	if !strings.Contains(app.Out.(*bytes.Buffer).String(), `"title": "测试任务"`) {
 		t.Fatalf("output = %s", app.Out.(*bytes.Buffer).String())
+	}
+}
+
+func TestTaskAddRepeatLunarDryRun(t *testing.T) {
+	type repeatPayload struct {
+		Enabled    bool   `json:"enabled"`
+		Type       string `json:"type"`
+		Interval   int    `json:"interval"`
+		LunarMonth int    `json:"lunarMonth"`
+		LunarDay   int    `json:"lunarDay"`
+		LunarLeap  bool   `json:"lunarLeap"`
+		EndType    string `json:"endType"`
+	}
+	type requestPayload struct {
+		DueDate string        `json:"dueDate"`
+		Repeat  repeatPayload `json:"repeat"`
+	}
+	type dryRunResult struct {
+		Request requestPayload `json:"request"`
+	}
+
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: "http://127.0.0.1:1", Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runApp(t, app,
+		"--config", configPath, "--json",
+		"task", "add", "--title", "农历生日", "--date", "2026-12-13",
+		"--repeat-lunar", "11-05", "--dry-run"); err != nil {
+		t.Fatal(err)
+	}
+	var result dryRunResult
+	if err := json.Unmarshal(app.Out.(*bytes.Buffer).Bytes(), &result); err != nil {
+		t.Fatalf("output = %s: %v", app.Out.(*bytes.Buffer).String(), err)
+	}
+	if result.Request.DueDate != "2026-12-13" {
+		t.Fatalf("dueDate = %s", result.Request.DueDate)
+	}
+	repeat := result.Request.Repeat
+	if !repeat.Enabled || repeat.Type != "yearly_lunar" || repeat.Interval != 1 ||
+		repeat.LunarMonth != 11 || repeat.LunarDay != 5 || repeat.LunarLeap || repeat.EndType != "never" {
+		t.Fatalf("repeat = %+v", repeat)
+	}
+}
+
+func TestTaskAddRepeatLunarWithoutDateUsesNextOccurrence(t *testing.T) {
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: "http://127.0.0.1:1", Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runApp(t, app,
+		"--config", configPath, "--json",
+		"task", "add", "--title", "农历生日", "--repeat-lunar", "11-05", "--dry-run"); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Request struct {
+			DueDate string `json:"dueDate"`
+		} `json:"request"`
+	}
+	if err := json.Unmarshal(app.Out.(*bytes.Buffer).Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := time.Parse("2006-01-02", result.Request.DueDate)
+	if err != nil {
+		t.Fatalf("dueDate = %q", result.Request.DueDate)
+	}
+	converted, ok := lunar.SolarToLunar(parsed)
+	if !ok || converted.Month != 11 || converted.Day != 5 || converted.IsLeapMonth {
+		t.Fatalf("dueDate %s converts to %+v", result.Request.DueDate, converted)
+	}
+}
+
+func TestTaskAddRepeatLunarRejectsMismatchedDate(t *testing.T) {
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	err := runApp(t, app,
+		"--config", configPath,
+		"task", "add", "--title", "农历生日", "--date", "2026-12-13",
+		"--repeat-lunar", "11-06", "--dry-run")
+	if err == nil {
+		t.Fatal("expected mismatched date error")
+	}
+	if !strings.Contains(err.Error(), "不一致") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestTaskEditRepeatLunarKeepsExistingDate(t *testing.T) {
+	var patch map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"task": map[string]any{
+					"id": "task_123456789012", "title": "农历生日", "projectId": "inbox",
+					"status": "open", "version": 1, "dueDate": "2026-12-13",
+				},
+			})
+		case http.MethodPatch:
+			_ = json.NewDecoder(r.Body).Decode(&patch)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"task": map[string]any{
+					"id": "task_123456789012", "title": "农历生日", "projectId": "inbox",
+					"status": "open", "version": 2, "dueDate": "2026-12-13",
+				},
+			})
+		default:
+			t.Errorf("unexpected method %s", r.Method)
+		}
+	}))
+	defer server.Close()
+
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: server.URL, Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runApp(t, app,
+		"--config", configPath, "--json",
+		"task", "edit", "task_123456789012", "--repeat-lunar", "11-05"); err != nil {
+		t.Fatal(err)
+	}
+	if _, changed := patch["dueDate"]; changed {
+		t.Fatalf("dueDate should stay unchanged: %+v", patch)
+	}
+	repeat, ok := patch["repeat"].(map[string]any)
+	if !ok {
+		t.Fatalf("repeat = %+v", patch["repeat"])
+	}
+	if repeat["type"] != "yearly_lunar" || repeat["lunarMonth"] != float64(11) || repeat["lunarDay"] != float64(5) {
+		t.Fatalf("repeat = %+v", repeat)
+	}
+}
+
+func TestTaskEditRepeatLunarValidatesProvidedDate(t *testing.T) {
+	patchSeen := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPatch {
+			patchSeen = true
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"task": map[string]any{
+				"id": "task_123456789012", "title": "农历生日", "projectId": "inbox",
+				"status": "open", "version": 1, "dueDate": "2026-12-13",
+			},
+		})
+	}))
+	defer server.Close()
+
+	app, _ := testApp(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(configPath, config.File{
+		BaseURL: server.URL, Token: "token", Timezone: "Asia/Shanghai",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := runApp(t, app,
+		"--config", configPath,
+		"task", "edit", "task_123456789012", "--date", "2026-12-13", "--repeat-lunar", "11-06")
+	if err == nil {
+		t.Fatal("expected mismatched date error")
+	}
+	if patchSeen {
+		t.Fatal("mismatched lunar date should not reach the server")
 	}
 }
 

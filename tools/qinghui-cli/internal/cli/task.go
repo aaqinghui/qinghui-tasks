@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/api"
+	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/lunar"
 	"github.com/spf13/cobra"
 )
 
@@ -36,6 +39,7 @@ type taskFlags struct {
 	clearReminders bool
 	clearURL       bool
 	repeatJSON     string
+	repeatLunar    string
 }
 
 func newTaskCommand(app *App) *cobra.Command {
@@ -118,6 +122,14 @@ func newTaskAddCommand(app *App) *cobra.Command {
 			}
 			if flags.pinned {
 				payload["pinned"] = true
+			}
+			if flags.repeatLunar != "" {
+				repeat, dueDate, err := lunarRepeatForAdd(app, flags.repeatLunar, flags.date)
+				if err != nil {
+					return err
+				}
+				payload["dueDate"] = dueDate
+				payload["repeat"] = repeat
 			}
 			if dryRun {
 				result := map[string]any{"dryRun": true, "request": payload,
@@ -299,6 +311,26 @@ func newTaskEditCommand(app *App) *cobra.Command {
 				patch["reminderTimes"] = []string{}
 				changed = true
 			}
+			if flags.repeatLunar != "" {
+				if flags.repeatJSON != "" {
+					return NewUsageError("--repeat-lunar 与 --repeat-json 不能同时使用")
+				}
+				month, day, err := parseRepeatLunar(flags.repeatLunar)
+				if err != nil {
+					return err
+				}
+				if cmd.Flags().Changed("date") {
+					if err := validateLunarDate(flags.date, month, day); err != nil {
+						return err
+					}
+				}
+				repeat, err := lunarRepeatJSON(month, day)
+				if err != nil {
+					return err
+				}
+				patch["repeat"] = repeat
+				changed = true
+			}
 			if flags.repeatJSON != "" {
 				if !json.Valid([]byte(flags.repeatJSON)) {
 					return NewUsageError("--repeat-json 不是合法 JSON")
@@ -448,12 +480,13 @@ func addTaskFlags(command *cobra.Command, flags *taskFlags) {
 	command.Flags().StringSliceVar(&flags.reminders, "reminder", nil, "提醒时间 HH:mm，可重复")
 	command.Flags().BoolVar(&flags.pinned, "pinned", false, "是否置顶")
 	command.Flags().StringVar(&flags.url, "url", "", "网页链接")
+	command.Flags().StringVar(&flags.repeatLunar, "repeat-lunar", "", "农历重复 MM-DD，例如 11-05")
 }
 
 func hasStructuredAddFlags(cmd *cobra.Command) bool {
 	for _, name := range []string{
 		"title", "note", "deadline", "date", "time", "end-date", "end-time", "project",
-		"category", "priority", "tag", "reminder", "pinned", "url",
+		"category", "priority", "tag", "reminder", "pinned", "url", "repeat-lunar",
 	} {
 		if cmd.Flags().Changed(name) {
 			return true
@@ -507,6 +540,82 @@ func taskIDs(tasks []api.Task, limit int) string {
 		result = append(result, task.ID[:min(12, len(task.ID))])
 	}
 	return strings.Join(result, ", ")
+}
+
+func lunarRepeatForAdd(app *App, value, date string) (json.RawMessage, string, error) {
+	month, day, err := parseRepeatLunar(value)
+	if err != nil {
+		return nil, "", err
+	}
+	dueDate := date
+	if dueDate != "" {
+		if err := validateLunarDate(dueDate, month, day); err != nil {
+			return nil, "", err
+		}
+	} else {
+		location, err := time.LoadLocation(app.Timezone())
+		if err != nil {
+			return nil, "", NewUsageError("无效时区：" + app.Timezone())
+		}
+		next, ok := lunar.NextLunarDate(month, day, false, time.Now().In(location))
+		if !ok {
+			return nil, "", NewUsageError("无法计算农历重复日期")
+		}
+		dueDate = next.Format("2006-01-02")
+	}
+	repeat, err := lunarRepeatJSON(month, day)
+	if err != nil {
+		return nil, "", err
+	}
+	return repeat, dueDate, nil
+}
+
+func parseRepeatLunar(value string) (int, int, error) {
+	parts := strings.Split(strings.TrimSpace(value), "-")
+	if len(parts) != 2 {
+		return 0, 0, NewUsageError("--repeat-lunar 必须是 MM-DD，例如 11-05")
+	}
+	month, monthErr := strconv.Atoi(parts[0])
+	day, dayErr := strconv.Atoi(parts[1])
+	if monthErr != nil || dayErr != nil {
+		return 0, 0, NewUsageError("--repeat-lunar 必须是 MM-DD，例如 11-05")
+	}
+	if month < 1 || month > 12 || day < 1 || day > 30 {
+		return 0, 0, NewUsageError("--repeat-lunar 月份需在 1–12，日期需在 1–30")
+	}
+	return month, day, nil
+}
+
+func validateLunarDate(value string, month, day int) error {
+	parsed, err := time.Parse("2006-01-02", value)
+	if err != nil {
+		return NewUsageError("--date 必须是 YYYY-MM-DD")
+	}
+	converted, ok := lunar.SolarToLunar(parsed)
+	if !ok {
+		return NewUsageError("--date 超出农历支持范围（1900-01-31 至 2100-12-31）")
+	}
+	if converted.Month != month || converted.Day != day || converted.IsLeapMonth {
+		leap := ""
+		if converted.IsLeapMonth {
+			leap = "闰"
+		}
+		return NewUsageError(fmt.Sprintf(
+			"--date %s 对应农历%s%d月%d日，与 --repeat-lunar %02d-%02d 不一致",
+			value, leap, converted.Month, converted.Day, month, day))
+	}
+	return nil
+}
+
+func lunarRepeatJSON(month, day int) (json.RawMessage, error) {
+	encoded, err := json.Marshal(map[string]any{
+		"enabled": true, "type": "yearly_lunar", "interval": 1,
+		"lunarMonth": month, "lunarDay": day, "lunarLeap": false, "endType": "never",
+	})
+	if err != nil {
+		return nil, NewError("INTERNAL", 1, err)
+	}
+	return json.RawMessage(encoded), nil
 }
 
 func setPatchString(cmd *cobra.Command, patch map[string]any, key, value string, changed *bool) {

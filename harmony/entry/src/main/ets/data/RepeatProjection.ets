@@ -1,5 +1,6 @@
 import { Task, TaskPriority } from './TaskModels';
 import { cloneTask } from './TaskLogic';
+import { LunarCalendar } from './LunarCalendar';
 
 const DAY_MS: number = 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_SCANNED_DAYS: number = 3660;
@@ -35,6 +36,9 @@ interface RepeatConfig {
   weekDays?: number[];
   monthDays?: number[];
   months?: number[];
+  lunarMonth?: number;
+  lunarDay?: number;
+  lunarLeap?: boolean;
   monthlyRepeatMode?: string;
   monthlyWeekRules?: MonthlyWeekRule[];
   monthlyWeekOrder?: number;
@@ -58,6 +62,9 @@ export class RepeatRule {
   weekDays: number[] = [];
   monthDays: number[] = [];
   months: number[] = [];
+  lunarMonth: number = 0;
+  lunarDay: number = 0;
+  lunarLeap: boolean = false;
   endType: string = 'never';
   endDate: string = '';
   endCount: number = 1;
@@ -165,6 +172,9 @@ export function decodeRepeatRule(raw: string): RepeatRule {
   rule.weekDays = Array.isArray(config.weekDays) ? config.weekDays.slice() : [];
   rule.monthDays = Array.isArray(config.monthDays) ? config.monthDays.slice() : [];
   rule.months = Array.isArray(config.months) ? config.months.slice() : [];
+  rule.lunarMonth = typeof config.lunarMonth === 'number' ? Math.floor(config.lunarMonth) : 0;
+  rule.lunarDay = typeof config.lunarDay === 'number' ? Math.floor(config.lunarDay) : 0;
+  rule.lunarLeap = config.lunarLeap === true;
   rule.endType = typeof config.endType === 'string' ? config.endType : 'never';
   rule.endDate = typeof config.endDate === 'string' ? config.endDate : '';
   rule.endCount = typeof config.endCount === 'number' ? Math.max(1, Math.floor(config.endCount)) : 1;
@@ -197,6 +207,9 @@ export function buildRepeatConfig(
   config.weekDays = weekDays.slice();
   config.monthDays = [];
   config.months = [];
+  config.lunarMonth = undefined;
+  config.lunarDay = undefined;
+  config.lunarLeap = undefined;
   config.endType = endType;
   config.endDate = endType === 'date' ? endDate : '';
   config.endCount = endType === 'count' ? Math.max(1, Math.floor(endCount)) : 1;
@@ -218,12 +231,22 @@ export function buildRepeatConfig(
       config.monthDays = [parts[2]];
     }
   }
+  if (type === 'yearly_lunar') {
+    config.months = undefined;
+    config.monthDays = undefined;
+    const lunar = LunarCalendar.fromSolar(baseDate);
+    if (lunar !== null) {
+      config.lunarMonth = lunar.month;
+      config.lunarDay = lunar.day;
+      config.lunarLeap = lunar.isLeapMonth;
+    }
+  }
   return JSON.stringify(config);
 }
 
 function isSupportedRepeatType(type: string): boolean {
   return type === 'daily' || type === 'weekly' || type === 'monthly' ||
-    type === 'yearly' || type === 'custom';
+    type === 'yearly' || type === 'yearly_lunar' || type === 'custom';
 }
 
 function supportsRepeat(task: Task): boolean {
@@ -379,6 +402,29 @@ function matchesRepeatDate(
       return months.indexOf(dateParts[1]) >= 0 && monthDays.indexOf(dateParts[2]) >= 0;
     }
     return dateParts[1] === baseParts[1] && dateParts[2] === baseParts[2];
+  }
+  if (type === 'yearly_lunar') {
+    const lunarMonth = typeof config.lunarMonth === 'number' ? Math.floor(config.lunarMonth) : 0;
+    const lunarDay = typeof config.lunarDay === 'number' ? Math.floor(config.lunarDay) : 0;
+    if (lunarMonth < 1 || lunarMonth > 12 || lunarDay < 1 || lunarDay > 30) {
+      return false;
+    }
+    const lunar = LunarCalendar.fromSolar(date);
+    const baseLunar = LunarCalendar.fromSolar(baseDate);
+    if (lunar === null || baseLunar === null) {
+      return false;
+    }
+    const years = lunar.year - baseLunar.year;
+    if (years < 0 || years % interval !== 0) {
+      return false;
+    }
+    if (lunar.month !== lunarMonth || lunar.day !== lunarDay) {
+      return false;
+    }
+    if (config.lunarLeap === true) {
+      return lunar.isLeapMonth || !LunarCalendar.hasLeapMonth(lunar.year, lunarMonth);
+    }
+    return !lunar.isLeapMonth;
   }
   if (type === 'custom') {
     return (weekDays.length === 0 || weekDays.indexOf(weekday) >= 0) &&
@@ -910,6 +956,33 @@ export function withRepeatBoardChange(task: Task, originalDate: string, columnId
   return updated;
 }
 
+export function syncRepeatDateAnchor(raw: string, date: string): string {
+  const config = parseRepeatConfig(raw);
+  if (config === undefined || config.enabled !== true) {
+    return raw;
+  }
+  const parts = parseParts(date);
+  if (parts === undefined) {
+    return raw;
+  }
+  if (config.type === 'yearly') {
+    config.months = [parts[1]];
+    config.monthDays = [parts[2]];
+    return JSON.stringify(config);
+  }
+  if (config.type === 'yearly_lunar') {
+    const lunar = LunarCalendar.fromSolar(date);
+    if (lunar === null) {
+      return raw;
+    }
+    config.lunarMonth = lunar.month;
+    config.lunarDay = lunar.day;
+    config.lunarLeap = lunar.isLeapMonth;
+    return JSON.stringify(config);
+  }
+  return raw;
+}
+
 export function repeatRuleLabel(raw: string): string {
   const config = parseRepeatConfig(raw);
   if (config === undefined || config.enabled !== true) {
@@ -944,6 +1017,13 @@ export function repeatRuleLabel(raw: string): string {
     label = months.length === 1 && days.length === 1
       ? `每年 ${months[0]}月${days[0]}日`
       : (interval === 1 ? '每年' : `每 ${interval} 年`);
+  } else if (type === 'yearly_lunar') {
+    const lunarMonth = typeof config.lunarMonth === 'number' ? Math.floor(config.lunarMonth) : 0;
+    const lunarDay = typeof config.lunarDay === 'number' ? Math.floor(config.lunarDay) : 0;
+    const prefix = interval === 1 ? '每年' : `每 ${interval} 年`;
+    label = lunarMonth >= 1 && lunarDay >= 1
+      ? `${prefix}${LunarCalendar.repeatLabel(lunarMonth, lunarDay, config.lunarLeap === true)}`
+      : prefix;
   }
   if (config.endType === 'date' && typeof config.endDate === 'string' && config.endDate.length > 0) {
     label += `，至 ${config.endDate}`;

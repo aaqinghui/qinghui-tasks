@@ -4,6 +4,8 @@ import {
   buildRepeatConfig,
   repeatOccurrence,
   repeatOccurrences,
+  repeatRuleLabel,
+  syncRepeatDateAnchor,
   withRepeatInstanceCompleted,
   withRepeatInstanceEdits,
   withRepeatInstanceSkipped
@@ -159,6 +161,51 @@ export default function repeatProjectionTest() {
       expect(dates(repeatOccurrences(series, '2025-01-01', '2029-12-31'))).assertEqual(
         '2028-02-29'
       );
+    });
+
+    it('projectsLunarBirthdayEveryYear', 0, () => {
+      const series = repeatingTask(
+        'lunar-birthday',
+        '农历生日',
+        '2026-12-13',
+        buildRepeatConfig('yearly_lunar', '2026-12-13', 1, [], 1, 'never', '', 1)
+      );
+      expect(dates(repeatOccurrences(series, '2026-01-01', '2030-12-31'))).assertEqual(
+        '2026-12-13,2027-12-02,2028-12-20,2029-12-09,2030-11-29'
+      );
+      expect(repeatRuleLabel(series.repeatJson)).assertEqual('每年农历十一月初五');
+    });
+
+    it('projectsLunarIntervalAndEndCount', 0, () => {
+      const series = repeatingTask(
+        'lunar-interval',
+        '双年农历',
+        '2026-12-13',
+        buildRepeatConfig('yearly_lunar', '2026-12-13', 2, [], 1, 'count', '', 2)
+      );
+      expect(dates(repeatOccurrences(series, '2026-01-01', '2030-12-31'))).assertEqual(
+        '2026-12-13,2028-12-20'
+      );
+    });
+
+    it('syncsYearlyLunarAnchorWhenDateChanges', 0, () => {
+      const raw = buildRepeatConfig('yearly_lunar', '2026-12-13', 1, [], 1, 'never', '', 1);
+      const synced = syncRepeatDateAnchor(raw, '2027-01-15');
+      expect(synced.includes('"lunarMonth":12')).assertTrue();
+      expect(synced.includes('"lunarDay":8')).assertTrue();
+      expect(synced.includes('"months"')).assertFalse();
+    });
+
+    it('fallsBackFromLeapMonthToRegularMonth', 0, () => {
+      const series = repeatingTask(
+        'lunar-leap',
+        '闰月生日',
+        '2025-07-25',
+        buildRepeatConfig('yearly_lunar', '2025-07-25', 1, [], 1, 'never', '', 1)
+      );
+      expect(dates(repeatOccurrences(series, '2026-01-01', '2026-12-31'))).assertEqual('2026-07-14');
+      expect(dates(repeatOccurrences(series, '2036-01-01', '2036-12-31'))).assertEqual('2036-07-23');
+      expect(repeatRuleLabel(series.repeatJson)).assertEqual('每年农历闰六月初一');
     });
 
     it('preservesInstanceOverridesWhenEditingRule', 0, () => {

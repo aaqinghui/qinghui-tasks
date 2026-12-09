@@ -85,12 +85,14 @@ class LunarCalendarTest {
         )
         val annotations = LunarCalendar.annotations(dates, showLunar = true, showHolidays = true, showObservances = false)
         assertEquals("元旦", annotations.getValue(LocalDate.of(2026, 1, 1)).secondary)
+        assertEquals(true, annotations.getValue(LocalDate.of(2026, 1, 1)).statutoryHoliday)
         assertEquals(LunarDayBadge.Rest, annotations.getValue(LocalDate.of(2026, 1, 1)).badge)
         assertEquals(LunarDayBadge.Work, annotations.getValue(LocalDate.of(2026, 1, 4)).badge)
         assertEquals("春节", annotations.getValue(LocalDate.of(2026, 2, 17)).secondary)
         assertEquals(LunarDayBadge.Rest, annotations.getValue(LocalDate.of(2026, 2, 17)).badge)
         assertEquals("平安夜", annotations.getValue(LocalDate.of(2026, 12, 24)).secondary)
         assertEquals("圣诞节", annotations.getValue(LocalDate.of(2026, 12, 25)).secondary)
+        assertEquals(false, annotations.getValue(LocalDate.of(2026, 12, 25)).statutoryHoliday)
         assertNull(annotations.getValue(LocalDate.of(2026, 12, 25)).badge)
     }
 

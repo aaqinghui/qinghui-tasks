@@ -108,7 +108,7 @@ CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是
 | `checklistItems` | ✓ | ✓ | — | — | ✓ |
 | `reminderTimes` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `tagIds` / `tagNames` | ✓ | ✓ | ✓（仅名称） | ✓（仅名称） | ✓ |
-| `repeat` | ✓ | ✓ | — | `--repeat-json` | ✓ |
+| `repeat` | ✓ | ✓ | — | `--repeat-json` / `--repeat-lunar` | ✓ |
 | `version` | — | ✓（必填） | — | ✓（自动取当前） | ✓ |
 
 关键差异：

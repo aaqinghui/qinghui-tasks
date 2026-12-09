@@ -33,6 +33,9 @@ export struct SettingsPlaceholderPage {
   @Param trashRetentionDays: number = QhInteractionRules.trashRetentionDefaultDays;
   @Param calendarMaxTasks: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param calendarTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
+  @Param showLunar: boolean = false;
+  @Param showHolidays: boolean = false;
+  @Param showObservances: boolean = false;
   @Param mainSections: string[] = MainSection.defaults();
   @Event onClose: () => void = () => {};
   @Event onThemeModeChange: (mode: string) => void = (mode: string) => {};
@@ -43,6 +46,9 @@ export struct SettingsPlaceholderPage {
   @Event onTrashRetentionChange: (days: number) => void = (days: number) => {};
   @Event onCalendarMaxTasksChange: (value: number) => void = (value: number) => {};
   @Event onCalendarTitleCharsChange: (value: number) => void = (value: number) => {};
+  @Event onCalendarShowLunarChange: (value: boolean) => void = (value: boolean) => {};
+  @Event onCalendarShowHolidaysChange: (value: boolean) => void = (value: boolean) => {};
+  @Event onCalendarShowObservancesChange: (value: boolean) => void = (value: boolean) => {};
   @Event onMainSectionsChange: (sections: string[]) => void =
     (sections: string[]) => {};
   @Event onOpenCompleted: () => void = () => {};
@@ -271,9 +277,69 @@ export struct SettingsPlaceholderPage {
   }
 
   @Builder
+  calendarToggleRow(
+    title: string,
+    description: string,
+    checked: boolean,
+    isEnabled: boolean,
+    onChange: (value: boolean) => void
+  ) {
+    Row({ space: QhSpacing.sm }) {
+      Column({ space: 2 }) {
+        Text(title)
+          .width('100%')
+          .fontSize(QhType.titleSmallSize)
+          .lineHeight(QhType.titleSmallLine)
+          .fontWeight(QhWeights.medium)
+          .fontColor(qhColors(this.dark).ink)
+        Text(description)
+          .width('100%')
+          .fontSize(QhType.bodySmallSize)
+          .lineHeight(QhType.bodySmallLine)
+          .fontColor(qhColors(this.dark).mutedStrong)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      QhSwitch({
+        checked: checked,
+        dark: this.dark,
+        isEnabled: isEnabled,
+        onCheckedChange: (value: boolean) => {
+          onChange(value);
+        }
+      })
+    }
+    .width('100%')
+    .padding({ top: 6, bottom: 6 })
+    .accessibilityText(`${title}，${checked ? '已开启' : '已关闭'}`)
+  }
+
+  @Builder
   calendarCard() {
     QhSettingsSurface({ page: 'settings', dark: this.dark }) {
       Column() {
+        this.calendarToggleRow(
+          '农历与节气',
+          '在日期下显示农历日期和二十四节气',
+          this.showLunar,
+          true,
+          (value: boolean) => { this.onCalendarShowLunarChange(value); }
+        )
+        this.calendarToggleRow(
+          '节假日',
+          '用节日名称替代农历，法定假期显示「休」，调休上班显示「班」',
+          this.showHolidays,
+          true,
+          (value: boolean) => { this.onCalendarShowHolidaysChange(value); }
+        )
+        this.calendarToggleRow(
+          '纪念日',
+          '显示记者节、国家公祭日等纪念日',
+          this.showObservances,
+          this.showHolidays,
+          (value: boolean) => { this.onCalendarShowObservancesChange(value); }
+        )
+        this.divider(0)
         Text('每天最多任务').width('100%').fontSize(QhType.titleSmallSize)
           .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
         QhSettingsChoiceGrid({

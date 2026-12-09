@@ -6,6 +6,8 @@ import {
   buildCalendarMonth,
   buildMatrixBoard,
   buildMonthGridDates,
+  CalendarCellData,
+  CalendarMonthData,
   calendarMonthForPage,
   calendarMonthPageIndex,
   calendarMonthTasksOnDate,
@@ -17,6 +19,18 @@ import {
   shiftMonth
 } from '../main/ets/data/CalendarMatrixLogic';
 import { buildRepeatConfig } from '../main/ets/data/RepeatProjection';
+
+function calendarCell(month: CalendarMonthData, date: string): CalendarCellData {
+  for (let weekIndex = 0; weekIndex < month.weeks.length; weekIndex += 1) {
+    const cells = month.weeks[weekIndex].cells;
+    for (let cellIndex = 0; cellIndex < cells.length; cellIndex += 1) {
+      if (cells[cellIndex].date === date) {
+        return cells[cellIndex];
+      }
+    }
+  }
+  throw new Error(`Missing calendar cell ${date}`);
+}
 
 function task(
   id: string,
@@ -115,6 +129,32 @@ export default function calendarMatrixTest() {
       tasks.push(task('two', '同步新增', '2026-11-17'));
       const second = cache.get(tasks, '2026-11', '2026-11-17', false, 2);
       expect(calendarMonthTasksOnDate(second, '2026-11-17').length).assertEqual(2);
+    });
+
+    it('refreshes month annotations when calendar display options change', 0, () => {
+      const tasks: Task[] = [];
+      const cache = new CalendarMonthProjectionCache();
+      const plain = cache.get(tasks, '2026-10', '2026-11-17');
+      expect(calendarCell(plain, '2026-10-01').lunarText).assertEqual('');
+
+      const lunar = cache.get(tasks, '2026-10', '2026-11-17', false, 0, true, false, false);
+      const lunarCell = calendarCell(lunar, '2026-10-01');
+      expect(lunarCell.lunarText.length > 0).assertTrue();
+      expect(lunarCell.dayBadge).assertEqual('');
+
+      const holidays = cache.get(tasks, '2026-10', '2026-11-17', false, 0, false, true, false);
+      const nationalDay = calendarCell(holidays, '2026-10-01');
+      expect(nationalDay.lunarText).assertEqual('国庆节');
+      expect(nationalDay.holidayName).assertEqual('国庆节');
+      expect(nationalDay.dayBadge).assertEqual('休');
+      expect(calendarCell(holidays, '2026-10-10').dayBadge).assertEqual('班');
+
+      const observanceOff = buildCalendarMonth([], '2026-12', '', '2026-12-01', false, false, true, false);
+      const observanceOn = buildCalendarMonth([], '2026-12', '', '2026-12-01', false, false, true, true);
+      expect(calendarCell(observanceOff, '2026-12-13').holidayName).assertEqual('');
+      expect(calendarCell(observanceOn, '2026-12-13').holidayName).assertEqual('国家公祭日');
+
+      expect(cache.get(tasks, '2026-10', '2026-11-17') === plain).assertFalse();
     });
 
     it('projectsRepeatedTasksAcrossMonthGrid', 0, () => {

@@ -22,6 +22,7 @@ import com.qinghui.tasks.design.QhSettingsActionRow
 import com.qinghui.tasks.design.QhSettingsChoiceGrid
 import com.qinghui.tasks.design.QhSettingsIconTile
 import com.qinghui.tasks.design.QhSettingsSurface
+import com.qinghui.tasks.design.QhSwitch
 import com.qinghui.tasks.design.QhIcons as Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
@@ -52,6 +53,9 @@ internal fun SettingsOptionsScreen(
     onTrashRetentionChanged: (Int) -> Unit,
     onCalendarMaxTasksChanged: (Int) -> Unit,
     onCalendarTitleCharsChanged: (Int) -> Unit,
+    onCalendarShowLunarChanged: (Boolean) -> Unit,
+    onCalendarShowHolidaysChanged: (Boolean) -> Unit,
+    onCalendarShowObservancesChanged: (Boolean) -> Unit,
     onOpenCompletedTasks: () -> Unit,
 ) {
     Scaffold(
@@ -85,6 +89,26 @@ internal fun SettingsOptionsScreen(
                     SettingsDestination.CalendarDisplay -> {
                         QhSettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                                CalendarSwitchRow(
+                                    title = "农历与节气",
+                                    description = "在日期下显示农历日期和二十四节气",
+                                    checked = settings.calendarShowLunar,
+                                    onCheckedChange = onCalendarShowLunarChanged,
+                                )
+                                CalendarSwitchRow(
+                                    title = "节假日",
+                                    description = "用节日名称替代农历，法定假期显示「休」，调休上班显示「班」",
+                                    checked = settings.calendarShowHolidays,
+                                    onCheckedChange = onCalendarShowHolidaysChanged,
+                                )
+                                CalendarSwitchRow(
+                                    title = "纪念日",
+                                    description = "显示记者节、国家公祭日等纪念日",
+                                    checked = settings.calendarShowObservances,
+                                    onCheckedChange = onCalendarShowObservancesChanged,
+                                    enabled = settings.calendarShowHolidays,
+                                )
+                                HorizontalDivider(Modifier.padding(vertical = 10.dp))
                                 Text("每天最多任务", style = MaterialTheme.typography.titleSmall)
                                 QhSettingsChoiceGrid(
                                     values = calendarTaskLimitRange.toList(),
@@ -230,6 +254,42 @@ internal fun SettingsOptionsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = if (enabled) Ink else Muted,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                description,
+                color = MutedStrong,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        QhSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
     }
 }
 
