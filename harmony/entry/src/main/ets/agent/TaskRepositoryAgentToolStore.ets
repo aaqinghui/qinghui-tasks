@@ -92,14 +92,17 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       })
       .filter((task: Task) => query.projectId === null || task.projectId === query.projectId)
       .filter((task: Task) => query.categoryId === null || task.categoryId === query.categoryId)
-      .filter((task: Task) => query.from === null ||
-        (task.scheduleDate.length > 0 && task.scheduleDate >= query.from))
-      .filter((task: Task) => query.to === null ||
-        (task.scheduleDate.length > 0 && task.scheduleDate <= query.to))
+      .filter((task: Task) => {
+        const date = task.scheduleDate.length > 0 ? task.scheduleDate : task.endDate;
+        return query.from === null || (date.length > 0 && date >= query.from);
+      })
+      .filter((task: Task) => {
+        const date = task.scheduleDate.length > 0 ? task.scheduleDate : task.endDate;
+        return query.to === null || (date.length > 0 && date <= query.to);
+      })
       .map((task: Task) => this.toAgentTask(task, metadata))
       .filter((task: AgentTask) => matchesTaskSearch(
-        task, query.query === null ? '' : query.query, metadata.projects, metadata.categories))
-      .sort((left: AgentTask, right: AgentTask) => right.updatedAt - left.updatedAt);
+        task, query.query === null ? '' : query.query, metadata.projects, metadata.categories));
     const limited = filtered.slice(0, query.limit);
     return new AgentTaskPage(
       limited,
