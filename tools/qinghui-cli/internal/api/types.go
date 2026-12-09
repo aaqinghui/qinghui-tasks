@@ -64,6 +64,7 @@ type Task struct {
 	CreatedAt      string          `json:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt"`
 	DeletedAt      *string         `json:"deletedAt"`
+	PurgedAt       *string         `json:"purgedAt"`
 	Version        int64           `json:"version"`
 	UpdatedBy      string          `json:"updatedBy"`
 	ChecklistItems []ChecklistItem `json:"checklistItems"`

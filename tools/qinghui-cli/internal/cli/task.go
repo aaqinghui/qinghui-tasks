@@ -67,6 +67,8 @@ func newTaskCommand(app *App) *cobra.Command {
 		newTaskDoneCommand(app),
 		newTaskMoveCommand(app),
 		newTaskDeleteCommand(app),
+		newTaskRestoreCommand(app),
+		newTaskPurgeCommand(app),
 	)
 	return command
 }
@@ -187,8 +189,8 @@ func newTaskListCommand(app *App) *cobra.Command {
 		Short: "列出任务",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if status != "" && status != "open" && status != "completed" && status != "all" {
-				return NewUsageError("--status 只能是 open、completed 或 all")
+			if status != "" && status != "open" && status != "completed" && status != "all" && status != "deleted" {
+				return NewUsageError("--status 只能是 open、completed、deleted 或 all")
 			}
 			if limit < 1 || limit > 1000 {
 				return NewUsageError("--limit 必须在 1 到 1000 之间")
@@ -204,7 +206,9 @@ func newTaskListCommand(app *App) *cobra.Command {
 			setIf(filters, "categoryId", category)
 			setIf(filters, "q", query)
 			filters.Set("limit", fmt.Sprint(limit))
-			if completed || status == "completed" {
+			if status == "deleted" {
+				filters.Set("deleted", "true")
+			} else if completed || status == "completed" {
 				filters.Set("completed", "true")
 			} else if status == "open" {
 				filters.Set("completed", "false")

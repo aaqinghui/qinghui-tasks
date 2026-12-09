@@ -88,6 +88,10 @@ type completeRequest struct {
 	Version   int64 `json:"version"`
 }
 
+type taskStateRequest struct {
+	Version int64 `json:"version"`
+}
+
 type moveRequest struct {
 	ProjectID string `json:"projectId"`
 	Version   int64  `json:"version"`
