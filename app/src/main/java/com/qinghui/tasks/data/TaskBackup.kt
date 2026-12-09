@@ -220,6 +220,8 @@ object TaskBackup {
         .put("dueTime", dueTime)
         .put("endDate", endDate)
         .put("endTime", endTime)
+        .put("timezone", timezone)
+        .put("allDay", allDay)
         .put("url", url)
         .put("reminderTimesJson", reminderTimesJson)
         .put("repeatJson", repeatJson)
@@ -274,6 +276,10 @@ object TaskBackup {
             dueTime = optString("dueTime", ""),
             endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),
             endTime = if (has("endTime")) optString("endTime", "").takeUnless { it == "null" }.orEmpty() else legacyString("endTime"),
+            timezone = optString("timezone", "").takeUnless { it == "null" }.orEmpty()
+                .ifBlank { previous?.timezone.orEmpty() },
+            allDay = if (has("allDay") && !isNull("allDay")) optBoolean("allDay")
+            else optString("dueTime", "").isBlank() && optString("endTime", "").isBlank(),
             url = if (has("url")) optString("url", "").takeUnless { it == "null" }.orEmpty() else legacyString("url"),
             reminderTimesJson = optString("reminderTimesJson", ""),
             repeatJson = keepLegacyInstanceDeadlines(optString("repeatJson", ""), previous),

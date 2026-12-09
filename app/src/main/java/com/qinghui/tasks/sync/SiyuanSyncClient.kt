@@ -65,6 +65,7 @@ class SiyuanSyncClient(context: Context) {
 
         val mergedCategories = syncCategories(base, token)
         categoryStore.save(mergedCategories)
+        categoryStore.markSynced()
         val deletedCategoryIds = mergedCategories.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
         reassignDeletedCategoryTasks(mergedCategories)
         syncProjectMetadata(base, token)
@@ -529,6 +530,7 @@ class SiyuanSyncClient(context: Context) {
             changed = true
         }
         filterStore.merge(mergedFilters)
+        filterStore.markSynced()
         projectData.keys().forEach { projectId ->
             val projectJson = projectData.optJSONObject(projectId) ?: return@forEach
             val localProject = localProjects[projectId]

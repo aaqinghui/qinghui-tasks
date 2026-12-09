@@ -31,6 +31,7 @@ internal class HttpCategorySync(
             store.mergeRemote(local.copy(updatedAt = modified, deletedAt = local.deletedAt?.let { modified }), local)
             pushed++
         }
+        store.markSynced()
         return pushed
     }
 

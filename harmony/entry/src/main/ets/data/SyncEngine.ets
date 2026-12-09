@@ -17,6 +17,7 @@ import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {
   ConflictSnapshot,
   FiltersRequestJson,
+  MetadataFolderJson,
   MetadataResponseJson,
   MetadataKanbanStatusJson,
   MetadataTagJson,
@@ -45,6 +46,7 @@ import {
   filterFromRemote,
   filterToRemote,
   remoteCategory,
+  remoteFolder,
   remoteProject,
   taskApiHasPurgedAt,
   taskFromApiJson,
@@ -66,7 +68,7 @@ import {
   stableMutationId,
   syncSummaryText
 } from './SyncCursorLogic';
-import { TaskProject, TaskTag } from './TaskModels';
+import { ProjectFolder, TaskProject, TaskTag } from './TaskModels';
 import { TaskRepository } from './TaskRepository';
 import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
@@ -403,6 +405,9 @@ export class SyncEngine {
 
   private async hasUnsyncedData(): Promise<boolean> {
     if (await this.repository.dirtyTaskCount() > 0) {
+      return true;
+    }
+    if (await this.repository.dirtyCategoryCount() > 0 || await this.repository.dirtyTaskFilterCount() > 0) {
       return true;
     }
     return (await this.repository.getConflictedTasks()).length > 0 ||
@@ -1293,6 +1298,17 @@ export class SyncEngine {
         await this.repository.upsertSyncTag(new TaskTag(tag.id, project.id, tag.name.trim(), tag.color ?? ''),
           finiteRevision(tag.version), revision, finiteRevision(tag.modifiedAt));
       }
+    }
+    const folders = Array.isArray(metadata.folders) ? metadata.folders : [];
+    if (folders.length > 0) {
+      const mappedFolders: ProjectFolder[] = [];
+      folders.forEach((row: MetadataFolderJson) => {
+        const folder = remoteFolder(row);
+        if (folder !== undefined) {
+          mappedFolders.push(folder);
+        }
+      });
+      await this.repository.upsertSyncFolders(mappedFolders);
     }
     const columns = Array.isArray(metadata.kanbanStatuses) ? metadata.kanbanStatuses : [];
     const byProject = new Map<string, BoardColumn[]>();

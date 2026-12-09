@@ -283,6 +283,7 @@ export struct TaskEditorPage {
       updated.scheduleTime = this.scheduleTime;
       updated.endDate = this.endDate;
       updated.endTime = this.endTime;
+      updated.allDay = this.scheduleTime.length === 0 && this.endTime.length === 0;
       updated.deadlineDate = this.deadlineDate;
       updated.priority = this.priority;
       updated.completed = this.completed;

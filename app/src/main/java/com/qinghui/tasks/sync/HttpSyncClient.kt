@@ -188,6 +188,7 @@ class HttpSyncClient(context: Context) {
         )
         val response = request(config, "POST", "/v1/filters/sync", requestBody)
         mergeFilters(response.optJSONArray("filters") ?: JSONArray())
+        filterStore.markSynced()
     }
 
     private fun mergeFilters(array: JSONArray) {

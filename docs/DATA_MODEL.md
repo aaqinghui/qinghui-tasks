@@ -79,15 +79,26 @@ workspace -> sync_change (oplog)
 | `date` | `due_date` |
 | `time` | `due_time` |
 | `kanbanStatus` | `kanban_column_id` |
+| `kanbanStatus == abandoned` | `status == cancelled` |
 | `completed` | `status == completed` |
 | `repeat` | `recurrence_rule` |
 | `sort` | `sort_order` |
+
+任务状态映射是双向的：服务端 `status=cancelled` 拉取到两端后写入本地“放弃”
+（Android `kanbanStatus=abandoned`，鸿蒙同一值），`completed=false`；本地放弃状态推送为
+`status=cancelled`。`status=completed` 或 `completed=true` 的任务始终先按已完成处理，
+不会被当成放弃。
+
+任务的 `timezone` 与 `allDay` 是任务级本地字段：新建任务取设备 IANA 时区，`allDay` 由是否
+存在开始或结束时间推导；编辑任务时保留原 `timezone`，只有改时间时才更新 `allDay`；HTTP
+拉取采用服务端值，旧服务端缺失时回退推导。Android SQLite v20 与鸿蒙 RDB v15 为旧行补空
+时区和未知 `all_day` 哨兵，读取时按旧时间推导，升级不丢数据。JSON 备份和 S3 读写这两个字段。
 
 可选交付日期 `deadlineDate`、每日计划有序引用、模板相对日和恢复语义见[个人计划与清单整理](adr/0002-personal-planning.md)。
 
 ### 鸿蒙旧数据的排序与外观
 
-鸿蒙 RDB v13 以 epoch 毫秒保存任务创建时间。首次新建写入，后续编辑保留。有可信远端创建时间的旧任务可以补回；无法确认的旧记录用 0，按创建时间排序时位于已知时间之后。清单自选颜色保存在 v11 新增的本地字段，v13 增加回收站隐藏时间 `purged_at`，备份可往返。已应用的本机配色优先于后续只带名称的清单写入回执。
+鸿蒙 RDB v13 以 epoch 毫秒保存任务创建时间。首次新建写入，后续编辑保留。有可信远端创建时间的旧任务可以补回；无法确认的旧记录用 0，按创建时间排序时位于已知时间之后。清单自选颜色保存在 v11 新增的本地字段，v13 增加回收站隐藏时间 `purged_at`，v15 增加任务 `timezone`/`all_day`、清单 `sort`/`folder_id` 和 `project_folders` 表，备份可往返。已应用的本机配色优先于后续只带名称的清单写入回执。
 
 ### 清单内手动排序
 
@@ -114,6 +125,8 @@ workspace -> sync_change (oplog)
 约束：`inbox` 不可删除；项目删除后任务迁移到 inbox，不删任务。
 
 客户端生成的清单 ID 在所属工作区内稳定，普通清单可以先于任何任务创建。首次写入版本为 1，之后每次有效改名、颜色变化或归档状态变化递增版本。名称、颜色和归档变化与同工作区任务共享 revision 序列。A4 服务端按工作区记录清单写入回执，保留原请求意图、原始编辑时间及已确认的名称、颜色、归档状态、版本和 revision，用于断线重试。细节见 `docs/API.md`。
+
+两端清单都保留服务端的 `sortOrder` 与 `folderId`，列表按 `sort_order`、名称排序。手机端不提供文件夹管理入口，但 metadata 拉取、备份导出/导入和 S3 合并必须保留 `folder_id` 与 `project_folders`，不能因为本端没有编辑入口而清空其他设备写入的文件夹。
 
 ### project_folder
 

@@ -288,6 +288,12 @@ func (s *Server) createTaskTx(
 	if timezone == "" {
 		timezone = s.Config.TimezoneName
 	}
+	createdAt := now
+	if payload.CreatedAt != nil {
+		if parsed, parseErr := time.Parse(time.RFC3339, strings.TrimSpace(*payload.CreatedAt)); parseErr == nil {
+			createdAt = parsed.UTC()
+		}
+	}
 	var completedAt *time.Time
 	if status == "completed" {
 		if payload.CompletedAt != nil {
@@ -309,7 +315,7 @@ func (s *Server) createTaskTx(
 		DueDate: dueDate, DueTime: dueTime, EndDate: endDate, EndTime: endTime, DeadlineDate: deadlineDate,
 		Timezone: timezone, AllDay: allDay, SortOrder: payload.SortOrder,
 		RepeatJSON: repeat, CompletedAt: completedAt,
-		CreatedAt: now, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
+		CreatedAt: createdAt, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
 	}
 	if err := tx.Create(&task).Error; err != nil {
 		return store.Task{}, err

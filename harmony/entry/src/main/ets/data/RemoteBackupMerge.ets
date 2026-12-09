@@ -20,7 +20,7 @@ export function stableJson(value: Object | null | undefined): string {
 
 export function taskContent(task: Task): string {
   return stableJson([task.title, task.note, task.projectId, task.categoryId, task.tagIds, task.scheduleDate, task.scheduleTime,
-    task.endDate, task.endTime, task.deadlineDate, task.url, task.priority, task.completed, task.completedAt, task.pinned,
+    task.endDate, task.endTime, task.deadlineDate, task.timezone, task.allDay, task.url, task.priority, task.completed, task.completedAt, task.pinned,
     task.parentId, normalizedJson(task.checklistJson), normalizedJson(task.remindersJson), normalizedJson(task.repeatJson),
     task.kanbanStatus, task.sortOrder, task.deleted, task.deletedAt, task.purgedAt]);
 }
@@ -42,7 +42,7 @@ function copyFields(target: JsonRow, source: JsonRow, names: string[]): void {
 }
 
 const TASK_FIELDS: string[] = ['title', 'note', 'projectId', 'categoryId', 'tagIdsJson', 'dueDate', 'dueTime', 'endDate',
-  'endTime', 'deadlineDate', 'url', 'priority', 'completed', 'completedAt', 'pinned', 'parentId', 'checklistItemsJson',
+  'endTime', 'deadlineDate', 'timezone', 'allDay', 'url', 'priority', 'completed', 'completedAt', 'pinned', 'parentId', 'checklistItemsJson',
   'reminderTimesJson', 'repeatJson', 'kanbanStatus', 'sortOrder', 'deleted', 'deletedAt', 'purgedAt', 'updatedAt'];
 
 function identity(row: JsonRow, collection: string): string {
@@ -61,7 +61,11 @@ function mergeRows(local: JsonRow[], remote: JsonRow[], collection: string, push
       if (pushTasks.has(id)) { copyFields(r, l, TASK_FIELDS); }
     } else if (collection === 'projects') {
       r['tags'] = mergeRows(rows(l, 'tags'), rows(r, 'tags'), 'tags', pushTasks);
-      if (Number(l['modifiedAt']) > Number(r['modifiedAt'] ?? 0)) { copyFields(r, l, ['name', 'archived', 'modifiedAt']); }
+      if (Number(l['modifiedAt']) > Number(r['modifiedAt'] ?? 0)) { copyFields(r, l, ['name', 'archived', 'modifiedAt', 'sort', 'folderId', 'color']); }
+    } else if (collection === 'projectFolders') {
+      if (Number(l['updatedAt']) > Number(r['updatedAt'] ?? 0)) {
+        copyFields(r, l, ['name', 'icon', 'parentId', 'sort', 'collapsed', 'updatedAt']);
+      }
     } else if (collection === 'categories' || collection === 'taskFilters') {
       if (Number(l['updatedAt']) > Number(r['updatedAt'] ?? 0) && !r['deletedAt']) {
         copyFields(r, l, collection === 'categories' ? ['name', 'color', 'icon', 'updatedAt'] : ['name', 'criteria', 'deleted', 'updatedAt', 'version']);
@@ -123,7 +127,7 @@ export function planRemoteBackup(local: BackupSnapshot, remoteText: string): Rem
   const localDoc = JSON.parse(localText) as JsonRow;
   const output = JSON.parse(remoteText) as JsonRow;
   const old = stableJson(output);
-  for (const key of ['tasks', 'projects', 'categories', 'tags', 'taskFilters', 'dayPlans', 'listTemplates', 'boardColumns', 'kanbanStatuses']) {
+  for (const key of ['tasks', 'projects', 'categories', 'tags', 'taskFilters', 'projectFolders', 'dayPlans', 'listTemplates', 'boardColumns', 'kanbanStatuses']) {
     const ours = rows(localDoc, key);
     if (ours.length > 0) { output[key] = mergeRows(ours, rows(output, key), key, toPush); }
   }
