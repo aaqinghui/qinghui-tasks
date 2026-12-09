@@ -29,7 +29,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | 本地 `app/build/outputs/apk/release/app-release.apk` | `6e8424aaa3d6dc2e98e8bb436f5bdd258deda20a70a19f738f61a93094fcc54e` |
+| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | 本地 `app/build/outputs/apk/release/app-release.apk` | `e78b69c6c6c61f3c389523756a9d96700069132dcf573e93125c452488d98181` |
 | HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `1741f6b87baa0c647184d45dae55397bed23a771bc370d664ec3fd5e3db11651` |
 
 - 入口：Android/HarmonyOS 均为「我的 → 月视图显示」，三个开关默认关闭；开启后月视图在日期下显示农历/节气/节日，法定假期显示「休」，调休上班显示「班」。任务编辑与快速录入的重复频率新增「每年农历」；CLI 新增 `--repeat-lunar MM-DD`；Agent 的 `repeat` 支持 `yearly_lunar`。

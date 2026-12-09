@@ -210,7 +210,7 @@ internal fun QhCalendarDayCell(
     val badgeLineHeight = (11f * badgeScale / fontScale).sp
     // Annotated days trade a slightly smaller circle for the secondary line below it.
     val dateCircle = when {
-        annotatedHeading && headingHeight >= 48.dp -> 32.dp
+        annotatedHeading && headingHeight >= 48.dp -> 36.dp
         annotatedHeading -> 30.dp
         headingHeight > 40.dp -> 40.dp
         else -> 30.dp
