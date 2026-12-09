@@ -326,6 +326,17 @@ func newTaskEditCommand(app *App) *cobra.Command {
 						return err
 					}
 					lunarLeap = leap
+				} else {
+					if current.DueDate == nil || *current.DueDate == "" {
+						return NewUsageError("任务当前没有日期；使用 --repeat-lunar 时请同时传 --date")
+					}
+					leap, err := validateLunarDate(*current.DueDate, month, day)
+					if err != nil {
+						return NewUsageError(fmt.Sprintf(
+							"任务当前日期 %s 与 --repeat-lunar %02d-%02d 不一致；请同时传 --date",
+							*current.DueDate, month, day))
+					}
+					lunarLeap = leap
 				}
 				repeat, err := lunarRepeatJSON(month, day, lunarLeap)
 				if err != nil {

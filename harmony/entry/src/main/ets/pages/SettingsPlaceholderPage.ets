@@ -291,12 +291,12 @@ export struct SettingsPlaceholderPage {
           .fontSize(QhType.titleSmallSize)
           .lineHeight(QhType.titleSmallLine)
           .fontWeight(QhWeights.medium)
-          .fontColor(qhColors(this.dark).ink)
+          .fontColor(isEnabled ? qhColors(this.dark).ink : qhColors(this.dark).muted)
         Text(description)
           .width('100%')
           .fontSize(QhType.bodySmallSize)
           .lineHeight(QhType.bodySmallLine)
-          .fontColor(qhColors(this.dark).mutedStrong)
+          .fontColor(isEnabled ? qhColors(this.dark).mutedStrong : qhColors(this.dark).muted)
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -316,7 +316,7 @@ export struct SettingsPlaceholderPage {
     }
     .width('100%')
     .padding({ top: 6, bottom: 6 })
-    .accessibilityText(`${title}，${checked ? '已开启' : '已关闭'}`)
+    .accessibilityText(`${title}，${checked ? '已开启' : '已关闭'}${isEnabled ? '' : '，不可用'}`)
   }
 
   @Builder
@@ -335,7 +335,12 @@ export struct SettingsPlaceholderPage {
           '用节日名称替代农历，法定假期显示「休」，调休上班显示「班」',
           this.showHolidays,
           true,
-          (value: boolean) => { this.onCalendarShowHolidaysChange(value); }
+          (value: boolean) => {
+            this.onCalendarShowHolidaysChange(value);
+            if (!value) {
+              this.onCalendarShowObservancesChange(false);
+            }
+          }
         )
         this.calendarToggleRow(
           '纪念日',

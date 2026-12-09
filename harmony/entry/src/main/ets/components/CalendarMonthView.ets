@@ -69,6 +69,7 @@ export struct CalendarMonthView {
   @Param showLunar: boolean = false;
   @Param showHolidays: boolean = false;
   @Param showObservances: boolean = false;
+  @Param largeFont: boolean = false;
   @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
   @Param today: string = '';
@@ -267,6 +268,7 @@ export struct CalendarMonthView {
               dark: this.dark,
               showLunar: this.showLunar,
               showHolidays: this.showHolidays,
+              largeFont: this.largeFont,
               onSelectDate: (date: string) => {
                 this.onAnchorDateChange(date);
               }
@@ -287,6 +289,7 @@ export struct CalendarMonthView {
               maxTitleChars: this.maxTitleChars,
               showLunar: this.showLunar,
               showHolidays: this.showHolidays,
+              largeFont: this.largeFont,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
               },
@@ -336,7 +339,7 @@ export struct CalendarMonthView {
         this.monthPager(true)
       }
       .width('100%')
-      .height(this.annotationsEnabled() ? 360 : 320)
+      .height(this.annotationsEnabled() ? (this.largeFont ? 460 : 400) : 320)
       Column() {
         this.simpleSelectedDay()
       }

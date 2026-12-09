@@ -188,6 +188,22 @@ export default function repeatProjectionTest() {
       );
     });
 
+    it('rejectsInvalidLunarRuleAndClearsLunarKeysWhenSwitchingType', 0, () => {
+      const invalid = repeatingTask(
+        'invalid-lunar',
+        '无效农历',
+        '2026-12-13',
+        '{"enabled":true,"type":"yearly_lunar","interval":1,"lunarMonth":13,"lunarDay":5,"endType":"never"}'
+      );
+      expect(repeatOccurrences(invalid, '2026-01-01', '2030-12-31').length).assertEqual(0);
+
+      const lunar = buildRepeatConfig('yearly_lunar', '2026-12-13', 1, [], 1, 'never', '', 1);
+      const monthly = buildRepeatConfig('monthly', '2026-12-13', 1, [], 13, 'never', '', 1, false, lunar);
+      expect(monthly.includes('lunarMonth')).assertFalse();
+      expect(monthly.includes('lunarDay')).assertFalse();
+      expect(monthly.includes('lunarLeap')).assertFalse();
+    });
+
     it('syncsYearlyLunarAnchorWhenDateChanges', 0, () => {
       const raw = buildRepeatConfig('yearly_lunar', '2026-12-13', 1, [], 1, 'never', '', 1);
       const synced = syncRepeatDateAnchor(raw, '2027-01-15');

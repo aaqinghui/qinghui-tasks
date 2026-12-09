@@ -232,6 +232,7 @@ export function buildRepeatConfig(
     }
   }
   if (type === 'yearly_lunar') {
+    config.weekDays = undefined;
     config.months = undefined;
     config.monthDays = undefined;
     const lunar = LunarCalendar.fromSolar(baseDate);
@@ -239,6 +240,13 @@ export function buildRepeatConfig(
       config.lunarMonth = lunar.month;
       config.lunarDay = lunar.day;
       config.lunarLeap = lunar.isLeapMonth;
+    } else {
+      const parts = parseParts(baseDate);
+      config.type = 'yearly';
+      if (parts !== undefined) {
+        config.months = [parts[1]];
+        config.monthDays = [parts[2]];
+      }
     }
   }
   return JSON.stringify(config);

@@ -96,13 +96,36 @@ internal fun simpleRepeatConfig(type: String, date: String, previousJson: String
             config.put("months", JSONArray().put(baseDate.monthValue))
             config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
         }
-        "yearly_lunar" -> LunarCalendar.fromSolar(baseDate)?.let { lunar ->
-            config.put("lunarMonth", lunar.month)
-            config.put("lunarDay", lunar.day)
-            config.put("lunarLeap", lunar.isLeapMonth)
+        "yearly_lunar" -> {
+            val lunar = LunarCalendar.fromSolar(baseDate)
+            if (lunar != null) {
+                config.put("lunarMonth", lunar.month)
+                config.put("lunarDay", lunar.day)
+                config.put("lunarLeap", lunar.isLeapMonth)
+            } else {
+                // Outside the 1900-2100 lunar table, keep the rule usable as a solar yearly one.
+                config.put("type", "yearly")
+                config.put("months", JSONArray().put(baseDate.monthValue))
+                config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
+            }
         }
     }
     return config.toString()
+}
+
+/** Validate an agent-supplied lunar repeat against the task date. */
+internal fun validateLunarRepeat(repeat: Map<String, Any?>?, dueDate: String): String? {
+    if (repeat == null || repeat["enabled"] != true || repeat["type"] != "yearly_lunar") return null
+    val month = (repeat["lunarMonth"] as? Number)?.toInt() ?: return "农历重复缺少月份"
+    val day = (repeat["lunarDay"] as? Number)?.toInt() ?: return "农历重复缺少日期"
+    if (month !in 1..12 || day !in 1..30) return "农历月份需在 1–12，日期需在 1–30"
+    val leap = repeat["lunarLeap"] == true
+    val base = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return "农历重复需要任务日期"
+    val lunar = LunarCalendar.fromSolar(base) ?: return "任务日期超出农历支持范围"
+    if (lunar.month != month || lunar.day != day || lunar.isLeapMonth != leap) {
+        return "任务日期与农历重复不一致"
+    }
+    return null
 }
 
 /** Keep yearly repeat anchors in step when the task date changes before saving. */

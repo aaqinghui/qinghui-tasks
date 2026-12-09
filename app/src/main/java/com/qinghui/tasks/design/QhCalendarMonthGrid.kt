@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.CalendarDisplaySettings
 import com.qinghui.tasks.Green
-import com.qinghui.tasks.HighRed
+import com.qinghui.tasks.HolidayRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
@@ -202,16 +202,16 @@ internal fun QhCalendarDayCell(
     // Keep the secondary line subordinate to the date and cap its growth so 3-5 character
     // holiday names still fit in a 7-column month cell at large system font sizes.
     val fontScale = LocalDensity.current.fontScale
-    val secondaryScale = minOf(fontScale, 1.15f)
-    val secondaryFontSize = (9f * secondaryScale / fontScale).sp
-    val secondaryLineHeight = (12.5f * secondaryScale / fontScale).sp
+    val secondaryScale = minOf(fontScale, 1.25f)
+    val secondaryFontSize = (10f * secondaryScale / fontScale).sp
+    val secondaryLineHeight = (13f * secondaryScale / fontScale).sp
     val badgeScale = minOf(fontScale, 1f)
     val badgeFontSize = (9f * badgeScale / fontScale).sp
     val badgeLineHeight = (11f * badgeScale / fontScale).sp
     // Annotated days trade a slightly smaller circle for the secondary line below it.
     val dateCircle = when {
         annotatedHeading && headingHeight >= 48.dp -> 32.dp
-        annotatedHeading -> 26.dp
+        annotatedHeading -> 30.dp
         headingHeight > 40.dp -> 40.dp
         else -> 30.dp
     }
@@ -270,7 +270,7 @@ internal fun QhCalendarDayCell(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp),
                         color = when {
                             !inMonth -> Muted
-                            annotation?.statutoryHoliday == true -> HighRed
+                            annotation?.statutoryHoliday == true -> HolidayRed
                             !annotation?.holidayName.isNullOrEmpty() -> Ink
                             else -> MutedStrong
                         },
@@ -282,13 +282,16 @@ internal fun QhCalendarDayCell(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = if (left) TextAlign.Start else TextAlign.Center,
                     )
+                } else if (annotatedHeading) {
+                    // Keep every date circle on the same baseline when only some cells carry text.
+                    Spacer(Modifier.height(with(LocalDensity.current) { secondaryLineHeight.toDp() }))
                 }
             }
             if (badgeLabel.isNotEmpty()) {
                 Text(
                     badgeLabel,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 1.dp),
-                    color = if (badge == LunarDayBadge.Rest) HighRed else MutedStrong,
+                    color = if (badge == LunarDayBadge.Rest) HolidayRed else MutedStrong,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = badgeFontSize,
                         lineHeight = badgeLineHeight,
@@ -404,7 +407,8 @@ internal fun QhCalendarTaskMarks(
         onDrawBehind {
             val fraction = if (schedule) expansion.value else 1f
             val expanded = schedule && fraction >= 1f
-            val showTaskBars = QhInteractionRules.calendarMonthShowsTaskBars(expanded)
+            val showTaskBars = QhInteractionRules.calendarMonthShowsTaskBars(expanded) &&
+                slotHeight >= 8.dp.toPx()
             val dot = QhInteractionRules.calendarTaskDotSize.dp.toPx()
             val dotCount = minOf(QhInteractionRules.calendarTaskMaxDots, tasks.size)
             val slots = if (showTaskBars) maxOf(slotCount, dotCount) else dotCount

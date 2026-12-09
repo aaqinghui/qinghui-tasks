@@ -93,8 +93,20 @@ internal object LunarCalendar {
     private val nthWeekdayFestivals: List<LunarFestival> = LunarCalendarData.festivals
         .filter { it.nthWeekdayMonth > 0 }
 
+    private val solarCache = java.util.concurrent.ConcurrentHashMap<Long, LunarDate>()
+
     fun fromSolar(date: LocalDate): LunarDate? {
-        var offset = date.toEpochDay() - baseEpochDay
+        val key = date.toEpochDay()
+        solarCache[key]?.let { return it }
+        val computed = computeFromSolar(key)
+        if (computed != null && solarCache.size < 8192) {
+            solarCache.putIfAbsent(key, computed)
+        }
+        return computed
+    }
+
+    private fun computeFromSolar(epochDay: Long): LunarDate? {
+        var offset = epochDay - baseEpochDay
         if (offset < 0) return null
         var year = 1900
         while (year <= 2100 && offset >= yearDays(year)) {
@@ -279,6 +291,7 @@ internal object LunarCalendar {
     }
 
     private fun solarTermDate(year: Int, index: Int): LocalDate {
+        LunarCalendarData.solarTermCorrections[year * 100 + index]?.let { return it }
         val millis = (31556925974.7 * (year - 1900)).toLong() +
             LunarCalendarData.solarTermInfo[index] * 60_000L
         return Instant.ofEpochMilli(millis + SOLAR_TERM_EPOCH_MILLIS)

@@ -269,4 +269,15 @@ class TaskRecurrenceTest {
             task.repeatOccurrence(LocalDate.parse("2026-11-01")),
         )
     }
+
+    @Test
+    fun invalidLunarRuleDoesNotExpand() {
+        val task = Task(
+            id = "invalid-lunar",
+            title = "无效农历",
+            dueDate = "2026-12-13",
+            repeatJson = """{"enabled":true,"type":"yearly_lunar","interval":1,"lunarMonth":13,"lunarDay":5,"endType":"never"}""",
+        )
+        assertTrue(task.repeatOccurrences(LocalDate.of(2026, 1, 1), LocalDate.of(2030, 12, 31)).isEmpty())
+    }
 }

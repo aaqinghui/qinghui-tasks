@@ -4,6 +4,7 @@ import {
   LUNAR_SCHEDULES,
   LunarFestivalData,
   LunarYearScheduleData,
+  LUNAR_SOLAR_TERM_CORRECTIONS,
   SOLAR_TERM_INFO,
   SOLAR_TERM_NAMES
 } from './LunarCalendarData';
@@ -145,7 +146,26 @@ function fromSolarEpochDay(epochDay: number): LunarDate | null {
   return null;
 }
 
+function buildSolarTermCorrections(): Map<string, number> {
+  const result = new Map<string, number>();
+  for (let index = 0; index < LUNAR_SOLAR_TERM_CORRECTIONS.length; index++) {
+    const item = LUNAR_SOLAR_TERM_CORRECTIONS[index];
+    const parts = parseIso(item.date);
+    if (parts !== null) {
+      result.set(`${item.year}-${item.termIndex}`, parts.epochDay);
+    }
+  }
+  return result;
+}
+
+const SOLAR_TERM_CORRECTION_EPOCH_DAYS: Map<string, number> = buildSolarTermCorrections();
+const SOLAR_LUNAR_CACHE: Map<number, LunarDate> = new Map<number, LunarDate>();
+
 function solarTermEpochDay(year: number, index: number): number {
+  const corrected = SOLAR_TERM_CORRECTION_EPOCH_DAYS.get(`${year}-${index}`);
+  if (corrected !== undefined) {
+    return corrected;
+  }
   const millis = Math.floor(31556925974.7 * (year - FIRST_YEAR)) +
     SOLAR_TERM_INFO[index] * 60000 + SOLAR_TERM_EPOCH_MILLIS;
   return Math.floor(millis / DAY_MS);
@@ -392,7 +412,15 @@ export class LunarCalendar {
     if (parts === null) {
       return null;
     }
-    return fromSolarEpochDay(parts.epochDay);
+    const cached = SOLAR_LUNAR_CACHE.get(parts.epochDay);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const computed = fromSolarEpochDay(parts.epochDay);
+    if (computed !== null && SOLAR_LUNAR_CACHE.size < 8192) {
+      SOLAR_LUNAR_CACHE.set(parts.epochDay, computed);
+    }
+    return computed;
   }
 
   static toSolar(year: number, month: number, day: number, isLeap: boolean = false): string | null {

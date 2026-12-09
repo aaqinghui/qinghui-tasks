@@ -171,6 +171,7 @@ export struct CalendarWorkspace {
       showLunar: this.showLunar,
       showHolidays: this.showHolidays,
       showObservances: this.showObservances,
+      largeFont: this.largeFont,
       maxTasksPerDay: this.maxTasksPerDay,
       maxTitleChars: this.maxTitleChars,
       today: this.today,

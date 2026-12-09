@@ -1,5 +1,6 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.validateLunarRepeat
 import java.security.MessageDigest
 
 class AgentToolExecutor(
@@ -115,6 +116,7 @@ class AgentToolExecutor(
             else -> emptyList()
         }
         val repeat = args.mapValue("repeat")
+        validateLunarRepeat(repeat, dueDate.orEmpty())?.let { throw invalid(it) }
         val now = clock()
         val task = AgentTask(
             id = taskId,
@@ -165,6 +167,10 @@ class AgentToolExecutor(
             throw invalid("patch 不能为空")
         }
         val current = store.getTask(taskId) ?: throw notFound("任务不存在")
+        if (patch.containsKey("repeat")) {
+            val dueDate = (patch["dueDate"] as? String) ?: current.dueDate.orEmpty()
+            validateLunarRepeat(patch.mapValue("repeat"), dueDate)?.let { throw invalid(it) }
+        }
         val metadata = store.metadata()
         if (patch.containsKey("projectId")) {
             validateProject(metadata, patch.requireString("projectId"))

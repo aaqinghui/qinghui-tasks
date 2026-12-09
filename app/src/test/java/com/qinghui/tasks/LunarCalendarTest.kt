@@ -29,6 +29,21 @@ class LunarCalendarTest {
     }
 
     @Test
+    fun `corrected solar terms match astronomical dates`() {
+        assertEquals("处暑", LunarCalendar.solarTerm(LocalDate.of(2024, 8, 22)))
+        assertNull(LunarCalendar.solarTerm(LocalDate.of(2024, 8, 23)))
+        assertEquals("芒种", LunarCalendar.solarTerm(LocalDate.of(2026, 6, 5)))
+        assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 22)))
+    }
+
+    @Test
+    fun `supports the table boundary`() {
+        val lunar = LunarCalendar.fromSolar(LocalDate.of(2100, 12, 31))
+        assertEquals(2100, lunar?.year)
+        assertEquals(LocalDate.of(2100, 12, 1), LunarCalendar.toSolar(2100, 11, 1))
+    }
+
+    @Test
     fun `lunar dates round trip`() {
         LunarCalendarData.conversionSamples.forEach { sample ->
             val solar = LunarCalendar.toSolar(

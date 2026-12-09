@@ -121,7 +121,7 @@ docs/
 | `QhTopBar` | root/detail/search | 标题、返回、搜索、更多 |
 | `QhBottomBar` | 2–5 items | 自定义底栏，不使用系统默认 Tab 皮肤 |
 | `QhDrawer` | closed/open | 侧栏、分类卡、管理入口 |
-| `QhCalendarMonthGrid` | normal/selected/today/overflow | 7 列日期格和任务条 |
+| `QhCalendarMonthGrid` | normal/selected/today/overflow/lunar/holiday | 7 列日期格、农历/节气/节日文字、休班标记和任务条 |
 | `QhCalendarAgenda` | day/week/3-day | 时间轴和空白时段新建 |
 | `QhMatrixQuadrant` | high/medium/low/none | 四象限独立滚动 |
 | `QhTaskEditor` | create/edit/dirty/saving | 清单、优先级、日期、标签、待办 |

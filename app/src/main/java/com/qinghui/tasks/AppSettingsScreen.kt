@@ -99,7 +99,12 @@ internal fun SettingsOptionsScreen(
                                     title = "节假日",
                                     description = "用节日名称替代农历，法定假期显示「休」，调休上班显示「班」",
                                     checked = settings.calendarShowHolidays,
-                                    onCheckedChange = onCalendarShowHolidaysChanged,
+                                    onCheckedChange = { enabled ->
+                                        onCalendarShowHolidaysChanged(enabled)
+                                        if (!enabled && settings.calendarShowObservances) {
+                                            onCalendarShowObservancesChanged(false)
+                                        }
+                                    },
                                 )
                                 CalendarSwitchRow(
                                     title = "纪念日",

@@ -53,6 +53,13 @@ export default function lunarCalendarTest() {
       expect(LunarCalendar.solarTerm('')).assertEqual('');
     });
 
+    it('uses corrected astronomical solar term dates', 0, () => {
+      expect(LunarCalendar.solarTerm('2024-08-22')).assertEqual('处暑');
+      expect(LunarCalendar.solarTerm('2024-08-23')).assertEqual('');
+      expect(LunarCalendar.solarTerm('2026-06-05')).assertEqual('芒种');
+      expect(LunarCalendar.solarTerm('2026-12-22')).assertEqual('冬至');
+    });
+
     it('formats lunar month and day labels', 0, () => {
       expect(LunarCalendar.monthName(1)).assertEqual('正月');
       expect(LunarCalendar.monthName(11)).assertEqual('冬月');
@@ -122,6 +129,7 @@ export default function lunarCalendarTest() {
       expect(annotationOn(annotations, '2026-12-25').secondary).assertEqual('十七');
       expect(annotationOn(annotations, '2026-12-25').holidayName).assertEqual('');
       expect(annotationOn(annotations, '2026-12-25').badge).assertEqual('');
+      expect(annotationOn(annotations, '2026-12-25').statutoryHoliday).assertFalse();
     });
 
     it('replaces lunar text with holidays and marks rest and work days', 0, () => {
@@ -138,6 +146,7 @@ export default function lunarCalendarTest() {
       expect(annotationOn(annotations, '2026-01-01').secondary).assertEqual('元旦');
       expect(annotationOn(annotations, '2026-01-01').holidayName).assertEqual('元旦');
       expect(annotationOn(annotations, '2026-01-01').badge).assertEqual('休');
+      expect(annotationOn(annotations, '2026-01-01').statutoryHoliday).assertTrue();
       expect(annotationOn(annotations, '2026-01-04').holidayName).assertEqual('');
       expect(annotationOn(annotations, '2026-01-04').badge).assertEqual('班');
       expect(annotationOn(annotations, '2026-02-16').secondary).assertEqual('除夕');
@@ -149,6 +158,7 @@ export default function lunarCalendarTest() {
       expect(annotationOn(annotations, '2026-12-24').badge).assertEqual('');
       expect(annotationOn(annotations, '2026-12-25').secondary).assertEqual('圣诞节');
       expect(annotationOn(annotations, '2026-12-25').badge).assertEqual('');
+      expect(annotationOn(annotations, '2026-12-25').statutoryHoliday).assertFalse();
     });
 
     it('only shows observances when the observance switch is on', 0, () => {

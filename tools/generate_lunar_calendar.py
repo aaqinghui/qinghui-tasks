@@ -116,6 +116,14 @@ def validate(data: dict) -> None:
         if sample["term"] not in terms:
             fail(f"unknown sample term: {sample['term']}")
 
+    for correction in data.get("solarTermCorrections", []):
+        if correction.get("year") not in range(1900, 2101):
+            fail(f"invalid correction year: {correction.get('year')}")
+        if correction.get("termIndex") not in range(0, 24):
+            fail(f"invalid correction term index: {correction.get('termIndex')}")
+        if parse_day(correction["date"]).year != correction["year"]:
+            fail(f"correction date outside its year: {correction}")
+
     for sample in data.get("recurrenceSamples", []):
         parse_day(sample["base"])
         for value in sample["next"]:
@@ -209,6 +217,13 @@ def render_kotlin(data: dict) -> str:
             lines.append(f"                {chunk},")
         lines.append("            ),")
         lines.append("        ),")
+    lines += ["    )", "", "    val solarTermCorrections: Map<Int, LocalDate> = mapOf("]
+    for correction in sorted(data.get("solarTermCorrections", []), key=lambda item: (item["year"], item["termIndex"])):
+        d = parse_day(correction["date"])
+        lines.append(
+            f"        {correction['year'] * 100 + correction['termIndex']} to "
+            f"LocalDate.of({d.year}, {d.month}, {d.day}),"
+        )
     lines += ["    )", "", "    val conversionSamples: List<LunarConversionSample> = listOf("]
     for sample in data["conversionSamples"]:
         d = parse_day(sample["solar"])
@@ -328,6 +343,17 @@ def render_harmony(data: dict) -> str:
         for value in schedule["work"]:
             lines.append(f"    {ark_string(value)},")
         lines.append("  ] },")
+    lines += [
+        "];",
+        "",
+        "export interface LunarSolarTermCorrectionData { year: number; termIndex: number; date: string; }",
+        "export const LUNAR_SOLAR_TERM_CORRECTIONS: LunarSolarTermCorrectionData[] = [",
+    ]
+    for correction in sorted(data.get("solarTermCorrections", []), key=lambda item: (item["year"], item["termIndex"])):
+        lines.append(
+            f"  {{ year: {correction['year']}, termIndex: {correction['termIndex']}, "
+            f"date: {ark_string(correction['date'])} }},"
+        )
     lines += [
         "];",
         "",

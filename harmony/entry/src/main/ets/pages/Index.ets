@@ -2154,7 +2154,8 @@ struct Index {
   get calendarPendingCount(): number {
     if (this.calendarViewMode === CalendarViewMode.month) {
       const projection = this.calendarMonthCache.get(this.calendarVisibleTasks, this.calendarMonth, todayIso(),
-        this.completedMode === CompletedTasksMode.hide, this.listRevision);
+        this.completedMode === CompletedTasksMode.hide, this.listRevision,
+        this.calendarShowLunar, this.calendarShowHolidays, this.calendarShowObservances);
       const taskCount = calendarMonthTasksOnDate(
         projection,
         this.calendarSelectedDate

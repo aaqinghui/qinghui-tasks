@@ -124,8 +124,8 @@ internal fun QhCalendarMonthPager(
         } else {
             modifier.fillMaxWidth().height(
                 when {
-                    annotationsEnabled && fontScale >= 1.5f -> 440.dp
-                    annotationsEnabled -> 360.dp
+                    annotationsEnabled && fontScale >= 1.5f -> 460.dp
+                    annotationsEnabled -> 380.dp
                     fontScale >= 1.5f -> 400.dp
                     else -> 320.dp
                 },

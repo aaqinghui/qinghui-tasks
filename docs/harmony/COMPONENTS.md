@@ -91,8 +91,8 @@ SDK 声明和生产入口，并按对应动作验收。
 | 任务 | `TaskQuickAddSheet` | 分享文字快速捕获、自然语言解析、可编辑/清除 chips、净标题 |
 | 任务 | `TaskEditorPage` | 新建与编辑共用创建/编辑布局；按内容展开阅读、跟手拖动、就地编辑、更多属性及未保存确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
-| 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N` |
-| 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、选中日期下方任务列表 |
+| 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N`、农历/节日与休班标记 |
+| 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、农历/节日与休班标记、选中日期下方任务列表 |
 | 日历 | `CalendarMonthView` | 日程/简约样式、月份标题、前后月、日期展开、FAB |
 | 日历 | `QhCalendarAgenda` | 日/三日/周、24 小时轴、当前时间线、空档和跨日条 |
 | 日历 | `QhCalendarListView` | 按月日期分组、任务状态、跨日和月横滑 |
@@ -128,7 +128,7 @@ SDK 声明和生产入口，并按对应动作验收。
 - `QhSettingsHome` 只映射内部路由，分区标题和页面名称从共享规则读取。两组入口各为 3 列，四项的“偏好设置”排成 3+1，不随宽度或字号在本端自行改成 2 列。
 - `SettingsPlaceholderPage`、`AppearancePage`、外观草稿预览及依赖设置行样式的管理页面共用 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile` 和 `QhSettingsActionRow`。
 - 设置卡外才放分区标题。卡片中不添加 Android 没有的副标题、说明段或额外帮助卡；字段解释由标题旁信息按钮打开。
-- “月视图显示”只有每天最多任务和标题最多字数两组，任务标题字号由月格宽高自动适配。“已完成任务”的三个模式标题和说明只能来自共享生成规则。
+- “月视图显示”包含农历与节气、节假日、纪念日三个开关，以及每天最多任务和标题最多字数两组；农历、节气、节日和休/班来自 `LunarCalendar.ets` 与共享 `lunar-calendar.json`。任务标题字号由月格宽高自动适配。“已完成任务”的三个模式标题和说明只能来自共享生成规则。
 - 显示模式、字体大小、品牌配色和月历选项统一使用 `QhSettingsChoiceGrid`。品牌色样通过 `leadingColors` 传给 `QhChip`，页面不再自画选项背景、色样或勾选。
 - 设置、账号和备份字段使用 `QhTextField(labelInside: true)`；无次动作的信息弹窗省略空按钮。
 - 设置、同步与备份、S3、外部日历以及它们打开的滚动正文均隐藏可见滚动条。`QhContentDialog` 固定标题和操作区，只让正文滚动。

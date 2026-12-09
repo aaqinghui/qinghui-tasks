@@ -124,6 +124,22 @@ class TaskRepeatAndReminderTest {
     }
 
     @Test
+    fun validatesAgentLunarRepeatAgainstTheTaskDate() {
+        val valid = mapOf<String, Any?>(
+            "enabled" to true,
+            "type" to "yearly_lunar",
+            "lunarMonth" to 11.0,
+            "lunarDay" to 5.0,
+            "lunarLeap" to false,
+        )
+        assertEquals(null, validateLunarRepeat(valid, "2026-12-13"))
+        assertTrue(validateLunarRepeat(valid, "2026-12-14") != null)
+        assertTrue(validateLunarRepeat(valid + mapOf("lunarMonth" to 13.0), "2026-12-13") != null)
+        assertTrue(validateLunarRepeat(valid, "") != null)
+        assertEquals(null, validateLunarRepeat(mapOf("type" to "yearly"), "2026-12-13"))
+    }
+
+    @Test
     fun reminderListSupportsStringsAndLegacyObjects() {
         val raw = JSONArray()
             .put("08:30")

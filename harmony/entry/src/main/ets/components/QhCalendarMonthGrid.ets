@@ -58,6 +58,7 @@ export struct QhCalendarMonthGrid {
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
   @Param showLunar: boolean = false;
   @Param showHolidays: boolean = false;
+  @Param largeFont: boolean = false;
   @Event onSelectDate: (date: string) => void = (date: string) => {};
   @Event onEditTask: (task: Task) => void = (task: Task) => {};
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -190,9 +191,21 @@ export struct QhCalendarMonthGrid {
   }
 
   private dateReserve(): number {
-    return this.annotationsEnabled()
-      ? 50
-      : QhInteractionRules.calendarTaskCellDateReserve;
+    if (!this.annotationsEnabled()) {
+      return QhInteractionRules.calendarTaskCellDateReserve;
+    }
+    return this.largeFont ? 60 : 52;
+  }
+
+  private dateSize(): number {
+    if (!this.annotationsEnabled()) {
+      return 28;
+    }
+    return this.largeFont ? 40 : 34;
+  }
+
+  private dateCircleSize(): number {
+    return this.annotationsEnabled() && this.largeFont ? 32 : 26;
   }
 
   private secondaryColor(cell: CalendarCellData): string {
@@ -200,7 +213,7 @@ export struct QhCalendarMonthGrid {
       return qhColors(this.dark).muted;
     }
     if (cell.statutoryHoliday) {
-      return qhColors(this.dark).highRed;
+      return qhColors(this.dark).holidayRed;
     }
     return cell.holidayName.length > 0
       ? qhColors(this.dark).ink
@@ -209,7 +222,7 @@ export struct QhCalendarMonthGrid {
 
   private badgeColor(badge: string): string {
     return badge === '休'
-      ? qhColors(this.dark).highRed
+      ? qhColors(this.dark).holidayRed
       : qhColors(this.dark).mutedStrong;
   }
 
@@ -299,7 +312,8 @@ export struct QhCalendarMonthGrid {
   }
 
   private showTaskBars(): boolean {
-    return QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent);
+    return QhInteractionRules.calendarMonthShowsTaskBars(this.compactContent) &&
+      this.taskAreaHeight() >= 12;
   }
 
 
@@ -498,19 +512,20 @@ export struct QhCalendarMonthGrid {
       Stack({ alignContent: Alignment.Center }) {
         if (this.isSelected(cell)) {
           Row()
-            .width(26)
-            .height(26)
+            .width(this.dateCircleSize())
+            .height(this.dateCircleSize())
             .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .backgroundColor(qhRoleColors(this.dark, 'calendar', 'date').primary)
         } else if (cell.isToday) {
           Row()
-            .width(26)
-            .height(26)
+            .width(this.dateCircleSize())
+            .height(this.dateCircleSize())
             .borderRadius(qhRole('calendar', 'date').customRadius ? qhRole('calendar', 'date').radius : 13)
             .border({ width: QhBorder.focus, color: qhRoleColors(this.dark, 'calendar', 'date').primary })
         }
         Text(`${cell.dayOfMonth}`)
           .fontSize(QhType.labelLargeSize)
+          .maxFontScale(this.annotationsEnabled() ? 1.6 : 2.0)
           .fontWeight(this.isSelected(cell) || cell.isToday ? QhWeights.semibold : QhWeights.regular)
           .fontColor(this.isSelected(cell)
             ? qhRoleColors(this.dark, 'calendar', 'date').onPrimary
@@ -518,7 +533,7 @@ export struct QhCalendarMonthGrid {
         if (cell.dayBadge.length > 0) {
           Text(cell.dayBadge)
             .width(9)
-            .position({ x: 19, y: 0 })
+            .position({ x: this.dateSize() - 9, y: 0 })
             .fontSize(9)
             .maxFontScale(1.0)
             .fontWeight(QhWeights.bold)
@@ -526,13 +541,13 @@ export struct QhCalendarMonthGrid {
             .fontColor(this.badgeColor(cell.dayBadge))
         }
       }
-      .width(28)
-      .height(28)
+      .width(this.dateSize())
+      .height(this.dateSize())
       if (cell.lunarText.length > 0) {
         Text(cell.lunarText)
           .width('100%')
-          .fontSize(9)
-          .maxFontScale(1.15)
+          .fontSize(10)
+          .maxFontScale(1.25)
           .fontColor(this.secondaryColor(cell))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })

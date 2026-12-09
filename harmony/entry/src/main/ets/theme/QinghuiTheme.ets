@@ -66,6 +66,7 @@ export class QhColors {
   green: string;
   greenSoft: string;
   highRed: string;
+  holidayRed: string;
   redSoft: string;
   amber: string;
   amberSoft: string;
@@ -95,6 +96,7 @@ export class QhColors {
     this.green = dark ? '#66C7AB' : '#4FAF91';
     this.greenSoft = dark ? '#17362E' : '#EAF7F2';
     this.highRed = dark ? '#FF8F8C' : '#E26966';
+    this.holidayRed = dark ? '#FF9A96' : '#C43D3A';
     this.redSoft = dark ? '#3B2022' : '#FFF1F0';
     this.amber = dark ? '#F0B65A' : '#E0A23E';
     this.amberSoft = dark ? '#3B2E1A' : '#FFF7E8';

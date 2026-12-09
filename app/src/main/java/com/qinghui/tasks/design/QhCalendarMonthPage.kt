@@ -86,8 +86,8 @@ internal fun QhCalendarMonthPage(
     )
     val density = LocalDensity.current
     val headingHeight = when {
-        annotationsVisible && density.fontScale >= 1.5f -> 60.dp
-        annotationsVisible -> 44.dp
+        annotationsVisible && density.fontScale >= 1.5f -> 56.dp
+        annotationsVisible -> 47.dp
         density.fontScale >= 1.5f -> 44.dp
         else -> 32.dp
     }
