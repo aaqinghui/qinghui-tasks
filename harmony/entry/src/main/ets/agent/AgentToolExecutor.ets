@@ -23,6 +23,7 @@ import {
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
 import { LunarCalendar } from '../data/LunarCalendar';
+import { deviceTimeZone } from '../data/TaskModels';
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,6 +59,20 @@ function stableChecklistId(index: number, title: string, completed: boolean): st
     hash = Math.imul(hash ^ input.charCodeAt(cursor), 16777619) >>> 0;
   }
   return `checklist_${hash.toString(16).padStart(8, '0')}`;
+}
+
+/** Empty clears the zone; otherwise the value must resolve to a known IANA zone. */
+function normalizeTimeZone(value: string | null): string {
+  const zone = value === null ? '' : value.trim();
+  if (zone.length === 0) {
+    return '';
+  }
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(0));
+    return zone;
+  } catch (_) {
+    throw invalid('timezone 必须是有效的 IANA 时区');
+  }
 }
 
 /** Normalize checklist items: at most 100, 500-character titles, no duplicate ids. */
@@ -192,6 +207,8 @@ function cloneTask(task: AgentTask): AgentTask {
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
   copy.deadlineDate = task.deadlineDate;
+  copy.timezone = task.timezone;
+  copy.allDay = task.allDay;
   copy.parentId = task.parentId;
   copy.checklistItems = task.checklistItems.slice();
   copy.kanbanStatus = task.kanbanStatus;
@@ -358,6 +375,11 @@ export class AgentToolExecutor {
     const checklistItems = normalizeChecklist(input.checklistItems);
     const kanbanStatus = normalizeKanbanStatus(input.kanbanStatus);
     const sortOrder = normalizeSortOrder(input.sortOrder);
+    const inputZone = normalizeTimeZone(input.timezone);
+    const timezone = inputZone.length > 0 ? inputZone : deviceTimeZone();
+    const allDay = input.allDay === null
+      ? (input.dueTime === null && input.endTime === null)
+      : input.allDay;
     const now = this.now();
     const task = new AgentTask(taskId, input.title);
     task.note = input.note;
@@ -371,6 +393,8 @@ export class AgentToolExecutor {
     task.endDate = input.endDate;
     task.endTime = input.endTime;
     task.deadlineDate = input.deadlineDate;
+    task.timezone = timezone;
+    task.allDay = allDay;
     task.parentId = parentId === null || parentId.length === 0 ? null : parentId;
     task.checklistItems = checklistItems;
     task.kanbanStatus = kanbanStatus;
@@ -668,6 +692,12 @@ export class AgentToolExecutor {
     if (patch.has('deadlineDate') && task.deadlineDate !== patch.deadlineDate) {
       return false;
     }
+    if (patch.has('timezone') && task.timezone !== normalizeTimeZone(patch.timezone)) {
+      return false;
+    }
+    if (patch.has('allDay') && patch.allDay !== null && task.allDay !== patch.allDay) {
+      return false;
+    }
     if (patch.has('projectId') && patch.projectId !== null && task.projectId !== patch.projectId) {
       return false;
     }
@@ -733,6 +763,12 @@ export class AgentToolExecutor {
     if (patch.has('deadlineDate')) {
       updated.deadlineDate = patch.deadlineDate;
     }
+    if (patch.has('timezone')) {
+      updated.timezone = normalizeTimeZone(patch.timezone);
+    }
+    if (patch.has('allDay') && patch.allDay !== null) {
+      updated.allDay = patch.allDay;
+    }
     if (patch.has('projectId') && patch.projectId !== null) {
       updated.projectId = patch.projectId;
     }
@@ -761,13 +797,18 @@ export class AgentToolExecutor {
     if (patch.has('repeat')) {
       updated.repeat = patch.repeat;
     }
+    if ((patch.has('dueTime') || patch.has('endTime')) && !patch.has('allDay')) {
+      updated.allDay = (updated.dueTime === null || updated.dueTime.length === 0) &&
+        (updated.endTime === null || updated.endTime.length === 0);
+    }
     return updated;
   }
 
   private validatePatch(patch: TaskPatch): void {
     const allowed = [
       'title', 'note', 'url', 'priority', 'pinned', 'dueDate', 'dueTime',
-      'endDate', 'endTime', 'deadlineDate', 'projectId', 'categoryId',
+      'endDate', 'endTime', 'deadlineDate', 'timezone', 'allDay',
+      'projectId', 'categoryId',
       'parentId', 'checklistItems', 'kanbanStatus', 'sortOrder',
       'tagNames', 'reminderTimes', 'repeat'
     ];
@@ -775,6 +816,12 @@ export class AgentToolExecutor {
       if (allowed.indexOf(patch.present[index]) < 0) {
         throw invalid(`不支持的字段：${patch.present[index]}`);
       }
+    }
+    if (patch.has('timezone')) {
+      normalizeTimeZone(patch.timezone);
+    }
+    if (patch.has('allDay') && patch.allDay !== null && typeof patch.allDay !== 'boolean') {
+      throw invalid('allDay 必须是布尔值');
     }
     if (patch.has('title') && (patch.title === null || patch.title.trim().length === 0)) {
       throw invalid('title 不能为空');

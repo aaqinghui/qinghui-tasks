@@ -114,6 +114,8 @@ export class AgentTask {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  timezone: string = '';
+  allDay: boolean = false;
   parentId: string | null = null;
   checklistItems: AgentChecklistItem[] = [];
   kanbanStatus: string = '';
@@ -245,6 +247,8 @@ export class TaskPatch {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  timezone: string | null = null;
+  allDay: boolean | null = null;
   projectId: string | null = null;
   categoryId: string | null = null;
   parentId: string | null = null;
@@ -327,6 +331,8 @@ export class TaskCreateInput {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  timezone: string = '';
+  allDay: boolean | null = null;
   parentId: string | null = null;
   checklistItems: AgentChecklistItem[] = [];
   kanbanStatus: string = '';

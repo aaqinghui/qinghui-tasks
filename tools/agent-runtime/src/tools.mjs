@@ -32,6 +32,8 @@ const PATCH_LABELS = {
   pinned: "置顶",
   dueDate: "截止日期",
   dueTime: "截止时间",
+  timezone: "时区",
+  allDay: "全天",
   endDate: "结束日期",
   endTime: "结束时间",
   deadlineDate: "截止日",
@@ -376,6 +378,10 @@ export function buildApprovalPreview(name, args, context = {}) {
   if (name === "task_create") {
     pushField(fields, "截止日期", value.deadlineDate);
     pushField(fields, "结束", formatSchedule(value.endDate, value.endTime));
+    if (value.allDay === true) {
+      pushField(fields, "全天", "是");
+    }
+    pushField(fields, "时区", text(value.timezone));
     pushField(fields, "优先级", PRIORITY_LABELS[text(value.priority)] || "");
     pushField(fields, "标签", Array.isArray(value.tagNames) ? value.tagNames.join("、") : "");
     if (Array.isArray(value.checklistItems) && value.checklistItems.length > 0) {
@@ -388,6 +394,12 @@ export function buildApprovalPreview(name, args, context = {}) {
   } else if (name === "task_update") {
     pushField(fields, "截止日期", patch.deadlineDate);
     pushField(fields, "结束", formatSchedule(patch.endDate, patch.endTime));
+    if (Object.prototype.hasOwnProperty.call(patch, "allDay")) {
+      pushField(fields, "全天", patch.allDay === true ? "是" : "否");
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "timezone")) {
+      pushField(fields, "时区", text(patch.timezone) || "设备时区");
+    }
     if (Object.prototype.hasOwnProperty.call(patch, "priority")) {
       pushField(fields, "优先级", PRIORITY_LABELS[text(patch.priority)] || "");
     }

@@ -79,7 +79,7 @@ CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是
 - 日计划、清单模板、备份导入导出；
 - 提醒、重复规则、完成时间、dirty/conflict/serverVersion/serverRevision 同步状态。
 
-注意：本地模型不保存任务级时区，HTTP 映射使用设备时区；`allDay` 由 `scheduleTime` 是否为空推导，不是独立字段。服务端支持任务级 `timezone`/`allDay`，因此这是服务端、CLI、本地模型三层需要对齐的差异。
+注意：本地模型不保存任务级时区，HTTP 映射使用设备时区；`allDay` 由 `scheduleTime` 是否为空推导，不是独立字段。服务端支持任务级 `timezone`/`allDay`，因此这是服务端、CLI、本地模型三层需要对齐的差异。（2026-12-09 已补齐本地字段与同步映射，见 9.3。）
 
 这些不等于都要变成 Agent 工具。审计结论是：Agent 页面第一版不需要把本地 Repository 的全部能力开放给模型；但工具契约不能假设“CLI 没有 = 产品没有”。
 
@@ -210,7 +210,7 @@ Text, Timezone, DryRun, IdempotencyKey
 
 ### 6.7 CLI 与本地 Repository 能力不对等
 
-CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。
+CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。（2026-12-09：本地字段、cancelled 映射和 Agent 工具已补齐，见 9.2/9.3；CLI 仍未暴露这些字段。）
 
 影响：Agent 页面如果承诺“管理任务”但只接 CLI 能力，用户会遇到“为什么手机上能做的，助手不能做”。第一版必须明确范围；不要把 CLI 当成产品能力全集。
 
@@ -302,6 +302,8 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 - `parentId`：父任务完整 ID。父任务必须存在且未删除，不能指向自身；沿父链最多 32 层并拒绝循环。
 - `kanbanStatus`：本地看板状态值。非空时 trim 且不超过 64 字，空字符串清除；只保存已有值，不创建看板列。读取结果同时以 `kanbanColumnId` 输出同一值，空值输出 `null`，与服务端 HTTP 任务字段一致。
 - `sortOrder`：非负整数，映射本地手动排序。
+- `timezone`：IANA 时区；空字符串回退设备时区，非法时区拒绝。新建默认设备时区，编辑保留原时区。
+- `allDay`：是否全天；新建省略时按是否有时间推导，更新 `dueTime`/`endTime` 且未显式传 `allDay` 时自动重算。
 - `task_list.query` 的匹配范围扩展到 URL、清单项标题、标签名、清单名、分类名和看板状态值；标题和备注保持原有行为。
 
 这四项仍以本地 Repository 为事实源，不改变服务端协议；工具行摘要和审批面板只展示用户可理解的字段，不暴露 `taskId`、`operationId` 或内部 JSON。
