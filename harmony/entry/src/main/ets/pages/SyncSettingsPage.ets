@@ -1,5 +1,7 @@
 import { QhFormHost } from '../components/QhFormHost';
 import { S3SettingsPage } from './S3SettingsPage';
+import { S3Preferences } from '../data/S3Preferences';
+import { runS3Exclusive } from '../data/S3BackupService';
 import { QhAppearanceScope } from '../components/QhAppearanceScope';
 import { qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { OrganizerKind } from '../data/OrganizerModels';
@@ -78,6 +80,7 @@ export struct SyncSettingsPage {
   @Local formMode: string = AuthFormMode.login;
   @Local formErrors: AuthFormErrors = new AuthFormErrors();
   @Local authenticated: boolean = false;
+  @Local s3Configured: boolean = false;
   @Local showAuthForm: boolean = true;
   @Local busy: boolean = false;
   @Local statusMessage: string = '';
@@ -238,6 +241,11 @@ export struct SyncSettingsPage {
       this.tags = await repository.getTags();
       this.lastSyncAt = await HttpSettingsStore.shared().getLastSyncAt();
       this.lastSyncStatus = await HttpSettingsStore.shared().getLastSyncStatus();
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext !== undefined) {
+        await S3Preferences.shared().initialize(hostContext);
+      }
+      this.s3Configured = (await S3Preferences.shared().loadConfig()) !== undefined;
     } catch (error) {
       this.statusMessage = '本地同步状态读取失败，请重试。';
       this.statusTone = 'danger';
@@ -1231,9 +1239,25 @@ export struct SyncSettingsPage {
   private async saveAndSync(): Promise<void> {
     if (this.authenticated) {
       await this.manualSync();
-    } else {
+      return;
+    }
+    const hostContext = this.getUIContext().getHostContext();
+    const config = await S3Preferences.shared().loadConfig();
+    if (hostContext === undefined || config === undefined) {
       this.statusTone = 'warning';
-      this.statusMessage = '请配置清辉服务器后再同步。';
+      this.statusMessage = '请配置清辉服务器或 S3 兼容存储后再同步。';
+      return;
+    }
+    this.busy = true;
+    try {
+      const message = await runS3Exclusive(hostContext as common.UIAbilityContext, config, false);
+      this.statusTone = 'success';
+      this.statusMessage = message;
+    } catch (error) {
+      this.statusTone = 'danger';
+      this.statusMessage = error instanceof Error ? error.message : 'S3 同步失败，请稍后重试。';
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -1272,11 +1296,17 @@ export struct SyncSettingsPage {
       .fontSize(QhType.bodySmallSize)
       .lineHeight(QhType.bodySmallLine)
       .fontColor(qhColors(this.dark).muted)
-    QhTextButton({
-      label: '配置 S3 兼容存储同步',
-      dark: this.dark,
-      onTap: () => { this.section = 's3'; }
-    })
+    Row({ space: QhSpacing.xs }) {
+      Text(this.s3Configured ? 'S3 已配置' : '尚未配置 S3')
+        .layoutWeight(1)
+        .fontSize(QhType.bodyMediumSize)
+        .fontColor(this.s3Configured ? qhColors(this.dark).green : qhColors(this.dark).muted)
+      QhTextButton({
+        label: this.s3Configured ? '管理' : '配置',
+        dark: this.dark,
+        onTap: () => { this.section = 's3'; }
+      })
+    }.width('100%')
   }
 
   @Builder
@@ -1357,7 +1387,7 @@ export struct SyncSettingsPage {
         titleActionIcon: 'info', titleActionLabel: '同步方式说明',
         onTitleAction: () => { this.syncHelpOpen = true; },
         ready: this.sessionReady, secondaryLabel: '关闭',
-        primaryLabel: this.sessionLoadFailed ? '重试' : this.busy ? '同步中…' : '保存并同步',
+        primaryLabel: this.sessionLoadFailed ? '重试' : this.busy ? '同步中…' : '立即同步',
         primaryEnabled: this.sessionReady && (this.sessionLoadFailed || !this.busy),
         onPrimary: () => { if (this.sessionLoadFailed) { this.initialize(); } else { this.saveAndSync(); } },
         onDismiss: () => { this.closeSection(); }, body: () => { this.syncContent() } })

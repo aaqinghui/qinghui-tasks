@@ -75,7 +75,11 @@ export class BackgroundSyncScheduler {
         this.start();
       }
     } else if (decision.shouldCancel) {
-      this.cancel();
+      // A missing secret can be temporary (locked device, first unlock). Keep the
+      // registered work so the next wake-up can retry instead of losing the schedule.
+      if (!await this.s3Preferences.hasStoredConfig()) {
+        this.cancel();
+      }
     }
     return decision;
   }

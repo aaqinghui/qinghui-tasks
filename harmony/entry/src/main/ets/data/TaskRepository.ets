@@ -10,7 +10,7 @@ import { withRepeatBoardChange } from './RepeatProjection';
 import { util } from '@kit.ArkTS';
 import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic';
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
-import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
+import { repeatOccurrence, RepeatInstanceEditScope, addDaysIso, daysBetweenIso, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
   BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
@@ -1328,6 +1328,7 @@ export class TaskRepository {
       this.generation += 1;
       await transaction.execute('DELETE FROM organizer_entities');
       await transaction.execute('DELETE FROM organizer_cursor');
+      await transaction.execute('DELETE FROM agent_operations');
       await transaction.execute('DELETE FROM task_filters');
       await transaction.execute('DELETE FROM tasks');
       await transaction.execute('DELETE FROM tags');
@@ -1402,6 +1403,16 @@ export class TaskRepository {
           [folder.id, folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt]
         );
       }
+      for (const folder of payload.projectFolders) {
+        const local = storedFolders.find((item: ProjectFolder) => item.id === folder.id);
+        if (local !== undefined && folder.updatedAt > local.updatedAt) {
+          await transaction.execute(
+            `UPDATE project_folders SET name = ?, icon = ?, parent_id = ?, sort = ?, collapsed = ?, updated_at = ?
+             WHERE id = ?`,
+            [folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt, folder.id]
+          );
+        }
+      }
       for (let index = 0; index < plan.projects.length; index += 1) {
         const project = plan.projects[index];
         await transaction.execute(
@@ -1426,6 +1437,26 @@ export class TaskRepository {
         if (project.id !== DEFAULT_PROJECT_ID && validOrganizerData(OrganizerKind.project, project.id, data)) {
           await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data, undefined, true);
         }
+      }
+      for (const project of payload.projects) {
+        const local = storedProjects.find((item: TaskProject) => item.id === project.id);
+        if (local === undefined || project.id === DEFAULT_PROJECT_ID || project.updatedAt <= local.updatedAt) {
+          continue;
+        }
+        await transaction.execute(
+          `UPDATE projects SET name = ?, archived = ?, updated_at = ?, color = ?, color_custom = ?, sort = ?, folder_id = ?
+           WHERE id = ?`,
+          [
+            project.name,
+            project.archived ? 1 : 0,
+            project.updatedAt,
+            validProjectColor(project.color) ? project.color : DEFAULT_PROJECT_COLOR,
+            validProjectColor(project.color) ? 1 : 0,
+            project.sort,
+            project.folderId,
+            project.id
+          ]
+        );
       }
       for (let index = 0; index < plan.categories.length; index += 1) {
         const category = plan.categories[index];
@@ -2405,9 +2436,13 @@ export class TaskRepository {
       return false;
     }
     const updated = cloneTask(task);
+    const shift = task.scheduleDate.length > 0 && scheduleDate.length > 0
+      ? daysBetweenIso(task.scheduleDate, scheduleDate)
+      : 0;
     updated.scheduleDate = scheduleDate;
-    updated.scheduleTime = '';
-    updated.allDay = true;
+    if (updated.endDate.length > 0 && shift !== 0) {
+      updated.endDate = addDaysIso(updated.endDate, shift);
+    }
     updated.updatedAt = Date.now();
     updated.version = task.version + 1;
     updated.dirty = true;

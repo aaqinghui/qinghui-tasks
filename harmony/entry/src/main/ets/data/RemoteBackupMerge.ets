@@ -20,7 +20,7 @@ export function stableJson(value: Object | null | undefined): string {
 
 export function taskContent(task: Task): string {
   return stableJson([task.title, task.note, task.projectId, task.categoryId, task.tagIds, task.scheduleDate, task.scheduleTime,
-    task.endDate, task.endTime, task.deadlineDate, task.timezone, task.allDay, task.url, task.priority, task.completed, task.completedAt, task.pinned,
+    task.endDate, task.endTime, task.deadlineDate, task.url, task.priority, task.completed, task.completedAt, task.pinned,
     task.parentId, normalizedJson(task.checklistJson), normalizedJson(task.remindersJson), normalizedJson(task.repeatJson),
     task.kanbanStatus, task.sortOrder, task.deleted, task.deletedAt, task.purgedAt]);
 }

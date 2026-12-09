@@ -43,6 +43,7 @@ import {
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
 import { LunarCalendar } from '../data/LunarCalendar';
+import { syncRepeatDateAnchor } from '../data/RepeatProjection';
 import { deviceTimeZone } from '../data/TaskModels';
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -475,6 +476,15 @@ export class AgentToolExecutor {
       throw invalid('title 不能为空');
     }
     validatePriority(input.priority);
+    if (typeof input.pinned !== 'boolean') {
+      throw invalid('pinned 必须是布尔值');
+    }
+    if (input.allDay !== null && typeof input.allDay !== 'boolean') {
+      throw invalid('allDay 必须是布尔值');
+    }
+    if (typeof input.timezone !== 'string') {
+      throw invalid('timezone 必须是字符串');
+    }
     validateDate(input.dueDate, 'dueDate');
     validateClock(input.dueTime, 'dueTime');
     validateDate(input.endDate, 'endDate');
@@ -581,7 +591,11 @@ export class AgentToolExecutor {
       throw conflict('任务版本已变化，请重新读取后再试');
     }
     const updated = this.applyPatch(current, input.patch);
-    const mutation = this.store.updateTask(updated, input.expectedVersion);
+    const moved = input.patch.has('projectId') && input.patch.projectId !== null &&
+      updated.projectId !== current.projectId
+      ? this.moveTaskToProject(metadata, updated, updated.projectId)
+      : updated;
+    const mutation = this.store.updateTask(moved, input.expectedVersion);
     const result = this.mutationResult(mutation.task, mutation.revision, false);
     this.saveDone(previous, opId, 'task_update', input.taskId, result);
     return result;
@@ -648,8 +662,7 @@ export class AgentToolExecutor {
     if (current.version !== input.expectedVersion) {
       throw conflict('任务版本已变化，请重新读取后再试');
     }
-    const updated = cloneTask(current);
-    updated.projectId = input.projectId;
+    const updated = this.moveTaskToProject(metadata, current, input.projectId);
     updated.updatedAt = this.now();
     const mutation = this.store.updateTask(updated, input.expectedVersion);
     const result = this.mutationResult(mutation.task, mutation.revision, false);
@@ -1254,6 +1267,23 @@ export class AgentToolExecutor {
     ));
   }
 
+  /** Reuse the product move rules: keep only tags that exist in the target list and
+   * drop board state/order that belongs to the previous list. */
+  private moveTaskToProject(metadata: AgentMetadataSnapshot, task: AgentTask, projectId: string): AgentTask {
+    if (task.projectId === projectId) {
+      return task;
+    }
+    const allowedTags = new Set<string>(metadata.tags
+      .filter((tag: AgentTag) => tag.projectId === projectId)
+      .map((tag: AgentTag) => tag.name));
+    const moved = cloneTask(task);
+    moved.projectId = projectId;
+    moved.tagNames = task.tagNames.filter((name: string) => allowedTags.has(name));
+    moved.kanbanStatus = '';
+    moved.sortOrder = 0;
+    return moved;
+  }
+
   private patchApplied(task: AgentTask, patch: TaskPatch): boolean {
     if (patch.has('title') && patch.title !== null && task.title !== patch.title) {
       return false;
@@ -1320,6 +1350,9 @@ export class AgentToolExecutor {
       !sameStringList(task.reminderTimes, patch.reminderTimes)) {
       return false;
     }
+    if (patch.has('repeat') && JSON.stringify(task.repeat) !== JSON.stringify(patch.repeat)) {
+      return false;
+    }
     return true;
   }
 
@@ -1343,6 +1376,9 @@ export class AgentToolExecutor {
     }
     if (patch.has('dueDate')) {
       updated.dueDate = patch.dueDate;
+      if (!patch.has('repeat') && updated.dueDate !== null && updated.dueDate.length > 0) {
+        updated.repeat = anchorRepeat(updated.repeat, updated.dueDate);
+      }
     }
     if (patch.has('dueTime')) {
       updated.dueTime = patch.dueTime;
@@ -1540,6 +1576,22 @@ export class AgentToolExecutor {
       throw invalid('operationId 不能为空');
     }
     return value;
+  }
+}
+
+function anchorRepeat(repeat: Object | null, date: string): Object | null {
+  if (repeat === null) {
+    return null;
+  }
+  const raw = JSON.stringify(repeat);
+  const anchored = syncRepeatDateAnchor(raw, date);
+  if (anchored === raw) {
+    return repeat;
+  }
+  try {
+    return JSON.parse(anchored) as Object;
+  } catch (_) {
+    return repeat;
   }
 }
 

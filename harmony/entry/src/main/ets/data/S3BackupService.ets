@@ -6,8 +6,26 @@ import { planRemoteBackup } from './RemoteBackupMerge';
 import { remoteBytes, S3Config, s3Request } from './RemoteStoreTransport';
 import { SyncProcessLease, SyncProcessLock } from './SyncProcessLock';
 
+let s3Queue: Promise<void> = Promise.resolve();
+
 /** Serializes manual and automatic S3 runs with the same cross-process lock as HTTP sync. */
 export async function runS3Exclusive(
+  context: common.Context,
+  config: S3Config,
+  checkOnly: boolean
+): Promise<string> {
+  const previous = s3Queue;
+  let release: () => void = () => {};
+  s3Queue = new Promise<void>((resolve: () => void) => { release = resolve; });
+  await previous;
+  try {
+    return await runS3Locked(context, config, checkOnly);
+  } finally {
+    release();
+  }
+}
+
+async function runS3Locked(
   context: common.Context,
   config: S3Config,
   checkOnly: boolean
