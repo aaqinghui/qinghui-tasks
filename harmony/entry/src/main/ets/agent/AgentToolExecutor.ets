@@ -1,6 +1,7 @@
 import {
   AgentApproval,
   AgentCandidate,
+  AgentChecklistItem,
   AgentMetadataSnapshot,
   AgentOperation,
   AgentOperationStatus,
@@ -21,9 +22,22 @@ import {
   TaskUpdateInput
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
+import { LunarCalendar } from '../data/LunarCalendar';
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_CHECKLIST_ITEMS = 100;
+const MAX_CHECKLIST_TITLE = 500;
+const MAX_KANBAN_STATUS = 64;
+const MAX_PARENT_DEPTH = 32;
+
+interface RepeatConfigView {
+  enabled?: boolean;
+  type?: string;
+  lunarMonth?: number;
+  lunarDay?: number;
+  lunarLeap?: boolean;
+}
 
 function invalid(message: string): AgentToolFailure {
   return new AgentToolFailure('INVALID_ARGUMENT', message);
@@ -35,6 +49,94 @@ function notFound(message: string): AgentToolFailure {
 
 function conflict(message: string): AgentToolFailure {
   return new AgentToolFailure('VERSION_CONFLICT', message);
+}
+
+function stableChecklistId(index: number, title: string, completed: boolean): string {
+  let hash = 2166136261;
+  const input = `${index}|${title}|${completed}`;
+  for (let cursor = 0; cursor < input.length; cursor += 1) {
+    hash = Math.imul(hash ^ input.charCodeAt(cursor), 16777619) >>> 0;
+  }
+  return `checklist_${hash.toString(16).padStart(8, '0')}`;
+}
+
+/** Normalize checklist items: at most 100, 500-character titles, no duplicate ids. */
+function normalizeChecklist(items: AgentChecklistItem[]): AgentChecklistItem[] {
+  if (items.length > MAX_CHECKLIST_ITEMS) {
+    throw invalid(`清单项最多 ${MAX_CHECKLIST_ITEMS} 项`);
+  }
+  const result: AgentChecklistItem[] = [];
+  const ids = new Set<string>();
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    const title = typeof item.title === 'string' ? item.title.trim() : '';
+    if (title.length === 0) {
+      throw invalid('清单项标题不能为空');
+    }
+    if (title.length > MAX_CHECKLIST_TITLE) {
+      throw invalid(`清单项标题不能超过 ${MAX_CHECKLIST_TITLE} 个字符`);
+    }
+    const providedId = typeof item.id === 'string' ? item.id.trim() : '';
+    const id = providedId.length > 0 ? providedId : stableChecklistId(index, title, item.completed === true);
+    if (ids.has(id)) {
+      throw invalid('清单项 id 不能重复');
+    }
+    ids.add(id);
+    result.push(new AgentChecklistItem(id, title, item.completed === true));
+  }
+  return result;
+}
+
+function normalizeKanbanStatus(value: string | null): string {
+  const status = value === null ? '' : value.trim();
+  if (status.length > MAX_KANBAN_STATUS) {
+    throw invalid(`看板状态不能超过 ${MAX_KANBAN_STATUS} 个字符`);
+  }
+  return status;
+}
+
+function normalizeSortOrder(value: number | null): number {
+  if (value === null) {
+    return 0;
+  }
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw invalid('sortOrder 必须是非负整数');
+  }
+  return value;
+}
+
+/** Validate an agent-supplied lunar repeat against the task date; same rules as Android. */
+function validateLunarRepeat(repeat: Object | null, dueDate: string | null): string | null {
+  if (repeat === null) {
+    return null;
+  }
+  const config = repeat as RepeatConfigView;
+  if (config.enabled !== true || config.type !== 'yearly_lunar') {
+    return null;
+  }
+  if (typeof config.lunarMonth !== 'number') {
+    return '农历重复缺少月份';
+  }
+  if (typeof config.lunarDay !== 'number') {
+    return '农历重复缺少日期';
+  }
+  const month = Math.floor(config.lunarMonth);
+  const day = Math.floor(config.lunarDay);
+  if (month < 1 || month > 12 || day < 1 || day > 30) {
+    return '农历月份需在 1–12，日期需在 1–30';
+  }
+  const leap = config.lunarLeap === true;
+  if (dueDate === null || dueDate.length === 0 || !DATE.test(dueDate)) {
+    return '农历重复需要任务日期';
+  }
+  const lunar = LunarCalendar.fromSolar(dueDate);
+  if (lunar === null) {
+    return '任务日期超出农历支持范围';
+  }
+  if (lunar.month !== month || lunar.day !== day || lunar.isLeapMonth !== leap) {
+    return '任务日期与农历重复不一致';
+  }
+  return null;
 }
 
 function validatePriority(priority: string): void {
@@ -90,6 +192,10 @@ function cloneTask(task: AgentTask): AgentTask {
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
   copy.deadlineDate = task.deadlineDate;
+  copy.parentId = task.parentId;
+  copy.checklistItems = task.checklistItems.slice();
+  copy.kanbanStatus = task.kanbanStatus;
+  copy.sortOrder = task.sortOrder;
   copy.tagNames = task.tagNames.slice();
   copy.reminderTimes = task.reminderTimes.slice();
   copy.repeat = task.repeat;
@@ -243,6 +349,15 @@ export class AgentToolExecutor {
       ? input.reminderTimes.slice()
       : (input.dueTime === null ? [] : [input.dueTime]);
     validateReminders(reminders);
+    const lunarError = validateLunarRepeat(input.repeat, input.dueDate);
+    if (lunarError !== null) {
+      throw invalid(lunarError);
+    }
+    const parentId = input.parentId === null ? null : input.parentId.trim();
+    this.validateParent(parentId === null || parentId.length === 0 ? null : parentId, taskId);
+    const checklistItems = normalizeChecklist(input.checklistItems);
+    const kanbanStatus = normalizeKanbanStatus(input.kanbanStatus);
+    const sortOrder = normalizeSortOrder(input.sortOrder);
     const now = this.now();
     const task = new AgentTask(taskId, input.title);
     task.note = input.note;
@@ -256,6 +371,10 @@ export class AgentToolExecutor {
     task.endDate = input.endDate;
     task.endTime = input.endTime;
     task.deadlineDate = input.deadlineDate;
+    task.parentId = parentId === null || parentId.length === 0 ? null : parentId;
+    task.checklistItems = checklistItems;
+    task.kanbanStatus = kanbanStatus;
+    task.sortOrder = sortOrder;
     task.tagNames = input.tagNames.slice();
     task.reminderTimes = reminders;
     task.repeat = input.repeat;
@@ -286,6 +405,21 @@ export class AgentToolExecutor {
     const current = this.store.getTask(input.taskId, false);
     if (current === undefined) {
       throw notFound('任务不存在');
+    }
+    if (input.patch.has('parentId')) {
+      const parentId = input.patch.parentId === null ? null : input.patch.parentId.trim();
+      this.validateParent(parentId === null || parentId.length === 0 ? null : parentId, input.taskId);
+    }
+    if (input.patch.has('repeat')) {
+      const dueDate = input.patch.has('dueDate') ? input.patch.dueDate : current.dueDate;
+      const lunarError = validateLunarRepeat(input.patch.repeat, dueDate);
+      if (lunarError !== null) {
+        throw invalid(lunarError);
+      }
+    }
+    if (input.patch.has('dueDate') && input.patch.dueDate === null && current.repeat !== null &&
+      (current.repeat as RepeatConfigView).type === 'yearly_lunar') {
+      throw invalid('农历重复需要任务日期');
     }
     const metadata = this.store.metadata();
     if (input.patch.has('projectId') && input.patch.projectId !== null) {
@@ -540,6 +674,22 @@ export class AgentToolExecutor {
     if (patch.has('categoryId') && task.categoryId !== patch.categoryId) {
       return false;
     }
+    if (patch.has('parentId')) {
+      const parentId = patch.parentId === null ? null : patch.parentId.trim();
+      if (task.parentId !== (parentId === null || parentId.length === 0 ? null : parentId)) {
+        return false;
+      }
+    }
+    if (patch.has('checklistItems') && patch.checklistItems !== null &&
+      !sameChecklist(task.checklistItems, normalizeChecklist(patch.checklistItems))) {
+      return false;
+    }
+    if (patch.has('kanbanStatus') && task.kanbanStatus !== normalizeKanbanStatus(patch.kanbanStatus)) {
+      return false;
+    }
+    if (patch.has('sortOrder') && task.sortOrder !== normalizeSortOrder(patch.sortOrder)) {
+      return false;
+    }
     if (patch.has('tagNames') && patch.tagNames !== null && !sameStringList(task.tagNames, patch.tagNames)) {
       return false;
     }
@@ -589,6 +739,19 @@ export class AgentToolExecutor {
     if (patch.has('categoryId')) {
       updated.categoryId = patch.categoryId;
     }
+    if (patch.has('parentId')) {
+      const parentId = patch.parentId === null ? null : patch.parentId.trim();
+      updated.parentId = parentId === null || parentId.length === 0 ? null : parentId;
+    }
+    if (patch.has('checklistItems') && patch.checklistItems !== null) {
+      updated.checklistItems = normalizeChecklist(patch.checklistItems);
+    }
+    if (patch.has('kanbanStatus')) {
+      updated.kanbanStatus = normalizeKanbanStatus(patch.kanbanStatus);
+    }
+    if (patch.has('sortOrder')) {
+      updated.sortOrder = normalizeSortOrder(patch.sortOrder);
+    }
     if (patch.has('tagNames') && patch.tagNames !== null) {
       updated.tagNames = patch.tagNames.slice();
     }
@@ -605,6 +768,7 @@ export class AgentToolExecutor {
     const allowed = [
       'title', 'note', 'url', 'priority', 'pinned', 'dueDate', 'dueTime',
       'endDate', 'endTime', 'deadlineDate', 'projectId', 'categoryId',
+      'parentId', 'checklistItems', 'kanbanStatus', 'sortOrder',
       'tagNames', 'reminderTimes', 'repeat'
     ];
     for (let index = 0; index < patch.present.length; index += 1) {
@@ -635,6 +799,18 @@ export class AgentToolExecutor {
     }
     if (patch.has('projectId') && (patch.projectId === null || patch.projectId.trim().length === 0)) {
       throw invalid('projectId 不能为空');
+    }
+    if (patch.has('checklistItems')) {
+      if (patch.checklistItems === null) {
+        throw invalid('checklistItems 必须是数组');
+      }
+      normalizeChecklist(patch.checklistItems);
+    }
+    if (patch.has('kanbanStatus')) {
+      normalizeKanbanStatus(patch.kanbanStatus);
+    }
+    if (patch.has('sortOrder')) {
+      normalizeSortOrder(patch.sortOrder);
     }
     if (patch.has('tagNames') && patch.tagNames !== null) {
       validateTags(patch.tagNames);
@@ -677,6 +853,41 @@ export class AgentToolExecutor {
     throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${categoryId}`, details);
   }
 
+  /** A parent must exist, must not be the task itself, and its chain must not loop or exceed 32 hops. */
+  private validateParent(parentId: string | null, taskId: string): void {
+    if (parentId === null) {
+      return;
+    }
+    if (parentId === taskId) {
+      throw invalid('父任务不能是任务自身');
+    }
+    const direct = this.store.getTask(parentId, false);
+    if (direct === undefined || direct.deleted) {
+      throw new AgentToolFailure('PARENT_NOT_FOUND', `父任务不存在：${parentId}`);
+    }
+    let cursor: string | null = parentId;
+    const visited = new Set<string>();
+    let depth = 0;
+    while (cursor !== null) {
+      if (cursor === taskId) {
+        throw invalid('父任务不能形成循环');
+      }
+      if (visited.has(cursor)) {
+        throw invalid('父任务链存在循环');
+      }
+      visited.add(cursor);
+      depth += 1;
+      if (depth > MAX_PARENT_DEPTH) {
+        throw invalid('父任务层级不能超过 32 层');
+      }
+      const ancestor = this.store.getTask(cursor, false);
+      if (ancestor === undefined || ancestor.deleted) {
+        break;
+      }
+      cursor = ancestor.parentId;
+    }
+  }
+
   private requireApproval(actual: AgentApproval, required: AgentApproval): void {
     if (actual < required) {
       throw new AgentToolFailure('APPROVAL_REQUIRED', '需要用户确认后才能执行');
@@ -698,6 +909,19 @@ function sameStringList(left: string[], right: string[]): boolean {
   }
   for (let index = 0; index < left.length; index += 1) {
     if (left[index] !== right[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameChecklist(left: AgentChecklistItem[], right: AgentChecklistItem[]): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index].id !== right[index].id || left[index].title !== right[index].title ||
+      left[index].completed !== right[index].completed) {
       return false;
     }
   }

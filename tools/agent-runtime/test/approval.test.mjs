@@ -93,6 +93,22 @@ assert.deepEqual(create.fields, [
 ]);
 assert.equal(create.inputSummary, "交周报 · 2026-12-10 15:00 · 工作");
 
+const checklistCreate = buildApprovalPreview("task_create", {
+  title: "交周报",
+  projectId: "work",
+  checklistItems: [{ title: "一" }, { title: "二" }],
+}, { projects });
+assert.ok(checklistCreate.fields.some((field) => field.label === "清单项" && field.value === "2 项"));
+assert.match(checklistCreate.inputSummary, /清单项 2 项/);
+
+const checklistUpdate = buildApprovalPreview("task_update", {
+  taskId: "task_1",
+  expectedVersion: 3,
+  patch: { checklistItems: [] },
+}, { task, projects });
+assert.equal(checklistUpdate.summary, "修改清单项");
+assert.ok(checklistUpdate.fields.some((field) => field.label === "清单项" && field.value === "清空"));
+
 // Arguments-only fallback when the task lookup did not return anything.
 const fallback = buildApprovalPreview("task_update", {
   taskId: "task_1",

@@ -243,6 +243,35 @@ assert.equal(
   "查询2026-12-01 至 2026-12-31",
 );
 assert.equal(summarizeToolInput("metadata_list", {}), "读取清单、分类和标签");
+assert.equal(
+  summarizeToolInput("task_create", {
+    title: "交周报",
+    dueDate: "2026-12-10",
+    dueTime: "15:00",
+    projectId: "work",
+    checklistItems: [{ title: "一" }, { title: "二" }],
+  }, { projectName }),
+  "交周报 · 2026-12-10 15:00 · 工作 · 清单项 2 项",
+);
+assert.equal(
+  summarizeToolInput("task_update", { taskId: "secret", patch: { checklistItems: [] } }),
+  "清空清单项",
+);
+assert.equal(
+  summarizeToolResult("task_get", {
+    id: "task_1",
+    title: "交周报",
+    completed: false,
+    checklistItems: [{ completed: true }, { completed: false }],
+  }, false),
+  "未完成 · 清单项 1/2",
+);
+assert.equal(
+  summarizeToolResult("task_create", {
+    task: { title: "交周报", checklistItems: [{ completed: true }] },
+  }, false),
+  "已创建「交周报」 · 清单项 1/1",
+);
 
 // Live tool slots attach to a matching streaming or committed tool call.
 const runningEntries = [

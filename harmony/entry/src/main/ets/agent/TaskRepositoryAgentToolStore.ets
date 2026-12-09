@@ -2,8 +2,10 @@ import { TaskRepository } from '../data/TaskRepository';
 import { AgentOperationRecord } from '../data/AgentOperationRecord';
 import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { cloneTask } from '../data/TaskLogic';
+import { ChecklistItem, decodeChecklistItems, encodeChecklistItems } from '../data/TaskJson';
 import {
   AgentCategory,
+  AgentChecklistItem,
   AgentFilter,
   AgentMetadataSnapshot,
   AgentMutation,
@@ -14,7 +16,8 @@ import {
   AgentTask,
   AgentTaskPage,
   AgentTaskQuery,
-  AgentToolFailure
+  AgentToolFailure,
+  matchesTaskSearch
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
 
@@ -74,13 +77,13 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
         (task.scheduleDate.length > 0 && task.scheduleDate >= query.from))
       .filter((task: Task) => query.to === null ||
         (task.scheduleDate.length > 0 && task.scheduleDate <= query.to))
-      .filter((task: Task) => query.query === null || query.query.length === 0 ||
-        task.title.toLowerCase().includes(query.query.toLowerCase()) ||
-        task.note.toLowerCase().includes(query.query.toLowerCase()))
-      .sort((left: Task, right: Task) => right.updatedAt - left.updatedAt);
+      .map((task: Task) => this.toAgentTask(task, metadata))
+      .filter((task: AgentTask) => matchesTaskSearch(
+        task, query.query === null ? '' : query.query, metadata.projects, metadata.categories))
+      .sort((left: AgentTask, right: AgentTask) => right.updatedAt - left.updatedAt);
     const limited = filtered.slice(0, query.limit);
     return new AgentTaskPage(
-      limited.map((task: Task) => this.toAgentTask(task, metadata)),
+      limited,
       Math.max(metadata.revision, filtered.length > 0 ? filtered[0].updatedAt : 0),
       filtered.length > limited.length
     );
@@ -174,6 +177,11 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     item.endDate = task.endDate.length > 0 ? task.endDate : null;
     item.endTime = task.endTime.length > 0 ? task.endTime : null;
     item.deadlineDate = task.deadlineDate.length > 0 ? task.deadlineDate : null;
+    item.parentId = task.parentId.length > 0 ? task.parentId : null;
+    item.checklistItems = decodeChecklistItems(task.checklistJson).map((check: ChecklistItem): AgentChecklistItem =>
+      new AgentChecklistItem(check.id, check.title, check.completed));
+    item.kanbanStatus = task.kanbanStatus;
+    item.sortOrder = task.sortOrder;
     const tagNames: string[] = [];
     task.tagIds.forEach((id: string) => {
       const tag = metadata.tags.find((candidate: AgentTag) => candidate.id === id);
@@ -221,13 +229,15 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     base.endDate = task.endDate === null ? '' : task.endDate;
     base.endTime = task.endTime === null ? '' : task.endTime;
     base.deadlineDate = task.deadlineDate === null ? '' : task.deadlineDate;
+    base.parentId = task.parentId === null ? '' : task.parentId;
+    base.checklistJson = encodeChecklistItems(task.checklistItems.map((item: AgentChecklistItem): ChecklistItem =>
+      new ChecklistItem(item.id, item.title, item.completed)));
+    base.kanbanStatus = task.kanbanStatus;
+    base.sortOrder = task.sortOrder;
     base.priority = task.priority;
     base.pinned = task.pinned;
     base.completed = task.completed;
     base.completedAt = task.completedAt === null ? 0 : task.completedAt;
-    if (task.status === 'abandoned') {
-      base.kanbanStatus = 'abandoned';
-    }
     base.remindersJson = task.reminderTimes.length === 0 ? '' : JSON.stringify(task.reminderTimes);
     base.repeatJson = task.repeat === null ? '' : JSON.stringify(task.repeat);
     base.updatedAt = Math.max(task.updatedAt, Date.now());

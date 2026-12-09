@@ -118,6 +118,8 @@ class AgentToolExecutor(
         }
         val repeat = args.mapValue("repeat")
         validateLunarRepeat(repeat, dueDate.orEmpty())?.let { throw invalid(it) }
+        val parentId = args.optionalString("parentId")?.trim()?.takeIf { it.isNotEmpty() }
+        validateParent(parentId, taskId)
         val now = clock()
         val task = AgentTask(
             id = taskId,
@@ -133,6 +135,10 @@ class AgentToolExecutor(
             endDate = endDate,
             endTime = endTime,
             deadlineDate = deadlineDate,
+            parentId = parentId,
+            checklistItems = args.checklistItems("checklistItems"),
+            kanbanStatus = args.kanbanStatusValue("kanbanStatus"),
+            sortOrder = args.optionalSortOrder("sortOrder") ?: 0L,
             tagNames = tagNames,
             reminderTimes = reminderTimes,
             repeat = repeat,
@@ -168,6 +174,10 @@ class AgentToolExecutor(
             throw invalid("patch 不能为空")
         }
         val current = store.getTask(taskId) ?: throw notFound("任务不存在")
+        if (patch.containsKey("parentId")) {
+            val parentId = patch.optionalString("parentId")?.trim()?.takeIf { it.isNotEmpty() }
+            validateParent(parentId, taskId)
+        }
         if (patch.containsKey("repeat")) {
             val dueDate = if (patch.containsKey("dueDate")) {
                 (patch["dueDate"] as? String).orEmpty()
@@ -388,6 +398,10 @@ class AgentToolExecutor(
                 "deadlineDate" -> task.deadlineDate == value
                 "projectId" -> task.projectId == value
                 "categoryId" -> task.categoryId == value
+                "parentId" -> task.parentId == patch.normalizedParentId()
+                "checklistItems" -> task.checklistItems == patch.checklistItems("checklistItems")
+                "kanbanStatus" -> task.kanbanStatus == patch.kanbanStatusValue("kanbanStatus")
+                "sortOrder" -> task.sortOrder == patch.optionalSortOrder("sortOrder")
                 "tagNames" -> task.tagNames == patch.stringList("tagNames")
                 "reminderTimes" -> task.reminderTimes == patch.stringList("reminderTimes")
                 "repeat" -> task.repeat == patch.mapValue("repeat")
@@ -420,6 +434,10 @@ class AgentToolExecutor(
                 "deadlineDate" -> updated.copy(deadlineDate = value as? String)
                 "projectId" -> updated.copy(projectId = value as String)
                 "categoryId" -> updated.copy(categoryId = value as? String)
+                "parentId" -> updated.copy(parentId = patch.normalizedParentId())
+                "checklistItems" -> updated.copy(checklistItems = patch.checklistItems("checklistItems"))
+                "kanbanStatus" -> updated.copy(kanbanStatus = patch.kanbanStatusValue("kanbanStatus"))
+                "sortOrder" -> updated.copy(sortOrder = patch.optionalSortOrder("sortOrder") ?: 0L)
                 "tagNames" -> updated.copy(tagNames = patch.stringList("tagNames"))
                 "reminderTimes" -> updated.copy(reminderTimes = patch.stringList("reminderTimes"))
                 "repeat" -> updated.copy(repeat = patch.mapValue("repeat"))
@@ -433,6 +451,7 @@ class AgentToolExecutor(
         val allowed = setOf(
             "title", "note", "url", "priority", "pinned", "dueDate", "dueTime",
             "endDate", "endTime", "deadlineDate", "projectId", "categoryId",
+            "parentId", "checklistItems", "kanbanStatus", "sortOrder",
             "tagNames", "reminderTimes", "repeat",
         )
         val unknown = patch.keys - allowed
@@ -455,6 +474,18 @@ class AgentToolExecutor(
         patch.optionalDate("deadlineDate")
         if (patch.containsKey("projectId") && (patch["projectId"] as? String).isNullOrBlank()) {
             throw invalid("projectId 不能为空")
+        }
+        if (patch.containsKey("parentId")) {
+            patch.optionalString("parentId")
+        }
+        if (patch.containsKey("checklistItems")) {
+            patch.checklistItems("checklistItems")
+        }
+        if (patch.containsKey("kanbanStatus")) {
+            patch.kanbanStatusValue("kanbanStatus")
+        }
+        if (patch.containsKey("sortOrder")) {
+            patch.optionalSortOrder("sortOrder")
         }
         patch.stringList("tagNames").forEach {
             if (it.isBlank() || it.length > 40) throw invalid("标签名称不合法")
@@ -482,6 +513,36 @@ class AgentToolExecutor(
                 "分类不存在：$categoryId",
                 mapOf("categories" to metadata.categories.map { mapOf("id" to it.id, "name" to it.name) }),
             )
+        }
+    }
+
+    /** A parent must exist, must not be the task itself, and its chain must not loop or exceed 32 hops. */
+    private suspend fun validateParent(parentId: String?, taskId: String) {
+        if (parentId == null) return
+        if (parentId == taskId) {
+            throw invalid("父任务不能是任务自身")
+        }
+        val direct = store.getTask(parentId)
+        if (direct == null || direct.deleted) {
+            throw AgentToolFailure("PARENT_NOT_FOUND", "父任务不存在：$parentId")
+        }
+        var cursor: String? = parentId
+        val visited = mutableSetOf<String>()
+        var depth = 0
+        while (cursor != null) {
+            if (cursor == taskId) {
+                throw invalid("父任务不能形成循环")
+            }
+            if (!visited.add(cursor)) {
+                throw invalid("父任务链存在循环")
+            }
+            depth += 1
+            if (depth > AGENT_MAX_PARENT_DEPTH) {
+                throw invalid("父任务层级不能超过 32 层")
+            }
+            val ancestor = store.getTask(cursor)
+            if (ancestor == null || ancestor.deleted) break
+            cursor = ancestor.parentId
         }
     }
 
@@ -604,6 +665,92 @@ private fun Map<String, Any?>.mapValue(key: String): Map<String, Any?>? {
         entryKey to entry.value
     }
 }
+
+/** Validate and normalize checklist items: at most 100, 500-character titles, no duplicate ids. */
+private fun Map<String, Any?>.checklistItems(key: String): List<AgentChecklistItem> {
+    if (!containsKey(key)) return emptyList()
+    val value = this[key]
+        ?: throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是数组")
+    if (value !is List<*>) {
+        throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是数组")
+    }
+    if (value.size > AGENT_MAX_CHECKLIST_ITEMS) {
+        throw AgentToolFailure("INVALID_ARGUMENT", "清单项最多 $AGENT_MAX_CHECKLIST_ITEMS 项")
+    }
+    val items = value.mapIndexed { index, raw ->
+        val item = raw as? Map<*, *>
+            ?: throw AgentToolFailure("INVALID_ARGUMENT", "$key 的每一项必须是对象")
+        val title = (item["title"] as? String)?.trim()
+            ?: throw AgentToolFailure("INVALID_ARGUMENT", "清单项缺少标题")
+        if (title.isEmpty()) {
+            throw AgentToolFailure("INVALID_ARGUMENT", "清单项标题不能为空")
+        }
+        if (title.length > AGENT_MAX_CHECKLIST_TITLE) {
+            throw AgentToolFailure(
+                "INVALID_ARGUMENT",
+                "清单项标题不能超过 $AGENT_MAX_CHECKLIST_TITLE 个字符",
+            )
+        }
+        val completed = when (val completedValue = item["completed"]) {
+            null -> false
+            is Boolean -> completedValue
+            else -> throw AgentToolFailure("INVALID_ARGUMENT", "清单项 completed 必须是布尔值")
+        }
+        val providedId = (item["id"] as? String)?.trim().orEmpty()
+        AgentChecklistItem(
+            id = providedId.ifEmpty { stableChecklistId(index, title, completed) },
+            title = title,
+            completed = completed,
+        )
+    }
+    if (items.map { it.id }.toSet().size != items.size) {
+        throw AgentToolFailure("INVALID_ARGUMENT", "清单项 id 不能重复")
+    }
+    return items
+}
+
+/** Empty clears the kanban status; the value is stored as-is and never creates a column. */
+private fun Map<String, Any?>.kanbanStatusValue(key: String): String {
+    val status = optionalString(key)?.trim().orEmpty()
+    if (status.length > AGENT_MAX_KANBAN_STATUS) {
+        throw AgentToolFailure(
+            "INVALID_ARGUMENT",
+            "看板状态不能超过 $AGENT_MAX_KANBAN_STATUS 个字符",
+        )
+    }
+    return status
+}
+
+private fun Map<String, Any?>.optionalSortOrder(key: String): Long? {
+    if (!containsKey(key)) return null
+    val value = this[key]
+        ?: throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是非负整数")
+    if (value !is Number) {
+        throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是非负整数")
+    }
+    val result = value.toLong()
+    if (result < 0 || value.toDouble() != result.toDouble()) {
+        throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是非负整数")
+    }
+    return result
+}
+
+private fun Map<String, Any?>.normalizedParentId(): String? =
+    optionalString("parentId")?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun stableChecklistId(index: Int, title: String, completed: Boolean): String {
+    var hash = -2128831035
+    for (byte in "$index|$title|$completed".toByteArray(Charsets.UTF_8)) {
+        hash = hash xor (byte.toInt() and 0xff)
+        hash *= 16777619
+    }
+    return "checklist_" + hash.toUInt().toString(16).padStart(8, '0')
+}
+
+private const val AGENT_MAX_CHECKLIST_ITEMS = 100
+private const val AGENT_MAX_CHECKLIST_TITLE = 500
+private const val AGENT_MAX_KANBAN_STATUS = 64
+private const val AGENT_MAX_PARENT_DEPTH = 32
 
 private val AGENT_CLOCK = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 private val AGENT_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")

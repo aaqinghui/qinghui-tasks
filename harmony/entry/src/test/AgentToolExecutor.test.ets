@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   AgentApproval,
+  AgentChecklistItem,
   AgentOperationStatus,
   AgentTask,
   AgentToolResult,
@@ -14,6 +15,14 @@ import {
 } from '../main/ets/agent/AgentToolModels';
 import { AgentToolExecutor } from '../main/ets/agent/AgentToolExecutor';
 import { InMemoryAgentToolStore } from './InMemoryAgentToolStore';
+
+interface LunarRepeatJson {
+  enabled: boolean;
+  type: string;
+  lunarMonth: number;
+  lunarDay: number;
+  lunarLeap: boolean;
+}
 
 function createInput(projectId: string = 'work', categoryId: string | null = 'work'): TaskCreateInput {
   const input = new TaskCreateInput();
@@ -190,6 +199,250 @@ export default function agentToolExecutorTest() {
       }
       expect(result.tasks.length).assertEqual(2);
       expect(result.truncated).assertTrue();
+    });
+
+    it('createPersistsChecklistParentKanbanAndSortOrder', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const parent = taskFrom(create(executor, 'create-parent', createInput()));
+      const input = createInput();
+      input.parentId = parent.id;
+      input.checklistItems = [
+        new AgentChecklistItem('', '准备材料'),
+        new AgentChecklistItem('custom-1', '发送邮件', true)
+      ];
+      input.kanbanStatus = '  doing  ';
+      input.sortOrder = 42;
+      const task = taskFrom(create(executor, 'create-child', input));
+      expect(task.parentId === parent.id).assertTrue();
+      expect(task.kanbanStatus).assertEqual('doing');
+      expect(task.sortOrder).assertEqual(42);
+      expect(task.checklistItems.length).assertEqual(2);
+      expect(task.checklistItems[0].id.length > 0).assertTrue();
+      expect(task.checklistItems[0].title).assertEqual('准备材料');
+      expect(task.checklistItems[0].completed).assertFalse();
+      expect(task.checklistItems[1].id).assertEqual('custom-1');
+      expect(task.checklistItems[1].completed).assertTrue();
+    });
+
+    it('updateReplacesAndClearsChecklistItems', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const input = createInput();
+      input.checklistItems = [new AgentChecklistItem('', '第一项')];
+      const created = taskFrom(create(executor, 'create-checklist', input));
+      const replace = new TaskUpdateInput();
+      replace.taskId = created.id;
+      replace.expectedVersion = 1;
+      replace.patch.checklistItems = [
+        new AgentChecklistItem('', '第二项'),
+        new AgentChecklistItem('', '第三项', true)
+      ];
+      replace.patch.mark('checklistItems');
+      const replaced = executor.execute('task_update', replace, 'update-checklist', AgentApproval.previewConfirmed);
+      expect(replaced.ok).assertTrue();
+      if (replaced.task === null) {
+        throw new Error('missing task');
+      }
+      expect(replaced.task.checklistItems.length).assertEqual(2);
+
+      const clear = new TaskUpdateInput();
+      clear.taskId = created.id;
+      clear.expectedVersion = 2;
+      clear.patch.checklistItems = [];
+      clear.patch.mark('checklistItems');
+      const cleared = executor.execute('task_update', clear, 'update-checklist-clear', AgentApproval.previewConfirmed);
+      expect(cleared.ok).assertTrue();
+      if (cleared.task === null) {
+        throw new Error('missing task');
+      }
+      expect(cleared.task.checklistItems.length).assertEqual(0);
+    });
+
+    it('checklistValidationRejectsDuplicatesLimitsAndBlankTitles', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const duplicate = createInput();
+      duplicate.checklistItems = [
+        new AgentChecklistItem('same', '一'),
+        new AgentChecklistItem('same', '二')
+      ];
+      const duplicateResult = create(executor, 'create-duplicate', duplicate);
+      expect(duplicateResult.ok).assertFalse();
+      expect(duplicateResult.code).assertEqual('INVALID_ARGUMENT');
+
+      const tooMany = createInput();
+      for (let index = 0; index < 101; index += 1) {
+        tooMany.checklistItems.push(new AgentChecklistItem('', `项${index}`));
+      }
+      const tooManyResult = create(executor, 'create-too-many', tooMany);
+      expect(tooManyResult.ok).assertFalse();
+      expect(tooManyResult.code).assertEqual('INVALID_ARGUMENT');
+
+      const blank = createInput();
+      blank.checklistItems = [new AgentChecklistItem('', '   ')];
+      const blankResult = create(executor, 'create-blank', blank);
+      expect(blankResult.ok).assertFalse();
+      expect(blankResult.code).assertEqual('INVALID_ARGUMENT');
+
+      const long = createInput();
+      long.checklistItems = [new AgentChecklistItem('', '长'.repeat(501))];
+      const longResult = create(executor, 'create-long', long);
+      expect(longResult.ok).assertFalse();
+      expect(longResult.code).assertEqual('INVALID_ARGUMENT');
+    });
+
+    it('parentMustExistAndRejectCycles', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const missingInput = createInput();
+      missingInput.parentId = 'task_missing';
+      const missing = create(executor, 'create-missing-parent', missingInput);
+      expect(missing.ok).assertFalse();
+      expect(missing.code).assertEqual('PARENT_NOT_FOUND');
+
+      const first = taskFrom(create(executor, 'create-a', createInput()));
+      const second = taskFrom(create(executor, 'create-b', createInput()));
+
+      const selfPatch = new TaskUpdateInput();
+      selfPatch.taskId = first.id;
+      selfPatch.expectedVersion = 1;
+      selfPatch.patch.parentId = first.id;
+      selfPatch.patch.mark('parentId');
+      const selfResult = executor.execute('task_update', selfPatch, 'update-self-parent', AgentApproval.previewConfirmed);
+      expect(selfResult.ok).assertFalse();
+      expect(selfResult.code).assertEqual('INVALID_ARGUMENT');
+
+      const link = new TaskUpdateInput();
+      link.taskId = second.id;
+      link.expectedVersion = 1;
+      link.patch.parentId = first.id;
+      link.patch.mark('parentId');
+      const linked = executor.execute('task_update', link, 'update-link-second', AgentApproval.previewConfirmed);
+      expect(linked.ok).assertTrue();
+
+      const cycle = new TaskUpdateInput();
+      cycle.taskId = first.id;
+      cycle.expectedVersion = 1;
+      cycle.patch.parentId = second.id;
+      cycle.patch.mark('parentId');
+      const cycleResult = executor.execute('task_update', cycle, 'update-cycle', AgentApproval.previewConfirmed);
+      expect(cycleResult.ok).assertFalse();
+      expect(cycleResult.code).assertEqual('INVALID_ARGUMENT');
+      expect(cycleResult.message.includes('循环')).assertTrue();
+    });
+
+    it('kanbanStatusAndSortOrderValidation', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const created = taskFrom(create(executor));
+
+      const tooLong = new TaskUpdateInput();
+      tooLong.taskId = created.id;
+      tooLong.expectedVersion = 1;
+      tooLong.patch.kanbanStatus = 'x'.repeat(65);
+      tooLong.patch.mark('kanbanStatus');
+      const tooLongResult = executor.execute('task_update', tooLong, 'update-kanban-long', AgentApproval.previewConfirmed);
+      expect(tooLongResult.ok).assertFalse();
+      expect(tooLongResult.code).assertEqual('INVALID_ARGUMENT');
+
+      const negative = new TaskUpdateInput();
+      negative.taskId = created.id;
+      negative.expectedVersion = 1;
+      negative.patch.sortOrder = -1;
+      negative.patch.mark('sortOrder');
+      const negativeResult = executor.execute('task_update', negative, 'update-sort-negative', AgentApproval.previewConfirmed);
+      expect(negativeResult.ok).assertFalse();
+      expect(negativeResult.code).assertEqual('INVALID_ARGUMENT');
+
+      const applied = new TaskUpdateInput();
+      applied.taskId = created.id;
+      applied.expectedVersion = 1;
+      applied.patch.kanbanStatus = 'done';
+      applied.patch.mark('kanbanStatus');
+      applied.patch.sortOrder = 7;
+      applied.patch.mark('sortOrder');
+      const appliedResult = executor.execute('task_update', applied, 'update-kanban-sort', AgentApproval.previewConfirmed);
+      expect(appliedResult.ok).assertTrue();
+      if (appliedResult.task === null) {
+        throw new Error('missing task');
+      }
+      expect(appliedResult.task.kanbanStatus).assertEqual('done');
+      expect(appliedResult.task.sortOrder).assertEqual(7);
+
+      const clear = new TaskUpdateInput();
+      clear.taskId = created.id;
+      clear.expectedVersion = 2;
+      clear.patch.kanbanStatus = '';
+      clear.patch.mark('kanbanStatus');
+      const clearedResult = executor.execute('task_update', clear, 'update-kanban-clear', AgentApproval.previewConfirmed);
+      expect(clearedResult.ok).assertTrue();
+      if (clearedResult.task === null) {
+        throw new Error('missing task');
+      }
+      expect(clearedResult.task.kanbanStatus).assertEqual('');
+    });
+
+    it('taskListSearchesChecklistUrlTagsProjectAndKanban', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const input = createInput();
+      input.title = '普通标题';
+      input.url = 'https://example.com/report';
+      input.checklistItems = [new AgentChecklistItem('', '检查发票')];
+      input.tagNames = ['紧急'];
+      input.kanbanStatus = 'review';
+      expect(create(executor, 'create-search', input).ok).assertTrue();
+
+      const count = (query: string): number => {
+        const listInput = new TaskListInput();
+        listInput.query = query;
+        const result = executor.execute('task_list', listInput);
+        expect(result.ok).assertTrue();
+        return result.tasks === null ? 0 : result.tasks.length;
+      };
+      expect(count('发票')).assertEqual(1);
+      expect(count('report')).assertEqual(1);
+      expect(count('紧急')).assertEqual(1);
+      expect(count('review')).assertEqual(1);
+      expect(count('工作')).assertEqual(1);
+    });
+
+    it('lunarRepeatValidationMatchesAndroid', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const matching: LunarRepeatJson = {
+        enabled: true,
+        type: 'yearly_lunar',
+        lunarMonth: 11,
+        lunarDay: 5,
+        lunarLeap: false
+      };
+      const input = createInput();
+      input.dueDate = '2026-12-13';
+      input.repeat = matching as Object;
+      expect(create(executor, 'create-lunar-valid', input).ok).assertTrue();
+
+      const mismatched: LunarRepeatJson = {
+        enabled: true,
+        type: 'yearly_lunar',
+        lunarMonth: 11,
+        lunarDay: 6,
+        lunarLeap: false
+      };
+      const bad = createInput();
+      bad.dueDate = '2026-12-13';
+      bad.repeat = mismatched as Object;
+      const badResult = create(executor, 'create-lunar-bad', bad);
+      expect(badResult.ok).assertFalse();
+      expect(badResult.message.includes('不一致')).assertTrue();
+
+      const missingDate = createInput();
+      missingDate.dueDate = null;
+      missingDate.repeat = matching as Object;
+      const missingResult = create(executor, 'create-lunar-missing', missingDate);
+      expect(missingResult.ok).assertFalse();
+      expect(missingResult.message.includes('任务日期')).assertTrue();
     });
   });
 }

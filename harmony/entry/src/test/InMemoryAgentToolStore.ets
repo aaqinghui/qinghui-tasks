@@ -9,7 +9,8 @@ import {
   AgentTask,
   AgentTaskPage,
   AgentTaskQuery,
-  AgentToolFailure
+  AgentToolFailure,
+  matchesTaskSearch
 } from '../main/ets/agent/AgentToolModels';
 import { AgentToolStore } from '../main/ets/agent/AgentToolStore';
 
@@ -28,6 +29,10 @@ function cloneTask(task: AgentTask): AgentTask {
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
   copy.deadlineDate = task.deadlineDate;
+  copy.parentId = task.parentId;
+  copy.checklistItems = task.checklistItems.slice();
+  copy.kanbanStatus = task.kanbanStatus;
+  copy.sortOrder = task.sortOrder;
   copy.tagNames = task.tagNames.slice();
   copy.reminderTimes = task.reminderTimes.slice();
   copy.repeat = task.repeat;
@@ -105,11 +110,8 @@ export class InMemoryAgentToolStore implements AgentToolStore {
       if (query.status === 'completed' && !task.completed) {
         continue;
       }
-      if (query.query !== null && query.query.trim().length > 0) {
-        const needle = query.query.trim().toLowerCase();
-        if (!task.title.toLowerCase().includes(needle) && !task.note.toLowerCase().includes(needle)) {
-          continue;
-        }
+      if (!matchesTaskSearch(task, query.query === null ? '' : query.query, this.projects, this.categories)) {
+        continue;
       }
       if (query.from !== null || query.to !== null) {
         const date = task.dueDate ?? task.endDate;
