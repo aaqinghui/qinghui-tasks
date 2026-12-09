@@ -733,6 +733,15 @@ func TestFilterSyncPreservesUpdatedAtAndTombstone(t *testing.T) {
 	}
 
 	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("更新筛选", updatedAt, 2, false), nil)
+	if status != http.StatusOK {
+		t.Fatalf("replay filter = %d %s", status, raw)
+	}
+	if got := filterAt(body); got["version"] != float64(2) || got["updatedAt"] != float64(updatedAt) {
+		t.Fatalf("identical replay changed filter: %#v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
 		filterPayload("过期写入", staleAt, 99, false), nil)
 	if status != http.StatusOK {
 		t.Fatalf("stale update = %d %s", status, raw)

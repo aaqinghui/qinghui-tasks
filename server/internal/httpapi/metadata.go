@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
+
+var errFilterIDConflict = errors.New("filter id belongs to another workspace")
 
 func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 	workspace, err := requestWorkspace(r)
@@ -160,6 +163,15 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			}
 			rowIndex, exists := byID[item.ID]
 			if !exists {
+				var foreign int64
+				if err := tx.Model(&store.SavedFilter{}).
+					Where("id = ? AND workspace_id <> ?", item.ID, workspace.ID).
+					Count(&foreign).Error; err != nil {
+					return err
+				}
+				if foreign > 0 {
+					return errFilterIDConflict
+				}
 				created := store.SavedFilter{
 					ID: item.ID, WorkspaceID: workspace.ID, Name: item.Name,
 					CriteriaJSON: datatypes.JSON(criteria), Version: version,
@@ -175,6 +187,11 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			}
 			row := &rows[rowIndex]
 			if incoming.Before(row.UpdatedAt) {
+				continue
+			}
+			if incoming.Equal(row.UpdatedAt) &&
+				row.Name == item.Name && string(row.CriteriaJSON) == string(criteria) &&
+				(row.DeletedAt != nil) == item.Deleted {
 				continue
 			}
 			row.Name = item.Name
@@ -203,6 +220,10 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, errFilterIDConflict) {
+			writeError(w, http.StatusConflict, "FILTER_ID_CONFLICT", "Filter id belongs to another workspace")
+			return
+		}
 		internalError(w, err)
 		return
 	}

@@ -130,3 +130,24 @@ func TestCategoryDeleteRejectedWhenInUse(t *testing.T) {
 	caller.put("category", "used-category", "delete-free-category", 1,
 		map[string]any{"name": "在用分类", "color": "#123456", "icon": "", "deleted": true}, 200)
 }
+
+func TestSyncRestoreCannotRevivePurgedTask(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	c := planningCaller{t, server.Client(), server.URL, nil}
+	created := c.call("POST", "/v1/tasks", map[string]any{"id": "sync-purged-task", "title": "彻底删除"}, 201)
+	if obj(created, "task")["version"] != float64(1) {
+		t.Fatalf("create = %v", created)
+	}
+	c.call("DELETE", "/v1/tasks/sync-purged-task?version=1", nil, 204)
+	c.call("POST", "/v1/tasks/sync-purged-task/purge", map[string]any{"version": 2}, 200)
+
+	rejected := c.push("restore", "sync-purged-task", "revive-after-purge", 3, nil, 409)
+	if obj(rejected, "error")["code"] != "TASK_PURGED" {
+		t.Fatalf("sync restore purged = %v", rejected)
+	}
+	detail := c.call("GET", "/v1/tasks/sync-purged-task?includeDeleted=true", nil, 200)
+	if obj(detail, "task")["purgedAt"] == nil {
+		t.Fatalf("purged task was revived: %v", detail)
+	}
+}

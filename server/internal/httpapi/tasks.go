@@ -47,6 +47,28 @@ func parseClock(value *string) (*store.ClockString, error) {
 	return nil, fmt.Errorf("invalid time %q", raw)
 }
 
+func validTimezone(name string) bool {
+	if strings.TrimSpace(name) == "" {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// validateClockRange requires endTime >= dueTime when both clocks fall on the same day.
+func validateClockRange(dueDate *store.DateString, dueTime *store.ClockString, endDate *store.DateString, endTime *store.ClockString) error {
+	if dueTime == nil || endTime == nil {
+		return nil
+	}
+	if dueDate != nil && endDate != nil && string(*endDate) > string(*dueDate) {
+		return nil
+	}
+	if string(*endTime) < string(*dueTime) {
+		return fmt.Errorf("endTime must not be before dueTime on the same day")
+	}
+	return nil
+}
+
 func nullableString(value string) *string {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -161,6 +183,17 @@ func (s *Server) validateParent(tx *gorm.DB, workspaceID, taskID string, parentI
 }
 
 func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistInput, now time.Time) error {
+	seen := map[string]bool{}
+	for _, item := range items {
+		id := strings.TrimSpace(item.ID)
+		if id == "" {
+			continue
+		}
+		if seen[id] {
+			return fmt.Errorf("%w: duplicate checklist id", errInvariant)
+		}
+		seen[id] = true
+	}
 	if err := tx.Where("task_id = ?", taskID).Delete(&store.ChecklistItem{}).Error; err != nil {
 		return err
 	}
@@ -190,14 +223,24 @@ func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistI
 }
 
 func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times []string, timezone string, now time.Time) error {
+	seen := map[string]bool{}
+	for _, raw := range times {
+		clock, err := parseClock(&raw)
+		if err != nil {
+			return err
+		}
+		if clock != nil {
+			seen[string(*clock)] = true
+		}
+	}
 	if err := tx.Where("task_id = ?", taskID).Delete(&store.Reminder{}).Error; err != nil {
 		return err
 	}
-	seen := map[string]bool{}
+	seen = map[string]bool{}
 	rows := make([]store.Reminder, 0, len(times))
 	for _, raw := range times {
-		clock, err := parseClock(&raw)
-		if err != nil || clock == nil || seen[string(*clock)] {
+		clock, _ := parseClock(&raw)
+		if clock == nil || seen[string(*clock)] {
 			continue
 		}
 		seen[string(*clock)] = true
@@ -276,7 +319,13 @@ func (s *Server) createTaskTx(
 	if dueDate != nil && endDate != nil && string(*endDate) < string(*dueDate) {
 		return store.Task{}, fmt.Errorf("endDate must not be before dueDate")
 	}
-	allDay := dueTime == nil
+	if err := validateClockRange(dueDate, dueTime, endDate, endTime); err != nil {
+		return store.Task{}, err
+	}
+	if payload.SortOrder < 0 {
+		return store.Task{}, fmt.Errorf("sortOrder must not be negative")
+	}
+	allDay := dueTime == nil && endTime == nil
 	if payload.AllDay != nil {
 		allDay = *payload.AllDay
 	}
@@ -287,6 +336,8 @@ func (s *Server) createTaskTx(
 	timezone := strings.TrimSpace(payload.Timezone)
 	if timezone == "" {
 		timezone = s.Config.TimezoneName
+	} else if !validTimezone(timezone) {
+		return store.Task{}, fmt.Errorf("invalid timezone")
 	}
 	createdAt := now
 	if payload.CreatedAt != nil {
@@ -733,7 +784,7 @@ func (s *Server) updateTaskTx(
 		}
 		task.DueTime = parsed
 		if !hasField(fields, "allDay") {
-			task.AllDay = parsed == nil
+			task.AllDay = parsed == nil && task.EndTime == nil
 		}
 	}
 	if hasField(fields, "endDate") {
@@ -749,14 +800,24 @@ func (s *Server) updateTaskTx(
 			return store.Task{}, fmt.Errorf("invalid endTime")
 		}
 		task.EndTime = parsed
+		if !hasField(fields, "allDay") {
+			task.AllDay = task.DueTime == nil && parsed == nil
+		}
 	}
 	if hasField(fields, "timezone") && payload.Timezone != nil && strings.TrimSpace(*payload.Timezone) != "" {
-		task.Timezone = strings.TrimSpace(*payload.Timezone)
+		timezone := strings.TrimSpace(*payload.Timezone)
+		if !validTimezone(timezone) {
+			return store.Task{}, fmt.Errorf("invalid timezone")
+		}
+		task.Timezone = timezone
 	}
 	if hasField(fields, "allDay") && payload.AllDay != nil {
 		task.AllDay = *payload.AllDay
 	}
 	if hasField(fields, "sortOrder") && payload.SortOrder != nil {
+		if *payload.SortOrder < 0 {
+			return store.Task{}, fmt.Errorf("sortOrder must not be negative")
+		}
 		task.SortOrder = *payload.SortOrder
 	}
 	if hasField(fields, "repeat") {
@@ -801,6 +862,9 @@ func (s *Server) updateTaskTx(
 	}
 	if task.DueDate != nil && task.EndDate != nil && string(*task.EndDate) < string(*task.DueDate) {
 		return store.Task{}, fmt.Errorf("endDate must not be before dueDate")
+	}
+	if err := validateClockRange(task.DueDate, task.DueTime, task.EndDate, task.EndTime); err != nil {
+		return store.Task{}, err
 	}
 	task.Version++
 	task.UpdatedAt = now

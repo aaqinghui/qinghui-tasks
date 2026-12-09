@@ -529,7 +529,7 @@ func newFilterCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, _ := metadataCreateIdentity("filter", idempotencyKey)
+			id, _ := metadataCreateIdentity("filter", filterIdentityKey(app, idempotencyKey))
 			response, err := postFilterSync(cmd.Context(), client, filterSyncItem{
 				ID: id, Name: normalized, Criteria: rawCriteria,
 				UpdatedAt: time.Now().UnixMilli(), Version: 1,
@@ -593,9 +593,12 @@ func newFilterUpdateCommand(app *App) *cobra.Command {
 			id := metadataString(current, "id")
 			response, err := postFilterSync(cmd.Context(), client, filterSyncItem{
 				ID: id, Name: nextName, Criteria: rawCriteria,
-				UpdatedAt: time.Now().UnixMilli(), Version: metadataInt64(current, "version"),
+				UpdatedAt: metadataWriteTimestamp(current), Version: metadataInt64(current, "version"),
 			})
 			if err != nil {
+				return err
+			}
+			if err := verifyFilterWrite(response, id, nextName, false); err != nil {
 				return err
 			}
 			if app.JSONOutput() {
@@ -640,9 +643,12 @@ func newFilterDeleteCommand(app *App) *cobra.Command {
 			id := metadataString(current, "id")
 			response, err := postFilterSync(cmd.Context(), client, filterSyncItem{
 				ID: id, Name: metadataString(current, "name"), Criteria: rawCriteria,
-				UpdatedAt: time.Now().UnixMilli(), Version: metadataInt64(current, "version"), Deleted: true,
+				UpdatedAt: metadataWriteTimestamp(current), Version: metadataInt64(current, "version"), Deleted: true,
 			})
 			if err != nil {
+				return err
+			}
+			if err := verifyFilterWrite(response, id, metadataString(current, "name"), true); err != nil {
 				return err
 			}
 			if app.JSONOutput() {
@@ -678,6 +684,39 @@ func postFilterSync(ctx context.Context, client *api.Client, item filterSyncItem
 	body := map[string]any{"filters": []filterSyncItem{item}}
 	err := client.Post(ctx, "/v1/filters/sync", body, "", &result)
 	return result, err
+}
+
+// metadataWriteTimestamp keeps a local write newer than the server row it was based on,
+// so a clock-skewed remote edit cannot make the server silently skip this update.
+func metadataWriteTimestamp(item map[string]any) int64 {
+	now := time.Now().UnixMilli()
+	if remote := metadataInt64(item, "updatedAt"); remote >= now {
+		return remote + 1
+	}
+	return now
+}
+
+func verifyFilterWrite(result api.FilterSyncResult, id, name string, deleted bool) error {
+	for _, filter := range result.Filters {
+		if filter.ID != id {
+			continue
+		}
+		if filter.Deleted != deleted || (!deleted && filter.Name != name) {
+			return NewError("CONFLICT", 5, fmt.Errorf("筛选器写入未生效，请重新查询后再试"))
+		}
+		return nil
+	}
+	return NewError("CONFLICT", 5, fmt.Errorf("筛选器写入未生效，请重新查询后再试"))
+}
+
+// filterIdentityKey scopes a user-supplied idempotency key to the current server and
+// session, keeping derived filter ids from colliding across workspaces.
+func filterIdentityKey(app *App, idempotencyKey string) string {
+	if strings.TrimSpace(idempotencyKey) == "" {
+		return ""
+	}
+	base, _ := app.BaseURL(false)
+	return base + "\x00" + app.Token() + "\x00" + idempotencyKey
 }
 
 func resolveMetadataTag(app *App, ctx context.Context, command, value string) (map[string]any, error) {

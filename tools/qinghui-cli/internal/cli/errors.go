@@ -132,6 +132,16 @@ func localizedMessage(err *Error) string {
 			return "请求过于频繁，请稍后再试"
 		case "VALIDATION", "INVARIANT":
 			return "参数校验失败：" + apiErr.Message
+		case "TASK_PURGED":
+			return "任务已被彻底删除，无法恢复"
+		case "TASK_NOT_DELETED":
+			return "任务不在最近删除中，无法彻底删除"
+		case "CATEGORY_IN_USE":
+			return "分类仍被任务使用，请先移动这些任务"
+		case "MUTATION_REUSED":
+			return "同一幂等键已用于不同内容，请换一个键"
+		case "FILTER_ID_CONFLICT":
+			return "筛选器编号已被其他工作区占用，请换一个幂等键"
 		}
 	}
 	return err.Error()

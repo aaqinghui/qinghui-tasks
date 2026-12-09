@@ -197,6 +197,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				if !existingExists {
 					return gorm.ErrRecordNotFound
 				}
+				if existing.PurgedAt != nil {
+					return errTaskPurged
+				}
 				if existing.DeletedAt == nil || mutation.BaseVersion <= 0 || mutation.BaseVersion != existing.Version {
 					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
@@ -283,6 +286,8 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			writeSyncConflict(w, revision, conflict)
 		case errors.Is(err, errProjectMutationReused):
 			writeError(w, 409, "MUTATION_REUSED", "Use a new mutationId for a different edit")
+		case errors.Is(err, errTaskPurged):
+			writeError(w, http.StatusConflict, "TASK_PURGED", "Task was permanently deleted and cannot be restored")
 		case errors.Is(err, errInvalidMutation):
 			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid sync mutation")
 		case errors.Is(err, gorm.ErrRecordNotFound):
@@ -406,11 +411,22 @@ func readPurgedAt(raw json.RawMessage) (bool, *time.Time, error) {
 
 // Restore just this task from its tombstone, preserving checklist, reminders and parent links.
 func (s *Server) restoreTaskTx(tx *gorm.DB, workspace *store.Workspace, task store.Task, destination, device string) (store.Task, error) {
+	explicitDestination := destination != ""
 	if destination == "" {
 		destination = task.ProjectID
 	}
-	var project store.Project
-	if err := tx.Select("id").Take(&project, "workspace_id = ? AND id = ? AND archived = ? AND deleted_at IS NULL", workspace.ID, destination, false).Error; err != nil {
+	activeProject := func(id string) error {
+		var project store.Project
+		return tx.Select("id").Take(&project, "workspace_id = ? AND id = ? AND archived = ? AND deleted_at IS NULL", workspace.ID, id, false).Error
+	}
+	err := activeProject(destination)
+	if errors.Is(err, gorm.ErrRecordNotFound) && !explicitDestination && destination != "inbox" {
+		// The task's own list may have been archived or deleted while it sat in
+		// recently deleted; keep the restore usable by falling back to the inbox.
+		destination = "inbox"
+		err = activeProject(destination)
+	}
+	if err != nil {
 		return store.Task{}, err
 	}
 	fields := map[string]json.RawMessage{}
@@ -420,6 +436,15 @@ func (s *Server) restoreTaskTx(tx *gorm.DB, workspace *store.Workspace, task sto
 		fields["projectId"], _ = json.Marshal(destination)
 		empty := []string{}
 		patch.TagIDs = &empty
+	}
+	if task.CategoryID != nil && *task.CategoryID != "" {
+		var category store.Category
+		err := tx.Select("id").Take(&category, "workspace_id = ? AND id = ? AND deleted_at IS NULL", workspace.ID, *task.CategoryID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			fields["categoryId"] = json.RawMessage("null")
+		} else if err != nil {
+			return store.Task{}, err
+		}
 	}
 	return s.updateTaskTx(tx, workspace, task, patch, fields, "api", device, device)
 }
