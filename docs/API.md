@@ -350,8 +350,10 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 `已存在：...`；调用方不能再创建一条。
 
 同一命令当前只接受 `text`、`timezone`、`dryRun`、`idempotencyKey`。结构化创建请使用
-`POST /v1/tasks`；不要把 `title`、`dueDate`、`priority` 等结构化字段发给本端点，
-服务端不会读取它们。
+`POST /v1/tasks`；不要把 `title`、`dueDate`、`priority` 等结构化字段发给本端点，服务端不会读取它们。
+
+`POST /v1/tasks` 接受可选的 `createdAt`。合法 RFC3339 时间写入任务创建时间；缺失或无法解析
+时回退服务端当前时间。回执 `task.createdAt` 始终返回最终保存值，客户端据此校正本地时间。
 
 ## 6. 运维端点
 

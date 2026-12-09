@@ -170,6 +170,38 @@ func TestHealthAuthenticationAndTaskLifecycle(t *testing.T) {
 	}
 }
 
+func TestTaskCreateKeepsValidClientCreatedAtAndFallsBackWhenInvalid(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks", map[string]any{
+		"title": "客户端创建时间", "projectId": "inbox", "createdAt": "2026-12-01T08:15:00Z",
+	}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create = %d %s", status, raw)
+	}
+	task := body["task"].(map[string]any)
+	if task["createdAt"] != "2026-12-01T08:15:00Z" {
+		t.Fatalf("createdAt = %v, want client value", task["createdAt"])
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks", map[string]any{
+		"title": "非法创建时间", "projectId": "inbox", "createdAt": "not-a-timestamp",
+	}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create with invalid createdAt = %d %s", status, raw)
+	}
+	task = body["task"].(map[string]any)
+	created, err := time.Parse(time.RFC3339, task["createdAt"].(string))
+	if err != nil {
+		t.Fatalf("fallback createdAt is not RFC3339: %v", task["createdAt"])
+	}
+	if time.Since(created) > time.Minute {
+		t.Fatalf("fallback createdAt should be server now: %v", task["createdAt"])
+	}
+}
+
 func TestRegistrationLoginAndWorkspaceIsolation(t *testing.T) {
 	server, cleanup := newTestAPI(t)
 	defer cleanup()

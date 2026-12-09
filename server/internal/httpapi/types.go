@@ -40,6 +40,7 @@ type taskCreate struct {
 	Timezone       string           `json:"timezone"`
 	AllDay         *bool            `json:"allDay"`
 	SortOrder      int              `json:"sortOrder"`
+	CreatedAt      *string          `json:"createdAt"`
 	CompletedAt    *string          `json:"completedAt"`
 	ChecklistItems []checklistInput `json:"checklistItems"`
 	ReminderTimes  []string         `json:"reminderTimes"`
