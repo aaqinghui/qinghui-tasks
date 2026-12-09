@@ -148,9 +148,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
 | `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 一级日期、搜索、筛选与当前视图，二级六种视图及适用的月历、周显示选项 |
 | `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
-| `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、思源兼容同步、S3 入口、自动同步、备份和冲突入口 |
+| `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、S3 入口、服务器自动同步、备份和冲突入口 |
 | `QhSyncServerSettings` | `QhSyncSettings.kt` | 服务器地址、登录/注册、显示名称、密码显隐、会话状态、自动同步、错误和加载 |
-| `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、测试、保存和清除确认 |
+| `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、S3 自动同步、测试、保存和清除确认 |
 | `QhSyncConflictDialog` | `QhSyncSettings.kt` | 手机/服务器冲突列表，保留本机、采用远端和取消 |
 | `QhBackupMergeDialog` | `QhBackupMergeDialog.kt` | 导出时间、任务/分类/清单/看板/筛选器摘要，合并恢复和取消 |
 | `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
@@ -215,8 +215,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 搜索状态只传给当前显示的页头，月份 Pager 继续使用原有手势启用状态。
 
 同步设置与冲突处理 UI 位于 `QhSyncSettings.kt`，本地备份摘要弹窗位于
-`QhBackupMergeDialog.kt`。页面只传服务器、思源、S3 的初始值、
-`syncing`/`syncStatus` 和回调；登录/退出、清辉/思源/S3 同步、连接测试、
+`QhBackupMergeDialog.kt`。页面只传服务器、S3 的初始值、
+`syncing`/`syncStatus` 和回调；登录/退出、清辉/S3 同步、连接测试、
 冲突解决、JSON 导入导出与合并写入由 `sync/SyncController.kt` 协调。
 `sync/SyncPresentation.kt` 只保存同步 UI 状态、请求决策、错误映射和最终摘要，
 不依赖 Android 或 Compose。
@@ -317,7 +317,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `ExternalCalendarController.kt` / `ExternalCalendarPageHost.kt` 管理；
   订阅和事件仍使用独立 SQLite 缓存，不写入任务表，也不进入今天/矩阵统计。
 - 控制器内部按职责分段：同步请求与重入排队、账号登录/退出与会话失效清理、
-  思源/S3 测试与设置、备份导入导出、冲突解决、持久状态刷新。纯规则和文案由
+  S3 测试与设置、备份导入导出、冲突解决、持久状态刷新。纯规则和文案由
   `SyncPresentation.kt` 承担，并由 `SyncPresentationTest` 覆盖。
 - 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；
   保留原有字段校验、颜色/图标选择和危险色语义。
@@ -377,7 +377,7 @@ tools/android_main_activity_audit.sh
 | 网络/账号/备份副作用 | `sync/SyncController.kt` | 复用现有 Store/Repository；同一时间只跑一个同步，保留排队语义 |
 | 一次性反馈与刷新 | `SyncEvent` + `SharedFlow` | 页面只消费提示、数据刷新、备份摘要、提醒授权和子页恢复事件 |
 | 文件选择与权限 | `SettingsShellHost.kt` | `CreateDocument`/`OpenDocument` 留在页面级 host；不把 launcher 塞进控制器 |
-| Keystore 与配置 | 现有 `HttpSettingsStore` / `SiyuanSettingsStore` / `S3SettingsStore` | 协议、字段和加密方式未改 |
+| Keystore 与配置 | 现有 `HttpSettingsStore` / `S3SettingsStore` | 协议、字段和加密方式未改 |
 | 通知与后台同步 | `NotificationScheduler` / `SyncWorkScheduler` | 由控制器保持原有调度时点和取消语义 |
 
 控制器约 737 行，低于单文件 800 行建议上限，但仍是本轮最大的平台协调文件。

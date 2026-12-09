@@ -553,17 +553,6 @@
         "SettingsPlaceholderPage"
       ]
     },
-    "siyuan": {
-      "presentation": "formDialog",
-      "android": [
-        "main/java/com/qinghui/tasks/SettingsShellHost.kt",
-        "QhSyncSettings"
-      ],
-      "harmony": [
-        "pages/SyncSettingsPage.ets",
-        "SiyuanConnectionFields"
-      ]
-    },
     "about": {
       "presentation": "choiceDialog",
       "android": [
@@ -624,7 +613,6 @@
     "RecentlyDeletedPage.ets": "trash",
     "S3SettingsPage.ets": "backup",
     "SettingsPlaceholderPage.ets": "settingsOptions",
-    "SiyuanSettingsPage.ets": "siyuan",
     "SyncSettingsPage.ets": "sync",
     "TaskEditorPage.ets": "editor",
     "TaskManagementPage.ets": "manage",

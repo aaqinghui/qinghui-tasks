@@ -74,7 +74,7 @@ workspace -> sync_change (oplog)
 
 兼容映射：
 
-| Android/思源字段 | 服务端字段 |
+| Android/兼容字段 | 服务端字段 |
 | --- | --- |
 | `date` | `due_date` |
 | `time` | `due_time` |
@@ -113,7 +113,7 @@ workspace -> sync_change (oplog)
 新顺序值取正的 JavaScript 安全整数，可以按 1024 留出间距。相邻位置留有空隙时，只需写入被
 移动的任务。首次编排或空隙耗尽时，可以在同一事务内重排该组，只标记实际发生变化的任务。
 新建和移入另一清单的任务默认取零。SQLite/RDB 升级时为旧行填零，JSON 备份任务字段为
-`sortOrder`，读取旧备份时兼容 `sort`，两个字段都缺失时取零。思源兼容 JSON 沿用 `sort`。
+`sortOrder`，读取旧备份时兼容 `sort`，两个字段都缺失时取零。旧同步兼容 JSON 沿用 `sort`。
 
 ## 4. 元数据
 
@@ -181,7 +181,7 @@ S3 写回时重新生成统一字段，不能丢掉其他设备已有条目。
 `id`, `task_id`, `type` (`daily/weekly/monthly/yearly/yearly_lunar/custom/ebbinghaus`),
 `interval`, `week_days_json`, `month_days_json`, `months_json`,
 `end_type`, `end_date`, `end_count`, `timezone`, `config_json`。
-保留 `config_json` 兼容思源未归一化字段，但通用规则使用显式列。
+保留 `config_json` 兼容旧版未归一化字段，但通用规则使用显式列。
 
 `yearly_lunar` 按农历年重复，使用 `lunarMonth`（1–12）、`lunarDay`（1–30）和
 `lunarLeap`（锚点是否闰月），`interval` 以农历年为单位；不得同时写 `months` /
@@ -440,7 +440,7 @@ CREATE TABLE sync_changes (
 
 ## 9. Android 本机界面偏好
 
-界面偏好属于设备本地状态，不写入任务、不参与服务器/思源/S3 同步，也不得
+界面偏好属于设备本地状态，不写入任务、不参与服务器/S3 同步，也不得
 覆盖其他设备的显示选择。Android 使用 Preferences DataStore
 `app_settings` 保存：
 
@@ -475,7 +475,7 @@ SQLite 后续版本新增：
 1. 建新表并从 `SharedPreferences`/JSON 回填。
 2. 启动时校验实体数量和关键字段。
 3. 切换读写新表，旧数据保留一个版本用于回滚读取。
-4. 备份/S3/思源协议继续输出兼容 JSON。
+4. 备份/S3 协议继续输出兼容 JSON。
 5. 至少一个版本稳定后才移除旧存储读取路径。
 
 分类属于工作区元数据。服务端按工作区和分类 ID 记录版本与删除时间。客户在工作区内保留尚未上传的分类和删除标记，按[分类能力协商](API.md#分类同步能力协商)同步。外观与日程主页选择仍属设备偏好。

@@ -23,7 +23,7 @@
 | 矩阵 | DONE | DONE | 四象限独立滚动、分类筛选和任务卡已完成 |
 | 提醒、通知与桌面卡片 | DONE | BLOCKED | Form Kit 2×2/4×4 已完成模拟器验收；代理提醒代码、重排和深链完成，但模拟器 `valid=0` 返回 `1700002`，需在 AGC 申请代理提醒权限后在真机复验 |
 | 多用户账号与 HTTP 同步 | DONE | DONE | Asset Store 会话、revision pull/push、冲突、401、账号切换和 WorkScheduler 后台同步；厂商真机配额待验 |
-| 思源/S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
+| S3 兼容同步 | DONE | TODO | 鸿蒙首版可后置，先以 HTTP 为主链路 |
 | 外部日历 | DONE | DONE | 独立只读日程层、独立数据库和账号清理已完成；真实 CalDAV 夹具端到端通过，第三方服务/公网 TLS 待验 |
 | 分享文本与本地备份 | DONE | DONE | 双端系统分享进入快速录入；JSON 备份兼容，只补缺失 ID、不覆盖已有数据 |
 | 跨端体验验收 | DOING | DOING | 截图、同手势录屏、行为断言和金标 |

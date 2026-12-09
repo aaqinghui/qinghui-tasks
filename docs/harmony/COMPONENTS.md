@@ -135,7 +135,6 @@ SDK 声明和生产入口，并按对应动作验收。
 - 设置、账号和备份字段使用 `QhTextField(labelInside: true)`；无次动作的信息弹窗省略空按钮。
 - 设置、同步与备份、S3、外部日历以及它们打开的滚动正文均隐藏可见滚动条。`QhContentDialog` 固定标题和操作区，只让正文滚动。
 - “导出备份”和“导入备份”都使用 `QhTextButton`。同步与备份的底部主动作使用填充按钮，关闭与取消使用文字按钮。
-- 思源自动同步开关写入当前工作区偏好。`data/SiyuanAutoSync.ets` 在应用恢复和本机任务变更后合并为一次延迟执行，运行中不再次排队，读取当前工作区安全存储里的 Token，并以思源文件原有冲突校验保护两端数据。
 - 已登录账号页依次显示账号身份卡、左侧账号动作、服务器与自动同步卡、同步摘要。成功摘要持久化“同步完成：服务器拉取 N、推送 N”，重开页面不靠 revision 或临时状态重建。
 
 `a016a73` 使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
@@ -475,7 +474,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
 | `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单、直接删除或撤销；页头可进入多选，行或复选框切换选中，页头提供全选/取消全选，底部批量删除并给出撤销。保留时间在设置中选择。 | 入口、回调、分组源码接线 |
 | `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
-| `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
+| `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，清辉账号和 S3 入口在同步表单内。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。添加订阅使用 `QhFormHost`，详情使用 `QhContentDialog`。 | 订阅与只读详情接线 |
 | `controls`, `widget`, `weekWidget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 与 `WeekTasksCard` 读取 Form Kit 绑定；日期、任务、加号、主题颜色、圆角和间距由应用绘制。今日加号固定右上；周历加号固定右下。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
 

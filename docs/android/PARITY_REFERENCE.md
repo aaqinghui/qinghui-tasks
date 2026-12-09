@@ -93,7 +93,7 @@ adb -s emulator-5556 shell am start -W \
 | 矩阵 | 浅色 | `matrix-light.png` | 底栏切到矩阵 |
 | 设置 | 浅色/深色 | `settings-light.png`、`settings-dark.png` | 抽屉 → 设置 |
 | 设置底栏顺序 | 浅色 | `settings-light-bottom.png` | 设置页向下滚动到主导航 |
-| 同步设置 | 浅色 | `sync-settings-light.png` | 设置 → 同步与备份；含服务器、思源、S3 和备份分区 |
+| 同步设置 | 浅色 | `sync-settings-light.png` | 设置 → 同步与备份；含服务器、S3 和备份分区 |
 | 服务器登录 | 浅色 | `sync-server-light.png` | 同步与备份 → 配置；空表单时主按钮禁用 |
 | 新建清单 | 浅色 | `manage-new-project-light.png` | 抽屉 → 管理 → 新建 |
 | 新建标签 | 浅色 | `manage-new-tag-light.png` | 抽屉 → 管理 → 标签 → 新建 |
@@ -142,7 +142,7 @@ Android / Harmony 并排图、差异热图和图标覆盖位于 `evidence/parity
   check 图标表达，不新增业务选项。
 - `QhCalendarSelectedDayTasks`：选中日标题/计数、添加/关闭、活动任务、已完成
   分组和空态，内部统一使用 `QhTaskRow`。
-- `QhSyncSettings`：清辉服务器、思源兼容同步、S3 入口、自动同步、本地备份和冲突
+- `QhSyncSettings`：清辉服务器、S3 入口、自动同步、本地备份和冲突
   入口；子页为 `QhSyncServerSettings` / `QhS3Settings`，只接收状态和回调。
 - `QhSyncConflictDialog`：手机与服务器版本并列，保留本机、采用远端和取消。
 - `QhManagementDialogs`：新建/编辑清单、新建/编辑分类、标签新建/重命名和
@@ -221,8 +221,8 @@ tools/qh_reference_goldens.sh
 | `sync-server-empty` | v1 / `today` | 抽屉 → 设置 → 同步与备份 → 配置 | A、D | `FEATURES §12`：邮箱登录/注册、会话状态和错误反馈 |
 | `sync-server-logged-in` | v1 / `today` | 同上，debug seed 已登录会话 | A、C、D | `FEATURES §12`：已登录摘要、切换账号和退出登录 |
 | `sync-server-error` | v1 / `today` | 同上，debug seed 错误状态 | A、C、D | `FEATURES §12`：登录失败、重试和错误文案层级 |
-| `sync-settings-empty` | v1 / `today` | 设置 → 同步与备份 | A、D | `FEATURES §12/§13`：思源/S3 入口与本地备份分区 |
-| `sync-settings-filled` | v1 / `today` | 同步与备份，debug seed 已填思源/S3 | A、D | `FEATURES §13`：思源 Token、S3 字段和自动同步开关 |
+| `sync-settings-empty` | v1 / `today` | 设置 → 同步与备份 | A、D | `FEATURES §12/§13`：S3 入口与本地备份分区 |
+| `sync-settings-filled` | v1 / `today` | 同步与备份，debug seed 已填 S3 | A、D | `FEATURES §13`：S3 字段和自动同步开关 |
 | `s3-settings-filled` | v1 / `today` | 同步与备份 → S3 兼容存储 | A、D | `FEATURES §13`：Endpoint/Bucket/对象路径/Region/Access Key/Secret |
 | `sync-conflict` | v1 / `today` + 冲突任务 | 同步与备份 → 处理同步冲突 | A、D | `FEATURES §12`：保留本机/采用远端/远端删除 |
 | `manage-new-project` | v1 / `today` | 抽屉 → 管理 → 新建 | A | `FEATURES §10`：清单新建与 60 字限制 |
