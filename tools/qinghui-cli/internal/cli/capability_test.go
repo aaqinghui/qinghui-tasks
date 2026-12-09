@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -700,5 +701,46 @@ func TestMetadataDeleteConflictExitCode(t *testing.T) {
 	}
 	if mapped := MapError(err); mapped.ExitCode != 5 {
 		t.Fatalf("exit = %d", mapped.ExitCode)
+	}
+}
+
+func TestMetadataCreateIdempotencyKeyReusesIdentity(t *testing.T) {
+	var identities [][2]string
+	app, configPath := capabilityApp(t, func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		identities = append(identities, [2]string{
+			fmt.Sprint(body["id"]), fmt.Sprint(body["mutationId"]),
+		})
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"project":  map[string]any{"id": body["id"], "name": body["name"], "version": 1},
+			"revision": 1,
+		})
+	})
+	for range 2 {
+		if err := runApp(t, app, "--config", configPath, "--json", "project", "create",
+			"--name", "工作", "--idempotency-key", "retry-project-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(identities) != 2 {
+		t.Fatalf("requests = %d, want 2", len(identities))
+	}
+	if identities[0] != identities[1] {
+		t.Fatalf("retry identity = %v, want %v", identities[1], identities[0])
+	}
+	if !strings.HasPrefix(identities[0][0], "proj_") || !strings.HasPrefix(identities[0][1], "proj_") {
+		t.Fatalf("identity = %v", identities[0])
+	}
+	if err := runApp(t, app, "--config", configPath, "--json", "project", "create",
+		"--name", "工作", "--idempotency-key", "retry-project-2"); err != nil {
+		t.Fatal(err)
+	}
+	if identities[2] == identities[0] {
+		t.Fatalf("different keys produced the same identity: %v", identities[2])
 	}
 }
