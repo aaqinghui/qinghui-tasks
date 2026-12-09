@@ -298,6 +298,7 @@ export struct TaskQuickAddSheet {
     if (this.allDay) {
       task.scheduleTime = '';
     }
+    task.allDay = task.scheduleTime.length === 0 && task.endTime.length === 0;
     return task;
   }
 

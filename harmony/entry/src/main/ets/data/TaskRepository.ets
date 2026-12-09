@@ -776,6 +776,7 @@ export class TaskRepository {
         next.scheduleTime = edit.before.scheduleTime;
         next.endDate = edit.before.endDate;
         next.endTime = edit.before.endTime;
+        next.allDay = edit.before.allDay;
       }
       const saved = withLocalTaskEdit(next, stored, now);
       await this.writeTaskChanges(transaction, [new TaskEditChange(stored, saved)]);
