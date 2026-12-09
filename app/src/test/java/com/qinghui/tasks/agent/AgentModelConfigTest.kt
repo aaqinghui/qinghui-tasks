@@ -309,17 +309,19 @@ class AgentModelConfigTest {
     }
 
     @Test
-    fun existingToolSelectionGainsNewTimeToolOnce() {
+    fun existingToolSelectionGainsNewToolsOnce() {
         val preferences = configured().apply {
             values[AgentConfigKeys.ENABLED_TOOLS] =
                 JSONArray(listOf("task_list", "task_get")).toString()
         }
         val store = store(preferences)
 
-        assertEquals(
-            setOf("task_list", "task_get", "current_time"),
-            store.loadDraft().enabledTools,
-        )
+        val oldTools = setOf("task_list", "task_get")
+        val introduced = AgentToolCatalog.tools
+            .filter { it.sinceVersion > 0 }
+            .map { it.name }
+            .toSet()
+        assertEquals(oldTools + introduced, store.loadDraft().enabledTools)
         assertEquals(
             AgentToolCatalog.VERSION.toString(),
             preferences.values[AgentConfigKeys.TOOLS_VERSION],

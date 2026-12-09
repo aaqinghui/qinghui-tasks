@@ -19,6 +19,21 @@ class AgentToolExecutor(
                 "task_complete" -> taskComplete(call)
                 "task_move" -> taskMove(call)
                 "task_delete" -> taskDelete(call)
+                "task_restore" -> taskRestore(call)
+                "task_purge" -> taskPurge(call)
+                "task_batch_reschedule" -> taskBatchReschedule(call)
+                "task_batch_move" -> taskBatchMove(call)
+                "project_create" -> projectCreate(call)
+                "project_update" -> projectUpdate(call)
+                "category_create" -> categoryCreate(call)
+                "category_update" -> categoryUpdate(call)
+                "category_delete" -> categoryDelete(call)
+                "tag_create" -> tagCreate(call)
+                "tag_update" -> tagUpdate(call)
+                "tag_delete" -> tagDelete(call)
+                "filter_create" -> filterCreate(call)
+                "filter_update" -> filterUpdate(call)
+                "filter_delete" -> filterDelete(call)
                 else -> throw invalid("未知工具：${call.name}")
             }
         } catch (failure: AgentToolFailure) {
@@ -44,8 +59,8 @@ class AgentToolExecutor(
     private suspend fun taskList(call: AgentToolCall): AgentToolResult {
         val args = call.arguments
         val status = args.optionalString("status") ?: "all"
-        if (status !in setOf("open", "completed", "all")) {
-            throw invalid("status 只能是 open、completed 或 all")
+        if (status !in setOf("open", "completed", "all", "deleted")) {
+            throw invalid("status 只能是 open、completed、all 或 deleted")
         }
         val limit = args.optionalInt("limit") ?: 100
         if (limit < 1 || limit > 1000) {
@@ -72,7 +87,8 @@ class AgentToolExecutor(
 
     private suspend fun taskGet(call: AgentToolCall): AgentToolResult {
         val taskId = call.arguments.requireString("taskId")
-        val task = store.getTask(taskId) ?: throw notFound("任务不存在")
+        val includeDeleted = call.arguments.optionalBoolean("includeDeleted") ?: false
+        val task = store.getTask(taskId, includeDeleted) ?: throw notFound("任务不存在")
         return ok(task.toMap())
     }
 
@@ -311,6 +327,445 @@ class AgentToolExecutor(
         return ok(result)
     }
 
+    private suspend fun taskRestore(call: AgentToolCall): AgentToolResult {
+        requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
+        val operationId = requireOperationId(call)
+        val previous = loadOperation(operationId, "task_restore")
+        if (previous?.status == AgentOperationStatus.DONE) {
+            return ok(replayed(previous))
+        }
+        val taskId = call.arguments.requireString("taskId")
+        val expectedVersion = call.arguments.requireVersion()
+        val current = store.getTask(taskId, includeDeleted = true) ?: throw notFound("任务不存在")
+        savePending(previous, operationId, "task_restore", taskId, expectedVersion, call.arguments)
+        if (!current.deleted) {
+            val result = mutationResult(current, store.metadata().revision, reconciled = true)
+            saveDone(previous, operationId, "task_restore", taskId, result, call.arguments)
+            return ok(result)
+        }
+        if (current.version != expectedVersion) {
+            throw conflict("任务版本已变化，请重新读取后再试")
+        }
+        val mutation = store.restoreTask(taskId, expectedVersion)
+        val result = mutationResult(mutation.task, mutation.revision, reconciled = false)
+        saveDone(previous, operationId, "task_restore", taskId, result, call.arguments)
+        return ok(result)
+    }
+
+    private suspend fun taskPurge(call: AgentToolCall): AgentToolResult {
+        requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
+        val operationId = requireOperationId(call)
+        val previous = loadOperation(operationId, "task_purge")
+        if (previous?.status == AgentOperationStatus.DONE) {
+            return ok(replayed(previous))
+        }
+        val taskId = call.arguments.requireString("taskId")
+        val expectedVersion = call.arguments.requireVersion()
+        val current = store.getTask(taskId, includeDeleted = true) ?: throw notFound("任务不存在")
+        if (!current.deleted) {
+            throw invalid("任务不在最近删除中")
+        }
+        savePending(previous, operationId, "task_purge", taskId, expectedVersion, call.arguments)
+        if (current.version != expectedVersion) {
+            throw conflict("任务版本已变化，请重新读取后再试")
+        }
+        val mutation = store.purgeTask(taskId, expectedVersion)
+        val result = mapOf(
+            "purged" to true,
+            "taskId" to taskId,
+            "alreadyPurged" to mutation.replayed,
+            "revision" to mutation.revision,
+        )
+        saveDone(previous, operationId, "task_purge", taskId, result, call.arguments)
+        return ok(result)
+    }
+
+    private suspend fun taskBatchReschedule(call: AgentToolCall): AgentToolResult {
+        requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
+        val operationId = requireOperationId(call)
+        val previous = loadOperation(operationId, "task_batch_reschedule")
+        if (previous?.status == AgentOperationStatus.DONE) {
+            return ok(replayed(previous))
+        }
+        val targets = batchTargets(call.arguments)
+        val dueDate = validDate(call.arguments.requireString("dueDate"), "dueDate")
+        val patch = linkedMapOf<String, Any?>("dueDate" to dueDate)
+        if (call.arguments.containsKey("dueTime")) patch["dueTime"] = call.arguments.optionalClock("dueTime")
+        if (call.arguments.containsKey("endDate")) patch["endDate"] = call.arguments.optionalDate("endDate")
+        if (call.arguments.containsKey("endTime")) patch["endTime"] = call.arguments.optionalClock("endTime")
+        if (call.arguments.containsKey("timezone")) {
+            patch["timezone"] = call.arguments.optionalTimeZone("timezone")
+        }
+        savePending(previous, operationId, "task_batch_reschedule", "", null, call.arguments)
+        val data = applyBatch(targets, patch)
+        saveDone(previous, operationId, "task_batch_reschedule", "", data, call.arguments)
+        return ok(data)
+    }
+
+    private suspend fun taskBatchMove(call: AgentToolCall): AgentToolResult {
+        requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
+        val operationId = requireOperationId(call)
+        val previous = loadOperation(operationId, "task_batch_move")
+        if (previous?.status == AgentOperationStatus.DONE) {
+            return ok(replayed(previous))
+        }
+        val targets = batchTargets(call.arguments)
+        val projectId = call.arguments.requireString("projectId")
+        validateProject(store.metadata(), projectId)
+        savePending(previous, operationId, "task_batch_move", "", null, call.arguments)
+        val data = applyBatch(targets, mapOf("projectId" to projectId))
+        saveDone(previous, operationId, "task_batch_move", "", data, call.arguments)
+        return ok(data)
+    }
+
+    /** Apply one patch to each task. Tasks already matching the patch are reconciled without
+     * a write; version conflicts fail only that task and never overwrite newer edits. */
+    private suspend fun applyBatch(
+        targets: List<Pair<String, Long>>,
+        patch: Map<String, Any?>,
+    ): Map<String, Any?> {
+        val updated = mutableListOf<Map<String, Any?>>()
+        val failed = mutableListOf<Map<String, Any?>>()
+        for ((taskId, expectedVersion) in targets) {
+            try {
+                val current = store.getTask(taskId) ?: throw notFound("任务不存在")
+                val next = when {
+                    patchApplied(current, patch) -> current
+                    current.version != expectedVersion -> throw conflict("任务版本已变化，请重新读取后再试")
+                    else -> store.updateTask(applyPatch(current, patch, clock()), expectedVersion).task
+                }
+                updated += next.toMap()
+            } catch (failure: AgentToolFailure) {
+                failed += mapOf(
+                    "taskId" to taskId,
+                    "code" to failure.code,
+                    "message" to failure.message.orEmpty(),
+                )
+            }
+        }
+        return mapOf(
+            "updated" to updated,
+            "failed" to failed,
+            "revision" to store.metadata().revision,
+        )
+    }
+
+    private fun batchTargets(args: Map<String, Any?>): List<Pair<String, Long>> {
+        val raw = args["tasks"]
+        if (raw !is List<*> || raw.isEmpty() || raw.size > AGENT_MAX_BATCH_TASKS) {
+            throw invalid("tasks 必须包含 1 到 $AGENT_MAX_BATCH_TASKS 项")
+        }
+        return raw.map { item ->
+            val values = item as? Map<*, *> ?: throw invalid("tasks 的每一项必须是对象")
+            val taskId = (values["taskId"] as? String)?.trim().orEmpty()
+            if (taskId.isEmpty()) throw invalid("taskId 不能为空")
+            val version = (values["expectedVersion"] as? Number)?.toLong()
+                ?: throw invalid("expectedVersion 必须是正整数")
+            if (version < 1) throw invalid("expectedVersion 必须是正整数")
+            taskId to version
+        }
+    }
+
+    private suspend fun projectCreate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "project_create", AgentApproval.PREVIEW_CONFIRMED) {
+            val name = metadataName(call.arguments.requireString("name"), 60)
+            rejectProjectIcon(call.arguments.optionalString("icon"))
+            val color = metadataColor(call.arguments.optionalString("color"), "#5479D4")
+            val saved = store.createProject(
+                AgentProject(
+                    id = newMetadataId("project"),
+                    name = name,
+                    color = color,
+                ),
+            )
+            mapOf("project" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun projectUpdate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "project_update", AgentApproval.EXPLICIT_CONFIRMED) {
+            val projectId = call.arguments.requireString("projectId")
+            if (projectId == "inbox") throw invalid("默认清单不能修改")
+            val expectedVersion = call.arguments.requireVersion()
+            val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
+            val allowed = setOf("name", "color", "icon", "archived")
+            val unknown = patch.keys - allowed
+            if (unknown.isNotEmpty()) throw invalid("不支持的字段：${unknown.joinToString()}")
+            if (patch.isEmpty()) throw invalid("patch 不能为空")
+            rejectProjectIcon(patch.optionalString("icon"))
+            if (patch.containsKey("archived") && patch["archived"] !is Boolean) {
+                throw invalid("archived 必须是布尔值")
+            }
+            val current = store.metadata().projects.firstOrNull { it.id == projectId }
+                ?: throw AgentToolFailure("PROJECT_NOT_FOUND", "清单不存在：$projectId")
+            val updated = current.copy(
+                name = patch["name"]?.let { metadataName(it as? String ?: throw invalid("name 必须是字符串"), 60) }
+                    ?: current.name,
+                color = patch["color"]?.let {
+                    metadataColor(it as? String ?: throw invalid("color 必须是字符串"), current.color)
+                } ?: current.color,
+                archived = patch["archived"] as? Boolean ?: current.archived,
+            )
+            val saved = if (updated == current) {
+                current
+            } else {
+                if (current.version != expectedVersion) {
+                    throw conflict("清单已变化，请重新读取后再试")
+                }
+                store.updateProject(updated, expectedVersion)
+            }
+            mapOf("project" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun categoryCreate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "category_create", AgentApproval.PREVIEW_CONFIRMED) {
+            val name = metadataName(call.arguments.requireString("name"), 40)
+            val color = metadataColor(call.arguments.optionalString("color"), "#27AE60")
+            val icon = call.arguments.optionalString("icon")?.trim().orEmpty()
+            val saved = store.createCategory(
+                AgentCategory(
+                    id = newMetadataId("category"),
+                    name = name,
+                    color = color,
+                    icon = icon,
+                ),
+            )
+            mapOf("category" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun categoryUpdate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "category_update", AgentApproval.PREVIEW_CONFIRMED) {
+            val categoryId = call.arguments.requireString("categoryId")
+            val expectedVersion = call.arguments.requireVersion()
+            val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
+            val allowed = setOf("name", "color", "icon")
+            val unknown = patch.keys - allowed
+            if (unknown.isNotEmpty()) throw invalid("不支持的字段：${unknown.joinToString()}")
+            if (patch.isEmpty()) throw invalid("patch 不能为空")
+            val current = store.metadata().categories.firstOrNull { it.id == categoryId }
+                ?: throw AgentToolFailure("CATEGORY_NOT_FOUND", "分类不存在：$categoryId")
+            val updated = current.copy(
+                name = patch["name"]?.let { metadataName(it as? String ?: throw invalid("name 必须是字符串"), 40) }
+                    ?: current.name,
+                color = patch["color"]?.let {
+                    metadataColor(it as? String ?: throw invalid("color 必须是字符串"), current.color)
+                } ?: current.color,
+                icon = patch["icon"]?.let { it as? String ?: throw invalid("icon 必须是字符串") }
+                    ?: current.icon,
+            )
+            val saved = if (updated == current) {
+                current
+            } else {
+                if (current.version != expectedVersion) {
+                    throw conflict("分类已变化，请重新读取后再试")
+                }
+                store.updateCategory(updated, expectedVersion)
+            }
+            mapOf("category" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun categoryDelete(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "category_delete", AgentApproval.EXPLICIT_CONFIRMED) {
+            val categoryId = call.arguments.requireString("categoryId")
+            val expectedVersion = call.arguments.requireVersion()
+            val current = store.metadata().categories.firstOrNull { it.id == categoryId }
+                ?: throw AgentToolFailure("CATEGORY_NOT_FOUND", "分类不存在：$categoryId")
+            if (current.version != expectedVersion) {
+                throw conflict("分类已变化，请重新读取后再试")
+            }
+            val revision = store.deleteCategory(categoryId, expectedVersion)
+            mapOf("deleted" to true, "categoryId" to categoryId, "revision" to revision)
+        }
+
+    private suspend fun tagCreate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "tag_create", AgentApproval.PREVIEW_CONFIRMED) {
+            val projectId = call.arguments.requireString("projectId")
+            val name = metadataName(call.arguments.requireString("name"), 40)
+            val color = metadataColor(call.arguments.optionalString("color"), "#5479D4")
+            validateProject(store.metadata(), projectId)
+            val saved = store.createTag(
+                AgentTag(
+                    id = newMetadataId("tag"),
+                    projectId = projectId,
+                    name = name,
+                    color = color,
+                ),
+            )
+            mapOf("tag" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun tagUpdate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "tag_update", AgentApproval.PREVIEW_CONFIRMED) {
+            val tagId = call.arguments.requireString("tagId")
+            val expectedVersion = call.arguments.requireVersion()
+            val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
+            val allowed = setOf("name", "color")
+            val unknown = patch.keys - allowed
+            if (unknown.isNotEmpty()) throw invalid("不支持的字段：${unknown.joinToString()}")
+            if (patch.isEmpty()) throw invalid("patch 不能为空")
+            val current = store.metadata().tags.firstOrNull { it.id == tagId }
+                ?: throw AgentToolFailure("TAG_NOT_FOUND", "标签不存在：$tagId")
+            val updated = current.copy(
+                name = patch["name"]?.let { metadataName(it as? String ?: throw invalid("name 必须是字符串"), 40) }
+                    ?: current.name,
+                color = patch["color"]?.let {
+                    metadataColor(it as? String ?: throw invalid("color 必须是字符串"), current.color)
+                } ?: current.color,
+            )
+            val saved = if (updated == current) {
+                current
+            } else {
+                if (current.version != expectedVersion) {
+                    throw conflict("标签已变化，请重新读取后再试")
+                }
+                store.updateTag(updated, expectedVersion)
+            }
+            mapOf("tag" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun tagDelete(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "tag_delete", AgentApproval.EXPLICIT_CONFIRMED) {
+            val tagId = call.arguments.requireString("tagId")
+            val expectedVersion = call.arguments.requireVersion()
+            val current = store.metadata().tags.firstOrNull { it.id == tagId }
+                ?: throw AgentToolFailure("TAG_NOT_FOUND", "标签不存在：$tagId")
+            if (current.version != expectedVersion) {
+                throw conflict("标签已变化，请重新读取后再试")
+            }
+            val revision = store.deleteTag(tagId, expectedVersion)
+            mapOf("deleted" to true, "tagId" to tagId, "revision" to revision)
+        }
+
+    private suspend fun filterCreate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "filter_create", AgentApproval.PREVIEW_CONFIRMED) {
+            val name = metadataName(call.arguments.requireString("name"), 40)
+            val criteria = validateFilterCriteria(call.arguments.mapValue("criteria"))
+            val saved = store.createFilter(
+                AgentFilter(id = newMetadataId("filter"), name = name, criteria = criteria),
+            )
+            mapOf("filter" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun filterUpdate(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "filter_update", AgentApproval.PREVIEW_CONFIRMED) {
+            val filterId = call.arguments.requireString("filterId")
+            val expectedVersion = call.arguments.requireVersion()
+            val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
+            val allowed = setOf("name", "criteria")
+            val unknown = patch.keys - allowed
+            if (unknown.isNotEmpty()) throw invalid("不支持的字段：${unknown.joinToString()}")
+            if (patch.isEmpty()) throw invalid("patch 不能为空")
+            val current = store.metadata().filters.firstOrNull { it.id == filterId }
+                ?: throw AgentToolFailure("FILTER_NOT_FOUND", "筛选器不存在：$filterId")
+            val updated = current.copy(
+                name = patch["name"]?.let { metadataName(it as? String ?: throw invalid("name 必须是字符串"), 40) }
+                    ?: current.name,
+                criteria = if (patch.containsKey("criteria")) {
+                    validateFilterCriteria(patch.mapValue("criteria"))
+                } else {
+                    current.criteria
+                },
+            )
+            val saved = if (updated == current) {
+                current
+            } else {
+                if (current.version != expectedVersion) {
+                    throw conflict("筛选器已变化，请重新读取后再试")
+                }
+                store.updateFilter(updated, expectedVersion)
+            }
+            mapOf("filter" to saved.toMap(), "revision" to store.metadata().revision)
+        }
+
+    private suspend fun filterDelete(call: AgentToolCall): AgentToolResult =
+        metadataOperation(call, "filter_delete", AgentApproval.EXPLICIT_CONFIRMED) {
+            val filterId = call.arguments.requireString("filterId")
+            val expectedVersion = call.arguments.requireVersion()
+            val current = store.metadata().filters.firstOrNull { it.id == filterId }
+                ?: throw AgentToolFailure("FILTER_NOT_FOUND", "筛选器不存在：$filterId")
+            if (current.version != expectedVersion) {
+                throw conflict("筛选器已变化，请重新读取后再试")
+            }
+            val revision = store.deleteFilter(filterId, expectedVersion)
+            mapOf("deleted" to true, "filterId" to filterId, "revision" to revision)
+        }
+
+    private suspend fun metadataOperation(
+        call: AgentToolCall,
+        tool: String,
+        approval: AgentApproval,
+        body: suspend () -> Map<String, Any?>,
+    ): AgentToolResult {
+        requireApproval(call, approval)
+        val operationId = requireOperationId(call)
+        val previous = loadOperation(operationId, tool)
+        if (previous?.status == AgentOperationStatus.DONE) {
+            return ok(replayed(previous))
+        }
+        savePending(previous, operationId, tool, "", null, call.arguments)
+        val data = body()
+        saveDone(previous, operationId, tool, "", data, call.arguments)
+        return ok(data)
+    }
+
+    private fun validateFilterCriteria(raw: Map<String, Any?>?): Map<String, Any?> {
+        if (raw == null) throw invalid("criteria 不能为空")
+        val allowed = setOf("projectId", "categoryId", "tagId", "priority", "dateScope", "includeCompleted")
+        val unknown = raw.keys - allowed
+        if (unknown.isNotEmpty()) throw invalid("不支持的筛选条件：${unknown.joinToString()}")
+        fun stringValue(key: String, default: String): String {
+            val value = raw[key] ?: return default
+            return value as? String ?: throw invalid("$key 必须是字符串")
+        }
+        val dateScope = stringValue("dateScope", "All")
+        if (dateScope !in FILTER_DATE_SCOPES) throw invalid("dateScope 不合法")
+        val priority = stringValue("priority", "全部")
+        if (priority !in setOf("全部", "none", "low", "medium", "high")) {
+            throw invalid("priority 不合法")
+        }
+        raw["includeCompleted"]?.let {
+            if (it !is Boolean) throw invalid("includeCompleted 必须是布尔值")
+        }
+        return mapOf(
+            "projectId" to stringValue("projectId", "全部"),
+            "categoryId" to stringValue("categoryId", "全部"),
+            "tagId" to stringValue("tagId", "全部"),
+            "priority" to priority,
+            "dateScope" to dateScope,
+            "includeCompleted" to (raw["includeCompleted"] as? Boolean ?: false),
+        )
+    }
+
+    private fun metadataName(raw: String, max: Int): String {
+        val name = raw.trim()
+        if (name.isEmpty() || name.length > max) {
+            throw invalid("名称需为 1 到 $max 个字符")
+        }
+        return name
+    }
+
+    private fun metadataColor(raw: String?, fallback: String): String {
+        val color = raw?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+        if (!AGENT_COLOR.matches(color)) {
+            throw invalid("颜色必须是 #RRGGBB 或 #AARRGGBB")
+        }
+        return color
+    }
+
+    /** Project icons are not part of the local model or the HTTP project contract. */
+    private fun rejectProjectIcon(icon: String?) {
+        if (!icon.isNullOrBlank()) {
+            throw AgentToolFailure("UNSUPPORTED_FIELD", "清单暂不支持图标")
+        }
+    }
+
+    private fun validDate(raw: String, key: String): String {
+        if (!AGENT_DATE.matches(raw)) throw invalid("$key 必须是 YYYY-MM-DD")
+        return raw
+    }
+
+    private fun newMetadataId(prefix: String): String =
+        "${prefix}_agent_${java.util.UUID.randomUUID()}"
+
     private suspend fun loadOperation(operationId: String, tool: String): AgentOperation? {
         val operation = store.getOperation(operationId)
         if (operation != null && operation.tool != tool) {
@@ -369,7 +824,8 @@ class AgentToolExecutor(
         val result = operation.result ?: throw AgentToolFailure("INTERNAL", "操作已完成但缺少结果")
         return when (operation.tool) {
             "task_create" -> result + ("replayed" to true)
-            "task_update", "task_complete", "task_move" -> result + ("reconciled" to true)
+            "task_update", "task_complete", "task_move", "task_restore" -> result + ("reconciled" to true)
+            "task_purge" -> result + ("alreadyPurged" to true)
             "task_delete" -> result + ("alreadyDeleted" to true)
             else -> result
         }
@@ -781,6 +1237,9 @@ private const val AGENT_MAX_CHECKLIST_ITEMS = 100
 private const val AGENT_MAX_CHECKLIST_TITLE = 500
 private const val AGENT_MAX_KANBAN_STATUS = 64
 private const val AGENT_MAX_PARENT_DEPTH = 32
+private const val AGENT_MAX_BATCH_TASKS = 200
 
 private val AGENT_CLOCK = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 private val AGENT_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+private val AGENT_COLOR = Regex("^#([a-fA-F0-9]{6}|[a-fA-F0-9]{8})$")
+private val FILTER_DATE_SCOPES = setOf("All", "Today", "Overdue", "Next7Days", "NoDate")

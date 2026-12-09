@@ -28,8 +28,8 @@ export default function agentSettingsModelsTest() {
       expect(AgentPromptTemplate.validate(long).length > 0).assertTrue();
     });
 
-    it('exposesNineToolsAndWriteFlags', 0, () => {
-      expect(AgentToolCatalog.names().length).assertEqual(9);
+    it('exposesAllToolsAndWriteFlags', 0, () => {
+      expect(AgentToolCatalog.names().length).assertEqual(24);
       expect(AgentToolCatalog.isWrite('task_create')).assertTrue();
       expect(AgentToolCatalog.isWrite('task_delete')).assertTrue();
       expect(AgentToolCatalog.isWrite('task_list')).assertFalse();
@@ -38,8 +38,12 @@ export default function agentSettingsModelsTest() {
     });
 
     it('defaultsNewToolsOnForExistingSelections', 0, () => {
-      expect(AgentToolCatalog.upgradeEnabled(['task_list', 'task_get'], 0).join(','))
-        .assertEqual('task_list,task_get,current_time');
+      const upgraded = AgentToolCatalog.upgradeEnabled(['task_list', 'task_get'], 0);
+      AgentToolCatalog.tools()
+        .filter((tool) => tool.sinceVersion > 0)
+        .forEach((tool) => {
+          expect(upgraded.indexOf(tool.name) >= 0).assertTrue();
+        });
       expect(AgentToolCatalog.upgradeEnabled([], AgentToolCatalog.version()).length).assertEqual(0);
       expect(AgentToolCatalog.upgradeEnabled([], 0, false).length).assertEqual(0);
       expect(AgentToolCatalog.upgradeEnabled(['task_list'], AgentToolCatalog.version()).join(','))
@@ -47,7 +51,7 @@ export default function agentSettingsModelsTest() {
     });
 
     it('distinguishesMissingAndEmptyEnabledTools', 0, () => {
-      expect(AgentToolCatalog.parseEnabled('', false).length).assertEqual(9);
+      expect(AgentToolCatalog.parseEnabled('', false).length).assertEqual(24);
       expect(AgentToolCatalog.parseEnabled('', true).length).assertEqual(0);
       expect(AgentToolCatalog.parseEnabled('[]', true).length).assertEqual(0);
       expect(AgentToolCatalog.parseEnabled('["task_list","task_get","unknown"]', true).join(','))

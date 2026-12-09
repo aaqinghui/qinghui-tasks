@@ -1009,7 +1009,9 @@ export struct AgentPage {
       return;
     }
     const current = this.approval;
-    if (current.name === 'task_delete') {
+    if (current.name === 'task_delete' || current.name === 'task_purge' ||
+      current.name === 'category_delete' || current.name === 'tag_delete' ||
+      current.name === 'filter_delete') {
       this.approvalRejectOnClose = false;
       this.approvalWindow.close(this.getUIContext());
       this.deleteApproval = current;
@@ -1580,15 +1582,45 @@ export struct AgentPage {
     .borderRadius(QhRadius.xl)
   }
 
+  private deleteConfirmTitle(): string {
+    if (this.deleteApproval.name === 'task_purge') return '彻底删除任务？';
+    if (this.deleteApproval.name === 'category_delete') return '删除分类？';
+    if (this.deleteApproval.name === 'tag_delete') return '删除标签？';
+    if (this.deleteApproval.name === 'filter_delete') return '删除筛选器？';
+    return '删除任务？';
+  }
+
+  private deleteConfirmMessage(): string {
+    if (this.deleteApproval.name === 'task_purge') return '彻底删除后无法恢复。';
+    if (this.deleteApproval.name === 'category_delete') {
+      return '仅未使用的分类可以删除；仍有任务使用时会被拒绝，删除后不可恢复。';
+    }
+    if (this.deleteApproval.name === 'tag_delete') {
+      return '任务上的该标签会被移除，删除后不可恢复。';
+    }
+    if (this.deleteApproval.name === 'filter_delete') {
+      return '保存的筛选条件会被移除。';
+    }
+    return '任务会移到最近删除，可在历史记录中恢复。';
+  }
+
+  private deleteConfirmLabel(): string {
+    if (this.deleteApproval.name === 'task_purge') return '彻底删除';
+    if (this.deleteApproval.name === 'category_delete') return '删除分类';
+    if (this.deleteApproval.name === 'tag_delete') return '删除标签';
+    if (this.deleteApproval.name === 'filter_delete') return '删除筛选器';
+    return '删除';
+  }
+
   @Builder
   deleteConfirmPanel() {
     Column({ space: QhSpacing.md }) {
-      Text('删除任务？')
+      Text(this.deleteConfirmTitle())
         .width('100%')
         .fontSize(QhType.titleLargeSize)
         .fontWeight(QhWeights.semibold)
         .fontColor(qhColors(this.dark).ink)
-      Text('任务会移到最近删除，可在历史记录中恢复。')
+      Text(this.deleteConfirmMessage())
         .width('100%')
         .fontSize(QhType.bodyLargeSize)
         .lineHeight(QhType.bodyLargeLine)
@@ -1601,7 +1633,7 @@ export struct AgentPage {
           onTap: () => { this.dismissDelete(); }
         })
         QhTextButton({
-          label: '删除',
+          label: this.deleteConfirmLabel(),
           tone: 'danger',
           dark: this.dark,
           onTap: () => { this.allowDelete(); }

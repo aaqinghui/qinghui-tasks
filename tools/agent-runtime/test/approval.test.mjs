@@ -173,4 +173,54 @@ assert.equal(failedLookups.summary, "移入最近删除");
 assert.match(failedLookups.warning, /最近删除/);
 assert.equal(failedLookups.details.arguments.taskId, "task_1");
 
+
+const purge = buildApprovalPreview("task_purge", {
+  taskId: "task_1",
+  expectedVersion: 3,
+}, { task, projects });
+assert.equal(purge.label, "彻底删除任务");
+assert.equal(purge.title, "彻底删除「交周报」");
+assert.equal(purge.summary, "彻底删除，不可恢复");
+assert.match(purge.warning, /无法恢复/);
+
+const restoreTrash = buildApprovalPreview("task_restore", {
+  taskId: "task_1",
+  expectedVersion: 3,
+}, { task, projects });
+assert.equal(restoreTrash.title, "恢复「交周报」");
+assert.match(restoreTrash.warning, /收集箱/);
+
+const batchSchedule = buildApprovalPreview("task_batch_reschedule", {
+  tasks: [{ taskId: "task_1", expectedVersion: 3 }, { taskId: "task_2", expectedVersion: 1 }],
+  dueDate: "2026-12-20",
+  dueTime: "09:00",
+}, { projects });
+assert.equal(batchSchedule.title, "批量改期");
+assert.match(batchSchedule.summary, /2 个任务/);
+assert.ok(batchSchedule.fields.some((field) => field.label === "任务数" && field.value === "2"));
+assert.match(batchSchedule.warning, /版本/);
+assert.match(batchSchedule.inputSummary, /2 个任务/);
+
+const archive = buildApprovalPreview("project_update", {
+  projectId: "work",
+  expectedVersion: 5,
+  patch: { archived: true },
+}, { projects });
+assert.equal(archive.title, "修改清单「工作」");
+assert.match(archive.warning, /归档/);
+
+const categoryDelete = buildApprovalPreview("category_delete", {
+  categoryId: "work",
+  expectedVersion: 2,
+}, { categories: [{ id: "work", name: "工作" }] });
+assert.equal(categoryDelete.title, "删除分类「工作」");
+assert.match(categoryDelete.warning, /分类/);
+
+const tagDelete = buildApprovalPreview("tag_delete", {
+  tagId: "tag_1",
+  expectedVersion: 4,
+}, { tags: [{ id: "tag_1", name: "紧急" }] });
+assert.equal(tagDelete.title, "删除标签「紧急」");
+assert.match(tagDelete.warning, /标签/);
+
 console.log("approval.test.mjs: OK");

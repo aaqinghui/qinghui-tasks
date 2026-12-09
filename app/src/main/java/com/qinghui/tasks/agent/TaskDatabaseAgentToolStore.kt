@@ -3,14 +3,21 @@ package com.qinghui.tasks.agent
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.AgentOperationRecord
+import com.qinghui.tasks.data.OrganizerKind
+import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskChecklistItem
 import com.qinghui.tasks.data.TaskChecklistItems
+import com.qinghui.tasks.data.TaskDatabase
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskTagIds
+import com.qinghui.tasks.data.TaskWorkspace
+import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.toFilterJson
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskProjectStore
@@ -41,6 +48,7 @@ class TaskDatabaseAgentToolStore(
         val projects = projectStore.all()
         val categories = categoryStore.active()
         val filters = filterStore.all()
+        val tagVersions = tagVersions()
         val tags = projects.flatMap { project ->
             project.tags.map { tag ->
                 AgentTag(
@@ -48,6 +56,7 @@ class TaskDatabaseAgentToolStore(
                     projectId = project.id,
                     name = tag.name,
                     color = tag.color,
+                    version = tagVersions[tag.id] ?: 1L,
                 )
             }
         }.distinctBy { it.id }
@@ -62,12 +71,16 @@ class TaskDatabaseAgentToolStore(
 
     override suspend fun listTasks(query: AgentTaskQuery): AgentTaskPage {
         val metadata = metadata()
-        val all = tasks.all(includeDeleted = false)
+        val includeDeleted = query.status == "deleted"
+        val all = tasks.all(includeDeleted = includeDeleted)
         val filtered = all.asSequence()
             .filter { task ->
-                query.status == "all" ||
-                    (query.status == "completed" && task.completed) ||
-                    (query.status == "open" && !task.completed)
+                when (query.status) {
+                    "deleted" -> task.deleted && task.purgedAt == null
+                    "completed" -> !task.deleted && task.completed
+                    "open" -> !task.deleted && !task.completed
+                    else -> !task.deleted
+                }
             }
             .filter { task -> query.projectId == null || task.projectId == query.projectId }
             .filter { task -> query.categoryId == null || task.categoryId == query.categoryId }
@@ -115,6 +128,218 @@ class TaskDatabaseAgentToolStore(
         return AgentMutation(deleted.toAgentTask(metadata), metadata.revision)
     }
 
+    override suspend fun restoreTask(taskId: String, expectedVersion: Long): AgentMutation {
+        val metadata = metadata()
+        val current = tasks.agentTask(taskId)
+            ?: throw AgentToolFailure("NOT_FOUND", "任务不存在：$taskId")
+        val agentTask = current.toAgentTask(metadata)
+        if (!current.deleted) {
+            return AgentMutation(agentTask, metadata.revision, replayed = true)
+        }
+        if (current.purgedAt != null) {
+            throw AgentToolFailure("INVALID_ARGUMENT", "任务已彻底删除，无法恢复")
+        }
+        if (current.title.isBlank()) {
+            throw AgentToolFailure("INVALID_ARGUMENT", "任务没有可恢复的标题")
+        }
+        if (agentTask.version != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "任务版本已变化，请重新读取后再试")
+        }
+        val project = projectStore.all().firstOrNull { it.id == current.projectId && !it.archived }
+            ?: projectStore.all().first { it.id == "inbox" }
+        val restored = tasks.restore(taskId, project)
+        val nextMetadata = metadata()
+        return AgentMutation(restored.toAgentTask(nextMetadata), nextMetadata.revision)
+    }
+
+    override suspend fun purgeTask(taskId: String, expectedVersion: Long): AgentMutation {
+        val metadata = metadata()
+        val current = tasks.agentTask(taskId)
+            ?: throw AgentToolFailure("NOT_FOUND", "任务不存在：$taskId")
+        val agentTask = current.toAgentTask(metadata)
+        if (!current.deleted) {
+            throw AgentToolFailure("INVALID_ARGUMENT", "任务不在最近删除中")
+        }
+        if (current.purgedAt != null) {
+            return AgentMutation(agentTask, metadata.revision, replayed = true)
+        }
+        if (agentTask.version != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "任务版本已变化，请重新读取后再试")
+        }
+        val purged = tasks.purgeFromTrash(listOf(taskId)).firstOrNull()
+            ?: throw AgentToolFailure("VERSION_CONFLICT", "任务版本已变化，请重新读取后再试")
+        val nextMetadata = metadata()
+        return AgentMutation(purged.toAgentTask(nextMetadata), nextMetadata.revision)
+    }
+
+    override suspend fun createProject(project: AgentProject): AgentProject {
+        val existing = projectStore.all()
+        val created = TaskProject(
+            id = project.id.ifBlank { "project_agent_${UUID.randomUUID()}" },
+            name = project.name.trim(),
+            color = project.color,
+            sort = (existing.filterNot { it.id == "inbox" }.maxOfOrNull { it.sort } ?: 0) + 10,
+            modifiedAt = System.currentTimeMillis(),
+        )
+        OrganizerRepository(appContext).saveProject(TaskWorkspace.generation.value, created)
+        return created.toAgentProject()
+    }
+
+    override suspend fun updateProject(project: AgentProject, expectedVersion: Long): AgentProject {
+        val current = projectStore.all().firstOrNull { it.id == project.id && it.id != "inbox" }
+            ?: throw AgentToolFailure("PROJECT_NOT_FOUND", "清单不存在：${project.id}")
+        if (current.modifiedAt.coerceAtLeast(1L) != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "清单已变化，请重新读取后再试")
+        }
+        val updated = current.copy(
+            name = project.name.trim(),
+            color = project.color,
+            archived = project.archived,
+            modifiedAt = maxOf(System.currentTimeMillis(), current.modifiedAt + 1),
+        )
+        OrganizerRepository(appContext).saveProject(TaskWorkspace.generation.value, updated)
+        return updated.toAgentProject()
+    }
+
+    override suspend fun createCategory(category: AgentCategory): AgentCategory {
+        val created = TaskCategory(
+            id = category.id.ifBlank { "category_agent_${UUID.randomUUID()}" },
+            name = category.name.trim(),
+            color = category.color,
+            icon = category.icon,
+            updatedAt = maxOf(System.currentTimeMillis(), 1L),
+        )
+        categoryStore.save(categoryStore.all() + created, markDirty = true)
+        return created.toAgentCategory()
+    }
+
+    override suspend fun updateCategory(category: AgentCategory, expectedVersion: Long): AgentCategory {
+        val current = categoryStore.active().firstOrNull { it.id == category.id }
+            ?: throw AgentToolFailure("CATEGORY_NOT_FOUND", "分类不存在：${category.id}")
+        if (current.updatedAt.coerceAtLeast(1L) != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "分类已变化，请重新读取后再试")
+        }
+        val updated = current.copy(
+            name = category.name.trim(),
+            color = category.color,
+            icon = category.icon,
+            updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1),
+        )
+        categoryStore.save(
+            categoryStore.all().map { if (it.id == updated.id) updated else it },
+            markDirty = true,
+        )
+        return updated.toAgentCategory()
+    }
+
+    override suspend fun deleteCategory(categoryId: String, expectedVersion: Long): Long {
+        val current = categoryStore.active().firstOrNull { it.id == categoryId }
+            ?: throw AgentToolFailure("CATEGORY_NOT_FOUND", "分类不存在：$categoryId")
+        if (current.updatedAt.coerceAtLeast(1L) != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "分类已变化，请重新读取后再试")
+        }
+        val inUse = tasks.all().count { !it.deleted && it.categoryId == categoryId }
+        if (inUse > 0) {
+            throw AgentToolFailure("CATEGORY_IN_USE", "分类「${current.name}」仍有 $inUse 个任务，请先改用其他分类")
+        }
+        val now = maxOf(System.currentTimeMillis(), current.updatedAt + 1)
+        categoryStore.save(
+            categoryStore.all().map {
+                if (it.id == categoryId) it.copy(updatedAt = now, deletedAt = now) else it
+            },
+            markDirty = true,
+        )
+        return metadata().revision
+    }
+
+    override suspend fun createTag(tag: AgentTag): AgentTag {
+        val created = ProjectTag(
+            id = tag.id.ifBlank { "tag_agent_${UUID.randomUUID()}" },
+            name = tag.name.trim(),
+            color = tag.color,
+        )
+        OrganizerRepository(appContext).saveTags(
+            TaskWorkspace.generation.value,
+            tag.projectId,
+            listOf(created),
+        )
+        return metadata().tags.firstOrNull { it.id == created.id }
+            ?: throw AgentToolFailure("INTERNAL", "标签保存后读取失败")
+    }
+
+    override suspend fun updateTag(tag: AgentTag, expectedVersion: Long): AgentTag {
+        val current = metadata().tags.firstOrNull { it.id == tag.id }
+            ?: throw AgentToolFailure("TAG_NOT_FOUND", "标签不存在：${tag.id}")
+        if (current.projectId != tag.projectId) {
+            throw AgentToolFailure("INVALID_ARGUMENT", "标签不能移到其他清单")
+        }
+        if (current.version != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "标签已变化，请重新读取后再试")
+        }
+        OrganizerRepository(appContext).saveTags(
+            TaskWorkspace.generation.value,
+            current.projectId,
+            listOf(ProjectTag(current.id, tag.name.trim(), tag.color)),
+        )
+        return metadata().tags.firstOrNull { it.id == current.id }
+            ?: throw AgentToolFailure("INTERNAL", "标签保存后读取失败")
+    }
+
+    override suspend fun deleteTag(tagId: String, expectedVersion: Long): Long {
+        val current = metadata().tags.firstOrNull { it.id == tagId }
+            ?: throw AgentToolFailure("TAG_NOT_FOUND", "标签不存在：$tagId")
+        if (current.version != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "标签已变化，请重新读取后再试")
+        }
+        OrganizerRepository(appContext).hideTag(
+            TaskWorkspace.generation.value,
+            current.projectId,
+            ProjectTag(current.id, current.name, current.color),
+        )
+        val now = System.currentTimeMillis()
+        val changed = tasks.all().filter { !it.deleted && tagId in TaskTagIds.decode(it.tagIdsJson) }.map {
+            it.copy(
+                tagIdsJson = TaskTagIds.encode(TaskTagIds.decode(it.tagIdsJson) - tagId),
+                updatedAt = now,
+                dirty = true,
+            )
+        }
+        if (changed.isNotEmpty()) {
+            tasks.upsertAll(changed)
+        }
+        return metadata().revision
+    }
+
+    override suspend fun createFilter(filter: AgentFilter): AgentFilter {
+        val created = filterStore.storeDefinition(null, filter.name, filter.criteria.toFilterCriteria())
+            ?: throw AgentToolFailure("INTERNAL", "筛选器保存失败")
+        return created.toAgentFilter()
+    }
+
+    override suspend fun updateFilter(filter: AgentFilter, expectedVersion: Long): AgentFilter {
+        val current = filterStore.all().firstOrNull { it.id == filter.id }
+            ?: throw AgentToolFailure("FILTER_NOT_FOUND", "筛选器不存在：${filter.id}")
+        if (current.version.coerceAtLeast(1L) != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "筛选器已变化，请重新读取后再试")
+        }
+        val updated = filterStore.storeDefinition(
+            current,
+            filter.name,
+            filter.criteria.toFilterCriteria(),
+        ) ?: throw AgentToolFailure("VERSION_CONFLICT", "筛选器已变化，请重新读取后再试")
+        return updated.toAgentFilter()
+    }
+
+    override suspend fun deleteFilter(filterId: String, expectedVersion: Long): Long {
+        val current = filterStore.all().firstOrNull { it.id == filterId }
+            ?: throw AgentToolFailure("FILTER_NOT_FOUND", "筛选器不存在：$filterId")
+        if (current.version.coerceAtLeast(1L) != expectedVersion) {
+            throw AgentToolFailure("VERSION_CONFLICT", "筛选器已变化，请重新读取后再试")
+        }
+        filterStore.delete(current)
+        return metadata().revision
+    }
+
     override suspend fun getOperation(operationId: String): AgentOperation? {
         val record = tasks.agentOperation(operationId) ?: return null
         return record.toAgentOperation()
@@ -135,6 +360,39 @@ class TaskDatabaseAgentToolStore(
         categories.maxOfOrNull { it.updatedAt } ?: 0L,
         filters.maxOfOrNull { it.updatedAt } ?: 0L,
     )
+
+    /** Organizer edits bump `editedAt`; combine it with the synced version so a local edit
+     * invalidates older expectedVersion values. Legacy-only tags fall back to version 1. */
+    private fun tagVersions(): Map<String, Long> = TaskDatabase(appContext).use { database ->
+        database.organizer().rows(OrganizerKind.Tag).associate { row ->
+            row.key.id to maxOf(row.snapshot.version, row.editedAt, 1L)
+        }
+    }
+
+    private fun Map<String, Any?>.toFilterCriteria(): TaskFilterCriteria {
+        val allowed = setOf("projectId", "categoryId", "tagId", "priority", "dateScope", "includeCompleted")
+        val unknown = keys - allowed
+        if (unknown.isNotEmpty()) {
+            throw AgentToolFailure("INVALID_ARGUMENT", "不支持的筛选条件：${unknown.joinToString()}")
+        }
+        fun stringValue(key: String): String? = this[key]?.let {
+            it as? String ?: throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是字符串")
+        }
+        val dateScope = stringValue("dateScope") ?: TaskFilterDateScope.All.name
+        val scope = TaskFilterDateScope.entries.firstOrNull { it.name == dateScope }
+            ?: throw AgentToolFailure("INVALID_ARGUMENT", "dateScope 不合法")
+        val includeCompleted = this["includeCompleted"]?.let {
+            it as? Boolean ?: throw AgentToolFailure("INVALID_ARGUMENT", "includeCompleted 必须是布尔值")
+        } ?: false
+        return TaskFilterCriteria(
+            projectId = stringValue("projectId") ?: "全部",
+            categoryId = stringValue("categoryId") ?: "全部",
+            tagId = stringValue("tagId") ?: "全部",
+            priority = stringValue("priority") ?: "全部",
+            dateScope = scope,
+            includeCompleted = includeCompleted,
+        )
+    }
 
     private fun TaskProject.toAgentProject() = AgentProject(
         id = id,

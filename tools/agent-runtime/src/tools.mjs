@@ -4,7 +4,14 @@
 // between Android (`metadata_list` returns the map directly) and HarmonyOS
 // (`{task|tasks|metadata, ...}` wrapper), so every accessor accepts both.
 
-export const WRITE_TOOLS = ["task_create", "task_update", "task_complete", "task_move", "task_delete"];
+export const WRITE_TOOLS = [
+  "task_create", "task_update", "task_complete", "task_move", "task_delete",
+  "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
+  "project_create", "project_update",
+  "category_create", "category_update", "category_delete",
+  "tag_create", "tag_update", "tag_delete",
+  "filter_create", "filter_update", "filter_delete",
+];
 
 const TOOL_LABELS = {
   current_time: "获取当前时间",
@@ -16,6 +23,21 @@ const TOOL_LABELS = {
   task_complete: "完成任务",
   task_move: "移动任务",
   task_delete: "删除任务",
+  task_restore: "恢复任务",
+  task_purge: "彻底删除任务",
+  task_batch_reschedule: "批量改期",
+  task_batch_move: "批量移动",
+  project_create: "创建清单",
+  project_update: "修改清单",
+  category_create: "创建分类",
+  category_update: "修改分类",
+  category_delete: "删除分类",
+  tag_create: "创建标签",
+  tag_update: "修改标签",
+  tag_delete: "删除标签",
+  filter_create: "创建筛选器",
+  filter_update: "修改筛选器",
+  filter_delete: "删除筛选器",
 };
 
 const PATCH_LABELS = {
@@ -158,6 +180,7 @@ export function summarizeToolInput(name, args, context = {}) {
       if (query.length > 0) parts.push(`「${query}」`);
       if (value.status === "open") parts.push("未完成");
       else if (value.status === "completed") parts.push("已完成");
+      else if (value.status === "deleted") parts.push("最近删除");
       const from = text(value.from);
       const to = text(value.to);
       if (from.length > 0 && to.length > 0) parts.push(`${from} 至 ${to}`);
@@ -196,9 +219,51 @@ export function summarizeToolInput(name, args, context = {}) {
       const project = projectNameFor(text(value.projectId), context);
       return project.length > 0 ? `移到「${project}」` : "";
     }
+    case "task_batch_reschedule": {
+      const count = Array.isArray(value.tasks) ? value.tasks.length : 0;
+      const when = formatSchedule(value.dueDate, value.dueTime);
+      return [`${count} 个任务`, when].filter(Boolean).join(" · ");
+    }
+    case "task_batch_move": {
+      const count = Array.isArray(value.tasks) ? value.tasks.length : 0;
+      const project = projectNameFor(text(value.projectId), context);
+      return project.length > 0 ? `${count} 个任务 · 移到「${project}」` : `${count} 个任务`;
+    }
+    case "project_create":
+      return [text(value.name), text(value.color)].filter(Boolean).join(" · ");
+    case "project_update": {
+      const patch = object(value.patch) || {};
+      const parts = [];
+      if (text(patch.name).length > 0) parts.push(text(patch.name));
+      if (text(patch.color).length > 0) parts.push(text(patch.color));
+      if (patch.archived === true) parts.push("归档");
+      return parts.join(" · ");
+    }
+    case "category_create":
+      return [text(value.name), text(value.color), text(value.icon)].filter(Boolean).join(" · ");
+    case "category_update": {
+      const patch = object(value.patch) || {};
+      return ["name", "color", "icon"].map((key) => text(patch[key])).filter(Boolean).join(" · ");
+    }
+    case "tag_create":
+      return [text(value.name), projectNameFor(text(value.projectId), context)].filter(Boolean).join(" · ");
+    case "tag_update": {
+      const patch = object(value.patch) || {};
+      return [text(patch.name), text(patch.color)].filter(Boolean).join(" · ");
+    }
+    case "filter_create": {
+      const criteria = object(value.criteria) || {};
+      const parts = [text(value.name)];
+      if (text(criteria.dateScope).length > 0) parts.push(criteria.dateScope);
+      return parts.filter(Boolean).join(" · ");
+    }
+    case "filter_update": {
+      const patch = object(value.patch) || {};
+      return [text(patch.name), patch.criteria ? "更新条件" : ""].filter(Boolean).join(" · ");
+    }
     default:
-      // task_get/complete/delete carry only ids; the row fills in the task title
-      // from the result (or the approval preview) instead.
+      // task_get/complete/delete/restore/purge and metadata deletes carry only ids;
+      // the row fills in the object name from the result (or the approval preview) instead.
       return "";
   }
 }
@@ -274,6 +339,61 @@ export function summarizeToolResult(name, data, isError, context = {}) {
     }
     case "task_delete":
       return "任务已移到最近删除";
+    case "task_restore": {
+      const task = taskOf(data);
+      const title = task ? text(task.title) : "";
+      return title.length > 0 ? `已恢复「${title}」` : "已恢复任务";
+    }
+    case "task_purge":
+      return "已彻底删除任务";
+    case "task_batch_reschedule":
+    case "task_batch_move": {
+      const value = object(data) || {};
+      const updated = Array.isArray(value.updated) ? value.updated.length : 0;
+      const failed = Array.isArray(value.failed) ? value.failed.length : 0;
+      return `已更新 ${updated} 个，失败 ${failed} 个`;
+    }
+    case "project_create": {
+      const project = object(object(data)?.project);
+      return project ? `已创建清单「${text(project.name)}」` : "清单已创建";
+    }
+    case "project_update": {
+      const project = object(object(data)?.project);
+      return project ? `已更新清单「${text(project.name)}」` : "清单已更新";
+    }
+    case "category_create": {
+      const category = object(object(data)?.category);
+      return category ? `已创建分类「${text(category.name)}」` : "分类已创建";
+    }
+    case "category_update": {
+      const category = object(object(data)?.category);
+      return category ? `已更新分类「${text(category.name)}」` : "分类已更新";
+    }
+    case "category_delete":
+      return "分类已删除";
+    case "tag_create": {
+      const tag = object(object(data)?.tag);
+      return tag ? `已创建标签「${text(tag.name)}」` : "标签已创建";
+    }
+    case "tag_update": {
+      const tag = object(object(data)?.tag);
+      return tag ? `已更新标签「${text(tag.name)}」` : "标签已更新";
+    }
+    case "tag_delete": {
+      const value = object(data) || {};
+      const count = typeof value.affectedTasks === "number" ? value.affectedTasks : 0;
+      return count > 0 ? `已删除标签，更新 ${count} 个任务` : "标签已删除";
+    }
+    case "filter_create": {
+      const filter = object(object(data)?.filter);
+      return filter ? `已创建筛选器「${text(filter.name)}」` : "筛选器已创建";
+    }
+    case "filter_update": {
+      const filter = object(object(data)?.filter);
+      return filter ? `已更新筛选器「${text(filter.name)}」` : "筛选器已更新";
+    }
+    case "filter_delete":
+      return "筛选器已删除";
     default:
       return "";
   }
@@ -290,11 +410,58 @@ function approvalVerb(name, args) {
   if (name === "task_complete") {
     return args.completed === false ? "恢复" : "完成";
   }
-  if (name === "task_create") return "创建";
-  if (name === "task_update") return "修改";
-  if (name === "task_move") return "移动";
-  if (name === "task_delete") return "删除";
-  return "执行";
+  switch (name) {
+    case "task_create": return "创建";
+    case "task_update": return "修改";
+    case "task_move": return "移动";
+    case "task_delete": return "删除";
+    case "task_restore": return "恢复";
+    case "task_purge": return "彻底删除";
+    case "task_batch_reschedule": return "批量改期";
+    case "task_batch_move": return "批量移动";
+    case "project_create": return "创建清单";
+    case "project_update": return "修改清单";
+    case "category_create": return "创建分类";
+    case "category_update": return "修改分类";
+    case "category_delete": return "删除分类";
+    case "tag_create": return "创建标签";
+    case "tag_update": return "修改标签";
+    case "tag_delete": return "删除标签";
+    case "filter_create": return "创建筛选器";
+    case "filter_update": return "修改筛选器";
+    case "filter_delete": return "删除筛选器";
+    default: return "执行";
+  }
+}
+
+function listName(items, id) {
+  if (!Array.isArray(items)) {
+    return "";
+  }
+  const key = text(id);
+  const found = items.find((item) => item && item.id === key);
+  return found ? text(found.name) : "";
+}
+
+/** Object name for metadata tools, resolved from the patch or the current metadata. */
+function metadataObjectName(name, args, patch, context) {
+  if (name === "project_create" || name === "category_create" ||
+      name === "tag_create" || name === "filter_create") {
+    return text(args.name);
+  }
+  if (name === "project_update") {
+    return text(patch.name) || listName(context.projects, args.projectId);
+  }
+  if (name === "category_update" || name === "category_delete") {
+    return text(patch.name) || listName(context.categories, args.categoryId);
+  }
+  if (name === "tag_update" || name === "tag_delete") {
+    return text(patch.name) || listName(context.tags, args.tagId);
+  }
+  if (name === "filter_update" || name === "filter_delete") {
+    return text(patch.name) || listName(context.filters, args.filterId);
+  }
+  return "";
 }
 
 function projectIdForApproval(name, args, task, patch) {
@@ -362,7 +529,12 @@ export function buildApprovalPreview(name, args, context = {}) {
   const task = object(context.task);
   const patch = object(value.patch) || {};
   const label = approvalLabel(name, value);
-  const titleName = text(task && task.title) || text(patch.title) || text(value.title);
+  const metadataName = metadataObjectName(name, value, patch, context);
+  const isMetadataTool = ["project_create", "project_update",
+    "category_create", "category_update", "category_delete",
+    "tag_create", "tag_update", "tag_delete",
+    "filter_create", "filter_update", "filter_delete"].includes(name);
+  const titleName = metadataName || text(task && task.title) || text(patch.title) || text(value.title);
   const verb = approvalVerb(name, value);
   const title = titleName.length > 0 ? `${verb}「${titleName}」` : label;
 
@@ -370,10 +542,19 @@ export function buildApprovalPreview(name, args, context = {}) {
   const project = projectNameFor(projectId, context);
   const schedule = effectiveSchedule(name, value, task, patch);
   const fields = [];
-  pushField(fields, "任务", titleName);
-  pushField(fields, "清单", project);
-  pushField(fields, "日期", schedule.date);
-  pushField(fields, "时间", schedule.time);
+  if (isMetadataTool) {
+    pushField(fields, "名称", titleName);
+    pushField(fields, "颜色", text(value.color) || text(patch.color));
+    pushField(fields, "图标", text(value.icon) || text(patch.icon));
+    if (patch.archived === true) {
+      pushField(fields, "状态", "归档");
+    }
+  } else {
+    pushField(fields, "任务", titleName);
+    pushField(fields, "清单", project);
+    pushField(fields, "日期", schedule.date);
+    pushField(fields, "时间", schedule.time);
+  }
 
   if (name === "task_create") {
     pushField(fields, "截止日期", value.deadlineDate);
@@ -420,11 +601,38 @@ export function buildApprovalPreview(name, args, context = {}) {
     pushField(fields, "状态", value.completed === false ? "恢复为未完成" : "标记为已完成");
   } else if (name === "task_delete") {
     pushField(fields, "结果", "移入最近删除");
+  } else if (name === "task_restore") {
+    pushField(fields, "状态", "从最近删除恢复");
+  } else if (name === "task_purge") {
+    pushField(fields, "结果", "彻底删除且不可恢复");
+  } else if (name === "task_batch_reschedule") {
+    pushField(fields, "任务数", String(Array.isArray(value.tasks) ? value.tasks.length : 0));
+    pushField(fields, "日期", schedule.date);
+    pushField(fields, "时间", schedule.time);
+  } else if (name === "task_batch_move") {
+    pushField(fields, "任务数", String(Array.isArray(value.tasks) ? value.tasks.length : 0));
+    pushField(fields, "清单", project);
   }
 
   let warning = "";
   if (name === "task_delete") {
     warning = "任务会移到最近删除，可在历史记录中恢复。";
+  } else if (name === "task_restore") {
+    warning = "恢复后会回到原清单；原清单不可用时进入收集箱。";
+  } else if (name === "task_purge") {
+    warning = "彻底删除后无法恢复。";
+  } else if (name === "task_batch_reschedule") {
+    warning = "只修改版本未变化的任务，其余任务会跳过并在结果中列出。";
+  } else if (name === "task_batch_move") {
+    warning = "只移动版本未变化的任务，其余任务会跳过并在结果中列出。";
+  } else if (name === "project_update" && patch.archived === true) {
+    warning = "归档后清单会从侧栏隐藏，任务仍保留。";
+  } else if (name === "category_delete") {
+    warning = "分类仍有任务使用时会被拒绝，请先改用其他分类。";
+  } else if (name === "tag_delete") {
+    warning = "任务上的该标签会被移除。";
+  } else if (name === "filter_delete") {
+    warning = "删除后不再出现在筛选器列表。";
   } else if (name === "task_move" || (name === "task_update" &&
       Object.prototype.hasOwnProperty.call(patch, "projectId"))) {
     warning = "任务会从当前清单移到目标清单。";
@@ -445,6 +653,18 @@ export function buildApprovalPreview(name, args, context = {}) {
     summary = project.length > 0 ? `移动到「${project}」` : "移动到其他清单";
   } else if (name === "task_delete") {
     summary = "移入最近删除";
+  } else if (name === "task_restore") {
+    summary = "从最近删除恢复";
+  } else if (name === "task_purge") {
+    summary = "彻底删除，不可恢复";
+  } else if (name === "task_batch_reschedule") {
+    const count = Array.isArray(value.tasks) ? value.tasks.length : 0;
+    summary = `把 ${count} 个任务改到 ${formatSchedule(schedule.date, schedule.time)}`;
+  } else if (name === "task_batch_move") {
+    const count = Array.isArray(value.tasks) ? value.tasks.length : 0;
+    summary = project.length > 0 ? `把 ${count} 个任务移到「${project}」` : `移动 ${count} 个任务`;
+  } else if (isMetadataTool) {
+    summary = titleName.length > 0 ? `${verb}「${titleName}」` : verb;
   }
 
   const inputParts = [];
@@ -458,9 +678,9 @@ export function buildApprovalPreview(name, args, context = {}) {
   if (checklistInput !== null) {
     inputParts.push(checklistInput.length > 0 ? `清单项 ${checklistInput.length} 项` : "清空清单项");
   }
-  const inputSummary = inputParts.length > 0
-    ? inputParts.join(" · ")
-    : summarizeToolInput(name, value, context);
+  const inputSummary = (name === "task_batch_reschedule" || name === "task_batch_move" || isMetadataTool)
+    ? summarizeToolInput(name, value, context)
+    : (inputParts.length > 0 ? inputParts.join(" · ") : summarizeToolInput(name, value, context));
 
   return {
     label,
@@ -486,6 +706,15 @@ async function safeRead(readTool, name, args) {
   }
 }
 
+function metadataList(data, key) {
+  const value = object(data);
+  if (!value) {
+    return null;
+  }
+  const metadata = object(value.metadata) || value;
+  return Array.isArray(metadata[key]) ? metadata[key] : null;
+}
+
 /**
  * Enrich a write-tool approval with read-only lookups. Any failure falls back to
  * the arguments-only preview and never blocks the approval event.
@@ -496,14 +725,16 @@ export async function previewApproval(name, args, readTool) {
   let task = null;
   const taskId = text(value.taskId);
   if (taskId.length > 0) {
-    const data = await safeRead(readTool, "task_get", { taskId });
+    const data = await safeRead(readTool, "task_get", { taskId, includeDeleted: true });
     task = data ? taskOf(data) : null;
   }
-  const projectId = projectIdForApproval(name, value, task, patch);
-  let projects = null;
-  if (projectId.length > 0) {
-    const data = await safeRead(readTool, "metadata_list", {});
-    projects = data ? projectsOf(data) : null;
-  }
-  return buildApprovalPreview(name, value, { task, projects });
+  const metadata = await safeRead(readTool, "metadata_list", {});
+  const projects = metadata ? metadataList(metadata, "projects") : null;
+  return buildApprovalPreview(name, value, {
+    task,
+    projects,
+    categories: metadata ? metadataList(metadata, "categories") : null,
+    tags: metadata ? metadataList(metadata, "tags") : null,
+    filters: metadata ? metadataList(metadata, "filters") : null,
+  });
 }

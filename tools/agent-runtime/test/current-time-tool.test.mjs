@@ -12,6 +12,14 @@ const tool = createCurrentTimeTool({
 assert.equal(tool.name, "current_time");
 assert.equal(tool.replay, "safe");
 assert.equal(WRITE_TOOLS.includes(tool.name), false, "current_time must stay read-only");
+assert.equal(WRITE_TOOLS.length, 20, "all newly exposed write tools stay in the approval set");
+for (const name of [
+  "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
+  "project_create", "project_update", "category_create", "category_update", "category_delete",
+  "tag_create", "tag_update", "tag_delete", "filter_create", "filter_update", "filter_delete",
+]) {
+  assert.ok(WRITE_TOOLS.includes(name), `${name} must require approval`);
+}
 
 const first = await tool.execute({}, {});
 assert.equal(first.details.date, "2026-12-08");

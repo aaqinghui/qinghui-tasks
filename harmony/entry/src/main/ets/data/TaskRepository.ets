@@ -32,7 +32,8 @@ import {
   isValidFilterName,
   mergeSavedFilters,
   normalizeFilterName,
-  SavedTaskFilter
+  SavedTaskFilter,
+  TaskFilterCriteria
 } from './TaskFilterLogic';
 import {
   categoryUsageCount,
@@ -1797,7 +1798,7 @@ export class TaskRepository {
 
   getAgentTagsSync(): TaskTag[] {
     const result = this.requireStore().querySqlSync(
-      'SELECT id, project_id, name, color FROM tags ORDER BY name ASC'
+      'SELECT id, project_id, name, color, updated_at FROM tags ORDER BY name ASC'
     );
     const items: TaskTag[] = [];
     try {
@@ -1813,6 +1814,360 @@ export class TaskRepository {
       result.close();
     }
     return items;
+  }
+
+  getAgentTagVersionsSync(): Map<string, number> {
+    const versions = new Map<string, number>();
+    const result = this.requireStore().querySqlSync('SELECT id, updated_at FROM tags');
+    try {
+      while (result.goToNextRow()) {
+        versions.set(result.getString(0), Math.max(1, result.getLong(1)));
+      }
+    } finally {
+      result.close();
+    }
+    return versions;
+  }
+
+  getAgentFiltersSync(): SavedTaskFilter[] {
+    const result = this.requireStore().querySqlSync(
+      `SELECT id, name, criteria_json, version, updated_at, deleted
+       FROM task_filters WHERE deleted = 0
+       ORDER BY name COLLATE NOCASE ASC, id ASC`
+    );
+    const filters: SavedTaskFilter[] = [];
+    try {
+      while (result.goToNextRow()) {
+        filters.push(this.fromFilterResultSet(result));
+      }
+    } finally {
+      result.close();
+    }
+    return filters;
+  }
+
+  /** Local metadata writes from the Agent tool bridge (synchronous, same tables as the UI). */
+  upsertAgentProjectSync(project: TaskProject): void {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const existing = store.querySqlSync(
+        'SELECT version FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.project, project.id]
+      );
+      let version = 0;
+      try {
+        if (existing.goToNextRow()) {
+          version = existing.getLong(0);
+        }
+      } finally {
+        existing.close();
+      }
+      const now = Date.now();
+      const data: ProjectOrganizerData = {
+        name: project.name,
+        color: validProjectColor(project.color) ? project.color : undefined,
+        archived: project.archived
+      };
+      store.insertSync('organizer_entities', {
+        kind: OrganizerKind.project,
+        id: project.id,
+        data_json: JSON.stringify(data),
+        version: version,
+        modified_at: now,
+        mutation_id: util.generateRandomUUID(),
+        flight_json: '',
+        remote_json: '',
+        error_text: ''
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      const row = store.querySqlSync(
+        'SELECT color, color_custom, sort, folder_id, updated_at FROM projects WHERE id = ?', [project.id]);
+      let exists = false;
+      let currentColor = '';
+      let custom = 0;
+      let sort = 0;
+      let folderId = '';
+      let currentUpdatedAt = 0;
+      try {
+        if (row.goToNextRow()) {
+          exists = true;
+          currentColor = row.getString(0);
+          custom = row.getLong(1);
+          sort = row.getLong(2);
+          folderId = row.getString(3);
+          currentUpdatedAt = row.getLong(4);
+        }
+      } finally {
+        row.close();
+      }
+      const projectNow = exists ? Math.max(now, currentUpdatedAt + 1) : now;
+      if (!exists) {
+        const maxSort = store.querySqlSync('SELECT MAX(sort) AS sort FROM projects');
+        try {
+          if (maxSort.goToNextRow()) {
+            sort = maxSort.getLong(maxSort.getColumnIndex('sort')) + 10;
+          }
+        } finally {
+          maxSort.close();
+        }
+      }
+      const nextColor = validProjectColor(project.color) ? project.color : currentColor;
+      const colorChanged = exists && nextColor.length > 0 && nextColor !== currentColor;
+      if (exists) {
+        const predicates = new relationalStore.RdbPredicates('projects');
+        predicates.equalTo('id', project.id);
+        store.updateSync({
+          name: project.name,
+          archived: project.archived ? 1 : 0,
+          color: nextColor.length > 0 ? nextColor : DEFAULT_PROJECT_COLOR,
+          color_custom: colorChanged ? 1 : custom,
+          updated_at: projectNow
+        }, predicates);
+      } else {
+        store.insertSync('projects', {
+          id: project.id,
+          name: project.name,
+          archived: project.archived ? 1 : 0,
+          color: nextColor.length > 0 ? nextColor : DEFAULT_PROJECT_COLOR,
+          color_custom: 1,
+          sort: sort,
+          folder_id: folderId,
+          updated_at: projectNow
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+    publishTaskChanged('', 'project-edit', false);
+  }
+
+  upsertAgentCategorySync(category: TaskCategory): void {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const existing = store.querySqlSync('SELECT updated_at FROM categories WHERE id = ?', [category.id]);
+      let currentUpdatedAt = 0;
+      try {
+        if (existing.goToNextRow()) {
+          currentUpdatedAt = existing.getLong(0);
+        }
+      } finally {
+        existing.close();
+      }
+      store.insertSync('categories', {
+        id: category.id,
+        name: category.name,
+        color: category.color,
+        icon: category.icon,
+        updated_at: Math.max(category.updatedAt > 0 ? category.updatedAt : Date.now(), currentUpdatedAt + 1),
+        deleted_at: 0,
+        dirty: 1
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+    publishTaskChanged('', 'category-edit', false);
+  }
+
+  deleteAgentCategorySync(categoryId: string): number {
+    const usage = categoryUsageCount(this.getAgentTasksSync(false), categoryId);
+    if (usage > 0) {
+      return usage;
+    }
+    const now = Date.now();
+    const store = this.requireStore();
+    const predicates = new relationalStore.RdbPredicates('categories');
+    predicates.equalTo('id', categoryId);
+    store.updateSync({ deleted_at: now, updated_at: now, dirty: 1 }, predicates);
+    publishTaskChanged('', 'category-delete', false);
+    return 0;
+  }
+
+  upsertAgentTagSync(tag: TaskTag): void {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const current = store.querySqlSync('SELECT project_id FROM tags WHERE id = ?', [tag.id]);
+      let exists = false;
+      let projectId = '';
+      try {
+        if (current.goToNextRow()) {
+          exists = true;
+          projectId = current.getString(0);
+        }
+      } finally {
+        current.close();
+      }
+      if (exists && projectId !== tag.projectId) {
+        throw new Error('无法更改标签所属清单');
+      }
+      const versionRow = store.querySqlSync(
+        'SELECT version FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.tag, tag.id]
+      );
+      let version = 0;
+      try {
+        if (versionRow.goToNextRow()) {
+          version = versionRow.getLong(0);
+        }
+      } finally {
+        versionRow.close();
+      }
+      const now = Date.now();
+      const data: TagOrganizerData = {
+        projectId: tag.projectId,
+        name: tag.name,
+        color: tag.color.length > 0 ? tag.color : undefined
+      };
+      store.insertSync('organizer_entities', {
+        kind: OrganizerKind.tag,
+        id: tag.id,
+        data_json: JSON.stringify(data),
+        version: version,
+        modified_at: now,
+        mutation_id: util.generateRandomUUID(),
+        flight_json: '',
+        remote_json: '',
+        error_text: ''
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      const tagRow = store.querySqlSync('SELECT updated_at FROM tags WHERE id = ?', [tag.id]);
+      let currentUpdatedAt = 0;
+      try {
+        if (tagRow.goToNextRow()) {
+          currentUpdatedAt = tagRow.getLong(0);
+        }
+      } finally {
+        tagRow.close();
+      }
+      const tagNow = Math.max(now, currentUpdatedAt + 1);
+      if (exists) {
+        const predicates = new relationalStore.RdbPredicates('tags');
+        predicates.equalTo('id', tag.id);
+        store.updateSync({ name: tag.name, color: tag.color, updated_at: tagNow }, predicates);
+      } else {
+        store.insertSync('tags', {
+          id: tag.id,
+          project_id: tag.projectId,
+          name: tag.name,
+          color: tag.color,
+          updated_at: tagNow
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+    publishTaskChanged('', 'tag-edit', false);
+  }
+
+  deleteAgentTagSync(tagId: string): number {
+    const store = this.requireStore();
+    const tasks = this.getAgentTasksSync(false);
+    const changed: Task[] = [];
+    const now = Date.now();
+    tasks.forEach((task: Task) => {
+      const result = removeTagFromTask(task, tagId, now);
+      if (result.changed) {
+        changed.push(result.task);
+      }
+    });
+    store.beginTransaction();
+    try {
+      const tagResult = store.querySqlSync(
+        'SELECT project_id, name, color FROM tags WHERE id = ?', [tagId]);
+      let tagData: TagOrganizerData | undefined = undefined;
+      try {
+        if (tagResult.goToNextRow()) {
+          tagData = {
+            projectId: tagResult.getString(0),
+            name: tagResult.getString(1),
+            color: tagResult.getString(2) || undefined,
+            deleted: true
+          };
+        }
+      } finally {
+        tagResult.close();
+      }
+      if (tagData === undefined) {
+        throw new Error('标签已不存在');
+      }
+      const versionRow = store.querySqlSync(
+        'SELECT version FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.tag, tagId]
+      );
+      let version = 0;
+      try {
+        if (versionRow.goToNextRow()) {
+          version = versionRow.getLong(0);
+        }
+      } finally {
+        versionRow.close();
+      }
+      store.insertSync('organizer_entities', {
+        kind: OrganizerKind.tag,
+        id: tagId,
+        data_json: JSON.stringify(tagData),
+        version: version,
+        modified_at: now,
+        mutation_id: util.generateRandomUUID(),
+        flight_json: '',
+        remote_json: '',
+        error_text: ''
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      const tagPredicates = new relationalStore.RdbPredicates('tags');
+      tagPredicates.equalTo('id', tagId);
+      store.deleteSync(tagPredicates);
+      changed.forEach((task: Task) => {
+        const predicates = new relationalStore.RdbPredicates('tasks');
+        predicates.equalTo('id', task.id);
+        store.updateSync(this.toValues(task), predicates);
+      });
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('Failed to delete tag and clean task references');
+    }
+    changed.forEach((task: Task) => {
+      this.notifyChanged(task, 'tag-delete');
+    });
+    publishTaskChanged('', 'tag-edit', false);
+    return changed.length;
+  }
+
+  upsertAgentFilterSync(filter: SavedTaskFilter): void {
+    const name = normalizeFilterName(filter.name);
+    if (!isValidFilterName(name)) {
+      throw new Error('Invalid task filter name');
+    }
+    this.requireStore().insertSync('task_filters', {
+      id: filter.id,
+      name: name,
+      criteria_json: encodeFilterCriteria(filter.criteria),
+      version: Math.max(1, filter.version),
+      updated_at: filter.updatedAt > 0 ? filter.updatedAt : Date.now(),
+      dirty: 1,
+      deleted: filter.deleted ? 1 : 0
+    }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+    publishTaskChanged('', 'filter-edit', false);
+  }
+
+  deleteAgentFilterSync(filterId: string): boolean {
+    const filters = this.getAgentFiltersSync();
+    const current = filters.find((filter: SavedTaskFilter) => filter.id === filterId);
+    if (current === undefined) {
+      return false;
+    }
+    const tombstone = current.clone();
+    tombstone.deleted = true;
+    tombstone.version = current.version + 1;
+    tombstone.updatedAt = Date.now();
+    this.upsertAgentFilterSync(tombstone);
+    return true;
   }
 
   getAgentOperationSync(operationId: string): AgentOperationRecord | undefined {
@@ -1904,6 +2259,89 @@ export class TaskRepository {
       store.commit();
       this.notifyChanged(tombstone, 'agent-delete');
       return tombstone;
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
+  restoreAgentTaskSync(taskId: string, expectedVersion: number): Task | undefined {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const task = this.getAgentTaskSync(taskId);
+      if (task === undefined || !task.deleted || task.purgedAt > 0 || task.title.trim().length === 0) {
+        store.rollBack();
+        return undefined;
+      }
+      if (task.version !== expectedVersion) {
+        store.rollBack();
+        return undefined;
+      }
+      const projects = this.getAgentProjectsSync();
+      const projectId = projects.some((project: TaskProject) =>
+        project.id === task.projectId && !project.archived) ? task.projectId : 'inbox';
+      const allowedTags = new Set<string>();
+      this.getAgentTagsSync().forEach((tag: TaskTag) => {
+        if (tag.projectId === projectId) {
+          allowedTags.add(tag.id);
+        }
+      });
+      const active = withTaskProject(task, projectId, allowedTags);
+      const next = withLocalTaskEdit(active, task);
+      next.deleted = false;
+      next.deletedAt = 0;
+      next.purgedAt = 0;
+      const snapshot = parseStoredConflict(task.conflictJson);
+      if (snapshot !== undefined && typeof snapshot.serverEntity.deletedAt === 'string' &&
+        snapshot.serverEntity.deletedAt.length > 0 && (snapshot.serverEntity.version ?? 0) > 0) {
+        next.serverDeleted = true;
+        next.serverVersion = snapshot.serverEntity.version ?? 0;
+        next.serverRevision = Math.max(next.serverRevision, snapshot.revision);
+        next.conflictJson = '';
+      }
+      if (next.serverVersion > 0 && readRestoreIntent(task.restoreJson) === undefined) {
+        const intent: TaskRestoreIntent = {
+          mutationId: util.generateRandomUUID(), projectId: projectId, baseVersion: 0, deletedAt: task.deletedAt,
+          localVersion: task.serverDeleted && !task.dirty && task.conflictJson.length === 0 ? next.version : undefined
+        };
+        next.restoreJson = JSON.stringify(intent);
+      }
+      const predicates = new relationalStore.RdbPredicates('tasks');
+      predicates.equalTo('id', taskId);
+      if (store.updateSync(this.toValues(next), predicates) !== 1) {
+        store.rollBack();
+        return undefined;
+      }
+      store.commit();
+      this.notifyChanged(next, 'agent-restore');
+      return next;
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
+  purgeAgentTaskSync(taskId: string, expectedVersion: number): Task | undefined {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const current = this.getAgentTaskSync(taskId);
+      if (current === undefined || !current.deleted || current.purgedAt > 0 ||
+        current.version !== expectedVersion) {
+        store.rollBack();
+        return undefined;
+      }
+      const next = withTrashPurged(current, Date.now());
+      const predicates = new relationalStore.RdbPredicates('tasks');
+      predicates.equalTo('id', taskId);
+      if (store.updateSync(this.toValues(next), predicates) !== 1) {
+        store.rollBack();
+        return undefined;
+      }
+      store.commit();
+      this.notifyChanged(next, 'agent-purge');
+      return next;
     } catch (error) {
       store.rollBack();
       throw error as Error;

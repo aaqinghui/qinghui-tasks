@@ -306,6 +306,7 @@ export class MetadataListInput {
 
 export class TaskGetInput {
   taskId: string = '';
+  includeDeleted: boolean = false;
 }
 
 export class TaskListInput {
@@ -365,6 +366,156 @@ export class TaskDeleteInput {
   expectedVersion: number = 0;
 }
 
+export class TaskRestoreInput {
+  taskId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class TaskPurgeInput {
+  taskId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class AgentBatchTarget {
+  taskId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class TaskBatchRescheduleInput {
+  tasks: AgentBatchTarget[] = [];
+  dueDate: string = '';
+  dueTime: string | null = null;
+  hasDueTime: boolean = false;
+  endDate: string | null = null;
+  hasEndDate: boolean = false;
+  endTime: string | null = null;
+  hasEndTime: boolean = false;
+  timezone: string | null = null;
+  hasTimezone: boolean = false;
+}
+
+export class TaskBatchMoveInput {
+  tasks: AgentBatchTarget[] = [];
+  projectId: string = '';
+}
+
+export class ProjectCreateInput {
+  name: string = '';
+  color: string | null = null;
+  icon: string | null = null;
+}
+
+export class ProjectPatch {
+  present: string[] = [];
+  name: string | null = null;
+  color: string | null = null;
+  icon: string | null = null;
+  archived: boolean | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class ProjectUpdateInput {
+  projectId: string = '';
+  expectedVersion: number = 0;
+  patch: ProjectPatch = new ProjectPatch();
+}
+
+export class CategoryCreateInput {
+  name: string = '';
+  color: string | null = null;
+  icon: string | null = null;
+}
+
+export class CategoryPatch {
+  present: string[] = [];
+  name: string | null = null;
+  color: string | null = null;
+  icon: string | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class CategoryUpdateInput {
+  categoryId: string = '';
+  expectedVersion: number = 0;
+  patch: CategoryPatch = new CategoryPatch();
+}
+
+export class CategoryDeleteInput {
+  categoryId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class TagCreateInput {
+  projectId: string = '';
+  name: string = '';
+  color: string | null = null;
+}
+
+export class TagPatch {
+  present: string[] = [];
+  name: string | null = null;
+  color: string | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class TagUpdateInput {
+  tagId: string = '';
+  expectedVersion: number = 0;
+  patch: TagPatch = new TagPatch();
+}
+
+export class TagDeleteInput {
+  tagId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class FilterCreateInput {
+  name: string = '';
+  criteria: Object | null = null;
+}
+
+export class FilterPatch {
+  present: string[] = [];
+  name: string | null = null;
+  criteria: Object | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class FilterUpdateInput {
+  filterId: string = '';
+  expectedVersion: number = 0;
+  patch: FilterPatch = new FilterPatch();
+}
+
+export class FilterDeleteInput {
+  filterId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class AgentBatchFailure {
+  taskId: string;
+  code: string;
+  message: string;
+
+  constructor(taskId: string, code: string, message: string) {
+    this.taskId = taskId;
+    this.code = code;
+    this.message = message;
+  }
+}
+
 export class AgentCandidate {
   id: string;
   name: string;
@@ -387,11 +538,21 @@ export class AgentToolResult {
   task: AgentTask | null = null;
   tasks: AgentTask[] | null = null;
   metadata: AgentMetadataSnapshot | null = null;
+  project: AgentProject | null = null;
+  category: AgentCategory | null = null;
+  tag: AgentTag | null = null;
+  filter: AgentFilter | null = null;
+  updated: AgentTask[] = [];
+  failed: AgentBatchFailure[] = [];
+  deleted: boolean = false;
+  purged: boolean = false;
+  alreadyDeleted: boolean = false;
+  alreadyPurged: boolean = false;
+  affectedTasks: number = 0;
   revision: number = 0;
   truncated: boolean = false;
   replayed: boolean = false;
   reconciled: boolean = false;
-  alreadyDeleted: boolean = false;
   warnings: string[] = [];
   details: AgentToolDetails | null = null;
 
