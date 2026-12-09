@@ -1,92 +1,70 @@
 package com.qinghui.tasks
 
 import android.content.Context
-import com.qinghui.tasks.data.PendingSyncFlag
 import com.qinghui.tasks.data.SavedTaskFilter
+import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.defineSavedFilter
 import com.qinghui.tasks.data.mergeSavedFilters
-import com.qinghui.tasks.data.parseSavedTaskFilter
-import com.qinghui.tasks.data.toFilterJson
-import org.json.JSONArray
+import com.qinghui.tasks.data.tombstone
 
-internal class TaskFilterStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("task_filters", Context.MODE_PRIVATE)
-    private val pending = PendingSyncFlag(
-        read = { preferences.getBoolean(KEY_PENDING_SYNC, false) },
-        write = { value -> preferences.edit().putBoolean(KEY_PENDING_SYNC, value).apply() },
-    )
+internal class TaskFilterStore(
+    context: Context,
+    private val databaseName: String = "qinghui_tasks.db",
+) {
+    private val appContext = context.applicationContext
 
-    fun all(includeDeleted: Boolean = false): List<SavedTaskFilter> = runCatching {
-        val raw = preferences.getString(KEY_FILTERS, null) ?: return emptyList()
-        val array = JSONArray(raw)
-        buildList {
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                val filter = parseSavedTaskFilter(item) ?: continue
-                if (includeDeleted || !filter.deleted) add(filter)
-            }
-        }
-    }.getOrDefault(emptyList())
+    fun all(includeDeleted: Boolean = false): List<SavedTaskFilter> {
+        val rows = withDatabase { it.metadata().savedFilters() }
+        return if (includeDeleted) rows else rows.filterNot { it.deleted }
+    }
 
-    fun hasSaved(): Boolean = preferences.contains(KEY_FILTERS)
+    fun hasSaved(): Boolean = withDatabase { it.metadata().filtersSaved() }
 
     /** True when a local create, edit or delete has not been confirmed by any sync channel yet. */
-    fun hasPendingEdits(): Boolean = pending.isPending()
+    fun hasPendingEdits(): Boolean = withDatabase { it.metadata().filtersPending() }
 
     /** Called after a sync channel has accepted or imported every saved filter row. */
-    fun markSynced() = pending.markSynced()
+    fun markSynced() = withDatabase { it.metadata().markFiltersSynced() }
 
-    fun hiddenKeys(): Set<String> = preferences.getStringSet(KEY_HIDDEN, emptySet()).orEmpty().toSet()
+    fun hiddenKeys(): Set<String> = withDatabase { it.metadata().hiddenFilterKeys() }
 
-    fun setVisible(key: String, visible: Boolean): Set<String> = synchronized(preferences) {
+    fun setVisible(key: String, visible: Boolean): Set<String> = synchronized(lock) {
         val next = if (visible) hiddenKeys() - key else hiddenKeys() + key
-        preferences.edit().putStringSet(KEY_HIDDEN, next).apply()
+        withDatabase { it.metadata().setHiddenFilterKeys(next) }
         next
     }
 
     fun storeDefinition(original: SavedTaskFilter?, name: String, criteria: TaskFilterCriteria): SavedTaskFilter? =
-        synchronized(preferences) {
+        synchronized(lock) {
             val rows = all(includeDeleted = true)
-            val next = if (original == null) {
-                SavedTaskFilter(name = name.trim(), criteria = criteria)
-            } else {
-                val current = rows.find { it.id == original.id && !it.deleted } ?: return@synchronized null
-                if (current != original) return@synchronized null
-                current.copy(name = name.trim(), criteria = criteria, version = current.version + 1,
-                    updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
-            }
-            write(rows.filterNot { it.id == next.id } + next)
-            pending.markDirty()
+            val next = defineSavedFilter(rows, original, name, criteria) ?: return@synchronized null
+            write(rows.filterNot { it.id == next.id } + next, markDirty = true)
             next
         }
 
-    fun delete(filter: SavedTaskFilter) = synchronized(preferences) {
+    fun delete(filter: SavedTaskFilter) = synchronized(lock) {
         val rows = all(includeDeleted = true)
         val current = rows.find { it.id == filter.id && !it.deleted } ?: return@synchronized
-        val tombstone = current.copy(updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1),
-            version = current.version + 1, deleted = true)
-        write(rows.filterNot { it.id == current.id } + tombstone)
+        write(rows.filterNot { it.id == current.id } + current.tombstone(), markDirty = true)
         setVisible(customTaskFilterKey(current.id), true)
-        pending.markDirty()
         Unit
     }
 
-    fun merge(filters: List<SavedTaskFilter>, markDirty: Boolean = false) = synchronized(preferences) {
-        write(mergeSavedFilters(all(includeDeleted = true), filters))
-        if (markDirty) pending.markDirty()
+    fun merge(filters: List<SavedTaskFilter>, markDirty: Boolean = false) = synchronized(lock) {
+        write(mergeSavedFilters(all(includeDeleted = true), filters), markDirty)
     }
 
-    fun save(filters: List<SavedTaskFilter>) = synchronized(preferences) { write(filters) }
+    fun save(filters: List<SavedTaskFilter>) = synchronized(lock) { write(filters, markDirty = false) }
 
-    private fun write(filters: List<SavedTaskFilter>) {
-        val array = JSONArray()
-        filters.forEach { array.put(it.toFilterJson()) }
-        preferences.edit().putString(KEY_FILTERS, array.toString()).apply()
+    private fun write(filters: List<SavedTaskFilter>, markDirty: Boolean) {
+        withDatabase { it.metadata().saveSavedFilters(filters, markDirty) }
     }
+
+    private inline fun <T> withDatabase(block: (TaskDatabase) -> T): T =
+        TaskDatabase(appContext, databaseName).use(block)
 
     private companion object {
-        const val KEY_HIDDEN = "hidden_navigation_filter_keys"
-        const val KEY_FILTERS = "saved_filters_json"
-        const val KEY_PENDING_SYNC = "filters_pending_sync"
+        val lock = Any()
     }
 }
