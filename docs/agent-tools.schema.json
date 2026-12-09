@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://qinghui.local/schemas/agent-tools.schema.json",
   "title": "清辉清单 Agent 工具契约",
-  "description": "第一版 Agent 页面工具目录（8 个工具，已冻结）。后续最近删除、批量、清单/分类/标签/筛选器写入见 docs/AGENT_TOOL_AUDIT.md 9.4；本文件不随移动端目录扩展。",
+  "description": "第一版 Agent 页面工具契约（8 个工具，已冻结）。后续最近删除、批量、清单/分类/标签/筛选器写入见 docs/AGENT_TOOL_AUDIT.md 9.4；运行时 tools/agent-runtime/src/tools.mjs 的 QINGHUI_TOOLS 是当前 24 个工具的权威目录，本文件只描述冻结的第一版。",
   "x-status": "draft",
   "x-schema-version": 1,
   "x-default-reminder-policy": "创建时 dueTime 存在且未提供 reminderTimes，工具层写入 [dueTime]；更新时省略 reminderTimes 则保持现有额外提醒，客户端仍按新的 dueTime 自动登记开始时间提醒。reminderTimes 为空只清除额外提醒，不取消开始时间提醒。",
@@ -862,7 +862,7 @@
           "items": {
             "$ref": "#/$defs/TagName"
           },
-          "description": "不存在的标签会按名称创建；这是现有服务端行为。"
+          "description": "目标清单中不存在的标签会返回 TAG_NOT_FOUND，不会按名称自动创建。"
         },
         "reminderTimes": {
           "type": "array",
