@@ -75,6 +75,7 @@ class AgentSettingsTest {
         )
         val all = AgentToolCatalog.names
         assertEquals(all, AgentToolCatalog.upgradeEnabled(all, 0))
+        assertEquals(emptySet<String>(), AgentToolCatalog.upgradeEnabled(emptySet(), 0, addNewTools = false))
         assertEquals(emptySet<String>(), AgentToolCatalog.upgradeEnabled(emptySet(), AgentToolCatalog.VERSION))
         assertEquals(
             oldTools,

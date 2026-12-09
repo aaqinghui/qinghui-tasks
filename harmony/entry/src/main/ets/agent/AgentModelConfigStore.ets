@@ -643,8 +643,10 @@ export class AgentModelConfigStore {
       return parsed;
     }
     // Tools introduced after the stored version default on once; an explicit save records
-    // the current version so turning the tool off later stays off.
-    const upgraded = AgentToolCatalog.upgradeEnabled(parsed, storedVersion);
+    // the current version so turning the tool off later stays off. An explicit all-off
+    // selection stays off instead of gaining the new tool.
+    const explicitAllOff = present && parsed.length === 0;
+    const upgraded = AgentToolCatalog.upgradeEnabled(parsed, storedVersion, !explicitAllOff);
     if (present) {
       const known = AgentToolCatalog.names().filter((name: string) => upgraded.indexOf(name) >= 0);
       this.store.putSync(PREF_ENABLED_TOOLS, JSON.stringify(known));

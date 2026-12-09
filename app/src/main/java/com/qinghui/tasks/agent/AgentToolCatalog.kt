@@ -49,9 +49,15 @@ object AgentToolCatalog {
     /**
      * Existing installs saved only the tools known at the time. Add tools introduced since
      * then once; after the store records [VERSION], an explicit off choice stays off.
+     * An explicit all-off selection (present but empty) stays empty; only a missing key
+     * defaults to all tools.
      */
-    fun upgradeEnabled(parsed: Set<String>, storedVersion: Int): Set<String> {
-        if (storedVersion >= VERSION) {
+    fun upgradeEnabled(
+        parsed: Set<String>,
+        storedVersion: Int,
+        addNewTools: Boolean = true,
+    ): Set<String> {
+        if (!addNewTools || storedVersion >= VERSION) {
             return parsed
         }
         return parsed + introducedAfter(storedVersion)

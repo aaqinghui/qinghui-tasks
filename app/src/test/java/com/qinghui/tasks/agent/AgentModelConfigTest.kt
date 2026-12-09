@@ -330,6 +330,20 @@ class AgentModelConfigTest {
     }
 
     @Test
+    fun explicitAllOffStaysOffOnUpgrade() {
+        val preferences = configured().apply {
+            values[AgentConfigKeys.ENABLED_TOOLS] = "[]"
+        }
+        val store = store(preferences)
+
+        assertEquals(emptySet<String>(), store.loadDraft().enabledTools)
+        assertEquals(
+            AgentToolCatalog.VERSION.toString(),
+            preferences.values[AgentConfigKeys.TOOLS_VERSION],
+        )
+    }
+
+    @Test
     fun fieldSavesWorkBeforeAKeyIsConfigured() {
         val store = store(FakePreferences())
 

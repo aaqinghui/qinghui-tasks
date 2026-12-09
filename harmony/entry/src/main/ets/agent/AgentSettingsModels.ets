@@ -58,9 +58,11 @@ export class AgentToolCatalog {
   /**
    * Existing installs saved only the tools known at the time. Add tools introduced since
    * then once; after the store records version(), an explicit off choice stays off.
+   * An explicit all-off selection (present but empty) stays empty; only a missing key
+   * defaults to all tools.
    */
-  static upgradeEnabled(parsed: string[], storedVersion: number): string[] {
-    if (storedVersion >= AgentToolCatalog.version()) {
+  static upgradeEnabled(parsed: string[], storedVersion: number, addNewTools: boolean = true): string[] {
+    if (!addNewTools || storedVersion >= AgentToolCatalog.version()) {
       return parsed;
     }
     const upgraded = parsed.slice();

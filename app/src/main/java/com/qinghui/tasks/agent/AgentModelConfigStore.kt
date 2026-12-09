@@ -721,7 +721,12 @@ class AgentModelConfigStore internal constructor(
         if (storedVersion >= AgentToolCatalog.VERSION) {
             return parsed
         }
-        val upgraded = AgentToolCatalog.upgradeEnabled(parsed, storedVersion)
+        val explicitAllOff = present && parsed.isEmpty()
+        val upgraded = AgentToolCatalog.upgradeEnabled(
+            parsed,
+            storedVersion,
+            addNewTools = !explicitAllOff,
+        )
         if (present) {
             val known = AgentToolCatalog.tools.map { it.name }.filter { it in upgraded }
             preferences.putString(AgentConfigKeys.ENABLED_TOOLS, JSONArray(known).toString())

@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "sync": "node scripts/sync-assets.mjs",
-    "test": "node test/instructions.test.mjs && node test/config.test.mjs && node test/catalog.test.mjs && node test/remote-models.test.mjs && node test/snapshot.test.mjs && node test/approval.test.mjs && node test/models-event.test.mjs && node test/configure.test.mjs && node test/markdown.test.mjs && node test/runtime.test.mjs",
+    "test": "node test/instructions.test.mjs && node test/current-time-tool.test.mjs && node test/config.test.mjs && node test/catalog.test.mjs && node test/remote-models.test.mjs && node test/snapshot.test.mjs && node test/approval.test.mjs && node test/models-event.test.mjs && node test/configure.test.mjs && node test/markdown.test.mjs && node test/runtime.test.mjs",
     "test:markdown": "node test/markdown.test.mjs"
   },
   "dependencies": {

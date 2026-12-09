@@ -41,6 +41,7 @@ export default function agentSettingsModelsTest() {
       expect(AgentToolCatalog.upgradeEnabled(['task_list', 'task_get'], 0).join(','))
         .assertEqual('task_list,task_get,current_time');
       expect(AgentToolCatalog.upgradeEnabled([], AgentToolCatalog.version()).length).assertEqual(0);
+      expect(AgentToolCatalog.upgradeEnabled([], 0, false).length).assertEqual(0);
       expect(AgentToolCatalog.upgradeEnabled(['task_list'], AgentToolCatalog.version()).join(','))
         .assertEqual('task_list');
     });

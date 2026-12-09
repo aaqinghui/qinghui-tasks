@@ -2,14 +2,28 @@ export const TEMPLATE_VARIABLES = ["time", "date", "datetime", "timezone", "week
 export const DEFAULT_TIMEZONE = "Asia/Shanghai";
 export const MAX_PROMPT_TEMPLATE_LENGTH = 2000;
 
+function validTimeZone(value) {
+  const candidate = typeof value === "string" ? value.trim() : "";
+  if (candidate.length === 0) {
+    return "";
+  }
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: candidate }).format(new Date(0));
+    return candidate;
+  } catch (_) {
+    return "";
+  }
+}
+
 function resolvedTimeZone(config) {
-  if (config && typeof config.timezone === "string" && config.timezone.trim().length > 0) {
-    return config.timezone.trim();
+  const configured = validTimeZone(config && config.timezone);
+  if (configured.length > 0) {
+    return configured;
   }
   const resolved = typeof Intl !== "undefined" && Intl.DateTimeFormat
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
     : "";
-  return resolved || DEFAULT_TIMEZONE;
+  return validTimeZone(resolved) || DEFAULT_TIMEZONE;
 }
 
 function formatInZone(now, timeZone, options) {

@@ -63,6 +63,16 @@ assert.equal(clock.timezone, "Asia/Shanghai");
 assert.equal(clock.iso, "2026-12-08T12:34:00.000Z");
 assert.equal(clock.epochMillis, Date.parse("2026-12-08T12:34:00Z"));
 
+const invalidZone = timeParts({ now: shanghai.now, timezone: "Mars/Base" });
+assert.notEqual(invalidZone.timezone, "Mars/Base");
+assert.match(invalidZone.datetime, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+const invalidClock = currentTimeData(
+  { timezone: "Mars/Base" },
+  new Date("2026-12-08T12:34:00Z"),
+);
+assert.notEqual(invalidClock.timezone, "Mars/Base");
+assert.equal(invalidClock.date, invalidZone.date);
+
 const withTools = buildInstructions(shanghai, { tools: all, promptTemplate: "" });
 assert.match(withTools, /时区：Asia\/Shanghai/);
 assert.match(withTools, /先调用 current_time/);
