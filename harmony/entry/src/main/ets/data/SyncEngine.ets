@@ -900,7 +900,9 @@ export class SyncEngine {
         s3AutoSyncEnabled
       );
       if (decision.shouldCancelWork) {
-        this.backgroundScheduler.cancel();
+        if (!await this.s3Preferences.hasStoredConfig()) {
+          this.backgroundScheduler.cancel();
+        }
       }
       return new SyncOutcome(SyncTaskStatus.idle, decision.reason);
     }

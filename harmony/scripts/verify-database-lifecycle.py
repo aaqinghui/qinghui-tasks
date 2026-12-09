@@ -174,9 +174,9 @@ INSERT INTO tasks (id,title,project_id,category_id,updated_at,deleted,dirty,serv
   VALUES ('server-trash','远端删除任务','inbox','life',200,1,0,5);
 PRAGMA user_version=5;
 """)
-SCHEMA_VERSION = "13"
+SCHEMA_VERSION = "15"
 LIFECYCLE_COLUMNS = "completed_at,deadline_date,deleted_at,purged_at,restore_json,server_deleted"
-EXPECTED_TABLES = "categories,organizer_cursor,organizer_entities,projects,tags,task_filters,tasks"
+EXPECTED_TABLES = "agent_operations,categories,organizer_cursor,organizer_entities,project_folders,projects,tags,task_filters,tasks"
 SORT_DEFAULT_SQL = "SELECT dflt_value FROM pragma_table_info('tasks') WHERE name='sort_order';"
 SORT_VALUE_SQL = "SELECT sort_order FROM tasks WHERE id='upgrade-task';"
 

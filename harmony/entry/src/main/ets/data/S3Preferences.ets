@@ -114,6 +114,21 @@ export class S3Preferences {
     await this.store.flush();
   }
 
+  /** True when the user has filled every S3 field, even if the secret is temporarily unreadable. */
+  async hasStoredConfig(): Promise<boolean> {
+    try {
+      const endpoint = (await this.getEndpoint()).trim();
+      const bucket = (await this.getBucket()).trim();
+      const objectKey = (await this.getObjectKey()).trim().replace(/^\/+/, '');
+      const region = (await this.getRegion()).trim();
+      const accessKeyId = (await this.getAccessKeyId()).trim();
+      return endpoint.length > 0 && bucket.length > 0 && objectKey.length > 0 &&
+        region.length > 0 && accessKeyId.length > 0;
+    } catch (error) {
+      return false;
+    }
+  }
+
   async loadConfig(): Promise<S3Config | undefined> {
     try {
       const endpoint = (await this.getEndpoint()).trim();
