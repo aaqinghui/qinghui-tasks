@@ -10,7 +10,7 @@
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
 - 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡，由 `QhDialogWindow` 以窗口级底部操作表打开 `QhContextMenu`，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才启用 `copyOption(CopyOptions.LocalDevice)`，再次长按文字选择；代码块保留自己的复制按钮。
 - 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
-- 输入区使用 `AgentPage.ets` 的 `composer()`：思考程度入口为 `QhAgentThinkingChip.ets` 紧凑胶囊，发送/停止为 36vp 紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
+- 输入区使用 `AgentPage.ets` 的 `composer()`：思考程度入口为 `QhAgentThinkingChip.ets` 紧凑胶囊，发送为 40vp、停止为 36vp 的紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
 - 顶栏模型名由 `QhAgentModelMenu.ets` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；锚定用 `bindPopup`，底部布局用 `bindSheet`。顶栏和菜单内的模型名单行、字号固定，不随系统字体缩放，避免截断或换行。
 - 助手消息内使用 `AgentMessageContent.ets` 的思考行（默认折叠）和工具行（状态、输入/结果摘要、详情）；工具结果带任务时内嵌业务卡。
 - 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。

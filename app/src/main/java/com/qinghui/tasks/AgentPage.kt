@@ -685,7 +685,7 @@ internal fun AgentPage(
                     BackToLatestButton(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = QhSpacing.md, bottom = QhSpacing.sm),
+                            .padding(end = QhSpacing.xs, bottom = QhSpacing.sm),
                         onClick = {
                             followLatest = true
                             scope.launch {

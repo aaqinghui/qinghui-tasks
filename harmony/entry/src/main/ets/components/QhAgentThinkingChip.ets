@@ -1,4 +1,4 @@
-import { QhRadius, qhColors } from '../theme/QinghuiTheme';
+import { QhMotion, QhRadius, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 
 /**
@@ -12,6 +12,7 @@ export struct QhAgentThinkingChip {
   @Param label: string = '';
   @Param dark: boolean = false;
   @Event onTap: () => void = () => {};
+  @Local pressed: boolean = false;
 
   build() {
     Row() {
@@ -28,8 +29,17 @@ export struct QhAgentThinkingChip {
       .backgroundColor(qhColors(this.dark).controlSurface)
       .borderRadius(QhRadius.pill)
     }
-    .height(36)
+    .height(40)
     .alignItems(VerticalAlign.Center)
+    .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
+    .animation({ duration: QhMotion.pressMs })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.pressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = false;
+      }
+    })
     .onClick(() => { this.onTap(); })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)

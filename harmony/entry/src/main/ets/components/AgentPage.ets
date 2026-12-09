@@ -24,7 +24,7 @@ import { AgentProviderSettingsPage } from './AgentProviderSettingsPage';
 import { AgentPromptManagerPage } from './AgentPromptPages';
 import { AgentSystemPromptPage } from './AgentSystemPromptPage';
 import { AgentToolSettingsPage } from './AgentToolSettingsPage';
-import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
 import { AgentPrompt } from '../agent/AgentPromptModels';
@@ -177,6 +177,7 @@ export struct AgentPage {
   @Local contextMessageText: string = '';
   @Local contextPlain: string = '';
   @Local followLatest: boolean = true;
+  @Local backPressed: boolean = false;
   @Local thinkingExpanded: string[] = [];
   @Local toolExpanded: string[] = [];
   @Local subPage: string = '';
@@ -1334,8 +1335,18 @@ export struct AgentPage {
     .border({ width: 0.5, color: qhColors(this.dark).line })
     .borderRadius(20)
     .shadow({ radius: 8, color: qhColors(this.dark).shadowMedium, offsetX: 0, offsetY: 2 })
-    .margin({ right: QhSpacing.md, bottom: QhSpacing.sm })
+    .margin({ right: QhSpacing.xs, bottom: QhSpacing.sm })
+    .scale({ x: this.backPressed ? 0.94 : 1, y: this.backPressed ? 0.94 : 1 })
+    .animation({ duration: QhMotion.pressMs })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.backPressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.backPressed = false;
+      }
+    })
     .onClick(() => {
+      this.backPressed = false;
       this.followLatest = true;
       this.agentScroller.scrollEdge(Edge.Bottom);
     })
@@ -1478,10 +1489,10 @@ export struct AgentPage {
                 .fontColor(qhColors(this.dark).ink)
                 .maxLines(1)
             }
-            .height(32)
+            .height(36)
             .padding({ left: 12, right: 12 })
             .backgroundColor(qhColors(this.dark).controlSurface)
-            .borderRadius(16)
+            .borderRadius(18)
             .onClick(() => { this.host.stopGeneration(); })
             .accessibilityGroup(true)
             .accessibilityRole(AccessibilityRoleType.BUTTON)
@@ -1492,12 +1503,12 @@ export struct AgentPage {
                 name: 'arrow_up',
                 color: this.canSend()
                   ? qhColors(this.dark).surface : qhColors(this.dark).muted,
-                iconSize: 18
+                iconSize: 20
               })
             }
-            .width(36)
-            .height(36)
-            .borderRadius(18)
+            .width(40)
+            .height(40)
+            .borderRadius(20)
             .backgroundColor(this.canSend()
               ? qhColors(this.dark).ink : qhColors(this.dark).controlSurface)
             .onClick(() => {
@@ -1511,7 +1522,7 @@ export struct AgentPage {
           }
         }
         .width('100%')
-        .height(36)
+        .height(40)
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')

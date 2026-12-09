@@ -45,7 +45,7 @@ internal fun QhAgentThinkingChip(
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 40.dp)
             .pressScale(interaction, pressedScale = 0.96f)
             .clickable(
                 interactionSource = interaction,

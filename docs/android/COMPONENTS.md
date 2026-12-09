@@ -18,7 +18,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
 - 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡打开窗口级 `QhContextMenu` 底部操作表，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才进入 `SelectionContainer`，再次长按文字选择；代码块保留自己的复制按钮。
 - 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
-- 输入区使用 `AgentComposer`：思考程度入口为 `QhAgentThinkingChip` 紧凑胶囊，发送/停止为 36dp 紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
+- 输入区使用 `AgentComposer`：思考程度入口为 `QhAgentThinkingChip` 紧凑胶囊，发送为 40dp、停止为 36dp 的紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
 - 顶栏模型名由 `QhAgentModelMenu` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；窄屏走底部面板，宽屏走锚定菜单。顶栏和菜单内的模型名单行、字号固定，不随系统字体缩放，避免截断或换行。
 - 助手消息内使用 `QhAgentThinkingRow` 显示思考过程（默认折叠）和 `QhAgentToolRow` 显示工具状态、输入/结果摘要与详情；工具结果带任务时内嵌业务卡。
 - 写工具由 `QhAgentApprovalSheet` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。

@@ -182,6 +182,7 @@ internal fun AgentComposer(
 ) {
     val fixedLabel = MaterialTheme.typography.labelMedium
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val stopInteraction = remember { MutableInteractionSource() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -217,7 +218,7 @@ internal fun AgentComposer(
                     ),
                 )
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 36.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (thinkingLabel != null) {
@@ -227,10 +228,15 @@ internal fun AgentComposer(
                     if (busy) {
                         Box(
                             Modifier
-                                .heightIn(min = 32.dp)
+                                .heightIn(min = 36.dp)
                                 .clip(CircleShape)
                                 .background(ControlSurface)
-                                .clickable(onClick = onStop)
+                                .pressScale(stopInteraction, pressedScale = 0.96f)
+                                .clickable(
+                                    interactionSource = stopInteraction,
+                                    indication = null,
+                                    onClick = onStop,
+                                )
                                 .semantics { role = Role.Button }
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
@@ -249,7 +255,7 @@ internal fun AgentComposer(
                         val active = enabled && draft.isNotBlank()
                         Box(
                             Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .background(
                                     if (active) Ink else ControlSurface,
                                     CircleShape,
@@ -259,13 +265,13 @@ internal fun AgentComposer(
                             QhIconButton(
                                 onClick = { if (draft.isNotBlank()) onSend() },
                                 enabled = active,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 QhIcon(
                                     Icons.Filled.ArrowUpward,
                                     "发送",
                                     tint = if (active) com.qinghui.tasks.Surface else Muted,
-                                    size = 18.dp,
+                                    size = 20.dp,
                                 )
                             }
                         }
