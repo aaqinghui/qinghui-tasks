@@ -36,6 +36,8 @@ type organizerResult struct {
 	Entity   organizerEntity `json:"entity"`
 }
 
+var errCategoryInUse = errors.New("category still has tasks")
+
 func digestKey(data []byte) string {
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
@@ -76,6 +78,8 @@ func (s *Server) writeOrganizer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]any{"error": map[string]string{"code": "CONFLICT", "message": "Organizer version is stale"}, "revision": result.Revision, "entity": result.Entity})
 	case errors.Is(err, errProjectMutationReused):
 		writeError(w, 409, "MUTATION_REUSED", "Use a new mutationId for a different edit")
+	case errors.Is(err, errCategoryInUse):
+		writeError(w, http.StatusConflict, "CATEGORY_IN_USE", "Category still has tasks")
 	case errors.Is(err, errInvariant):
 		writeValidationOrInvariant(w, err)
 	case err != nil:
@@ -123,6 +127,27 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 		data, err = finalTagData(tx, workspaceID, current, found, data)
 		if err != nil {
 			return result, err
+		}
+	}
+	if kind == "category" {
+		var category organizerCategory
+		if json.Unmarshal(data, &category) == nil && category.Deleted {
+			alreadyDeleted := false
+			if found {
+				var prior organizerCategory
+				alreadyDeleted = json.Unmarshal(current.Data, &prior) == nil && prior.Deleted
+			}
+			if !alreadyDeleted {
+				var count int64
+				if err := tx.Model(&store.Task{}).
+					Where("workspace_id = ? AND category_id = ? AND deleted_at IS NULL", workspaceID, id).
+					Count(&count).Error; err != nil {
+					return result, err
+				}
+				if count > 0 {
+					return result, errCategoryInUse
+				}
+			}
 		}
 	}
 	if !found || !sameJSON(current.Data, data) {
