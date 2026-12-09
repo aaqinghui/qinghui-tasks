@@ -19,7 +19,7 @@ import { OrganizerStore } from './OrganizerStore';
 import { AgentOperationRecord, agentOperationValues } from './AgentOperationRecord';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
+import { normalizeTaskSortOrder, ProjectFolder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
 import {
   cloneTask, withCompleted, withDeleted, withLocalTaskEdit, withTrashPurged, withoutTrashPurge
 } from './TaskLogic';
@@ -60,7 +60,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 14;
+const DATABASE_VERSION: number = 15;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -76,6 +76,8 @@ const TASK_COLUMNS: string[] = [
   'end_date',
   'end_time',
   'deadline_date',
+  'timezone',
+  'all_day',
   'url',
   'priority',
   'completed',
@@ -158,7 +160,20 @@ export class TaskRepository {
         archived INTEGER NOT NULL DEFAULT 0,
         color TEXT NOT NULL DEFAULT '#5479D4',
         color_custom INTEGER NOT NULL DEFAULT 0,
+        sort INTEGER NOT NULL DEFAULT 0,
+        folder_id TEXT NOT NULL DEFAULT '',
         updated_at INTEGER NOT NULL
+      )`
+    );
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS project_folders (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT '📂',
+        parent_id TEXT NOT NULL DEFAULT '',
+        sort INTEGER NOT NULL DEFAULT 0,
+        collapsed INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0
       )`
     );
     await store.executeSql(
@@ -194,6 +209,8 @@ export class TaskRepository {
         end_date TEXT NOT NULL DEFAULT '',
         end_time TEXT NOT NULL DEFAULT '',
         deadline_date TEXT NOT NULL DEFAULT '',
+        timezone TEXT NOT NULL DEFAULT '',
+        all_day INTEGER NOT NULL DEFAULT -1,
         url TEXT NOT NULL DEFAULT '',
         priority TEXT NOT NULL DEFAULT 'none',
         completed INTEGER NOT NULL DEFAULT 0,
@@ -335,6 +352,29 @@ export class TaskRepository {
     if (store.version < 14) {
       await this.createAgentOperations(store);
     }
+    if (store.version < 15) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'tasks', 'timezone',
+          "ALTER TABLE tasks ADD COLUMN timezone TEXT NOT NULL DEFAULT ''");
+        await this.addColumn(transaction, 'tasks', 'all_day',
+          'ALTER TABLE tasks ADD COLUMN all_day INTEGER NOT NULL DEFAULT -1');
+        await this.addColumn(transaction, 'projects', 'sort',
+          'ALTER TABLE projects ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+        await this.addColumn(transaction, 'projects', 'folder_id',
+          "ALTER TABLE projects ADD COLUMN folder_id TEXT NOT NULL DEFAULT ''");
+      }, store);
+      await store.executeSql(
+        `CREATE TABLE IF NOT EXISTS project_folders (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          icon TEXT NOT NULL DEFAULT '📂',
+          parent_id TEXT NOT NULL DEFAULT '',
+          sort INTEGER NOT NULL DEFAULT 0,
+          collapsed INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        )`
+      );
+    }
   }
 
   private async createAgentOperations(store: relationalStore.RdbStore): Promise<void> {
@@ -422,6 +462,8 @@ export class TaskRepository {
       end_date: task.endDate,
       end_time: task.endTime,
       deadline_date: task.deadlineDate,
+      timezone: task.timezone,
+      all_day: task.allDay ? 1 : 0,
       url: task.url,
       priority: task.priority,
       completed: task.completed ? 1 : 0,
@@ -470,6 +512,10 @@ export class TaskRepository {
     task.endDate = result.getString(result.getColumnIndex('end_date'));
     task.endTime = result.getString(result.getColumnIndex('end_time'));
     task.deadlineDate = result.getString(result.getColumnIndex('deadline_date'));
+    task.timezone = result.getString(result.getColumnIndex('timezone'));
+    const allDayRaw = result.getLong(result.getColumnIndex('all_day'));
+    task.allDay = allDayRaw >= 0 ? allDayRaw === 1
+      : task.scheduleTime.length === 0 && task.endTime.length === 0;
     task.url = result.getString(result.getColumnIndex('url'));
     task.completed = result.getLong(result.getColumnIndex('completed')) === 1;
     task.completedAt = result.getLong(result.getColumnIndex('completed_at'));
@@ -1090,6 +1136,8 @@ export class TaskRepository {
       if (!pending) {
         await transaction.execute('UPDATE projects SET archived = ? WHERE id = ? AND ? <> ?',
           [project.archived ? 1 : 0, project.id, project.id, DEFAULT_PROJECT_ID]);
+        await transaction.execute('UPDATE projects SET sort = ?, folder_id = ? WHERE id = ? AND ? <> ?',
+          [project.sort, project.folderId, project.id, project.id, DEFAULT_PROJECT_ID]);
       }
     });
   }
@@ -1265,7 +1313,9 @@ export class TaskRepository {
       if (requireSynced) {
         const pending = await transaction.querySql(
           `SELECT 1 WHERE EXISTS (SELECT 1 FROM tasks WHERE dirty = 1 OR conflict_json <> '')
-           OR EXISTS (SELECT 1 FROM organizer_entities WHERE mutation_id <> '')`
+           OR EXISTS (SELECT 1 FROM organizer_entities WHERE mutation_id <> '')
+           OR EXISTS (SELECT 1 FROM categories WHERE dirty = 1)
+           OR EXISTS (SELECT 1 FROM task_filters WHERE dirty = 1)`
         );
         try {
           if (pending.goToNextRow()) { return false; }
@@ -1281,6 +1331,7 @@ export class TaskRepository {
       await transaction.execute('DELETE FROM tags');
       await transaction.execute('DELETE FROM categories');
       await transaction.execute('DELETE FROM projects');
+      await transaction.execute('DELETE FROM project_folders');
       await transaction.execute(
         `INSERT INTO projects (id, name, archived, updated_at)
          VALUES (?, ?, 0, ?)`,
@@ -1301,7 +1352,8 @@ export class TaskRepository {
     const generation = this.generation;
     const snapshot = new BackupSnapshot(await this.getAllTasks(true), await this.getCategories(), await this.getProjects(),
       await this.getTags(), await this.getTaskFilters(true), await this.organizerBackup(OrganizerKind.dayPlan),
-      await this.organizerBackup(OrganizerKind.listTemplate), await this.organizerBackup(OrganizerKind.boardColumns));
+      await this.organizerBackup(OrganizerKind.listTemplate), await this.organizerBackup(OrganizerKind.boardColumns),
+      await this.getProjectFolders());
     this.requireAccount(generation);
     return snapshot;
   }
@@ -1319,16 +1371,19 @@ export class TaskRepository {
     const storedProjects = await this.getProjects();
     const storedTags = await this.getTags();
     const storedFilters = await this.getTaskFilters(true);
+    const storedFolders = await this.getProjectFolders();
     const plan = buildBackupMergePlan(
       payload,
       allTasks.map((task: Task) => task.id),
       storedCategories.map((category: TaskCategory) => category.id),
       storedProjects.map((project: TaskProject) => project.id),
       storedTags.map((tag: TaskTag) => tag.id),
-      storedFilters.map((filter: SavedTaskFilter) => filter.id)
+      storedFilters.map((filter: SavedTaskFilter) => filter.id),
+      storedFolders.map((folder: ProjectFolder) => folder.id)
     );
     const importProjects = plan.projects.map((project) =>
-      new TaskProject(project.id, project.name, project.archived, project.updatedAt, project.color));
+      new TaskProject(project.id, project.name, project.archived, project.updatedAt, project.color,
+        project.sort, project.folderId));
     const availableProjects = storedProjects.concat(importProjects);
     const availableCategories = storedCategories.concat(plan.categories);
     const availableTags = storedTags.concat(plan.tags);
@@ -1337,18 +1392,28 @@ export class TaskRepository {
     const now = Date.now();
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       this.requireAccount(generation);
+      for (let index = 0; index < plan.projectFolders.length; index += 1) {
+        const folder = plan.projectFolders[index];
+        await transaction.execute(
+          `INSERT OR IGNORE INTO project_folders (id, name, icon, parent_id, sort, collapsed, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [folder.id, folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt]
+        );
+      }
       for (let index = 0; index < plan.projects.length; index += 1) {
         const project = plan.projects[index];
         await transaction.execute(
-          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at, color, color_custom)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at, color, color_custom, sort, folder_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             project.id,
             project.name,
             project.archived ? 1 : 0,
             project.updatedAt > 0 ? project.updatedAt : now,
             validProjectColor(project.color) ? project.color : DEFAULT_PROJECT_COLOR,
-            validProjectColor(project.color) ? 1 : 0
+            validProjectColor(project.color) ? 1 : 0,
+            project.sort,
+            project.folderId
           ]
         );
         const data: ProjectOrganizerData = {
@@ -1903,6 +1968,7 @@ export class TaskRepository {
     const updated = cloneTask(task);
     updated.scheduleDate = scheduleDate;
     updated.scheduleTime = '';
+    updated.allDay = true;
     updated.updatedAt = Date.now();
     updated.version = task.version + 1;
     updated.dirty = true;
@@ -2075,7 +2141,7 @@ export class TaskRepository {
 
   async getProjects(): Promise<TaskProject[]> {
     const result = await this.requireStore().querySql(
-      'SELECT id, name, archived, updated_at, color FROM projects ORDER BY archived ASC, name ASC'
+      'SELECT id, name, archived, updated_at, color, sort, folder_id FROM projects ORDER BY archived ASC, sort ASC, name ASC'
     );
     const items: TaskProject[] = [];
     try {
@@ -2085,13 +2151,81 @@ export class TaskRepository {
           result.getString(result.getColumnIndex('name')),
           result.getLong(result.getColumnIndex('archived')) === 1,
           result.getLong(result.getColumnIndex('updated_at')),
-          result.getString(result.getColumnIndex('color'))
+          result.getString(result.getColumnIndex('color')),
+          result.getLong(result.getColumnIndex('sort')),
+          result.getString(result.getColumnIndex('folder_id'))
         ));
       }
     } finally {
       result.close();
     }
     return items;
+  }
+
+  async upsertSyncFolders(folders: ProjectFolder[]): Promise<void> {
+    if (folders.length === 0) {
+      return;
+    }
+    const generation = this.generation;
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      for (let index = 0; index < folders.length; index += 1) {
+        const folder = folders[index];
+        await transaction.execute(
+          `INSERT INTO project_folders (id, name, icon, parent_id, sort, collapsed, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon,
+           parent_id = excluded.parent_id, sort = excluded.sort, collapsed = excluded.collapsed,
+           updated_at = excluded.updated_at`,
+          [folder.id, folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0,
+            folder.updatedAt]);
+      }
+    });
+  }
+
+  async getProjectFolders(): Promise<ProjectFolder[]> {
+    const result = await this.requireStore().querySql(
+      'SELECT id, name, icon, parent_id, sort, collapsed, updated_at FROM project_folders ORDER BY sort ASC, name ASC'
+    );
+    const items: ProjectFolder[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new ProjectFolder(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getString(result.getColumnIndex('icon')),
+          result.getString(result.getColumnIndex('parent_id')),
+          result.getLong(result.getColumnIndex('sort')),
+          result.getLong(result.getColumnIndex('collapsed')) === 1,
+          result.getLong(result.getColumnIndex('updated_at'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  async dirtyCategoryCount(): Promise<number> {
+    const result = await this.requireStore().querySql(
+      'SELECT COUNT(*) AS count FROM categories WHERE dirty = 1'
+    );
+    try {
+      return result.goToNextRow() ? result.getLong(result.getColumnIndex('count')) : 0;
+    } finally {
+      result.close();
+    }
+  }
+
+  async dirtyTaskFilterCount(): Promise<number> {
+    const result = await this.requireStore().querySql(
+      'SELECT COUNT(*) AS count FROM task_filters WHERE dirty = 1'
+    );
+    try {
+      return result.goToNextRow() ? result.getLong(result.getColumnIndex('count')) : 0;
+    } finally {
+      result.close();
+    }
   }
 
   async upsertProject(project: TaskProject): Promise<void> {

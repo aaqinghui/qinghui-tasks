@@ -90,6 +90,8 @@ export function cloneTask(task: Task): Task {
     task.priority
   );
   copy.tagIds = task.tagIds.slice();
+  copy.timezone = task.timezone;
+  copy.allDay = task.allDay;
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
   copy.deadlineDate = task.deadlineDate;

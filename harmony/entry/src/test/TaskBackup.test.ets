@@ -2,6 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import {
   BackupLimits,
   BackupPayload,
+  BackupProject,
   BackupSnapshot,
   buildBackupMergePlan,
   decodeTaskBackup,
@@ -17,6 +18,7 @@ import {
 import {
   Task,
   TaskCategory,
+  ProjectFolder,
   TaskPriority,
   TaskProject,
   TaskTag
@@ -45,6 +47,8 @@ function sampleTask(id: string = 'task-1'): Task {
     '{"completed":true,"title":"本次已完成"}}}';
   task.kanbanStatus = 'doing';
   task.sortOrder = 2048;
+  task.timezone = 'Asia/Tokyo';
+  task.allDay = false;
   task.completed = true;
   task.pinned = true;
   task.parentId = 'parent-task';
@@ -83,13 +87,17 @@ function sampleSnapshot(): BackupSnapshot {
     ],
     [
       new TaskProject('inbox', '收集箱', false, 1763437000000),
-      new TaskProject('project-work', '工作清单', false, 1763438000000, '#E26D68')
+      new TaskProject('project-work', '工作清单', false, 1763438000000, '#E26D68', 2, 'folder-a')
     ],
     [
       new TaskTag('tag-a', 'project-work', '交付'),
       new TaskTag('tag-b', 'project-work', '复盘')
     ],
-    [filter]
+    [filter],
+    [],
+    [],
+    [],
+    [new ProjectFolder('folder-a', '工作文件夹', '📁', '', 1, false, 1763436000000)]
   );
 }
 
@@ -275,6 +283,28 @@ export default function taskBackupTest() {
       expect(sanitizedInvalid.criteria.projectId).assertEqual('all');
       expect(sanitizedInvalid.criteria.categoryId).assertEqual('all');
       expect(sanitizedInvalid.criteria.tagId).assertEqual('all');
+    });
+
+    it('preservesProjectFoldersAndTaskTimezone', 0, () => {
+      const json = encodeTaskBackup(sampleSnapshot(), '2026-11-17T12:00:00.000Z');
+      const payload = decodeTaskBackup(json);
+      const task = payload.tasks.find((item: Task) => item.id === 'task-1') as Task;
+      expect(task.timezone).assertEqual('Asia/Tokyo');
+      expect(task.allDay).assertFalse();
+      const project = payload.projects.find((item: BackupProject) => item.id === 'project-work');
+      expect(project === undefined ? -1 : project.sort).assertEqual(2);
+      expect(project === undefined ? '' : project.folderId).assertEqual('folder-a');
+      expect(payload.projectFolders.length).assertEqual(1);
+      expect(payload.projectFolders[0].name).assertEqual('工作文件夹');
+
+      const plan = buildBackupMergePlan(payload, [], [], [], [], [], []);
+      expect(plan.projectFolders.length).assertEqual(1);
+      const plannedProject = plan.projects.find((item: BackupProject) => item.id === 'project-work');
+      expect(plannedProject === undefined ? -1 : plannedProject.sort).assertEqual(2);
+      expect(plannedProject === undefined ? '' : plannedProject.folderId).assertEqual('folder-a');
+      const skipped = buildBackupMergePlan(payload, [], [], [], [], [], ['folder-a']);
+      expect(skipped.projectFolders.length).assertEqual(0);
+      expect(skipped.skippedFolders).assertEqual(1);
     });
 
     it('neverWritesCredentialFieldsToBackup', 0, () => {

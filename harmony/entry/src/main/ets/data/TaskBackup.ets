@@ -14,6 +14,7 @@ import {
   Task,
   TaskCategory,
   normalizeTaskSortOrder,
+  ProjectFolder,
   TaskPriority,
   TaskProject,
   TaskTag
@@ -42,19 +43,25 @@ export class BackupProject {
   name: string;
   archived: boolean;
   updatedAt: number;
+  sort: number;
+  folderId: string;
 
   constructor(
     id: string,
     name: string,
     archived: boolean = false,
     updatedAt: number = 0,
-    color: string = ''
+    color: string = '',
+    sort: number = 0,
+    folderId: string = ''
   ) {
     this.color = color;
     this.id = id;
     this.name = name;
     this.archived = archived;
     this.updatedAt = updatedAt;
+    this.sort = sort;
+    this.folderId = folderId;
   }
 }
 
@@ -67,6 +74,7 @@ export class BackupSnapshot {
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
   boardColumns: OrganizerBackupEntry[];
+  projectFolders: ProjectFolder[];
 
   constructor(
     tasks: Task[],
@@ -76,7 +84,8 @@ export class BackupSnapshot {
     taskFilters: SavedTaskFilter[],
     dayPlans: OrganizerBackupEntry[] = [],
     listTemplates: OrganizerBackupEntry[] = [],
-    boardColumns: OrganizerBackupEntry[] = []
+    boardColumns: OrganizerBackupEntry[] = [],
+    projectFolders: ProjectFolder[] = []
   ) {
     this.tasks = tasks;
     this.categories = categories;
@@ -86,6 +95,7 @@ export class BackupSnapshot {
     this.dayPlans = dayPlans;
     this.listTemplates = listTemplates;
     this.boardColumns = boardColumns;
+    this.projectFolders = projectFolders;
   }
 }
 
@@ -99,6 +109,7 @@ export class BackupPayload {
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
   boardColumns: OrganizerBackupEntry[];
+  projectFolders: BackupFolderJson[];
 
   constructor(
     exportedAt: string,
@@ -109,7 +120,8 @@ export class BackupPayload {
     taskFilters: SavedTaskFilter[],
     dayPlans: OrganizerBackupEntry[] = [],
     listTemplates: OrganizerBackupEntry[] = [],
-    boardColumns: OrganizerBackupEntry[] = []
+    boardColumns: OrganizerBackupEntry[] = [],
+    projectFolders: BackupFolderJson[] = []
   ) {
     this.exportedAt = exportedAt;
     this.tasks = tasks;
@@ -120,6 +132,7 @@ export class BackupPayload {
     this.dayPlans = dayPlans;
     this.listTemplates = listTemplates;
     this.boardColumns = boardColumns;
+    this.projectFolders = projectFolders;
   }
 
   counts(): string {
@@ -135,11 +148,13 @@ export class BackupMergePlan {
   projects: BackupProject[];
   tags: TaskTag[];
   taskFilters: SavedTaskFilter[];
+  projectFolders: BackupFolderJson[];
   skippedTasks: number;
   skippedCategories: number;
   skippedProjects: number;
   skippedTags: number;
   skippedFilters: number;
+  skippedFolders: number;
 
   constructor() {
     this.tasks = [];
@@ -147,11 +162,13 @@ export class BackupMergePlan {
     this.projects = [];
     this.tags = [];
     this.taskFilters = [];
+    this.projectFolders = [];
     this.skippedTasks = 0;
     this.skippedCategories = 0;
     this.skippedProjects = 0;
     this.skippedTags = 0;
     this.skippedFilters = 0;
+    this.skippedFolders = 0;
   }
 
   description(): string {
@@ -187,15 +204,35 @@ class BackupProjectJson {
   modifiedAt: number;
   archived: boolean;
 
-  constructor(project: TaskProject, tags: BackupTagJson[], index: number) {
+  constructor(project: TaskProject, tags: BackupTagJson[]) {
     this.id = project.id;
     this.name = project.name;
     this.color = project.color;
-    this.sort = index;
-    this.folderId = '';
+    this.sort = normalizeTaskSortOrder(project.sort);
+    this.folderId = project.folderId;
     this.tags = tags;
     this.modifiedAt = project.updatedAt;
     this.archived = project.archived;
+  }
+}
+
+export class BackupFolderJson {
+  id: string;
+  name: string;
+  icon: string;
+  parentId: string;
+  sort: number;
+  collapsed: boolean;
+  updatedAt: number;
+
+  constructor(folder: ProjectFolder) {
+    this.id = folder.id;
+    this.name = folder.name;
+    this.icon = folder.icon;
+    this.parentId = folder.parentId;
+    this.sort = normalizeTaskSortOrder(folder.sort);
+    this.collapsed = folder.collapsed;
+    this.updatedAt = folder.updatedAt;
   }
 }
 
@@ -227,6 +264,8 @@ class BackupTaskJson {
   dueTime: string;
   endDate: string;
   endTime: string;
+  timezone: string;
+  allDay: boolean;
   deadlineDate: string | null;
   url: string;
   reminderTimesJson: string;
@@ -267,6 +306,8 @@ class BackupTaskJson {
     this.dueTime = task.scheduleTime;
     this.endDate = task.endDate;
     this.endTime = task.endTime;
+    this.timezone = task.timezone;
+    this.allDay = task.allDay;
     this.deadlineDate = task.deadlineDate.length > 0 ? task.deadlineDate : null;
     this.url = task.url;
     this.reminderTimesJson = task.remindersJson;
@@ -347,7 +388,7 @@ class BackupRootJson {
   projects: BackupProjectJson[];
   tags: BackupTagJson[];
   kanbanStatuses: Object[];
-  projectFolders: Object[];
+  projectFolders: BackupFolderJson[];
   taskFilters: BackupFilterJson[];
   dayPlans: OrganizerBackupEntry[];
   listTemplates: OrganizerBackupEntry[];
@@ -363,11 +404,10 @@ class BackupRootJson {
     this.categories = snapshot.categories.map(
       (category: TaskCategory) => new BackupCategoryJson(category)
     );
-    this.projects = snapshot.projects.map((project: TaskProject, index: number) =>
+    this.projects = snapshot.projects.map((project: TaskProject) =>
       new BackupProjectJson(
         project,
-        tagJson.filter((tag: BackupTagJson) => tag.projectId === project.id),
-        index
+        tagJson.filter((tag: BackupTagJson) => tag.projectId === project.id)
       ));
     this.tags = tagJson;
     this.kanbanStatuses = [];
@@ -377,7 +417,9 @@ class BackupRootJson {
       }
     }
     this.boardColumns = snapshot.boardColumns;
-    this.projectFolders = [];
+    this.projectFolders = snapshot.projectFolders.map(
+      (folder: ProjectFolder) => new BackupFolderJson(folder)
+    );
     this.dayPlans = snapshot.dayPlans;
     this.listTemplates = snapshot.listTemplates;
     this.organizer = [];
@@ -582,6 +624,11 @@ function decodeTask(raw: Object, index: number): Task {
   task.tagIds = parseStringArray(stringValue(object, 'tagIdsJson', '', label));
   task.endDate = stringValue(object, 'endDate', '', label);
   task.endTime = stringValue(object, 'endTime', '', label);
+  task.timezone = stringValue(object, 'timezone', '', label);
+  const rawAllDay = object['allDay'];
+  task.allDay = typeof rawAllDay === 'boolean'
+    ? rawAllDay
+    : task.scheduleTime.length === 0 && task.endTime.length === 0;
   const deadline = object['deadlineDate'];
   if (deadline !== undefined && deadline !== null) {
     if (typeof deadline !== 'string' || !isValidIsoDate(deadline)) {
@@ -647,8 +694,27 @@ function decodeProject(raw: Object, index: number): BackupProject {
         ? modifiedAt
         : numberValue(object, 'updatedAt', 0, label))
     ),
-    stringValue(object, 'color', '', label)
+    stringValue(object, 'color', '', label),
+    normalizeTaskSortOrder(numberValue(object, 'sort', 0, label)),
+    stringValue(object, 'folderId', '', label).trim()
   );
+}
+
+function decodeFolder(raw: Object, index: number): BackupFolderJson {
+  const label = `第 ${index + 1} 个文件夹`;
+  const object = asObject(raw, `${label}数据格式错误`);
+  const id = requiredString(object, 'id', label);
+  const name = stringValue(object, 'name', id, label).trim() || id;
+  const folder = new BackupFolderJson(new ProjectFolder(
+    id,
+    name,
+    stringValue(object, 'icon', '📂', label),
+    stringValue(object, 'parentId', '', label),
+    numberValue(object, 'sort', 0, label),
+    booleanValue(object, 'collapsed', false, label),
+    Math.max(0, Math.floor(numberValue(object, 'updatedAt', 0, label)))
+  ));
+  return folder;
 }
 
 function decodeProjectTag(
@@ -896,6 +962,17 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
     filters.map((filter: SavedTaskFilter) => filter.id),
     '备份中存在重复的筛选器 ID'
   );
+  const folderValues = optionalArray(root, 'projectFolders', '文件夹字段类型错误');
+  if (folderValues.length > MAX_COLLECTION_ITEMS) {
+    throw new Error('文件夹数量超出支持范围');
+  }
+  const projectFolders = folderValues.map(
+    (value: Object, index: number) => decodeFolder(value, index)
+  );
+  uniqueIds(
+    projectFolders.map((folder: BackupFolderJson) => folder.id),
+    '备份中存在重复的文件夹 ID'
+  );
 
   const tags: TaskTag[] = [];
   const seenTags: Record<string, boolean> = {};
@@ -936,7 +1013,8 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
     mergeOrganizerEntries(
       decodeUnifiedOrganizer(root, OrganizerKind.boardColumns),
       decodeBackupBoards(root)
-    )
+    ),
+    projectFolders
   );
 }
 
@@ -946,7 +1024,8 @@ export function buildBackupMergePlan(
   existingCategoryIds: string[],
   existingProjectIds: string[],
   existingTagIds: string[],
-  existingFilterIds: string[]
+  existingFilterIds: string[],
+  existingFolderIds: string[] = []
 ): BackupMergePlan {
   const plan = new BackupMergePlan();
   const taskIds: Record<string, boolean> = {};
@@ -954,6 +1033,7 @@ export function buildBackupMergePlan(
   const projectIds: Record<string, boolean> = {};
   const tagIds: Record<string, boolean> = {};
   const filterIds: Record<string, boolean> = {};
+  const folderIds: Record<string, boolean> = {};
   existingTaskIds.forEach((id: string) => {
     taskIds[id] = true;
   });
@@ -968,6 +1048,9 @@ export function buildBackupMergePlan(
   });
   existingFilterIds.forEach((id: string) => {
     filterIds[id] = true;
+  });
+  existingFolderIds.forEach((id: string) => {
+    folderIds[id] = true;
   });
 
   payload.tasks.forEach((task: Task) => {
@@ -1008,6 +1091,14 @@ export function buildBackupMergePlan(
     } else {
       filterIds[filter.id] = true;
       plan.taskFilters.push(filter);
+    }
+  });
+  payload.projectFolders.forEach((folder: BackupFolderJson) => {
+    if (folderIds[folder.id] === true) {
+      plan.skippedFolders += 1;
+    } else {
+      folderIds[folder.id] = true;
+      plan.projectFolders.push(folder);
     }
   });
   return plan;

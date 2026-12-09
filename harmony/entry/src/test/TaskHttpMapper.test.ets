@@ -215,6 +215,39 @@ export default function taskHttpMapperTest() {
       expect(remoteProject({ id: '', name: '无效' }) === undefined).assertTrue();
     });
 
+    it('keepsTimezoneAllDayAndCancelledStatus', 0, () => {
+      const task = fullTask();
+      task.timezone = 'America/New_York';
+      task.allDay = false;
+      const dto = taskToApiJson(task, [], 'harmony_device');
+      expect(dto.timezone).assertEqual('America/New_York');
+      expect(dto.allDay).assertFalse();
+      const restored = taskFromApiJson(dto, [], 7) as Task;
+      expect(restored.timezone).assertEqual('America/New_York');
+      expect(restored.allDay).assertFalse();
+
+      const cancelled: TaskApiJson = { id: 'cancelled-1', title: '放弃任务', status: 'cancelled', completed: false };
+      const pulled = taskFromApiJson(cancelled, [], 8) as Task;
+      expect(pulled.completed).assertFalse();
+      expect(pulled.kanbanStatus).assertEqual('abandoned');
+      expect(taskToApiJson(pulled, [], 'harmony_device').status).assertEqual('cancelled');
+
+      const completed: TaskApiJson = { id: 'done-1', title: '完成任务', status: 'completed', completed: true };
+      const finished = taskFromApiJson(completed, [], 9) as Task;
+      expect(finished.completed).assertTrue();
+      expect(finished.kanbanStatus).assertEqual('');
+      expect(taskToApiJson(finished, [], 'harmony_device').status).assertEqual('completed');
+    });
+
+    it('mapsProjectSortAndFolderId', 0, () => {
+      const project = remoteProject({
+        id: 'project-work', name: '工作清单', archived: false, modifiedAt: 1700000000000,
+        color: '#123456', sort: 7, folderId: 'folder-1'
+      });
+      expect(project === undefined ? -1 : project.sort).assertEqual(7);
+      expect(project === undefined ? '' : project.folderId).assertEqual('folder-1');
+    });
+
     it('roundTripsTheSecondTrashRemovalTimestamp', 0, () => {
       const task = fullTask();
       task.deleted = true;
