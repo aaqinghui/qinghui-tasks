@@ -333,12 +333,14 @@
 
 #### 5.7.1 工具字段（2026-12-09）
 
-`task_create` 与 `task_update.patch` 同时开放四个本地 Repository 已有字段，Android 与 HarmonyOS 使用同一套校验和输出：
+`task_create` 与 `task_update.patch` 同时开放六个本地 Repository 已有字段，Android 与 HarmonyOS 使用同一套校验和输出：
 
 - `checklistItems`：`{id?, title, completed?}` 数组。读取时从本地清单项解码并随 `task_get`/`task_list` 返回真实内容；写入时整体替换，`[]` 清空。最多 100 项，`title` 去空格后非空且不超过 500 字，重复 `id` 拒绝，缺省 `id` 生成稳定值。
 - `parentId`：父任务完整 ID，可传 `null` 清除。父任务必须存在且未删除，不能指向自身；沿父链最多检查 32 层并拒绝循环。
 - `kanbanStatus`：本地看板状态值；非空时 trim 且不超过 64 字，空字符串清除。只保存已有值，不创建看板列。工具结果同时以 `kanbanColumnId` 别名输出同一值，空值输出 `null`，与服务端字段保持一致。
 - `sortOrder`：手动排序，非负整数。
+- `timezone`：IANA 时区；空字符串回退设备时区，非法时区拒绝。新建默认设备时区，编辑保留原时区。
+- `allDay`：是否全天。新建省略时按是否有时间推导；更新 `dueTime`/`endTime` 且未显式传 `allDay` 时自动重算。
 
 `task_list` 的 `query` 从标题和备注扩展到描述、URL、清单项标题、标签名、清单名、分类名和看板状态值。工具行摘要新增“清单项 N 项”和“清单项 已完成/总数”；审批面板用“清单项”“看板”字段说明本次修改。
 

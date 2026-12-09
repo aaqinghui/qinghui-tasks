@@ -118,6 +118,8 @@ class AgentToolExecutor(
         }
         val repeat = args.mapValue("repeat")
         validateLunarRepeat(repeat, dueDate.orEmpty())?.let { throw invalid(it) }
+        val timezone = args.optionalTimeZone("timezone") ?: java.time.ZoneId.systemDefault().id
+        val allDay = args.optionalBoolean("allDay") ?: (dueTime == null && endTime == null)
         val parentId = args.optionalString("parentId")?.trim()?.takeIf { it.isNotEmpty() }
         validateParent(parentId, taskId)
         val now = clock()
@@ -135,6 +137,8 @@ class AgentToolExecutor(
             endDate = endDate,
             endTime = endTime,
             deadlineDate = deadlineDate,
+            timezone = timezone,
+            allDay = allDay,
             parentId = parentId,
             checklistItems = args.checklistItems("checklistItems"),
             kanbanStatus = args.kanbanStatusValue("kanbanStatus"),
@@ -396,6 +400,8 @@ class AgentToolExecutor(
                 "endDate" -> task.endDate == value
                 "endTime" -> task.endTime == value
                 "deadlineDate" -> task.deadlineDate == value
+                "timezone" -> task.timezone == patch.optionalTimeZone("timezone").orEmpty()
+                "allDay" -> task.allDay == patch.optionalBoolean("allDay")
                 "projectId" -> task.projectId == value
                 "categoryId" -> task.categoryId == value
                 "parentId" -> task.parentId == patch.normalizedParentId()
@@ -432,6 +438,8 @@ class AgentToolExecutor(
                 "endDate" -> updated.copy(endDate = value as? String)
                 "endTime" -> updated.copy(endTime = value as? String)
                 "deadlineDate" -> updated.copy(deadlineDate = value as? String)
+                "timezone" -> updated.copy(timezone = patch.optionalString("timezone")?.trim().orEmpty())
+                "allDay" -> updated.copy(allDay = patch.optionalBoolean("allDay") ?: updated.allDay)
                 "projectId" -> updated.copy(projectId = value as String)
                 "categoryId" -> updated.copy(categoryId = value as? String)
                 "parentId" -> updated.copy(parentId = patch.normalizedParentId())
@@ -444,13 +452,20 @@ class AgentToolExecutor(
                 else -> updated
             }
         }
+        if ((patch.containsKey("dueTime") || patch.containsKey("endTime")) &&
+            !patch.containsKey("allDay")) {
+            updated = updated.copy(
+                allDay = updated.dueTime.isNullOrBlank() && updated.endTime.isNullOrBlank(),
+            )
+        }
         return updated
     }
 
     private fun validatePatch(patch: Map<String, Any?>) {
         val allowed = setOf(
             "title", "note", "url", "priority", "pinned", "dueDate", "dueTime",
-            "endDate", "endTime", "deadlineDate", "projectId", "categoryId",
+            "endDate", "endTime", "deadlineDate", "timezone", "allDay",
+            "projectId", "categoryId",
             "parentId", "checklistItems", "kanbanStatus", "sortOrder",
             "tagNames", "reminderTimes", "repeat",
         )
@@ -477,6 +492,12 @@ class AgentToolExecutor(
         }
         if (patch.containsKey("parentId")) {
             patch.optionalString("parentId")
+        }
+        if (patch.containsKey("timezone")) {
+            patch.optionalTimeZone("timezone")
+        }
+        if (patch.containsKey("allDay")) {
+            patch.optionalBoolean("allDay")
         }
         if (patch.containsKey("checklistItems")) {
             patch.checklistItems("checklistItems")
@@ -733,6 +754,15 @@ private fun Map<String, Any?>.optionalSortOrder(key: String): Long? {
         throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是非负整数")
     }
     return result
+}
+
+/** Empty clears the stored zone; otherwise the value must resolve to a known IANA zone. */
+private fun Map<String, Any?>.optionalTimeZone(key: String): String? {
+    val value = optionalString(key)?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    return runCatching { java.time.ZoneId.of(value).id }.getOrElse {
+        throw AgentToolFailure("INVALID_ARGUMENT", "$key 必须是有效的 IANA 时区")
+    }
 }
 
 private fun Map<String, Any?>.normalizedParentId(): String? =

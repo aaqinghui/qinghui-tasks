@@ -18,6 +18,8 @@ interface BridgeTaskJson {
   kanbanColumnId?: string | null;
   kanbanStatus?: string;
   sortOrder?: number;
+  timezone?: string;
+  allDay?: boolean;
 }
 
 interface BridgeDataJson {
@@ -91,6 +93,7 @@ export default function agentToolBridgeTest() {
         executor,
         'task_create',
         '{"title":"桥任务","projectId":"work","categoryId":"work",' +
+          '"timezone":"Asia/Tokyo","allDay":true,' +
           '"checklistItems":[{"title":"清单项"},{"title":"已完成项","completed":true}],' +
           '"kanbanStatus":"doing","sortOrder":3}',
         'bridge-4',
@@ -113,6 +116,8 @@ export default function agentToolBridgeTest() {
       expect(task.kanbanStatus).assertEqual('doing');
       expect(task.kanbanColumnId).assertEqual('doing');
       expect(task.sortOrder).assertEqual(3);
+      expect(task.timezone).assertEqual('Asia/Tokyo');
+      expect(task.allDay).assertTrue();
     });
   });
 }

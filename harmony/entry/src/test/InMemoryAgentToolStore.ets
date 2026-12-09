@@ -29,6 +29,8 @@ function cloneTask(task: AgentTask): AgentTask {
   copy.endDate = task.endDate;
   copy.endTime = task.endTime;
   copy.deadlineDate = task.deadlineDate;
+  copy.timezone = task.timezone;
+  copy.allDay = task.allDay;
   copy.parentId = task.parentId;
   copy.checklistItems = task.checklistItems.slice();
   copy.kanbanStatus = task.kanbanStatus;

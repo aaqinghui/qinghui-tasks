@@ -177,6 +177,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     item.endDate = task.endDate.length > 0 ? task.endDate : null;
     item.endTime = task.endTime.length > 0 ? task.endTime : null;
     item.deadlineDate = task.deadlineDate.length > 0 ? task.deadlineDate : null;
+    item.timezone = task.timezone;
+    item.allDay = task.allDay;
     item.parentId = task.parentId.length > 0 ? task.parentId : null;
     item.checklistItems = decodeChecklistItems(task.checklistJson).map((check: ChecklistItem): AgentChecklistItem =>
       new AgentChecklistItem(check.id, check.title, check.completed));
@@ -229,6 +231,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     base.endDate = task.endDate === null ? '' : task.endDate;
     base.endTime = task.endTime === null ? '' : task.endTime;
     base.deadlineDate = task.deadlineDate === null ? '' : task.deadlineDate;
+    base.timezone = task.timezone.length > 0 ? task.timezone : base.timezone;
+    base.allDay = task.allDay;
     base.parentId = task.parentId === null ? '' : task.parentId;
     base.checklistJson = encodeChecklistItems(task.checklistItems.map((item: AgentChecklistItem): ChecklistItem =>
       new ChecklistItem(item.id, item.title, item.completed)));

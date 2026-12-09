@@ -187,6 +187,8 @@ class TaskDatabaseAgentToolStore(
             endDate = endDate.takeIf { it.isNotBlank() },
             endTime = endTime.takeIf { it.isNotBlank() },
             deadlineDate = deadlineDate.takeIf { it.isNotBlank() },
+            timezone = timezone,
+            allDay = allDay,
             parentId = parentId?.takeIf { it.isNotBlank() },
             checklistItems = checklistItems.map { item ->
                 AgentChecklistItem(
@@ -238,6 +240,8 @@ class TaskDatabaseAgentToolStore(
             endDate = endDate.orEmpty(),
             endTime = endTime.orEmpty(),
             deadlineDate = deadlineDate.orEmpty(),
+            timezone = timezone.ifBlank { base.timezone },
+            allDay = allDay,
             priority = com.qinghui.tasks.data.TaskPriority.fromWire(priority),
             pinned = pinned,
             completed = completed,

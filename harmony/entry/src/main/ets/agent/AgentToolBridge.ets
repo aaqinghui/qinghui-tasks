@@ -51,6 +51,8 @@ interface TaskCreateJson {
   endDate?: string | null;
   endTime?: string | null;
   deadlineDate?: string | null;
+  timezone?: string;
+  allDay?: boolean;
   parentId?: string | null;
   checklistItems?: ChecklistItemJson[];
   kanbanStatus?: string;
@@ -71,6 +73,8 @@ interface TaskPatchJson {
   endDate?: string | null;
   endTime?: string | null;
   deadlineDate?: string | null;
+  timezone?: string;
+  allDay?: boolean;
   projectId?: string;
   categoryId?: string | null;
   parentId?: string | null;
@@ -121,6 +125,8 @@ class AgentTaskJson {
   endDate: string | null;
   endTime: string | null;
   deadlineDate: string | null;
+  timezone: string;
+  allDay: boolean;
   parentId: string | null;
   checklistItems: AgentChecklistItem[];
   kanbanColumnId: string | null;
@@ -152,6 +158,8 @@ class AgentTaskJson {
     this.endDate = task.endDate;
     this.endTime = task.endTime;
     this.deadlineDate = task.deadlineDate;
+    this.timezone = task.timezone;
+    this.allDay = task.allDay;
     this.parentId = task.parentId;
     this.checklistItems = task.checklistItems;
     this.kanbanColumnId = task.kanbanStatus.length > 0 ? task.kanbanStatus : null;
@@ -223,6 +231,8 @@ function taskCreateFromJson(raw: TaskCreateJson): TaskCreateInput {
   input.endDate = raw.endDate === undefined ? null : raw.endDate;
   input.endTime = raw.endTime === undefined ? null : raw.endTime;
   input.deadlineDate = raw.deadlineDate === undefined ? null : raw.deadlineDate;
+  input.timezone = raw.timezone ?? '';
+  input.allDay = raw.allDay === undefined ? null : raw.allDay;
   input.parentId = raw.parentId === undefined ? null : raw.parentId;
   input.checklistItems = (raw.checklistItems ?? []).map((item: ChecklistItemJson): AgentChecklistItem =>
     new AgentChecklistItem(item.id ?? '', item.title ?? '', item.completed === true));
@@ -275,6 +285,14 @@ function taskPatchFromJson(raw: TaskPatchJson): TaskPatch {
   if (raw.deadlineDate !== undefined) {
     patch.deadlineDate = raw.deadlineDate;
     patch.mark('deadlineDate');
+  }
+  if (raw.timezone !== undefined) {
+    patch.timezone = raw.timezone;
+    patch.mark('timezone');
+  }
+  if (raw.allDay !== undefined) {
+    patch.allDay = raw.allDay;
+    patch.mark('allDay');
   }
   if (raw.projectId !== undefined) {
     patch.projectId = raw.projectId;

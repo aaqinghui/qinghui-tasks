@@ -555,6 +555,8 @@ const QINGHUI_TOOLS = [
     endDate: opt(str({ description: "YYYY-MM-DD" })),
     endTime: opt(str({ description: "HH:mm" })),
     deadlineDate: opt(str({ description: "YYYY-MM-DD" })),
+    timezone: opt(str({ description: "IANA 时区；省略时使用设备时区" })),
+    allDay: opt(bool({ description: "是否全天；省略时按是否有时间推导" })),
     parentId: opt(str({ description: "父任务完整 ID；必须存在且不能形成循环" })),
     checklistItems: opt(arr(obj({
       id: opt(str({ description: "省略时生成稳定 ID" })),
@@ -569,7 +571,7 @@ const QINGHUI_TOOLS = [
     })),
     repeat: opt(unknown()),
   })),
-  nativeTool("task_update", "更新任务；需要宿主展示 diff。patch 支持 title、note、url、priority、pinned、dueDate、dueTime、endDate、endTime、deadlineDate、projectId、categoryId、tagNames、reminderTimes、repeat、parentId、checklistItems、kanbanStatus、sortOrder；checklistItems 传完整数组，空数组清空。", obj({
+  nativeTool("task_update", "更新任务；需要宿主展示 diff。patch 支持 title、note、url、priority、pinned、dueDate、dueTime、endDate、endTime、deadlineDate、timezone、allDay、projectId、categoryId、tagNames、reminderTimes、repeat、parentId、checklistItems、kanbanStatus、sortOrder；checklistItems 传完整数组，空数组清空。", obj({
     taskId: str(),
     expectedVersion: num(),
     patch: unknown(),

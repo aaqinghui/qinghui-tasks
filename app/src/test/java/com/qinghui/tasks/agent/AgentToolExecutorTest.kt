@@ -740,4 +740,60 @@ class AgentToolExecutorTest {
         assertEquals(1, count("review"))
         assertEquals(1, count("工作"))
     }
+
+    @Test
+    fun taskTimeFieldsStayConsistent() = runBlocking {
+        val (executor, _) = executor()
+        val created = executor.execute(
+            AgentToolCall(
+                name = "task_create",
+                arguments = mapOf(
+                    "title" to "时区任务",
+                    "dueDate" to "2026-12-08",
+                    "timezone" to "Asia/Tokyo",
+                ),
+                operationId = "create-time-fields",
+                approval = AgentApproval.PREVIEW_CONFIRMED,
+            ),
+        )
+        assertTrue(created.ok)
+        val task = created.data["task"] as Map<*, *>
+        assertEquals("Asia/Tokyo", task["timezone"])
+        assertEquals(true, task["allDay"])
+
+        val taskId = task["id"] as String
+        val expectedVersion = (task["version"] as Number).toLong()
+        val updated = executor.execute(
+            AgentToolCall(
+                name = "task_update",
+                arguments = mapOf(
+                    "taskId" to taskId,
+                    "expectedVersion" to expectedVersion,
+                    "patch" to mapOf("dueTime" to "09:30"),
+                ),
+                operationId = "update-time-fields",
+                approval = AgentApproval.PREVIEW_CONFIRMED,
+            ),
+        )
+        assertTrue(updated.ok)
+        val updatedTask = updated.data["task"] as Map<*, *>
+        assertEquals("Asia/Tokyo", updatedTask["timezone"])
+        assertEquals(false, updatedTask["allDay"])
+        assertEquals("09:30", updatedTask["dueTime"])
+    }
+
+    @Test
+    fun taskRejectsInvalidTimeZone() = runBlocking {
+        val (executor, _) = executor()
+        val result = executor.execute(
+            AgentToolCall(
+                name = "task_create",
+                arguments = mapOf("title" to "非法时区", "timezone" to "Mars/Base"),
+                operationId = "create-bad-timezone",
+                approval = AgentApproval.PREVIEW_CONFIRMED,
+            ),
+        )
+        assertFalse(result.ok)
+        assertEquals("INVALID_ARGUMENT", result.code)
+    }
 }

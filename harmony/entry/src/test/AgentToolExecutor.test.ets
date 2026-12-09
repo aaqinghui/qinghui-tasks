@@ -444,5 +444,39 @@ export default function agentToolExecutorTest() {
       expect(missingResult.ok).assertFalse();
       expect(missingResult.message.includes('任务日期')).assertTrue();
     });
+    it('timeFieldsFollowScheduleAndTimezone', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const input = createInput();
+      input.dueDate = '2026-12-08';
+      input.dueTime = null;
+      input.allDay = null;
+      input.timezone = 'Asia/Tokyo';
+      const created = taskFrom(create(executor, 'create-time', input));
+      expect(created.timezone).assertEqual('Asia/Tokyo');
+      expect(created.allDay).assertTrue();
+
+      const update = new TaskUpdateInput();
+      update.taskId = created.id;
+      update.expectedVersion = created.version;
+      update.patch.dueTime = '09:30';
+      update.patch.mark('dueTime');
+      const updated = taskFrom(
+        executor.execute('task_update', update, 'update-time', AgentApproval.previewConfirmed)
+      );
+      expect(updated.timezone).assertEqual('Asia/Tokyo');
+      expect(updated.allDay).assertFalse();
+      expect(updated.dueTime).assertEqual('09:30');
+    });
+
+    it('rejectsInvalidTimezone', 0, () => {
+      const store = new InMemoryAgentToolStore();
+      const executor = new AgentToolExecutor(store);
+      const input = createInput();
+      input.timezone = 'Mars/Base';
+      const result = create(executor, 'create-bad-time', input);
+      expect(result.ok).assertFalse();
+      expect(result.message.includes('时区')).assertTrue();
+    });
   });
 }
