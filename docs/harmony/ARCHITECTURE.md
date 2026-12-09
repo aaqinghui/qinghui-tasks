@@ -23,13 +23,14 @@
 - 清辉服务器账号登录/注册、Asset Store 安全会话和前台非阻塞同步；
 - metadata、任务 revision pull/push、稳定 mutationId、401 和 409 冲突处理；
 - 远端筛选器合并、tombstone 和账号切换前的同步保护。
-- WorkScheduler 后台增量同步、2 小时重复下限、跨进程同步互斥和自动同步开关；
+- WorkScheduler 后台增量同步、2 小时重复下限、跨进程同步互斥，以及 HTTP 与 S3 自动同步开关；
 - 服务器端 ICS / WebCal 与 CalDAV 外部日历订阅、独立 RelationalStore 缓存；
 - 月/周/三日/日和列表视图的只读外部事件、来源色、详情和窗口级去重；
 - 订阅页按安卓现行入口提供添加、刷新和删除，卡片显示来源、子日历状态和可操作的错误；
 - 退出、账号切换和 401 时的外部日历缓存清理。
 - 外部分享纯文本到快速录入、300 字标题边界、完整链接描述和独立启动队列；
-- S3 兼容对象存储支持 SigV4 和 ETag 条件写入。存储口令由 Asset Store 按账号与端点分开保存。
+- S3 兼容对象存储支持 SigV4 和 ETag 条件写入。存储口令由 Asset Store 按账号与端点分开保存；
+  未登录服务器时可开启自动同步，由同一后台调度按系统周期执行。
 - Android 兼容 JSON 备份导出、系统文档选择器、校验确认和事务合并恢复；
 - 导入只补缺失 ID、引用校正、dirty/outbox 标记和提醒重排。
 - Form Kit 今日任务卡片（2×2/4×4）、周历卡片（4×4 五列）、独立深链队列和本地刷新编排。
@@ -279,9 +280,16 @@ M11 不修改数据库 schema。JSON 导入在单个事务内只插入缺失 ID�
 开关会登记 `QinghuiBackgroundSyncAbility`；关闭开关、退出、401 和工作区切换会
 取消工作。
 
-后台扩展不装载页面，直接初始化现有数据层并读取会话与 `lastRevision`，再调用
-`SyncEngine.shared().syncNow(false)`。`SyncRunCoordinator` 合并进程内并发请求，
-`SyncProcessLock` 用应用沙箱文件锁阻止前后台跨进程并发构造客户端或重复推送。
+自动同步只有一个 transport：HTTP 已登录且开关开启时优先走 HTTP；否则若 S3 已配置
+（Endpoint、Bucket、Access Key 和加密密钥齐全）且 S3 自动同步开启，则走 S3。
+两者都不满足时取消任务，S3 配置不完整不会登记。已登录但会话缺失时不回退 S3，
+而是按会话失效取消；避免账号绑定后混用本地 S3 范围。
+
+后台扩展不装载页面，直接初始化现有数据层并读取会话与 `lastRevision`。HTTP 路径调用
+`SyncEngine.shared().syncNow(false)`；S3 路径调用 `runS3Exclusive`，经 `exchangeS3`
+先拉取远端对象、合并本机与远端后再按 ETag 条件写回，不是只上传或只下载。
+`SyncRunCoordinator` 合并进程内并发请求，`SyncProcessLock` 用应用沙箱文件锁阻止前后台
+跨进程并发构造客户端或重复推送；手动 S3 同步也使用同一把锁。
 一次唤醒只尝试一次；失败保留 dirty/outbox，冲突留本机，401 清会话并取消工作。
 
 正常结束后以 `stopWork(work, false)` 释放执行槽，不删除周期任务。系统可能将扩展
