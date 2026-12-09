@@ -40,6 +40,18 @@ type taskFlags struct {
 	clearURL       bool
 	repeatJSON     string
 	repeatLunar    string
+
+	checklistItems []string
+	checklistJSON  string
+	parent         string
+	kanbanStatus   string
+	sortOrder      int
+	taskTimezone   string
+	allDay         bool
+
+	clearParent bool
+	clearKanban bool
+	clearAllDay bool
 }
 
 func newTaskCommand(app *App) *cobra.Command {
@@ -122,6 +134,9 @@ func newTaskAddCommand(app *App) *cobra.Command {
 			}
 			if flags.pinned {
 				payload["pinned"] = true
+			}
+			if err := applyAddFieldFlags(cmd, &flags, payload); err != nil {
+				return err
 			}
 			if flags.repeatLunar != "" {
 				repeat, dueDate, err := lunarRepeatForAdd(app, flags.repeatLunar, flags.date)
@@ -250,6 +265,9 @@ func newTaskEditCommand(app *App) *cobra.Command {
 		Short: "修改任务详情",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := validateEditFieldFlags(cmd, &flags); err != nil {
+				return err
+			}
 			client, err := app.Client("task.edit")
 			if err != nil {
 				return err
@@ -293,6 +311,9 @@ func newTaskEditCommand(app *App) *cobra.Command {
 			if flags.clearURL {
 				patch["url"] = nil
 				changed = true
+			}
+			if err := applyEditFieldFlags(cmd, &flags, patch, &changed); err != nil {
+				return err
 			}
 			if cmd.Flags().Changed("pinned") {
 				patch["pinned"] = flags.pinned
@@ -386,6 +407,9 @@ func newTaskEditCommand(app *App) *cobra.Command {
 	command.Flags().BoolVar(&flags.clearTags, "clear-tags", false, "清除全部标签")
 	command.Flags().BoolVar(&flags.clearReminders, "clear-reminders", false, "清除全部提醒")
 	command.Flags().BoolVar(&flags.clearURL, "clear-url", false, "清除链接")
+	command.Flags().BoolVar(&flags.clearParent, "clear-parent", false, "清除父任务")
+	command.Flags().BoolVar(&flags.clearKanban, "clear-kanban-status", false, "清除看板状态")
+	command.Flags().BoolVar(&flags.clearAllDay, "clear-all-day", false, "取消全天")
 	command.Flags().StringVar(&flags.repeatJSON, "repeat-json", "", "高级：重复规则 JSON")
 	return command
 }
@@ -507,12 +531,21 @@ func addTaskFlags(command *cobra.Command, flags *taskFlags) {
 	command.Flags().BoolVar(&flags.pinned, "pinned", false, "是否置顶")
 	command.Flags().StringVar(&flags.url, "url", "", "网页链接")
 	command.Flags().StringVar(&flags.repeatLunar, "repeat-lunar", "", "农历重复 MM-DD，例如 11-05")
+	command.Flags().StringArrayVar(&flags.checklistItems, "checklist-item", nil, "清单项标题，可重复；全部为未完成")
+	command.Flags().StringVar(&flags.checklistJSON, "checklist-json", "", "高级：清单项 JSON 数组")
+	command.Flags().StringVar(&flags.parent, "parent", "", "父任务 ID")
+	command.Flags().StringVar(&flags.kanbanStatus, "kanban-status", "", "看板状态值")
+	command.Flags().IntVar(&flags.sortOrder, "sort-order", 0, "清单内手动排序，非负整数")
+	command.Flags().StringVar(&flags.taskTimezone, "task-timezone", "", "任务级 IANA 时区，例如 Asia/Shanghai")
+	command.Flags().BoolVar(&flags.allDay, "all-day", false, "是否全天")
 }
 
 func hasStructuredAddFlags(cmd *cobra.Command) bool {
 	for _, name := range []string{
 		"title", "note", "deadline", "date", "time", "end-date", "end-time", "project",
 		"category", "priority", "tag", "reminder", "pinned", "url", "repeat-lunar",
+		"checklist-item", "checklist-json", "parent", "kanban-status", "sort-order",
+		"task-timezone", "all-day",
 	} {
 		if cmd.Flags().Changed(name) {
 			return true
