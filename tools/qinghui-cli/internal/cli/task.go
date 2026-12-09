@@ -69,6 +69,8 @@ func newTaskCommand(app *App) *cobra.Command {
 		newTaskDeleteCommand(app),
 		newTaskRestoreCommand(app),
 		newTaskPurgeCommand(app),
+		newTaskBatchRescheduleCommand(app),
+		newTaskBatchMoveCommand(app),
 	)
 	return command
 }
