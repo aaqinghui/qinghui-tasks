@@ -66,11 +66,11 @@ struct QinghuiCoreCheck {
         var legacyTask = task.backupObject()
         legacyTask.removeValue(forKey: "checklistItemsJson")
         legacyTask.removeValue(forKey: "tagIdsJson")
-        let siYuanSnapshot: [String: Any] = [
+        let legacyRemoteSnapshot: [String: Any] = [
             "checklistItems": [["id": "step", "title": "检查", "completed": true]],
             "tagIds": ["work-tag"],
         ]
-        legacyTask["remoteJson"] = String(decoding: try JSONSerialization.data(withJSONObject: siYuanSnapshot), as: UTF8.self)
+        legacyTask["remoteJson"] = String(decoding: try JSONSerialization.data(withJSONObject: legacyRemoteSnapshot), as: UTF8.self)
         let legacyDecoded = try QinghuiTask(backupObject: legacyTask)
         precondition(legacyDecoded.checklistItems.first?.title == "检查")
         precondition(legacyDecoded.tagIds == ["work-tag"])
@@ -102,12 +102,6 @@ struct QinghuiCoreCheck {
             print("iOS S3 签名与条件写入验证通过")
         }
 
-        if let baseURLString = ProcessInfo.processInfo.environment["QINGHUI_SIYUAN_URL"],
-           let baseURL = URL(string: baseURLString),
-           let token = ProcessInfo.processInfo.environment["QINGHUI_SIYUAN_TOKEN"] {
-            _ = try await SiYuanSyncClient(configuration: SiYuanConnectionConfig(baseURL: baseURL, token: token)).sync(local: backup)
-            print("iOS SiYuan JSON 同步验证通过")
-        }
         print("iOS 核心备份与 SQLite 往返验证通过")
     }
 }
