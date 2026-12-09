@@ -187,6 +187,8 @@ qinghui --json filter update <filter-id> --name "本周高优先级"
 qinghui --json filter delete <filter-id> --yes
 ```
 
+`project/category/tag/filter create` 都支持 `--idempotency-key`；超时或断线重试时复用同一个键，会得到同一对象 ID 和 mutation，不会重复创建。
+
 写入类元数据命令先读取当前版本再提交；409 表示版本冲突，不要静默覆盖。删除类命令必须
 带 `--yes`。分类仍有任务使用时服务端返回 `CATEGORY_IN_USE`，需要先移动或清理任务。
 

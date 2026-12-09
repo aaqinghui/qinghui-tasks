@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -52,7 +53,7 @@ func newProjectCommand(app *App) *cobra.Command {
 }
 
 func newProjectCreateCommand(app *App) *cobra.Command {
-	var name, color string
+	var name, color, idempotencyKey string
 	command := &cobra.Command{
 		Use:   "create",
 		Short: "创建清单",
@@ -62,9 +63,10 @@ func newProjectCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			id, mutationID := metadataCreateIdentity("proj", idempotencyKey)
 			body := map[string]any{
-				"id": newClientID("proj"), "name": normalized,
-				"mutationId": newMutationID("project"), "baseVersion": 0,
+				"id": id, "name": normalized,
+				"mutationId": mutationID, "baseVersion": 0,
 				"updatedAt": time.Now().UnixMilli(),
 			}
 			if strings.TrimSpace(color) != "" {
@@ -91,6 +93,7 @@ func newProjectCreateCommand(app *App) *cobra.Command {
 	}
 	command.Flags().StringVar(&name, "name", "", "清单名称")
 	command.Flags().StringVar(&color, "color", "", "颜色 #RRGGBB 或 #RRGGBBAA")
+	command.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "幂等键；网络重试时复用")
 	return command
 }
 
@@ -182,7 +185,7 @@ func newCategoryCommand(app *App) *cobra.Command {
 }
 
 func newCategoryCreateCommand(app *App) *cobra.Command {
-	var name, color, icon string
+	var name, color, icon, idempotencyKey string
 	command := &cobra.Command{
 		Use:   "create",
 		Short: "创建分类",
@@ -206,8 +209,8 @@ func newCategoryCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id := newClientID("cat")
-			response, err := putOrganizer(cmd.Context(), client, "category", id, 0, categoryWriteData{
+			id, mutationID := metadataCreateIdentity("cat", idempotencyKey)
+			response, err := putOrganizer(cmd.Context(), client, "category", id, mutationID, 0, categoryWriteData{
 				Name: normalized, Color: nextColor, Icon: icon,
 			})
 			if err != nil {
@@ -224,6 +227,7 @@ func newCategoryCreateCommand(app *App) *cobra.Command {
 	command.Flags().StringVar(&name, "name", "", "分类名称")
 	command.Flags().StringVar(&color, "color", "", "颜色 #RRGGBB 或 #RRGGBBAA")
 	command.Flags().StringVar(&icon, "icon", "", "图标，最多 16 个字符")
+	command.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "幂等键；网络重试时复用")
 	return command
 }
 
@@ -274,7 +278,7 @@ func newCategoryUpdateCommand(app *App) *cobra.Command {
 				return err
 			}
 			id := metadataString(current, "id")
-			response, err := putOrganizer(cmd.Context(), client, "category", id, metadataInt64(current, "version"), categoryWriteData{
+			response, err := putOrganizer(cmd.Context(), client, "category", id, newMutationID("category"), metadataInt64(current, "version"), categoryWriteData{
 				Name: nextName, Color: nextColor, Icon: nextIcon,
 			})
 			if err != nil {
@@ -321,7 +325,7 @@ func newCategoryDeleteCommand(app *App) *cobra.Command {
 			if color == "" {
 				color = "#4772FA"
 			}
-			response, err := putOrganizer(cmd.Context(), client, "category", id, metadataInt64(current, "version"), categoryWriteData{
+			response, err := putOrganizer(cmd.Context(), client, "category", id, newMutationID("category"), metadataInt64(current, "version"), categoryWriteData{
 				Name: metadataString(current, "name"), Color: color,
 				Icon: metadataString(current, "icon"), Deleted: true,
 			})
@@ -354,7 +358,7 @@ func newTagCommand(app *App) *cobra.Command {
 }
 
 func newTagCreateCommand(app *App) *cobra.Command {
-	var project, name, color string
+	var project, name, color, idempotencyKey string
 	command := &cobra.Command{
 		Use:   "create",
 		Short: "创建清单标签",
@@ -378,8 +382,8 @@ func newTagCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id := newClientID("tag")
-			response, err := putOrganizer(cmd.Context(), client, "tag", id, 0, tagWriteData{
+			id, mutationID := metadataCreateIdentity("tag", idempotencyKey)
+			response, err := putOrganizer(cmd.Context(), client, "tag", id, mutationID, 0, tagWriteData{
 				ProjectID: strings.TrimSpace(project), Name: normalized, Color: nextColor,
 			})
 			if err != nil {
@@ -396,6 +400,7 @@ func newTagCreateCommand(app *App) *cobra.Command {
 	command.Flags().StringVar(&project, "project", "", "所属清单 ID")
 	command.Flags().StringVar(&name, "name", "", "标签名称")
 	command.Flags().StringVar(&color, "color", "", "颜色 #RRGGBB 或 #RRGGBBAA")
+	command.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "幂等键；网络重试时复用")
 	return command
 }
 
@@ -435,7 +440,7 @@ func newTagUpdateCommand(app *App) *cobra.Command {
 				return err
 			}
 			id := metadataString(current, "id")
-			response, err := putOrganizer(cmd.Context(), client, "tag", id, metadataInt64(current, "version"), tagWriteData{
+			response, err := putOrganizer(cmd.Context(), client, "tag", id, newMutationID("tag"), metadataInt64(current, "version"), tagWriteData{
 				ProjectID: metadataString(current, "projectId"), Name: nextName, Color: nextColor,
 			})
 			if err != nil {
@@ -473,7 +478,7 @@ func newTagDeleteCommand(app *App) *cobra.Command {
 				return err
 			}
 			id := metadataString(current, "id")
-			response, err := putOrganizer(cmd.Context(), client, "tag", id, metadataInt64(current, "version"), tagWriteData{
+			response, err := putOrganizer(cmd.Context(), client, "tag", id, newMutationID("tag"), metadataInt64(current, "version"), tagWriteData{
 				ProjectID: metadataString(current, "projectId"), Name: metadataString(current, "name"),
 				Color: metadataString(current, "color"), Deleted: true,
 			})
@@ -506,7 +511,7 @@ func newFilterCommand(app *App) *cobra.Command {
 }
 
 func newFilterCreateCommand(app *App) *cobra.Command {
-	var name, criteria string
+	var name, criteria, idempotencyKey string
 	command := &cobra.Command{
 		Use:   "create",
 		Short: "创建命名筛选器",
@@ -524,7 +529,7 @@ func newFilterCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id := newClientID("filter")
+			id, _ := metadataCreateIdentity("filter", idempotencyKey)
 			response, err := postFilterSync(cmd.Context(), client, filterSyncItem{
 				ID: id, Name: normalized, Criteria: rawCriteria,
 				UpdatedAt: time.Now().UnixMilli(), Version: 1,
@@ -542,6 +547,7 @@ func newFilterCreateCommand(app *App) *cobra.Command {
 	}
 	command.Flags().StringVar(&name, "name", "", "筛选器名称")
 	command.Flags().StringVar(&criteria, "criteria-json", "", "筛选条件 JSON 对象")
+	command.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "幂等键；网络重试时复用")
 	return command
 }
 
@@ -652,14 +658,14 @@ func newFilterDeleteCommand(app *App) *cobra.Command {
 }
 
 func putOrganizer(
-	ctx context.Context, client *api.Client, kind, id string, baseVersion int64, data any,
+	ctx context.Context, client *api.Client, kind, id, mutationID string, baseVersion int64, data any,
 ) (api.OrganizerResult, error) {
 	encoded, err := json.Marshal(data)
 	if err != nil {
 		return api.OrganizerResult{}, NewError("INTERNAL", 1, err)
 	}
 	body := map[string]any{
-		"mutationId": newMutationID(kind), "baseVersion": baseVersion,
+		"mutationId": mutationID, "baseVersion": baseVersion,
 		"updatedAt": time.Now().UnixMilli(), "data": json.RawMessage(encoded),
 	}
 	var result api.OrganizerResult
@@ -789,6 +795,18 @@ func metadataInt64(item map[string]any, key string) int64 {
 	default:
 		return 0
 	}
+}
+
+// metadataCreateIdentity derives the object id and mutation id from a caller-supplied key.
+// Reusing the key on a retry sends the same mutation, so the server replays the receipt
+// instead of creating a second project, category, tag or filter.
+func metadataCreateIdentity(prefix, idempotencyKey string) (string, string) {
+	key := strings.TrimSpace(idempotencyKey)
+	if key == "" {
+		return newClientID(prefix), newMutationID(prefix)
+	}
+	digest := sha256.Sum256([]byte(key))
+	return prefix + "_" + hex.EncodeToString(digest[:8]), prefix + "_idem_" + hex.EncodeToString(digest[:12])
 }
 
 func newMutationID(prefix string) string {

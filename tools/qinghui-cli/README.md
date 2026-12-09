@@ -184,6 +184,9 @@ qinghui filter create --name "高优先级" --criteria-json '{"priority":"high"}
 qinghui filter update filter_123 --name "本周高优先级" --json
 qinghui filter delete filter_123 --yes --json
 
+# create 支持 --idempotency-key；网络超时后复用同一个键会得到同一对象 ID，不重复创建
+qinghui project create --name "读书" --idempotency-key "novel-2026" --json
+
 qinghui metadata projects
 qinghui metadata categories
 qinghui metadata tags
