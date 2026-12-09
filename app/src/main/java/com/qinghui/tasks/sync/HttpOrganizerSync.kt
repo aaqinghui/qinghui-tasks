@@ -11,7 +11,6 @@ import com.qinghui.tasks.data.boardData
 import com.qinghui.tasks.data.readKanbanStatuses
 import com.qinghui.tasks.data.dayPlanItems
 import com.qinghui.tasks.data.organizerData
-import com.qinghui.tasks.data.organizerName
 import com.qinghui.tasks.data.organizerProjectData
 import org.json.JSONObject
 import java.io.IOException
@@ -52,7 +51,7 @@ internal class HttpOrganizerSync(
         }
         val legacyEntities = buildMap {
             legacy.forEach { project ->
-                if (project.id != "inbox") put(OrganizerKey(OrganizerKind.Project, project.id), organizerName(project.name))
+                if (project.id != "inbox") put(OrganizerKey(OrganizerKind.Project, project.id), organizerProjectData(project))
                 project.tags.forEach { put(OrganizerKey(OrganizerKind.Tag, it.id), it.organizerData(project.id)) }
             }
         }

@@ -100,6 +100,15 @@ class AgentSettingsTest {
     }
 
     @Test
+    fun secondWaveToolsPinTheirCatalogVersion() {
+        val since = AgentToolCatalog.tools.associate { it.name to it.sinceVersion }
+        assertEquals(1, since["current_time"])
+        assertEquals(2, since["task_restore"])
+        assertEquals(2, since["filter_delete"])
+        assertEquals(setOf(0, 1, 2), since.values.toSet())
+    }
+
+    @Test
     fun enabledToolParsingDistinguishesMissingAndEmpty() {
         assertEquals(AgentToolCatalog.names, AgentToolCatalog.parseEnabled(null, false))
         assertEquals(emptySet<String>(), AgentToolCatalog.parseEnabled("", true))

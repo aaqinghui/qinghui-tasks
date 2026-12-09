@@ -911,6 +911,7 @@ internal class SyncController(
                 val updated = when {
                     useRemoteVersion && deleted -> task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
                         .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                            purgedAt = remote.purgedAt,
                             httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
                     useRemoteVersion -> remote
                     task.deleted && deleted -> task.copy(

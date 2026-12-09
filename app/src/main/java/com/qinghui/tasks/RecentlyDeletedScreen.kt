@@ -66,10 +66,20 @@ internal fun RecentlyDeletedScreen(
     trashRetentionDays: Int,
     commands: TaskCommandCoordinator,
     onChanged: suspend (List<Task>) -> Unit,
+    onSync: () -> Unit,
 ) {
     var refresh by remember { mutableStateOf(0) }
+    var readError by remember { mutableStateOf(false) }
     val deleted by produceState<List<Task>?>(null, refresh, organizerRefresh, trashRetentionDays) {
-        value = repository.recentlyDeleted(trashRetentionDays)
+        readError = false
+        value = try {
+            repository.recentlyDeleted(trashRetentionDays)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            readError = true
+            null
+        }
     }
     LaunchedEffect(trashRetentionDays, organizerRefresh, state.generation) {
         if (repository.purgeExpiredTrash(trashRetentionDays) > 0) {
@@ -84,6 +94,7 @@ internal fun RecentlyDeletedScreen(
     var deleteCandidates by remember { mutableStateOf<List<Task>>(emptyList()) }
     var restoringId by remember { mutableStateOf<String?>(null) }
     var purgingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var visibleLimit by remember { mutableStateOf(50) }
     val busy = restoringId != null || purgingIds.isNotEmpty()
     val snackbar = remember { SnackbarHostState() }
     val rows = deleted
@@ -269,9 +280,40 @@ internal fun RecentlyDeletedScreen(
             ) {
                 for (slot in order) {
                     if (slot == "items") {
-                        if (rows == null) item { Text(QhInteractionRules.trashLoadingText, color = Muted) }
-                        else if (rows.isEmpty()) item { Text(QhInteractionRules.trashEmptyText, color = Muted) }
-                        items(rows.orEmpty(), key = { it.id }) { task ->
+                        val allRows = rows.orEmpty()
+                        if (rows == null) {
+                            item {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(
+                                        if (readError) QhInteractionRules.trashReadError
+                                        else QhInteractionRules.trashLoadingText,
+                                        color = Muted,
+                                    )
+                                    if (readError) {
+                                        QhTextButton(onClick = { refresh++ }) {
+                                            Text(QhInteractionRules.trashRetryRead)
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (allRows.isEmpty()) item { Text(QhInteractionRules.trashEmptyText, color = Muted) }
+                        else {
+                            val pendingRestores = allRows.count { it.restorePending }
+                            if (pendingRestores > 0) {
+                                item {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            QhInteractionRules.trashPendingSyncTemplate.format(pendingRestores),
+                                            color = Muted,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        QhTextButton(onClick = onSync) {
+                                            Text(QhInteractionRules.trashSyncNow)
+                                        }
+                                    }
+                                }
+                            }
+                            items(allRows.take(visibleLimit), key = { it.id }) { task ->
                             val selected = task.id in selection.ids
                             val original = projectById[task.projectId]
                             val background = when {
@@ -364,6 +406,14 @@ internal fun RecentlyDeletedScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            }
+                            if (allRows.size > visibleLimit) {
+                                item {
+                                    QhTextButton(onClick = { visibleLimit += 50 }) {
+                                        Text(QhInteractionRules.trashShowMore)
                                     }
                                 }
                             }

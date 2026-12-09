@@ -137,10 +137,11 @@ private fun QhTaskEditorResult.editTask(existing: Task?, defaultDate: String): T
     val taskDate = date.ifBlank { if (hasReminder || hasRepeat) defaultDate.ifBlank { Task.today() } else "" }
     val now = System.currentTimeMillis()
     val task = existing ?: Task(title = title.trim())
+    val scheduleChanged = existing == null || time != existing.dueTime || endTime != existing.endTime
     return task.copy(
         title = title.trim(), note = note.trim(), checklistItemsJson = checklistItemsJson, tagIdsJson = tagIdsJson,
         dueDate = taskDate, deadlineDate = deadlineDate, dueTime = time, endDate = endDate, endTime = endTime,
-        allDay = time.isBlank() && endTime.isBlank(),
+        allDay = if (scheduleChanged) time.isBlank() && endTime.isBlank() else existing?.allDay ?: false,
         url = url.trim(), reminderTimesJson = reminderTimesJson, repeatJson = repeatJson, priority = priority,
         kanbanStatus = kanbanStatus, categoryId = categoryId, projectId = projectId,
         sortOrder = if (projectId == existing?.projectId) task.sortOrder else 0,

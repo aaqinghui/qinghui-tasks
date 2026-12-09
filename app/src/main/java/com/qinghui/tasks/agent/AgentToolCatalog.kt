@@ -16,6 +16,7 @@ object AgentToolCatalog {
     /** Bump when adding a tool so existing explicit tool selections gain it once. */
     const val VERSION = 2
     private const val CURRENT_TIME_SINCE = 1
+    private const val SECOND_WAVE_SINCE = 2
 
     val tools: List<AgentToolInfo> = listOf(
         AgentToolInfo(
@@ -33,21 +34,21 @@ object AgentToolCatalog {
         AgentToolInfo("task_complete", "完成或恢复任务", "完成或恢复任务，执行前需要你确认。", true),
         AgentToolInfo("task_move", "移动任务", "把任务移到另一个清单，执行前需要你确认。", true),
         AgentToolInfo("task_delete", "删除任务", "把任务移到最近删除，执行前需要二次确认。", true),
-        AgentToolInfo("task_restore", "恢复任务", "从最近删除恢复任务，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("task_purge", "彻底删除任务", "彻底删除最近删除中的任务，不可恢复，执行前需要二次确认。", true, VERSION),
-        AgentToolInfo("task_batch_reschedule", "批量改期", "把多个任务改到同一日期，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("task_batch_move", "批量移动", "把多个任务移到同一清单，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("project_create", "创建清单", "新建清单，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("project_update", "修改清单", "改名、换色或归档清单，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("category_create", "创建分类", "新建分类，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("category_update", "修改分类", "改名、换色或换图标，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("category_delete", "删除分类", "删除未使用的分类，执行前需要二次确认。", true, VERSION),
-        AgentToolInfo("tag_create", "创建标签", "在清单下新建标签，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("tag_update", "修改标签", "改名或换色，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("tag_delete", "删除标签", "删除标签并清理任务引用，执行前需要二次确认。", true, VERSION),
-        AgentToolInfo("filter_create", "创建筛选器", "保存一组筛选条件，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("filter_update", "修改筛选器", "修改名称或条件，执行前需要你确认。", true, VERSION),
-        AgentToolInfo("filter_delete", "删除筛选器", "删除保存的筛选器，执行前需要二次确认。", true, VERSION),
+        AgentToolInfo("task_restore", "恢复任务", "从最近删除恢复任务，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("task_purge", "彻底删除任务", "彻底删除最近删除中的任务，不可恢复，执行前需要二次确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("task_batch_reschedule", "批量改期", "把多个任务改到同一日期，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("task_batch_move", "批量移动", "把多个任务移到同一清单，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("project_create", "创建清单", "新建清单，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("project_update", "修改清单", "改名、换色或归档清单，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("category_create", "创建分类", "新建分类，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("category_update", "修改分类", "改名、换色或换图标，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("category_delete", "删除分类", "删除未使用的分类，执行前需要二次确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("tag_create", "创建标签", "在清单下新建标签，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("tag_update", "修改标签", "改名或换色，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("tag_delete", "删除标签", "删除标签并清理任务引用，执行前需要二次确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("filter_create", "创建筛选器", "保存一组筛选条件，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("filter_update", "修改筛选器", "修改名称或条件，执行前需要你确认。", true, SECOND_WAVE_SINCE),
+        AgentToolInfo("filter_delete", "删除筛选器", "删除保存的筛选器，执行前需要二次确认。", true, SECOND_WAVE_SINCE),
     )
 
     val names: Set<String> = tools.map { it.name }.toSet()
