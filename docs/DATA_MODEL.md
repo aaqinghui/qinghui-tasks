@@ -117,6 +117,15 @@ workspace -> sync_change (oplog)
 
 ## 4. 元数据
 
+### Android 本地存储
+
+Android 数据库 v21 起把清单、分类、标签、看板列、项目文件夹和保存的筛选器存入
+`qinghui_tasks.db` 的 `metadata_*` 表。首次升级在同一事务中从旧
+`task_projects`、`task_categories`、`task_kanban_statuses`、`project_folders`、
+`task_filters` 回填，并写入 `metadata_backfill_v1` 标记；重复启动不会重复插入。
+旧 SharedPreferences 只用于这次回填，不再作为事实源。HarmonyOS 使用
+RelationalStore 的对应表。
+
 ### project
 
 `id`, `workspace_id`, `folder_id`, `name`, `color`, `icon`, `sort_order`,
