@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import android.content.Context
+import com.qinghui.tasks.data.PendingSyncFlag
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.mergeSavedFilters
@@ -10,6 +11,10 @@ import org.json.JSONArray
 
 internal class TaskFilterStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("task_filters", Context.MODE_PRIVATE)
+    private val pending = PendingSyncFlag(
+        read = { preferences.getBoolean(KEY_PENDING_SYNC, false) },
+        write = { value -> preferences.edit().putBoolean(KEY_PENDING_SYNC, value).apply() },
+    )
 
     fun all(includeDeleted: Boolean = false): List<SavedTaskFilter> = runCatching {
         val raw = preferences.getString(KEY_FILTERS, null) ?: return emptyList()
@@ -24,6 +29,12 @@ internal class TaskFilterStore(context: Context) {
     }.getOrDefault(emptyList())
 
     fun hasSaved(): Boolean = preferences.contains(KEY_FILTERS)
+
+    /** True when a local create, edit or delete has not been confirmed by any sync channel yet. */
+    fun hasPendingEdits(): Boolean = pending.isPending()
+
+    /** Called after a sync channel has accepted or imported every saved filter row. */
+    fun markSynced() = pending.markSynced()
 
     fun hiddenKeys(): Set<String> = preferences.getStringSet(KEY_HIDDEN, emptySet()).orEmpty().toSet()
 
@@ -45,6 +56,7 @@ internal class TaskFilterStore(context: Context) {
                     updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1))
             }
             write(rows.filterNot { it.id == next.id } + next)
+            pending.markDirty()
             next
         }
 
@@ -55,11 +67,13 @@ internal class TaskFilterStore(context: Context) {
             version = current.version + 1, deleted = true)
         write(rows.filterNot { it.id == current.id } + tombstone)
         setVisible(customTaskFilterKey(current.id), true)
+        pending.markDirty()
         Unit
     }
 
-    fun merge(filters: List<SavedTaskFilter>) = synchronized(preferences) {
+    fun merge(filters: List<SavedTaskFilter>, markDirty: Boolean = false) = synchronized(preferences) {
         write(mergeSavedFilters(all(includeDeleted = true), filters))
+        if (markDirty) pending.markDirty()
     }
 
     fun save(filters: List<SavedTaskFilter>) = synchronized(preferences) { write(filters) }
@@ -73,5 +87,6 @@ internal class TaskFilterStore(context: Context) {
     private companion object {
         const val KEY_HIDDEN = "hidden_navigation_filter_keys"
         const val KEY_FILTERS = "saved_filters_json"
+        const val KEY_PENDING_SYNC = "filters_pending_sync"
     }
 }

@@ -904,7 +904,7 @@ internal class SyncController(
                     val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
                     val newCategories = payload.categories.filter { it.id !in existingCategoryIds }
                     val mergedCategories = storedCategories + newCategories
-                    categoryStore.save(mergedCategories)
+                    categoryStore.save(mergedCategories, markDirty = newCategories.isNotEmpty())
 
                     val storedProjects = projectStore.all()
                     val existingProjectIds = storedProjects.mapTo(mutableSetOf()) { it.id }
@@ -931,7 +931,7 @@ internal class SyncController(
                         storedFilters.none { it.id == filter.id }
                     }
                     val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
-                    taskFilterStore.merge(mergedFilters)
+                    taskFilterStore.merge(mergedFilters, markDirty = mergedFilters != storedFilters)
                     OrganizerRepository(appContext).mergeBackup(payload.organizer)
 
                     mutableEvents.emit(SyncEvent.DataChanged)
@@ -1092,7 +1092,9 @@ internal class SyncController(
     private suspend fun hasUnsyncedAccountData(): Boolean {
         val tasks = repository.all(includeDeleted = true)
         return tasks.any { it.dirty && (!it.deleted || it.serverVersion > 0) } ||
-            OrganizerRepository(appContext).hasPendingEdits()
+            OrganizerRepository(appContext).hasPendingEdits() ||
+            categoryStore.hasPendingEdits() ||
+            taskFilterStore.hasPendingEdits()
     }
 
     private fun offlineAccountDetail(

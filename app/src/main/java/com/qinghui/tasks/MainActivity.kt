@@ -834,7 +834,7 @@ private fun QinghuiApp(
         val allCategories = categoryStore.all().map {
             if (it.id == category.id) it.copy(updatedAt = now, deletedAt = now) else it
         }
-        categoryStore.save(allCategories)
+        categoryStore.save(allCategories, markDirty = true)
         categories = categoryStore.active()
         if (selectedCategory == category.id) selectedCategory = "全部"
         requestSync(manual = false)
@@ -2071,7 +2071,7 @@ private fun QinghuiApp(
                 )
                 val updatedCategories = categories + category
                 categories = updatedCategories
-                categoryStore.save(updatedCategories)
+                categoryStore.save(updatedCategories, markDirty = true)
                 requestSync(manual = false)
                 showNewCategory = false
                 Toast.makeText(context, "已创建分类：${category.name}", Toast.LENGTH_SHORT).show()
@@ -2104,7 +2104,7 @@ private fun QinghuiApp(
             onSave = { name, color, icon ->
                 val updated = category.copy(name = name, color = color, icon = icon, updatedAt = System.currentTimeMillis())
                 val allCategories = categoryStore.all().map { if (it.id == category.id) updated else it }
-                categoryStore.save(allCategories)
+                categoryStore.save(allCategories, markDirty = true)
                 categories = categoryStore.active()
                 editingCategory = null
                 requestSync(manual = false)
