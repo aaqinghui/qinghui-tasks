@@ -73,6 +73,7 @@ import com.qinghui.tasks.design.QhAgentModelItem
 import com.qinghui.tasks.design.QhAgentModelMenu
 import com.qinghui.tasks.design.QhAgentPromptChip
 import com.qinghui.tasks.design.QhAlertDialog
+import com.qinghui.tasks.design.QhAssistantPage
 import com.qinghui.tasks.design.QhAgentTypingIndicator
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhButtonVariant
@@ -471,9 +472,9 @@ internal fun AgentPage(
         }
     }
 
-    fun activateProfile(profileId: String) {
+    fun activateProfile(profileId: String): Boolean {
         val previous = profiles.firstOrNull { it.id == activeProfileId }
-        if (!configStore.selectProvider(profileId)) return
+        if (!configStore.selectProvider(profileId)) return false
         reloadProfiles()
         catalog = null
         catalogError = ""
@@ -484,6 +485,7 @@ internal fun AgentPage(
             deleteConfirm = null
             host.recreateWebView()
         }
+        return true
     }
 
     BackHandler(enabled = pageActive && subPage != null) {
@@ -493,8 +495,9 @@ internal fun AgentPage(
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        QhTopAppBar(
+    if (subPage == null) {
+        Column(modifier.fillMaxSize()) {
+            QhTopAppBar(
             modifier = Modifier.clearFocusOnTap(focusManager, keyboardController),
             title = {
                 QhAgentModelMenu(
@@ -529,6 +532,7 @@ internal fun AgentPage(
                                 QhMenuOption(
                                     "历史记录",
                                     icon = Icons.Filled.List,
+                                    enabled = configured,
                                     onClick = { openPage(AgentSubPage.History) },
                                 ),
                                 QhMenuOption(
@@ -749,11 +753,12 @@ internal fun AgentPage(
                 host.send(draft)
                 draft = ""
             },
-            onStop = {
-                runStatus = "idle"
-                host.stopGeneration()
-            },
-        )
+                onStop = {
+                    runStatus = "idle"
+                    host.stopGeneration()
+                },
+            )
+        }
     }
 
     if (subPage == AgentSubPage.History) {
@@ -828,6 +833,30 @@ internal fun AgentPage(
                     saved
                 },
             )
+        } else {
+            QhAssistantPage {
+                QhTopAppBar(
+                    title = { Text("助手设置", style = MaterialTheme.typography.headlineSmall) },
+                    navigationIcon = {
+                        QhTextButton(onClick = ::closePage) { Text("取消") }
+                    },
+                )
+                Column(
+                    Modifier.fillMaxSize().padding(QhSpacing.xl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text("还没有提供商", style = MaterialTheme.typography.titleMedium, color = Ink)
+                    Spacer(Modifier.size(QhSpacing.xs))
+                    Text(
+                        "先添加一个提供商，再填写接口地址、API Key 和模型。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Muted,
+                    )
+                    Spacer(Modifier.size(QhSpacing.md))
+                    QhButton(onClick = { openPage(AgentSubPage.Providers) }) { Text("添加提供商") }
+                }
+            }
         }
     }
 
@@ -837,13 +866,13 @@ internal fun AgentPage(
             activeProfileId = activeProfileId,
             onBack = { openPage(AgentSubPage.Settings) },
             onSelect = { profile ->
-                activateProfile(profile.id)
-                openPage(AgentSubPage.Settings)
+                if (activateProfile(profile.id)) {
+                    openPage(AgentSubPage.Settings)
+                }
             },
             onAdd = { preset, api, name ->
                 val added = configStore.addProvider(preset, api, name)
-                if (added != null) {
-                    activateProfile(added.id)
+                if (added != null && activateProfile(added.id)) {
                     openPage(AgentSubPage.Settings)
                     null
                 } else {

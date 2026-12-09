@@ -837,10 +837,10 @@ export struct AgentPage {
     }
   }
 
-  private activateProfile(profileId: string): void {
+  private activateProfile(profileId: string): boolean {
     const previous = this.activeProfile();
     if (!this.host.selectProvider(profileId)) {
-      return;
+      return false;
     }
     this.reloadProfiles();
     this.catalog = AgentModelCatalog.parse('');
@@ -851,6 +851,7 @@ export struct AgentPage {
       this.host.connecting = this.host.hasModelConfig;
       this.host.restartRuntime(this.hostContext()).catch(() => {});
     }
+    return true;
   }
 
   private selectThinking(level: string): void {
@@ -1115,7 +1116,9 @@ export struct AgentPage {
     if (added === undefined) {
       return '无法添加提供商';
     }
-    this.activateProfile(added.id);
+    if (!this.activateProfile(added.id)) {
+      return '无法切换到这个提供商';
+    }
     this.openSubPage(SUB_SETTINGS);
     return '';
   }
@@ -1216,8 +1219,8 @@ export struct AgentPage {
         selectedModelId: this.settings.model,
         selectedProfileId: this.activeProfileId,
         configured: this.host.hasModelConfig,
-        loading: this.catalogLoading,
-        error: this.catalogError,
+        loading: false,
+        error: '',
         onOpen: () => {},
         onSelect: (item: AgentModelItemUi) => { this.selectModel(item); },
         onOpenSettings: () => { this.openSubPage(SUB_SETTINGS); }
@@ -1671,8 +1674,9 @@ export struct AgentPage {
       activeProfileId: this.activeProfileId,
       onBack: () => { this.openSubPage(SUB_SETTINGS); },
       onSelect: (profile: AgentProviderProfile) => {
-        this.activateProfile(profile.id);
-        this.openSubPage(SUB_SETTINGS);
+        if (this.activateProfile(profile.id)) {
+          this.openSubPage(SUB_SETTINGS);
+        }
       },
       onAdd: (preset: string, api: string, name: string) => this.addProvider(preset, api, name),
       onToggle: (profile: AgentProviderProfile, enabled: boolean) =>

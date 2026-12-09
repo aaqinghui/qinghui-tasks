@@ -141,6 +141,24 @@ class AgentPromptStoreTest {
     }
 
     @Test
+    fun editedLegacySeedKeepsUserContent() {
+        val preferences = FakePreferences()
+        preferences.values["seeded"] = "1"
+        preferences.values["prompts"] = org.json.JSONArray(
+            listOf(
+                mapOf("id" to "seed-weekly-report", "label" to "我的周报", "content" to "改过的内容"),
+                mapOf("id" to "seed-move-task", "label" to "移动任务", "content" to "把「整理书桌」移到生活清单"),
+            ).map { org.json.JSONObject(it) },
+        ).toString()
+        val store = AgentPromptStore(preferences) { 8_000L }
+
+        val prompts = store.list()
+        assertTrue(prompts.any { it.label == "我的周报" && it.content == "改过的内容" })
+        assertTrue(prompts.none { it.id == "seed-move-task" })
+        assertTrue(prompts.any { it.id == "seed-today-incomplete" })
+    }
+
+    @Test
     fun seededMarkerSuppressesSeedingEvenWithMalformedJson() {
         val preferences = FakePreferences()
         preferences.values["seeded"] = "1"

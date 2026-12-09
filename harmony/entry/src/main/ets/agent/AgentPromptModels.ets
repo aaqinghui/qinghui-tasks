@@ -61,9 +61,17 @@ export class AgentPromptLibrary {
     ];
   }
 
-  /** Ids seeded by releases before the universal set; they are replaced on first read. */
+  /** Ids seeded by releases before the universal set; only untouched rows are replaced. */
   static legacySeedIds(): string[] {
     return ['seed-weekly-report', 'seed-week-incomplete', 'seed-move-task'];
+  }
+
+  static legacyDefaults(): Map<string, string[]> {
+    const seeds = new Map<string, string[]>();
+    seeds.set('seed-weekly-report', ['交周报', '明天下午三点提醒我交周报']);
+    seeds.set('seed-week-incomplete', ['本周未完成', '这周还有哪些没完成的任务']);
+    seeds.set('seed-move-task', ['移动任务', '把「整理书桌」移到生活清单']);
+    return seeds;
   }
 
   static seed(now: number): AgentPrompt[] {
@@ -125,13 +133,21 @@ export class AgentPromptLibrary {
    */
   static ensureSeeded(list: AgentPrompt[], seeded: boolean, now: number): AgentPromptSeedResult {
     if (seeded) {
-      const legacyIds = AgentPromptLibrary.legacySeedIds();
-      if (!list.some((item: AgentPrompt) => legacyIds.indexOf(item.id) >= 0)) {
+      const legacy = AgentPromptLibrary.legacyDefaults();
+      const untouched: string[] = [];
+      for (const item of list) {
+        const shipped = legacy.get(item.id);
+        if (shipped !== undefined && shipped.length === 2 &&
+          item.label === shipped[0] && item.content === shipped[1]) {
+          untouched.push(item.id);
+        }
+      }
+      if (untouched.length === 0) {
         return new AgentPromptSeedResult(list, true, false);
       }
       const currentIds = AgentPromptLibrary.seedIds();
       const custom = list.filter((item: AgentPrompt) =>
-        legacyIds.indexOf(item.id) < 0 && currentIds.indexOf(item.id) < 0);
+        untouched.indexOf(item.id) < 0 && currentIds.indexOf(item.id) < 0);
       return new AgentPromptSeedResult(AgentPromptLibrary.seed(now).concat(custom), true, true);
     }
     const prompts = list.length === 0 ? AgentPromptLibrary.seed(now) : list;

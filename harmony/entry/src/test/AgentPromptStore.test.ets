@@ -51,6 +51,19 @@ export default function agentPromptStoreTest() {
       expect(result.prompts.some((item: AgentPrompt) => item.id === 'seed-move-task')).assertFalse();
     });
 
+    it('keepsEditedLegacySeedContent', 0, () => {
+      const legacy: AgentPrompt[] = [
+        new AgentPrompt('seed-weekly-report', '我的周报', '改过的内容', 1, 1),
+        new AgentPrompt('seed-move-task', '移动任务', '把「整理书桌」移到生活清单', 1, 1),
+      ];
+      const result = AgentPromptLibrary.ensureSeeded(legacy, true, 3500);
+      expect(result.changed).assertTrue();
+      expect(result.prompts.some((item: AgentPrompt) =>
+        item.label === '我的周报' && item.content === '改过的内容')).assertTrue();
+      expect(result.prompts.some((item: AgentPrompt) => item.id === 'seed-move-task')).assertFalse();
+      expect(result.prompts.some((item: AgentPrompt) => item.id === 'seed-today-incomplete')).assertTrue();
+    });
+
     it('doesNotReseedAnIntentionallyEmptyLibrary', 0, () => {
       const empty = AgentPromptLibrary.ensureSeeded([], true, 2000);
       expect(empty.changed).assertFalse();

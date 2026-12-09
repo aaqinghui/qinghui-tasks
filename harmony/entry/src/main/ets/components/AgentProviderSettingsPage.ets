@@ -161,7 +161,7 @@ export struct AgentProviderSettingsPage {
       .height(36)
       .borderRadius(QhRadius.sm)
       .backgroundColor(qhColors(this.dark).primarySoft)
-      .onClick(() => { this.onSelect(profile); })
+      .onClick(() => { if (profile.enabled) { this.onSelect(profile); } })
       Column({ space: 1 }) {
         Row({ space: QhSpacing.xs }) {
           Text(profile.name)
@@ -185,7 +185,7 @@ export struct AgentProviderSettingsPage {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
-      .onClick(() => { this.onSelect(profile); })
+      .onClick(() => { if (profile.enabled) { this.onSelect(profile); } })
       QhSwitch({
         checked: profile.enabled,
         dark: this.dark,

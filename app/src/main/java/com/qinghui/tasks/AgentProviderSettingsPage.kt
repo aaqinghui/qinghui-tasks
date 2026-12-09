@@ -81,7 +81,7 @@ internal fun AgentProviderSettingsPage(
             )
             if (profiles.isEmpty()) {
                 Column(
-                    Modifier.fillMaxSize().padding(QhSpacing.xl),
+                    Modifier.fillMaxSize().navigationBarsPadding().padding(QhSpacing.xl),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -147,7 +147,10 @@ private fun AgentProviderRow(
     Surface(
         color = com.qinghui.tasks.Surface,
         shape = RoundedCornerShape(QhRadius.md),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().clickable(
+            enabled = profile.enabled,
+            onClick = onOpen,
+        ),
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = QhSpacing.md),
