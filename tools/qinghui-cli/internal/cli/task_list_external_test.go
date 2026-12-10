@@ -196,6 +196,63 @@ func TestTaskWriteRejectsExternalEventID(t *testing.T) {
 	}
 }
 
+func TestTaskListFailsWhenExternalIsUnauthorized(t *testing.T) {
+	app, configPath := externalListApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/tasks":
+			writeTaskListResponse(t, w)
+		case "/v1/external-events":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"code":"UNAUTHORIZED","message":"session expired"}}`))
+		default:
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+	})
+	err := runApp(t, app, "--config", configPath, "--json", "task", "list")
+	if err == nil {
+		t.Fatal("expected the external calendar authorization failure to surface")
+	}
+	mapped := MapError(err)
+	if mapped.Code != "UNAUTHORIZED" || mapped.ExitCode != 3 {
+		t.Fatalf("mapped = %s/%d", mapped.Code, mapped.ExitCode)
+	}
+	if strings.Contains(app.Out.(*bytes.Buffer).String(), "tasks") {
+		t.Fatalf("task output must not be reported as success: %s", app.Out.(*bytes.Buffer).String())
+	}
+}
+
+func TestTaskTrashCommandsRejectExternalEventID(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "restore", args: []string{"task", "restore", "external::evt_1"}},
+		{name: "purge", args: []string{"task", "purge", "external::evt_1", "--yes"}},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			serverCalled := false
+			app, configPath := externalListApp(t, func(w http.ResponseWriter, r *http.Request) {
+				serverCalled = true
+				t.Errorf("external event IDs must be rejected before the server call")
+			})
+			args := append([]string{"--config", configPath, "--json"}, testCase.args...)
+			err := runApp(t, app, args...)
+			if err == nil {
+				t.Fatal("expected a read-only error")
+			}
+			mapped := MapError(err)
+			if mapped.Code != "READ_ONLY_EXTERNAL_EVENT" || mapped.ExitCode != 2 {
+				t.Fatalf("mapped = %s/%d", mapped.Code, mapped.ExitCode)
+			}
+			if serverCalled {
+				t.Fatal("server must not be called for an external event ID")
+			}
+		})
+	}
+}
+
 func TestTaskListTextShowsExternalSection(t *testing.T) {
 	app, configPath := externalListApp(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

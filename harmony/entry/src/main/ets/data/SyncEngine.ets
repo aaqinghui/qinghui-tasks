@@ -372,6 +372,8 @@ export class SyncEngine {
       return await operation();
     } finally {
       this.sessionChanging = false;
+      // Login, logout and account switches all change which workspace the Agent may read.
+      AgentRuntimeHost.shared().refreshExternalCalendar();
     }
   }
 

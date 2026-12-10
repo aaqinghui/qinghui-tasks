@@ -330,7 +330,7 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 - 外部条目字段：`id`（`external::<server event id>`）、`readOnly: true`、`source: external_calendar`、`sourceName`、`calendarName`、`calendarColor`、`title`、`description`、`location`、`url`、`startDate`/`endDate`/`startTime`/`endTime`、`allDay`、`timezone`、事件 `status`、`recurring`。不提供 `version`、`completed`、`projectId`、`priority` 等任务字段。
 - 过滤规则：只有 `status=all`（默认）且未传 `projectId`/`categoryId` 时查询外部日程；`open`/`completed`/`deleted` 和清单/分类筛选不包含外部日程，`external.status=not_included` 说明原因。任务按原顺序返回，外部日程单独按日期/时间/标题排序；任务和外部日程各自按 `limit` 截断，分别返回 `truncated` 和 `external.truncated`。
 - 提示词要求模型把 `tasks` 和 `externalEvents` 合并成一条时间线作答，标明外部来源，不把外部日程计入任务完成率；`external.status` 不是 `ok` 时不得断言“没有外部日程”。
-- Android 读取独立 SQLite 缓存 `qinghui_external_calendars.db`；Harmony 由 `AgentRuntimeHost` 预加载独立 RelationalStore 缓存 `qinghui_external_calendar.db`，助手页打开时刷新，账号切换/退出/401 同时清空内存快照；CLI 在 `task list` 内合并 `GET /v1/tasks` 与 `GET /v1/external-events`，旧服务器 404 时保留任务结果并标记 `external.status=unsupported`。
+- Android 读取独立 SQLite 缓存 `qinghui_external_calendars.db`，按同步成功的日期范围记录覆盖窗口，查询窗口未被覆盖时返回 `external.status=cache_miss`；Harmony 由 `AgentRuntimeHost` 预加载独立 RelationalStore 缓存 `qinghui_external_calendar.db`，助手页打开、外部日历变化和登录/切换账号后刷新，账号切换/退出/401 同时清空内存快照；CLI 在 `task list` 内合并 `GET /v1/tasks` 与 `GET /v1/external-events`，旧服务器 404 时保留任务结果并标记 `external.status=unsupported`，401/403 直接失败，其他读取错误降级为警告。
 - 写工具在审批、读取版本和写 `AgentOperation` 之前拒绝 `external::`（含 `task_move`、批量、`parentId`），返回 `READ_ONLY_EXTERNAL_EVENT`；CLI 写命令在 `resolveTask` 前拒绝，不发起网络请求。
 - 外部日程仍只存在独立表/独立缓存，不写任务表、备份、矩阵、今天统计或任务同步 oplog；`external::` 只是 Agent 读取层的只读投影 ID，不是任务实体。
 

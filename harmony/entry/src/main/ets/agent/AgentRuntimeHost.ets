@@ -22,6 +22,7 @@ import { EXTERNAL_CALENDAR_CACHE_TTL_MS } from '../data/ExternalCalendarLogic';
 import { todayIso } from '../data/TaskLogic';
 import { addDaysIso } from '../data/RepeatProjection';
 import { agentExternalEventFrom } from './ExternalCalendarAgentSnapshot';
+import { subscribeExternalCalendarChanged } from '../data/ExternalCalendarChangeBus';
 
 const FIXED_ORIGIN = 'https://qinghui.local/';
 const WRITE_TOOLS: string[] = [
@@ -272,6 +273,7 @@ export class AgentRuntimeHost {
     this.toolExecutor = new AgentToolExecutor(
       new TaskRepositoryAgentToolStore(repository, () => this.externalCalendarSnapshot)
     );
+    subscribeExternalCalendarChanged(() => this.refreshExternalCalendar());
     this.refreshExternalCalendar();
   }
 
@@ -279,7 +281,12 @@ export class AgentRuntimeHost {
   clearExternalCalendarSnapshot(): void {
     this.externalCalendarGeneration += 1;
     this.externalCalendarRefreshing = false;
-    this.externalCalendarSnapshot = new AgentExternalEventSnapshot();
+    const cleared = new AgentExternalEventSnapshot([], 'not_configured');
+    const today = todayIso();
+    cleared.from = addDaysIso(today, -30);
+    cleared.to = addDaysIso(today, 90);
+    cleared.reason = '尚未登录清辉服务器或登录已失效。';
+    this.externalCalendarSnapshot = cleared;
   }
 
   /**

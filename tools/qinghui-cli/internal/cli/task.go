@@ -230,6 +230,11 @@ func newTaskListCommand(app *App) *cobra.Command {
 				response.ExternalEvents = events
 				response.External = meta
 				if externalErr != nil {
+					var apiErr *api.APIError
+					if errors.As(externalErr, &apiErr) &&
+						(apiErr.Status == 401 || apiErr.Status == 403) {
+						return externalErr
+					}
 					response.Warnings = append(response.Warnings, meta.Reason)
 					app.Warn(meta.Reason)
 				}
@@ -591,14 +596,19 @@ func hasStructuredAddFlags(cmd *cobra.Command) bool {
 	return false
 }
 
+// readOnlyExternalTaskError rejects task commands aimed at read-only external events.
+func readOnlyExternalTaskError() error {
+	return NewError("READ_ONLY_EXTERNAL_EVENT", 2, fmt.Errorf(
+		"外部日程只读，不能作为任务操作；请用 qinghui calendar events 查看"))
+}
+
 func resolveTask(ctx context.Context, client *api.Client, value string) (api.Task, error) {
 	id := strings.TrimSpace(value)
 	if id == "" {
 		return api.Task{}, NewUsageError("任务 ID 不能为空")
 	}
 	if strings.HasPrefix(id, "external::") {
-		return api.Task{}, NewError("READ_ONLY_EXTERNAL_EVENT", 2, fmt.Errorf(
-			"外部日程只读，不能作为任务操作；请用 qinghui calendar events 查看"))
+		return api.Task{}, readOnlyExternalTaskError()
 	}
 	if len(id) >= 16 {
 		var response api.TaskResponse

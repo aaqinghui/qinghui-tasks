@@ -4,8 +4,10 @@ import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.AgentOperationRecord
 import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
+import com.qinghui.tasks.data.ExternalCalendarCoverage
 import com.qinghui.tasks.data.ExternalCalendarStore
 import com.qinghui.tasks.data.ExternalEventOccurrence
+import com.qinghui.tasks.data.isExternalCalendarWindowCovered
 import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.SavedTaskFilter
@@ -680,15 +682,30 @@ class TaskDatabaseAgentToolStore(
                             .thenBy { it.title },
                     )
                     .toList()
+                val coverage = store.coverage()
+                val covered = isExternalCalendarWindowCovered(coverage, from, to)
                 val syncing = subscriptions.all { it.lastSyncedAt.isBlank() }
+                val cacheMiss = !covered && !syncing
+                val reason = when {
+                    cacheMiss -> "外部日历缓存未覆盖查询范围，结果可能不完整。"
+                    syncing -> "外部日历正在首次同步。"
+                    else -> ""
+                }
                 ExternalAgentEventResult(
                     events = matched.take(query.limit),
                     truncated = matched.size > query.limit,
-                    status = if (syncing) "syncing" else "ok",
+                    status = when {
+                        cacheMiss -> "cache_miss"
+                        syncing -> "syncing"
+                        else -> "ok"
+                    },
                     from = from,
                     to = to,
-                    reason = if (syncing) "外部日历正在首次同步。" else "",
+                    reason = reason,
                     fetchedAt = subscriptions.mapNotNull { it.lastSyncedAt.takeIf(String::isNotBlank) }.maxOrNull().orEmpty(),
+                    coverageFrom = coverage.minOfOrNull(ExternalCalendarCoverage::from).orEmpty(),
+                    coverageTo = coverage.maxOfOrNull(ExternalCalendarCoverage::to).orEmpty(),
+                    warnings = if (cacheMiss) listOf(reason) else emptyList(),
                 )
             } catch (_: Exception) {
                 ExternalAgentEventResult(
