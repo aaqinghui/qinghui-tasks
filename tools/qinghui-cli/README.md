@@ -9,25 +9,25 @@
 ## 安装发布版
 
 CLI 和 Codex Skill 是两个独立交付物。发布资产位于
-[`qinghui-cli-v0.3.2`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.2)。
+[`qinghui-cli-v0.3.3`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.3)。
 
 仓库公开后可直接下载。若 `gh` 尚未登录或遇到 GitHub API 限流，可先执行 `gh auth login`，
 或设置具有公开仓库读取权限的 `GH_TOKEN`。下面的命令同时安装 CLI 和 Skill：
 
 ```bash
 TMP_DIR="$(mktemp -d)"
-gh release download qinghui-cli-v0.3.2 \
+gh release download qinghui-cli-v0.3.3 \
   --repo aaqinghui/qinghui-tasks \
   --dir "$TMP_DIR" \
-  --pattern 'qinghui-0.3.2-linux-amd64.tar.gz' \
-  --pattern 'qinghui-tasks-skill-0.3.2.tar.gz' \
-  --pattern 'qinghui-0.3.2-SHA256SUMS.txt'
+  --pattern 'qinghui-0.3.3-linux-amd64.tar.gz' \
+  --pattern 'qinghui-tasks-skill-0.3.3.tar.gz' \
+  --pattern 'qinghui-0.3.3-SHA256SUMS.txt'
 
 (
   cd "$TMP_DIR"
   grep -E \
     'qinghui-0\.3\.2-linux-amd64\.tar\.gz|qinghui-tasks-skill-0\.3\.2\.tar\.gz' \
-    qinghui-0.3.2-SHA256SUMS.txt > downloaded-SHA256SUMS.txt
+    qinghui-0.3.3-SHA256SUMS.txt > downloaded-SHA256SUMS.txt
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum -c downloaded-SHA256SUMS.txt
   else
@@ -36,11 +36,11 @@ gh release download qinghui-cli-v0.3.2 \
 )
 
 mkdir -p "$HOME/.local/bin"
-tar -xzf "$TMP_DIR/qinghui-0.3.2-linux-amd64.tar.gz" -C "$TMP_DIR"
+tar -xzf "$TMP_DIR/qinghui-0.3.3-linux-amd64.tar.gz" -C "$TMP_DIR"
 install -m 755 "$TMP_DIR/qinghui" "$HOME/.local/bin/qinghui"
 
 mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
-tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.2.tar.gz" \
+tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.3.tar.gz" \
   -C "${CODEX_HOME:-$HOME/.codex}/skills"
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -50,9 +50,9 @@ test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md" &&
 test -f "${CODEX_HOME:-$HOME/.codex}/skills/qinghui-tasks/SKILL.md"
 ```
 
-macOS 使用 `qinghui-0.3.2-darwin-arm64.tar.gz` 或
-`qinghui-0.3.2-darwin-amd64.tar.gz`，其余步骤相同。Linux ARM64 使用
-`qinghui-0.3.2-linux-arm64.tar.gz`。
+macOS 使用 `qinghui-0.3.3-darwin-arm64.tar.gz` 或
+`qinghui-0.3.3-darwin-amd64.tar.gz`，其余步骤相同。Linux ARM64 使用
+`qinghui-0.3.3-linux-arm64.tar.gz`。
 
 如果 Skill 使用项目级目录，也可以把压缩包解压到 `<project>/.agents/skills/`。
 `~/.local/bin` 需要在该 Agent 后续会话的 `PATH` 中；可在 shell 配置里保留对应的
@@ -73,7 +73,7 @@ qinghui version 与 SKILL.md 都已存在。不要拉取源码编译。
 ```bash
 cd tools/qinghui-cli
 go test ./...
-go build -trimpath -ldflags="-s -w -X main.version=0.3.2" -o bin/qinghui ./cmd/qinghui
+go build -trimpath -ldflags="-s -w -X main.version=0.3.3" -o bin/qinghui ./cmd/qinghui
 ```
 
 也可以直接安装到 `$GOBIN`：
