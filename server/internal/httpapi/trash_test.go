@@ -151,3 +151,28 @@ func TestSyncRestoreCannotRevivePurgedTask(t *testing.T) {
 		t.Fatalf("purged task was revived: %v", detail)
 	}
 }
+
+func TestSyncRestoreFallsBackToInboxWhenOriginalProjectArchived(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	c := planningCaller{t, server.Client(), server.URL, nil}
+	c.call("POST", "/v1/projects", map[string]any{
+		"id": "archived-home", "name": "旧清单", "mutationId": "create-archived-home",
+		"baseVersion": 0, "updatedAt": 1790000000000,
+	}, 201)
+	c.call("POST", "/v1/tasks", map[string]any{
+		"id": "archived-home-task", "title": "旧任务", "projectId": "archived-home",
+	}, 201)
+	c.call("DELETE", "/v1/tasks/archived-home-task?version=1", nil, 204)
+	c.call("PATCH", "/v1/projects/archived-home", map[string]any{
+		"name": "旧清单", "archived": true,
+		"mutationId": "archive-home", "baseVersion": 1, "updatedAt": 1790000001000,
+	}, 200)
+
+	restored := c.push("restore", "archived-home-task", "restore-archived-home", 2,
+		map[string]string{"projectId": "archived-home"}, 200)
+	row := arr(restored, "entities")[0].(map[string]any)
+	if row["projectId"] != "inbox" || row["deletedAt"] != nil {
+		t.Fatalf("restore archived home = %v", row)
+	}
+}

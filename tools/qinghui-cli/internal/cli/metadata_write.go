@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -537,6 +538,9 @@ func newFilterCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := verifyFilterWrite(response, id, normalized, rawCriteria, false); err != nil {
+				return err
+			}
 			if app.JSONOutput() {
 				app.PrintJSON(response)
 				return nil
@@ -598,7 +602,7 @@ func newFilterUpdateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := verifyFilterWrite(response, id, nextName, false); err != nil {
+			if err := verifyFilterWrite(response, id, nextName, rawCriteria, false); err != nil {
 				return err
 			}
 			if app.JSONOutput() {
@@ -648,7 +652,7 @@ func newFilterDeleteCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := verifyFilterWrite(response, id, metadataString(current, "name"), true); err != nil {
+			if err := verifyFilterWrite(response, id, metadataString(current, "name"), rawCriteria, true); err != nil {
 				return err
 			}
 			if app.JSONOutput() {
@@ -696,17 +700,26 @@ func metadataWriteTimestamp(item map[string]any) int64 {
 	return now
 }
 
-func verifyFilterWrite(result api.FilterSyncResult, id, name string, deleted bool) error {
+func verifyFilterWrite(result api.FilterSyncResult, id, name string, criteria json.RawMessage, deleted bool) error {
 	for _, filter := range result.Filters {
 		if filter.ID != id {
 			continue
 		}
-		if filter.Deleted != deleted || (!deleted && filter.Name != name) {
+		if filter.Deleted != deleted || (!deleted && filter.Name != name) ||
+			(!deleted && !sameJSON(filter.Criteria, criteria)) {
 			return NewError("CONFLICT", 5, fmt.Errorf("筛选器写入未生效，请重新查询后再试"))
 		}
 		return nil
 	}
 	return NewError("CONFLICT", 5, fmt.Errorf("筛选器写入未生效，请重新查询后再试"))
+}
+
+func sameJSON(left, right json.RawMessage) bool {
+	var leftBuffer, rightBuffer bytes.Buffer
+	if json.Compact(&leftBuffer, left) != nil || json.Compact(&rightBuffer, right) != nil {
+		return false
+	}
+	return leftBuffer.String() == rightBuffer.String()
 }
 
 // filterIdentityKey scopes a user-supplied idempotency key to the current server and

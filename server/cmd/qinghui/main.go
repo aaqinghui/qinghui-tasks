@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/qinghui/tasks-server/internal/config"
 	"github.com/qinghui/tasks-server/internal/external"
