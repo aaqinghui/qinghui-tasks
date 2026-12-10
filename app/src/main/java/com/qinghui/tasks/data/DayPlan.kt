@@ -7,6 +7,8 @@ import java.time.LocalDate
 internal const val maxOrganizerItems = 500
 
 internal data class DayPlanItem(val taskId: String, val occurrenceDate: String? = null) {
+    // For repeating tasks the day plan stores the SERIES id plus the original occurrence date, so
+    // resolution survives edits to the series and never pins a projected synthetic task id.
     fun resolve(tasks: Map<String, Task>): Task? {
         val task = tasks[taskId]?.takeUnless { it.deleted || it.isAbandoned || isExternalCalendarTask(it) } ?: return null
         if (occurrenceDate == null) return task.takeUnless { it.supportsRepeatExpansion() }
@@ -18,6 +20,8 @@ internal data class DayPlanItem(val taskId: String, val occurrenceDate: String? 
 internal fun Task.dayPlanItem(): DayPlanItem = DayPlanItem(repeatSeriesId ?: id, repeatInstanceDate)
 
 internal fun dayPlanJson(items: List<DayPlanItem>): JSONObject {
+    // 500 items is the shared organizer cap; duplicate (task, occurrence) pairs are rejected so a
+    // day plan cannot render the same entry twice.
     require(items.size <= maxOrganizerItems && items.distinct().size == items.size) { "每天最多安排 500 个不同的任务" }
     return JSONObject().put("items", JSONArray().apply {
         items.forEach { item ->

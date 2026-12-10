@@ -1,3 +1,9 @@
+// Workspace-scoped external calendar subscriptions (ICS/WebCal/CalDAV).
+// Credentials and URLs are encrypted at rest and only normalized, expanded
+// occurrences are exposed; external events never enter the task table, the
+// matrix/today counts or the task sync oplog. A failed refresh degrades into a
+// subscription status and message, it does not break task reads.
+
 package httpapi
 
 import (
@@ -47,6 +53,7 @@ func (s *Server) createExternalSubscription(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	endpoint := strings.TrimSpace(payload.URL)
+	// webcal:// is a display scheme; the fetch pipeline only speaks http(s).
 	if kind == "ics" && strings.HasPrefix(strings.ToLower(endpoint), "webcal://") {
 		endpoint = "https://" + endpoint[len("webcal://"):]
 	}
@@ -85,6 +92,8 @@ func (s *Server) createExternalSubscription(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if enabled {
+		// First sync is best-effort: a slow or unreachable feed must not fail the
+		// create, and the background sync will retry it later.
 		_ = s.External.SyncSubscription(r.Context(), workspace.ID, subscription.ID)
 	}
 	if err := s.DB.Preload("Calendars").Where("id = ?", subscription.ID).First(&subscription).Error; err != nil {
@@ -164,6 +173,8 @@ func (s *Server) patchExternalSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if payload.Color != nil {
+		// Calendar rows cache their own color; keep them in step with the
+		// subscription so list views do not mix old and new colors.
 		if err := s.DB.Model(&store.ExternalCalendar{}).
 			Where("workspace_id = ? AND subscription_id = ?", workspace.ID, subscription.ID).
 			Update("color", subscription.Color).Error; err != nil {
@@ -195,6 +206,8 @@ func (s *Server) deleteExternalSubscription(w http.ResponseWriter, r *http.Reque
 		if err := tx.Where("workspace_id = ? AND id = ?", workspace.ID, id).First(&subscription).Error; err != nil {
 			return err
 		}
+		// Delete in dependency order inside one transaction: events, calendars,
+		// then the subscription, so a partial failure leaves no orphans.
 		var calendars []store.ExternalCalendar
 		if err := tx.Where("subscription_id = ?", subscription.ID).Find(&calendars).Error; err != nil {
 			return err
@@ -287,6 +300,8 @@ func (s *Server) listExternalEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().In(s.Config.Timezone)
+	// Default window mirrors the CLI defaults (30 days back, 90 days forward);
+	// callers may narrow it but not exceed the cap below.
 	fromDate := now.AddDate(0, 0, -30).Format("2006-01-02")
 	toDate := now.AddDate(0, 0, 90).Format("2006-01-02")
 	if value := strings.TrimSpace(r.URL.Query().Get("from")); value != "" {
@@ -373,6 +388,8 @@ func encryptExternalValue(box *secure.Box, value string) (string, error) {
 }
 
 func decryptExternalValue(box *secure.Box, value string) (string, error) {
+	// Rows written before encryption used plaintext; they stay readable until the
+	// next save rewrites them with the "enc:" prefix.
 	if !strings.HasPrefix(value, "enc:") {
 		return value, nil
 	}

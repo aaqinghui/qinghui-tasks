@@ -14,6 +14,7 @@ internal data class AgentToolResultView(
     val failed: Boolean = false,
 )
 
+/** View model over the runtime's tool-call JSON; [status] strings mirror the runtime state machine. */
 internal data class AgentToolCallView(
     val callId: String,
     val name: String,
@@ -67,6 +68,7 @@ internal data class AgentChatMessage(
 
 internal data class AgentApprovalField(val label: String, val value: String)
 
+/** Approval sheet payload; [details] is the raw JSON shown before the user consents. */
 internal data class AgentApprovalView(
     val operationId: String,
     val name: String,

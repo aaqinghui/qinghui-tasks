@@ -1,3 +1,8 @@
+// Appearance rule editor: edits a draft AppearanceRules tree, previews it per scene and
+// commits only through onApply. Import/export use the same serialized rule format as
+// Android so a profile can move between platforms. Android mirror:
+// appearance/AppearanceSettingsScreen.kt + AppearanceCodec.kt; token contract:
+// design/tokens.json.
 import { QhModalFrame } from '../components/QhModalFrame';
 import { AppearanceDraftPreview } from '../components/AppearanceDraftPreview';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -238,6 +243,9 @@ export struct AppearancePage {
     return page;
   }
 
+  // Every edit clones through JSON instead of mutating this.draft, because nested
+  // AppearanceRules objects also belong to the last applied profile; a shallow edit would
+  // change the live theme before the user presses Apply.
   private revise(change: (draft: AppearanceRules) => void): void {
     const next = parseAppearanceRules(JSON.stringify(this.draft));
     change(next);

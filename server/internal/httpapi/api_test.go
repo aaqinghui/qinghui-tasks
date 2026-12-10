@@ -19,6 +19,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// Each test gets its own temporary SQLite database and HTTP server so auth, workspace
+// isolation and revision state cannot leak between cases.
 func newTestAPI(t *testing.T) (*httptest.Server, func()) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "qinghui.db")

@@ -1,3 +1,7 @@
+// Package config stores the CLI's per-user configuration: server URL, session
+// token, timezone, device ID and an in-progress device login. Writes are atomic
+// and restricted to the user; the file is the only credential store, so its
+// shape must stay backward compatible across CLI versions.
 package config
 
 import (
@@ -15,6 +19,8 @@ const (
 	DefaultDeviceID = "qinghui-cli"
 )
 
+// PendingDeviceLogin lets `auth login begin` and `auth login finish` run in
+// separate processes while the user approves the code in a browser.
 type PendingDeviceLogin struct {
 	BaseURL    string `json:"baseUrl"`
 	DeviceCode string `json:"deviceCode"`
@@ -23,6 +29,8 @@ type PendingDeviceLogin struct {
 	Interval   int    `json:"interval"`
 }
 
+// File is the on-disk config. Version allows future migrations; unknown fields
+// written by a newer CLI are ignored by older binaries, not rejected.
 type File struct {
 	Version            int                 `json:"version,omitempty"`
 	BaseURL            string              `json:"baseUrl,omitempty"`
@@ -33,6 +41,7 @@ type File struct {
 	PendingDeviceLogin *PendingDeviceLogin `json:"pendingDeviceLogin,omitempty"`
 }
 
+// DefaultPath returns QINGHUI_CONFIG or the per-user config location.
 func DefaultPath() string {
 	if value := strings.TrimSpace(os.Getenv("QINGHUI_CONFIG")); value != "" {
 		return value
@@ -40,10 +49,14 @@ func DefaultPath() string {
 	return filepath.Join(homeDir(), ".config", "qinghui", "config.json")
 }
 
+// LegacyPath is the older config location; it is read only as a fallback when
+// the default path has no server URL yet.
 func LegacyPath() string {
 	return filepath.Join(homeDir(), ".qinghui", "config.json")
 }
 
+// Load reads the config file. A missing file is not an error: the CLI can run
+// from flags or environment alone.
 func Load(path string) (File, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -59,6 +72,9 @@ func Load(path string) (File, error) {
 	return file, nil
 }
 
+// Save writes through a synced temp file and renames it into place, so a crash
+// cannot leave a truncated config. The directory is 0700 and the file 0600
+// because it contains a session token.
 func Save(path string, file File) error {
 	file.Version = 1
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -93,6 +109,8 @@ func Save(path string, file File) error {
 	return os.Rename(tempName, path)
 }
 
+// ParseEnvFile reads KEY=VALUE lines, ignoring comments, a leading "export " and
+// matching single or double quotes. Malformed lines are skipped, not fatal.
 func ParseEnvFile(path string) (map[string]string, error) {
 	values := map[string]string{}
 	file, err := os.Open(path)
@@ -126,6 +144,9 @@ func ParseEnvFile(path string) (map[string]string, error) {
 	return values, scanner.Err()
 }
 
+// NormalizeBaseURL trims slashes and defaults the scheme to https. It rejects
+// query strings, fragments and embedded credentials because the value is used as
+// a request base and in token-origin checks.
 func NormalizeBaseURL(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
@@ -151,6 +172,8 @@ func NormalizeBaseURL(raw string) (string, error) {
 	return value, nil
 }
 
+// SameOrigin compares scheme, host and port (path prefixes are ignored) so a
+// saved token is not sent to a different server reached through --server.
 func SameOrigin(left, right string) bool {
 	parse := func(value string) string {
 		normalized, err := NormalizeBaseURL(value)
@@ -164,6 +187,8 @@ func SameOrigin(left, right string) bool {
 	return parse(left) != "" && parse(left) == parse(right)
 }
 
+// Origin returns the scheme and host of a normalized URL, used in user-facing
+// token-origin mismatch messages.
 func Origin(value string) string {
 	normalized, err := NormalizeBaseURL(value)
 	if err != nil {
@@ -173,6 +198,8 @@ func Origin(value string) string {
 	return parts[0] + "://" + strings.SplitN(parts[1], "/", 2)[0]
 }
 
+// MaskToken keeps only the first and last four characters for display; short
+// tokens are hidden entirely.
 func MaskToken(value string) string {
 	if value == "" {
 		return ""

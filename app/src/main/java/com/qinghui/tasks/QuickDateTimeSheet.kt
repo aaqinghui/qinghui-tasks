@@ -1,3 +1,5 @@
+// Quick date/time sheet used by quick add and task editing. Two tabs: 日期 and 时间段. It has no
+// text input, so it does not handle IME insets; the hosting form owns keyboard avoidance.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhAppearanceScene

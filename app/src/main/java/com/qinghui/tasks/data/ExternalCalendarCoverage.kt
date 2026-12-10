@@ -14,6 +14,8 @@ fun mergeExternalCalendarCoverage(
     intervals: List<ExternalCalendarCoverage>,
 ): List<ExternalCalendarCoverage> {
     if (intervals.isEmpty()) return emptyList()
+    // ISO yyyy-MM-dd strings compare lexicographically in date order; invalid or reversed ranges
+    // are dropped rather than widening coverage.
     val sorted = intervals
         .filter { it.from.isNotBlank() && it.to.isNotBlank() && it.from <= it.to }
         .sortedBy { it.from }

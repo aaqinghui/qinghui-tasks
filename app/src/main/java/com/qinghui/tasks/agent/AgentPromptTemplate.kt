@@ -1,5 +1,11 @@
 package com.qinghui.tasks.agent
 
+/*
+ * Prompt template validation shared by the editor and the system-prompt page. The hidden runtime
+ * performs the same `{{variable}}` substitution (tools/agent-runtime/src/instructions.mjs), so
+ * [variables] and [validate] must stay aligned with that renderer and with the Harmony
+ * `AgentPromptTemplate` in agent/AgentSettingsModels.ets.
+ */
 /** Mirrors the shared runtime's template rules so the editor can reject bad input before saving. */
 object AgentPromptTemplate {    const val MAX_LENGTH = 2000
 

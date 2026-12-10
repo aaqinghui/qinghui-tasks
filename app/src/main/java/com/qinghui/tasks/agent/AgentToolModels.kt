@@ -1,7 +1,17 @@
+/**
+ * Wire models for the Pi runtime tool contract: requests, the idempotency ledger, metadata, task
+ * payloads and the read-only external projection.
+ *
+ * `toMap()` shapes are consumed verbatim by the runtime and the model; field names and null
+ * semantics are part of the contract (docs/agent-tools.schema.json, docs/AGENT_TOOL_AUDIT.md).
+ * The current 24-tool catalog lives in tools/agent-runtime/src/tools.mjs, Android
+ * [AgentToolCatalog] and Harmony agent/AgentSettingsModels.ets; keep them aligned.
+ */
 package com.qinghui.tasks.agent
 
 import java.time.Instant
 
+/** Approval escalation sent by the runtime; `ordinal` order is relied on by AgentToolExecutor. */
 enum class AgentApproval {
     NONE,
     PREVIEW_CONFIRMED,
@@ -13,6 +23,7 @@ enum class AgentOperationStatus {
     DONE,
 }
 
+/** Idempotency ledger row: a DONE operation replays [result] instead of mutating again. */
 data class AgentOperation(
     val id: String,
     val tool: String,
@@ -67,6 +78,10 @@ data class AgentKanbanStatus(
     val version: Long = 1,
 )
 
+/**
+ * Point-in-time metadata and its opaque local revision. `folders` is always empty because folders
+ * are not part of the agent tool surface; the runtime receives a stable empty array.
+ */
 data class AgentMetadataSnapshot(
     val revision: Long,
     val projects: List<AgentProject>,
@@ -164,6 +179,11 @@ data class AgentChecklistItem(
     )
 }
 
+/**
+ * Task payload shared with the runtime. `version` is the local revision token (Android updatedAt),
+ * [status] distinguishes open/completed/abandoned, and [toMap] adds wire-only fields
+ * (`workspaceId`, `updatedBy`, `tagIds`) expected by the runtime tool schemas.
+ */
 data class AgentTask(
     val id: String,
     val title: String,
@@ -264,6 +284,7 @@ data class AgentTaskQuery(
     val limit: Int = 100,
 )
 
+/** Page of tasks plus the external calendar projection and its coverage metadata. */
 data class AgentTaskPage(
     val tasks: List<AgentTask>,
     val revision: Long,
@@ -329,12 +350,14 @@ fun AgentExternalEvent.matchesSearch(query: String): Boolean {
     return title.hit() || description.hit() || location.hit() || sourceName.hit() || calendarName.hit()
 }
 
+/** Store write outcome; [replayed] means the row already contained this operation's effect. */
 data class AgentMutation(
     val task: AgentTask,
     val revision: Long,
     val replayed: Boolean = false,
 )
 
+/** One invocation; [approval] stays NONE until the runtime's approval bridge flips it. */
 data class AgentToolCall(
     val name: String,
     val arguments: Map<String, Any?> = emptyMap(),
@@ -342,6 +365,10 @@ data class AgentToolCall(
     val approval: AgentApproval = AgentApproval.NONE,
 )
 
+/**
+ * Stable tool envelope. [code] is empty only on success; errors carry a stable machine code and a
+ * user-facing Chinese [message] the runtime can show without parsing prose.
+ */
 data class AgentToolResult(
     val ok: Boolean,
     val code: String = "",

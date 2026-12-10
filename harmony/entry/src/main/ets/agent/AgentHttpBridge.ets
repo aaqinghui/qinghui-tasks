@@ -16,6 +16,8 @@ export class AgentHttpBridge {
   }
 
   start(requestId: string, method: string, url: string, headersJson: string, body: string | null): void {
+    // The runtime may only reach model APIs: reject plain HTTP and non-HTTP schemes so an
+    // injected URL cannot send the stored API key over an insecure channel.
     if (!url.startsWith('https://')) {
       this.emitError(requestId, '只允许 HTTPS 模型接口');
       return;
@@ -39,6 +41,8 @@ export class AgentHttpBridge {
     }
     request.on('headersReceive', (headers: Object) => {
       let values: Record<string, string> = {};
+      // Harmony may hand headers as a non-map object; the runtime only needs a JSON object,
+      // so a failed conversion degrades to empty headers instead of aborting the stream.
       try {
         values = JSON.parse(JSON.stringify(headers)) as Record<string, string>;
       } catch (_) {

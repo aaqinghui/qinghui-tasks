@@ -69,6 +69,8 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 	categoryItems := make([]map[string]any, 0, len(categories))
 	removedCategories := make([]map[string]any, 0)
 	for _, category := range categories {
+		// Deleted categories are returned as tombstones so a device that missed
+		// the delete removes its cached copy instead of resurrecting it.
 		item := map[string]any{
 			"id": category.ID, "name": category.Name, "color": category.Color, "icon": category.Icon,
 			"updatedAt": millis(category.UpdatedAt), "version": category.Version,
@@ -188,6 +190,8 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			}
 			rowIndex, exists := byID[item.ID]
 			if !exists {
+				// Saved-filter IDs are client-generated; an ID owned by another
+				// workspace must not be adopted or overwritten.
 				var foreign int64
 				if err := tx.Model(&store.SavedFilter{}).
 					Where("id = ? AND workspace_id <> ?", item.ID, workspace.ID).
@@ -220,6 +224,9 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			row := &rows[rowIndex]
+			// Filters use last-write-wins by the client's updatedAt; an identical
+			// timestamp with identical content is a no-op so retries do not bump
+			// the revision.
 			if incoming.Before(row.UpdatedAt) {
 				continue
 			}
@@ -230,6 +237,8 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			}
 			row.Name = item.Name
 			row.CriteriaJSON = datatypes.JSON(criteria)
+			// Keep the local version monotonic even when the client sent a smaller
+			// value, so it remains usable as a change token.
 			if version > row.Version {
 				row.Version = version
 			} else {

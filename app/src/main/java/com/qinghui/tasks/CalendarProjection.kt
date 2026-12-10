@@ -9,8 +9,16 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
+/**
+ * Calendar grid projection: month cells, per-day buckets and repeat/span expansion.
+ *
+ * Expansion is capped by shared control-policy limits so a monthly grid can never expand an
+ * unbounded repeat rule; multi-day tasks occupy every intersected day. Harmony implements the same
+ * rules in harmony/entry/src/main/ets/data/CalendarMatrixLogic.ets; QhCalendarMonthGrid only renders them.
+ */
 internal fun monthGridDates(month: YearMonth): List<LocalDate> {
     val first = month.atDay(1)
+    // Weeks start on Monday; leading/trailing days keep the grid in complete rows.
     val offset = first.dayOfWeek.value - 1
     val cellCount = ((offset + month.lengthOfMonth() + 6) / 7) * 7
     val start = first.minusDays(offset.toLong())
@@ -55,6 +63,7 @@ internal fun projectMonthTasks(
 internal fun calendarTaskStart(task: Task): LocalDate? =
     runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
 
+/** Invalid or reversed end dates collapse to the start day instead of dropping the task. */
 internal fun calendarTaskEnd(task: Task, start: LocalDate): LocalDate =
     runCatching { LocalDate.parse(task.endDate.ifBlank { task.scheduleDate }) }
         .getOrNull()
@@ -67,6 +76,8 @@ internal fun calendarTaskSpanDays(task: Task): Long {
 }
 
 internal fun calendarRepeatOccurrences(task: Task, start: LocalDate, end: LocalDate): List<Task> {
+    // Start expansion earlier by the task span so an occurrence beginning before the window is
+    // still visible inside it; the scan is bounded by the shared control-policy limits.
     val expansionStart = start.minusDays(
         calendarTaskSpanDays(task).coerceAtMost(QhControlPolicy.repeatMaxScannedDays.toLong()),
     )

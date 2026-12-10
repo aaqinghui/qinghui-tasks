@@ -28,6 +28,7 @@ data class AgentOperationRecord(
 }
 
 internal fun createAgentOperations(db: SQLiteDatabase) {
+    // IF NOT EXISTS keeps this idempotent for upgrades that add the table on an existing database.
     db.execSQL(
         """CREATE TABLE IF NOT EXISTS agent_operations (
             id TEXT PRIMARY KEY NOT NULL,

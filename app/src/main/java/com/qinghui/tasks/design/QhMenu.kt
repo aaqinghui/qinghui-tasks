@@ -1,3 +1,9 @@
+// Overflow menu with two presentations selected by the appearance layout: anchored popup or
+// bottom sheet. It owns the Escape/Back hierarchy (submenu → primary → closed) and restores
+// focus to the trigger unless the chosen action opens another panel.
+// The anchored window owns system Back; the bottom sheet is a dialog whose scrim/Back dismiss.
+// Selected/value/enabled state is exposed through semantics for TalkBack.
+// Harmony counterpart: harmony/entry/src/main/ets/components/QhMenu.ets.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.qhMenuUsesBottom
@@ -135,6 +141,7 @@ internal fun QhMenu(
         restoreButtonFocus = restoreFocus
     }
 
+    // Back walks one level at a time (submenu → primary → closed); closing restores trigger focus.
     fun back() {
         if (level == QhMenuLevel.Submenu) {
             returnFromSubmenu = true
@@ -186,6 +193,8 @@ internal fun QhMenu(
         if (openLevel != null) {
             val visibleSubmenu = submenu.takeIf { openLevel == QhMenuLevel.Submenu }
             val firstOption = sections.firstNotNullOfOrNull { section -> section.options.firstOrNull { it.enabled } }
+            // Start on the submenu back row, the submenu entry after returning, otherwise the
+            // first enabled action; an empty menu focuses its container so Escape still works.
             val focus = when {
                 visibleSubmenu != null -> submenuBackFocus
                 submenu != null && (returnFromSubmenu || firstOption == null) -> submenuEntryFocus
@@ -224,6 +233,7 @@ internal fun QhMenu(
                     }
                 }
             }
+            // Bottom presentation: the dialog owns system Back and the scrim dismisses the menu.
             if (bottom) {
                 Dialog(
                     onDismissRequest = ::back,
@@ -285,6 +295,8 @@ private fun QhMenuSections(
                 option = option,
                 focusRequester = firstRowFocus.takeIf { option === firstOption },
                 onClick = {
+                    // Actions that open another panel keep this menu hierarchy alive; plain actions
+                    // close it and restore focus.
                     onAction(!option.opensPanel)
                     option.onClick()
                 },
@@ -311,6 +323,8 @@ private fun QhMenuRow(
     val rowShape = style.shape(QhRadius.sm)
     val showCheck = option.selected == true
     val showChevron = option.opensPanel && option.value != null
+    // Selected rows use the soft accent; pressed+selected composites the fill so both states stay
+    // distinguishable in either theme.
     val rowBackground = when {
         pressed && showCheck -> (style.accent?.fill ?: Blue).copy(alpha = QhOpacity.Pressed).compositeOver(soft)
         pressed || showCheck -> soft

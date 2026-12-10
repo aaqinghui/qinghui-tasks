@@ -13,9 +13,19 @@ data class AgentToolInfo(
     val sinceVersion: Int = 0,
 )
 
+/**
+ * Android's enabled-tool catalog: visible labels, write flags and the revision that turns tools
+ * introduced later on once for existing installs.
+ *
+ * Names, approval levels and results are shared with tools/agent-runtime/src/tools.mjs and the
+ * Harmony agent/AgentSettingsModels.ets catalog; [VERSION] comes from
+ * design/parity/control-policy.json via QhControlPolicy. Changing one side requires checking the
+ * other and the audit in docs/AGENT_TOOL_AUDIT.md.
+ */
 object AgentToolCatalog {
     /** Bump when adding a tool so existing explicit tool selections gain it once. */
     const val VERSION = QhControlPolicy.agentToolCatalogVersion
+    // Catalog revisions that introduced each tool; stored selections are upgraded past these once.
     private const val CURRENT_TIME_SINCE = 1
     private const val SECOND_WAVE_SINCE = 2
 

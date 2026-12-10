@@ -1,3 +1,8 @@
+// Lunar calendar, solar terms and festival annotations over the generated 1900–2100 table in
+// LunarCalendarData.ets (regenerate from design/parity/lunar-calendar.json, never edit by hand).
+// All inputs and outputs are date-only civil ISO strings with no timezone conversion. Festival
+// priority is statutory > common > observance, and the optional 休/班 badge follows
+// LUNAR_SCHEDULES. Counterpart: Android LunarCalendar.kt (same table and rules).
 import {
   LUNAR_FESTIVALS,
   LUNAR_INFO,
@@ -78,6 +83,8 @@ function emptyYearDayCache(): number[] {
 
 const YEAR_DAY_CACHE: number[] = emptyYearDayCache();
 
+// Year lengths are computed once; the generated table is immutable, so caching is safe and keeps
+// month projections cheap.
 function leapMonthForYear(year: number): number {
   if (year < FIRST_YEAR || year > LAST_YEAR) {
     return 0;
@@ -120,6 +127,7 @@ function fromSolarEpochDay(epochDay: number): LunarDate | null {
     return null;
   }
   let year = FIRST_YEAR;
+  // Walk whole lunar years first, then months, stopping at the leap month in its correct position.
   while (year <= LAST_YEAR && offset >= yearDays(year)) {
     offset -= yearDays(year);
     year++;
@@ -311,6 +319,7 @@ function festivalMatches(parts: LunarDateParts, includeObservances: boolean): Lu
 
   const lunar = fromSolarEpochDay(parts.epochDay);
   if (lunar !== null && !lunar.isLeapMonth) {
+    // Traditional festivals follow the regular month; leap-month repetitions get no label.
     appendAll(matches, LUNAR_FESTIVALS_BY_DAY.get(lunar.month * 100 + lunar.day));
     if (lunar.month === 12 && lunar.day === monthDays(lunar.year, 12)) {
       appendAll(matches, LAST_DAY_FESTIVALS);
@@ -417,6 +426,7 @@ export class LunarCalendar {
       return cached;
     }
     const computed = fromSolarEpochDay(parts.epochDay);
+    // Bounded cache: month grids revisit the same dates, but arbitrary dates must not grow forever.
     if (computed !== null && SOLAR_LUNAR_CACHE.size < 8192) {
       SOLAR_LUNAR_CACHE.set(parts.epochDay, computed);
     }

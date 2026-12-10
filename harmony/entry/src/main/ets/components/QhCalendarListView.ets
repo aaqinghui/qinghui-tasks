@@ -1,3 +1,7 @@
+// List/week calendar view with horizontal swipe paging. A swipe shifts the range only
+// after passing QhControlPolicy.calendarPagerSwipe, and the pan accepts only horizontal
+// direction so vertical list scrolling is unaffected. Android mirror:
+// design/QhCalendarList.kt + QhCalendarSelectedDayTasks.kt.
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
@@ -156,6 +160,9 @@ export struct QhCalendarListView {
     return this.completedMode === CompletedTasksMode.show || this.completedExpanded;
   }
 
+  // Reset the drag offset before reporting the shift: the range is replaced in place, so
+  // the spring-back must animate toward zero instead of carrying the finger offset into
+  // the newly rendered days.
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
     this.swipeOffset = 0;

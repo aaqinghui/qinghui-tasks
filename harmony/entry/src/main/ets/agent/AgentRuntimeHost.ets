@@ -1,3 +1,8 @@
+// HarmonyOS host for the hidden Agent WebView. Owns the native bridge exposed as `QhHost`,
+// preloads read-only external-calendar events because tool calls are synchronous, and maps
+// runtime events into @Trace state for the agent page. Android counterpart:
+// app/src/main/java/com/qinghui/tasks/agent/AgentRuntimeHost.kt; event protocol:
+// docs/AGENT_PAGE_OVERHAUL.md sections 12.1-12.8.
 import { common } from '@kit.AbilityKit';
 import { connection } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
@@ -24,6 +29,9 @@ import { addDaysIso } from '../data/RepeatProjection';
 import { agentExternalEventFrom } from './ExternalCalendarAgentSnapshot';
 import { subscribeExternalCalendarChanged } from '../data/ExternalCalendarChangeBus';
 
+// loadData() is given this fixed origin so localStorage/IndexedDB get a stable security
+// origin (a resource/file origin changes per launch and would lose conversation history).
+// All runtime pages must be loaded from this origin; do not add another navigation target.
 const FIXED_ORIGIN = 'https://qinghui.local/';
 const WRITE_TOOLS: string[] = [
   'task_create',
@@ -76,9 +84,13 @@ export class AgentRuntimeHost {
   private currentConversationId: string = '';
   private toolExecutor: AgentToolExecutor | undefined = undefined;
   private abilityContext: common.UIAbilityContext | undefined = undefined;
+  // Read-only external events are preloaded here because QhHost.callTool is synchronous and
+  // cannot wait for a cache/network read while the model is mid-turn.
   private externalCalendarSnapshot: AgentExternalEventSnapshot = new AgentExternalEventSnapshot();
+  // Generation guards make late cache/network results from an old account or window winless.
   private externalCalendarRefreshing: boolean = false;
   private externalCalendarGeneration: number = 0;
+  // One-shot approvals: callTool consumes the operationId so a replay cannot reuse the grant.
   private approvedOperations: Set<string> = new Set<string>();
   private markdownMessages: Map<string, string> = new Map<string, string>();
   private markdownStreaming: string = '';
@@ -102,6 +114,9 @@ export class AgentRuntimeHost {
   }
 
   onMessage(message: string): void {
+    // Every runtime event is raw JSON. The host keeps both the latest raw payload (for pages
+    // that re-render after a rebuild) and derived flags; a malformed event must not crash the
+    // bridge, so parsing is wrapped and surfaced as `error`.
     try {
       const parsed = JSON.parse(message) as Record<string, Object>;
       const type = String(parsed.type ?? '');
@@ -146,6 +161,8 @@ export class AgentRuntimeHost {
         const streamingText = String(snapshot.streamingText ?? '');
         const status = String(snapshot.status ?? '');
         if (status === 'idle') {
+          // An idle snapshot means no run can still be waiting; drop a stale approval sheet
+          // and resolve it as rejected so the runtime promise does not hang until timeout.
           this.rejectPendingApproval();
           this.approvalJson = '';
         }
@@ -160,6 +177,8 @@ export class AgentRuntimeHost {
         const conversationId = String(parsed.conversationId ?? '');
         if (conversationId.length > 0 && this.currentConversationId.length > 0 &&
           conversationId !== this.currentConversationId) {
+          // A run from the conversation we just left must not flip the new page's
+          // awaiting/approval state; the runtime aborts it, but the event can arrive first.
           this.lastEvent = 'stale agent run';
         } else if (phase === 'submitted') {
           this.awaitingReply = true;
@@ -186,6 +205,8 @@ export class AgentRuntimeHost {
         const markdownEvent = parseMarkdownEvent(message);
         if (markdownEvent !== undefined) {
           const conversationId = markdownEvent.conversationId ?? '';
+          // `reset` or a conversation change invalidates the whole cache; otherwise events
+          // carry only changed message ids and the page merges them incrementally.
           if (markdownEvent.reset === true || conversationId !== this.markdownConversationId) {
             this.markdownMessages.clear();
             this.markdownStreaming = '';
@@ -220,6 +241,9 @@ export class AgentRuntimeHost {
   }
 
   onPageEnd(context: common.UIAbilityContext): void {
+    // First page end: initialize stores, then load the real runtime under the fixed origin
+    // (the initial about:blank page is discarded). Later page ends are renderer restarts, so
+    // bump the generation and restart the runtime command surface.
     if (!this.fixedOriginLoaded) {
       this.fixedOriginLoaded = true;
       this.initializeTools(context)
@@ -240,12 +264,15 @@ export class AgentRuntimeHost {
   }
 
   private async loadFixedOrigin(context: common.UIAbilityContext): Promise<void> {
+    // loadData with baseUrl + historyUrl set to the fixed origin keeps storage stable; loading
+    // the rawfile via file:// would give each renderer a different opaque origin.
     const data = await context.resourceManager.getRawFileContent('agent/index.html');
     const html = util.TextDecoder.create('utf-8').decodeToString(data);
     this.controller.loadData(html, 'text/html', 'UTF-8', FIXED_ORIGIN, FIXED_ORIGIN);
   }
 
   prepareWebViewRebuild(): void {
+    // Called before the page is destroyed/recreated; in-flight events are meaningless then.
     this.fixedOriginLoaded = false;
     this.ready = false;
     this.awaitingReply = false;
@@ -279,6 +306,8 @@ export class AgentRuntimeHost {
 
   /** Account switch, logout and 401 must drop the previous workspace's cached events. */
   clearExternalCalendarSnapshot(): void {
+    // Bumping the generation first invalidates every in-flight refresh; the cleared snapshot
+    // then stays authoritative until a new account triggers a new refresh.
     this.externalCalendarGeneration += 1;
     this.externalCalendarRefreshing = false;
     const cleared = new AgentExternalEventSnapshot([], 'not_configured');
@@ -329,6 +358,8 @@ export class AgentRuntimeHost {
       return;
     }
     const today = todayIso();
+    // Cache window is wider than the default tool query (±30/90) so the tool can serve a
+    // wider user-specified range from cache; coverage fields tell the store when it cannot.
     const window = new ExternalEventWindow(addDaysIso(today, -366), addDaysIso(today, 366));
     if (!session.authenticated) {
       const missing = new AgentExternalEventSnapshot([], 'not_configured');
@@ -341,6 +372,8 @@ export class AgentRuntimeHost {
       return;
     }
     const subscriptions = await ExternalCalendarCache.shared().getSubscriptions(session.workspaceId);
+    // The cache is workspace-scoped; a late result after an account switch must be dropped
+    // even if the previous workspace id was still readable.
     if (generation !== this.externalCalendarGeneration) {
       return;
     }
@@ -361,6 +394,8 @@ export class AgentRuntimeHost {
     }
     let syncing = true;
     let fetchedAt = '';
+    // The snapshot stays "syncing" only until the first enabled subscription has synced; once any
+    // subscription has lastSyncedAt the status is no longer syncing.
     for (const subscription of enabled) {
       if (subscription.lastSyncedAt.length > 0) {
         syncing = false;
@@ -405,6 +440,8 @@ export class AgentRuntimeHost {
       if (generation !== this.externalCalendarGeneration) {
         return;
       }
+      // Optional calendar failure keeps the last cached events but marks them stale, so the
+      // model can say "may be incomplete" instead of claiming there are no events.
       const stale = new AgentExternalEventSnapshot(snapshot.events, 'error');
       stale.from = snapshot.from;
       stale.to = snapshot.to;
@@ -417,6 +454,8 @@ export class AgentRuntimeHost {
   }
 
   markdownSnapshot(): string {
+    // Replays the full cached markdown state after the page is rebuilt; reset=true tells the
+    // page to replace, not append, its current blocks.
     const all: string[] = [];
     this.markdownMessages.forEach((value: string) => {
       all.push(value);
@@ -547,6 +586,8 @@ export class AgentRuntimeHost {
 
   /** Rebuilds the hidden runtime page after a provider, address or key change. */
   async restartRuntime(context?: common.UIAbilityContext): Promise<void> {
+    // A restart drops the conversation pointer: the runtime reopens the stored current id and
+    // re-announces it via agentReady. Raw snapshot/approval JSON must not survive it.
     this.hasModelConfig = this.configStore.hasConfig();
     this.connecting = true;
     this.currentConversationId = '';
@@ -596,6 +637,8 @@ export class AgentRuntimeHost {
     await this.configStore.saveSettings(draft, apiKey);
     this.hasModelConfig = this.configStore.hasConfig();
     this.awaitingReply = false;
+    // The key is only present when the user typed a new one; provider/api/address changes
+    // alter the provider instance, while model/tools/prompt are re-read on the next send.
     const restart = changedKey || previousProvider !== this.configStore.provider() ||
       previousApi !== this.configStore.api() ||
       previousBaseUrl !== this.configStore.baseUrl();
@@ -765,6 +808,8 @@ export class AgentRuntimeHost {
   }
 
   private rejectPendingApproval(): void {
+    // The sheet is dismissed by a state change (idle/failed/switch), not by the user; resolve
+    // the runtime promise as rejected so the write never silently executes later.
     if (this.approvalJson.length === 0) {
       return;
     }
@@ -785,6 +830,8 @@ export class AgentRuntimeHost {
   }
 
   callTool(name: string, argsJson: string, operationId: string): string {
+    // Disabled tools return a stable code instead of executing; the runtime's enabled list
+    // may lag a settings change by one message, so this is the authoritative gate.
     if (this.configStore.enabledTools().indexOf(name) < 0) {
       return JSON.stringify({
         ok: false,
@@ -804,12 +851,16 @@ export class AgentRuntimeHost {
       });
     }
     const write = WRITE_TOOLS.indexOf(name) >= 0;
+    // Every call consumes any stored grant (one-shot); a write with no grant executes with
+    // AgentApproval.none and is rejected by the executor's approval gate.
     const approved = !write || this.approvedOperations.delete(operationId);
     const approval = approved ? AgentApproval.explicitConfirmed : AgentApproval.none;
     return executeToolJson(this.toolExecutor, name, argsJson, operationId, approval);
   }
 
   onRenderExited(): void {
+    // ArkWeb can kill the renderer while the page is backgrounded. Drop transient UI events
+    // and force the next onPageEnd to re-run the first-load path (reload rawfile + start).
     this.ready = false;
     this.awaitingReply = false;
     this.rendererRestarts += 1;

@@ -1,3 +1,9 @@
+// Drawer navigation content. Selection is derived from the active route/tab rather than local
+// state, so returning from a child page highlights the real destination; hidden filters are
+// removed here and in management.
+// Counts are live task counts (repeat occurrences expanded for the upcoming window) and are
+// shown only when positive. Section order follows the "drawer" appearance scene.
+// Harmony counterpart: components/TaskDrawer.ets.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.qhOrder
@@ -88,11 +94,13 @@ internal fun QhDrawer(
 ) {
     val today = Task.today()
     val todayDate = remember(today) { LocalDate.parse(today) }
+    // Counts use active tasks only; abandoned/deleted rows never appear in the drawer.
     val activeTasks = remember(tasks) { tasks.filter { !it.deleted && !it.completed && !it.isAbandoned } }
     val inboxCount = activeTasks.count { it.projectId == "inbox" }
     val todayCount = activeTasks.count { it.scheduleDate.isNotBlank() && it.scheduleDate <= today }
     val upcomingStart = todayDate.plusDays(1)
     val upcomingEnd = todayDate.plusDays(7)
+    // Expand repeat occurrences inside the upcoming window before counting overlaps.
     val upcomingCount = remember(tasks, upcomingStart, upcomingEnd) { tasks.filter { !it.completed && !it.deleted && !it.isAbandoned }.flatMap { task ->
         if (task.supportsRepeatExpansion()) task.repeatOccurrences(upcomingStart, upcomingEnd) else listOf(task)
     }.count { calendarTaskOverlaps(it, upcomingStart, upcomingEnd) } }
@@ -105,7 +113,9 @@ internal fun QhDrawer(
             filter.criteria.occurrencesFor(task, todayDate).count { filter.criteria.matches(it, todayDate) }
         } }
     }
+    // Route-derived selection keeps the drawer and page in sync after returning from a child.
     val systemRouteActive = taskRoutesActive && activeFilterId.isEmpty()
+    // Large fonts get wider/shorter tiles so two-line labels still fit.
     val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val shortcutWidth = if (largeFont) 104.dp else 68.dp
     val shortcutHeight = if (largeFont) 92.dp else 72.dp

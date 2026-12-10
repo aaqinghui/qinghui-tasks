@@ -1,3 +1,6 @@
+// Brand progress primitives. Diameter, stroke, sweep and cycle time come from QhInteractionRules
+// so both platforms animate identically; screens must use these instead of native progress.
+// Harmony counterpart: components/QhProgressMotion.ets.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.QhLayout
@@ -83,6 +86,7 @@ internal fun QhSpinner(
     active: Boolean = true,
 ) {
     val size = modifier.size(QhInteractionRules.spinnerDiameter.dp)
+    // Inactive keeps a static arc so a stopped state does not flicker to empty.
     if (active) {
         QhCircularProgressIndicator(
             modifier = size,
@@ -110,6 +114,7 @@ internal fun QhHorizontalDivider(
     Box(modifier.fillMaxWidth().height(thickness).background(tint, style.shape(0.dp)))
 }
 
+// Inset dividers start after the leading control; the layout key is shared with Harmony.
 @Composable
 internal fun QhRowDivider(modifier: Modifier = Modifier) {
     if (qhLayout(QhLayout.Divider) == "inset") {

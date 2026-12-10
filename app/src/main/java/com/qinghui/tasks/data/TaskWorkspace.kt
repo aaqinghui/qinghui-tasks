@@ -5,6 +5,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/**
+ * Serializes workspace edits and guards them with a generation token. A caller captures
+ * [generation] before starting work; [clear] (account logout/switch) increments it in `finally`,
+ * so edits queued for the previous workspace fail instead of landing in the next account.
+ */
 internal object TaskWorkspace {
     private val mutex = Mutex()
     private val currentGeneration = MutableStateFlow(0L)

@@ -1,3 +1,8 @@
+// Month pager wrapper: three fixed slots with one visible month. Swiping reports at most
+// one month delta and is disabled while a day panel is expanded, so the horizontal
+// pager gesture never fights the day panel. Projection cache is owned above this view
+// and refreshed on revision. Android mirrors: design/QhCalendarMonthPager.kt and
+// QhCalendarMonthPage.kt.
 import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import {

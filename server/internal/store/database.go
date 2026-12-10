@@ -15,6 +15,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+// Open accepts the documented QINGHUI_DATABASE_URL forms: sqlite://, file: and
+// mysql:// (or mysql+pymysql://). sqlite:// files get foreign keys and a busy
+// timeout; MySQL DSNs are normalized to UTC and utf8mb4.
 func Open(databaseURL string) (*gorm.DB, error) {
 	gormConfig := &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -83,6 +86,9 @@ func mysqlDSN(raw string) (string, error) {
 	), nil
 }
 
+// Migrate is re-runnable: it upgrades legacy single-column primary keys first,
+// then AutoMigrate adds missing tables and columns, then schema version rows
+// record that the migration has run.
 func Migrate(db *gorm.DB) error {
 	if err := migrateCompositePrimaryKeys(db); err != nil {
 		return err
@@ -98,6 +104,8 @@ func Migrate(db *gorm.DB) error {
 		return err
 	}
 	for _, migration := range []SchemaMigration{
+		// Keep rows for older schema versions so repeated startup stays idempotent;
+		// version 7 adds the instance-admin sessions, audit and device-auth schema.
 		{Version: 4, AppliedAt: "2026-11-16T00:00:00Z"},
 		{Version: 5, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 		{Version: 6, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
@@ -112,6 +120,9 @@ func Migrate(db *gorm.DB) error {
 }
 
 func migrateCompositePrimaryKeys(db *gorm.DB) error {
+	// GORM cannot widen a primary key in place. Legacy tables keyed by "id" are
+	// rebuilt as (workspace_id, id), copied, and swapped inside the migration
+	// sequence; a failure rolls the original table back.
 	migrations := []struct {
 		table string
 		model any
@@ -166,6 +177,8 @@ func migrateCompositePrimaryKeys(db *gorm.DB) error {
 }
 
 func copyTableColumns(db *gorm.DB, target, source string) error {
+	// Copy only columns present in both tables so a server upgrade can skip
+	// columns that this binary no longer defines.
 	sourceColumns, err := tableColumns(db, source)
 	if err != nil {
 		return err
@@ -207,6 +220,8 @@ func tableColumns(db *gorm.DB, table string) ([]string, error) {
 }
 
 func rollbackCompositeMigration(db *gorm.DB, table, tempTable string) {
+	// Restore the original table if any later step fails; the temp table holds
+	// the only copy of the pre-migration rows.
 	_ = db.Exec("DROP TABLE " + quoteIdentifier(table)).Error
 	if err := db.Exec("ALTER TABLE " + quoteIdentifier(tempTable) + " RENAME TO " + quoteIdentifier(table)).Error; err != nil {
 		log.Printf("failed to restore %s from %s: %v", table, tempTable, err)
@@ -214,6 +229,8 @@ func rollbackCompositeMigration(db *gorm.DB, table, tempTable string) {
 }
 
 func dropSecondaryIndexes(db *gorm.DB, table string) error {
+	// Index names are schema-global in SQLite; dropping them before the table is
+	// recreated avoids "index already exists" during CreateTable.
 	var names []string
 	switch db.Dialector.Name() {
 	case "sqlite":

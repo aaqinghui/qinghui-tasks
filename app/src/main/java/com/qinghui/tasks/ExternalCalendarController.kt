@@ -32,6 +32,14 @@ internal sealed interface ExternalCalendarUiEvent {
     data class Message(val text: String, val long: Boolean = false) : ExternalCalendarUiEvent
 }
 
+/**
+ * Owns external calendar UI state: subscriptions, cached occurrences, the selected read-only
+ * event and one in-flight sync. Writes go through the server client and the cache is re-read after
+ * each change; a single busy flag is enough because operations never overlap.
+ *
+ * Harmony counterpart: harmony/entry/src/main/ets/components/QhExternalCalendar.ets and
+ * data/ExternalCalendarHttp.ets.
+ */
 internal class ExternalCalendarController(context: Context) {
     private val appContext = context.applicationContext
     private val store = ExternalCalendarStore(appContext)
@@ -45,6 +53,7 @@ internal class ExternalCalendarController(context: Context) {
     suspend fun refresh() {
         val today = LocalDate.now()
         val subscriptions = withContext(Dispatchers.IO) { store.subscriptions() }
+        // Paging can reach far outside today; cache a wide window and let month sync refine it.
         val events = withContext(Dispatchers.IO) {
             store.events(
                 today.minusYears(2).toString(),
@@ -65,6 +74,8 @@ internal class ExternalCalendarController(context: Context) {
 
     fun selectEventForTask(taskId: String) {
         mutableState.update { current ->
+            // External tasks carry the cached event id; resolve through the cache so selection does
+            // not depend on the calendar projection.
             current.copy(
                 selectedEvent = current.events.eventForTaskId(taskId),
             )
@@ -136,6 +147,8 @@ internal class ExternalCalendarController(context: Context) {
         mutableState.update { it.copy(syncing = true) }
         scope.launch {
             var refreshError: Exception? = null
+            // Refresh the subscription, then rebuild the cache even when the first step failed;
+            // report the first error after showing whatever data did refresh.
             try {
                 withContext(Dispatchers.IO) {
                     val client = ExternalCalendarSyncClient(appContext)
@@ -176,6 +189,7 @@ internal class ExternalCalendarController(context: Context) {
                 withContext(Dispatchers.IO) {
                     val client = ExternalCalendarSyncClient(appContext)
                     val saved = client.updateSubscriptionColor(subscription.id, color)
+                    // Recolor cached rows immediately; a later sync may fail but colors stay consistent.
                     store.recolorSubscriptionEvents(saved)
                     try {
                         client.syncAll()
@@ -210,6 +224,7 @@ internal class ExternalCalendarController(context: Context) {
     }
 }
 
+/** Distinguishes an expired session from a generic fetch failure so the user knows to re-login. */
 internal fun externalCalendarRefreshFailureMessage(error: Exception): String =
     if (error.message == "登录已失效，请重新登录") {
         "刷新失败：登录已失效，请重新登录后重试"
@@ -217,6 +232,7 @@ internal fun externalCalendarRefreshFailureMessage(error: Exception): String =
         "刷新失败：无法读取订阅地址，已保留上次缓存。请检查地址、网络或凭据后重试。"
     }
 
+/** Prefer a server message that is already user-facing Chinese; otherwise show the stable fallback. */
 internal fun externalCalendarSubscriptionErrorText(lastError: String): String {
     val detail = lastError.trim()
     return if (detail.any { it in '\u4e00'..'\u9fff' }) {

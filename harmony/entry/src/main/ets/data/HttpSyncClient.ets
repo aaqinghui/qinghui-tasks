@@ -1,3 +1,9 @@
+// Minimal HTTP transport for auth, metadata, organizer, pull/push and filters. It performs no
+// retries or conflict decisions; SyncEngine.ets owns ordering and retry policy. Every response is
+// parsed defensively, and HTTP 409 on push/organizer is a first-class conflict result, not an
+// error. pullLimit comes from the shared control policy; timeouts and the response cap are local
+// constants mirrored in Android HttpSyncClient.kt. Protocol: docs/API.md; counterpart
+// app/src/main/java/com/qinghui/tasks/sync/HttpSyncClient.kt.
 import {
   OrganizerChange, OrganizerCommand, OrganizerKind, OrganizerPage, OrganizerReceipt,
   ProjectOrganizerData, validOrganizerChange
@@ -370,6 +376,7 @@ export class HttpSyncClient {
   async pullOrganizer(token: string, cursor: number): Promise<OrganizerPage | undefined> {
     const result = await this.request(http.RequestMethod.GET, `/organizer/changes?since=${cursor}&limit=200`, token);
     if (result.status === 404) {
+      // Older servers do not expose organizer changes; treat it as "nothing to pull".
       return undefined;
     }
     this.ensureStatus(result, [200]);
@@ -410,6 +417,8 @@ export class HttpSyncClient {
       result = await this.request(http.RequestMethod.PUT, `/organizer/${command.kind}/${id}`, token, body);
     }
     const conflict = result.status === 409 && parseApiCode(result.body) === 'CONFLICT';
+    // A 409 CONFLICT is a successful exchange of versions: return the server entity so the
+    // organizer store can record the remote side.
     if (!conflict) {
       this.ensureStatus(result, [createProject ? 201 : 200]);
     }
@@ -452,6 +461,8 @@ export class HttpSyncClient {
   async push(token: string, payload: PushRequestJson): Promise<PushHttpResult> {
     const response = await this.request(http.RequestMethod.POST, '/sync/push', token, payload);
     if (response.status === 409) {
+      // Conflicts arrive as HTTP 409 with the server entities; convert them into a result so the
+      // caller can store a conflict snapshot instead of failing the run.
       const result = new PushHttpResult();
       result.conflict = true;
       result.conflictEnvelope =

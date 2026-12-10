@@ -1,3 +1,8 @@
+// Task/filter DTO mapping between the local model and the Go server JSON (docs/API.md). This is a
+// trust boundary: optional fields are type-checked and capped, and invalid rows return undefined.
+// Wire timestamps are UTC ISO-8601 strings; schedule dates/times stay date-only local strings.
+// sortOrderExplicit tells the server that a client chose the order. Counterpart:
+// app/src/main/java/com/qinghui/tasks/sync/HttpTaskJson.kt.
 import { cloneTask } from './TaskLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { isValidIsoDate } from './RepeatProjection';
@@ -92,6 +97,7 @@ function normalizedTagIds(dto: TaskApiJson, tags: TaskTag[]): string[] {
     if (typeof name !== 'string' || name.trim().length === 0) {
       return;
     }
+    // Older clients send only tag names; synthesize a stable id when the tag is not known locally.
     const resolved = tagIdForName(tags, name);
     const id = resolved.length > 0 ? resolved : `tag-${name.trim()}`;
     if (result.indexOf(id) < 0) {
@@ -132,6 +138,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     url: task.url.length > 0 ? task.url : null,
     priority: normalizedPriority(task.priority),
     pinned: task.pinned,
+    // status mirrors the server's tri-state: completed wins over abandoned/cancelled.
     status: task.completed ? 'completed' : (task.kanbanStatus === 'abandoned' ? 'cancelled' : 'open'),
     completed: task.completed,
     completedAt: task.completed && task.completedAt > 0 ? isoFromMillis(task.completedAt) : undefined,
@@ -172,6 +179,8 @@ export function taskFromApiJson(
     return undefined;
   }
   const deleted = typeof dto.deletedAt === 'string' && dto.deletedAt.length > 0;
+  // A deleted pull row may carry only identity and tombstone fields; merge it into the existing
+  // local row so unrelated fields survive.
   if (deleted && dto.title === undefined && existing !== undefined) {
     const task = cloneTask(existing);
     task.version = Math.max(1, cleanNumber(dto.version, existing.serverVersion));
@@ -237,6 +246,8 @@ export function taskFromApiJson(
   task.repeatJson = dto.repeat === undefined || dto.repeat === null ? '' : JSON.stringify(dto.repeat);
   const cancelled = dto.status === 'cancelled' && !task.completed;
   task.kanbanStatus = cancelled ? 'abandoned' : canonicalBoardColumn(cleanString(dto.kanbanColumnId, ''), task.projectId);
+  // Server sort order is authoritative only within the same list; a task moved between lists
+  // restarts at 0.
   const retainedOrder = existing?.projectId === task.projectId ? existing.sortOrder : 0;
   task.sortOrder = normalizeTaskSortOrder(dto.sortOrder ?? retainedOrder);
   task.version = Math.max(1, cleanNumber(dto.version, 1));

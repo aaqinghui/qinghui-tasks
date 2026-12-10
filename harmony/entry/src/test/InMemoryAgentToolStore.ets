@@ -18,6 +18,7 @@ import {
 } from '../main/ets/agent/AgentToolModels';
 import { AgentToolStore } from '../main/ets/agent/AgentToolStore';
 
+/** Deep-copies a task so test mutations cannot leak into the fixture through shared references. */
 function cloneTask(task: AgentTask): AgentTask {
   const copy = new AgentTask(task.id, task.title);
   copy.note = task.note;
@@ -51,6 +52,12 @@ function cloneTask(task: AgentTask): AgentTask {
   return copy;
 }
 
+/**
+ * Deterministic in-memory AgentToolStore for ArkTS tests.
+ *
+ * Mirror of the Android test double; keep behavior aligned with the production store's
+ * observable contract rather than adding test-only shortcuts.
+ */
 export class InMemoryAgentToolStore implements AgentToolStore {
   private projects: AgentProject[];
   private categories: AgentCategory[];

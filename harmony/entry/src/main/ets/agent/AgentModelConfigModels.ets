@@ -1,3 +1,8 @@
+// Pure model-configuration rules: defaults, pre-profile migration, custom model normalization
+// and API-key resolution. Shared by AgentModelConfigStore, the settings page and unit tests;
+// no persistence or network here. Android counterpart:
+// app/src/main/java/com/qinghui/tasks/agent/AgentModelConfigStore.kt (same migration rules in
+// docs/AGENT_PAGE_OVERHAUL.md 11.2). Defaults come from design/parity/control-policy.json.
 import { AgentCustomModel, AgentSettingsDraft } from './AgentSettingsModels';
 import { AgentApis, AgentProviderTable, AgentThinkingLevels } from './AgentModelCatalog';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
@@ -124,6 +129,11 @@ export class AgentModelConfigLogic {
   /**
    * Fills provider/api/keyProvider/thinkingLevel for configurations written before the
    * provider contract existed, keeping the saved baseUrl, model and key usable.
+   *
+   * Rules follow docs/AGENT_PAGE_OVERHAUL.md 11.2: infer provider from baseUrl, keep an
+   * unknown provider as custom, choose a protocol the preset supports, and default the
+   * missing keyProvider/thinking level. The legacy saved model is appended to customModels
+   * when it is not a known built-in so it stays selectable after migration.
    */
   static migrate(raw: AgentRawConfig): AgentMigrationResult {
     const originalProvider = raw.provider.trim();
@@ -163,7 +173,8 @@ export class AgentModelConfigLogic {
     let customChanged = JSON.stringify(customModels) !== JSON.stringify(parsedCustom);
 
     // A configuration from before the provider contract cannot be checked against the live
-    // directory, so keep its current model selectable as a custom model.
+    // directory, so keep its current model selectable as a custom model. Without this, a
+    // working model would disappear from the model menu on first launch after upgrade.
     const legacy = originalProvider.length === 0 || originalApi.length === 0;
     if (legacy && !AgentProviderTable.isBuiltinModel(provider, model) &&
       !AgentModelConfigLogic.containsCustomModel(customModels, provider, api, model)) {
@@ -251,7 +262,8 @@ export class AgentModelConfigLogic {
 
   /**
    * A blank input keeps the stored key only when that key is bound to the target provider.
-   * A key entered for another provider is persisted and rebound to that provider.
+   * A key entered for another provider is persisted and rebound to that provider. This
+   * prevents silently sending provider A's key to provider B after a settings switch.
    */
   static resolveKey(
     storedKey: string,

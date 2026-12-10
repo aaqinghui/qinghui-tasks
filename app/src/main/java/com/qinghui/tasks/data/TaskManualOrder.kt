@@ -2,11 +2,15 @@ package com.qinghui.tasks.data
 
 import com.qinghui.tasks.interaction.QhControlPolicy
 
+// Ranks are stored as JSON numbers, so they must stay exactly representable in IEEE-754 doubles
+// (2^53-1) for Harmony/JS clients to round-trip them without losing precision.
 private const val MAX_TASK_SORT_ORDER = 9_007_199_254_740_991L
 private val TASK_SORT_INTERVAL = QhControlPolicy.manualSortGap.toLong()
 
 internal fun parseTaskSortOrder(raw: Any?): Long? {
     if (raw !is Number && raw !is String) return null
+    // JSON may carry the rank as a number or a numeric string; reject values that cannot be
+    // represented safely instead of wrapping or rounding them.
     val text = raw.toString()
     val value = text.toLongOrNull() ?: runCatching {
         require(text.length <= 32)
@@ -34,10 +38,14 @@ internal data class TaskReorder(
 )
 
 private val siblingOrder = compareBy<Task> { it.sortOrder == 0L }
+    // rank 0 means "unranked" (imported/legacy); unranked siblings sort after explicitly ranked
+    // ones, then by id so the order is stable across devices.
     .thenBy { it.sortOrder }
     .thenBy { it.id }
 
 internal fun tasksInManualOrder(tasks: List<Task>): List<Task> {
+    // Completed and pinned buckets are rendered in a fixed order; within a bucket parents precede
+    // their children so a subtask is never drawn detached from its parent.
     val groups = tasks.groupBy { it.completed to it.pinned }
     return buildList(tasks.size) {
         for (completed in listOf(false, true)) {
@@ -82,6 +90,8 @@ internal fun planTaskReorder(tasks: List<Task>, request: TaskReorder): TaskEditB
     if (ordered == siblings) return TaskEditBatch(0, emptyList())
 
     val position = rankBetween(ordered.getOrNull(insertion - 1), ordered.getOrNull(insertion + 1))
+    // No free rank between the neighbours (or the previous rank is 0): renumber the whole sibling
+    // group with fixed gaps instead of moving other tasks' ranks.
     val edits = if (position != null) {
         listOf(TaskRowEdit(moved, moved.copy(sortOrder = position)))
     } else {

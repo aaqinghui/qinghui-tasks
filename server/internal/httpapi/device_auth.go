@@ -64,6 +64,8 @@ func (s *Server) deviceAuthStart(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	request := store.DeviceAuthRequest{
 		ID: newID("dvauth"), DeviceCodeHash: s.hashDeviceSecret(deviceCode),
+		// Only hashes are persisted: the one-time codes are shown once to the
+		// caller and cannot be recovered from the database.
 		UserCodeHash: s.hashDeviceSecret(normalizeUserCode(userCode)),
 		ClientKind:   kind, DeviceID: deviceID, DeviceName: deviceName,
 		CreatedAt: now, ExpiresAt: now.Add(deviceAuthTTL), PollIntervalSeconds: 2,
@@ -146,6 +148,8 @@ func (s *Server) deviceAuthApprove(w http.ResponseWriter, r *http.Request) {
 		internalError(w, result.Error)
 		return
 	}
+	// RowsAffected is the compare-and-swap: a concurrent approve/poll must not
+	// approve the same request twice.
 	if result.RowsAffected != 1 {
 		writeError(w, http.StatusConflict, "DEVICE_CODE_APPROVED", "Login request is no longer available")
 		return
@@ -191,6 +195,8 @@ func (s *Server) deviceAuthToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if request.ApprovedAt == nil || request.ApprovedUserID == nil {
+		// Pending is a normal outcome, not an error; 202 tells the CLI to poll
+		// again after the advertised interval.
 		_ = s.DB.Model(&store.DeviceAuthRequest{}).Where("id = ?", request.ID).
 			Update("last_polled_at", now).Error
 		writeJSON(w, http.StatusAccepted, map[string]any{
@@ -218,6 +224,8 @@ func (s *Server) deviceAuthToken(w http.ResponseWriter, r *http.Request) {
 	var rawToken string
 	var session store.AuthSession
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		// Consume the request in the same transaction that creates the session;
+		// a poll that loses the CAS race must not receive a second token.
 		result := tx.Model(&store.DeviceAuthRequest{}).
 			Where("id = ? AND consumed_at IS NULL AND approved_at IS NOT NULL AND expires_at > ?", request.ID, now).
 			Update("consumed_at", now)
@@ -275,6 +283,8 @@ func (s *Server) deviceVerificationURI(r *http.Request, userCode string) string 
 }
 
 func newDeviceUserCode() (string, error) {
+	// The alphabet omits easily confused characters (0/O and 1/I) because users
+	// type this code into the browser by hand.
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	raw := make([]byte, 8)
 	if _, err := rand.Read(raw); err != nil {
@@ -288,6 +298,8 @@ func newDeviceUserCode() (string, error) {
 }
 
 func normalizeUserCode(value string) string {
+	// Users may type spaces, dashes or lowercase; the lookup uses the normalized
+	// form, so formatting never causes a "code not found".
 	value = strings.ToUpper(strings.TrimSpace(value))
 	var builder strings.Builder
 	for _, char := range value {

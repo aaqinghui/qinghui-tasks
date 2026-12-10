@@ -1,3 +1,8 @@
+// Outbox and local store for organizer entities (projects, tags, day plans, list templates and
+// board columns), mirroring Android OrganizerStore.kt. A row carries mutation_id while it has
+// unsent changes, flight_json while a write is in flight, and remote_json when the server rejected
+// the version. applyRemote never overwrites a newer local version; settle/resolve are the only
+// places that clear pending flags. projects/tags tables are projections of these rows.
 import { relationalStore } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import {
@@ -143,6 +148,8 @@ export class OrganizerStore {
     if (existing !== undefined && JSON.stringify(row.data) === JSON.stringify(data)) {
       return false;
     }
+    // expectedData implements optimistic concurrency for whole-document editors (day plan): the
+    // save fails if another screen changed the row since it was read.
     row.kind = kind;
     row.id = id;
     row.data = data;
@@ -159,6 +166,8 @@ export class OrganizerStore {
       return;
     }
     const current = await find(transaction, OrganizerKind.boardColumns, id);
+    // A seed is only a placeholder: never overwrite a row that already has a version or an unsent
+    // mutation.
     if (current !== undefined && (current.version > 0 || current.mutationId.length > 0)) {
       return;
     }
@@ -232,6 +241,8 @@ export class OrganizerStore {
       return false;
     }
     const adoptRemoteBoard = entity.kind === OrganizerKind.boardColumns && row?.version === 0 && row.flight === undefined;
+    // A board-column seed (version 0, never pushed) adopts remote columns directly; a locally
+    // edited row keeps its mutation and records the remote change for explicit resolution.
     if (row !== undefined && row.mutationId.length > 0 && !adoptRemoteBoard) {
       row.remote = change;
       await write(transaction, row);
@@ -280,6 +291,8 @@ export class OrganizerStore {
     error: string
   ): Promise<void> {
     const row = await find(transaction, command.kind, command.id);
+    // Clear the flight marker only when it belongs to this command: a newer mutation or a late
+    // response for an older command must not clear it.
     if (row === undefined || row.flight?.mutationId !== command.mutationId) {
       return;
     }
@@ -327,6 +340,8 @@ export class OrganizerStore {
     if (row.remote !== undefined) {
       row.version = row.remote.entity.version;
       row.remote = undefined;
+      // Keeping local re-arms the row with a fresh mutation id at the remote version, so the next
+      // push is a new compare-and-set rather than a replay.
       row.mutationId = util.generateRandomUUID();
       row.modifiedAt = Date.now();
     }

@@ -127,6 +127,9 @@ func newMetadataFiltersCommand(app *App) *cobra.Command {
 	}
 }
 
+// fetchMetadata returns the raw payload because the metadata endpoint is
+// open-ended: fields added by a newer server must remain visible to --json
+// callers instead of being dropped by a fixed struct.
 func fetchMetadata(app *App, ctx context.Context, command string) (map[string]any, error) {
 	client, err := app.Client(command)
 	if err != nil {
@@ -140,6 +143,8 @@ func fetchMetadata(app *App, ctx context.Context, command string) (map[string]an
 }
 
 func items(value any) []map[string]any {
+	// Missing or malformed arrays yield an empty list so table rendering can
+	// still show "no data" instead of failing the whole command.
 	raw, _ := value.([]any)
 	result := make([]map[string]any, 0, len(raw))
 	for _, entry := range raw {

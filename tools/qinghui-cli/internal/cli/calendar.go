@@ -90,6 +90,8 @@ type calendarEventsOutput struct {
 }
 
 func resolveCalendarWindow(from, to string) (string, string, error) {
+	// A one-sided range is completed with the server defaults (30 days back, 90
+	// days forward) so the printed from/to matches what was queried.
 	from = strings.TrimSpace(from)
 	to = strings.TrimSpace(to)
 	if from == "" && to == "" {
@@ -152,6 +154,8 @@ func fetchExternalEvents(
 	var response api.ExternalEventList
 	if err := client.Get(ctx, "/v1/external-events", filters, &response); err != nil {
 		var apiErr *api.APIError
+		// A 404 means this server predates the external-events endpoint; report
+		// "unsupported" and keep the task listing usable instead of failing.
 		if errors.As(err, &apiErr) && apiErr.Status == 404 {
 			meta.Status = "unsupported"
 			meta.Reason = "服务器不支持外部日程查询，请升级服务器。"
@@ -179,6 +183,8 @@ func fetchExternalEvents(
 
 func markExternalEventIDs(events []api.ExternalEvent) []api.ExternalEvent {
 	for index := range events {
+		// The "external::" prefix is how task commands recognize a calendar event
+		// and refuse to write to it; keep the raw event ID after the prefix.
 		if !strings.HasPrefix(events[index].ID, "external::") {
 			events[index].ID = "external::" + events[index].ID
 		}

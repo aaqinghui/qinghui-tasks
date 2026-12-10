@@ -12,6 +12,10 @@ import (
 	"github.com/aaqinghui/qinghui-tasks/tools/qinghui-cli/internal/api"
 )
 
+// Error is a CLI failure with a stable machine code and process exit code.
+// Agents branch on the code and exit code, so existing pairings must not change:
+// 1 internal, 2 usage, 3 auth, 4 not found, 5 conflict, 6 rate limited,
+// 7 network/timeout, 8 validation.
 type Error struct {
 	Code      string
 	ExitCode  int
@@ -30,14 +34,20 @@ func (e *Error) Unwrap() error {
 	return e.Err
 }
 
+// NewError builds an Error with an explicit code and exit code.
 func NewError(code string, exitCode int, err error) *Error {
 	return &Error{Code: code, ExitCode: exitCode, Err: err}
 }
 
+// NewUsageError reports invalid flags or arguments; it exits 2 so agents can
+// distinguish bad input from a server rejection.
 func NewUsageError(message string) *Error {
 	return NewError("USAGE", 2, errors.New(message))
 }
 
+// MapError converts command, API, timeout and network failures into an Error.
+// Known CLI errors pass through unchanged; anything unrecognized becomes
+// INTERNAL with exit 1.
 func MapError(err error) *Error {
 	if err == nil {
 		return nil
@@ -74,6 +84,8 @@ func MapError(err error) *Error {
 }
 
 func exitCodeForStatus(status int) int {
+	// Only client-visible statuses get a dedicated code; server errors (5xx) and
+	// anything else exit 1.
 	switch status {
 	case 401, 403:
 		return 3
@@ -90,6 +102,8 @@ func exitCodeForStatus(status int) int {
 	}
 }
 
+// PrintError writes the error to stderr (text or a JSON envelope) and returns the
+// process exit code. stdout stays reserved for command results.
 func (a *App) PrintError(err error) int {
 	mapped := MapError(err)
 	if mapped == nil {
@@ -117,6 +131,8 @@ func (a *App) PrintError(err error) int {
 }
 
 func localizedMessage(err *Error) string {
+	// These are stable server codes from docs/API.md; keep the mapping in sync
+	// with the server rather than surfacing raw English messages.
 	var apiErr *api.APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.Code {

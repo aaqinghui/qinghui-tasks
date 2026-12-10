@@ -1,3 +1,5 @@
+// Calendar agenda: date strip, all-day rows and the hour timeline with positioned task chips.
+// Horizontal drag is owned by the date strip/timeline; vertical scrolling stays with the list.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.Line

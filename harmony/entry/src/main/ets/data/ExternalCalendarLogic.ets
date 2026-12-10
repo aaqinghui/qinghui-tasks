@@ -1,3 +1,8 @@
+// Pure mapping and window rules for read-only external calendars (ICS/WebDAV subscriptions).
+// External events never enter task tables or the sync oplog; they are cached separately by
+// ExternalCalendarCache.ets and merged only at render time. Identity is subscriptionId +
+// calendarId + (event id or uid/start), the same key Android uses. Server payloads are untrusted:
+// lengths are capped, invalid rows are dropped and error text is sanitized before display.
 import {
   CalendarViewMode,
   calendarRangeDates,
@@ -83,6 +88,7 @@ export function normalizeExternalColor(value: string): string {
 }
 
 export function sanitizeExternalServerText(value: string, maxLength: number = 180): string {
+  // Server error text can echo subscription URLs or credentials; strip them before display/logging.
   let text = value.replace(/\r?\n/g, ' ').trim();
   text = text.replace(/https?:\/\/[^\s]+/gi, '[地址已隐藏]');
   text = text.replace(/webcal:\/\/[^\s]+/gi, '[地址已隐藏]');
@@ -207,6 +213,7 @@ function validClock(value: string): boolean {
 }
 
 export function externalEventIdentity(event: ExternalCalendarEvent): string {
+  // Some servers omit the event id; fall back to uid + start so one event keeps a single cache key.
   const eventId = event.id.length > 0
     ? event.id
     : `${event.uid}:${event.startDate}:${event.startTime}`;
@@ -369,6 +376,8 @@ export function externalCalendarWindow(
   selectedDate: string,
   month: string
 ): ExternalEventWindow {
+  // The fetch window always matches the visible view; the year view requests a full year, which is
+  // the largest window the UI asks for and stays well under the 3660-day policy cap.
   if (mode === CalendarViewMode.year && isValidIsoDate(selectedDate)) {
     const year = selectedDate.substring(0, 4);
     return new ExternalEventWindow(year + '-01-01', year + '-12-31');
@@ -414,6 +423,7 @@ export function externalCacheWindowCovers(
 }
 
 export function externalCacheShouldClear(ownerWorkspaceId: string, workspaceId: string): boolean {
+  // Cache rows are namespaced by workspace; a different workspace invalidates the whole cache.
   return ownerWorkspaceId.length > 0 &&
     workspaceId.length > 0 &&
     ownerWorkspaceId !== workspaceId;
@@ -520,6 +530,8 @@ export function buildExternalAgenda(
         day.allDayEvents.push(event);
         continue;
       }
+      // Clamp to the rendered day: a multi-day event occupies 00:00–24:00 on middle days and a
+      // partial range on its first/last day.
       let startMinutes = date === event.startDate ? parseClockMinutes(event.startTime) : 0;
       let endMinutes = date === event.endDate ? parseClockMinutes(event.endTime) : 24 * 60;
       if (startMinutes < 0) {

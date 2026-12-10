@@ -48,6 +48,15 @@ import com.qinghui.tasks.design.QhMotion
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 
+/*
+ * Theme bridge between the shared appearance config and Material 3: semantic colors, typography,
+ * shapes, the scaled density used by the text-size setting, and system-bar icon appearance.
+ *
+ * design/tokens.json is the token source; the appearance config may override accents per
+ * page/scene, so components must read LocalQinghuiColors instead of hardcoding palette seeds.
+ * Harmony mirror: harmony/entry/src/main/ets/theme/QinghuiTheme.ets; contract:
+ * docs/CROSS_PLATFORM_UI.md.
+ */
 @Immutable
 internal data class QinghuiColors(
     val ink: Color,
@@ -153,6 +162,7 @@ internal fun semanticColors(palette: ThemePalette, dark: Boolean): QinghuiColors
     }
 }
 
+// Dynamic color keeps the neutral surfaces but borrows accents from the system scheme.
 internal fun QinghuiColors.withMaterialAccents(
     materialScheme: androidx.compose.material3.ColorScheme,
 ): QinghuiColors = copy(
@@ -442,6 +452,7 @@ private val QinghuiShapes = Shapes(
     extraLarge = RoundedCornerShape(QhRadius.pill),
 )
 
+// Remembers the real density so nested theme calls do not multiply the user's font scale.
 private val LocalQhUnscaledDensity = compositionLocalOf<Density?> { null }
 
 @Composable
@@ -463,6 +474,7 @@ internal fun QinghuiTheme(
     val view = LocalView.current
     if (!preview && !view.isInEditMode) {
         SideEffect {
+            // Icon contrast follows the resolved dark mode, not the raw system theme setting.
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !dark
@@ -472,6 +484,7 @@ internal fun QinghuiTheme(
     }
     val context = LocalContext.current
     val density = LocalQhUnscaledDensity.current ?: LocalDensity.current
+    // Font scale is applied through LocalDensity so both explicit sp and Material Typography scale.
     val scaledDensity = remember(density, textSize) {
         Density(
             density = density.density,
@@ -516,6 +529,7 @@ internal fun Modifier.pressScale(
     enabled: Boolean = true,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
+    // Spring press feedback stays consistent across roles instead of relying on ripple indications.
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
         animationSpec = spring(

@@ -1,3 +1,8 @@
+// Sync cursor, push eligibility and acknowledgement rules. MARK_TASK_SYNCED_SQL is one
+// compare-and-set that clears dirty; acknowledgeSelfChange in TaskRepository.ets uses another.
+// Keep the SQL aligned with Android's data/TaskDatabase.kt (acknowledgeHttpMutation) and
+// data/OrganizerStore.kt so both clients acknowledge the same server receipt. Mutation ids are
+// derived from the task identity/version so a retried push is idempotent server-side.
 import { PullChangeJson, SyncTaskStatus } from './HttpSyncModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { Task } from './TaskModels';

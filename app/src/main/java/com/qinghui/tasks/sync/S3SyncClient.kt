@@ -1,3 +1,9 @@
+// S3 channel: the remote object is a full backup snapshot (TaskBackup v1) used for sync, backup
+// and the local-first fallback when no HTTP server is configured.
+// Sync is read-merge-conditional-write: GET (with ETag), merge by updatedAt per entity, PUT only
+// with If-Match / If-None-Match, retrying the whole merge on 412/409 instead of overwriting.
+// Equal updatedAt with different task content is reported as a conflict, never resolved silently.
+// Harmony counterparts: data/S3BackupService.ets and data/RemoteStoreTransport.ets.
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -57,6 +63,8 @@ class S3SyncClient(context: Context) {
 
     suspend fun sync(): S3SyncResult = withContext(Dispatchers.IO) {
         val config = settings.config() ?: error("请先填写完整的 S3 连接信息")
+        // The merge is recomputed after every precondition failure so the next PUT is based on the
+        // object another device just wrote, not on the stale first read.
         repeat(MAX_WRITE_ATTEMPTS) { attempt ->
             val localTasks = database.all(includeDeleted = true)
             val snapshot = readObject(config, localTasks.associateBy { it.id })
@@ -71,6 +79,8 @@ class S3SyncClient(context: Context) {
             val mergedCategories = mergeCategories(localCategories, remote?.categories.orEmpty(), categoryStore.hasSaved())
             val deletedCategoryIds = mergedCategories.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
             val mergedTasks = mergeTasks(localTasks, remote?.tasks.orEmpty()).map { task ->
+                // A category tombstone would otherwise leave tasks pointing at a hidden category;
+                // move them to the default category and let the edit sync back.
                 if (!task.deleted && task.categoryId in deletedCategoryIds) {
                     task.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true)
                 } else task
@@ -97,6 +107,8 @@ class S3SyncClient(context: Context) {
                 sameById(mergedOrganizer, remote.organizer, { it.kind to it.id })
 
             if (!unchanged) {
+                // Skip the PUT when the merge equals the remote snapshot; this keeps no-op
+                // background syncs from rewriting the object and bumping its ETag.
                 val bytes = TaskBackup.encode(
                     mergedTasks,
                     mergedCategories,
@@ -146,6 +158,8 @@ class S3SyncClient(context: Context) {
                 localTask.updatedAt > remoteTask.updatedAt -> localTask
                 remoteTask.updatedAt > localTask.updatedAt -> remoteTask
                 sameTaskContent(localTask, remoteTask) -> localTask
+                // Equal timestamps with different content have no safe winner; fail the sync so
+                // neither version is lost.
                 else -> error("S3 同步冲突：任务“${localTask.title}”两端更新时间相同但内容不同，本次未覆盖")
             }
         }
@@ -233,10 +247,15 @@ class S3SyncClient(context: Context) {
         }
         if (status !in 200..299) error("S3 读取失败：HTTP $status ${body.take(240)}")
         require(etag != null) { "S3 服务未返回 ETag，无法安全执行并发保护" }
+        // decode() receives the local tasks so fields missing from older objects (deadline,
+        // timezone) are not dropped on the next write.
         return S3ObjectSnapshot(TaskBackup.decode(body.toByteArray(Charsets.UTF_8), previousTasks), etag)
     }
 
     private fun putObject(config: S3ConnectionConfig, body: ByteArray, etag: String?) {
+        // The first write must create the object only if it still does not exist; later writes must
+        // match the ETag read before merging. S3 returns 412/409 (and 404 for a deleted If-Match
+        // target) when another device won the race.
         val condition = if (etag == null) "if-none-match" to "*" else "if-match" to etag
         val request = signedRequest(config, "PUT", body, condition)
         val response = request.connection
@@ -261,6 +280,8 @@ class S3SyncClient(context: Context) {
         val port = endpoint.port
         val hostHeader = host.lowercase() + if (port == -1 || (endpoint.scheme == "https" && port == 443) || (endpoint.scheme == "http" && port == 80)) "" else ":$port"
         val prefix = endpoint.rawPath.orEmpty().trimEnd('/')
+        // Encode each path segment for both the canonical URI and the signed request; a raw '/'
+        // would otherwise be signed differently from what the URL sends.
         val key = config.objectKey.split('/').joinToString("/") { encodePathSegment(it) }
         require(key.isNotBlank() && key.split('/').none { it == "." || it == ".." }) { "S3 对象路径无效" }
         val canonicalUri = "$prefix/${encodePathSegment(config.bucket)}/$key"

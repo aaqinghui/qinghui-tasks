@@ -24,6 +24,8 @@ class TaskCategoryStore(context: Context) {
     fun mergeRemote(remote: TaskCategory, acknowledged: TaskCategory? = null) = synchronized(lock) {
         val local = all().associateByTo(linkedMapOf()) { it.id }
         val previous = local[remote.id]
+        // Compare-and-set: an acknowledgement only applies if the row is still what the request
+        // saw, and a plain pull never replaces a newer local edit.
         if (acknowledged != null && previous != acknowledged) return@synchronized
         if (acknowledged == null && previous != null && previous.updatedAt > remote.updatedAt) return@synchronized
         local[remote.id] = remote

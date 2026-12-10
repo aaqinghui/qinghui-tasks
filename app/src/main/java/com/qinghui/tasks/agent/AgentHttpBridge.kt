@@ -13,6 +13,8 @@ import java.util.concurrent.Executors
  * Streaming HTTP bridge for the hidden runtime. WebView fetch would hit CORS and cannot expose
  * SSE reliably, so the runtime's fetch implementation forwards requests here and receives
  * base64 chunks through [dispatch].
+ *
+ * Harmony counterpart: harmony/entry/src/main/ets/agent/AgentHttpBridge.ets.
  */
 class AgentHttpBridge(
     private val post: (String) -> Unit,
@@ -32,7 +34,10 @@ class AgentHttpBridge(
     }
 
     private fun execute(requestId: String, method: String, url: String, headersJson: String, body: String?) {
+        // The bridge enforces HTTPS. The settings page and docs still accept http model URLs, so
+        // cleartext is blocked only here; keep both surfaces in sync before changing this check.
         require(url.startsWith("https://")) { "只允许 HTTPS 模型接口" }
+        // Caps mirror the runtime request limits; larger bodies are rejected before memory grows.
         require(body == null || body.length <= 2 * 1024 * 1024) { "请求体过大" }
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method.ifBlank { "POST" }
@@ -50,6 +55,7 @@ class AgentHttpBridge(
             }
         }
         connections[requestId] = connection
+        // Registered before reading so cancel() can disconnect a stream blocked on read.
         try {
             val status = connection.responseCode
             val responseHeaders = JSONObject()
@@ -75,6 +81,7 @@ class AgentHttpBridge(
                         if (count < 0) break
                         total += count
                         if (total > 16 * 1024 * 1024) error("模型响应过大")
+                        // Base64 keeps arbitrary SSE bytes safe inside evaluateJavascript quoting.
                         emit(
                             JSONObject()
                                 .put("type", "chunk")

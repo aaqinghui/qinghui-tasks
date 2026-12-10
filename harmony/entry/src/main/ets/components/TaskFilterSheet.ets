@@ -1,3 +1,7 @@
+// Saved-filter editor and temporary filter sheet. Local selections are a draft; Apply
+// emits criteria to Index, which owns persistence, while Save asks for a name and writes
+// a saved filter. Inbox-only mode pins the project so inbox criteria cannot be widened.
+// Android mirror: design/QhFilterOptions.kt + QhManagementDialogs.kt.
 import { QhFormHost, QhSheetHandle } from './QhFormHost';
 import { QhChip } from './QhPrimitives';
 import { qhAppearance, qhRole } from '../theme/AppearanceTheme';

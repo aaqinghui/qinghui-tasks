@@ -2,6 +2,9 @@ package store
 
 import "time"
 
+// AdminSession is a web-console session. It is separate from AuthSession: it is
+// carried in an HttpOnly cookie, requires a CSRF token for writes, and only
+// instance admins can create one.
 type AdminSession struct {
 	ID            string    `gorm:"primaryKey;size:64"`
 	UserID        string    `gorm:"size:64;not null;index"`
@@ -14,6 +17,8 @@ type AdminSession struct {
 	UserAgent     string     `gorm:"size:255;not null;default:''"`
 }
 
+// AuditEvent records one auditable API call. IdempotencyKeyHash is a hash, never
+// the raw key, and rows are purged after the configured retention period.
 type AuditEvent struct {
 	ID                 string    `gorm:"primaryKey;size:64"`
 	RequestID          string    `gorm:"size:96;not null;index"`
@@ -34,6 +39,9 @@ type AuditEvent struct {
 	IdempotencyKeyHash string    `gorm:"size:64;not null;default:''"`
 }
 
+// DeviceAuthRequest backs the two-step device login used by the CLI. Only hashes
+// of the device and user codes are stored, and ConsumedAt guarantees a single
+// token exchange even when polls race.
 type DeviceAuthRequest struct {
 	ID                  string    `gorm:"primaryKey;size:64"`
 	DeviceCodeHash      string    `gorm:"size:64;not null;uniqueIndex"`

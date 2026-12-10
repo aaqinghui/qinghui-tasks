@@ -1,3 +1,10 @@
+// Package store defines the GORM models and schema migrations for the Qinghui
+// Tasks server. Top-level business rows carry WorkspaceID; child rows such as
+// checklist items and reminders are scoped through their task. Project,
+// category and board tables use (workspace_id, id) composite keys, so a query
+// without a workspace predicate is the main cross-tenant risk to review.
+// Deletion uses explicit DeletedAt and PurgedAt timestamps rather than
+// gorm.DeletedAt so tombstones stay visible to the restore and sync APIs.
 package store
 
 import (
@@ -9,6 +16,8 @@ import (
 	"gorm.io/datatypes"
 )
 
+// DateString stores a calendar date as YYYY-MM-DD and maps the empty value to
+// SQL NULL, keeping timezone-free dates out of time.Time.
 type DateString string
 
 func (d DateString) Value() (driver.Value, error) {
@@ -34,6 +43,8 @@ func (d *DateString) Scan(value any) error {
 	return nil
 }
 
+// ClockString stores local wall-clock time as HH:mm; seconds are normalized away
+// on both read and write so sync comparisons stay stable.
 type ClockString string
 
 func (c ClockString) Value() (driver.Value, error) {
@@ -67,6 +78,9 @@ func normalizeClock(value string) string {
 	return value
 }
 
+// Workspace is the isolation boundary for all business data. Revision is the
+// monotonic sync cursor: every synced write increments it and records a
+// SyncChange with the same revision.
 type Workspace struct {
 	ID          string    `gorm:"primaryKey;size:64"`
 	OwnerUserID *string   `gorm:"size:64;index"`
@@ -93,6 +107,8 @@ const (
 	InstanceRoleAdmin = "admin"
 )
 
+// WorkspaceMember grants one user access to one workspace. Authorization must
+// check this row; the session's WorkspaceID alone is not proof of membership.
 type WorkspaceMember struct {
 	WorkspaceID string    `gorm:"primaryKey;size:64"`
 	UserID      string    `gorm:"primaryKey;size:64;index"`
@@ -101,6 +117,9 @@ type WorkspaceMember struct {
 	UpdatedAt   time.Time `gorm:"not null"`
 }
 
+// AuthSession is a bearer session bound to one user and workspace. Only
+// TokenHash is stored; RevokedAt is set on logout and password change. The
+// workspace is fixed at login time.
 type AuthSession struct {
 	ID          string    `gorm:"primaryKey;size:64"`
 	UserID      string    `gorm:"size:64;not null;index"`
@@ -197,6 +216,9 @@ type Tag struct {
 	DeletedAt   *time.Time `gorm:"index"`
 }
 
+// Task is the synced unit of work. Version is the optimistic-concurrency token;
+// DeletedAt marks a restorable tombstone and PurgedAt hides that tombstone from
+// the recently-deleted list without physically deleting the row.
 type Task struct {
 	ID             string         `gorm:"primaryKey;size:64"`
 	WorkspaceID    string         `gorm:"size:64;not null;index"`
@@ -254,6 +276,8 @@ type Reminder struct {
 	UpdatedAt      time.Time `gorm:"not null"`
 }
 
+// SyncChange is the append-only oplog. (WorkspaceID, Revision) identifies the
+// page position; clients pull rows with revision > cursor in ascending order.
 type SyncChange struct {
 	Revision      int64          `gorm:"primaryKey;autoIncrement:false"`
 	WorkspaceID   string         `gorm:"primaryKey;size:64"`
@@ -267,6 +291,9 @@ type SyncChange struct {
 	CreatedAt     time.Time      `gorm:"not null"`
 }
 
+// MutationReceipt deduplicates sync push mutations. MutationID is the stored
+// key (workspace-scoped since v6); Operation and EntityID let the server reject
+// a key reused for a different edit instead of replaying the old result.
 type MutationReceipt struct {
 	RestoreIntent string    `gorm:"size:64"`
 	EntityID      string    `gorm:"size:64"`
@@ -323,11 +350,16 @@ type OrganizerReceipt struct {
 	Result      datatypes.JSON `gorm:"type:json;not null"`
 }
 
+// SchemaMigration records a schema version applied by this deployment.
+// FirstOrCreate keeps repeated startups idempotent.
 type SchemaMigration struct {
 	Version   int    `gorm:"primaryKey;autoIncrement:false"`
 	AppliedAt string `gorm:"size:64;not null"`
 }
 
+// ExternalSubscription points at a read-only ICS or CalDAV feed. The URL and
+// secret are encrypted with the instance key; Status/LastError expose the last
+// refresh outcome without surfacing credentials.
 type ExternalSubscription struct {
 	ID           string `gorm:"primaryKey;size:64"`
 	WorkspaceID  string `gorm:"size:64;not null;index"`
@@ -346,6 +378,8 @@ type ExternalSubscription struct {
 	Calendars    []ExternalCalendar `gorm:"foreignKey:SubscriptionID;constraint:OnDelete:CASCADE"`
 }
 
+// ExternalCalendar is a cached calendar discovered inside a subscription.
+// ReadOnly mirrors the source's capability; the application never writes back.
 type ExternalCalendar struct {
 	ID             string    `gorm:"primaryKey;size:96"`
 	WorkspaceID    string    `gorm:"size:64;not null;index"`
@@ -360,6 +394,8 @@ type ExternalCalendar struct {
 	UpdatedAt      time.Time `gorm:"not null"`
 }
 
+// ExternalEvent is the cached, unexpanded VEVENT. RRules/RDates/ExDates hold raw
+// RFC 5545 strings; expansion happens at query time and never produces task rows.
 type ExternalEvent struct {
 	ID           string         `gorm:"primaryKey;size:160"`
 	WorkspaceID  string         `gorm:"size:64;not null;index"`

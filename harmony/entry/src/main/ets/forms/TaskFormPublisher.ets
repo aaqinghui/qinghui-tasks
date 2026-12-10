@@ -1,3 +1,8 @@
+// Coalescing publisher for Form Kit updates. Task writes, foreground entry and
+// background sync can request a refresh in the same tick, so requests collapse
+// into one drain and snapshots load once per formName/dimension pair. Publishing
+// is best-effort: card failures are logged and never block the task write.
+// Android counterpart: WidgetRefreshExecutor.kt.
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { formBindingData, formInfo, formProvider } from '@kit.FormKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -17,6 +22,8 @@ const DOMAIN: number = 0x0000;
 const TAG: string = 'QinghuiTaskForm';
 
 export class TaskFormPublisher {
+  // Single-flight state: a request made while a drain is running only sets
+  // pending, which folds into one extra pass instead of a second drain.
   private static running: boolean = false;
   private static pending: boolean = false;
   private static queuedContext: common.UIAbilityContext | undefined = undefined;
@@ -68,6 +75,8 @@ export class TaskFormPublisher {
     }
 
     const snapshots: Record<string, TaskFormSnapshot | WeekFormSnapshot> = {};
+    // Two card instances with the same form name and size share one snapshot;
+    // repeat expansion is the expensive part, so load each pair only once.
     for (let index = 0; index < snapshotKeys.length; index += 1) {
       const key = snapshotKeys[index];
       snapshots[key] = key.startsWith(`${WEEK_FORM_NAME}:`)
@@ -113,6 +122,8 @@ export class TaskFormPublisher {
 
   private static async drain(): Promise<void> {
     TaskFormPublisher.running = true;
+    // A failed pass must not wedge future refreshes: running resets in finally
+    // and a request queued during the failure starts another drain immediately.
     try {
       while (TaskFormPublisher.pending) {
         TaskFormPublisher.pending = false;

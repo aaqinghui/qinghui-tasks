@@ -13,6 +13,7 @@ data class TaskProject(
     val archived: Boolean = false,
 ) {
     companion object {
+        // Defaults come from the shared control policy so both platforms start with the same set.
         val defaultProjects = QhControlPolicy.defaultProjects.map {
             TaskProject(it.id, it.name, it.color, it.sort)
         }

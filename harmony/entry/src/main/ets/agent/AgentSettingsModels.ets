@@ -1,3 +1,8 @@
+// Settings types shared by the HarmonyOS agent page and store: tool catalog, custom model,
+// editable settings draft and prompt-template validation. Limits/version come from
+// design/parity/control-policy.json via QhControlPolicy. Keep the tool catalog and prompt
+// variables in sync with tools/agent-runtime/src/instructions.mjs and
+// app/src/main/java/com/qinghui/tasks/agent/AgentToolCatalog.kt / AgentPromptTemplate.kt.
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 export class AgentToolInfo {
   name: string;
@@ -23,6 +28,8 @@ export class AgentToolCatalog {
   }
 
   static tools(): AgentToolInfo[] {
+    // `sinceVersion` is the catalog revision that introduced the tool. Tools present at
+    // version 0 stay implicit so an upgraded install gains them exactly once.
     return [
       new AgentToolInfo('current_time', '获取当前时间', '读取当前日期、时间、星期和时区。', false, 1),
       new AgentToolInfo('metadata_list', '读取清单与分类', '读取清单、分类、标签和筛选器。', false),
@@ -93,6 +100,7 @@ export class AgentToolCatalog {
   /**
    * A missing key keeps every tool enabled; an explicit empty value disables all.
    * The comma fallback reads configurations written before the JSON array format.
+   * Unknown names are dropped so a renamed/removed tool cannot resurrect a stale entry.
    */
   static parseEnabled(raw: string, present: boolean): string[] {
     if (!present) {
@@ -129,6 +137,8 @@ export class AgentCustomModel {
   }
 
   static key(provider: string, api: string, id: string): string {
+    // Identity used for dedupe and migration; provider/api/id are all part of the identity so
+    // the same id under two protocols is two catalog entries.
     return `${provider}|${api}|${id}`;
   }
 }
@@ -220,7 +230,8 @@ export class AgentPromptTemplate {
     return unknown;
   }
 
-  /** Returns a user-facing error, or '' when the template is valid. */
+  /** Returns a user-facing error, or '' when the template is valid. The runtime performs the
+   * same validation; this copy lets the editor block a bad save before it reaches the page. */
   static validate(template: string): string {
     if (template.length > AgentPromptTemplate.MAX_LENGTH) {
       return `提示词不能超过 ${AgentPromptTemplate.MAX_LENGTH} 个字符`;

@@ -1,3 +1,8 @@
+// Wire DTO between local Task rows and the HTTP API (docs/API.md). Blank optional values become
+// JSON null, status is derived from completed/abandoned, and tags are expanded with names for
+// servers that do not resolve project tags. Reading is tolerant: missing fields fall back to
+// previous local values and remote rows are stored with dirty=false so they are not echoed back.
+// Harmony counterpart: harmony/entry/src/main/ets/data/TaskHttpMapper.ets.
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.Task
@@ -62,6 +67,8 @@ internal fun Task.toHttpJson(project: TaskProject?): JSONObject = JSONObject().a
     })
     put("tagIds", JSONArray().apply { tagIds.forEach(::put) })
     val taskTags = project?.tags.orEmpty().filter { it.id in tagIds }
+    // tagNames/tags are denormalized copies for servers that do not resolve project tags; the
+    // authoritative membership is still tagIds.
     put("tagNames", JSONArray().apply { taskTags.forEach { put(it.name) } })
     put("tags", JSONArray().apply {
         taskTags.forEach { tag ->
@@ -117,10 +124,13 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
     val completed = json.optBoolean("completed", status == "completed")
     val cancelled = status == "cancelled" && !completed
     val updatedAt = taskTimestamp(json.opt("updatedAt")) ?: System.currentTimeMillis()
+    // Purge only applies to deleted rows; a stray purgedAt on a live task is ignored.
     val deletedAt = taskTimestamp(json.opt("deletedAt"))
     val purgedAt = if (deletedAt != null) taskTimestamp(json.opt("purgedAt")) else null
     val projectId = json.optString("projectId", "inbox").takeUnless { it.isBlank() || it == "null" } ?: "inbox"
     val columnRaw = json.optString("kanbanColumnId", "").takeUnless { it == "null" }.orEmpty()
+    // Some servers namespace board columns as `<projectId>__<columnId>`; local rows store only the
+    // column id and resolve it within the task's project.
     val columnId = columnRaw.removePrefix("${projectId}__")
     val dueTime = json.optString("dueTime", "").takeUnless { it == "null" }.orEmpty()
     val endTime = json.optString("endTime", "").takeUnless { it == "null" }.orEmpty()
@@ -160,6 +170,8 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         serverVersion = json.optLong("version", 0L),
         serverRevision = fallbackRevision,
         updatedBy = json.optString("updatedBy", "").takeUnless { it == "null" }.orEmpty(),
+        // Keep the local edit counter at least the server version so the next echo cannot look
+        // older than what this device has already seen.
         localVersion = maxOf(json.optLong("version", 0L), previous?.localVersion ?: 0L),
         httpRemoteJson = json.toString(),
     )

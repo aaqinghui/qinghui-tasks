@@ -1,3 +1,8 @@
+// Package quickadd parses one line of Chinese natural language into a task
+// draft: title, date, time, reminder, priority, tags and project. Parsing is
+// deterministic and does no I/O; the server resolves project and tag names
+// afterwards. Recognized tokens are removed from the title, and the first date
+// token wins when a sentence contains several.
 package quickadd
 
 import (
@@ -23,6 +28,8 @@ var (
 	advanceToken  = regexp.MustCompile(`提前\s*(半小时|半(?:个)?小时|(\d{1,3})\s*分钟|(\d{1,2})\s*(?:个)?小时)`)
 )
 
+// Parsed is the draft extracted from one line of text. Dates are YYYY-MM-DD and
+// clocks are HH:mm in the caller's timezone; empty strings mean "not specified".
 type Parsed struct {
 	Title        string   `json:"title"`
 	DueDate      string   `json:"dueDate,omitempty"`
@@ -53,6 +60,9 @@ func (p Parsed) Confirmation() string {
 	return strings.Join(parts, " ")
 }
 
+// Parse extracts a task draft from text using timezone for relative dates
+// ("tomorrow", "next Monday"). It returns an error only for an unknown timezone
+// or a blank title; unmatched words stay in the title.
 func Parse(text, timezone string, now time.Time) (Parsed, error) {
 	loc, err := time.LoadLocation(timezone)
 	if err != nil {
@@ -64,6 +74,7 @@ func Parse(text, timezone string, now time.Time) (Parsed, error) {
 	var ranges [][2]int
 
 	priority := "none"
+	// Only the first priority token is honored; extra tokens stay in the title.
 	if match := priorityToken.FindStringSubmatchIndex(working); match != nil {
 		ranges = append(ranges, [2]int{match[0], match[1]})
 		switch strings.ToLower(working[match[2]:match[3]]) {
@@ -91,6 +102,9 @@ func Parse(text, timezone string, now time.Time) (Parsed, error) {
 	}
 	working = removeRanges(working, ranges)
 
+	// Priority, tag and project spans are collected once and removed together. Date and time
+	// are matched and removed sequentially, then the advance token is matched on the remainder,
+	// so each later match sees the shortened text.
 	matchedDate, dateSpan := findDate(working, today)
 	if dateSpan != nil {
 		working = removeRanges(working, [][2]int{*dateSpan})
@@ -103,6 +117,8 @@ func Parse(text, timezone string, now time.Time) (Parsed, error) {
 
 	reminder := ""
 	if dueTime != "" {
+		// Without an explicit advance token the reminder fires at the due time,
+		// which is the parser's default for a task with a clock.
 		if match := advanceToken.FindStringSubmatch(working); match != nil {
 			index := advanceToken.FindStringIndex(working)
 			working = removeRanges(working, [][2]int{{index[0], index[1]}})
@@ -155,6 +171,8 @@ func findDate(text string, today time.Time) (string, *[2]int) {
 		month, _ := strconv.Atoi(text[loc[4]:loc[5]])
 		day, _ := strconv.Atoi(text[loc[6]:loc[7]])
 		value := time.Date(year, time.Month(month), day, 0, 0, 0, 0, today.Location())
+		// A month/day without a year that is already more than a month in the
+		// past means next year ("1月5日" said in December).
 		if loc[2] < 0 && value.Before(today.AddDate(0, 0, -31)) {
 			value = value.AddDate(1, 0, 0)
 		}
@@ -182,6 +200,7 @@ func findDate(text string, today time.Time) (string, *[2]int) {
 		} else if prefix == "下下" {
 			value = value.AddDate(0, 0, 14)
 		} else if prefix == "" && value.Before(today) {
+			// A bare weekday always means the next occurrence, never the past.
 			value = value.AddDate(0, 0, 7)
 		}
 		add(loc, value)
@@ -191,6 +210,7 @@ func findDate(text string, today time.Time) (string, *[2]int) {
 	}
 	best := candidates[0]
 	for _, item := range candidates[1:] {
+		// Earliest match wins so "明天 10月1日" keeps the relative date.
 		if item.start < best.start {
 			best = item
 		}

@@ -17,6 +17,10 @@ enum class TaskFilterDateScope(val title: String) {
     NoDate("无日期"),
 }
 
+/**
+ * Saved-filter criteria. The all-sentinel comes from the shared control policy so Android and
+ * Harmony serialize the same "no restriction" value; blank or unknown values normalize to it.
+ */
 data class TaskFilterCriteria(
     val projectId: String = QhControlPolicy.filterAllSentinel,
     val categoryId: String = QhControlPolicy.filterAllSentinel,
@@ -26,6 +30,8 @@ data class TaskFilterCriteria(
     val includeCompleted: Boolean = false,
 ) {
     fun matches(task: Task, today: LocalDate): Boolean {
+        // Deleted and abandoned tasks never match a saved filter; completed tasks match only when
+        // the filter explicitly includes them.
         if (task.deleted || (QhControlPolicy.filterExcludeAbandoned && task.isAbandoned)) return false
         if (!includeCompleted && task.completed) return false
         if (projectId != QhControlPolicy.filterAllSentinel && task.projectId != projectId) return false
@@ -49,6 +55,8 @@ fun TaskFilterDateScope.matches(task: Task, today: LocalDate): Boolean = when (t
 
 fun TaskFilterCriteria.occurrencesFor(task: Task, today: LocalDate): List<Task> {
     if (!task.supportsRepeatExpansion()) return listOf(task)
+    // Project repeating tasks into the window selected by the date scope. "Overdue" looks back a
+    // bounded number of days and may keep only the latest occurrence, per the shared policy.
     val range = when (dateScope) {
         TaskFilterDateScope.All, TaskFilterDateScope.NoDate -> return listOf(task)
         TaskFilterDateScope.Today -> today to today
@@ -169,6 +177,7 @@ fun mergeSavedFilters(
     local: List<SavedTaskFilter>,
     remote: List<SavedTaskFilter>,
 ): List<SavedTaskFilter> = (local + remote)
+    // Newest updatedAt wins; version breaks ties so a tombstone still beats the row it deletes.
     .groupBy { it.id }
     .values
     .mapNotNull { versions ->

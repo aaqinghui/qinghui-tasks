@@ -1,3 +1,7 @@
+// Render model and view for one agent message: body markdown, thinking, tool calls and
+// approval state. Tool call status comes from the runtime; only a call whose id matches
+// the pending approval is tappable to reopen its sheet. Unknown tool ids stay visible as
+// their raw name. Android mirror: AgentMessageContent.kt + AgentMessageModels.kt.
 import { AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
 import { MarkdownBlock } from '../agent/AgentMarkdownModels';
 import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';

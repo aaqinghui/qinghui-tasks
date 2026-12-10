@@ -1,3 +1,8 @@
+// Persisted HTTP account settings. The session token is encrypted with an AndroidKeyStore
+// AES-GCM key; workspace id/email identify the account, and last_revision is the resumable pull
+// cursor. clearSession() keeps the account binding so the UI can ask for re-login, while
+// unbindAccount() removes the identity entirely on logout.
+// Harmony counterparts: data/SecureSessionStore.ets and data/HttpSettingsStore.ets.
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -23,6 +28,8 @@ class HttpSettingsStore(context: Context) {
 
     fun baseUrl(): String = preferences.getString("base_url", "") ?: ""
 
+    // An undecryptable token decrypts to ""; config() then reports unconfigured and the UI asks
+    // for a fresh login.
     fun token(): String = preferences.getString("token", null)?.let(::decrypt).orEmpty()
 
     fun accountEmail(): String = preferences.getString("account_email", "") ?: ""
@@ -48,6 +55,8 @@ class HttpSettingsStore(context: Context) {
     fun lastRevision(): Long = preferences.getLong("last_revision", 0L)
 
     fun recordRevision(revision: Long) {
+        // Revisions are non-negative server watermarks; clamp defensively so a malformed response
+        // cannot persist a negative cursor.
         preferences.edit().putLong("last_revision", revision.coerceAtLeast(0L)).apply()
     }
 
@@ -112,6 +121,8 @@ class HttpSettingsStore(context: Context) {
             "请输入有效的服务器地址"
         }
         require(token.isNotBlank()) { "登录令牌为空" }
+        // Keep the pull cursor only for the same workspace on the same server; otherwise start from
+        // revision 0 so the new account's full history is fetched.
         val previousRevision = if (this.workspaceId() == workspaceId.trim() && baseUrl() == normalized &&
             accountEmail().equals(email.trim(), ignoreCase = true)
         ) lastRevision() else 0L
@@ -132,6 +143,8 @@ class HttpSettingsStore(context: Context) {
     }
 
     fun clearSession() {
+        // Keep the account identity but mark the token invalid; SyncController consumes the flag
+        // to refresh the UI exactly once instead of showing a permanent error.
         preferences.edit()
             .putBoolean("session_invalidated", true)
             .remove("token")
@@ -147,6 +160,7 @@ class HttpSettingsStore(context: Context) {
     }
 
     fun consumeSessionInvalidation(): Boolean {
+        // One-shot: the first reader clears the flag so a later screen does not repeat the prompt.
         if (!preferences.getBoolean("session_invalidated", false)) return false
         preferences.edit().remove("session_invalidated").commit()
         return true
@@ -160,6 +174,8 @@ class HttpSettingsStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        // Store the 12-byte IV in front of the ciphertext; GCM requires it for decryption and it is
+        // not secret.
         return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
     }
 

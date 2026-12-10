@@ -1,3 +1,9 @@
+// Pull-vs-local decisions and conflict presentation shared with Android
+// sync/SyncConflictPresentation.kt.
+// The decision itself is a shared policy table in design/parity/control-policy.json
+// (QhControlPolicy.syncPullDecision), so both clients classify the same (dirty, version,
+// revision, author, deleted) tuple identically. Snapshots are stored verbatim on the task row;
+// resolution either bumps the local version or adopts the remote entity via TaskHttpMapper.
 import {
   ConflictDisplay,
   ConflictSnapshot,

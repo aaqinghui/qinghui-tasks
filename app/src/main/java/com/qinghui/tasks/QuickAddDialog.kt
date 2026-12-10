@@ -72,6 +72,16 @@ internal data class QuickAddDraft(
     val tagIdsJson: String,
 )
 
+/**
+ * Bottom quick-add sheet: a one-line title with inline date/reminder/priority/project/tag
+ * recognition, optional note and checklist, and an entry into the full editor via "more".
+ *
+ * Parsed tokens are only a preview until the user edits the matching field; from then on the
+ * manual choice wins through the `suppressParsed*` flags. The draft is the only output, so this
+ * file stays free of I/O. Harmony counterpart:
+ * harmony/entry/src/main/ets/components/TaskQuickAddSheet.ets; parser parity:
+ * data/QuickAddParser.ets and the shared interaction rules.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickAddDialog(
@@ -103,6 +113,7 @@ internal fun QuickAddDialog(
     var categoryId by rememberSaveable(defaultCategoryId) { mutableStateOf(defaultCategoryId) }
     var priority by rememberSaveable(defaultProjectId) { mutableStateOf(TaskPriority.NONE) }
     var tagIdsJson by rememberSaveable(defaultProjectId, defaultTagIdsJson) { mutableStateOf(defaultTagIdsJson) }
+    // Manual edits disable recognition for that field; the title text may still contain the token.
     var suppressParsedDate by rememberSaveable { mutableStateOf(false) }
     var suppressParsedReminder by rememberSaveable { mutableStateOf(false) }
     var suppressParsedPriority by rememberSaveable { mutableStateOf(false) }
@@ -140,6 +151,7 @@ internal fun QuickAddDialog(
     val effectiveDueDate = parsedDueDate ?: selectedDate
     val effectiveReminderTime = parsedReminderTime ?: selectedReminderTime
     val manualTagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
+    // Switching lists drops tags that belong to the previous list; they are not transferable.
     val availableTagIds = selectedProject.tags.mapTo(hashSetOf()) { it.id }
     val parsedTagNames = parsedTitle.tagNames.takeUnless { suppressParsedTags }.orEmpty()
     val parsedTags = parsedTagNames.mapNotNull { name ->
@@ -157,6 +169,8 @@ internal fun QuickAddDialog(
         val finalTagIds = tagIds.toMutableList()
         val newTags = mutableListOf<ProjectTag>()
         if (createParsedTags) {
+            // Parsed #tags that do not exist yet are created once per submit; "more" does the same
+            // before opening the editor so both paths produce the same draft.
             parsedTagNames.forEach { name ->
                 val existing = existingTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
                 val tag = existing ?: ProjectTag(name = name).also {
@@ -172,6 +186,7 @@ internal fun QuickAddDialog(
         return QuickAddDraft(
             title = parsedTitle.title,
             note = note.trim(),
+            // A reminder without a date implies today so it is not silently dropped.
             dueDate = effectiveDueDate.ifBlank {
                 if (effectiveReminderTime.isNotBlank()) Task.today() else ""
             },
@@ -180,6 +195,7 @@ internal fun QuickAddDialog(
                 effectiveDueDate.isNotBlank() &&
                 (selectedAllDay || selectedEndTime.isNotBlank())
             ) {
+                // End date never precedes the start; an empty range end means same-day.
                 selectedEndDate.ifBlank { effectiveDueDate }.coerceAtLeast(effectiveDueDate)
             } else {
                 ""
@@ -627,6 +643,7 @@ internal fun TaskToolButton(
     }
 }
 
+/** Formats the schedule chip through the shared interaction rules; invalid dates degrade to empty. */
 internal fun quickScheduleValue(
     date: String,
     dueTime: String,

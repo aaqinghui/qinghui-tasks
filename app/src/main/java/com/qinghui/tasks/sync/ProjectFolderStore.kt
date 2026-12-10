@@ -12,6 +12,7 @@ class ProjectFolderStore(context: Context) {
     fun hasSaved(): Boolean = TaskDatabase(appContext).use { it.metadata().foldersSaved() }
 
     fun save(folders: List<ProjectFolder>) {
+        // Folders have no organizer overlay; the metadata table is the single local source.
         TaskDatabase(appContext).use { it.metadata().saveFolders(folders) }
     }
 }

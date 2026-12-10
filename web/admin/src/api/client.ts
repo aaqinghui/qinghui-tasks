@@ -1,3 +1,7 @@
+// Admin API client. Requests rely on the HttpOnly admin session cookie (`credentials: include`)
+// plus the CSRF token returned by the login/session response and kept in memory; mutating calls
+// must send it. Non-2xx responses use the stable {error:{code,message,requestId}} envelope and
+// are surfaced as ApiError so pages can branch on the code instead of parsing messages.
 import { z } from "zod";
 import type {
   AdminSession,

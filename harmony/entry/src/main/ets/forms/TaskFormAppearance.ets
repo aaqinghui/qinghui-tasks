@@ -1,3 +1,6 @@
+// Serialized appearance payload for Form Kit cards. The card process can
+// outlive the publisher, so fields are strings with empty meaning "use the Form
+// Kit resource fallback"; decode rejects malformed payloads as a whole.
 export class TaskFormAppearance {
   surface: string = '';
   ink: string = '';
@@ -17,6 +20,8 @@ export class TaskFormAppearance {
 }
 
 export function decodeTaskFormAppearance(raw: string): TaskFormAppearance {
+  // Binding data may come from an older publisher after an upgrade. Accept only
+  // a payload with the minimum renderable fields and fill fields added later.
   if (raw.length > 0) {
     try {
       const appearance = JSON.parse(raw) as TaskFormAppearance;

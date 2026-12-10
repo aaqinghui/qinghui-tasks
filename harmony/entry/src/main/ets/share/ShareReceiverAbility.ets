@@ -1,3 +1,8 @@
+// ShareExtensionAbility for text/link shares. It extracts a title from the
+// shared record (or fallback URI), launches EntryAbility with qh_share_*
+// parameters and terminates itself. It never writes tasks: the main ability
+// resolves the active workspace and fills the quick-add draft.
+// Android counterpart: the ACTION_SEND handling in MainActivity.
 import {
   ShareExtensionAbility,
   UIExtensionContentSession,
@@ -20,6 +25,8 @@ const ABILITY_NAME: string = 'EntryAbility';
 const UTD_HYPERLINK: string = 'general.hyperlink';
 
 function recordContent(records: systemShare.SharedRecord[]): string {
+  // Prefer the explicit hyperlink record so a shared link keeps its URL instead
+  // of a provider preview title; otherwise take the first non-empty text.
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index];
     if (record.utd === UTD_HYPERLINK &&
@@ -39,6 +46,9 @@ function recordContent(records: systemShare.SharedRecord[]): string {
 
 export default class ShareReceiverAbility extends ShareExtensionAbility {
   onSessionCreate(want: Want, session: UIExtensionContentSession): void {
+    // Reading shared data can fail on provider issues; retry with want.uri and
+    // then launch with an error so the user still reaches quick add instead of
+    // being stranded in the share sheet.
     systemShare.getSharedData(want).then((data: systemShare.SharedData) => {
       const records = data.getRecords();
       const raw = recordContent(records).length > 0
@@ -67,6 +77,9 @@ export default class ShareReceiverAbility extends ShareExtensionAbility {
     note: string,
     error: string
   ): void {
+    // Only qh_share_* keys are forwarded. The launched ability must not trust
+    // task or account identifiers from a share payload; workspace isolation is
+    // resolved after launch from the signed-in session.
     const parameters: Record<string, Object> = {};
     if (title.length > 0) {
       parameters[SHARE_TITLE_PARAMETER] = title;

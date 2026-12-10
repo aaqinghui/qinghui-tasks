@@ -10,6 +10,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.delay
 
+/**
+ * True only for the placed, interaction-enabled page. Pages use it to cancel effects and close
+ * child pages while another section is visible.
+ */
 internal val LocalMainPageActive = compositionLocalOf { true }
 
 /** Retains visited tabs; only the selected page is placed, drawn, or hit-tested. */
@@ -25,6 +29,8 @@ internal fun <T : Any> RetainedPageHost(
 ) {
     var preparedKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val selectedKey = pageKey(selected)
+    // Saveable so rotation keeps warmed pages. A workspace switch does not recreate this host;
+    // MainActivity keys page state on the workspace generation instead.
     val composedPages = (pages + selected).distinct().filter {
         it == selected || pageKey(it) in preparedKeys
     }
@@ -57,6 +63,8 @@ internal fun <T : Any> RetainedPageHost(
             }
         },
     ) { measurables, constraints ->
+        // Only the selected page is measured and placed each frame; the others keep composition and
+        // state but are neither drawn nor hit-tested.
         if (constraints != measurementCache.constraints) {
             measurementCache.keys.clear()
             measurementCache.constraints = constraints
@@ -78,6 +86,7 @@ internal fun <T : Any> RetainedPageHost(
 }
 
 private class PageMeasurementCache {
+    // Constraints changes invalidate cached measures; otherwise a warmed page is measured once.
     var constraints: Constraints? = null
     val keys = mutableSetOf<String>()
 }

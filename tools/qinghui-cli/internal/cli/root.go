@@ -1,3 +1,8 @@
+// Package cli implements the qinghui command tree used by people and agents.
+// Commands print human-readable text by default and a --json envelope for
+// agents; errors map to stable codes and exit codes (see errors.go).
+// Configuration resolves from flags, environment, env-file and saved config in
+// that order.
 package cli
 
 import (
@@ -6,6 +11,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// NewRootCommand wires every subcommand and the persistent flags. Usage and
+// errors are silenced so main can print one mapped error and choose an exit code.
 func NewRootCommand(app *App) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "qinghui",
@@ -20,6 +27,8 @@ func NewRootCommand(app *App) *cobra.Command {
   qinghui task list --from 2026-11-29 --to 2026-12-06
   qinghui calendar events --from 2026-11-29 --to 2026-12-06`,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			// Help, version and shell completion must work even when the config
+			// file is unreadable or missing.
 			switch cmd.Name() {
 			case "version", "completion", "help":
 				return nil

@@ -11,6 +11,8 @@ import {
   taskOf,
 } from "./tools.mjs";
 
+// UI bounds, not model bounds: a long transcript is drawn in a scrolling list, so cap the
+// per-message text and the retained message count to keep snapshot copies cheap.
 const MAX_MESSAGE_TEXT = 64 * 1024;
 const MAX_MESSAGES = 100;
 
@@ -49,7 +51,11 @@ function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** Tool result data: `details` first, then the JSON text of the first text block. */
+/**
+ * Tool result data: `details` first, then the JSON text of the first text block.
+ * Android returns the bare map for `metadata_list`/`task_get`; Harmony wraps it
+ * (`{metadata}`, `{task}`, `{externalEvent}`), and older entries may only carry text.
+ */
 export function toolResultData(message) {
   if (!message || typeof message !== "object") {
     return null;
@@ -126,6 +132,8 @@ function normalizedTask(task) {
   };
 }
 
+// Check the explicit `deleted` flag first; for result shapes that only carry `alreadyDeleted`
+// (or omit the flag), a successful task_delete is itself proof of deletion.
 function deletedOf(toolName, data, isError) {
   if (isError) {
     return false;
@@ -177,6 +185,9 @@ export function toolResultsFromEntries(entries) {
       task,
     });
   }
+  // `byCallId` keeps every result so any restored tool row can attach its result; the two
+  // legacy lists are bounded to the most recent 20 because only business cards and sync
+  // notifications consume them.
   return { byCallId, results: results.slice(-20), syncCandidates: syncCandidates.slice(-20) };
 }
 
@@ -295,7 +306,8 @@ function assistantMessage(entry, message, byCallId, options) {
   return result;
 }
 
-/** Transcript entries -> snapshot messages. `byCallId` may be shared with the caller. */
+/** Transcript entries -> snapshot messages, newest last; `byCallId` may be shared with the
+ * caller. Assistant messages are kept when they carry text, thinking or tool calls. */
 export function buildSnapshotMessages(entries, options = {}) {
   const byCallId = options.byCallId || toolResultsFromEntries(entries).byCallId;
   const messages = [];

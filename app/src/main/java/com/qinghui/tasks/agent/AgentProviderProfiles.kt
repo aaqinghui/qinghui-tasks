@@ -47,6 +47,7 @@ object AgentProviderProfileLogic {
             val item = array.optJSONObject(index) ?: continue
             val id = item.optString("id").trim()
             if (id.isEmpty() || !seen.add(id)) continue
+            // Older rows may name a provider that is no longer known; keep them editable as custom.
             val preset = AgentProviderRegistry.normalizeProvider(item.optString("preset"))
                 ?: "custom"
             val api = AgentProviderRegistry.normalizeApi(preset, item.optString("api"))
@@ -57,6 +58,7 @@ object AgentProviderProfileLogic {
                 AgentProviderRegistry.defaultBaseUrl(preset, api)
             }
             val models = decodeModels(item.optJSONArray("models"))
+            // A selected model must exist in this profile; otherwise the editor starts unselected.
             val selected = item.optString("model").trim()
                 .takeIf { candidate -> models.any { it.id == candidate } }
                 .orEmpty()
@@ -100,6 +102,7 @@ object AgentProviderProfileLogic {
         return array.toString()
     }
 
+    /** First enabled profile wins when the stored active id is gone, so the runtime always has a config. */
     fun active(profiles: List<AgentProviderProfile>, activeId: String): AgentProviderProfile? {
         profiles.firstOrNull { it.id == activeId }?.let { return it }
         return profiles.firstOrNull { it.enabled } ?: profiles.firstOrNull()

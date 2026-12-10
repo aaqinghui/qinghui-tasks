@@ -1,3 +1,10 @@
+// Local source of truth for tasks, lists, categories and organizer metadata in qinghui_tasks.db.
+// Mirrors app/src/main/java/com/qinghui/tasks/data/TaskRepository.kt: column names, schema
+// version steps and conflict fields must stay aligned with the Android client and the Go server
+// protocol (docs/API.md, docs/DATA_MODEL.md). Task edits run inside taskTransaction; targeted
+// sync acknowledgements use version-CAS UPDATEs outside it. dirty=1 marks a row awaiting sync
+// and is cleared only by those compare-and-set acknowledgements (MARK_TASK_SYNCED_SQL in
+// SyncCursorLogic.ets and acknowledgeSelfChange in this file).
 import { CompletionTarget } from '../interaction/QhInteractionRules';
 import { DEFAULT_PROJECT_COLOR, validProjectColor } from './TaskModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
@@ -145,6 +152,7 @@ export class TaskRepository {
       name: DATABASE_NAME,
       securityLevel: relationalStore.SecurityLevel.S2
     });
+    // Version 0 is a fresh install; any older version runs the additive migrations below.
     if (store.version === 0) {
       await this.createSchema(store);
       store.version = DATABASE_VERSION;
@@ -265,6 +273,9 @@ export class TaskRepository {
   }
 
   private async upgradeSchema(store: relationalStore.RdbStore): Promise<void> {
+    // v6+ steps use addColumn and pragma_table_info checks so an interrupted upgrade can retry.
+    // The older v2/v4 ALTER TABLE steps are not idempotent; a partial failure there must be
+    // repaired before the retry, because the schema version is written only after the upgrade.
     if (store.version < 2) {
       await store.executeSql("ALTER TABLE tasks ADD COLUMN end_time TEXT NOT NULL DEFAULT ''");
       await store.executeSql("ALTER TABLE tasks ADD COLUMN url TEXT NOT NULL DEFAULT ''");
@@ -568,6 +579,8 @@ export class TaskRepository {
     work: (transaction: relationalStore.Transaction) => Promise<T>,
     store: relationalStore.RdbStore = this.requireStore()
   ): Promise<T> {
+    // IMMEDIATE serializes read-modify-write batches; rollback is best effort because the
+    // original error is what the caller must see.
     const transaction = await store.createTransaction({
       transactionType: relationalStore.TransactionType.IMMEDIATE
     });
@@ -599,6 +612,8 @@ export class TaskRepository {
     return tasks;
   }
 
+  // Account switches bump the generation in clearAllLocalAccountData; a stale async write must
+  // fail instead of landing in the next account's tables.
   private requireAccount(generation: number): void {
     if (generation !== this.generation) {
       throw new Error('任务所属账号已切换');
@@ -885,6 +900,7 @@ export class TaskRepository {
   }
 
   async getDirtySyncTasks(): Promise<Task[]> {
+    // Conflicted rows are excluded: they must be resolved explicitly, never pushed over the server.
     return this.queryTasks(
       `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
        WHERE dirty = 1 AND conflict_json = ''
@@ -932,6 +948,8 @@ export class TaskRepository {
     const created = Date.parse(serverCreatedAt ?? '');
     const timestamp = Number.isFinite(created) && created > 0 ? created : 0;
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      // Compare-and-set on the local version: if the user edited the task while the push was in
+      // flight the acknowledgement is ignored and the row stays dirty.
       await transaction.execute(MARK_TASK_SYNCED_SQL,
         markTaskSyncedBindings(taskId, expectedLocalVersion, serverVersion, serverRevision, updatedBy));
       await transaction.execute(
@@ -959,6 +977,8 @@ export class TaskRepository {
     const created = Date.parse(serverCreatedAt ?? '');
     const timestamp = Number.isFinite(created) && created > 0 ? created : 0;
     const deleted = serverDeleted ? 1 : 0;
+    // Self-echo of a change this device just pushed; advance versions only when the server
+    // version is at least our local version, otherwise keep the newer local edit dirty.
     await this.requireStore().executeSql(
       `UPDATE tasks SET
        server_version = MAX(server_version, ?),
@@ -1085,7 +1105,8 @@ export class TaskRepository {
       const row = await store.insert('tasks', values, relationalStore.ConflictResolution.ON_CONFLICT_IGNORE);
       return row > 0;
     }
-    // Re-read the pull decision if a local edit committed after the sync snapshot.
+    // Re-read the pull decision: update only if none of the sync-relevant fields changed since the
+    // snapshot, otherwise the caller retries with a fresh snapshot.
     const predicates = new relationalStore.RdbPredicates('tasks')
       .equalTo('id', task.id)
       .equalTo('version', expected.version)
@@ -1341,6 +1362,7 @@ export class TaskRepository {
           pending.close();
         }
       }
+      // Bump the generation before deleting so transactions already in flight fail requireAccount.
       this.generation += 1;
       await transaction.execute('DELETE FROM organizer_entities');
       await transaction.execute('DELETE FROM organizer_cursor');
@@ -1423,6 +1445,8 @@ export class TaskRepository {
     const availableTaskIds = allTasks.map((task: Task) => task.id)
       .concat(plan.tasks.map((task: Task) => task.id));
     const now = Date.now();
+    // Merge is all-or-nothing: imported rows are requeued for sync inside the same transaction,
+    // and local edits made since the snapshot abort instead of being overwritten.
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       this.requireAccount(generation);
       for (let index = 0; index < plan.projectFolders.length; index += 1) {
@@ -2386,6 +2410,8 @@ export class TaskRepository {
       next.deleted = false;
       next.deletedAt = 0;
       next.purgedAt = 0;
+      // Restoring a server-deleted row needs a restore intent so the next push uses op=restore
+      // instead of resurrecting the row with a plain upsert.
       const snapshot = parseStoredConflict(task.conflictJson);
       if (snapshot !== undefined && typeof snapshot.serverEntity.deletedAt === 'string' &&
         snapshot.serverEntity.deletedAt.length > 0 && (snapshot.serverEntity.version ?? 0) > 0) {
@@ -2458,6 +2484,7 @@ export class TaskRepository {
         throw new Error('任务已更新，请重新打开编辑');
       }
       const next = withLocalTaskEdit(task, current);
+      // Sync bookkeeping columns are owned by the repository, not by the editor draft.
       next.serverVersion = current.serverVersion;
       next.serverRevision = current.serverRevision;
       next.serverDeleted = current.serverDeleted;
@@ -2531,6 +2558,7 @@ export class TaskRepository {
       if ((readRestoreIntent(tombstone.restoreJson)?.baseVersion ?? 0) === 0) {
         tombstone.restoreJson = '';
       }
+      // A never-synced or already-deleted row needs no tombstone push; keep it out of the outbox.
       if (tombstone.restoreJson.length === 0 && (tombstone.serverVersion === 0 || tombstone.serverDeleted)) {
         tombstone.dirty = false;
       }
@@ -2658,6 +2686,8 @@ export class TaskRepository {
       next.deleted = false;
       next.deletedAt = 0;
       next.purgedAt = 0;
+      // Restoring a server-deleted row needs a restore intent so the next push uses op=restore
+      // instead of resurrecting the row with a plain upsert.
       const snapshot = parseStoredConflict(task.conflictJson);
       if (snapshot !== undefined && typeof snapshot.serverEntity.deletedAt === 'string' &&
         snapshot.serverEntity.deletedAt.length > 0 && (snapshot.serverEntity.version ?? 0) > 0) {

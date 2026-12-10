@@ -1,3 +1,6 @@
+// Authenticated admin shell: navigation, current-session query and logout. Route guards live
+// in the router; this layout assumes a session exists and clears the query cache on logout so
+// the next account cannot read the previous one's cached lists.
 import {
   AppstoreOutlined,
   AuditOutlined,

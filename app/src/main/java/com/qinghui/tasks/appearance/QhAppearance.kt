@@ -1,3 +1,10 @@
+// Resolved appearance scope. Rules inherit preset → global → global role → page → page role;
+// QhAppearancePage provides page styles/colors to a subtree, and qhStyle/qhLayout/qhOrder read
+// them. The root resolves each page once so rows only look up immutable values.
+// Large-font layout switches are not one threshold: most use QhControlPolicy.largeFontScale,
+// while matrix sections uses a local 1.75 font scale. The bottom menu is layout-only.
+// Contract: docs/android/APPEARANCE_V2.md. Harmony mirror: theme/AppearanceTheme.ets and
+// components/QhAppearanceScope.ets.
 package com.qinghui.tasks.appearance
 
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +50,8 @@ internal enum class QhLayout(val default: String) {
 @Immutable
 internal data class QhAccent(val fill: Color, val onFill: Color, val emphasis: Color, val soft: Color)
 
+// Darken/lighten against both canvas and the soft surface until text contrast passes; onFill
+// picks black or white for the fill.
 internal fun appearanceAccent(hex: String, colors: QinghuiColors): QhAccent {
     val fill = Color(0xFF000000 or hex.substring(1).toLong(16))
     val onFill = if (qhContrastRatio(Color.White, fill) >= QhMinTextContrast) Color.White else Color.Black
@@ -107,6 +116,7 @@ internal class QhResolvedAppearance(
 
     private fun String?.resolvedAccent() = this?.let { accents.getOrPut(it) { appearanceAccent(it, baseColors) } }
 
+    // Resolve once per config change and cache accents by hex.
     private fun resolve(config: AppearanceConfig, page: String?): QhPageAppearance = QhPageAppearance(
         accent = config.style(page).accent.resolvedAccent(),
         styles = QhRole.entries.associateWith { role ->
@@ -174,6 +184,7 @@ internal fun QhAppearancePage(page: String?, content: @Composable () -> Unit) {
         content()
         return
     }
+    // Only swap the page scope when the page actually changes, avoiding nested theme churn.
     val next = if (page == null) resolved.global else resolved.pages.getValue(page)
     val current = LocalQhPageAppearance.current ?: resolved.global
     if (current === next) {
@@ -201,6 +212,9 @@ internal fun QhAppearanceRoot(resolved: QhResolvedAppearance, content: @Composab
 internal fun qhMonthDatesStartAligned(): Boolean =
     (LocalQhPageAppearance.current ?: LocalQhResolvedAppearance.current?.global)?.explicitMonthAlignment == "left"
 
+// Layout switches below use different thresholds: matrix sections stacks at fontScale 1.75,
+// the other font-driven switches use QhControlPolicy.largeFontScale, and qhMenuUsesBottom is
+// layout-only.
 @Composable
 internal fun qhMatrixUsesSections(): Boolean =
     qhLayout(QhLayout.Matrix) == "sections" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.75f

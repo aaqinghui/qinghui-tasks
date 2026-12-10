@@ -41,6 +41,8 @@ data class AgentHostState(
  *
  * The page only observes [state] and [events]; switching tabs, rebuilding the page or recreating
  * the Activity never destroys this WebView. A renderer crash is the only event that rebuilds it.
+ * Counterpart: harmony/entry/src/main/ets/agent/AgentRuntimeHost.ets; tool contract:
+ * docs/AGENT_TOOL_AUDIT.md.
  */
 class AgentRuntimeHost private constructor(context: Context) {
     private val app = context.applicationContext
@@ -80,6 +82,7 @@ class AgentRuntimeHost private constructor(context: Context) {
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app))
         .build()
 
+    /** Reparents the single hidden container; the Activity only needs a 1dp host view. */
     fun attach(root: ViewGroup) {
         ensureWebView()
         val box = container ?: FrameLayout(app).also { container = it }
@@ -91,10 +94,12 @@ class AgentRuntimeHost private constructor(context: Context) {
         (container?.parent as? ViewGroup)?.removeView(container)
     }
 
+    /** One-shot approval consumed by the next write call with this operationId; reads need none. */
     fun approveOperation(operationId: String) {
         if (operationId.isNotBlank()) approvedOperations.add(operationId)
     }
 
+    /** Called when the user dismisses the sheet, so a later call with the same id must ask again. */
     fun clearApproval(operationId: String) {
         approvedOperations.remove(operationId)
     }
@@ -113,6 +118,7 @@ class AgentRuntimeHost private constructor(context: Context) {
         evaluate("window.QhAgent && window.QhAgent.models()")
     }
 
+    /** Full markdown replay for a newly composed page; `reset` replaces prior blocks. */
     fun lastMarkdown(): JSONObject? {
         if (markdownMessages.isEmpty() && markdownStreaming == null) {
             return null
@@ -125,6 +131,7 @@ class AgentRuntimeHost private constructor(context: Context) {
             .put("streaming", markdownStreaming ?: JSONObject.NULL)
     }
 
+    /** No-op until the runtime reports ready, so queued taps cannot start a half-initialized agent. */
     fun send(text: String) {
         if (text.isBlank()) return
         if (!_state.value.ready || !_state.value.agentReady) return
@@ -175,6 +182,7 @@ class AgentRuntimeHost private constructor(context: Context) {
         webView?.post { webView?.evaluateJavascript(script, null) }
     }
 
+    /** Provider/API/base-URL changes need a fresh runtime; cached snapshots and approvals die here. */
     fun recreateWebView() {
         container?.removeAllViews()
         webView?.destroy()
@@ -258,6 +266,8 @@ class AgentRuntimeHost private constructor(context: Context) {
                     .toString()
             }
             val write = name in WRITE_TOOLS
+            // Reads run immediately. Writes need a token consumed once, so a replay without a fresh
+            // approval falls back to the executor's APPROVAL_REQUIRED rejection.
             val approved = !write || approvedOperations.remove(operationId)
             return AgentToolBridge.call(toolExecutor, name, argsJson, operationId, approved)
         }
@@ -303,6 +313,8 @@ class AgentRuntimeHost private constructor(context: Context) {
                     currentConversationId.isNotBlank() &&
                     eventConversationId != currentConversationId
                 ) {
+                    // After switching conversations, a late settled event from the previous run must
+                    // not clear the current conversation's awaiting state.
                     return@runCatching
                 }
                 when (type) {
@@ -322,6 +334,8 @@ class AgentRuntimeHost private constructor(context: Context) {
                         val streaming = event.optString("streamingText")
                         val status = event.optString("status")
                         if (status == "idle") lastApprovalJson = null
+                        // Streaming text is rendered from the snapshot; only a tool/streaming phase
+                        // without text keeps the typing indicator alive.
                         _state.update {
                             it.copy(
                                 agentReady = true,
@@ -403,6 +417,7 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     companion object {
         private const val RUNTIME_URL = "https://appassets.androidplatform.net/assets/agent/index.html"
+        /** Must mirror the `write` flags in [AgentToolCatalog]; approval gating happens before the executor. */
         private val WRITE_TOOLS = setOf(
             "task_create", "task_update", "task_complete", "task_move", "task_delete",
             "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",

@@ -1,3 +1,7 @@
+// Persisted S3 connection settings. The secret access key is encrypted with the AndroidKeyStore
+// like the HTTP token, and config() stays null unless every field is present, so partial input
+// never reaches the request signer.
+// Harmony counterpart: harmony/entry/src/main/ets/data/S3Preferences.ets.
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -58,6 +62,8 @@ class S3SettingsStore(context: Context) {
         val regionValue = region().trim()
         val accessKey = accessKeyId().trim()
         if (endpointValue.isBlank() || bucketValue.isBlank() || keyValue.isBlank() || regionValue.isBlank() || accessKey.isBlank() || secret.isBlank()) return null
+        // A missing or undecryptable secret (for example after a keystore reset) makes the whole
+        // configuration invalid instead of silently syncing with an empty key.
         return S3ConnectionConfig(endpointValue, bucketValue, keyValue, regionValue, accessKey, secret)
     }
 
@@ -86,6 +92,8 @@ class S3SettingsStore(context: Context) {
             .putString("region", region.trim())
             .putString("access_key_id", accessKeyId.trim())
         if (secretAccessKey.isNotBlank()) edit.putString("secret_access_key", encrypt(secretAccessKey.trim()))
+        // A blank secret keeps the previously saved one so editing endpoint/bucket does not force
+        // the user to retype the credential.
         edit.apply()
     }
 

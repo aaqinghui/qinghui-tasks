@@ -1,9 +1,18 @@
+// Strict v2 appearance codec and resolver. Rules come from user-editable JSON
+// (or migrated v1 :root CSS), so every key, choice and size is validated before
+// use. Resolution precedence is page component > page style > global component
+// > global style > preset/catalog default. The format and 64 KiB limit mirror
+// app/src/main/java/com/qinghui/tasks/appearance/AppearanceCodec.kt; keep both
+// in sync. Catalog entries are generated from design/layout-v2.json and
+// design/tokens.json.
 import {
   APPEARANCE_LAYOUTS, APPEARANCE_PAGES, APPEARANCE_PRESETS, APPEARANCE_PRESET_ORDERS,
   APPEARANCE_ROLES, APPEARANCE_SCENES, APPEARANCE_ROLE_RADIUS, APPEARANCE_RHYTHM_GAP,
   APPEARANCE_COMPACT_RADIUS_REDUCTION
 } from './AppearanceCatalog';
 
+// 64 KiB bounds the profile stored in Preferences and keeps a pathological
+// paste from freezing the settings page; the Android codec enforces the same cap.
 export const APPEARANCE_LIMIT: number = 64 * 1024;
 export const APPEARANCE_MODES: string[] = ['system', 'light', 'dark'];
 export const APPEARANCE_BRANDS: string[] = ['qinghui', 'ocean', 'amber', 'rose'];
@@ -32,6 +41,8 @@ export class AppearancePageRules extends AppearanceLayer {
 }
 
 export class AppearanceRules extends AppearanceLayer {
+  // Version 2 is the only accepted schema; unknown keys are rejected rather
+  // than ignored so a typo cannot appear saved while doing nothing.
   readonly version: number = 2;
   preset: string = 'calm';
   mode?: string;
@@ -68,6 +79,9 @@ export class AppearanceDevicePreferences {
 
 export function appearanceDevicePreferences(rules: AppearanceRules, mode: string, brand: string,
   dynamic: boolean): AppearanceDevicePreferences {
+  // Explicit profile mode/brand override device preferences. Dynamic color is
+  // only honored when the profile does not pin a brand, so an imported theme is
+  // not repainted by the system accent.
   return new AppearanceDevicePreferences(
     rules.mode ?? (APPEARANCE_MODES.indexOf(mode) >= 0 ? mode : 'system'),
     rules.brand ?? (APPEARANCE_BRANDS.indexOf(brand) >= 0 ? brand : 'qinghui'),
@@ -95,6 +109,8 @@ function utf8Size(text: string): number {
 }
 
 function checkedObject(value: Object, allowed: string[], label: string): Record<string, Object> {
+  // Reject unknown keys in every layer, including nested page rules; otherwise a
+  // renamed key would look saved but silently have no effect.
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${label}应为 JSON 对象。`);
   }
@@ -222,6 +238,9 @@ function checkedRules(value: Object): AppearanceRules {
 }
 
 function checkedLegacy(text: string): AppearanceRules {
+  // Migrate the old :root CSS variables once into v2 rules. Only documented keys
+  // are accepted; unsupported declarations fail loudly instead of being dropped
+  // because the user may still be editing that original profile.
   const root = /^:root\s*\{([^{}]*)\}$/.exec(text);
   if (root === null) {
     throw new Error('请填写 v2 JSON 或 v1 的 :root 变量。');
@@ -264,6 +283,9 @@ function checkedLegacy(text: string): AppearanceRules {
 }
 
 export function parseAppearanceRules(text: string): AppearanceRules {
+  // Check both JS length and UTF-8 bytes: the stored profile limit is
+  // byte-based, and CJK theme labels can exceed it while string length looks
+  // small.
   if (text.length > APPEARANCE_LIMIT || utf8Size(text) > APPEARANCE_LIMIT) {
     throw new Error('主题文本超过 64 KiB。');
   }
@@ -281,11 +303,15 @@ export function parseAppearanceRules(text: string): AppearanceRules {
 }
 
 export function exportAppearanceRules(rules: AppearanceRules): string {
+  // Pretty output is easier to edit, but fall back to compact JSON when the
+  // indented text would exceed the stored profile limit.
   const indented = JSON.stringify(rules, null, 2);
   return utf8Size(indented) > APPEARANCE_LIMIT ? JSON.stringify(rules) : indented;
 }
 
 export function restoreAppearanceRules(text: string): AppearanceRules {
+  // Startup restore must never throw; a corrupt or older profile falls back to
+  // defaults instead of blocking app launch.
   try {
     return parseAppearanceRules(text);
   } catch (error) {
@@ -298,6 +324,8 @@ export function appearancePageForScene(scene: string): string {
 }
 
 export function appearanceOrder(rules: AppearanceRules, scene: string): string[] {
+  // Page scene order > preset scene order > catalog slot order. Unknown scenes
+  // return empty so callers can treat "no customization" uniformly.
   const page = appearancePageForScene(scene);
   if (page.length === 0) {
     return [];
@@ -328,6 +356,10 @@ export class ResolvedAppearancePage {
   }
 
   role(key: string): AppearanceRole {
+    // Resolution order is page component, page style, global component, global
+    // style, then the catalog default (shrunk by the compact preset). Changing
+    // this order changes every themed control, so keep it aligned with Android
+    // QhAppearance.kt.
     const cached = this.roles.get(key);
     if (cached !== undefined) {
       return cached;

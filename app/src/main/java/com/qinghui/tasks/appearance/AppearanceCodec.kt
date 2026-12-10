@@ -1,3 +1,9 @@
+// Strict v2 appearance codec used as a portable profile format. read() rejects oversized text
+// (64 KiB), unknown keys, duplicate JSON keys, invalid enums and incomplete scene orders before
+// building a config; legacy ":root" v1 declarations are migrated to the same AppearanceConfig.
+// write() emits only v2 keys and falls back to compact JSON when pretty text would exceed the
+// cap. Errors are user-facing Chinese messages shown by the editor.
+// Harmony mirror: theme/AppearanceRules.ets (same format and size limit).
 package com.qinghui.tasks.appearance
 
 import com.google.gson.GsonBuilder
@@ -31,6 +37,7 @@ internal fun normalizeAppearanceAccent(value: String): String {
 }
 
 internal class AppearanceCodec(private val catalog: AppearanceCatalog) {
+    // Validate the whole document before constructing a config; errors never partially apply.
     fun read(text: String): AppearanceConfig {
         if (text.length > AppearanceMaxBytes || text.toByteArray(Charsets.UTF_8).size > AppearanceMaxBytes) {
             throw AppearanceFormatException("主题文本超过 64 KiB。")
@@ -69,6 +76,7 @@ internal class AppearanceCodec(private val catalog: AppearanceCatalog) {
                 })
             }
         }
+        // Prefer pretty JSON but never exceed the import cap; compact is still v2.
         val pretty = ExportJson.toJson(root)
         return if (pretty.toByteArray(Charsets.UTF_8).size <= AppearanceMaxBytes) pretty else CompactJson.toJson(root)
     }
@@ -102,6 +110,7 @@ internal class AppearanceCodec(private val catalog: AppearanceCatalog) {
         }
     }
 
+    // v1 ":root" variables map onto the same fields; unknown or duplicate variables are rejected.
     private fun readLegacy(text: String): AppearanceConfig {
         val opening = text.indexOf('{')
         if (opening < 0 || text.substring(0, opening).trimEnd() != ":root" || text.last() != '}') {

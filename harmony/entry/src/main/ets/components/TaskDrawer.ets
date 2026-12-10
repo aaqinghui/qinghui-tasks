@@ -1,3 +1,7 @@
+// Side drawer content: system views, lists, categories, saved filters and utility routes.
+// Group order comes from qhOrder('drawer') so the appearance editor controls it; hidden
+// keys are filtered here, and the scroll offset is lifted to Index because the panel is
+// rebuilt on each open. Android mirror: design/QhDrawer.kt + QinghuiDrawerSheet.kt.
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhControl,
@@ -403,6 +407,8 @@ export struct TaskDrawer {
         .alignItems(HorizontalAlign.Start)
       }
       .align(Alignment.TopStart)
+      // The drawer is rebuilt on every open, so the previous offset can only be restored
+      // here; onDidScroll feeds changes back up for the next open.
       .onAppear(() => { this.scroller.scrollTo({ xOffset: 0, yOffset: this.scrollY }); })
       .onDidScroll(() => { this.onScrollY(this.scroller.offset()?.yOffset ?? 0); })
       .layoutWeight(1)

@@ -1,3 +1,9 @@
+// SQLite metadata store: projects/tags, categories, kanban columns, folders and saved filters.
+// Domain snapshots are replaced whole; each write updates the matching saved/pending marker in
+// the same transaction so sync flags cannot drift from rows. Empty tables mean "not seeded yet"
+// and reads fall back to shared defaults; MetadataBootstrap does the one-time legacy backfill.
+// Harmony counterpart: harmony/entry/src/main/ets/data/TaskRepository.ets (same metadata domains
+// and control-policy defaults).
 package com.qinghui.tasks.data
 
 import android.content.ContentValues
@@ -42,6 +48,7 @@ internal class SqliteMetadataDao(private val db: SQLiteDatabase) : MetadataDao {
             }
         }
         if (projects.isEmpty()) return TaskProject.defaultProjects
+        // Tasks may reference the inbox even after a partial restore; always expose it.
         return if (projects.any { it.id == "inbox" }) projects else projects + TaskProject.defaultProjects
     }
 
@@ -115,6 +122,7 @@ internal class SqliteMetadataDao(private val db: SQLiteDatabase) : MetadataDao {
     }
 
     override fun hiddenFilterKeys(): Set<String> = runCatching {
+        // Corrupt JSON must not crash navigation; an empty set simply shows every filter.
         val raw = state(MetadataFlags.HIDDEN_FILTER_KEYS) ?: return emptySet()
         val array = JSONArray(raw)
         buildSet {
@@ -130,6 +138,8 @@ internal class SqliteMetadataDao(private val db: SQLiteDatabase) : MetadataDao {
     }
 
     private fun replaceProjects(projects: List<TaskProject>) {
+        // Snapshot replacement: delete first so removed rows and tags disappear, then insert with
+        // deduplicated ids because callers merge local and remote lists.
         db.delete("metadata_projects", null, null)
         db.delete("metadata_project_tags", null, null)
         projects.distinctBy { it.id }.forEach { project ->
@@ -342,6 +352,8 @@ internal class SqliteMetadataDao(private val db: SQLiteDatabase) : MetadataDao {
     }.toString()
 
     private inline fun <T> inTransaction(block: () -> T): T {
+        // Join the caller's transaction when nesting; SQLite has no savepoints here and the outer
+        // transaction owns success/failure.
         if (db.inTransaction()) return block()
         db.beginTransaction()
         try {

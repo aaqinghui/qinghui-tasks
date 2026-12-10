@@ -1,3 +1,9 @@
+// Repeat rule editor. The JSON contract matches Task.repeatJson: type, interval, weekDays,
+// monthDays, endType/endDate/endCount; unlisted custom rules are shown read-only.
+// Validation before apply: interval 1-99, end count 1-9999, end date not before the base date.
+// Month day 31 means the last day of shorter months, and yearly_lunar follows the lunar
+// calendar. Rules are generated on demand, never by pre-creating future tasks.
+// Harmony counterpart: components/RepeatSettingsSheet.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhAppearanceScene
@@ -121,6 +127,7 @@ internal fun RepeatSettingsSheet(
         block(next)
         draftJson = next.toString()
     }
+    // Switching frequency keeps the base date patterns; a blank frequency clears the rule.
     fun selectType(nextType: String) {
         if (nextType.isBlank()) {
             draftJson = ""
@@ -232,6 +239,7 @@ internal fun RepeatSettingsSheet(
                             val label = weekdayLabels[day]
                             CategoryChip("周$label", day in weekDays) {
                                 val days = weekDays.toMutableSet()
+                                // Keep at least one weekday selected; the last one cannot be removed.
                                 if (day in days) {
                                     if (days.size > 1) days.remove(day)
                                 } else {
@@ -324,6 +332,7 @@ internal fun RepeatSettingsSheet(
                             "count" to "重复次数",
                         ).forEach { (value, label) ->
                             CategoryChip(label, endType == value) {
+                                // End fields are mutually exclusive; switching removes the other.
                                 update { next ->
                                     next.put("endType", value)
                                     when (value) {
@@ -421,6 +430,7 @@ internal fun RepeatSettingsSheet(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = onDismiss) { Text("取消") }
+                    // Empty JSON clears repeat; validation above already gates this action.
                     Button(
                         onClick = { onApply(draftJson) },
                         enabled = intervalValid && endValid,

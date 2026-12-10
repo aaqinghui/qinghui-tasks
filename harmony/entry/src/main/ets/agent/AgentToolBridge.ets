@@ -1,3 +1,8 @@
+// JSON boundary between the ArkWeb runtime and AgentToolExecutor. Converts loosely typed tool
+// arguments into validated input models, executes once, and serializes a stable
+// {ok,code,message,data,details} envelope. Android counterpart:
+// app/src/main/java/com/qinghui/tasks/agent/AgentToolBridge.kt + AgentToolJson.kt; the runtime
+// parser (tools/agent-runtime/src/tools.mjs) accepts both native envelopes.
 import {
   AgentApproval,
   AgentBatchFailure,
@@ -251,6 +256,9 @@ interface FilterDeleteJson {
   expectedVersion?: number;
 }
 
+// Wire shape of a task result: epoch-millisecond storage values become ISO-8601 UTC strings
+// because the runtime and business cards treat timestamps as ISO. `kanbanColumnId` duplicates
+// the status value for consumers of the older task JSON contract.
 class AgentTaskJson {
   id: string;
   title: string;
@@ -758,6 +766,12 @@ function dataFromResult(result: AgentToolResult): AgentToolData {
   return data;
 }
 
+/**
+ * Executes one JSON tool call and always returns a JSON envelope; the ArkWeb bridge must not
+ * throw. The approval level is supplied by AgentRuntimeHost (one-shot grant already consumed);
+ * argument parse errors and unknown tools become INVALID_ARGUMENT, unexpected exceptions
+ * INTERNAL. `metadata_list` intentionally ignores its payload.
+ */
 export function executeToolJson(
   executor: AgentToolExecutor,
   name: string,

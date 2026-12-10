@@ -1,3 +1,9 @@
+// Task CRUD and the task half of the mobile sync protocol. Updates are
+// optimistic: patch, complete and move require the caller's version and return
+// CONFLICT instead of overwriting a newer edit; delete matches it when supplied.
+// Delete is a tombstone kept for restore; purge only marks the tombstone hidden.
+// Accepted writes append a SyncChange so pull cursors observe the same state.
+
 package httpapi
 
 import (
@@ -113,6 +119,8 @@ func repeatJSON(raw json.RawMessage) (datatypes.JSON, error) {
 }
 
 func (s *Server) loadTask(tx *gorm.DB, id string, includeDeleted bool) (store.Task, error) {
+	// Task detail for normal reads must not expose tombstones; restore and
+	// purge opt in explicitly.
 	query := tx.Preload("ChecklistItems").Preload("Reminders").
 		Preload("Tags", "deleted_at IS NULL").Where("id = ?", id)
 	if !includeDeleted {
@@ -130,6 +138,8 @@ func (s *Server) resolveProject(tx *gorm.DB, workspaceID, projectID, projectName
 	}
 	var project store.Project
 	err := tx.Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", workspaceID, projectID).First(&project).Error
+	// Mobile clients may reference a project before its metadata has synced;
+	// create it on demand so the task is not lost.
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		now := time.Now().UTC()
 		name := strings.TrimSpace(projectName)
@@ -162,6 +172,8 @@ func (s *Server) validateParent(tx *gorm.DB, workspaceID, taskID string, parentI
 	}
 	visited := map[string]bool{}
 	current := value
+	// Walk the ancestor chain to reject a cycle before it can make tree
+	// traversal or cascade deletes loop forever.
 	for current != "" {
 		if visited[current] || current == taskID {
 			return nil, fmt.Errorf("%w: task parent relationship contains a cycle", errInvariant)
@@ -194,6 +206,8 @@ func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistI
 		}
 		seen[id] = true
 	}
+	// Checklist and reminders are replaced wholesale: clients send the complete
+	// list, and an omitted list means "leave unchanged" at the caller.
 	if err := tx.Where("task_id = ?", taskID).Delete(&store.ChecklistItem{}).Error; err != nil {
 		return err
 	}
@@ -265,6 +279,8 @@ func (s *Server) createTaskTx(
 		id = newID("task")
 	}
 	var existing store.Task
+	// IDs are client-supplied for offline creates, so an existing row must never
+	// be overwritten by a create.
 	if err := tx.Where("id = ?", id).First(&existing).Error; err == nil {
 		return store.Task{}, fmt.Errorf("task already exists")
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -479,6 +495,8 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	replayed := false
 	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
 		if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
+			// Derive the row ID from the key so a retried create resolves to the
+			// same task instead of creating a second one.
 			payload.ID = idempotentTaskID(workspace.ID, key)
 			existing, findErr := s.loadTask(tx, payload.ID, false)
 			if findErr == nil {
@@ -523,6 +541,8 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		showDeleted = parsed
 	}
 	query := s.DB.Where("workspace_id = ?", workspace.ID)
+	// The recently-deleted view only lists tombstones that can still be
+	// restored; purged rows stay hidden from it.
 	if showDeleted {
 		query = query.Where("deleted_at IS NOT NULL AND purged_at IS NULL")
 	} else {
@@ -544,6 +564,8 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// from/to express an overlap window: a multi-day task matches when any part
+	// of its effective span (start or end date) falls inside the range.
 	from := strings.TrimSpace(r.URL.Query().Get("from"))
 	to := strings.TrimSpace(r.URL.Query().Get("to"))
 	if from != "" {
@@ -564,6 +586,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		pattern := "%" + strings.ToLower(needle) + "%"
 		query = query.Where("LOWER(title) LIKE ? OR LOWER(note) LIKE ?", pattern, pattern)
 	}
+	// Clamp the page size so a client cannot force an unbounded scan.
 	limit := 200
 	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
 		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 1 && parsed <= 1000 {
@@ -628,6 +651,8 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Decode the body twice: presence records which keys the client actually
+	// sent (an explicit null clears a field) while payload decodes the values.
 	var presence map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &presence); err != nil {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "Request validation failed")
@@ -736,6 +761,8 @@ func (s *Server) updateTaskTx(
 			return store.Task{}, err
 		}
 		task.ProjectID = resolved
+		// Moving a task invalidates its manual order and the old project's board
+		// column, unless the same request explicitly chooses a new column.
 		if resolved != previous {
 			task.SortOrder = 0
 			if !hasField(fields, "kanbanColumnId") {
@@ -1041,10 +1068,14 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 		if loadErr != nil {
 			return loadErr
 		}
+		// Version is optional for legacy clients; when supplied it still guards
+		// against deleting an edit made on another device.
 		if expectedVersion > 0 && expectedVersion != task.Version {
 			return errVersionConflict
 		}
 		now := time.Now().UTC()
+		// Soft delete keeps checklist, reminders and parent links intact so
+		// restore can bring the task back exactly as it was.
 		task.DeletedAt = &now
 		task.PurgedAt = nil
 		task.UpdatedAt = now
@@ -1192,11 +1223,15 @@ func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func idempotentTaskID(workspaceID, key string) string {
+	// Scope the digest to the workspace so two workspaces can reuse a client
+	// key without colliding; 12 bytes keeps IDs short and collision-safe.
 	sum := sha256.Sum256([]byte(workspaceID + ":" + key))
 	return "task_" + hex.EncodeToString(sum[:12])
 }
 
 func actorID(r *http.Request) string {
+	// Actor is derived from the route so audit and sync history distinguish
+	// assistant writes from direct API writes.
 	if strings.Contains(r.URL.Path, "/agent/") {
 		return "agent"
 	}

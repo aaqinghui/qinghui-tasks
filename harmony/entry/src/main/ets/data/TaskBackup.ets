@@ -1,3 +1,8 @@
+// Backup format v1 shared with Android: one JSON document holding tasks, lists, folders, tags,
+// filters and organizer data. decodeTaskBackup is the only trust boundary for imported files; it
+// enforces size/count/ID limits and decodes defensively before TaskRepository writes anything.
+// Restore merges by ID inside one transaction and requeues imported rows for sync. The format and
+// field names must stay identical to app/src/main/java/com/qinghui/tasks/data/TaskBackup.kt.
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { BoardColumn, BoardColumnsData, OrganizerBackupEntry, OrganizerKind, validOrganizerData } from './OrganizerModels';
@@ -939,6 +944,8 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
     throw new Error('暂不支持此备份版本');
   }
   const taskValues = requiredArray(root, 'tasks', '备份缺少任务数据');
+  // Older backups omit fields added later; each decoder substitutes a safe default. Only identity
+  // fields are mandatory, so a future client can still import data written by an older one.
   const categoryValues = requiredArray(root, 'categories', '备份缺少分类数据');
   const projectValues = requiredArray(root, 'projects', '备份缺少项目数据');
   const filterValues = optionalArray(root, 'taskFilters', '筛选器字段类型错误');
@@ -1041,6 +1048,7 @@ export function buildBackupMergePlan(
   existingFolderIds: string[] = []
 ): BackupMergePlan {
   const plan = new BackupMergePlan();
+  // Existing IDs always win and are skipped, so importing the same file twice is a no-op.
   const taskIds: Record<string, boolean> = {};
   const categoryIds: Record<string, boolean> = {};
   const projectIds: Record<string, boolean> = {};
@@ -1141,6 +1149,8 @@ export function sanitizeImportedTask(
     : '';
   normalized.version = Math.max(1, normalized.version);
   normalized.updatedAt = normalized.updatedAt > 0 ? normalized.updatedAt : now;
+  // Imported rows are local-first: drop server bookkeeping and mark active rows dirty so the next
+  // sync uploads them into the current workspace.
   normalized.dirty = !normalized.deleted;
   normalized.serverDeleted = false;
   normalized.restoreJson = '';

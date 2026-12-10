@@ -1,3 +1,9 @@
+// Package httpapi exposes the Qinghui Tasks HTTP API, the sync protocol and the
+// instance-admin API. Business handlers act on the workspace carried by the
+// authenticated session principal; no handler may trust a workspace ID from
+// request input. Synced task and organizer writes bump Workspace.Revision and
+// append a SyncChange in the same transaction, so pull cursors and mobile state
+// stay consistent. External-calendar and admin writes do not enter that stream.
 package httpapi
 
 import (
@@ -18,6 +24,8 @@ import (
 	"gorm.io/gorm"
 )
 
+// Server carries the shared dependencies of every handler. Construct it through
+// New so auth state and middleware are wired; tests may build it directly.
 type Server struct {
 	DB       *gorm.DB
 	Config   config.Config
@@ -25,6 +33,9 @@ type Server struct {
 	auth     *authState
 }
 
+// New builds the complete handler chain: routing, audit, request state, security
+// headers and panic recovery. Middleware order matters because the audit
+// middleware reads the request state and the error header written by handlers.
 func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler {
 	server := &Server{DB: db, Config: cfg, External: manager, auth: newAuthState()}
 	mux := http.NewServeMux()
@@ -144,6 +155,8 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
+	// The code is mirrored in a response header so auditMiddleware can record it
+	// after the handler returns without parsing the response body.
 	w.Header().Set("X-Qinghui-Error-Code", code)
 	payload := map[string]string{"code": code, "message": message}
 	if requestID := w.Header().Get("X-Request-Id"); requestID != "" {
@@ -194,6 +207,8 @@ func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 		}
 		log.Printf("%s %s %d %s request_id=%s", r.Method, r.URL.Path, recorder.status,
 			time.Since(start).Round(time.Millisecond), state.RequestID)
+		// Audit writes use a short independent timeout: a slow audit table must
+		// not fail or delay the business response, so errors are only logged.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		if err := s.DB.WithContext(ctx).Create(&event).Error; err != nil {
@@ -207,6 +222,8 @@ func (s *Server) applyRequestPrincipal(r *http.Request, user store.User, workspa
 	if state == nil {
 		return
 	}
+	// The principal is copied into the audit state so auditMiddleware can record
+	// it without another database lookup.
 	state.UserID = user.ID
 	state.WorkspaceID = workspace.ID
 	state.SessionID = sessionID
@@ -225,12 +242,16 @@ func (s *Server) applyAdminPrincipal(r *http.Request, user store.User, sessionID
 	state.ClientKind = "admin"
 }
 
+// StartAuditCleanup runs audit retention in the background until ctx is done.
+// The entrypoint starts it alongside the HTTP server.
 func StartAuditCleanup(ctx context.Context, db *gorm.DB, cfg config.Config) {
 	(&Server{DB: db, Config: cfg}).runAuditCleanup(ctx)
 }
 
 func (s *Server) runAuditCleanup(ctx context.Context) {
 	cleanup := func() {
+		// Retention is enforced with a hard delete; audit events are not part of
+		// the sync oplog or any user-visible history.
 		cutoff := time.Now().Add(-time.Duration(s.Config.AuditRetentionDays) * 24 * time.Hour)
 		result := s.DB.Where("occurred_at < ?", cutoff).Delete(&store.AuditEvent{})
 		if result.Error != nil {
@@ -346,6 +367,8 @@ func decodeOptionalJSON(w http.ResponseWriter, r *http.Request, target any) bool
 }
 
 func decodeRawJSON(w http.ResponseWriter, r *http.Request) (json.RawMessage, bool) {
+	// 4 MiB bounds request memory; a larger body fails as validation instead of
+	// exhausting the server.
 	body := http.MaxBytesReader(w, r.Body, 4<<20)
 	defer body.Close()
 	raw, err := io.ReadAll(body)
@@ -374,6 +397,8 @@ func internalError(w http.ResponseWriter, err error) {
 }
 
 func writeValidationOrInvariant(w http.ResponseWriter, err error) {
+	// VALIDATION and INVARIANT are stable codes consumed by the CLI and both
+	// mobile clients; changing them breaks error mapping, not just wording.
 	code := "VALIDATION"
 	message := err.Error()
 	if errors.Is(err, errInvariant) {

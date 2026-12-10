@@ -1,3 +1,9 @@
+// Orchestrates every sync/backup/account action for the UI: foreground and queued HTTP/S3 sync,
+// external calendar refresh, backup import/export, conflict resolution and account switching.
+// Only one sync runs at a time via SyncCoordinator (shared with the background worker), and HTTP
+// takes precedence over S3 whenever a server is configured. Sync runs on Main.immediate while the
+// clients move their own IO to Dispatchers.IO.
+// Harmony counterpart: harmony/entry/src/main/ets/data/SyncEngine.ets (same protocol and UX states).
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -90,11 +96,15 @@ internal class SyncController(
 
     fun requestSync(manual: Boolean, pull: Boolean = false) {
         if (!manual) {
+            // Foreground auto-sync is throttled so screen changes cannot spam the server; manual
+            // requests always run.
             val now = System.currentTimeMillis()
             if (now - lastAutoSyncAt < QhControlPolicy.syncForegroundThrottleSeconds * 1000L) return
             lastAutoSyncAt = now
         }
         if (httpSettings.hasBoundAccount() && !httpSettings.isConfigured()) {
+            // A bound account without a token means the session was cleared (for example after a
+            // 401); ask the user to sign in again instead of silently falling back to S3.
             if (pull) {
                 mutableEvents.tryEmit(SyncEvent.TaskPullNeedsAccount)
             } else if (manual) {
@@ -118,6 +128,8 @@ internal class SyncController(
             SyncRequestDecision.Run -> Unit
         }
         if (mutableState.value.syncing) {
+            // Coalesce requests made while a sync is running: remember whether the next run must
+            // be manual or a pull, then rerun once in the finally block.
             syncQueued = true
             syncQueuedManual = syncQueuedManual || manual
             syncQueuedPull = syncQueuedPull || pull
@@ -134,6 +146,8 @@ internal class SyncController(
             var report = SyncStatusReport()
             try {
                 SyncCoordinator.withLock {
+                    // HTTP wins when configured; S3 is the local-first fallback only while no
+                    // server account is active.
                     if (httpConfigured) {
                         updateSyncingMessage("正在同步清辉服务器…")
                         try {
@@ -230,6 +244,8 @@ internal class SyncController(
     }
 
     private fun reconcileRemindersInBackground() {
+        // Generation + mutex let a newer sync cancel an older reminder pass instead of letting
+        // stale task rows reschedule or cancel alarms.
         val generation = reminderReconcileGeneration.incrementAndGet()
         scope.launch(Dispatchers.IO) {
             reminderReconcileMutex.withLock {
@@ -298,6 +314,8 @@ internal class SyncController(
                     var preSyncHasUnsyncedData = false
                     if (httpSettings.isConfigured()) {
                         try {
+                            // Sync the old account before switching so pending edits are not lost;
+                            // conflicts or failures gate the switch behind explicit confirmation.
                             preSyncConflicts = HttpSyncClient(appContext).sync().conflicts
                             preSyncHasUnsyncedData = hasUnsyncedAccountData()
                         } catch (error: Exception) {
@@ -355,6 +373,8 @@ internal class SyncController(
                             clearLocalAccountData(requireSynced = true)
                         }
                         val localTaskCount = repository.all().size
+                        // A first login with local tasks asks whether to merge or replace them, so
+                        // the server workspace is never chosen implicitly.
                         if (requiresFirstLoginMerge(previousEmail, register, localTaskCount)) {
                             pendingFirstLogin = PendingFirstLogin(session, url, autoSync)
                             mutableState.update {
@@ -371,6 +391,8 @@ internal class SyncController(
                             authenticated = true
                         }
                         if (authenticated) {
+                            // Best-effort server-side logout of the previous session; local state
+                            // has already switched, so a failure here is not user-facing.
                             oldConfig?.let { config ->
                                 scope.launch { runCatching { httpAuth.logout(config) } }
                             }
@@ -528,6 +550,8 @@ internal class SyncController(
                 SyncCoordinator.withLock {
                     if (config != null && httpSettings.isConfigured()) {
                         try {
+                            // Logout first syncs so unsynced edits are uploaded; if that fails, the
+                            // action requires explicit confirmation before deleting local data.
                             syncConflicts = HttpSyncClient(appContext).sync().conflicts
                             syncHasUnsyncedData = hasUnsyncedAccountData()
                         } catch (error: Exception) {
@@ -830,6 +854,8 @@ internal class SyncController(
     }
 
     fun mergeBackup(payload: TaskBackupPayload) {
+        // Capture the workspace generation: if the account switches while the import runs,
+        // TaskWorkspace.edit aborts instead of importing into the new workspace.
         val generation = TaskWorkspace.generation.value
         scope.launch {
             runCatching {
@@ -837,6 +863,8 @@ internal class SyncController(
                     val existingIds = repository.all(includeDeleted = true)
                         .mapTo(mutableSetOf()) { it.id }
                     val newTasks = payload.tasks.filter { it.id !in existingIds }.map { task ->
+                        // Imported tasks start as fresh local edits: server identity and conflict
+                        // state from the exporting device must not leak into this account.
                         task.copy(
                             dirty = !task.deleted, serverVersion = 0, serverRevision = 0, restorePending = false,
                             httpRemoteJson = "", httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
@@ -882,6 +910,8 @@ internal class SyncController(
                     newTasks.filterNot { it.deleted }.forEach {
                         NotificationScheduler.schedule(appContext, it)
                     }
+                    // Imported reminders are local alarms; ask for notification permission on the
+                    // first imported task that actually carries a reminder.
                     newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
                         ?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
                     requestSync(manual = false)
@@ -921,16 +951,20 @@ internal class SyncController(
                         val remoteHasPurgedAt = runCatching {
                             org.json.JSONObject(task.httpConflictRemoteJson).has("purgedAt")
                         }.getOrDefault(false)
+                        // Remote deletion wins, but only a server that knows purgedAt may move the
+                        // row out of the trash.
                         task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
                             .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
                                 purgedAt = if (remoteHasPurgedAt) remote.purgedAt else task.purgedAt,
                                 httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
                     }
                     useRemoteVersion -> remote
+                    // Both sides deleted: keep the tombstone but adopt server version metadata.
                     task.deleted && deleted -> task.copy(
                         serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
                         dirty = false, httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
                     )
+                    // Keep local content and mark dirty so the next sync writes it back.
                     else -> task.copy(
                         serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
                         restorePending = deleted && !task.deleted, dirty = true,
@@ -1055,6 +1089,8 @@ internal class SyncController(
         }
 
     private suspend fun clearLocalAccountData(requireSynced: Boolean) = TaskWorkspace.clear {
+        // requireSynced guards normal logout/switch; forced actions pass false after the user has
+        // explicitly accepted the risk of dropping unsynced edits.
         val rows = repository.all(includeDeleted = true)
         if (requireSynced) {
             check(!hasUnsyncedAccountData()) {

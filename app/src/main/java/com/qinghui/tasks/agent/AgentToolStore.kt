@@ -1,5 +1,12 @@
 package com.qinghui.tasks.agent
 
+/**
+ * Storage boundary for agent tools. Mutations take an opaque, locally meaningful
+ * [expectedVersion] and must reject a stale value with `QhControlPolicy.agentConflictCode`; writes
+ * are idempotent per deterministic id. Implementations must never expose external calendar events
+ * as tasks. Production: [TaskDatabaseAgentToolStore]; Harmony:
+ * harmony/entry/src/main/ets/agent/AgentToolStore.ets.
+ */
 interface AgentToolStore {
     suspend fun metadata(): AgentMetadataSnapshot
 

@@ -1,3 +1,5 @@
+// Shared date and time pickers (single date, time, time range). Dialogs return a value or
+// null on cancel; callers must not persist partial selections.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.QhAppearanceScene

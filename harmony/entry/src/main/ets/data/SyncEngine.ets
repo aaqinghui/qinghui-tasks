@@ -1,3 +1,9 @@
+// Account lifecycle and HTTP sync orchestration for HarmonyOS. A run restores pending deletions,
+// pulls pages until the server cursor is exhausted, then pushes organizer rows and dirty tasks
+// parent-first; the server revision is the only durable cursor (docs/API.md).
+// Session changes are serialized by SyncProcessLock + sessionChanging and always clear local rows
+// before writing the new session, so workspaces never mix (docs/USER_SYSTEM.md). Conflict
+// snapshots are stored, never silently overwritten. Counterpart: Android sync/HttpSyncClient.kt.
 import { syncCategories } from './CategorySync';
 import { readRestoreIntent } from './TaskRestoreLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
@@ -380,6 +386,8 @@ export class SyncEngine {
     operation: (owner: SessionOwner, account: SyncAccount) => Promise<T | undefined>
   ): Promise<T | undefined> {
     if (this.sessionChanging) { return undefined; }
+    // Re-read account and token under the process lock so an account switch cannot act on the old
+    // workspace between the check and the write.
     const lease = await this.processLock.tryAcquire(this.requireContext());
     if (!lease.acquired) { return undefined; }
     try {
@@ -405,6 +413,7 @@ export class SyncEngine {
 
   private async changeSession(operation: () => Promise<AuthOperationResult>): Promise<AuthOperationResult> {
     if (this.sessionChanging) { throw new Error('Another account operation is in progress'); }
+    // Login/logout/switch are mutually exclusive; helpers also check this flag before writing.
     this.sessionChanging = true;
     try {
       return await operation();
@@ -1080,6 +1089,8 @@ export class SyncEngine {
         await this.repository.confirmRestorePurged(taskId, intent);
         return new RestorePushResult(revision, false, false);
       }
+      // The destination list is gone or archived: release the row back to the trash instead of
+      // retrying a restore that can never succeed.
       if (failure?.status === 404 || failure?.status === 422 || failure?.status === 400) {
         await this.repository.rejectRestoreDestination(taskId, intent);
         throw new HttpSyncError(HttpErrorKind.validation, 'Restore destination refused', failure.status, failure.code,
@@ -1107,6 +1118,8 @@ export class SyncEngine {
     foregroundOnly: boolean
   ): Promise<SyncOutcome> {
     const client = await this.client();
+    // Order matters: metadata first so category/tag ids exist, restore intents before tombstones
+    // so a local restore is not mistaken for a server deletion, then pull, then push.
     const initialMetadata = await client.metadata(token);
     const categoryPushed = initialMetadata.categoryWrites === true
       ? await syncCategories(this.repository, client, token, initialMetadata, await this.settings.getDeviceId()) : 0;
@@ -1170,6 +1183,8 @@ export class SyncEngine {
 
     revision = Math.max(revision, restoreRevision);
     let pushed = restoredCount + await organizer.push([OrganizerKind.project, OrganizerKind.tag, OrganizerKind.boardColumns]);
+    // Unsent project/tag rows must land before any task that references them, otherwise the
+    // server rejects the foreign key; skip such tasks until the next run.
     const pending = await this.repository.pendingOrganization();
     const unsentProjects = pendingNewIds(pending, OrganizerKind.project);
     const unsentTags = pendingNewIds(pending, OrganizerKind.tag);
@@ -1182,6 +1197,8 @@ export class SyncEngine {
       }
     }
     for (const snapshot of dirtyTasks) {
+      // Re-read before pushing: a local edit committed after the query must not be acknowledged
+      // with a stale version.
       const latest = await this.repository.getTaskIncludingDeleted(snapshot.id);
       if (latest === undefined || latest.version !== snapshot.version) {
         continue;
@@ -1210,6 +1227,8 @@ export class SyncEngine {
         task = active;
       }
       const tags = await this.repository.getTags();
+      // One mutation per request keeps conflict attribution exact; stableMutationId makes retries
+      // idempotent on the server.
       const mutation: PushMutationJson = {
         mutationId: stableMutationId(task),
         entityType: 'task',
@@ -1351,10 +1370,14 @@ export class SyncEngine {
     }
     const entity = change.entity;
     if (change.operation === 'delete' && !taskDtoDeleted(entity)) {
+      // Older servers send delete changes without a tombstone timestamp; synthesize one so the
+      // local row is ordered correctly in the trash.
       entity.deletedAt = entity.updatedAt ?? new Date().toISOString();
     }
     const tags = await this.repository.getTags();
     const deviceId = await this.settings.getDeviceId();
+    // Retry the read-decide-write with a fresh local snapshot; the CAS in applyPulledTask fails
+    // when a local edit commits in between.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const existing = await this.repository.getTaskIncludingDeleted(change.entityId);
       if (existing !== undefined) {
@@ -1465,6 +1488,7 @@ export class SyncEngine {
     });
     if (mappedFilters.length > 0) {
       try {
+        // Filter metadata is best effort: a malformed row must not abort the whole sync run.
         await this.repository.mergeTaskFilters(mappedFilters);
       } catch (error) {
       }

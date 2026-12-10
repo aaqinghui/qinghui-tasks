@@ -50,6 +50,11 @@ data class ExternalEventOccurrence(
 
 internal const val EXTERNAL_CALENDAR_ID_PREFIX = "external::"
 
+/**
+ * Projects a read-only calendar event into a Task for the shared calendar UI. The synthetic id
+ * prefix and the `external` project/category mark it as non-persisted: write paths must reject or
+ * skip these rows, and they never enter the task database or sync outbox.
+ */
 internal fun ExternalEventOccurrence.asCalendarTask(): Task {
     val details = buildList {
         if (location.isNotBlank()) add(location)
@@ -77,6 +82,7 @@ internal fun ExternalEventOccurrence.asCalendarTask(): Task {
 }
 
 internal fun isExternalCalendarTask(task: Task): Boolean =
+    // Id prefix, not project id: calendar events shown in a normal list must still be read-only.
     task.id.startsWith(EXTERNAL_CALENDAR_ID_PREFIX)
 
 internal fun List<ExternalEventOccurrence>.eventForTaskId(taskId: String): ExternalEventOccurrence? =
@@ -86,6 +92,7 @@ internal fun calendarTaskLimitForMonth(
     tasks: List<Task>,
     maxTasks: Int,
 ): List<Task> = tasks
+    // Same sort key and cap on both platforms so a month cell shows the same entries on devices.
     .sortedBy {
         QhInteractionRules.calendarMonthEntrySortKey(it.completed, it.scheduleTime, it.title)
     }

@@ -7,6 +7,10 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
+/**
+ * A captured list as date offsets rather than absolute dates. Offsets are relative to the template
+ * base date, so applying the template on any day reproduces the same relative schedule.
+ */
 internal data class TemplateItem(
     val key: String,
     val parentKey: String?,
@@ -68,6 +72,7 @@ internal fun templateBaseDate(tasks: List<Task>, default: LocalDate): LocalDate 
 
 internal fun captureListTemplate(name: String, tasks: List<Task>, base: LocalDate): ListTemplate {
     require(name.isNotBlank() && name.codePointCount(0, name.length) <= 120) { "请输入 1 到 120 字的模板名称" }
+    // The 500-item cap matches the organizer entity limit shared with Harmony.
     require(tasks.size <= maxOrganizerItems) { "每个模板最多保存 500 项任务" }
     val ordered = tasksInParentOrder(tasks)
     require(ordered.size == tasks.size) { "清单任务的父子关系存在循环" }
@@ -89,6 +94,8 @@ internal fun captureListTemplate(name: String, tasks: List<Task>, base: LocalDat
 internal fun JSONObject.toListTemplate(): ListTemplate {
     val rawItems = getJSONArray("items")
     require(rawItems.length() <= maxOrganizerItems)
+    // Parent pointers are resolved while reading, so a parent must already be known: this rejects
+    // forward references and cycles that would otherwise produce orphaned tasks.
     val known = mutableSetOf<String>()
     return ListTemplate(getString("name"), buildList {
         for (index in 0 until rawItems.length()) {
@@ -113,6 +120,8 @@ internal fun JSONObject.toListTemplate(): ListTemplate {
 }
 
 internal fun tasksInParentOrder(tasks: List<Task>): List<Task> {
+    // Depth-first parent-before-child order. Tasks only reachable through a cycle are intentionally
+    // omitted; callers that need every task compare sizes (capture rejects cyclic lists).
     val ids = tasks.mapTo(hashSetOf()) { it.id }
     val children = tasks.groupBy { task -> task.parentId?.takeIf { it in ids } }
     val pending = ArrayDeque<Task>(tasks.size)

@@ -1,3 +1,6 @@
+// Debug-only component gallery. It is not a product entry and reads no user data; it exists to
+// review Qh* variants, themes and control sizes against the HarmonyOS Gallery page. When a shared
+// component variant is added, extend both galleries so parity can be checked side by side.
 package com.qinghui.tasks
 
 import android.content.Context

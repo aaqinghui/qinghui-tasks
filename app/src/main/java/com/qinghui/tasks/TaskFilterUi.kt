@@ -1,3 +1,9 @@
+// Task filter sheet and criteria summary used by the Tasks section (Inbox/Today/Upcoming/Lists).
+// The matrix and calendar use CalendarFilterSheet instead. "全部" is the empty sentinel; inboxOnly
+// pins the project so the sheet cannot widen beyond the inbox.
+// Save mode requires a name and stores the same criteria used for apply; the sheet is a bottom
+// form with its actions following the shared layout.
+// Harmony counterpart: components/TaskFilterSheet.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhLayout
@@ -93,6 +99,7 @@ internal fun TaskFilterSheet(
     onDelete: (() -> Unit)?,
     inboxOnly: Boolean = false,
 ) {
+    // Inbox scope pins the project, including after reset, so the sheet never widens the scope.
     var projectId by rememberSaveable(criteria) { mutableStateOf(if (inboxOnly) "inbox" else criteria.projectId) }
     var categoryId by rememberSaveable(criteria) { mutableStateOf(criteria.categoryId) }
     var tagId by rememberSaveable(criteria) { mutableStateOf(criteria.tagId) }
@@ -101,6 +108,7 @@ internal fun TaskFilterSheet(
     var includeCompleted by rememberSaveable(criteria) { mutableStateOf(criteria.includeCompleted) }
     var name by rememberSaveable(criteria, activeFilter?.id) { mutableStateOf(activeFilter?.name.orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // "全部" is the empty sentinel shared with saved filters and summaries.
     fun currentCriteria() = TaskFilterCriteria(
         projectId = projectId,
         categoryId = categoryId,
@@ -172,6 +180,7 @@ internal fun TaskFilterSheet(
                 if (showSave) {
                     OutlinedTextField(
                         value = name,
+                        // Cap names so saved filters stay readable in the drawer.
                         onValueChange = { name = it.take(40) },
                         label = { Text("筛选器名称") },
                         singleLine = true,

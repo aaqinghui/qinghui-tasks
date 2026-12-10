@@ -39,6 +39,15 @@ import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSpinner
 
+/**
+ * Message rendering for the assistant transcript: user bubbles, assistant markdown/thinking,
+ * tool-call rows and result cards.
+ *
+ * Tool rows are the visible half of the approval contract: a pending write call reopens the
+ * approval sheet while read calls expand their arguments. External results carry `readOnly` and
+ * must never render an open-task affordance. Harmony counterpart:
+ * harmony/entry/src/main/ets/components/AgentMessageContent.ets.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentMessageRow(
@@ -146,6 +155,8 @@ internal fun AgentMessageRow(
                                 projectNames = projectNames,
                                 onToggle = {
                                     if (call.callId == pendingApprovalCallId || call.status == "pending") {
+                                        // A pending write reopens consent; expanding must never be a
+                                        // way to inspect the operation without deciding.
                                         if (call.isWrite) onReopenApproval(call.callId)
                                     } else {
                                         onToggleTool(call.callId)
@@ -374,6 +385,7 @@ private fun AgentToolCallRow(
             }
         }
         call.result?.let { result ->
+            // Read-only external results have no local task row, so no result card/open action.
             if (!result.readOnly &&
                 (result.taskId.isNotBlank() || result.title.isNotBlank() || result.deleted)
             ) {

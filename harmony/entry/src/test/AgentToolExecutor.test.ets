@@ -1,3 +1,6 @@
+// Locks the Agent tool contract for Harmony: result shapes, approval gating, operation
+// idempotency, read-only external events, and batch partial success.
+// Keep this suite aligned with Android's AgentToolExecutorTest.kt when tool semantics change.
 import { describe, expect, it } from '@ohos/hypium';
 import {
   AgentApproval,

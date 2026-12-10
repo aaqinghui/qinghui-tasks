@@ -1,3 +1,7 @@
+// Management page for lists, categories, tags and saved filters. Metadata is local-first
+// through TaskRepository; delete confirmations count usages so a category or tag cannot
+// vanish while tasks still reference it. Android mirror: WorkspaceManagementScreen.kt;
+// filter serialization contract: data/TaskFilterLogic.ets.
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   BoardColumn, BoardColumnsData, DayPlanData, DayPlanItem, OrganizerKind, OrganizerPending, ProjectOrganizerData
@@ -145,6 +149,9 @@ export struct TaskManagementPage {
     return (data as ProjectOrganizerData).name;
   }
 
+  // Conflict resolution is explicit per queued organizer item: keepLocal rewrites the
+  // local copy, otherwise the server copy is adopted. accountGeneration rejects results
+  // that land after a session switch, so an old account's queue cannot touch the new one.
   private async retryOrganization(item?: OrganizerPending, keepLocal: boolean = true): Promise<void> {
     if (this.syncBusy) {
       return;
@@ -223,6 +230,8 @@ export struct TaskManagementPage {
     }
   }
 
+  // Each open* call records a trigger id for the shared editor. It is the focus target
+  // when the editor closes, so keyboard and TalkBack users return to the control they used.
   private openCreate(): void {
     this.editorTrigger = 'manage-create';
     if (this.section === ManagementSection.filters) {

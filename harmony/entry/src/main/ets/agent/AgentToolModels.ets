@@ -1,5 +1,12 @@
+// Shared Agent tool types for HarmonyOS. Field names, status strings, external-event shapes
+// and the `{ok,code,message,data,details}` envelope match the runtime
+// (tools/agent-runtime/src/tools.mjs, snapshot.mjs) and Android AgentToolModels.kt so both
+// platforms render the same business cards and approval previews.
+// Contract: docs/AGENT_TOOL_AUDIT.md section 9 and QINGHUI_TOOLS in
+// tools/agent-runtime/src/main.mjs; docs/agent-tools.schema.json is historical.
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
+/** Ordered approval gate: none < previewConfirmed < explicitConfirmed. */
 export enum AgentApproval {
   none = 0,
   previewConfirmed = 1,
@@ -247,7 +254,11 @@ export class AgentTaskPage {
   }
 }
 
-/** Read-only external calendar event; returned beside tasks, never as a writable task. */
+/**
+ * Read-only external calendar event. `id` is `external::<calendar event id>`; the prefix is
+ * what keeps it out of task writes on both platforms. It is returned beside tasks and must
+ * never be counted as a task or written to the task table.
+ */
 export class AgentExternalEvent {
   id: string;
   title: string;
@@ -288,7 +299,9 @@ export class AgentExternalEvent {
   }
 }
 
-/** Preloaded external events plus coverage metadata for one Agent session. */
+/** Preloaded external events plus coverage metadata for one Agent session.
+ * `status` is one of not_configured/syncing/ok/error; `coverageFrom/To` is the window the
+ * cache can answer, while `from/To` is the default query range reported to the tool. */
 export class AgentExternalEventSnapshot {
   events: AgentExternalEvent[] = [];
   status: string = 'not_configured';
@@ -342,6 +355,11 @@ export class AgentMutation {
   }
 }
 
+/**
+ * Write-ahead record for one operationId. `result` is the serialized tool result and is the
+ * replay source once `status` is done; records are scoped to one tool and survive restarts
+ * in the local database.
+ */
 export class AgentOperation {
   id: string;
   tool: string;
@@ -373,6 +391,11 @@ export class AgentOperation {
   }
 }
 
+/**
+ * Partial task update. `present` records which JSON keys were supplied, because the same
+ * `null` value means "clear this field" when present and "leave unchanged" when absent.
+ * `patch.has(key)` is the only correct presence test.
+ */
 export class TaskPatch {
   present: string[] = [];
   title: string | null = null;
@@ -669,6 +692,11 @@ export class AgentToolDetails {
   categories: AgentCandidate[] = [];
 }
 
+/**
+ * Stable tool-result envelope. `ok=false` carries a code the runtime maps to an error row;
+ * only the fields relevant to the tool are populated. `replayed`, `reconciled`,
+ * `alreadyDeleted` and `alreadyPurged` explain idempotent retries to the model.
+ */
 export class AgentToolResult {
   ok: boolean;
   code: string = '';
@@ -704,6 +732,8 @@ export class AgentToolResult {
   }
 }
 
+/** Thrown inside the executor for expected failures; execute() converts it to AgentToolResult
+ * so the stable code crosses the bridge instead of an exception string. */
 export class AgentToolFailure extends Error {
   code: string;
   details: AgentToolDetails | null;

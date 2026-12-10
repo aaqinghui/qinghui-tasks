@@ -1,3 +1,9 @@
+// Four-quadrant matrix. Urgency is scheduleDate <= referenceDate + 3 days, importance is high or
+// medium priority, and completed tasks keep their quadrant; design/parity/behavior-vectors.json
+// locks these boundaries for both platforms.
+// Renders as a 2x2 grid or one scrolling section list when the appearance layout or a large font
+// asks for it; contentKey changes reset the section scroll.
+// Harmony counterpart: components/MatrixView.ets (logic in data/CalendarMatrixLogic.ets).
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhRole
@@ -48,6 +54,7 @@ internal enum class MatrixQuadrant {
     NotImportantNotUrgent,
 }
 
+// Completed tasks keep their quadrant; urgency includes the boundary day (reference + 3).
 internal fun matrixQuadrant(task: Task, referenceDate: LocalDate): MatrixQuadrant {
     val important = task.priority == TaskPriority.HIGH || task.priority == TaskPriority.MEDIUM
     val due = runCatching { LocalDate.parse(task.scheduleDate) }.getOrNull()
@@ -75,6 +82,7 @@ internal fun MatrixBoard(
         }
         buckets
     }
+    // Quadrant colors keep fixed business meanings; appearance may reorder but not re-map them.
     val sections = listOf(
         QhMatrixSection("重要且紧急", HighRed, RedSoft),
         QhMatrixSection("重要不紧急", Blue, BlueSoft),
@@ -84,6 +92,7 @@ internal fun MatrixBoard(
     if (qhMatrixUsesSections()) {
         val listState = rememberLazyListState()
         var previous by rememberSaveable { mutableStateOf(contentKey) }
+        // A new content key means a different page/task set; reset the section scroll.
         LaunchedEffect(contentKey) {
             if (previous != contentKey) {
                 listState.scrollToItem(0)

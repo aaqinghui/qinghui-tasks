@@ -1,3 +1,8 @@
+// Completed-task archive split into "本周" and "更早" using the same week boundary as the weekly
+// review (reviewWeekStart), so both surfaces agree on what counts as this week.
+// Rows keep shared QhTaskRow behavior: un-completing removes the row, and repeating instances can
+// still be skipped. Section order comes from the "archive" appearance scene.
+// Harmony counterpart: pages/CompletedArchivePage.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.qhOrder
@@ -44,6 +49,7 @@ internal fun CompletedTasksArchiveScreen(
     onSkipOccurrence: (Task) -> Unit,
 ) {
     val order = qhOrder("archive", listOf("current", "previous"))
+    // The week boundary is shared with weekly review; partition once per task-list change.
     val (thisWeek, earlier) = androidx.compose.runtime.remember(tasks) {
         val first = reviewWeekStart(java.time.LocalDate.now())
             .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -82,6 +88,7 @@ internal fun CompletedTasksArchiveScreen(
                 }
             }
         } else {
+            // The archive is read-only except un-completing, which is undoable from the list.
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding).background(Surface),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -92,6 +99,7 @@ internal fun CompletedTasksArchiveScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                // Slot order is configurable; rows stay chronological inside each group.
                 for (slot in order) {
                     val rows = if (slot == "current") thisWeek else earlier
                     if (rows.isNotEmpty()) item("$slot-title") {

@@ -12,6 +12,8 @@ data class ProjectTag(
 
 object TaskTagIds {
     fun decode(raw: String): List<String> = runCatching {
+        // Stored ids may be plain strings or objects with an `id` field from older payloads;
+        // duplicates are dropped so tag membership stays a set.
         val array = JSONArray(raw)
         buildList {
             for (index in 0 until array.length()) {
@@ -37,6 +39,8 @@ fun ProjectTag.toJson(): JSONObject = JSONObject()
 
 fun parseProjectTags(array: JSONArray?): List<ProjectTag> = buildList {
     if (array == null) return@buildList
+    // Legacy project JSON stored tags as plain names; derive a stable id from the name so merges
+    // stay deterministic, and give those name-only rows the legacy blue.
     for (index in 0 until array.length()) {
         when (val item = array.opt(index)) {
             is JSONObject -> {

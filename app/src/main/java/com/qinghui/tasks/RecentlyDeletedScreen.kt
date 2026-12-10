@@ -1,3 +1,9 @@
+// Trash archive. Reads rows inside the retention window, purges expired rows on entry or
+// generation change, and restores to the original list or a picked list when it is gone.
+// Restore/purge are serialized by busy; Back first closes the target picker, confirmation or
+// selection. A successful purge shows an undo snackbar that clears the purge marker and revives
+// the rows while it is visible.
+// Harmony counterpart: pages/RecentlyDeletedPage.ets.
 package com.qinghui.tasks
 
 import androidx.compose.foundation.background
@@ -70,6 +76,8 @@ internal fun RecentlyDeletedScreen(
 ) {
     var refresh by remember { mutableStateOf(0) }
     var readError by remember { mutableStateOf(false) }
+    // Read failures stay on the page with a retry; cancellation is rethrown rather than shown as
+    // an error.
     val deleted by produceState<List<Task>?>(null, refresh, organizerRefresh, trashRetentionDays) {
         readError = false
         value = try {
@@ -81,6 +89,7 @@ internal fun RecentlyDeletedScreen(
             null
         }
     }
+    // Expired rows are purged on entry/generation changes; a non-zero purge refreshes the tasks.
     LaunchedEffect(trashRetentionDays, organizerRefresh, state.generation) {
         if (repository.purgeExpiredTrash(trashRetentionDays) > 0) {
             onChanged(emptyList())
@@ -102,6 +111,7 @@ internal fun RecentlyDeletedScreen(
     val selectedTasks = rows.orEmpty().filter { it.id in selection.ids }
     val selectedCount = selectedTasks.size
     val selecting = selection.active
+    // Back unwinds overlays first: confirmation → selection → target picker → page.
     val close = {
         if (!busy) {
             when {
@@ -115,9 +125,11 @@ internal fun RecentlyDeletedScreen(
     val order = qhOrder("trash", listOf("items", "dest"))
     val listState = rememberLazyListState()
     val card = qhStyle(QhRole.Card)
+    // Bring the target picker into view when it is rendered after the list.
     LaunchedEffect(choosing?.id) {
         if (choosing != null) listState.animateScrollToItem(if (order.first() == "dest") 0 else rows.orEmpty().size)
     }
+    // Selection is pruned to rows that still exist; an empty list exits selection.
     LaunchedEffect(rows) {
         val loaded = rows ?: return@LaunchedEffect
         if (!selection.active) return@LaunchedEffect
@@ -128,6 +140,8 @@ internal fun RecentlyDeletedScreen(
         }
     }
 
+    // Restoring to the original list requires it to exist and be unarchived; otherwise the target
+    // picker is shown.
     fun restore(task: Task, target: TaskProject) {
         if (busy || selection.active) return
         restoringId = task.id
@@ -156,6 +170,7 @@ internal fun RecentlyDeletedScreen(
         }
     }
 
+    // Purge/restore share busy; the undo snackbar clears the purge marker, reviving the rows.
     fun purge(tasks: List<Task>) {
         if (busy || tasks.isEmpty()) return
         val ids = tasks.map { it.id }
@@ -227,6 +242,7 @@ internal fun RecentlyDeletedScreen(
         )
     }
 
+    // Predictive back is off while a dialog, selection or busy operation owns Back.
     PageBackHandler(predictive = choosing == null && deleteCandidates.isEmpty() && !busy && !selecting, onBack = close)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().blockPlanningPageBackground().background(Canvas).navigationBarsPadding()) {
@@ -313,6 +329,7 @@ internal fun RecentlyDeletedScreen(
                                     }
                                 }
                             }
+                            // Rows are paged by 50 with an explicit "show more".
                             items(allRows.take(visibleLimit), key = { it.id }) { task ->
                             val selected = task.id in selection.ids
                             val original = projectById[task.projectId]

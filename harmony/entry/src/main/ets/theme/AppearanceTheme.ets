@@ -1,3 +1,6 @@
+// Runtime holder for the applied appearance rules. setQhAppearance invalidates
+// all derived caches; qhAppearance/qhOrder read the observed snapshot first so
+// retained pages see rule changes without rebuilding their whole tree.
 import { AppearanceRole, AppearanceRules, ResolvedAppearancePage, appearanceOrder } from './AppearanceRules';
 import { QhColors, activePalette, activeSystemAccent, qhColors } from './QinghuiTheme';
 

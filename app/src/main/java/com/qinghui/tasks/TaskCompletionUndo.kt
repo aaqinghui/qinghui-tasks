@@ -1,3 +1,6 @@
+// Completion undo runs from a transient snackbar. The action must re-read the row and reject the
+// write when localVersion moved, otherwise a newer edit or sync echo would be overwritten.
+// Harmony counterpart: pages/Index.ets undoCompletion().
 package com.qinghui.tasks
 
 import androidx.compose.material3.SnackbarHostState

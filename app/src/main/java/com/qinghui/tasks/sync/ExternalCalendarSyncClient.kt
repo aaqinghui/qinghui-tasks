@@ -1,3 +1,8 @@
+// Reads external calendar subscriptions and occurrences from the Qinghui server and mirrors them
+// into ExternalCalendarStore. External calendars stay a separate read-only domain: nothing here
+// writes tasks, matrix/today stats or the task outbox, and credentials never leave the server.
+// Windows come from the shared control policy so Android and Harmony fetch the same range.
+// Harmony counterparts: data/ExternalCalendarHttp.ets and data/ExternalCalendarCache.ets.
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -33,6 +38,8 @@ class ExternalCalendarSyncClient(context: Context) {
             val subscriptions = fetchSubscriptions(config)
             store.replaceSubscriptions(subscriptions)
             subscriptions.forEach(store::recolorSubscriptionEvents)
+            // Disabled or removed subscriptions must disappear from the calendar cache
+            // immediately, even before the next event window is fetched.
             store.pruneEventsExcept(subscriptions.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
             val today = LocalDate.now()
             val from = today.minusYears(QhControlPolicy.externalCalendarSyncWindowYears.toLong())
@@ -53,6 +60,7 @@ class ExternalCalendarSyncClient(context: Context) {
         val config = settings.config() ?: return@withContext ExternalCalendarSyncResult(0, 0)
         try {
             val events = fetchEvents(config, from, to)
+            // The bounded window replaces exactly its own range and records coverage for it.
             store.replaceEventsInRange(events, from.toString(), to.toString())
             ExternalCalendarSyncResult(store.subscriptions().size, events.size)
         } finally {
@@ -232,6 +240,8 @@ class ExternalCalendarSyncClient(context: Context) {
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 if (status == 401) {
+                    // Same session rule as task sync: stop using a revoked token and let the UI
+                    // request a fresh login.
                     settings.clearSession()
                     throw IOException("登录已失效，请重新登录")
                 }

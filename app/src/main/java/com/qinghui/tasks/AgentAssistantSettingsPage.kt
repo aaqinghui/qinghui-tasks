@@ -1,3 +1,6 @@
+// Full-screen assistant settings for provider, model and API-key fields. Prompts and tool
+// switches are separate AgentPage sub-pages. Presented above the bottom bar; back/cancel discard
+// unsaved edits and restore the caller.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.design.QhAssistantPage

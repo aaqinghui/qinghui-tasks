@@ -1,3 +1,7 @@
+// Background counterpart of SyncController. It follows the active account first: HTTP sync plus
+// external calendars when a server is configured, otherwise S3 auto sync. Reminders are reconciled
+// after every run, and failures retry only up to the shared policy bound.
+// Harmony counterpart: harmony/entry/src/main/ets/workscheduler/BackgroundSyncAbility.ets.
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -18,6 +22,7 @@ class BackgroundSyncWorker(
         val httpSettings = HttpSettingsStore(applicationContext)
         val s3Settings = S3SettingsStore(applicationContext)
         val httpConfigured = httpSettings.isConfigured()
+        // Return success (not failure) when nothing should sync: retrying would only burn battery.
         if (!httpConfigured && httpSettings.hasBoundAccount()) return Result.success()
         if (!httpConfigured && !s3Settings.autoSyncEnabled()) return Result.success()
         if (httpConfigured && !httpSettings.autoSyncEnabled()) return Result.success()
@@ -32,6 +37,8 @@ class BackgroundSyncWorker(
                     val result = HttpSyncClient(applicationContext).sync()
                     summaries += httpSyncSummary(result.pulled, result.pushed, result.duplicates, result.conflicts)
                 } catch (cancelled: CancellationException) {
+                    // Coroutine cancellation (WorkManager stop) must propagate, not be recorded as a
+                    // sync failure; the remaining blocks use the same rule.
                     throw cancelled
                 } catch (error: Exception) {
                     failures += "服务器：${error.message ?: "同步失败"}"
@@ -81,6 +88,8 @@ class BackgroundSyncWorker(
         applicationContext.sendBroadcast(
             Intent(MainActivity.ACTION_REMOTE_SYNC_COMPLETED).setPackage(applicationContext.packageName),
         )
+        // Failure retries are bounded by the shared policy; after the last attempt report success so
+        // WorkManager stops instead of rescheduling forever.
         return if (failures.isEmpty() || runAttemptCount >= QhControlPolicy.syncMaxRetries) Result.success() else Result.retry()
     }
 }

@@ -29,6 +29,8 @@ internal fun JSONArray.readKanbanStatuses(projectId: String? = null): List<TaskK
 }.distinctBy { it.projectId to it.id }.sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
 
 internal fun OrganizerStore.boardColumnOverlay(legacy: List<TaskKanbanStatus>): List<TaskKanbanStatus> {
+    // Board columns are stored as one organizer row per project; a configured project replaces
+    // its legacy metadata columns entirely, while unconfigured projects keep the old rows.
     val rows = rows(OrganizerKind.BoardColumns)
     if (rows.isEmpty()) return legacy
     val configured = rows.mapTo(hashSetOf()) { it.key.id }

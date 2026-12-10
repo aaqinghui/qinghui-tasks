@@ -1,3 +1,7 @@
+// Provider list for the assistant: only user-added providers become rows, while presets
+// are templates offered by the add sheet. A provider can be enabled/disabled without
+// deleting its stored configuration. Android mirror: AgentProviderSettingsPage.kt;
+// preset catalog: AgentModelCatalog.
 import { AgentProviderProfile, AgentProviderProfileLogic } from '../agent/AgentProviderProfiles';
 import { AgentApis, AgentProviderDefinition, AgentProviderTable } from '../agent/AgentModelCatalog';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';

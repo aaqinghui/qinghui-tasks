@@ -1,3 +1,9 @@
+// Detail screens for the settings shortcuts: bottom-bar tabs, calendar display, completed
+// behavior and trash retention. Each edit writes AppPreferences directly; SettingsShellHost owns
+// navigation and Back.
+// Turning holidays off also disables observances, and main-tab edits keep at least one tab.
+// Limits/retention options come from QhControlPolicy/QhInteractionRules.
+// Harmony counterpart: pages/SettingsPlaceholderPage.ets.
 package com.qinghui.tasks
 
 import androidx.compose.foundation.background
@@ -99,6 +105,7 @@ internal fun SettingsOptionsScreen(
                                     title = "节假日",
                                     description = "用节日名称替代农历，法定假期显示「休」，调休上班显示「班」",
                                     checked = settings.calendarShowHolidays,
+                                    // Observances are a subset of holidays; disabling holidays clears them too.
                                     onCheckedChange = { enabled ->
                                         onCalendarShowHolidaysChanged(enabled)
                                         if (!enabled && settings.calendarShowObservances) {
@@ -157,6 +164,7 @@ internal fun SettingsOptionsScreen(
                                         onMoveDown = {
                                             onMainTabsChanged(settings.mainTabs.move(index, index + 1))
                                         },
+                                        // At least one bottom tab must remain.
                                         onRemove = {
                                             if (settings.mainTabs.size > 1) {
                                                 onMainTabsChanged(settings.mainTabs - tab)
@@ -234,6 +242,7 @@ internal fun SettingsOptionsScreen(
                     SettingsDestination.RecentlyDeletedOptions -> {
                         QhSettingsSurface {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                                // Retention choices and copy are shared interaction rules.
                                 Text(
                                     com.qinghui.tasks.interaction.QhInteractionRules.trashRetentionTitle,
                                     style = MaterialTheme.typography.titleSmall,

@@ -1,3 +1,7 @@
+// Model picker. Presentation follows the appearance setting: anchored popup normally,
+// bottom sheet when menus are placed at the bottom; the sheet registers the shared
+// system-bar scrim while open. Keyboard/joystick activation opens the menu and restores
+// focus to the trigger on close. Android mirror: design/QhAgentModelMenu.kt.
 import { qhAppearance } from '../theme/AppearanceTheme';
 import { AgentApis } from '../agent/AgentModelCatalog';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';

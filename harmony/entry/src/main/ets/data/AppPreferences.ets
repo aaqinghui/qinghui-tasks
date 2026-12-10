@@ -1,3 +1,8 @@
+// Preferences wrapper for qinghui_settings (UI state only, not task metadata). Themes, view modes,
+// filters selection and per-workspace drawer/task-home keys live here; task metadata's source of
+// truth stays in TaskRepository. Key names and migration fallbacks must stay compatible with
+// Android AppPreferences.kt, and account clears call clearTaskScopedState so no old-workspace
+// selection survives.
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { CompletedTasksMode, TaskPriority } from './TaskModels';
@@ -137,6 +142,9 @@ export class TaskSortSettings {
   }
 
   static migrate(legacy: Map<string, string>, preferredProject: string): TaskSortSettings {
+    // Pre-v12 installs stored one task_sort_[workspace, project] key per project; fold that legacy
+    // layout into one scoped JSON document on first read and report needsMigration so the caller
+    // persists it, which also stops the legacy scan.
     const preferred = legacy.get(preferredProject) ?? '';
     const inbox = legacy.get('inbox') ?? '';
     const mode = TaskSortSettings.validGlobal(preferred) ? preferred :
@@ -502,6 +510,8 @@ export class AppPreferences {
     if (parsed.length > 0) {
       const oldDefault = [MainSection.tasks, MainSection.matrix, MainSection.calendar, MainSection.profile];
       if (parsed.length === oldDefault.length && oldDefault.every((section: string) => parsed.indexOf(section) >= 0)) {
+        // Early builds shipped four default sections; append 助手 once so existing users see the
+        // new tab without resetting their custom ordering.
         const migrated = parsed.concat([MainSection.assistant]);
         await this.setString(MAIN_SECTIONS_KEY, migrated.join(','));
         return migrated;
@@ -525,6 +535,8 @@ export class AppPreferences {
   }
 
   async hiddenDrawerFilters(workspace: string): Promise<string[]> {
+    // Drawer and task-home state is stored per workspace (JSON-quoted key suffix) so accounts do
+    // not inherit each other's navigation.
     const stored = await this.getString('drawer_hidden_' + JSON.stringify(workspace), '[]');
     try {
       const keys: string[] = JSON.parse(stored) as string[];
@@ -610,6 +622,8 @@ export class AppPreferences {
       MATRIX_PRIORITY_KEY,
       'active_main_section'
     ];
+    // These selections reference the old workspace's ids; drop them so the next account starts
+    // from defaults instead of showing dangling filters.
     for (const key of keys) {
       await this.store.delete(key);
     }

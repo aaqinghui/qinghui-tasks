@@ -31,6 +31,7 @@ class AgentPromptStore internal constructor(
         ),
     )
 
+    /** Seeding is lazy; after [KEY_SEEDED] is written an intentionally emptied library stays empty. */
     fun list(): List<AgentPrompt> {
         ensureSeeded()
         return decode(preferences.getString(KEY_PROMPTS))
@@ -65,6 +66,7 @@ class AgentPromptStore internal constructor(
         prompts[index] = previous.copy(
             label = label.trim(),
             content = content.trim(),
+            // Never move updatedAt backwards: the list is ordered by recency and clocks can jump.
             updatedAt = clock().coerceAtLeast(previous.updatedAt),
         )
         write(prompts)
@@ -141,6 +143,7 @@ class AgentPromptStore internal constructor(
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val prompts = ArrayList<AgentPrompt>(array.length())
         val seen = HashSet<String>()
+        // Malformed or partial rows are skipped so data from another version cannot crash the library.
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
             val id = item.optString("id").trim()

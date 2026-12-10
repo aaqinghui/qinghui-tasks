@@ -1,3 +1,8 @@
+// Appearance editor. The rule draft stays local (rememberSaveable via AppearanceCodec) until
+// Apply. Display mode and brand save immediately but are also part of the portable config, so
+// they round-trip through import/export. Only an imported brand suppresses dynamic color until
+// cleared; Back is ignored while the apply write is in flight so the user cannot leave half-applied.
+// Format: docs/android/APPEARANCE_V2.md; Harmony mirror: pages/AppearancePage.ets.
 package com.qinghui.tasks.appearance
 
 import android.content.ClipData
@@ -96,6 +101,8 @@ internal fun AppearanceSettingsScreen(
     }
     val applied = settings.appearance
     var draft by rememberSaveable(stateSaver = draftSaver) { mutableStateOf(applied) }
+    // Imported rules may carry mode/brand; dynamic color would override them, so it is suppressed
+    // until the imported brand is cleared.
     var useImportedBrand by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var role by rememberSaveable { mutableStateOf<String?>(null) }
@@ -116,6 +123,7 @@ internal fun AppearanceSettingsScreen(
         error = failed
     }
 
+    // Display preferences save immediately because they are device settings, not draft rules.
     fun changeDisplay(change: DisplayChange) {
         message = ""
         if (change.mode != null) draft = draft.copy(mode = change.mode)
@@ -142,6 +150,7 @@ internal fun AppearanceSettingsScreen(
         }
     }
 
+    // Apply writes the complete rule draft; only these rule fields are transactional here.
     fun apply() {
         if (saving) return
         focus.clearFocus()
@@ -159,6 +168,7 @@ internal fun AppearanceSettingsScreen(
         }
     }
 
+    // Block Back while applying so the page cannot unmount with a half-written preference.
     BackHandler(enabled = saving) {}
     val actionsAtTop = qhLayout(QhLayout.Actions) == "top"
     val groups = qhOrder("appearance", listOf("group1", "group2", "group3"))
@@ -292,6 +302,7 @@ internal fun AppearanceSettingsScreen(
                         QhOutlinedTextField(
                             value = rulesText,
                             onValueChange = {
+                                // Enforce the codec's 64 KiB cap before parsing.
                                 rulesTooLarge = it.length > AppearanceMaxBytes || it.toByteArray().size > AppearanceMaxBytes
                                 if (rulesTooLarge) {
                                     feedback("主题文本超过 64 KiB。", true)

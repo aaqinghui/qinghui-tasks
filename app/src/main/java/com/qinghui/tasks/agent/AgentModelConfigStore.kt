@@ -15,6 +15,15 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/*
+ * Assistant model/provider settings: legacy single-provider keys, provider profiles, encrypted API
+ * keys and the tool catalog version. Flat keys live in [AgentConfigKeys] because older builds and
+ * the runtime still read them; [syncLegacy] keeps both generations in sync.
+ *
+ * Raw keys are encrypted with an Android Keystore AES/GCM key; only ciphertext reaches
+ * SharedPreferences. Counterpart: harmony/entry/src/main/ets/agent/AgentModelConfigStore.ets;
+ * the catalog revision is shared through design/parity/control-policy.json (QhControlPolicy).
+ */
 /** SharedPreferences keys written by older and current releases. */
 internal object AgentConfigKeys {
     const val BASE_URL = "base_url"
@@ -53,6 +62,7 @@ internal class SharedPreferencesStringStore(
     }
 }
 
+/** Secret boundary so config logic stays testable without an Android Keystore. */
 internal interface AgentSecretCipher {
     fun encrypt(value: String): String
     fun decrypt(value: String?): String?
@@ -108,6 +118,7 @@ class AgentModelConfigStore internal constructor(
     /** Full runtime configuration, or null when the current provider has no usable key. */
     fun load(): AgentModelConfig? {
         val draft = loadDraft()
+        // Provider-bound key: switching providers must never reuse another provider's secret.
         val apiKey = readStoredKey()?.takeIf { draft.keyProvider == draft.provider } ?: return null
         val sessionId = preferences.getString(AgentConfigKeys.SESSION)
             ?.takeIf { it.isNotBlank() }
@@ -436,12 +447,14 @@ class AgentModelConfigStore internal constructor(
             preferences.contains(AgentConfigKeys.THINKING_LEVEL) ||
             readStoredKey() != null
         if (!hasLegacyConfig) {
+            // Brand-new installs start with no provider; the migration below must not invent one.
             preferences.putString(AgentConfigKeys.PROVIDERS, "[]")
             preferences.putString(AgentConfigKeys.ACTIVE_PROVIDER, "")
             preferences.putString(AgentConfigKeys.PROVIDER_KEYS, "{}")
             return
         }
         migratingProfiles = true
+        // Re-entrancy guard: loadDraft() calls ensureProfiles(), and we are already inside it.
         val draft = try {
             loadDraft()
         } finally {
@@ -557,6 +570,7 @@ class AgentModelConfigStore internal constructor(
         if (AgentPromptTemplate.validate(draft.promptTemplate) != null) return false
 
         val existingCipherText = preferences.getString(AgentConfigKeys.API_KEY)
+        // Decrypt explicitly: a blank form field may inherit only a key saved for this provider.
         val existingKey = runCatching { cipher.decrypt(existingCipherText) }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
@@ -611,6 +625,8 @@ class AgentModelConfigStore internal constructor(
         if (!hasKeyFor(targetProvider)) return false
         val targetBaseUrl = when {
             targetProvider == current.provider && targetApi == current.api -> current.baseUrl
+            // A provider/protocol switch takes the new provider's default endpoint. Providers
+            // without a default (for example custom) retain the current endpoint.
             AgentProviderRegistry.defaultBaseUrl(targetProvider, targetApi).isNotBlank() ->
                 AgentProviderRegistry.defaultBaseUrl(targetProvider, targetApi)
             else -> current.baseUrl
@@ -681,6 +697,7 @@ class AgentModelConfigStore internal constructor(
         return true
     }
 
+    /** Runtime config payload; the raw key is decrypted here only for the hidden local runtime. */
     fun toJson(): String {
         val draft = loadDraft()
         val config = load()
@@ -745,6 +762,10 @@ class AgentModelConfigStore internal constructor(
     }
 }
 
+/**
+ * AES/GCM ciphertext stored as `iv:ciphertext` (both base64). A decryption failure returns null,
+ * so a key restored from another install reads as "no key" and the user is asked for it again.
+ */
 private class KeystoreAgentCipher : AgentSecretCipher {
     override fun encrypt(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)

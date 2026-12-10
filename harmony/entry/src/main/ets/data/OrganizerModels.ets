@@ -1,3 +1,8 @@
+// Organizer domain types and validation shared with Android data/OrganizerStore.kt,
+// data/ListTemplate.kt, data/DayPlan.kt and data/BoardColumns.kt, plus the server's
+// organizer API. IDs must be protocol-safe, list-template parent keys must appear before their
+// children, and all size limits below are part of the cross-client contract: relaxing them here
+// would let a client write data the other side refuses to read.
 import { isValidIsoDate } from './RepeatProjection';
 
 export class OrganizerKind {

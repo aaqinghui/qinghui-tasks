@@ -1,3 +1,7 @@
+// Day/week timeline used by the calendar page. It owns scroll-to-now, timed drag and
+// edge auto-scroll; drop coordinates are converted from window space through the
+// timeline's own rect so nested scrolling and insets cannot skew the target slot.
+// Android mirror: design/QhCalendarAgenda.kt; tick/edge/step values: QhControlPolicy.
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { appearanceTimelineHourHeight, appearanceTimelineMinute } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
@@ -56,6 +60,9 @@ export struct QhCalendarAgenda {
     return appearanceTimelineHourHeight(qhAppearance('calendar').layout('timeline'));
   }
 
+  // Appearance timeline density changes the hour height. Keep the same wall-clock time
+  // under the viewport instead of the same pixel offset, otherwise a density switch
+  // silently scrolls the agenda to a different hour.
   private preserveVisibleTime(): void {
     const height = this.hourHeight();
     const previous = this.drawnHourHeight;
@@ -171,6 +178,9 @@ export struct QhCalendarAgenda {
     }
   }
 
+  // Scroll once, after layout settles. active/dates/today can arrive in any order during
+  // startup; the `scrolled` latch makes later arrivals harmless and avoids yanking the
+  // timeline after the user has already moved it.
   private scheduleInitialScroll(): void {
     if (this.dates.length === 0 || this.today.length === 0) {
       return;
@@ -274,6 +284,9 @@ export struct QhCalendarAgenda {
     this.updateDropSlot();
   }
 
+  // Edge scroll is a timer, not a scroll callback: the finger can rest at the edge while
+  // the timeline must keep moving. The drop slot is recomputed after every programmatic
+  // scroll so the drop target follows the content under the stationary finger.
   private scrollDragAtEdge(): void {
     if (this.dragSlot === undefined) {
       return;

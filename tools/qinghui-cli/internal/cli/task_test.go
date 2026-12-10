@@ -25,6 +25,8 @@ func testApp(t *testing.T) (*App, string) {
 	return app, filepath.Join(t.TempDir(), "config.json")
 }
 
+// runApp executes the full Cobra tree so tests exercise flag parsing and error mapping,
+// not just the command's RunE body.
 func runApp(t *testing.T, app *App, args ...string) error {
 	t.Helper()
 	root := NewRootCommand(app)

@@ -23,6 +23,14 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.IOException
 
+/*
+ * Root app preferences: theme/palette/text size/dynamic color, main-tab order, completed-task
+ * mode, trash retention, calendar display flags and the applied appearance config.
+ *
+ * This DataStore and the migrations below are the only writer of these settings. Appearance is
+ * dual-written to legacy keys so older readers keep working; new preferences must add a migration
+ * for installed users instead of changing an existing key's meaning.
+ */
 internal enum class ThemeMode(val title: String) {
     System("跟随系统"),
     Light("浅色"),
@@ -100,6 +108,7 @@ internal fun decodeMainTabs(raw: String?): List<MainTabId> {
         .split(',')
         .mapNotNull { value -> MainTabId.entries.firstOrNull { it.name == value.trim() } }
         .distinct()
+    // Unknown ids are dropped; an empty saved value falls back to all tabs for forward compatibility.
     return tabs.ifEmpty { MainTabId.entries }
 }
 
@@ -119,6 +128,7 @@ private class ProfileSettingsMigration(private val context: Context) : DataMigra
     override suspend fun shouldMigrate(currentData: Preferences) = currentData[migrated] != true
 
     override suspend fun migrate(currentData: Preferences): Preferences {
+        // The boolean key makes each migration idempotent across restarts and upgrades.
         val next = currentData.toMutablePreferences()
         currentData[Keys.MAIN_TABS]?.let { raw ->
             next[Keys.MAIN_TABS] = upgradeLegacyMainTabs(decodeMainTabs(raw)).joinToString(",") { it.name }
@@ -152,6 +162,7 @@ private class AssistantTabMigration : DataMigration<Preferences> {
         if (raw != null) {
             val tabs = decodeMainTabs(raw)
             val oldDefault = setOf(MainTabId.Tasks, MainTabId.Matrix, MainTabId.Calendar, MainTabId.Profile)
+            // Add the assistant tab only for the exact old default set, preserving custom layouts.
             if (tabs.toSet() == oldDefault) {
                 next[Keys.MAIN_TABS] = (tabs + MainTabId.Assistant).joinToString(",") { it.name }
             }
@@ -189,6 +200,7 @@ internal class AppPreferences(context: Context) {
             if (error is IOException) emit(emptyPreferences()) else throw error
         }.collect { preferences ->
             val raw = preferences[Keys.APPLIED_APPEARANCE]
+            // Decode only when the stored text changes; parsing it on every emission would be wasted work.
             if (raw != lastAppearance) {
                 appearance = try {
                     raw?.let(appearanceCodec::read) ?: defaultAppearance
@@ -245,6 +257,7 @@ internal class AppPreferences(context: Context) {
             change.textSize?.let { prefs[Keys.TEXT_SIZE] = it.name }
             change.dynamicColor?.let { prefs[Keys.DYNAMIC_COLOR] = it }
         }
+        // Widgets read colors outside Compose, so they must be refreshed after a display change.
         refreshAppearanceWidgets(appContext)
     }
 

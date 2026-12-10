@@ -1,3 +1,8 @@
+// Pure projection from persisted tasks to the today-widget snapshot. It does no
+// I/O and is shared by Form Kit publishing, the loading payload and the card
+// decoder, so schema and limits here are a cross-process contract. Widget
+// windows and large-font behavior come from design/parity/control-policy.json;
+// the Android counterpart is WidgetTaskData.kt.
 import { TaskFormAppearance } from './TaskFormAppearance';
 import { Task } from '../data/TaskModels';
 import {
@@ -24,7 +29,11 @@ export const TASK_FORM_PARAM_SOURCE: string = 'qh_form_source';
 export const TASK_FORM_SOURCE_TODAY_TASKS: string = 'today_tasks_card';
 export const TASK_FORM_SOURCE_WEEK_CALENDAR: string = 'week_calendar_card';
 
+// Bump the schema only together with a decoder that still accepts older
+// bindings; Form Kit can retain stale payloads across app upgrades.
 const TASK_FORM_SCHEMA_VERSION: number = 1;
+// Card layouts fix how many rows fit; keep these in sync with the ArkUI card
+// and the Android widget layouts when changing the grid.
 const TASK_FORM_2X2_ITEM_LIMIT: number = 2;
 const TASK_FORM_4X4_ITEM_LIMIT: number = 8;
 const TASK_FORM_2X2_TITLE_LIMIT: number = 28;
@@ -202,6 +211,8 @@ function safeCount(value: number | undefined): number {
 }
 
 export function taskFormAccountScope(workspaceId: string): string {
+  // Hash the workspace id so the binding can detect a stale account without
+  // exposing the raw id to Form Kit; "local" is the signed-out scope.
   const value = workspaceId.trim();
   if (value.length === 0) {
     return TASK_FORM_ACCOUNT_LOCAL;
@@ -221,6 +232,8 @@ export function truncateTaskFormTitle(title: string, limit: number): string {
     return value;
   }
   let end = Math.max(0, boundedLimit - 1);
+  // Never split a surrogate pair: the truncated string is serialized to Form
+  // Kit as UTF-8 JSON, where a dangling high surrogate is invalid text.
   const last = value.charCodeAt(end - 1);
   if (last >= 0xD800 && last <= 0xDBFF) {
     end -= 1;
@@ -301,6 +314,8 @@ function taskSpanDays(task: Task): number {
 }
 
 function coveringToday(task: Task, today: string): Task[] {
+  // Already projected repeat instances carry repeatSeriesId; only a series root
+  // is expanded, and the span is capped so card refresh stays bounded.
   if (!isValidIsoDate(task.scheduleDate)) {
     return [];
   }
@@ -314,6 +329,8 @@ function coveringToday(task: Task, today: string): Task[] {
 }
 
 function latestOverdue(task: Task, today: string): Task[] {
+  // Surface only the newest overdue occurrence so one long-running repeat
+  // series cannot fill the card; the fallback window covers rare repeats.
   const rangeEnd = addDaysIso(today, -1);
   let candidates: Task[] = [];
   if (task.repeatSeriesId.length > 0 || !supportsRepeatExpansion(task)) {
@@ -353,6 +370,8 @@ function upcomingOccurrences(task: Task, today: string): Task[] {
   if (!supportsRepeatExpansion(task)) {
     return task.scheduleDate > today && task.scheduleDate <= end ? [task] : [];
   }
+  // Extra candidates are capped here; the visible item limit is applied when
+  // the snapshot is assembled.
   return repeatOccurrences(task, start, end, 8);
 }
 
@@ -455,6 +474,8 @@ export function buildTaskFormSnapshot(
     upcomingCandidates.filter((task: Task) =>
       isEligible(task) && task.scheduleDate > today)
   );
+  // Match Android: when today has no eligible task, show the next seven days
+  // instead of an empty card. The upcoming mode drives different copy.
   const isUpcoming = todayTasks.length === 0 && upcomingTasks.length > 0;
   const selected = isUpcoming ? upcomingTasks : todayTasks;
   const titleLimit = TaskFormLayout.titleLimit(normalizedDimension);
@@ -524,6 +545,8 @@ export function decodeTaskFormSnapshot(
   }
   try {
     const decoded = JSON.parse(raw) as TaskFormSnapshotJson;
+    // Binding data can be stale or written by another build; clamp counts and
+    // drop rows without a task id instead of trusting the payload shape.
     const dimension = TaskFormLayout.normalize(
       safeString(decoded.dimension, fallbackDimension)
     );

@@ -1,3 +1,8 @@
+// Settings root shared by the drawer "设置" and the bottom-bar "我的". It only renders
+// shortcuts; SettingsShellHost owns the navigation stack, so returning can focus the shortcut
+// that opened the child (restoreShortcut).
+// Section order follows the "settings" appearance scene; the identity row opens server settings.
+// Harmony counterpart: components/QhSettingsHome.ets.
 package com.qinghui.tasks
 
 import androidx.compose.foundation.background
@@ -59,6 +64,7 @@ internal val SettingsDestination.homeLabel: String
         else -> error("No settings shortcut for $this")
     }
 
+// Groups are ordered by the "settings" appearance scene; items within a group stay fixed.
 private val preferenceItems = listOf(
     SettingsDestination.Appearance to QhIcons.Filled.Palette,
     SettingsDestination.MainTabs to QhIcons.Filled.List,
@@ -142,11 +148,14 @@ private fun SettingsShortcutGrid(
     val rowStyle = qhStyle(QhRole.Row)
     QhSettingsSurface {
         Column(Modifier.fillMaxWidth().padding(QhSpacing.xs)) {
+            // Column count comes from the shared rule so the grid matches Harmony at the same width.
             val columns = QhInteractionRules.settingsShortcutGridColumns(items.size)
             for (line in items.chunked(columns)) {
                 Row(Modifier.fillMaxWidth()) {
                     for ((destination, icon) in line) {
                         val focus = remember(destination) { FocusRequester() }
+                        // Returning from a shortcut restores focus to the same tile for keyboard
+                        // and TalkBack users.
                         if (restoreShortcut == destination) LaunchedEffect(destination) {
                             focus.requestFocus()
                             onFocusRestored()

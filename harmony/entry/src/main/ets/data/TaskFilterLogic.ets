@@ -1,3 +1,7 @@
+// Saved-filter model and evaluation shared with Android's data/TaskFilter.kt. Criteria are stored
+// as JSON: "all" selections are encoded with the legacy sentinel 全部 for older clients, while
+// decoding accepts both forms. Date scopes expand recurring tasks through RepeatProjection before
+// matching, so a series appears on every matching day rather than only on its base date.
 import { DayPlanItem } from './OrganizerModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { addHandPickedTasks } from './DayPlanLogic';
@@ -177,6 +181,7 @@ interface TaskFilterStateJson {
   criteria?: FilterCriteriaJson;
 }
 
+// Legacy Android builds persist the literal 全部 for "any"; keep writing it for compatibility.
 class FilterCriteriaEncoded {
   projectId: string;
   categoryId: string;
@@ -464,6 +469,8 @@ export function matchesTaskFilter(
 }
 
 function latestOverdueOccurrence(task: Task, today: string): Task | undefined {
+  // Try a narrow recent window first, then the policy lookback, so long-running series stay cheap
+  // while a single stale overdue occurrence is still visible.
   const endDate = addDaysIso(today, -1);
   const recent = repeatOccurrences(
     task,
@@ -510,6 +517,7 @@ function expandForFilter(task: Task, criteria: TaskFilterCriteria, today: string
     return repeatOccurrences(task, today, addDaysIso(today, 6), FILTER_OCCURRENCE_MAX);
   }
   if (criteria.dateScope === TaskFilterDateScope.overdue) {
+    // Policy chooses between listing every overdue occurrence and only the latest one.
     if (QhControlPolicy.filterOverdueSelection === 'all') {
       return repeatOccurrences(
         task,
@@ -662,6 +670,8 @@ export function mergeSavedFilters(
   remote: SavedTaskFilter[]
 ): SavedTaskFilter[] {
   const merged: SavedTaskFilter[] = local.map((filter: SavedTaskFilter) => filter.clone());
+  // Conflict rule for saved filters: newer updatedAt wins, and equal timestamps fall back to the
+  // higher version, matching the Android filter merge.
   remote.forEach((candidate: SavedTaskFilter) => {
     const index = merged.findIndex((filter: SavedTaskFilter) => filter.id === candidate.id);
     if (index < 0) {

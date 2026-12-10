@@ -1,3 +1,7 @@
+// Wire DTOs for /auth, /metadata, /sync/pull, /sync/push and /filters/sync (docs/API.md). Optional
+// fields reflect server versions and are untrusted: callers must validate before use. Timestamps
+// are UTC ISO-8601 strings, except account/change revisions, which are monotonic integers used as
+// the sync cursor. Mirrors the DTOs in Android sync/HttpAuthClient.kt and sync/HttpTaskJson.kt.
 export class SyncAccount {
   userId: string;
   email: string;

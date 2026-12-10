@@ -4,6 +4,14 @@ import com.qinghui.tasks.agent.AgentToolCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Parses runtime conversation snapshots and approval payloads into UI models.
+ *
+ * Snapshots arrive while a run is still mutating, so missing or malformed fields are skipped
+ * instead of throwing; a partial snapshot must never take down the page. Counterpart:
+ * harmony/entry/src/main/ets/components/AgentPage.ets (`parseSnapshot`) and
+ * agent/AgentMessageContent.ets.
+ */
 internal fun parseSnapshotMessages(raw: JSONArray?): List<AgentChatMessage> {
     if (raw == null) return emptyList()
     val result = mutableListOf<AgentChatMessage>()
@@ -18,6 +26,7 @@ internal fun parseSnapshotMessages(raw: JSONArray?): List<AgentChatMessage> {
         }
         val thinking = item.optString("thinking", "")
         val toolCalls = parseToolCalls(item.optJSONArray("toolCalls"))
+        // An assistant turn with no text, thinking or calls is an empty placeholder, not a message.
         if (text.isBlank() && thinking.isBlank() && toolCalls.isEmpty()) continue
         result += AgentChatMessage(
             id = id,
@@ -59,6 +68,7 @@ internal fun parseStreaming(root: JSONObject): AgentChatMessage? {
 }
 
 internal fun thinkingSeconds(item: JSONObject): Int? {
+    // Prefer the millisecond field; older snapshots only carry whole seconds.
     val millis = item.optLong("thinkingMs", 0L)
     if (millis > 0L) return (millis / 1000L).toInt().coerceAtLeast(1)
     val seconds = item.optInt("thinkingSeconds", -1)

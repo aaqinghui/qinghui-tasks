@@ -38,11 +38,13 @@ import kotlinx.coroutines.withContext
 import com.qinghui.tasks.data.Task as DbTask
 
 /**
- * Production Agent tool store backed by the app's existing task database and metadata stores.
+ * Production Agent tool store backed by the task database and organizer stores.
  *
- * Local revision tokens are opaque to the model. Android uses [Task.updatedAt] because the
- * domain model has no separate local version field; Harmony uses its native task version. Both
- * reject a stale write and never overwrite a newer task silently.
+ * Local revision tokens are opaque to the model. Android uses [Task.updatedAt] because the domain
+ * model has no separate local version field; Harmony uses its native task version. Both reject a
+ * stale write and never overwrite a newer task silently. Task writes mark rows dirty for sync,
+ * external calendar events stay in their own read-only cache. Harmony counterpart:
+ * harmony/entry/src/main/ets/agent/TaskRepositoryAgentToolStore.ets.
  */
 class TaskDatabaseAgentToolStore(
     context: Context,
@@ -88,6 +90,11 @@ class TaskDatabaseAgentToolStore(
         )
     }
 
+    /**
+     * Lists tasks and merges the external projection for the default all-status query unless a
+     * list/category filter is set; keyword and date windows still apply to both halves.
+     * `revision` is max(metadata revision, newest task updatedAt); external events never move it.
+     */
     override suspend fun listTasks(query: AgentTaskQuery): AgentTaskPage {
         val metadata = metadata()
         val includeDeleted = query.status == "deleted"
@@ -127,6 +134,10 @@ class TaskDatabaseAgentToolStore(
         )
     }
 
+    /**
+     * Resolves `external::<id>` against the separate calendar cache. Returns null when the id has
+     * no prefix, the cache database has never been created, or the event is gone.
+     */
     override suspend fun getExternalEvent(id: String): AgentExternalEvent? = withContext(Dispatchers.IO) {
         val rawId = id.removePrefix(EXTERNAL_CALENDAR_ID_PREFIX)
         if (rawId.isEmpty() || rawId == id) return@withContext null
@@ -143,10 +154,12 @@ class TaskDatabaseAgentToolStore(
 
     override suspend fun getTask(id: String, includeDeleted: Boolean): AgentTask? {
         val task = tasks.agentTask(id) ?: return null
+        // Deleted rows are only reachable through tools that explicitly opt in (restore/purge).
         if (task.deleted && !includeDeleted) return null
         return task.toAgentTask(metadata())
     }
 
+    /** Idempotent by deterministic id: an existing live row is returned as [AgentMutation.replayed]. */
     override suspend fun createTask(task: AgentTask): AgentMutation {
         val metadata = metadata()
         val existing = tasks.agentTask(task.id)
@@ -157,6 +170,7 @@ class TaskDatabaseAgentToolStore(
         return AgentMutation(saved.toAgentTask(metadata), metadata.revision)
     }
 
+    /** Applies the version check inside the repository transaction; null means a stale version. */
     override suspend fun updateTask(task: AgentTask, expectedVersion: Long): AgentMutation {
         val metadata = metadata()
         val saved = tasks.updateAgentTask(task.id, expectedVersion) { current ->
@@ -165,6 +179,7 @@ class TaskDatabaseAgentToolStore(
         return AgentMutation(saved.toAgentTask(metadata), metadata.revision)
     }
 
+    /** Soft delete (trash); null means the row disappeared or the version no longer matches. */
     override suspend fun deleteTask(taskId: String, expectedVersion: Long): AgentMutation? {
         val metadata = metadata()
         val deleted = tasks.deleteAgentTask(taskId, expectedVersion)
@@ -172,6 +187,10 @@ class TaskDatabaseAgentToolStore(
         return AgentMutation(deleted.toAgentTask(metadata), metadata.revision)
     }
 
+    /**
+     * Restores into the original list when it still exists and is not archived, otherwise into
+     * inbox. Purged rows are not recoverable and report INVALID_ARGUMENT.
+     */
     override suspend fun restoreTask(taskId: String, expectedVersion: Long): AgentMutation {
         val metadata = metadata()
         val current = tasks.agentTask(taskId)
@@ -190,12 +209,14 @@ class TaskDatabaseAgentToolStore(
             throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务版本已变化，请重新读取后再试")
         }
         val project = projectStore.all().firstOrNull { it.id == current.projectId && !it.archived }
+            // An archived/deleted list must not receive new visible tasks, so fall back to inbox.
             ?: projectStore.all().first { it.id == "inbox" }
         val restored = tasks.restore(taskId, project)
         val nextMetadata = metadata()
         return AgentMutation(restored.toAgentTask(nextMetadata), nextMetadata.revision)
     }
 
+    /** Tombstones a trashed row; repeating the purge is a replay, not an error. */
     override suspend fun purgeTask(taskId: String, expectedVersion: Long): AgentMutation {
         val metadata = metadata()
         val current = tasks.agentTask(taskId)
@@ -390,10 +411,12 @@ class TaskDatabaseAgentToolStore(
     }
 
     override suspend fun putOperation(operation: AgentOperation) {
+        // Preserve the original createdAt when a PENDING row is completed by the same operation.
         val createdAt = tasks.agentOperation(operation.id)?.createdAt ?: operation.createdAt
         tasks.putAgentOperation(operation.toRecord(createdAt))
     }
 
+    /** Opaque revision for the whole metadata snapshot; derived from each store's edit time. */
     private fun metadataRevision(
         projects: List<TaskProject>,
         categories: List<TaskCategory>,
@@ -504,6 +527,7 @@ class TaskDatabaseAgentToolStore(
             tagNames = tagNames,
             reminderTimes = decodeStringList(reminderTimesJson),
             repeat = repeatJson.takeIf { it.isNotBlank() }?.let { jsonToMap(JSONObject(it)) },
+            // The local revision token handed to the model; it must change on every write.
             version = updatedAt,
             createdAt = parseInstant(createdAt) ?: updatedAt,
             updatedAt = updatedAt,
@@ -520,6 +544,7 @@ class TaskDatabaseAgentToolStore(
         }
         val unknown = tagNames.filterNot { name -> projectTags.any { it.name == name } }
         if (unknown.isNotEmpty()) {
+            // Unknown names are rejected instead of created so a typo cannot mint metadata.
             throw AgentToolFailure(
                 "TAG_NOT_FOUND",
                 "项目中不存在标签：${unknown.joinToString("、")}",
@@ -560,6 +585,7 @@ class TaskDatabaseAgentToolStore(
             repeatJson = repeat?.let { mapToJson(it).toString() }.orEmpty(),
             updatedAt = maxOf(updatedAt, System.currentTimeMillis()),
             dirty = true,
+            // Keep the existing trash flag: task_update must not silently undelete a row.
             deleted = existing?.deleted ?: false,
         )
     }
@@ -687,6 +713,7 @@ class TaskDatabaseAgentToolStore(
                 val coverage = store.coverage()
                 val covered = isExternalCalendarWindowCovered(coverage, from, to)
                 val syncing = subscriptions.all { it.lastSyncedAt.isBlank() }
+                // First sync has no coverage yet; callers should retry instead of trusting an empty cache.
                 val cacheMiss = !covered && !syncing
                 val reason = when {
                     cacheMiss -> "外部日历缓存未覆盖查询范围，结果可能不完整。"
@@ -737,6 +764,7 @@ private data class ExternalAgentEventResult(
 )
 
 private fun ExternalEventOccurrence.toAgentExternalEvent(): AgentExternalEvent = AgentExternalEvent(
+    // Prefix is the read-only marker shared with the Agent executor; never strip it for task writes.
     id = EXTERNAL_CALENDAR_ID_PREFIX + id,
     title = title.ifBlank { "未命名日程" },
     description = description,

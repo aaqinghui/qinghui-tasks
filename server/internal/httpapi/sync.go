@@ -1,3 +1,9 @@
+// Incremental sync used by Android, HarmonyOS and the CLI. Pull pages
+// SyncChange rows by workspace revision; push applies mutations inside one
+// workspace write transaction and deduplicates them through mutation receipts,
+// so a retry after a timeout is safe. A version mismatch returns CONFLICT with
+// the server entity instead of overwriting another device's edit.
+
 package httpapi
 
 import (
@@ -19,6 +25,7 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	if payload.Limit <= 0 {
 		payload.Limit = 200
 	}
+	// Clamp the page so a pull cannot scan an unbounded oplog in one request.
 	if payload.Limit > 1000 {
 		payload.Limit = 1000
 	}
@@ -41,6 +48,8 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	hasMore := len(rows) == payload.Limit
 	revision := workspace.Revision
 	nextCursor := payload.SinceRevision
+	// hasMore is inferred from a full page: the client must pull again and will
+	// either receive more rows or advance its cursor to the workspace revision.
 	if len(rows) > 0 {
 		revision = rows[len(rows)-1].Revision
 		nextCursor = revision
@@ -111,6 +120,8 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 		for _, mutation := range payload.Mutations {
 			mutation.MutationID = strings.TrimSpace(mutation.MutationID)
 			mutation.EntityID = strings.TrimSpace(mutation.EntityID)
+			// Minimum key length keeps receipts from colliding trivially; the only
+			// entity type is task (projects use their own versioned endpoint).
 			if len(mutation.MutationID) < 8 || mutation.EntityID == "" {
 				return errInvalidMutation
 			}
@@ -128,9 +139,12 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				restoreIntent = digestKey(identity)
 			}
 			var receipt store.MutationReceipt
-			// Keep recognizing v5 receipts while allowing two workspaces to use the same client key.
+			// Keep recognizing v5 receipts while allowing two workspaces to use
+			// the same client key. The v6 key is scoped by workspace.
 			receiptID := "v6:" + digestKey([]byte(workspace.ID+"\x00"+mutation.MutationID))
 			if err := tx.Where("workspace_id = ? AND mutation_id IN ?", workspace.ID, []string{receiptID, mutation.MutationID}).First(&receipt).Error; err == nil {
+				// A receipt with the same ID but a different intent means the
+				// caller reused a key for another edit; replaying it would be wrong.
 				if (receipt.Operation != "" && (receipt.Operation != mutation.Op || receipt.EntityID != mutation.EntityID)) ||
 					(receipt.RestoreIntent != "" && receipt.RestoreIntent != restoreIntent) {
 					return errProjectMutationReused
@@ -160,6 +174,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
 				}
+				// purgePresent carries the tombstone's purgedAt: clients that saw
+				// the purge must reproduce it, otherwise the delete stays a plain
+				// soft delete. A purge on an active row is invalid.
 				purgePresent, purgedAt, purgeErr := readPurgedAt(mutation.Entity)
 				if purgeErr != nil {
 					return purgeErr
@@ -200,6 +217,8 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				if existing.PurgedAt != nil {
 					return errTaskPurged
 				}
+				// Restore requires an explicit, current base version; without it
+				// the client may be restoring an outdated tombstone.
 				if existing.DeletedAt == nil || mutation.BaseVersion <= 0 || mutation.BaseVersion != existing.Version {
 					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
@@ -211,6 +230,8 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				}
 			case "upsert":
 				if existingExists && existing.DeletedAt != nil {
+					// Upserting a tombstone would resurrect it without the
+					// optimistic version check restore performs.
 					conflict = newSyncConflict(mutation, existing)
 					return errVersionConflict
 				}
@@ -245,6 +266,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 						return errInvalidMutation
 					}
 					// Older Android clients send zero on every edit, including title-only updates.
+					// An explicit sortOrder=0 is preserved through SortOrderExplicit.
 					if patch.SortOrder != nil && *patch.SortOrder == 0 && !patch.SortOrderExplicit {
 						patch.SortOrder = nil
 					}

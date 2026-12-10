@@ -1,3 +1,8 @@
+// Trigger plus menu surface, presented three ways: anchored popup, bottom sheet or an
+// inline field overlay. Submenu state is internal and Back returns to the parent menu
+// instead of dismissing everything. The sheet registers a shared system-bar scrim while
+// open; the popup keeps a transparent mask. Android mirrors: design/QhMenu.kt and
+// QhAnchoredMenuWindow.kt.
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder, QhColors, QhControl, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,

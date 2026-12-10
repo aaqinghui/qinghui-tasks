@@ -1,3 +1,10 @@
+// Task list page composition for today, inbox, upcoming 7 days and lists. Completion is
+// optimistic: a toggled row stays in its source section through a local snapshot until the
+// repository reflects the change or the shared timeout elapses.
+// Section order/grouping comes from the appearance scene (today/inbox/upcoming/work); completed
+// visibility follows CompletedTasksMode, and manual reorder is disabled while selecting or while
+// a completion is pending.
+// Harmony counterpart: harmony/entry/src/main/ets/components/TaskListView.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.qhOrder
@@ -286,6 +293,9 @@ internal fun TaskPageContent(
     }
     val baseOverdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
     val completionScope = rememberCoroutineScope()
+    // Optimistic completion snapshots keep the toggled row in its source section until the
+    // repository reflects the change, so it does not jump sections mid-animation. The shared
+    // timeout releases a snapshot even if the data layer never catches up.
     val pendingCompletions = remember { mutableStateMapOf<String, TaskCompletionSnapshot>() }
     val latestCurrentTasks by rememberUpdatedState(currentTasks)
     val latestOverdueTasks by rememberUpdatedState(overdueTasks)
@@ -314,6 +324,7 @@ internal fun TaskPageContent(
         LazyColumn(modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillParentMaxSize()) {
+                    // Empty-state precedence: search miss, all done, filtered empty, then tab empty.
                     EmptyState(
                         title = if (query.isNotBlank()) {
                             "没有找到匹配任务"
@@ -364,6 +375,8 @@ internal fun TaskPageContent(
         }
     }
     val rowActions = TaskPageRowActions(onTaskToggle, onTaskEdit, onTaskQuickActions, onSkipOccurrence)
+    // Ignore taps while selecting or while this row is already pending; the snapshot is keyed by
+    // task id so repeated taps cannot stack animations.
     fun requestCompletion(task: Task, section: TaskCompletionSection, source: List<Task>) {
         if (!shouldStartCompletionTransition(
                 selecting = organization?.selecting == true,
@@ -401,6 +414,7 @@ internal fun TaskPageContent(
         rememberTaskManualDrag(active, listState, onManualReorder)
     } else null
     val direction = LocalLayoutDirection.current
+    // Collapse state is per tab/date and resets when the completed display mode changes.
     var completedExpanded by rememberSaveable(currentTab, selectedDate) {
         mutableStateOf(completedMode == CompletedTasksMode.Show)
     }
@@ -408,6 +422,7 @@ internal fun TaskPageContent(
         completedExpanded = completedMode == CompletedTasksMode.Show
     }
     var previousQuery by rememberSaveable { mutableStateOf(query) }
+    // A new query restarts the list at the top; clearing it keeps the current position.
     LaunchedEffect(query) {
         if (query != previousQuery) {
             if (query.isNotBlank()) listState.scrollToItem(0)
@@ -420,6 +435,7 @@ internal fun TaskPageContent(
         TaskTab.Upcoming -> "upcoming"
         else -> "work"
     }
+    // Slot order is configurable per scene; the completed slot is appended last.
     val order = qhOrder(scene, when (scene) {
         "upcoming" -> listOf("tomorrow", "weekend")
         "inbox" -> listOf("open", "done")

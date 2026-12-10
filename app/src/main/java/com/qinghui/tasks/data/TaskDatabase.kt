@@ -1,3 +1,10 @@
+// Authoritative Android task store (SQLiteOpenHelper, schema 22). onUpgrade replays every step
+// below the current version because installs can skip releases; steps are additive and backfills
+// are best-effort, so a failed upgrade simply runs again.
+// Rows keep both the legacy S3 fields (remoteJson/baselineJson) and the HTTP fields
+// (httpRemoteJson/httpConflict*). Outbox staging and Agent-operation records each run in their own
+// transaction guarded by row-revision checks.
+// Harmony counterpart: harmony/entry/src/main/ets/data/TaskRepository.ets.
 package com.qinghui.tasks.data
 
 import android.content.ContentValues
@@ -69,6 +76,8 @@ class TaskDatabase(
         MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
     }
 
+    // Migrations are ordered and never destructive. Backfills parse stored remote/baseline JSON
+    // leniently because that JSON predates the columns being added; missing values stay default.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
@@ -219,6 +228,8 @@ class TaskDatabase(
             }
         }
         if (oldVersion < 11) {
+            // HTTP bookkeeping coexists with the S3 columns: a database may have synced through S3
+            // before the server account was configured, and both channels stay readable.
             db.execSQL("ALTER TABLE tasks ADD COLUMN server_version INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE tasks ADD COLUMN server_revision INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE tasks ADD COLUMN http_remote_json TEXT NOT NULL DEFAULT ''")
@@ -241,6 +252,8 @@ class TaskDatabase(
             restoreKnownCompletionTimes(db)
         }
         if (oldVersion < 17) {
+            // Earlier rows had no deletion timestamp; updated_at is the best available proxy.
+            // Creating the outbox here lets already-deleted rows upload without a new local edit.
             db.execSQL("ALTER TABLE tasks ADD COLUMN deleted_at INTEGER")
             db.execSQL("ALTER TABLE tasks ADD COLUMN restore_pending INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE tasks SET deleted_at = updated_at WHERE deleted = 1 AND updated_at > 0")
@@ -257,10 +270,15 @@ class TaskDatabase(
             db.execSQL("ALTER TABLE tasks ADD COLUMN all_day INTEGER NOT NULL DEFAULT -1")
         }
         if (oldVersion < 21) {
+            // Metadata tables start empty and are backfilled once from legacy SharedPreferences;
+            // the migration marker makes a rerun a no-op.
             SqliteMetadataDao.createTables(db)
             MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
         }
         if (oldVersion < 22) {
+            // hasColumn keeps this step idempotent for databases that partially upgraded before
+            // the columns landed. Seeding local_version from server_version gives imported rows a
+            // baseline that echo acknowledgement can compare against.
             if (!db.hasColumn("tasks", "updated_by")) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN updated_by TEXT NOT NULL DEFAULT ''")
             }
@@ -290,6 +308,7 @@ class TaskDatabase(
         return dao
     }
 
+    /** v16 backfill: prefer the HTTP snapshot, then legacy completedTime from either channel. */
     private fun restoreKnownCompletionTimes(db: SQLiteDatabase) {
         val known = buildList {
             db.rawQuery("SELECT id, http_remote_json, remote_json, baseline_json FROM tasks WHERE completed = 1", null)
@@ -307,6 +326,7 @@ class TaskDatabase(
         }
     }
 
+    /** v13 backfill: only nonzero orders are trusted; 0 means unranked and keeps the SQL default. */
     private fun restoreSyncedSortOrders(db: SQLiteDatabase) {
         val knownOrders = buildList {
             db.rawQuery(
@@ -418,6 +438,9 @@ class TaskDatabase(
 
     fun save(task: Task): Task = transaction { db ->
         val current = findById(db, task.id)
+        // A dirty write always advances updatedAt/localVersion so an in-flight sync echo cannot
+        // look newer. If a concurrent sync already saw a newer server version, keep it as conflict
+        // evidence instead of letting the stale in-memory task erase it.
         val row = if (current == null || !task.dirty) task else {
             val version = if (current.serverVersion > task.serverVersion) current else null
             task.copy(
@@ -506,6 +529,8 @@ class TaskDatabase(
 
     internal fun stageHttpMutation(task: Task, command: JSONObject): TaskOutboxEntry? = transaction { db ->
         outboxEntry(db, task.id)?.let { return@transaction it }
+        // Stage only the row revision that produced the command. If the row changed between read
+        // and stage, return null so the next sync enqueues the newer edit.
         if (findById(db, task.id) != task) return@transaction null
         val entry = TaskOutboxEntry(task.id, task.updatedAt, command.toString())
         db.insertOrThrow("task_http_outbox", null, ContentValues().apply {
@@ -521,14 +546,20 @@ class TaskDatabase(
         check(remote.id == entry.taskId && remote.serverVersion > 0) { "任务同步回执与队列不匹配" }
         val current = findById(db, entry.taskId)
         if (current != null) {
+            // `edited` means a local write landed while the mutation was in flight; the echo must
+            // not discard it. A restore keeps the same meaning when local content has not reached
+            // the server yet.
             val edited = current.updatedAt != entry.editedAt
             val hasPendingRestoreContent = entry.operation == "restore" && !current.sameRestoredContent(remote)
             val preserve = edited || remote.deleted || hasPendingRestoreContent
             val remoteKnowsPurge = runCatching {
                 JSONObject(remote.httpRemoteJson).has("purgedAt")
             }.getOrDefault(false)
+            // A server that predates trash purge omits purgedAt; compare only when the field
+            // exists, otherwise every local purge would look like a conflict.
             val purgeDiffers = remoteKnowsPurge && current.deleted &&
                 (current.purgedAt != null) != (remote.purgedAt != null)
+            // Adopt the server row only when there is no local edit to protect.
             val row = when {
                 !preserve -> remote
                 (!current.deleted && remote.deleted && entry.operation != "delete") ||
@@ -602,6 +633,8 @@ class TaskDatabase(
         }
     }
 
+    // Dirty incoming rows keep the local edit counter monotonic; clean rows are trusted as remote
+    // snapshots and replace the stored row.
     fun upsertAll(tasks: List<Task>) {
         writableDatabase.beginTransaction()
         try {
@@ -678,6 +711,8 @@ class TaskDatabase(
         readableDatabase.query("tasks", null, "project_id = ? AND deleted = 0", arrayOf(projectId), null, null,
             "sort_order, created_at, id").use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
+    // Reusing an existing project id only succeeds when the name matches; otherwise template
+    // application aborts so two different lists never merge silently.
     internal fun insertTemplateProject(projectId: String, name: String, tasks: List<Task>): List<Task> {
         val db = writableDatabase
         db.beginTransaction()
@@ -700,6 +735,7 @@ class TaskDatabase(
         }
     }
 
+    /** CONFLICT_IGNORE makes backup merging additive: existing rows, including tombstones, win. */
     fun insertMissing(tasks: List<Task>): Int {
         val db = writableDatabase
         var inserted = 0
@@ -717,6 +753,8 @@ class TaskDatabase(
         return inserted
     }
 
+    // Compare-and-set per row: only rows still equal to the snapshot observed by the sync caller
+    // are written, so a concurrent local edit is never clobbered by an older pull result.
     fun applySyncResult(
         rows: List<Task>,
         observedLocal: List<Task>,
@@ -839,6 +877,7 @@ class TaskDatabase(
     )
 
     private fun Cursor.readAllDay(index: Int): Boolean {
+        // -1 marks rows written before all_day existed; infer from whether a clock time is present.
         val stored = getInt(index)
         if (stored >= 0) return stored != 0
         return getString(getColumnIndexOrThrow("due_time")).isBlank() &&

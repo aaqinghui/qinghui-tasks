@@ -1,3 +1,7 @@
+// Full-screen task editor. Fields are copied out of the Task into draft locals so
+// closing without save discards them; baselineSignature decides whether Back must ask
+// first. QhTaskDetailSheet owns keyboard reveal and sheet travel. Android mirror:
+// QhTaskEditor.kt; shared limits come from QhControlPolicy.
 import { QhFormHost } from '../components/QhFormHost';
 import { QhProjectTagsDialog } from '../components/QhProjectTagsDialog';
 import { replacingFirstReminder, scheduleToolLabel } from '../data/TaskScheduleDraft';
@@ -216,6 +220,9 @@ export struct TaskEditorPage {
     this.onDirtyChange(false);
   }
 
+  // Repeat occurrences are addressed as "<seriesId>::<occurrenceDate>". Splitting the id
+  // loads a projected instance from its series so edits can be stored as an exception
+  // instead of forking a detached copy.
   private async load(): Promise<void> {
     try {
       const repository = TaskRepository.shared();
@@ -268,6 +275,9 @@ export struct TaskEditorPage {
     }
   }
 
+  // Editing one occurrence writes withRepeatInstanceEdits() onto the series; choosing the
+  // whole series writes the repeat rule itself. Keeping the series id here is what makes
+  // the next projection show the edited instance in place.
   private async save(): Promise<void> {
     if (!canSaveTask(this.title) || this.saving) {
       return;
@@ -341,6 +351,9 @@ export struct TaskEditorPage {
     }
   }
 
+  // Back peels exactly one local layer per press (dialog, picker, menu, advanced panel,
+  // schedule sheet) before the dirty check. The repeat-scope switch reuses the discard
+  // dialog, so pendingScope remembers what to do if the user confirms.
   private back(): void {
     if (this.saving || this.closing) { return; }
     if (this.showDiscardDialog) { this.cancelDiscard(); return; }

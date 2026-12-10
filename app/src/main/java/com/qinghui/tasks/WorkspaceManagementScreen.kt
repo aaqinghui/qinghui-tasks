@@ -1,3 +1,8 @@
+// Manages lists, saved filters, categories and tags in one tabbed page. The tab is remembered;
+// "新建" targets the active tab and defaults tags to the first non-inbox list.
+// Destructive actions confirm first: categories with tasks cannot be deleted, archiving hides a
+// list without touching its tasks, and filter/tag deletion is synced like other edits.
+// Harmony counterpart: pages/TaskManagementPage.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.qhOrder
@@ -96,6 +101,7 @@ internal fun WorkspaceManagementScreen(
     hiddenFilterKeys: Set<String> = emptySet(),
     onFilterVisibility: (String, Boolean) -> Unit = { _, _ -> },
 ) {
+    // The active tab survives re-entry; initialSection only seeds the first visit.
     var section by rememberSaveable { mutableStateOf(initialSection) }
     var editingTag by remember { mutableStateOf<Pair<TaskProject, ProjectTag>?>(null) }
     var addingTagProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -121,6 +127,7 @@ internal fun WorkspaceManagementScreen(
                     ManagementSection.Lists -> onCreateProject()
                     ManagementSection.Filters -> onCreateFilter()
                     ManagementSection.Categories -> onCreateCategory()
+                    // Tags belong to a list; prefer the first user list over the inbox.
                     ManagementSection.Tags -> addingTagProject = projects.firstOrNull { it.id != "inbox" } ?: projects.firstOrNull()
                 }
             }) {
@@ -147,6 +154,7 @@ internal fun WorkspaceManagementScreen(
         if (organizerError.isNotBlank()) {
             Text(organizerError, color = HighRed, modifier = Modifier.padding(12.dp))
         }
+        // Organizer edits are keyed by kind+id and rendered next to the row they affect.
         val editsByKey = remember(organizerEdits) { organizerEdits.associateBy { it.key } }
         val showEdits: @Composable (OrganizerKind, String) -> Unit = { kind, id ->
             editsByKey[OrganizerKey(kind, id)]?.let { edit ->
@@ -240,6 +248,7 @@ internal fun WorkspaceManagementScreen(
         )
     }
     pendingCategoryDelete?.let { category ->
+        // Categories are referenced by tasks, so deletion is blocked until they are reassigned.
         val usage = tasks.count { !it.deleted && it.categoryId == category.id }
         QhConfirmDialog(
             title = "删除分类？",

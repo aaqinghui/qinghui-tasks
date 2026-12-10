@@ -1,3 +1,8 @@
+// HTTP client for the server's read-only external-calendar API (docs/API.md): subscription CRUD,
+// child-calendar toggles and windowed event fetches. Responses are size-capped, and every payload
+// is mapped through ExternalCalendarLogic, which drops invalid rows rather than failing a view.
+// Authentication reuses the session token; callers load ExternalCalendarSession first. Counterpart:
+// app/src/main/java/com/qinghui/tasks/sync/ExternalCalendarSyncClient.kt.
 import { http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -239,6 +244,8 @@ export class ExternalCalendarHttpClient {
       if (error instanceof ExternalCalendarHttpError) {
         throw error;
       }
+      // Transport failures are normalized to an actionable network error; the BusinessError text
+      // is kept for diagnostics only.
       const businessError = error as BusinessError;
       throw new ExternalCalendarHttpError(
         ExternalErrorKind.network,
@@ -423,6 +430,7 @@ export class ExternalCalendarHttpClient {
     token: string,
     window: ExternalEventWindow
   ): Promise<ExternalCalendarEvent[]> {
+    // The server expands recurring events only inside this bounded request window.
     if (!window.isValid()) {
       throw new ExternalCalendarHttpError(
         ExternalErrorKind.validation,
