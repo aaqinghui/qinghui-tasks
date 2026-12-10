@@ -8,7 +8,7 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 
 ## 安卓正式包
 
-正式包从 `release/x.y.z` 分支打出的 `vX.Y.Z` tag 构建，GitHub Actions 输出
+候选验收包只在本地构建和归档，不代表对外发布；用户完成验收并当轮明确说“可以发布”后，才进入 tag 和 Release。正式包从 `release/x.y.z` 分支打出的 `vX.Y.Z` tag 构建，GitHub Actions 输出
 `qinghui-android-X.Y.Z-<versionCode>.apk` 和同名 `.sha256`，并同时附带最新 CLI tag 的
 CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qinghui.tasks.trial`
 只保留给本地调试。
@@ -25,7 +25,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 ## 月视图农历节假日与农历重复 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
 
-功能分支：`feat(both)/lunar-calendar-holidays`；共享数据提交：`8513914f`；双端实现：`d000dbb1`；2027 节假日与 CLI 修正：`a0ca9c5d`；本地 release 构建，未打 tag、未推送 GitHub Release。
+功能分支：`feat(both)/lunar-calendar-holidays`；共享数据提交：`8513914f`；双端实现：`d000dbb1`；2027 节假日与 CLI 修正：`a0ca9c5d`；本地 release 构建，未打 tag、未推送 GitHub Release。**这是历史候选包**：当前 `main` 已在其后合入 Agent、同步和 UI 修复，正式发布前必须从最终树重新构建并递增 `versionCode`。
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |

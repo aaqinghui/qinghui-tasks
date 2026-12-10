@@ -5,13 +5,17 @@
 - 仓库主检出只用于合并和发布，不用于实现：禁止在主检出直接编辑、`git switch -c` 或 `git checkout -b`。
 - 每个实现任务必须从最新 `main` 建独立 worktree，路径为仓库同级的
   `../worktree/<repo-name>/<slug>`；本仓库示例为 `../worktree/qinghui-tasks/<slug>`。
-- 统一用 `python3 tools/agent_worktree.py start "<branch>"` 创建；进入后先运行
+  由 Orca 托管、位于 `/Users/liuyahui/orca/workspaces/<repo>/<任务>` 的工作树视为等价隔离：
+  只要它不是主检出、分支不是 `main`、工作区干净且与主检出共享同一 git common dir，就允许使用；
+  分支名可以是 `aaqinghui/<任务>`。`python3 tools/agent_worktree.py check` 会同时识别两种位置。
+- 统一用 `python3 tools/agent_worktree.py start "<branch>"` 创建标准 worktree；进入后先运行
   `python3 tools/agent_worktree.py check`。脚本的正常输出使用相对路径。
 - 修改前必须同时满足：`pwd` 不是主检出；当前分支不是 `main`；`git status --short --branch`
   干净；`git worktree list` 包含本任务 worktree。任一不满足就停止，不得写文件。
 - 多个会话并行时，每个会话使用独立 worktree；主检出不得承载任何未提交实现改动。
 - 默认禁止运行真机或模拟器：不得自行安装、启动、截图、点击、读取设备日志或修改用户设备。
-  只有用户在当轮明确命令时才做设备检查；不得自行派 Agent 去检查设备。
+  只有用户在当轮明确命令时才做设备检查；用户明确授权时，可以派只读设备检查 Agent，但必须
+  记录设备 serial/AVD、安装包、fixture 和证据，结论仍由负责人汇总；未获当轮授权时不得自行派 Agent 去检查设备。
 - 功能完成的默认门禁是实现、相关单测和必要构建。设备验收不是默认项；未做时明确写
   “未做设备验收”，不得把推断写成已实测。
 
@@ -64,14 +68,35 @@
 
 清辉清单采用单一实现负责人。默认不调用 `botmux dispatch`、不创建子话题、不把实现转交给其他 Bot；现有 Android/Harmony Bot 可以保留，但不参与默认开发流程。用户明确要求派给某个具体 Bot 时才按当轮授权处理。
 
+只读审查 Agent 不属于实现转交：每个用户可见功能批次收口后，负责人应主动派 2–3 个只读 Agent，
+分别检查双端 UI/交互、数据/同步/协议、范围/契约符合性。它们只返回 `file:line`、严重级别和证据，
+不改代码、不合并；负责人逐条处置，P0/P1 未关闭不得合回 `main`。独立 worktree 内的有界实现 Agent
+只在用户当轮授权时使用，负责人保留契约、集成、合并和最终验收。
+
+新增页面、可见控件、默认文案、自动网络请求或页面层级时，施工单必须列出每一项的
+来源（用户原话或已确认契约）。找不到来源的先不做并询问；不得把“本地 Repository 有”
+或“审计发现缺口”自动写成产品范围。
+
 修改公共按钮、任务行、字段、菜单、表单宿主或导航宿主前，先用生产符号搜索列出全部调用方和受影响状态。修复落在公共层时，提交说明列出调用点，并从每个实际入口核对至少一个相关状态。触摸、拖动、键盘焦点和菜单已开属于不同状态，不能共用未经验证的背景反馈。
 
 Android 是默认行为参照。需求方确认另一平台的表现更好时，把该表现写成两端共同规则，不是只保留在其中一端；例外先进入共享契约、设计复盘和两端生产接线，再实施。负责人作为唯一实现者，在独立 worktree 的隔离分支完成调查、双端实现和自动检查；最终集成、安装包、交付与合并也由负责人完成。设备操作只在用户当轮明确命令时执行。
 
+### 只读审查与合并门禁
+
+功能批次完成源码、相关单测和必要构建后，负责人先冻结 `merge-base..HEAD` 范围，再派 2–3 个只读 Agent：双端 UI/交互一致性、数据/同步/服务端/CLI 链路、范围与文档/契约符合性。评审只报 `file:line`、严重级别、触发场景和证据；负责人去重、修复、补跑受影响门禁，并在交付记录写评审提交号、发现数、关闭提交和剩余风险。P0/P1 未关闭不得合回 `main`，未关闭项必须由用户明确豁免。
+
+只读 Agent 一律不得改文件、提交或操作设备。需要设备证据时，仅当用户当轮授权，由负责人自己或一个只读设备 Agent 执行，并记录 serial/AVD、安装包、fixture 和未测项。
+
+### 交付、冻结与文档状态
+
+“功能完成”只表示可以生成候选验收包，不等于发布。没有用户当轮明确的“推送/打 tag/发布”指令，不得 push、打 tag、创建 GitHub Release 或写发布日期；版本号和更新日志可以在 release 分支准备，但发布记录状态必须是“候选/未发布”，直到 tag 成功。
+
+每次合并回 `main` 后给固定回执：分支、merge commit、`main` 相对远端 ahead/behind、tag 状态、剩余工作。同一事实只保留一个状态来源：源码接线、自动测试、构建、设备观察分开写；未做设备验收就写“未做设备验收”，不得用提交信息或计划推断替代。功能合并、审计结论或发布状态变化时，同批更新 `README.md`、`ROADMAP.md`、`AGENT_TOOL_AUDIT.md`、`DELIVERY.md`、`docs/releases/<tag>.md` 和相关 Goal/Overhaul 文档，并给被取代的旧章节加“已被 X 取代”。交付前搜索“待实现/进行中/第一版/未做”，逐项核对是否为事实。
+
 ## 1. 产品目标
 
-清辉清单是本地优先、可自托管、支持多用户工作区隔离的任务与日程应用。Android 是主线，
-S3 是现有备份同步路线；后续 HTTP 后端、Agent CLI 和其他客户端必须
+清辉清单是本地优先、可自托管、支持多用户工作区隔离的任务与日程应用。Android 是主线；
+HTTP 是主同步链路，S3 是兼容、备份和未登录时的自动回退路线；Agent CLI 和其他客户端必须
 围绕同一套领域语义工作。
 
 衡量完成度时，优先级如下：
@@ -101,10 +126,13 @@ S3 是现有备份同步路线；后续 HTTP 后端、Agent CLI 和其他客户�
 - `server/`：Go + GORM 多用户服务器，支持邮箱注册/登录、会话鉴权、工作区隔离、任务 CRUD、revision 同步、Agent 写入与 ICS/CalDAV 外部日历连接器。
 - `server/internal/httpapi/admin_*.go`：实例管理员、管理 Web 会话、CLI 审计和管理 API。
 - `tools/qinghui-cli/`：Go + Cobra 的 `qinghui` 命令行，面向服务器上的 Agent 非交互调用。
+- `tools/agent-runtime/`：Android/HarmonyOS 内置的 Pi 运行时、24 个工具 schema、审批与 Markdown AST；两端通过隐藏 WebView/ArkWeb 宿主调用本地 Repository。
+- `docs/AGENT_PAGE_UX.md`、`docs/AGENT_PAGE_OVERHAUL.md`、`docs/adr/0003-agent-page-architecture.md`：助手页共同体验、实现记录和架构决策。
 - `web/admin/`：React + TypeScript + Vite 管理后台源码，构建产物嵌入 Go 服务端。
 - `tools/android-device-tests/`：独立设备验收 APK，可黑盒测试 R8 优化包。
 - `.agents/skills/qinghui-tasks/`：Agent 创建/查询日程的仓库内 Skill 源。
-- `.agents/skills/qinghui-lead-implementation/`：负责人单人完成 Android、HarmonyOS 与共享层交付的强制工作流。
+- `.agents/skills/qinghui-lead-implementation/`：负责人完成 Android、HarmonyOS 与共享层交付的强制工作流。
+- `.agents/skills/qinghui-review-gate/`：功能批次收口前的只读审查门禁与 P0/P1 关闭规则。
 - `app/src/main/java/com/qinghui/tasks/notifications/`：提醒调度与通知动作。
 - `prototype/`：用于快速验证交互的 HTML 原型，不是生产数据源。
 - `ios/`：SwiftUI 客户端与跨端同步核心；未完成前不得声称 iOS 可交付。
@@ -112,7 +140,7 @@ S3 是现有备份同步路线；后续 HTTP 后端、Agent CLI 和其他客户�
 - `docs/`：产品、设计、架构、数据模型、接口和路线图。
 - `docs/PERFORMANCE.md`：主分区、月历、矩阵、录入和大列表的性能红线与验收命令。
 
-当前主链路：配置清辉服务器后优先使用 HTTP 同步；S3 为兼容/备份路线。
+当前主链路：配置清辉服务器后优先使用 HTTP 同步；未登录或 HTTP 不可用时按设置启用 S3 自动同步；S3 同时承担备份。
 
 账号与工作区约定：会话令牌只通过注册/登录返回，服务端只存 SHA-256 哈希；所有业务
 查询必须绑定会话中的 `workspace_id`。新增表或接口时不得回到全局单用户 Token，
@@ -141,7 +169,7 @@ adb devices -l
 外部日历必须保持独立领域：服务器保存订阅与加密凭据，客户端只能读取标准化日程；
 不得把外部事件写入任务表、matrix/today 统计或任务同步 oplog。RRULE 只在查询窗口展开。
 
-默认不连接或操作任何真机、模拟器。只有用户当轮明确要求设备走查时，才使用本批独立验收设备，保留需求方的可见模拟器，绝不要操作 `emulator-5554`。先用 `adb devices -l` 确认独立实例的序列号，再将其赋给 `QH_TEST_SERIAL`。需要真实画面时选择带完整系统 UI 的镜像，ATD 可能只返回黑帧。
+默认不连接或操作任何真机、模拟器。只有用户当轮明确要求设备走查时，才使用本批独立验收设备，保留需求方的可见模拟器，绝不要操作 `emulator-5554`。先用 `adb devices -l` 或 `hdc list targets` 确认独立实例的序列号，并确认同一设备没有被其他会话占用；将其赋给 `QH_TEST_SERIAL`。用户授权模拟器/设备走查时，默认覆盖本次改动涉及的浅色/深色、100%/200%、键盘、空/加载/错误、取消/返回状态；未观察项逐条写“未做”。需要真实画面时选择带完整系统 UI 的镜像，ATD 可能只返回黑帧。
 
 在已确认的独立设备上安装并启动：
 
@@ -230,8 +258,9 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 动态取色默认关闭；开启时视为平台个性化，不作为三端一致性验收基准。
 - 产品图标统一使用[语义清单](design/icons/icons.json)与同名 SVG。Android 使用 `QhIcons`，鸿蒙使用对应 media 资源。iOS 迁移品牌界面时按同一语义接入。
   系统权限弹窗、分享面板、文件选择器和输入法键盘保持原生。
-- Android、iOS、HarmonyOS 的同一 UI 里程碑必须按同一组测试数据和逻辑尺寸保存视觉金标；
-  未完成三端比对前不得声称界面已一致。
+- 当前交付基线是 Android 与 HarmonyOS：同一 UI 里程碑必须按同一组测试数据和逻辑尺寸保存
+  视觉金标并并排比对；未完成两端比对前不得声称界面已一致。iOS 仍为非交付状态，进入交付阶段后
+  再启用三端金标门禁，不能因为 iOS 未做而阻塞两端交付，也不能声称三端已一致。
 - 外观偏好只通过 `AppPreferences` 写入；颜色同时更新 MaterialTheme 与
   `LocalQinghuiColors`，字号必须同时缩放显式 `sp` 和 Material Typography。
 - 底栏顺序由 DataStore 驱动；任务主页可由侧栏主动打开。其他分区需要返回底栏首项时使用
@@ -283,7 +312,7 @@ HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 - 交付记录写清门禁对应的提交或工作树、实际命令、结果和未执行项。复用旧结果前先确认构建输入未变。
 
 默认不操作真机或模拟器，也不连接、安装、启动、截图、点击或读取设备日志。需求方保留自己的
-设备操作权；只有用户当轮明确要求设备检查时，才按指定设备执行。不得自行派 Agent 去检查设备。
+设备操作权；只有用户当轮明确要求设备检查时，才按指定设备执行；未授权时不得自行派 Agent 去检查设备。
 
 一批功能实现后，集中验证本批受影响的入口、操作和返回路径。此前的实现标为“已实现，待回归”。
 Android 按本批改动范围执行以下门禁：
@@ -341,9 +370,7 @@ Android 按本批改动范围执行以下门禁：
 
 ### 安卓功能随包交付
 
-安卓交付把手机可安装的正式 APK 列为同一项交付物。独立功能或修复做完即交付，约定合批的需求每批交付一次。
-负责人在 `release/<version>` 分支完成版本递增、更新日志和交付记录，测试通过后打 tag；
-GitHub Actions 从 tag 构建正式包，并把最新 CLI tag 的 CLI/Skill 一起放进同一个 Release。
+安卓交付把手机可安装的正式 APK 列为同一项交付物。独立功能或修复做完先生成可验收的候选包，约定合批的需求每批交付一次；**候选包不等于对外发布**。负责人在 `release/<version>` 分支准备版本号、更新日志和交付记录，只有用户完成验收并当轮明确说“可以发布”后，才测试通过后打 tag；GitHub Actions 从 tag 构建正式包，并把最新 CLI tag 的 CLI/Skill 一起放进同一个 Release。
 发布后记录可外发的版本、Release 地址、APK 路径、SHA-256 和体验入口。这份归档对应唯一
 文件，后续更正包使用新的版本码和目录。
 默认只构建、验签和归档，不安装到设备。只有用户当轮明确要求设备走查时，才在指定设备上

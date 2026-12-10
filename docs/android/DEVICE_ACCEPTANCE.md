@@ -1,5 +1,7 @@
 # Android Qh Gallery 与页面金标验收
 
+> 历史记录：本文保留当时版本与结论。思源同步已移除，主分区和助手页也已扩展；当前行为以 `AGENTS.md`、`docs/EXPERIENCE_CONSISTENCY.md` 和最新交付记录为准。
+
 ## Android 1.8.1（55）桌面卡片审查修正
 
 日期：2026-11-29。设备：独立 API 36 模拟器 `emulator-5556`，逻辑分辨率

@@ -1,6 +1,6 @@
 # Goal：清辉清单 Agent 页面生产化
 
-- 状态：进行中
+- 状态：已实现并随 1.10.0 发布；1.11.0 候选验收包发布冻结中
 - 开始：2026-12-07
 - 分支：`feat(both)/agent-production`
 - 上游契约：`docs/adr/0003-agent-page-architecture.md`、`docs/AGENT_TOOL_AUDIT.md`、`docs/agent-tools.schema.json`
@@ -45,7 +45,10 @@
 - [x] 工具调用卡、审批卡、业务结果卡
 - [x] 空态、错误、取消、重试、401/离线错误映射
 - [x] 主动离线检测与加载骨架
-- [ ] 200% 字体、IME、状态栏/导航栏、TalkBack（IME 与状态栏已检查，200% 字体和 TalkBack 未做）
+- [x] IME、状态栏/导航栏已检查
+- [x] Android 200% 字体已在 `emulator-5556` 实测
+- [ ] HarmonyOS 系统最大字号未实测
+- [ ] TalkBack 未做
 
 ### M4 模型与会话
 
@@ -61,13 +64,13 @@
 
 - [x] Android/Harmony 单元测试与构建
 - [x] 设备端到端：对话 → 工具审批 → 业务卡 → 返回/恢复
-- [ ] 视觉金标与两端比对
-- [ ] 交付记录、版本号、Release
+- [ ] 视觉金标与两端并排比对（未做）
+- [x] 交付记录、版本号、1.10.0 Release
 
 ## 当前下一步
 
-1. 在用户明确要求时补 200% 字体、TalkBack 和 Harmony `requestInStream` HTTP 错误状态的设备检查。
-2. 视觉金标、交付记录、版本号和 Release。
+1. 补 HarmonyOS 系统最大字号、TalkBack 和 Harmony `requestInStream` HTTP 错误状态的设备检查；Android 200% 已完成。
+2. 视觉金标与双端并排比对；交付记录、版本号和 1.10.0 Release 已完成。
 
 ## M6 页面改版（2026-12-09）
 
@@ -83,14 +86,14 @@
 - [x] 发送后跟随流式、上滑打断、回到最新
 - [x] Android/Harmony 构建与单测
 - [ ] 双端设备并排视觉复核（未在需求方指定设备上执行）
-- [ ] 200% 字体、TalkBack 深查（仅在用户明确要求时）
+- [ ] HarmonyOS 系统最大字号、TalkBack 深查（用户已要求补完整走查，尚未完成）
 
 
 ## 设备验收记录（2026-12-08）
 
 - Android：`emulator-5556`，debug APK；覆盖助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史列表、重命名、删除当前会话后切换新会话、冷启动恢复。
 - HarmonyOS：`127.0.0.1:5555`，unsigned HAP；覆盖助手入口、模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史列表、重命名、删除当前会话后切换新会话、HAP 覆盖安装后冷启动恢复。
-- 未做：200% 字体、TalkBack、视觉金标、Harmony `requestInStream` 的 HTTP 错误状态、通知实际触发。
+- 未做：HarmonyOS 系统最大字号、TalkBack、视觉金标、Harmony `requestInStream` 的 HTTP 错误状态、通知实际触发。Android 200% 字体已实测。
 
 ## 已知边界
 

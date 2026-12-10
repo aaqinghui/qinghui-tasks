@@ -1,7 +1,7 @@
-# Agent 工具能力审计（第一版）
+# Agent 工具能力审计
 
-- 状态：第一版决策已确认；`docs/agent-tools.schema.json` 与 CLI 契约测试已产出；工具清单仍为 draft
-- 日期：2026-12-07
+- 状态（2026-12-10）：当前运行时 24 个工具，CLI 已补齐任务字段、restore/purge、批量与清单/分类/标签/筛选器写入；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS` 为准。
+- 日期：2026-12-07（历史决策）；2026-12-10 更新当前状态
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
 - 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
 
@@ -208,9 +208,11 @@ Text, Timezone, DryRun, IdempotencyKey
 
 `task list` 的 `limit` 最大 1000；服务端返回 `revision`（工作区 revision，不是查询游标），没有 `hasMore`/`nextCursor`。CLI 只在 `len(tasks)==limit` 时向 stderr 打警告。工具层必须自己返回 `truncated`，并提示用更精确的日期范围；不能声称“已列出全部”。
 
-### 6.7 CLI 与本地 Repository 能力不对等
+### 6.7 CLI 与本地 Repository 能力不对等（2026-12-07 历史，已被 2026-12-09 的补齐取代）
 
-CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。（2026-12-09：本地字段、cancelled 映射和 Agent 工具已补齐，见 9.2/9.3；CLI 仍未暴露这些字段。）
+> 本节记录当时的 CLI 缺口。2026-12-09 起 CLI 已支持清单项、父子、看板列、排序、时区/全天、restore/purge、批量改期/移动和清单/分类/标签/筛选器 CRUD；当前能力以 `tools/qinghui-cli/README.md` 和第 9.4 节为准。
+
+CLI 当时没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。（2026-12-09：本地字段、cancelled 映射和 Agent 工具已补齐，见 9.2/9.3；CLI 仍未暴露这些字段。）
 
 影响：Agent 页面如果承诺“管理任务”但只接 CLI 能力，用户会遇到“为什么手机上能做的，助手不能做”。第一版必须明确范围；不要把 CLI 当成产品能力全集。
 
@@ -319,14 +321,26 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 - 协议限制：`project_create/update` 的 `icon` 参数会返回 `UNSUPPORTED_FIELD`。本地 `TaskProject`、organizer 项目和 `/v1/projects` 都不保存项目图标；不新增服务端字段。
 - 共享运行时的工具行、审批字段和结果摘要同步更新；批量结果摘要为“已更新 N 个，失败 M 个”，彻底删除审批明确标注“不可恢复”。
 
-## 10. 下一步
+## 10. 当前状态与剩余缺口（2026-12-10）
 
-1. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures，字段与审批按第 9 节冻结。
-2. 给 CLI 增加契约测试：JSON 成功/错误 envelope、退出码、幂等重放、版本冲突、删除 `--yes`。
-3. 修正 `docs/API.md` 的 `/agent/commands` 结构化字段描述。
-4. 在 AgentRuntimeHost 中实现工具执行器：本地 Repository 优先，服务端同步，`operationId` 持久化与对账。
-5. schema 和测试稳定后再接 Qh Agent UI；不在契约未定时先做页面。
+已完成：
 
-执行记录（2026-12-07）：已产出 [`agent-tools.schema.json`](agent-tools.schema.json) 和
-[`contract_test.go`](../tools/qinghui-cli/internal/cli/contract_test.go)；`go test ./...` 通过。
-schema 的 8 个工具、审批、幂等和默认提醒策略已由测试校验，下一步是 AgentRuntimeHost 的真实工具执行器。
+1. `docs/agent-tools.schema.json` 保留第一版 8 工具历史契约；当前 24 工具目录以运行时 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels` 为准。
+2. CLI 契约测试覆盖 JSON envelope、退出码、幂等重放、版本冲突和删除 `--yes`。
+3. `docs/API.md` 已明确 `/agent/commands` 只接受自然语言；结构化创建走 `POST /v1/tasks`。
+4. Android/Harmony `AgentRuntimeHost` 已接真实工具执行器，使用本地 Repository + 同步、`operationId` 持久化和状态对账。
+5. Qh Agent UI、工具管理、审批和 Markdown 已接入两端。
+
+剩余缺口：
+
+- 运行时/Android/Harmony/schema 仍缺少一条自动测试同时校验 24 个工具的名称、数量和审批等级。
+- 元数据 update/delete 在“写入成功、DONE 未落盘”后的崩溃重放仍靠版本冲突，不全是状态对账。
+- 日计划、清单模板、周回顾、外部日历和看板列管理尚未开放为 Agent 工具；是否开放需要产品确认。
+
+## 11. 新增或修改工具的工作流
+
+1. 先盘生产能力：CLI 命令/flag、服务端 API、Android/Harmony 本地 Repository、UI 动作；分类只读/写入/破坏性、审批、幂等和版本来源。
+2. 明确开放/不开放及理由；不把“本地 Repository 有”自动当成产品范围，日计划、模板、周回顾、外部日历需要产品确认后再开放。
+3. 同一提交修改：`tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels`、两端执行器/Store、工具管理说明和审批摘要。
+4. 增加契约测试：四层名称/数量一致；读工具不进审批；写工具不能绕过审批；关闭后 allowlist 和 `TOOL_DISABLED` 都生效；`operationId` 重放和版本冲突。
+5. 重新构建运行时并同步 `app/src/main/assets/agent/index.html` 与 `harmony/entry/src/main/resources/rawfile/agent/index.html`；漏同步资源视为未交付。

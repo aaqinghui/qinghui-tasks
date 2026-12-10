@@ -39,14 +39,14 @@
 
 ## P1：后端与多端同步
 
-- [DOING] 服务端计划、截止日、恢复、看板列和分类写入已进入当前同步收口分支；下一步部署同一版本并用双端同账号验收分类、清单状态和标签 tombstone。
+- [DONE] 服务端计划、截止日、恢复、彻底删除、看板列和分类写入已实现并合入 `main`；下一步只在真实部署上用双端同账号做设备回归。
 - [DONE] Go/关系型数据库后端骨架、初始建表和从 Python 服务的迁移。
 - [DONE] token 鉴权、任务 CRUD、标签与元数据读取。
 - [DONE] revision + mutation 同步、幂等、版本冲突处理。
 - [DONE] Android HTTP transport、Keystore 配置和前台/后台同步。
 - [DONE] Docker Compose；TLS/反向代理与备份仍需按部署环境完成。
 - [DONE] 通用外部日历订阅：ICS/WebCal、CalDAV、后台刷新和只读日历层。
-- [DOING] 清单颜色/归档、标签删除 tombstone、备份/S3 organizer 统一已实现并通过代码与构建门禁，待真实部署与双端设备回归。
+- [DONE] 清单颜色/归档、标签删除 tombstone、备份/S3 organizer 统一已实现并通过代码与构建门禁；真实部署与双端设备回归列入发布前验收。
 
 验收：两台客户端/CLI 通过同一后端同步同一任务；断网、重试、冲突均有测试。
 
@@ -55,6 +55,8 @@
 - [DONE] Go + Cobra `qinghui` CLI：`auth/task/metadata/config/doctor` 命名空间，
   支持 JSON、稳定退出码、设备授权登录、幂等创建和服务器 Agent 非交互调用。
 - [DONE] 自然语言 `task add` 与服务端解析结果。
+- [DONE] 软件内清辉助手：Pi 运行时、24 个工具、逐次审批、Markdown AST、会话历史与工具管理；见 `docs/AGENT_PAGE_UX.md`。
+- [DONE] Agent 工具覆盖最近删除、批量、清单/分类/标签/筛选器写入和农历重复；CLI 同步补齐。
 - [DONE] Codex Skill：首次服务器地址询问、设备登录、权限边界、幂等和安全重试。
 - [DOING] React 管理后台：注册趋势、用户、CLI 调用审计、筛选分页和单二进制嵌入；
   已完成 Go/前端测试、真实 SQLite 和浏览器验收，待 MySQL 与真实部署回归。
@@ -103,13 +105,13 @@
 - [DOING] 三端共享设计令牌和 `Qh*` 组件契约已定义；安卓与鸿蒙已有原生组件和 SVG 映射。鸿蒙需补齐清单新图标并更新导出检查，iOS 品牌组件迁移待做。
 - [DONE] 调研 DevEco/SDK 版本、ArkTS/ArkUI、Navigation、状态管理 V2、HTTP、RelationalStore、提醒、后台任务、Form Kit、测试与签名。
 - [DONE] Command Line Tools 26、SDK API 26、调试签名、模拟器和设备验收链路。
-- [DONE] `harmony/` Stage 工程骨架、Navigation、三个主分区、主题与安全区。
+- [DONE] `harmony/` Stage 工程骨架、Navigation、五个主分区、主题与安全区。
 - [DONE] RelationalStore 本地任务闭环和任务编辑器。
 - [BLOCKED] `reminderAgentManager` 代理提醒、完成/延后动作和重排对账：
   代码、纯逻辑测试和深链已完成；当前模拟器 `valid=0`，需进入平台控制名单的
   HarmonyOS 真机做实际通知与动作验收。
 - [DONE] 登录/注册、Asset Store 会话、HTTP revision pull/push、冲突和账号切换。
-- [TODO] WorkSchedulerExtensionAbility 后台定时同步与系统唤醒对账。
+- [DONE] WorkSchedulerExtensionAbility 后台定时同步与系统唤醒对账；S3 自动同步已接入，物理机长期后台策略仍待设备核对。
 - [DONE] 列表/日/三日/周/月/年六种日历视图、重复任务动态投影和四象限矩阵。
 - [DONE] 未来 7 天、已完成展开/折叠/隐藏、独立归档页和 200% 字体证据。
 - [DONE] 清单新建/归档/恢复、分类颜色/emoji、标签分组与安全删除。
@@ -131,7 +133,7 @@
 
 - `MainActivity.kt` 已降至 1994 行；编辑器草稿状态和最终数据刷新接线仍在应用壳，
   禁止把新功能继续堆入。
-- `SharedPreferences` 元数据与任务表不在同一事务，HTTP 同步前需迁移。
+- Android 元数据已迁移到 SQLite v21 的 `metadata_*` 表；旧 SharedPreferences 只用于一次性回填。
 - 默认 Android 镜像的系统导航条可能覆盖底栏；必须使用 WindowInsets 验收。
 - 真实 S3 环境未纳入自动测试，需保留 mock 与手工验收说明。
 - 自然语言日期解析容易受“下周一”“月底”“工作日”等语义影响，必须有边界测试。

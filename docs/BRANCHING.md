@@ -28,8 +28,9 @@
    ```
 
    worktree 放在仓库同级的 `../worktree/<repo-name>/<slug>`；本仓库示例为
-   `../worktree/qinghui-tasks/<slug>`。进入后先运行
-   `python3 tools/agent_worktree.py check`。不要在仓库主检出直接编辑或开分支。
+   `../worktree/qinghui-tasks/<slug>`。Orca 托管的 `/Users/liuyahui/orca/workspaces/<repo>/<任务>`
+   工作树视为等价隔离，只要不是主检出、分支不是 `main`、工作区干净且共享同一 git common dir。
+   进入后先运行 `python3 tools/agent_worktree.py check`。不要在仓库主检出直接编辑或开分支。
 
    只影响一端时使用对应的 `feat(android)/<slug>` 或 `feat(harmony)/<slug>`。一个跨端功能仍在
    同一个 `feat(both)/<slug>` 分支里完成，不拆成两条平台分支。
@@ -68,8 +69,9 @@
 3. release 分支只允许版本号、`docs/releases/<tag>.md`、`docs/DELIVERY.md` 和发版阻塞
    修复；不再合入新功能。
 4. 在 release 分支运行双端测试、构建和 CLI 检查。
-5. 在 release 分支打 `vX.Y.Z` tag 并推送；GitHub Actions 构建 Android 正式包，同时
-   附带最新 CLI tag 的 CLI/Skill，发布同一个 Release。
+5. 取得用户当轮明确的发布指令后，在 release 分支打 `vX.Y.Z` tag 并推送；GitHub Actions
+   构建 Android 正式包，同时附带最新 CLI tag 的 CLI/Skill，发布同一个 Release。用户说
+   “先别发”时只保留候选包，不推送、不打 tag。
 6. 发版后把 release 分支合回 `main`，推送 `main`，删除 release 分支。
 7. 如果不需要冻结或集中验收，可以直接在 `main` 上打 tag，但仍需完成同样的测试和
    更新日志。
@@ -88,4 +90,4 @@
 - 默认不运行真机或模拟器，不安装、启动、截图、点击或读取设备日志。不得自行派 Agent 去检查设备。
 - 历史交付记录中的 `android`、`harmony` 分支名只表示当时的构建来源，不是当前开发入口。
 
-当前迁移基线：Android `1.7.17 (50)`，HarmonyOS `0.3.15 (20)`。
+当前验收基线：Android `1.11.0 (59)`，HarmonyOS `1.11.0 (27)`；最新已发布版本为 `1.10.0 (58)` / `1.10.0 (26)`。

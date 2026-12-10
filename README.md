@@ -74,22 +74,23 @@
 | 多端同步 | 账号、工作区、revision 拉取/推送、冲突保留和 mutation 幂等 |
 | 外部日历 | ICS / WebCal 与 CalDAV 只读订阅；日程不进入任务统计和完成状态 |
 | 桌面与通知 | Android 今日、周历、快速添加入口；通知完成和延后动作 |
+| 清辉助手 | Android/HarmonyOS 内置 Pi 运行时；24 个工具、逐次审批、Markdown 渲染、会话历史/重命名/删除、模型与工具管理 |
 | 备份与兼容 | 本地 JSON、S3 兼容存储与 HTTP 增量同步 |
 
 ## 项目状态
 
 | 组件 | 技术 | 当前状态 |
 | --- | --- | --- |
-| Android | Kotlin、Jetpack Compose、SQLite | 1.9.1（57），主要开发线 |
-| HarmonyOS | ArkTS、ArkUI、Stage 模型 | 0.4.1（25），预览版 |
+| Android | Kotlin、Jetpack Compose、SQLite | 最新发布 1.10.0（58）；main 候选 1.11.0（59） |
+| HarmonyOS | ArkTS、ArkUI、Stage 模型 | 最新发布 1.10.0（26）；main 候选 1.11.0（27） |
 | 清辉服务端 | Go、GORM、MySQL / SQLite | 可自托管 |
 | 管理后台 | React、Go `embed` | 只读运行监控 |
-| CLI / Skill | Go、Cobra | 0.3.2，随 1.10.0 发布 |
+| CLI / Skill | Go、Cobra | 0.3.2，随 1.10.0 发布；main 为 0.3.3-dev |
 | iOS | SwiftUI | 开发中，尚不可交付 |
 
 目前还没有面向普通用户的应用商店安装包。Android 和 HarmonyOS 客户端可以从源码
-构建；CLI 有现成的 Release 构建。Android release 仍使用本机 debug 签名，不是正式
-发布签名。
+构建；CLI 有现成的 Release 构建。Android 正式包使用 release keystore 签名，最新已发布
+版本是 1.10.0（58）；main 上的 1.11.0（59）是发布冻结中的候选验收包。
 
 ## 快速开始
 

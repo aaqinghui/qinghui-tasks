@@ -3,6 +3,11 @@
 调研日期：2026-11-17。目标平台为 HarmonyOS NEXT / HarmonyOS 6 及以上，
 开发语言为 ArkTS，UI 使用 ArkUI 声明式开发。
 
+> 当前实现（2026-12-10）：本文开头的 SDK/运行时调研保留为历史资料。现已接入五个主分区、
+> 清辉助手（隐藏 ArkWeb + Pi Runtime，`AgentRuntimeHost.ets`）、Qh Markdown、农历和
+> S3 自动同步。当前实现入口见 `docs/harmony/ARCHITECTURE.md`、`docs/harmony/COMPONENTS.md`、
+> `docs/AGENT_PAGE_UX.md` 和 `docs/adr/0003-agent-page-architecture.md`。
+
 ## 1. 结论
 
 鸿蒙端适合用 **Stage 模型 + ArkTS + ArkUI** 重新实现客户端，不建议尝试复用

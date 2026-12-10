@@ -76,7 +76,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 输入 | `QhTextField` | 单行、多行、内嵌标签、错误、禁用；密码字段由平台安全输入提供眼睛显隐 |
 | 导航 | `QhTopBar` | 21/27 标题、13/18 或 11/15 mutedStrong 副标题 |
 | 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
-| 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
+| 导航 | `QhBottomBar` | 任务、矩阵、日历、我的、助手，按底栏偏好显示 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhConfirmDialog` / `QhSnackbar` | 说明、破坏性确认、撤销和错误提示 |
 | 反馈 | `QhSpinner` | Canvas + Animator 自绘；直径、描边、扫过角度和周期读取共享交互规则；不得直接使用平台 `LoadingProgress` |
