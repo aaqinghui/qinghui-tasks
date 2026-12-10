@@ -122,10 +122,16 @@ internal class TaskManualDragState(
 
     fun sourceAt(y: Float, handleSize: Float): Task? {
         val item = itemAt(y) ?: return null
-        val id = item.key as? String ?: return null
+        val task = taskFor(item) ?: return null
         val center = item.offset + item.size / 2f
-        if (abs(itemOffset(y) - center) > handleSize / 2 || !canMove(id)) return null
-        return byId[id]
+        if (abs(itemOffset(y) - center) > handleSize / 2 || !canMove(task.id)) return null
+        return task
+    }
+
+    private fun taskFor(item: LazyListItemInfo): Task? {
+        // Active rows are keyed "active-<taskId>" in TaskPage; the prefix keeps sections unique.
+        val key = item.key as? String ?: return null
+        return byId[key] ?: byId[key.removePrefix("active-")]
     }
 
     fun start(task: Task, y: Float) {
@@ -137,7 +143,7 @@ internal class TaskManualDragState(
         pointerY = y
         val task = dragging ?: return
         val item = itemAt(y)
-        val anchor = (item?.key as? String)?.let(byId::get)
+        val anchor = item?.let(::taskFor)
         target = if (item != null && anchor != null && anchor.id != task.id && anchor.manualGroup() == task.manualGroup()) {
             TaskReorder(task.id, anchor.id, task.manualGroup(), itemOffset(y) < item.offset + item.size / 2f)
         } else null
