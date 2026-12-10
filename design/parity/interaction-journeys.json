@@ -1,9 +1,9 @@
 {
   "version": 1,
   "androidReference": {
-    "commit": "a9860be",
-    "trial": "1.7.14 (47)",
-    "sha256": "00834133d5837171f98eb2324e8a38a7b888860fa43335661b48cef755ba7b75"
+    "commit": "726abec0",
+    "trial": "1.10.0 (58)",
+    "sha256": "458d65f6a64d14e924ce8f2e9a201f563afbbce9fb1da1399d5f8838f80da202"
   },
   "checkpoints": {
     "taskHome": {

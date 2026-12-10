@@ -34,6 +34,7 @@ MainActivity / MainShellState / Compose UI
         v
 TaskRepository + Metadata stores
         |
+        +---- AgentRuntimeHost (Pi runtime / 24 tools)
         +---- SQLite TaskDatabase
         +---- SQLite metadata tables (v21)
         +---- Keystore credential stores
@@ -161,7 +162,7 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 ## 9. HarmonyOS 客户端现状
 
 鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、
-数据模型、备份 JSON 和重复任务语义。当前已接入 Stage 工程、由同一个选中值驱动的四个主分区、
+数据模型、备份 JSON 和重复任务语义。当前已接入 Stage 工程、由同一个选中值驱动的五个主分区、
 `RelationalStore` 任务闭环、快速录入、任务编辑、重复投影、未来 7 天、
 已完成策略与归档、清单/分类/标签管理、组合筛选、自定义筛选器、范围搜索、
 六种日历视图、四象限矩阵、Qh 组件和共享行为向量，以及账号、安全会话、HTTP

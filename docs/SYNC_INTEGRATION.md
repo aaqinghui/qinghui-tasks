@@ -14,8 +14,7 @@
 - 离线编辑可以重试；冲突保留明确结果，不静默覆盖。
 - 外观、字号、底栏顺序、通知、完成策略和当前主页仍是设备本地偏好，不因本次同步丢失。
 
-允许不同的只有底层机制：Android 使用 SQLite/SharedPreferences，HarmonyOS 使用
-`RelationalStore`，服务器使用关系数据库。可见结构、状态和业务结果必须一致。
+允许不同的只有底层机制：Android 任务与元数据使用 SQLite（SharedPreferences 仅保留本地待同步标记和设置），HarmonyOS 使用 `RelationalStore`，服务器使用关系数据库。可见结构、状态和业务结果必须一致。
 
 ## 2. 审计结论
 
@@ -32,8 +31,8 @@
 | 标签删除 | 无 tombstone，可能在其他设备复活 | 新增标签 tombstone |
 | 命名筛选器 | 已有独立合并与 tombstone | 保持并回归 |
 | 看板列、今天计划、清单模板 | organizer 协议已接入 | 保持并回归 |
-| 手动 JSON 备份 | 两端 organizer 字段格式不一致 | 统一 `organizer`，兼容旧字段 |
-| S3 | Android 未读写 organizer，可能覆盖 Harmony 数据 | 合并并写回 organizer |
+| 手动 JSON 备份 | 两端统一 `organizer`，兼容旧字段 | 已修复，保持回归 |
+| S3 | 已读写统一 organizer，并按 `updatedAt` 合并（2026-12-10 修复） | 保持 S3/HTTP 字段往返测试 |
 | 思源（已移除） | 不再参与同步；旧任务/清单/分类/标签数据保留在本机 | 由 S3、HTTP 与本地备份承担完整路径 |
 | 外部日历 | 独立只读领域 | 不并入任务或 organizer |
 | 主题、字号、底栏、完成策略、主页 | 设备本地设计 | 不上传 |
@@ -113,7 +112,7 @@ HarmonyOS 的前台启动、回到前台和任务变更复用同一判定；手�
 - 服务端 `status=cancelled` 双向映射为本地放弃状态，`completed` 始终优先，恢复后按服务端状态
   重新计算。
 - 切号或退出前的待同步检测除任务和 organizer 外，还检查分类与命名筛选器是否有未确认的本地
-  编辑。Android 在分类/筛选器 SharedPreferences 中保存最小待同步标记，成功推送、拉取或 S3
+  编辑。Android 在 SQLite `metadata_state` 中保存分类/筛选器的最小待同步标记，成功推送、拉取或 S3
   备份后清除；鸿蒙复用 `categories.dirty` 和 `task_filters.dirty`。
 - 鸿蒙清单保留服务端 `sort`、`folderId` 和 `folders`，列表按 `sort` 再名称排序；手机端不提供
   文件夹管理入口，但备份/S3 合并保留这些字段。

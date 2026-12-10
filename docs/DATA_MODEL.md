@@ -126,6 +126,14 @@ Android 数据库 v21 起把清单、分类、标签、看板列、项目文件�
 旧 SharedPreferences 只用于这次回填，不再作为事实源。HarmonyOS 使用
 RelationalStore 的对应表。
 
+### agent_operations（移动端本地）
+
+Android SQLite 与 HarmonyOS RelationalStore 都保存助手工具操作记录：
+`id`（operationId）、`tool`、`status`（PENDING/DONE）、`task_id`、`expected_version`、
+`intent_json`、`result_json`、`error`、`created_at`、`updated_at`。它只用于本地幂等和
+崩溃恢复：工具执行前写 PENDING，成功后写 DONE；重放时先读该记录，再按当前任务状态或
+稳定对象 ID 对账。该表不进入 HTTP/S3 同步，账号切换时随本地数据清理。
+
 ### project
 
 `id`, `workspace_id`, `folder_id`, `name`, `color`, `icon`, `sort_order`,
@@ -488,3 +496,21 @@ SQLite 后续版本新增：
 5. 至少一个版本稳定后才移除旧存储读取路径。
 
 分类属于工作区元数据。服务端按工作区和分类 ID 记录版本与删除时间。客户在工作区内保留尚未上传的分类和删除标记，按[分类能力协商](API.md#分类同步能力协商)同步。外观与日程主页选择仍属设备偏好。
+
+## 数据链路审计清单
+
+新增或修改字段、表、同步协议、备份或 Agent 工具时，逐层核对并在交付记录留证据：
+
+| 层 | 必查 |
+| --- | --- |
+| 领域模型 | 字段类型、默认值、空值语义 |
+| Android SQLite | 列、迁移、旧值回退、读写测试 |
+| Harmony RelationalStore | 列、`addColumn` 可重复升级、旧值回退 |
+| HTTP DTO | create/patch 发送、pull 返回、缺失字段兼容 |
+| 服务端存储/API | 校验、工作区隔离、revision、tombstone、幂等 |
+| 备份/S3 | 导出、导入、合并、旧备份兼容、墓碑 |
+| CLI | flag、JSON 输出、退出码、幂等 |
+| Agent 工具 | schema、执行器/Store、审批、版本、结果字段 |
+| UI | 展示、编辑、排序、空态和同步状态 |
+
+每个字段至少标“已接 / 不适用 / 明确排除”；排除项写理由。没有只存在于一层的字段，才可声明链路完成。

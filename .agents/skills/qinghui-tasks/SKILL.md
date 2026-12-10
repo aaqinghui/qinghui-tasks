@@ -1,6 +1,6 @@
 ---
 name: qinghui-tasks
-description: "Create, inspect, complete, or move Qinghui Tasks schedules through an installed qinghui CLI when the user asks an agent to add an event, review their schedule, or manage their personal Qinghui account. Do not use to install the CLI or this skill."
+description: "Create, inspect, complete, move, restore, purge, batch-reschedule, or batch-move Qinghui Tasks schedules, and manage lists/categories/tags/filters through an installed qinghui CLI. Use when an agent is asked to add an event, review a schedule, manage a personal Qinghui account, or clean up recently deleted tasks. Do not use to install the CLI or this skill."
 ---
 
 # 清辉日程
@@ -98,6 +98,12 @@ qinghui --json task add \
   --sort-order 1024 \
   --task-timezone Asia/Shanghai \
   --all-day
+```
+
+农历重复使用 `--repeat-lunar MM-DD`：
+
+```bash
+qinghui --json task add --title "奶奶生日" --date 2026-12-10 --repeat-lunar 11-02
 ```
 
 `--checklist-item` 可重复，也可用 `--checklist-json '[{"title":"跑单测","completed":true}]'`

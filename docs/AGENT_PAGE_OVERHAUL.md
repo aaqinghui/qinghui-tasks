@@ -1,6 +1,6 @@
 # 助手页面改版：共同体验与实现文档
 
-- 状态：范围已确认，待实现
+- 状态：已实现并进入 1.10.0/1.11.0 验收包；发布冻结中，待需求方最终验收。历史检查项和文件名保留为规划记录；实际消息/思考/工具行集中在 `AgentMessageContent.kt` / `AgentMessageContent.ets`，审批为 `AgentApprovalSheet`，以源码符号为准。
 - 日期：2026-12-09
 - 分支：`feat(both)/agent-page-overhaul`
 - 适用范围：Android、HarmonyOS，共享 Pi Runtime 与协议
@@ -1115,9 +1115,9 @@ harmony/entry/src/main/ets/
 | 组件 | 用途 | 平台 |
 | --- | --- | --- |
 | `QhAgentModelMenu` | 模型名触发、搜索、模型列表、设置入口 | Android + Harmony |
-| `QhAgentThinkingRow` | 思考折叠行 | Android + Harmony |
-| `QhAgentToolRow` | 工具调用行、状态、详情 | Android + Harmony |
-| `QhAgentApprovalSheet` | 友好审批面板 | Android + Harmony |
+| `QhAgentThinkingRow`（源码 `AgentThinkingRow`） | 思考折叠行 | Android + Harmony |
+| `QhAgentToolRow`（源码 `AgentToolCallRow`） | 工具调用行、状态、详情 | Android + Harmony |
+| `QhAgentApprovalSheet`（源码 `AgentApprovalSheet`） | 友好审批面板 | Android + Harmony |
 | `QhAgentPromptChip` | 空态提示词标签（可复用 QhChip） | Android + Harmony |
 | `QhAgentSessionRow` | 历史会话行（标题/时间/更多） | Android + Harmony |
 

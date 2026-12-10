@@ -342,7 +342,7 @@ Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 o
 
 ### POST `/agent/commands`
 
-面向 CLI/Skill 的稳定入口，输入自然语言或结构化命令：
+面向 CLI/Skill 的稳定入口，只接受自然语言文本；结构化创建走 `POST /v1/tasks`：
 
 ```json
 {
