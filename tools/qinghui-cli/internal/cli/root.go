@@ -17,7 +17,8 @@ func NewRootCommand(app *App) *cobra.Command {
 		Example: `  qinghui auth login begin
   qinghui auth login finish
   qinghui task add "明天下午三点交周报 #工作 !高"
-  qinghui task list --from 2026-11-29 --to 2026-12-06`,
+  qinghui task list --from 2026-11-29 --to 2026-12-06
+  qinghui calendar events --from 2026-11-29 --to 2026-12-06`,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			switch cmd.Name() {
 			case "version", "completion", "help":
@@ -43,6 +44,7 @@ func NewRootCommand(app *App) *cobra.Command {
 	root.AddCommand(
 		newAuthCommand(app),
 		newTaskCommand(app),
+		newCalendarCommand(app),
 		newMetadataCommand(app),
 		newProjectCommand(app),
 		newCategoryCommand(app),

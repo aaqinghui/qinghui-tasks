@@ -10,9 +10,13 @@ import org.json.JSONObject
 
 class ExternalCalendarStore(
     context: Context,
-    databaseName: String = "qinghui_external_calendars.db",
+    databaseName: String = DATABASE_NAME,
 ) {
     private val helper = ExternalCalendarDatabase(context.applicationContext, databaseName)
+
+    companion object {
+        const val DATABASE_NAME = "qinghui_external_calendars.db"
+    }
 
     fun subscriptions(): List<ExternalCalendarSubscription> {
         val rows = mutableListOf<ExternalCalendarSubscription>()
@@ -88,6 +92,21 @@ class ExternalCalendarStore(
             }
         }
         return rows
+    }
+
+    fun event(id: String): ExternalEventOccurrence? {
+        if (id.isBlank()) return null
+        helper.readableDatabase.rawQuery(
+            """SELECT id, subscription_id, calendar_id, calendar_name, calendar_color, uid,
+                      recurrence_id, title, description, location, start_date, end_date,
+                      start_time, end_time, all_day, timezone, status, url, source_name, recurring
+               FROM external_events
+               WHERE id = ?
+               LIMIT 1""",
+            arrayOf(id),
+        ).use { cursor ->
+            return if (cursor.moveToNext()) cursor.toEvent() else null
+        }
     }
 
     fun replaceEvents(events: List<ExternalEventOccurrence>) {

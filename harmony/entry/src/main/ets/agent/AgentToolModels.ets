@@ -203,12 +203,128 @@ export class AgentTaskPage {
   tasks: AgentTask[];
   revision: number;
   truncated: boolean;
+  externalEvents: AgentExternalEvent[];
+  externalTruncated: boolean;
+  externalStatus: string;
+  externalFrom: string;
+  externalTo: string;
+  externalReason: string;
+  externalFetchedAt: string;
+  externalCoverageFrom: string;
+  externalCoverageTo: string;
+  warnings: string[];
 
-  constructor(tasks: AgentTask[], revision: number, truncated: boolean) {
+  constructor(
+    tasks: AgentTask[],
+    revision: number,
+    truncated: boolean,
+    externalEvents: AgentExternalEvent[] = [],
+    externalTruncated: boolean = false,
+    externalStatus: string = 'not_configured',
+    externalFrom: string = '',
+    externalTo: string = '',
+    externalReason: string = '',
+    externalFetchedAt: string = '',
+    externalCoverageFrom: string = '',
+    externalCoverageTo: string = '',
+    warnings: string[] = []
+  ) {
     this.tasks = tasks;
     this.revision = revision;
     this.truncated = truncated;
+    this.externalEvents = externalEvents;
+    this.externalTruncated = externalTruncated;
+    this.externalStatus = externalStatus;
+    this.externalFrom = externalFrom;
+    this.externalTo = externalTo;
+    this.externalReason = externalReason;
+    this.externalFetchedAt = externalFetchedAt;
+    this.externalCoverageFrom = externalCoverageFrom;
+    this.externalCoverageTo = externalCoverageTo;
+    this.warnings = warnings;
   }
+}
+
+/** Read-only external calendar event; returned beside tasks, never as a writable task. */
+export class AgentExternalEvent {
+  id: string;
+  title: string;
+  description: string;
+  location: string;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  allDay: boolean;
+  timezone: string;
+  status: string;
+  sourceName: string;
+  calendarName: string;
+  calendarColor: string;
+  recurring: boolean;
+  url: string;
+  readOnly: boolean = true;
+
+  constructor(id: string, title: string, startDate: string, endDate: string) {
+    this.id = id;
+    this.title = title;
+    this.startDate = startDate;
+    this.endDate = endDate;
+    this.description = '';
+    this.location = '';
+    this.startTime = '';
+    this.endTime = '';
+    this.allDay = false;
+    this.timezone = '';
+    this.status = 'confirmed';
+    this.sourceName = '';
+    this.calendarName = '';
+    this.calendarColor = '#5479D4';
+    this.recurring = false;
+    this.url = '';
+  }
+}
+
+/** Preloaded external events plus coverage metadata for one Agent session. */
+export class AgentExternalEventSnapshot {
+  events: AgentExternalEvent[] = [];
+  status: string = 'not_configured';
+  from: string = '';
+  to: string = '';
+  reason: string = '';
+  fetchedAt: string = '';
+  coverageFrom: string = '';
+  coverageTo: string = '';
+
+  constructor(events: AgentExternalEvent[] = [], status: string = 'not_configured') {
+    this.events = events;
+    this.status = status;
+  }
+}
+
+/** Coverage and availability metadata for the external-calendar portion of a task list. */
+export class AgentExternalMeta {
+  status: string = 'not_configured';
+  from: string = '';
+  to: string = '';
+  truncated: boolean = false;
+  readOnly: boolean = true;
+  available: boolean = false;
+  reason: string = '';
+  fetchedAt: string = '';
+  coverageFrom: string = '';
+  coverageTo: string = '';
+}
+
+/** Keyword matching for external events: title, description, location, source and calendar. */
+export function matchesExternalEventSearch(event: AgentExternalEvent, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return true;
+  }
+  const hit = (value: string): boolean => value.toLowerCase().includes(needle);
+  return hit(event.title) || hit(event.description) || hit(event.location) ||
+    hit(event.sourceName) || hit(event.calendarName);
 }
 
 export class AgentMutation {
@@ -556,6 +672,9 @@ export class AgentToolResult {
   message: string = '';
   task: AgentTask | null = null;
   tasks: AgentTask[] | null = null;
+  externalEvents: AgentExternalEvent[] | null = null;
+  externalEvent: AgentExternalEvent | null = null;
+  external: AgentExternalMeta | null = null;
   metadata: AgentMetadataSnapshot | null = null;
   project: AgentProject | null = null;
   category: AgentCategory | null = null;

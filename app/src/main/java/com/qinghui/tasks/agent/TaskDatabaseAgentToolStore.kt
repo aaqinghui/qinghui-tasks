@@ -3,6 +3,9 @@ package com.qinghui.tasks.agent
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.AgentOperationRecord
+import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
+import com.qinghui.tasks.data.ExternalCalendarStore
+import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.SavedTaskFilter
@@ -26,6 +29,8 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.qinghui.tasks.data.Task as DbTask
 
 /**
@@ -100,11 +105,36 @@ class TaskDatabaseAgentToolStore(
             .filter { it.matchesSearch(query.query.orEmpty(), metadata.projects, metadata.categories) }
             .toList()
         val limited = filtered.take(query.limit)
+        val external = externalEvents(query)
         return AgentTaskPage(
             tasks = limited,
             revision = maxOf(metadata.revision, filtered.maxOfOrNull { it.updatedAt } ?: 0L),
             truncated = filtered.size > limited.size,
+            externalEvents = external.events,
+            externalTruncated = external.truncated,
+            externalStatus = external.status,
+            externalFrom = external.from,
+            externalTo = external.to,
+            externalReason = external.reason,
+            externalFetchedAt = external.fetchedAt,
+            externalCoverageFrom = external.coverageFrom,
+            externalCoverageTo = external.coverageTo,
+            warnings = external.warnings,
         )
+    }
+
+    override suspend fun getExternalEvent(id: String): AgentExternalEvent? = withContext(Dispatchers.IO) {
+        val rawId = id.removePrefix(EXTERNAL_CALENDAR_ID_PREFIX)
+        if (rawId.isEmpty() || rawId == id) return@withContext null
+        if (!appContext.getDatabasePath(ExternalCalendarStore.DATABASE_NAME).exists()) {
+            return@withContext null
+        }
+        val store = ExternalCalendarStore(appContext)
+        try {
+            store.event(rawId)?.toAgentExternalEvent()
+        } finally {
+            store.close()
+        }
     }
 
     override suspend fun getTask(id: String, includeDeleted: Boolean): AgentTask? {
@@ -603,4 +633,105 @@ class TaskDatabaseAgentToolStore(
         is List<*> -> JSONArray().apply { value.forEach { put(toJsonValue(it)) } }
         else -> value
     }
+
+    /** External events only join the default all-status query without list or category narrowing. */
+    private fun includeExternalEvents(query: AgentTaskQuery): Boolean =
+        query.status == "all" && query.projectId == null && query.categoryId == null
+
+    private suspend fun externalEvents(query: AgentTaskQuery): ExternalAgentEventResult =
+        withContext(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val from = query.from ?: today.minusDays(30).toString()
+            val to = query.to ?: today.plusDays(90).toString()
+            if (!includeExternalEvents(query)) {
+                return@withContext ExternalAgentEventResult(
+                    status = "not_included",
+                    from = from,
+                    to = to,
+                    reason = "当前清单、分类或状态筛选不包含外部日程。",
+                )
+            }
+            if (!appContext.getDatabasePath(ExternalCalendarStore.DATABASE_NAME).exists()) {
+                return@withContext ExternalAgentEventResult(
+                    status = "not_configured",
+                    from = from,
+                    to = to,
+                    reason = "尚未配置外部日历。",
+                )
+            }
+            val store = ExternalCalendarStore(appContext)
+            try {
+                val subscriptions = store.subscriptions().filter { it.enabled }
+                if (subscriptions.isEmpty()) {
+                    return@withContext ExternalAgentEventResult(
+                        status = "not_configured",
+                        from = from,
+                        to = to,
+                        reason = "没有启用的外部日历订阅。",
+                    )
+                }
+                val matched = store.events(from, to)
+                    .asSequence()
+                    .map { it.toAgentExternalEvent() }
+                    .filter { it.matchesSearch(query.query.orEmpty()) }
+                    .sortedWith(
+                        compareBy<AgentExternalEvent> { it.startDate }
+                            .thenBy { if (it.allDay) "00:00" else it.startTime.ifBlank { "99:99" } }
+                            .thenBy { it.title },
+                    )
+                    .toList()
+                val syncing = subscriptions.all { it.lastSyncedAt.isBlank() }
+                ExternalAgentEventResult(
+                    events = matched.take(query.limit),
+                    truncated = matched.size > query.limit,
+                    status = if (syncing) "syncing" else "ok",
+                    from = from,
+                    to = to,
+                    reason = if (syncing) "外部日历正在首次同步。" else "",
+                    fetchedAt = subscriptions.mapNotNull { it.lastSyncedAt.takeIf(String::isNotBlank) }.maxOrNull().orEmpty(),
+                )
+            } catch (_: Exception) {
+                ExternalAgentEventResult(
+                    status = "error",
+                    from = from,
+                    to = to,
+                    reason = "外部日历读取失败。",
+                    warnings = listOf("外部日历读取失败，本次结果只包含清辉任务。"),
+                )
+            } finally {
+                store.close()
+            }
+        }
 }
+
+private data class ExternalAgentEventResult(
+    val events: List<AgentExternalEvent> = emptyList(),
+    val truncated: Boolean = false,
+    val status: String,
+    val from: String,
+    val to: String,
+    val reason: String = "",
+    val fetchedAt: String = "",
+    val coverageFrom: String = "",
+    val coverageTo: String = "",
+    val warnings: List<String> = emptyList(),
+)
+
+private fun ExternalEventOccurrence.toAgentExternalEvent(): AgentExternalEvent = AgentExternalEvent(
+    id = EXTERNAL_CALENDAR_ID_PREFIX + id,
+    title = title.ifBlank { "未命名日程" },
+    description = description,
+    location = location,
+    startDate = startDate,
+    endDate = endDate,
+    startTime = startTime,
+    endTime = endTime,
+    allDay = allDay,
+    timezone = timezone,
+    status = status,
+    sourceName = sourceName,
+    calendarName = calendarName,
+    calendarColor = calendarColor,
+    recurring = recurring,
+    url = url,
+)

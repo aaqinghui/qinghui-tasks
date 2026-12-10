@@ -57,6 +57,7 @@
 - [DONE] 自然语言 `task add` 与服务端解析结果。
 - [DONE] 软件内清辉助手：Pi 运行时、24 个工具、逐次审批、Markdown AST、会话历史与工具管理；见 `docs/AGENT_PAGE_UX.md`。
 - [DONE] Agent 工具覆盖最近删除、批量、清单/分类/标签/筛选器写入和农历重复；CLI 同步补齐。
+- [DONE] `task_list` 与 CLI `task list` 合并读取外部只读日程；外部事件保持独立存储，不写入任务表或任务统计。
 - [DONE] Codex Skill：首次服务器地址询问、设备登录、权限边界、幂等和安全重试。
 - [DOING] React 管理后台：注册趋势、用户、CLI 调用审计、筛选分页和单二进制嵌入；
   已完成 Go/前端测试、真实 SQLite 和浏览器验收，待 MySQL 与真实部署回归。

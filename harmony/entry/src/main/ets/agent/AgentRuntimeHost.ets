@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { connection } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
-import { AgentApproval } from './AgentToolModels';
+import { AgentApproval, AgentExternalEvent, AgentExternalEventSnapshot } from './AgentToolModels';
 import { AgentToolExecutor } from './AgentToolExecutor';
 import { executeToolJson } from './AgentToolBridge';
 import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
@@ -14,6 +14,14 @@ import { AgentPromptStore } from './AgentPromptStore';
 import { AgentHttpBridge } from './AgentHttpBridge';
 import { TaskRepository } from '../data/TaskRepository';
 import { parseMarkdownEvent } from './AgentMarkdownModels';
+import { ExternalCalendarCache } from '../data/ExternalCalendarCache';
+import { ExternalCalendarHttpClient, ExternalCalendarSession } from '../data/ExternalCalendarHttp';
+import { ExternalEventWindow } from '../data/ExternalCalendarModels';
+import { ExternalCalendarEvent } from '../data/ExternalCalendarModels';
+import { EXTERNAL_CALENDAR_CACHE_TTL_MS } from '../data/ExternalCalendarLogic';
+import { todayIso } from '../data/TaskLogic';
+import { addDaysIso } from '../data/RepeatProjection';
+import { agentExternalEventFrom } from './ExternalCalendarAgentSnapshot';
 
 const FIXED_ORIGIN = 'https://qinghui.local/';
 const WRITE_TOOLS: string[] = [
@@ -66,6 +74,10 @@ export class AgentRuntimeHost {
   private fixedOriginLoaded: boolean = false;
   private currentConversationId: string = '';
   private toolExecutor: AgentToolExecutor | undefined = undefined;
+  private abilityContext: common.UIAbilityContext | undefined = undefined;
+  private externalCalendarSnapshot: AgentExternalEventSnapshot = new AgentExternalEventSnapshot();
+  private externalCalendarRefreshing: boolean = false;
+  private externalCalendarGeneration: number = 0;
   private approvedOperations: Set<string> = new Set<string>();
   private markdownMessages: Map<string, string> = new Map<string, string>();
   private markdownStreaming: string = '';
@@ -256,7 +268,134 @@ export class AgentRuntimeHost {
     this.promptsReady = true;
     const repository = TaskRepository.shared();
     await repository.initialize(context);
-    this.toolExecutor = new AgentToolExecutor(new TaskRepositoryAgentToolStore(repository));
+    this.abilityContext = context;
+    this.toolExecutor = new AgentToolExecutor(
+      new TaskRepositoryAgentToolStore(repository, () => this.externalCalendarSnapshot)
+    );
+    this.refreshExternalCalendar();
+  }
+
+  /** Account switch, logout and 401 must drop the previous workspace's cached events. */
+  clearExternalCalendarSnapshot(): void {
+    this.externalCalendarGeneration += 1;
+    this.externalCalendarRefreshing = false;
+    this.externalCalendarSnapshot = new AgentExternalEventSnapshot();
+  }
+
+  /**
+   * The Agent bridge is synchronous, so external events are preloaded into memory. Refresh
+   * never blocks the Agent runtime; a failed optional calendar keeps the last snapshot.
+   */
+  refreshExternalCalendar(): void {
+    if (this.abilityContext === undefined || this.externalCalendarRefreshing) {
+      return;
+    }
+    this.externalCalendarRefreshing = true;
+    const generation = this.externalCalendarGeneration;
+    this.refreshExternalCalendarSnapshot(this.abilityContext, generation)
+      .catch((error: Error) => {
+        this.lastEvent = `external calendar refresh failed: ${String(error)}`;
+      })
+      .then(() => {
+        this.externalCalendarRefreshing = false;
+      });
+  }
+
+  private async refreshExternalCalendarSnapshot(
+    context: common.UIAbilityContext,
+    generation: number
+  ): Promise<void> {
+    await ExternalCalendarCache.shared().initialize(context);
+    const session = await ExternalCalendarSession.load();
+    if (generation !== this.externalCalendarGeneration) {
+      return;
+    }
+    const today = todayIso();
+    const window = new ExternalEventWindow(addDaysIso(today, -366), addDaysIso(today, 366));
+    if (!session.authenticated) {
+      const missing = new AgentExternalEventSnapshot([], 'not_configured');
+      missing.reason = '尚未登录清辉服务器或登录已失效。';
+      missing.from = addDaysIso(today, -30);
+      missing.to = addDaysIso(today, 90);
+      missing.coverageFrom = window.from;
+      missing.coverageTo = window.to;
+      this.externalCalendarSnapshot = missing;
+      return;
+    }
+    const subscriptions = await ExternalCalendarCache.shared().getSubscriptions(session.workspaceId);
+    if (generation !== this.externalCalendarGeneration) {
+      return;
+    }
+    const enabled = subscriptions.filter((subscription) => subscription.enabled);
+    if (enabled.length === 0) {
+      const missing = new AgentExternalEventSnapshot([], 'not_configured');
+      missing.reason = '没有启用的外部日历订阅。';
+      missing.from = addDaysIso(today, -30);
+      missing.to = addDaysIso(today, 90);
+      missing.coverageFrom = window.from;
+      missing.coverageTo = window.to;
+      this.externalCalendarSnapshot = missing;
+      return;
+    }
+    const cached = await ExternalCalendarCache.shared().getEvents(session.workspaceId, window);
+    if (generation !== this.externalCalendarGeneration) {
+      return;
+    }
+    let syncing = true;
+    let fetchedAt = '';
+    for (const subscription of enabled) {
+      if (subscription.lastSyncedAt.length > 0) {
+        syncing = false;
+        if (subscription.lastSyncedAt > fetchedAt) {
+          fetchedAt = subscription.lastSyncedAt;
+        }
+      }
+    }
+    const snapshot = new AgentExternalEventSnapshot(
+      cached.map((event: ExternalCalendarEvent) => agentExternalEventFrom(event)),
+      syncing ? 'syncing' : 'ok'
+    );
+    snapshot.from = addDaysIso(today, -30);
+    snapshot.to = addDaysIso(today, 90);
+    snapshot.coverageFrom = window.from;
+    snapshot.coverageTo = window.to;
+    snapshot.fetchedAt = fetchedAt;
+    this.externalCalendarSnapshot = snapshot;
+    if (await ExternalCalendarCache.shared().hasFreshWindow(
+      session.workspaceId, window, EXTERNAL_CALENDAR_CACHE_TTL_MS)) {
+      return;
+    }
+    try {
+      const client = new ExternalCalendarHttpClient(session.serverUrl, session.deviceId);
+      const remote = await client.listEvents(session.token, window);
+      await ExternalCalendarCache.shared().replaceWindowEvents(session.workspaceId, window, remote);
+      const refreshed = await ExternalCalendarCache.shared().getEvents(session.workspaceId, window);
+      if (generation !== this.externalCalendarGeneration) {
+        return;
+      }
+      const updated = new AgentExternalEventSnapshot(
+        refreshed.map((event: ExternalCalendarEvent) => agentExternalEventFrom(event)),
+        'ok'
+      );
+      updated.from = snapshot.from;
+      updated.to = snapshot.to;
+      updated.coverageFrom = window.from;
+      updated.coverageTo = window.to;
+      updated.fetchedAt = new Date().toISOString();
+      this.externalCalendarSnapshot = updated;
+    } catch (_) {
+      if (generation !== this.externalCalendarGeneration) {
+        return;
+      }
+      const stale = new AgentExternalEventSnapshot(snapshot.events, 'error');
+      stale.from = snapshot.from;
+      stale.to = snapshot.to;
+      stale.coverageFrom = window.from;
+      stale.coverageTo = window.to;
+      stale.fetchedAt = snapshot.fetchedAt;
+      stale.reason = '外部日历刷新失败，显示上次缓存。';
+      this.externalCalendarSnapshot = stale;
+    }
   }
 
   markdownSnapshot(): string {

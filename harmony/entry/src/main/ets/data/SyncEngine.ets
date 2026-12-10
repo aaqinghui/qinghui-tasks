@@ -74,6 +74,7 @@ import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
 import { ExternalCalendarCache } from './ExternalCalendarCache';
 import { publishExternalCalendarChanged } from './ExternalCalendarChangeBus';
+import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import {
   AutoSyncTarget,
   backgroundPostRunAction,
@@ -399,6 +400,7 @@ export class SyncEngine {
       // The local account is marked signed out even if secure storage cleanup fails.
     }
     try {
+      AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
       await this.externalCache.clearAll();
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'external cache cleared reason=session-expired');
@@ -548,6 +550,7 @@ export class SyncEngine {
         await this.settings.markSessionExpired();
         if (changesAccount) {
           this.backgroundScheduler.cancel();
+          AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
           await this.externalCache.clearAll();
           hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal', 'external cache cleared reason=account-switch');
           publishExternalCalendarChanged();
@@ -630,6 +633,7 @@ export class SyncEngine {
         this.backgroundScheduler.cancel();
         await this.repository.clearAllLocalAccountData();
         await this.reconcileRemindersAfterAccountClear();
+        AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
         await this.externalCache.clearAll();
         hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
           'external cache cleared reason=logout-no-account');
@@ -688,6 +692,7 @@ export class SyncEngine {
       this.backgroundScheduler.cancel();
       await this.settings.markSessionExpired();
       await this.secure.clear();
+      AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
       await this.externalCache.clearAll();
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'external cache cleared reason=logout');
@@ -727,6 +732,7 @@ export class SyncEngine {
       await this.reconcileRemindersAfterAccountClear();
       await this.settings.markSessionExpired();
       await this.secure.clear();
+      AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
       await this.externalCache.clearAll();
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'external cache cleared reason=forced-logout');
@@ -772,6 +778,7 @@ export class SyncEngine {
         this.backgroundScheduler.cancel();
         await this.settings.markSessionExpired();
         await this.secure.clear();
+        AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
         await this.externalCache.clearAll();
         hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
           'external cache cleared reason=forced-account-switch');

@@ -1,6 +1,6 @@
 # Agent 工具能力审计
 
-- 状态（2026-12-10）：当前运行时 24 个工具，CLI 已补齐任务字段、restore/purge、批量与清单/分类/标签/筛选器写入；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS` 为准。
+- 状态（2026-12-10）：当前运行时 24 个工具；`task_list`/`task_get` 合并读取外部只读日程，CLI 已补齐任务字段、restore/purge、批量、清单/分类/标签/筛选器写入和外部日程合并查询；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS` 为准。
 - 日期：2026-12-07（历史决策）；2026-12-10 更新当前状态
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
 - 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
@@ -65,7 +65,7 @@ CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是
 | 命名筛选器同步 | `POST /v1/filters/sync` | 按 `updatedAt`/`version` 合并 |
 | 任务清单项/父子任务/看板列 | `taskCreate`/`taskPatch` 字段 | CLI 未暴露 |
 | 增量同步 | `POST /v1/sync/pull`、`/push` | 客户端本地优先路线 |
-| 外部日历订阅/事件 | `/v1/external-calendars`、`/v1/external-events` | 独立领域，不应混入任务工具 |
+| 外部日历订阅/事件 | `/v1/external-calendars`、`/v1/external-events` | 独立存储/写入域；读取可由 `task_list` 合并并带 `readOnly` 标识（见 9.5），不混入任务写工具 |
 | 管理后台 | `/admin/api/v1/*` | 非 Agent 业务工具 |
 
 ### 3.3 Android/Harmony 本地 Repository 有、CLI 没有
@@ -269,7 +269,7 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 - 清单/分类/标签/筛选器写入：第一版只读 metadata；如用户需要“新建清单”，再单独评审。
 - 清单项、父子任务、看板列、日计划、模板、批量操作：本地 Repository 有能力，但第一版工具契约先不开放。
 - 最近删除恢复/彻底移除：第一版删除后不承诺在 Agent 页面撤销；恢复留在历史记录页。
-- 外部日历、同步协议、备份、管理后台：不属于任务工具。
+- 外部日历、同步协议、备份、管理后台：不属于任务写工具。外部日历在 2026-12-10 产品确认后由 `task_list`/`task_get` 只读合并（见 9.5）；仍不写入任务表，也不参与任务写工具的版本、审批和幂等流程。
 
 ## 9. 已确认的决策（2026-12-07）
 
@@ -321,6 +321,19 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 - 协议限制：`project_create/update` 的 `icon` 参数会返回 `UNSUPPORTED_FIELD`。本地 `TaskProject`、organizer 项目和 `/v1/projects` 都不保存项目图标；不新增服务端字段。
 - 共享运行时的工具行、审批字段和结果摘要同步更新；批量结果摘要为“已更新 N 个，失败 M 个”，彻底删除审批明确标注“不可恢复”。
 
+### 9.5 外部日程合并读取（2026-12-10，产品确认）
+
+产品确认：用户询问“最近的日程”“这周安排”或会议时，外部日程和清辉任务是同一份用户日程，不应要求用户或模型记住两个工具。读取合并、结果分域、写入隔离：
+
+- 不新增 `external_event_list`，工具目录仍为 24 个。`task_list` 一次返回 `tasks`（清辉任务，形状不变）和 `externalEvents`（外部只读日程），并附 `external` 元数据：`status`（`ok`/`syncing`/`not_configured`/`error`/`unsupported`/`cache_miss`/`not_included`）、实际窗口、`truncated`、`readOnly`、`available`、`reason`、`fetchedAt`、`coverageFrom`、`coverageTo`。
+- `task_get` 接受 `external::` ID，返回独立的 `externalEvent` 对象，不返回 `task`，因此不会生成任务业务卡或进入任务写语义。
+- 外部条目字段：`id`（`external::<server event id>`）、`readOnly: true`、`source: external_calendar`、`sourceName`、`calendarName`、`calendarColor`、`title`、`description`、`location`、`url`、`startDate`/`endDate`/`startTime`/`endTime`、`allDay`、`timezone`、事件 `status`、`recurring`。不提供 `version`、`completed`、`projectId`、`priority` 等任务字段。
+- 过滤规则：只有 `status=all`（默认）且未传 `projectId`/`categoryId` 时查询外部日程；`open`/`completed`/`deleted` 和清单/分类筛选不包含外部日程，`external.status=not_included` 说明原因。任务按原顺序返回，外部日程单独按日期/时间/标题排序；任务和外部日程各自按 `limit` 截断，分别返回 `truncated` 和 `external.truncated`。
+- 提示词要求模型把 `tasks` 和 `externalEvents` 合并成一条时间线作答，标明外部来源，不把外部日程计入任务完成率；`external.status` 不是 `ok` 时不得断言“没有外部日程”。
+- Android 读取独立 SQLite 缓存 `qinghui_external_calendars.db`；Harmony 由 `AgentRuntimeHost` 预加载独立 RelationalStore 缓存 `qinghui_external_calendar.db`，助手页打开时刷新，账号切换/退出/401 同时清空内存快照；CLI 在 `task list` 内合并 `GET /v1/tasks` 与 `GET /v1/external-events`，旧服务器 404 时保留任务结果并标记 `external.status=unsupported`。
+- 写工具在审批、读取版本和写 `AgentOperation` 之前拒绝 `external::`（含 `task_move`、批量、`parentId`），返回 `READ_ONLY_EXTERNAL_EVENT`；CLI 写命令在 `resolveTask` 前拒绝，不发起网络请求。
+- 外部日程仍只存在独立表/独立缓存，不写任务表、备份、矩阵、今天统计或任务同步 oplog；`external::` 只是 Agent 读取层的只读投影 ID，不是任务实体。
+
 ## 10. 当前状态与剩余缺口（2026-12-10）
 
 已完成：
@@ -330,17 +343,19 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 3. `docs/API.md` 已明确 `/agent/commands` 只接受自然语言；结构化创建走 `POST /v1/tasks`。
 4. Android/Harmony `AgentRuntimeHost` 已接真实工具执行器，使用本地 Repository + 同步、`operationId` 持久化和状态对账。
 5. Qh Agent UI、工具管理、审批和 Markdown 已接入两端。
+6. 外部日程已按 9.5 合并进 `task_list`/`task_get`；CLI `task list` 同步合并，写工具和写命令拒绝外部 ID。
 
 剩余缺口：
 
 - 运行时/Android/Harmony/schema 仍缺少一条自动测试同时校验 24 个工具的名称、数量和审批等级。
 - 元数据 update/delete 在“写入成功、DONE 未落盘”后的崩溃重放仍靠版本冲突，不全是状态对账。
-- 日计划、清单模板、周回顾、外部日历和看板列管理尚未开放为 Agent 工具；是否开放需要产品确认。
+- 日计划、清单模板、周回顾和看板列管理尚未开放为 Agent 工具；是否开放需要产品确认。
+- Harmony 外部快照只覆盖今天前后约一年；超出覆盖范围时返回 `cache_miss`，后续可补按需刷新。
 
 ## 11. 新增或修改工具的工作流
 
 1. 先盘生产能力：CLI 命令/flag、服务端 API、Android/Harmony 本地 Repository、UI 动作；分类只读/写入/破坏性、审批、幂等和版本来源。
-2. 明确开放/不开放及理由；不把“本地 Repository 有”自动当成产品范围，日计划、模板、周回顾、外部日历需要产品确认后再开放。
+2. 明确开放/不开放及理由；不把“本地 Repository 有”自动当成产品范围。外部日历已于 2026-12-10 产品确认为 `task_list` 的只读合并读取（见 9.5）；日计划、模板、周回顾仍需产品确认后再开放。
 3. 同一提交修改：`tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels`、两端执行器/Store、工具管理说明和审批摘要。
 4. 增加契约测试：四层名称/数量一致；读工具不进审批；写工具不能绕过审批；关闭后 allowlist 和 `TOOL_DISABLED` 都生效；`operationId` 重放和版本冲突。
 5. 重新构建运行时并同步 `app/src/main/assets/agent/index.html` 与 `harmony/entry/src/main/resources/rawfile/agent/index.html`；漏同步资源视为未交付。

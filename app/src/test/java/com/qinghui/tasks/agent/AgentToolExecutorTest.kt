@@ -1125,4 +1125,196 @@ class AgentToolExecutorTest {
         assertTrue(deletedFilter.ok)
         assertTrue(runBlocking { store.metadata().filters.none { it.id == filterId } })
     }
+
+    private fun externalEvent(
+        id: String,
+        title: String,
+        startDate: String,
+        startTime: String = "",
+        sourceName: String = "飞书",
+        location: String = "",
+    ): AgentExternalEvent = AgentExternalEvent(
+        id = "external::$id",
+        title = title,
+        location = location,
+        startDate = startDate,
+        endDate = startDate,
+        startTime = startTime,
+        endTime = startTime,
+        sourceName = sourceName,
+        calendarName = "项目日历",
+    )
+
+    @Test
+    fun taskListReturnsSeparateExternalEvents() = runBlocking {
+        val store = InMemoryAgentToolStore(
+            tasks = mapOf(
+                "task_own" to AgentTask(
+                    id = "task_own",
+                    title = "交周报",
+                    projectId = "work",
+                    dueDate = "2026-12-09",
+                ),
+            ),
+            externalEvents = listOf(
+                externalEvent("evt_feishu_1", "飞书评审", "2026-12-10", "14:00", location = "会议室 A"),
+                externalEvent("evt_ics_1", "外部培训", "2026-12-12", sourceName = "团队 ICS"),
+            ),
+        )
+        val (executor, _) = executor(store)
+        val result = executor.execute(
+            AgentToolCall(
+                name = "task_list",
+                arguments = mapOf("from" to "2026-12-01", "to" to "2026-12-31"),
+            ),
+        )
+        assertTrue("expected success, got ${result.code}: ${result.message}", result.ok)
+        val tasks = result.data["tasks"] as List<*>
+        assertEquals(1, tasks.size)
+        assertEquals("task_own", (tasks.first() as Map<*, *>)["id"])
+        val events = result.data["externalEvents"] as List<*>
+        assertEquals(2, events.size)
+        val external = events.first() as Map<*, *>
+        assertEquals("external::evt_feishu_1", external["id"])
+        assertEquals("飞书评审", external["title"])
+        assertEquals("飞书", external["sourceName"])
+        assertEquals(true, external["readOnly"])
+        val metadata = result.data["external"] as Map<*, *>
+        assertEquals("ok", metadata["status"])
+        assertEquals(true, metadata["readOnly"])
+        assertEquals("2026-12-01", metadata["from"])
+        assertEquals("2026-12-31", metadata["to"])
+    }
+
+    @Test
+    fun taskListFiltersExternalEvents() = runBlocking {
+        val store = InMemoryAgentToolStore(
+            tasks = mapOf(
+                "task_own" to AgentTask(
+                    id = "task_own",
+                    title = "交周报",
+                    projectId = "work",
+                    dueDate = "2026-12-09",
+                ),
+            ),
+            externalEvents = listOf(
+                externalEvent("evt_1", "飞书评审", "2026-12-10", sourceName = "飞书"),
+                externalEvent("evt_2", "外部培训", "2026-12-12", sourceName = "团队 ICS"),
+            ),
+        )
+        val (executor, _) = executor(store)
+        val keyword = executor.execute(
+            AgentToolCall(
+                name = "task_list",
+                arguments = mapOf("from" to "2026-12-01", "to" to "2026-12-31", "query" to "飞书"),
+            ),
+        )
+        assertTrue(keyword.ok)
+        assertEquals(0, (keyword.data["tasks"] as List<*>).size)
+        assertEquals(1, (keyword.data["externalEvents"] as List<*>).size)
+
+        val open = executor.execute(
+            AgentToolCall(
+                name = "task_list",
+                arguments = mapOf("from" to "2026-12-01", "to" to "2026-12-31", "status" to "open"),
+            ),
+        )
+        assertTrue(open.ok)
+        assertTrue((open.data["externalEvents"] as List<*>).isEmpty())
+        assertEquals("not_included", (open.data["external"] as Map<*, *>)["status"])
+
+        val project = executor.execute(
+            AgentToolCall(
+                name = "task_list",
+                arguments = mapOf("from" to "2026-12-01", "to" to "2026-12-31", "projectId" to "work"),
+            ),
+        )
+        assertTrue(project.ok)
+        assertEquals(1, (project.data["tasks"] as List<*>).size)
+        assertTrue((project.data["externalEvents"] as List<*>).isEmpty())
+    }
+
+    @Test
+    fun taskGetReturnsExternalEventEnvelope() = runBlocking {
+        val store = InMemoryAgentToolStore(
+            externalEvents = listOf(externalEvent("evt_1", "飞书评审", "2026-12-10", "14:00")),
+        )
+        val (executor, _) = executor(store)
+        val result = executor.execute(
+            AgentToolCall("task_get", mapOf("taskId" to "external::evt_1")),
+        )
+        assertTrue("expected success, got ${result.code}: ${result.message}", result.ok)
+        assertEquals(true, result.data["readOnly"])
+        val external = result.data["externalEvent"] as Map<*, *>
+        assertEquals("飞书评审", external["title"])
+        assertEquals(true, external["readOnly"])
+        assertFalse(result.data.containsKey("task"))
+    }
+
+    @Test
+    fun writeToolsRejectExternalEventIds() = runBlocking {
+        val store = InMemoryAgentToolStore(
+            externalEvents = listOf(externalEvent("evt_1", "飞书评审", "2026-12-10", "14:00")),
+        )
+        val (executor, _) = executor(store)
+        val update = executor.execute(
+            AgentToolCall(
+                name = "task_update",
+                arguments = mapOf(
+                    "taskId" to "external::evt_1",
+                    "expectedVersion" to 1,
+                    "patch" to mapOf("title" to "改名"),
+                ),
+                operationId = "external-update",
+                approval = AgentApproval.PREVIEW_CONFIRMED,
+            ),
+        )
+        assertFalse(update.ok)
+        assertEquals("READ_ONLY_EXTERNAL_EVENT", update.code)
+
+        val move = executor.execute(
+            AgentToolCall(
+                name = "task_move",
+                arguments = mapOf(
+                    "taskId" to "external::evt_1",
+                    "projectId" to "inbox",
+                    "expectedVersion" to 1,
+                ),
+                operationId = "external-move",
+                approval = AgentApproval.EXPLICIT_CONFIRMED,
+            ),
+        )
+        assertFalse(move.ok)
+        assertEquals("READ_ONLY_EXTERNAL_EVENT", move.code)
+
+        val complete = executor.execute(
+            AgentToolCall(
+                name = "task_complete",
+                arguments = mapOf(
+                    "taskId" to "external::evt_1",
+                    "expectedVersion" to 1,
+                    "completed" to true,
+                ),
+                operationId = "external-complete",
+                approval = AgentApproval.EXPLICIT_CONFIRMED,
+            ),
+        )
+        assertFalse(complete.ok)
+        assertEquals("READ_ONLY_EXTERNAL_EVENT", complete.code)
+
+        val batch = executor.execute(
+            AgentToolCall(
+                name = "task_batch_reschedule",
+                arguments = mapOf(
+                    "tasks" to listOf(mapOf("taskId" to "external::evt_1", "expectedVersion" to 1)),
+                    "dueDate" to "2026-12-20",
+                ),
+                operationId = "external-batch",
+                approval = AgentApproval.EXPLICIT_CONFIRMED,
+            ),
+        )
+        assertFalse(batch.ok)
+        assertEquals("READ_ONLY_EXTERNAL_EVENT", batch.code)
+        assertTrue(store.operations.isEmpty())
+    }
 }

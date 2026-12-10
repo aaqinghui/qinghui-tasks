@@ -574,7 +574,7 @@ const QINGHUI_TOOLS = [
   nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
     kind: opt(str()),
   })),
-  nativeTool("task_list", "查询任务；结果可能被 limit 截断。", obj({
+  nativeTool("task_list", "查询任务和外部只读日程。返回 tasks、externalEvents 和 external 元数据；externalEvents 是外部只读日程，不能修改、完成、删除或移动。查询日程/会议时用 status=all（默认）；status=open/completed/deleted 或传 projectId/categoryId 时不返回外部日程。不传 from/to 时，外部日程默认今天前 30 天到后 90 天；结果可能被 limit 截断。", obj({
     from: opt(str()),
     to: opt(str()),
     projectId: opt(str()),
@@ -583,7 +583,7 @@ const QINGHUI_TOOLS = [
     query: opt(str()),
     limit: opt(num()),
   })),
-  nativeTool("task_get", "按完整 ID 读取任务；includeDeleted 可读取最近删除中的任务。", obj({
+  nativeTool("task_get", "按完整 ID 读取任务或外部只读日程；外部日程返回 externalEvent。includeDeleted 可读取最近删除中的任务。", obj({
     taskId: str(),
     includeDeleted: opt(bool()),
   })),

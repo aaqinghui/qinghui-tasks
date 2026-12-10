@@ -16,7 +16,7 @@ export const WRITE_TOOLS = [
 const TOOL_LABELS = {
   current_time: "获取当前时间",
   metadata_list: "读取清单与分类",
-  task_list: "查询任务",
+  task_list: "查询任务与日程",
   task_get: "读取任务",
   task_create: "创建任务",
   task_update: "修改任务",
@@ -97,11 +97,27 @@ export function taskOf(data) {
   if (!value) {
     return null;
   }
+  if (value.readOnly === true) {
+    return null;
+  }
   const nested = object(value.task);
   if (nested) {
     return nested;
   }
   return typeof value.id === "string" && typeof value.title === "string" ? value : null;
+}
+
+/** `task_get` returns external calendar events under `externalEvent`, never as a task. */
+export function externalEventOf(data) {
+  const value = object(data);
+  if (!value) {
+    return null;
+  }
+  const nested = object(value.externalEvent);
+  if (nested) {
+    return nested;
+  }
+  return value.readOnly === true && typeof value.id === "string" ? value : null;
 }
 
 /** Metadata may be returned directly (Android) or under `metadata` (Harmony). */
@@ -186,7 +202,7 @@ export function summarizeToolInput(name, args, context = {}) {
       if (from.length > 0 && to.length > 0) parts.push(`${from} 至 ${to}`);
       else if (from.length > 0) parts.push(`${from} 起`);
       else if (to.length > 0) parts.push(`截至 ${to}`);
-      return parts.length > 0 ? `查询${parts.join(" · ")}` : "查询任务";
+      return parts.length > 0 ? `查询${parts.join(" · ")}` : "查询任务与日程";
     }
     case "task_create": {
       const parts = [];
@@ -297,14 +313,25 @@ export function summarizeToolResult(name, data, isError, context = {}) {
     case "task_list": {
       const value = object(data);
       const tasks = value && Array.isArray(value.tasks) ? value.tasks : [];
-      if (tasks.length === 0) {
-        return "没有匹配的任务";
+      const events = value && Array.isArray(value.externalEvents) ? value.externalEvents : [];
+      if (tasks.length === 0 && events.length === 0) {
+        return "没有匹配的任务或外部日程";
       }
-      return value && value.truncated === true
-        ? `共 ${tasks.length} 条任务，结果已截断`
-        : `共 ${tasks.length} 条任务`;
+      const parts = [];
+      if (tasks.length > 0) parts.push(`${tasks.length} 条任务`);
+      if (events.length > 0) parts.push(`${events.length} 条外部日程`);
+      const truncated = value && (value.truncated === true || value.externalTruncated === true);
+      const external = value && object(value.external);
+      const unavailable = external && external.status !== "ok" && external.status !== "not_included"
+        ? "，外部日历不可用"
+        : "";
+      return `共 ${parts.join("、")}${truncated ? "，结果已截断" : ""}${unavailable}`;
     }
     case "task_get": {
+      const external = externalEventOf(data);
+      if (external) {
+        return "外部日程 · 只读";
+      }
       const task = taskOf(data);
       if (!task) return "";
       const status = task.completed === true ? "已完成" : "未完成";

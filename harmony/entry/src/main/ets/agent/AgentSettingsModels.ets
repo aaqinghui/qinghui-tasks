@@ -25,8 +25,8 @@ export class AgentToolCatalog {
     return [
       new AgentToolInfo('current_time', '获取当前时间', '读取当前日期、时间、星期和时区。', false, 1),
       new AgentToolInfo('metadata_list', '读取清单与分类', '读取清单、分类、标签和筛选器。', false),
-      new AgentToolInfo('task_list', '查询任务', '按日期、清单或关键词查询任务。', false),
-      new AgentToolInfo('task_get', '查看任务详情', '按任务 ID 读取完整任务。', false),
+      new AgentToolInfo('task_list', '查询任务与日程', '按日期、清单或关键词查询任务和外部只读日程；externalEvents 条目只读，不能修改。', false),
+      new AgentToolInfo('task_get', '查看详情', '按任务 ID 或外部日程 ID 读取详情；外部日程返回 externalEvent。', false),
       new AgentToolInfo('task_create', '创建任务', '创建任务，执行前需要你确认。', true),
       new AgentToolInfo('task_update', '修改任务', '修改任务字段，执行前需要你确认。', true),
       new AgentToolInfo('task_complete', '完成或恢复任务', '完成或恢复任务，执行前需要你确认。', true),
