@@ -247,6 +247,8 @@ func newTaskListCommand(app *App) *cobra.Command {
 			}
 			if response.Truncated {
 				app.Warn(fmt.Sprintf("任务结果已达到 limit=%d，可能还有未显示任务。", limit))
+			} else if len(response.Tasks) == requestLimit {
+				app.Warn(fmt.Sprintf("任务结果达到 %d 条，可能还有未显示任务。", requestLimit))
 			}
 			if response.External.Truncated {
 				app.Warn(fmt.Sprintf("外部日程结果已达到 limit=%d，可能还有未显示日程。", limit))

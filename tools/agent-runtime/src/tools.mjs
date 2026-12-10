@@ -322,9 +322,10 @@ export function summarizeToolResult(name, data, isError, context = {}) {
       if (events.length > 0) parts.push(`${events.length} 条外部日程`);
       const truncated = value && (value.truncated === true || value.externalTruncated === true);
       const external = value && object(value.external);
-      const unavailable = external && external.status !== "ok" && external.status !== "not_included"
-        ? "，外部日历不可用"
-        : "";
+      let unavailable = "";
+      if (external && external.status !== "ok" && external.status !== "not_included") {
+        unavailable = external.status === "syncing" ? "，外部日历同步中" : "，外部日历不可用";
+      }
       return `共 ${parts.join("、")}${truncated ? "，结果已截断" : ""}${unavailable}`;
     }
     case "task_get": {

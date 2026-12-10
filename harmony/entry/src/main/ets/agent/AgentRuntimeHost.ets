@@ -294,6 +294,17 @@ export class AgentRuntimeHost {
     const generation = this.externalCalendarGeneration;
     this.refreshExternalCalendarSnapshot(this.abilityContext, generation)
       .catch((error: Error) => {
+        if (generation === this.externalCalendarGeneration) {
+          const current = this.externalCalendarSnapshot;
+          const failed = new AgentExternalEventSnapshot(current.events, 'error');
+          failed.from = current.from;
+          failed.to = current.to;
+          failed.coverageFrom = current.coverageFrom;
+          failed.coverageTo = current.coverageTo;
+          failed.fetchedAt = current.fetchedAt;
+          failed.reason = '外部日历读取失败，显示上次缓存。';
+          this.externalCalendarSnapshot = failed;
+        }
         this.lastEvent = `external calendar refresh failed: ${String(error)}`;
       })
       .then(() => {

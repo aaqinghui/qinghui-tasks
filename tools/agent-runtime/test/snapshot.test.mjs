@@ -235,6 +235,14 @@ assert.equal(
   "共 1 条任务，外部日历不可用",
 );
 assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [],
+    externalEvents: [{ title: "飞书评审", readOnly: true }],
+    external: { status: "syncing" },
+  }, false),
+  "共 1 条外部日程，外部日历同步中",
+);
+assert.equal(
   summarizeToolResult("task_get", {
     externalEvent: { id: "external::evt_1", title: "飞书评审", readOnly: true },
   }, false),

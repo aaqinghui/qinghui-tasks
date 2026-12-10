@@ -188,3 +188,45 @@ func TestTaskWriteRejectsExternalEventID(t *testing.T) {
 		t.Fatal("server must not be called for an external event ID")
 	}
 }
+
+func TestTaskListTextShowsExternalSection(t *testing.T) {
+	app, configPath := externalListApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/tasks":
+			writeTaskListResponse(t, w)
+		case "/v1/external-events":
+			writeExternalEventsResponse(t, w)
+		default:
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+	})
+	if err := runApp(t, app, "--config", configPath, "task", "list"); err != nil {
+		t.Fatal(err)
+	}
+	output := app.Out.(*bytes.Buffer).String()
+	for _, want := range []string{"交周报", "外部日程（只读）", "飞书评审", "飞书"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("output missing %q: %s", want, output)
+		}
+	}
+}
+
+func TestTaskAddRejectsExternalParent(t *testing.T) {
+	serverCalled := false
+	app, configPath := externalListApp(t, func(w http.ResponseWriter, r *http.Request) {
+		serverCalled = true
+		t.Errorf("external event IDs must be rejected before the server call")
+	})
+	err := runApp(t, app, "--config", configPath, "--json", "task", "add",
+		"--title", "子任务", "--parent", "external::evt_1")
+	if err == nil {
+		t.Fatal("expected a read-only error")
+	}
+	mapped := MapError(err)
+	if mapped.Code != "READ_ONLY_EXTERNAL_EVENT" || mapped.ExitCode != 2 {
+		t.Fatalf("mapped = %s/%d", mapped.Code, mapped.ExitCode)
+	}
+	if serverCalled {
+		t.Fatal("server must not be called for an external parent ID")
+	}
+}
