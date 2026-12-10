@@ -111,3 +111,29 @@ class MetadataDaoSemanticsTest {
         )
     }
 }
+
+class SavedFilterIdentityTest {
+    @Test
+    fun createUsesProvidedAgentId() {
+        val filter = defineSavedFilter(
+            rows = emptyList(),
+            original = null,
+            name = "高优先级",
+            criteria = TaskFilterCriteria(),
+            id = "filter_agent_fixed",
+        )
+        assertEquals("filter_agent_fixed", filter?.id)
+    }
+
+    @Test
+    fun createGeneratesIdWhenNotProvided() {
+        val filter = defineSavedFilter(
+            rows = emptyList(),
+            original = null,
+            name = "高优先级",
+            criteria = TaskFilterCriteria(),
+        )
+        assertTrue(filter?.id?.startsWith("filter_") == true)
+        assertTrue(filter?.id != "filter_agent_fixed")
+    }
+}

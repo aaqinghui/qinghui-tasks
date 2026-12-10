@@ -100,6 +100,15 @@ class AgentSettingsTest {
     }
 
     @Test
+    fun introducedAfterUsesTheToolIntroductionVersion() {
+        val secondWave = AgentToolCatalog.tools.filter { it.sinceVersion == 2 }.map { it.name }.toSet()
+        assertEquals(secondWave, AgentToolCatalog.introducedAfter(1).toSet())
+        assertEquals(setOf("current_time"), AgentToolCatalog.introducedAfter(0).toSet() - secondWave)
+        assertTrue(AgentToolCatalog.upgradeEnabled(emptySet(), 1).containsAll(secondWave))
+        assertTrue(AgentToolCatalog.upgradeEnabled(emptySet(), 2).isEmpty())
+    }
+
+    @Test
     fun secondWaveToolsPinTheirCatalogVersion() {
         val since = AgentToolCatalog.tools.associate { it.name to it.sinceVersion }
         assertEquals(1, since["current_time"])

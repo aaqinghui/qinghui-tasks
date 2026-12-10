@@ -79,6 +79,18 @@ internal class HttpTaskPush(
                 sendBatch(entries.filterNot { it.mutationId in rejected || it.createsChildOf(rejectedTasks) })
                 return
             }
+            if (failure.status == 409 && failure.code == "TASK_PURGED") {
+                if (entries.size == 1) {
+                    val entry = entries.single()
+                    database.purgeAfterServerRejection(entry, System.currentTimeMillis())
+                    rejections[entry.taskId] = "任务已被彻底删除，无法恢复"
+                } else {
+                    val middle = entries.size / 2
+                    sendBatch(entries.subList(0, middle))
+                    sendBatch(entries.subList(middle, entries.size))
+                }
+                return
+            }
             if (failure.status in setOf(400, 404, 422)) {
                 if (entries.size == 1) {
                     val entry = entries.single()
