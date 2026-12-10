@@ -127,6 +127,92 @@ class TaskFilterTest {
     }
 
     @Test
+    fun mainPageKeepsCompletedAndAbandonedTasksForSectionsAndBoardColumns() {
+        val completed = work.copy(id = "completed", projectId = "inbox", completed = true)
+        val abandoned = work.copy(id = "abandoned", projectId = "inbox", kanbanStatus = "abandoned")
+
+        assertTrue(TaskFilterCriteria().matchesTaskPage(completed, today))
+        assertTrue(TaskFilterCriteria().matchesTaskPage(abandoned, today))
+        assertFalse(TaskFilterCriteria().matches(abandoned, today))
+
+        val visible = visibleTasksForPage(
+            targetTab = TaskTab.Inbox,
+            tasks = listOf(completed, abandoned),
+            projects = emptyList(),
+            kanbanStatuses = emptyList(),
+            criteria = TaskFilterCriteria(),
+            query = "",
+            taskSortMode = TaskSortMode.Date,
+            calendarRange = today to today,
+            calendarCategoryIds = emptySet(),
+            calendarProjectId = "全部",
+            calendarTagId = "全部",
+            externalCalendarTasks = emptyList(),
+            actualTodayDate = today,
+        )
+
+        assertEquals(setOf("completed", "abandoned"), visible.map { it.id }.toSet())
+    }
+
+    @Test
+    fun manualSortKeepsExpandedRepeatOccurrences() {
+        val daily = Task(
+            id = "daily-manual",
+            title = "每日任务",
+            dueDate = "2026-11-10",
+            repeatJson = """{"enabled":true,"type":"daily","interval":1}""",
+            projectId = "project-a",
+            sortOrder = 10L,
+        )
+        val other = Task(
+            id = "other-manual",
+            title = "另一项",
+            dueDate = "2026-11-14",
+            projectId = "project-a",
+            sortOrder = 20L,
+        )
+
+        val visible = visibleTasksForPage(
+            targetTab = TaskTab.Lists,
+            tasks = listOf(daily, other),
+            projects = emptyList(),
+            kanbanStatuses = emptyList(),
+            criteria = TaskFilterCriteria(
+                projectId = "project-a",
+                dateScope = TaskFilterDateScope.Overdue,
+            ),
+            query = "",
+            taskSortMode = TaskSortMode.Manual,
+            calendarRange = today to today,
+            calendarCategoryIds = emptySet(),
+            calendarProjectId = "全部",
+            calendarTagId = "全部",
+            externalCalendarTasks = emptyList(),
+            actualTodayDate = today,
+        )
+
+        assertEquals(6, visible.size)
+        assertTrue(visible.any { it.repeatInstanceDate == "2026-11-14" })
+        assertTrue(visible.any { it.id == "other-manual" })
+    }
+
+    @Test
+    fun pageSearchStripsHashPrefixForTagNames() {
+        val tag = com.qinghui.tasks.data.ProjectTag(id = "tag-work", name = "工作")
+        val project = com.qinghui.tasks.data.TaskProject(
+            id = "project-a",
+            name = "清单",
+            color = "#5479D4",
+            tags = listOf(tag),
+        )
+        val tagged = work.copy(tagIdsJson = """["tag-work"]""")
+
+        assertTrue(tagged.matchesTaskQuery("#工作", mapOf(project.id to project), emptyList()))
+        assertTrue(tagged.matchesTaskQuery("工作", mapOf(project.id to project), emptyList()))
+        assertFalse(tagged.matchesTaskQuery("#生活", mapOf(project.id to project), emptyList()))
+    }
+
+    @Test
     fun mergeKeepsTheNewestFilterVersionIncludingTombstone() {
         val old = SavedTaskFilter(id = "filter", name = "旧名字", updatedAt = 100, version = 1)
         val new = old.copy(name = "新名字", updatedAt = 200, version = 2)

@@ -15,14 +15,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -44,14 +42,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
-import com.qinghui.tasks.ControlSurface
 import com.qinghui.tasks.AgentProtocols
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
+import com.qinghui.tasks.QhInputSheetWindow
 import com.qinghui.tasks.Surface
 import com.qinghui.tasks.appearance.qhMenuUsesBottom
+import com.qinghui.tasks.interaction.QhInteractionRules
 
 internal data class QhAgentModelItem(
     val id: String,
@@ -261,25 +260,25 @@ internal fun QhAgentModelMenu(
                 onDismissRequest = ::close,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
+                val dark = Surface.luminance() < 0.5f
+                QhInputSheetWindow(drawOwnScrim = true, lightStatus = !dark, lightNavigation = !dark)
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        Modifier.matchParentSize().clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null,
-                            onClick = ::close,
-                        ),
+                    QhScrim(
+                        alpha = QhInteractionRules.scrimAlpha("bottomMenu"),
+                        onClick = ::close,
+                        onClickLabel = "关闭菜单",
                     )
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = maxHeight * 0.86f)
-                            .navigationBarsPadding()
                             .imePadding(),
                     ) {
                         QhSheetSurface(Modifier.fillMaxSize()) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
+                                    .navigationBarsPadding()
                                     .verticalScroll(rememberScrollState())
                                     .padding(top = QhSpacing.xs, bottom = QhSpacing.sm),
                             ) {

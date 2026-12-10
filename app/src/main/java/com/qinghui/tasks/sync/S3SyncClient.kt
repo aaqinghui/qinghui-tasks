@@ -12,6 +12,7 @@ import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.sameTaskContent
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.mergeSavedFilters
 import kotlinx.coroutines.Dispatchers
@@ -144,16 +145,19 @@ class S3SyncClient(context: Context) {
                 localTask == null -> remoteTask
                 remoteTask == null -> localTask
                 localTask.updatedAt > remoteTask.updatedAt -> localTask
-                remoteTask.updatedAt > localTask.updatedAt -> remoteTask
+                remoteTask.updatedAt > localTask.updatedAt ->
+                    if (sameTaskContent(localTask, remoteTask)) {
+                        remoteTask
+                    } else {
+                        remoteTask.copy(
+                            localVersion = maxOf(remoteTask.localVersion, localTask.localVersion + 1),
+                        )
+                    }
                 sameTaskContent(localTask, remoteTask) -> localTask
                 else -> error("S3 同步冲突：任务“${localTask.title}”两端更新时间相同但内容不同，本次未覆盖")
             }
         }
     }
-
-    private fun sameTaskContent(first: Task, second: Task): Boolean =
-        first.copy(dirty = false, conflictRemoteJson = "", conflictRemoteDeleted = false, remoteJson = "", baselineJson = "") ==
-            second.copy(dirty = false, conflictRemoteJson = "", conflictRemoteDeleted = false, remoteJson = "", baselineJson = "")
 
     private fun mergeProjects(local: List<TaskProject>, remote: List<TaskProject>, localAuthoritative: Boolean): List<TaskProject> {
         val localById = local.associateBy { it.id }

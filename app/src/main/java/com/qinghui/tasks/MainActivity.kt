@@ -1374,6 +1374,9 @@ private fun QinghuiApp(
                             }
                         }
                         val listDate = if (taskTab == TaskTab.Today || taskTab == TaskTab.Upcoming) today.toString() else ""
+                        val boardTasks = remember(currentTasks) {
+                            currentTasks.distinctBy { it.repeatSeriesId ?: it.id }
+                        }
                         val positionKey = listOf(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
                             listDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
@@ -1384,7 +1387,7 @@ private fun QinghuiApp(
                             }
                             pagePositions.SaveableStateProvider("board|$positionKey") {
                                 ProjectBoard(
-                                    boardProject, currentTasks, kanbanStatuses, categories, boardMove, ::requestTaskEdit,
+                                    boardProject, boardTasks, kanbanStatuses, categories, boardMove, ::requestTaskEdit,
                                     modifier = Modifier.weight(1f), pendingColumns = pendingColumns,
                                     onResolveColumns = { pendingColumns?.let { row -> planning.resolve(row.key, it) } },
                                 )

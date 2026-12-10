@@ -114,26 +114,34 @@ HarmonyOS 宿主读取，Android 因为整窗绘制天然覆盖两条系统栏�
 
 ### 3.5 居中对话框（AlertDialog 家族）
 
-- 宿主：`app/src/main/java/com/qinghui/tasks/design/QhDialogs.kt` 的 `QhAlertDialog`，以及各页面
-  直接使用的 Material3 `AlertDialog`（任务编辑、同步、管理、外部日历、Agent、删除确认等）。
-- 修复前：平台 `backgroundDimAmount = 0.6`，明显重于底部表单；Dialog 窗口还会把导航栏颜色
-  回落到主题实色。
-- 现在：应用主题统一 `android:backgroundDimAmount = 0.32`；`values-v27` 的
-  `navigationBarColor` 改为透明，弹层出现时底部不再变成实色。
+- 宿主：`app/src/main/java/com/qinghui/tasks/design/QhDialogHost.kt` 的 `QhCenteredDialog`，由
+  `QhAlertDialog` 统一接入；各页面继续使用 `QhAlertDialog as AlertDialog`，不再直接创建
+  Material3 对话框窗口。
+- 入口：任务编辑删除/丢弃确认、同步/S3/冲突、管理、外部日历、Agent、筛选器保存、日期选择等。
+- 现在：全屏 `Dialog` + `decorFitsSystemWindows = false` + 自绘 32% `QhScrim`；清除平台 dim，
+  遮罩同时覆盖状态栏和导航栏；窗口图标颜色读取应用主题，强制浅色/深色时不会跟随系统反转。
+- 卡片在遮罩内居中，长内容滚动，按钮区固定；点击遮罩、返回和取消关闭。
 
 ### 3.6 日期/时间选择器
 
-- 宿主：`app/src/main/java/com/qinghui/tasks/design/QhPickers.kt`。
-- 修复前：平台 60% dim。
-- 现在：随主题降到 32%，窗口保持系统栏内布局。
+- 宿主：`app/src/main/java/com/qinghui/tasks/design/QhPickers.kt`，三个选择器统一走
+  `QhCenteredDialog`。
+- 现在：与 3.5 共用整窗遮罩和系统栏图标规则，不再保留平台 32% dim 或系统栏内窗口。日期时间
+  选择器从任务详情/快速录入叠在底部表单上时，状态栏和导航栏一起压暗。
 
-### 3.7 锚定菜单与下拉菜单
+### 3.7 底部操作菜单
+
+- `design/QhMenu.kt` 与 `design/QhAgentModelMenu.kt` 的底部模式：全屏 Dialog、自绘 `QhScrim`、
+  清除平台 dim，并把面板背景延伸到导航栏后面，只给内容加 `navigationBarsPadding()`，符合
+  `bottomMenu.navigationBar = false`。
+
+### 3.8 锚定菜单与下拉菜单
 
 - `design/QhAnchoredMenuWindow.kt`：全屏透明窗口，显式清除平台 dim，同步宿主图标颜色；无遮罩，
   保持设计。
 - `design/QhMenus.kt` 的 `DropdownMenu`：Popup，无遮罩，不覆盖系统栏，保持设计。
 
-### 3.8 全屏草稿预览
+### 3.9 全屏草稿预览
 
 - `appearance/AppearanceDraftPreview.kt`：全屏不透明页面，平台 dim 实际不可见；本次不改。
 

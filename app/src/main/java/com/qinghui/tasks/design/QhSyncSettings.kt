@@ -118,7 +118,7 @@ internal fun QhSyncConflictDialog(
                             Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold)
                             val rows = syncConflictRows(task, projects)
                             if (rows.isEmpty()) {
-                                Text("仅版本信息不同，内容没有差异。", color = Muted, fontSize = 12.sp)
+                                Text("两端版本不同，但未识别到可展示的字段差异；请按需要保留一版。", color = Muted, fontSize = 12.sp)
                             } else {
                                 rows.forEach { row ->
                                     Text(

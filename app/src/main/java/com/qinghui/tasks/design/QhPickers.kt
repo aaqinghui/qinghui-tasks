@@ -52,12 +52,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -66,7 +65,6 @@ import kotlinx.coroutines.launch
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface as QinghuiSurface
@@ -92,9 +90,9 @@ internal fun QhDatePickerDialog(
     val shape = style.shape(QhRadius.xl)
     var selected by remember(initialDate) { mutableStateOf(initialDate) }
 
-    Dialog(
+    QhCenteredDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        dark = QinghuiSurface.luminance() < 0.5f,
     ) {
         val closeFocus = remember { FocusRequester() }
         LaunchedEffect(focusOnOpen) { if (focusOnOpen) closeFocus.requestFocus() }
@@ -399,9 +397,9 @@ internal fun QhTimePickerDialog(
 ) = QhAppearanceScene("time") {
     var hour by remember { mutableStateOf(initialHour.coerceIn(0, 23)) }
     var minute by remember { mutableStateOf(initialMinute.coerceIn(0, 59)) }
-    Dialog(
+    QhCenteredDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        dark = QinghuiSurface.luminance() < 0.5f,
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(0.78f).clip(RoundedCornerShape(QhRadius.xl)),
@@ -484,9 +482,9 @@ internal fun QhTimeRangePickerDialog(
     val startTotal = startHour * 60 + startMinute
     val endTotal = endHour * 60 + endMinute
     val duration = daySpan * 1440 + endTotal - startTotal
-    Dialog(
+    QhCenteredDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        dark = QinghuiSurface.luminance() < 0.5f,
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(0.9f).clip(RoundedCornerShape(QhRadius.xl))

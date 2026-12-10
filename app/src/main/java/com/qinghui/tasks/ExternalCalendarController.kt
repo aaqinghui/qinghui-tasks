@@ -6,6 +6,7 @@ import com.qinghui.tasks.data.ExternalCalendarSubscription
 import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.eventForTaskId
 import com.qinghui.tasks.sync.ExternalCalendarSyncClient
+import com.qinghui.tasks.sync.ExternalCalendarSyncResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,10 +58,22 @@ internal class ExternalCalendarController(context: Context) {
     }
 
     suspend fun syncWindow(from: LocalDate, to: LocalDate) {
-        withContext(Dispatchers.IO) {
+        val result = withContext(Dispatchers.IO) {
             ExternalCalendarSyncClient(appContext).syncWindow(from, to)
         }
+        reportTruncation(result)
         refresh()
+    }
+
+    private suspend fun reportTruncation(result: ExternalCalendarSyncResult) {
+        if (result.eventsTruncated) {
+            mutableEvents.emit(
+                ExternalCalendarUiEvent.Message(
+                    "当前窗口外部日程较多，已显示前 ${com.qinghui.tasks.interaction.QhControlPolicy.externalCalendarMaxEvents} 项；请缩小日历范围查看",
+                    long = true,
+                ),
+            )
+        }
     }
 
     fun selectEventForTask(taskId: String) {
@@ -80,7 +93,7 @@ internal class ExternalCalendarController(context: Context) {
         mutableState.update { it.copy(syncing = true) }
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     val client = ExternalCalendarSyncClient(appContext)
                     client.createSubscription(
                         kind = draft.kind,
@@ -91,6 +104,7 @@ internal class ExternalCalendarController(context: Context) {
                     )
                     client.syncAll()
                 }
+                reportTruncation(result)
                 refresh()
                 mutableEvents.emit(ExternalCalendarUiEvent.Message("外部日历已添加"))
             } catch (error: Exception) {

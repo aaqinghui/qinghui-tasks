@@ -281,8 +281,9 @@ internal fun TaskPageContent(
     onManualReorder: ((TaskReorder) -> Unit)? = null,
 ) {
     val actualToday = Task.today()
-    val (baseActive, baseCompleted) = remember(currentTasks) {
-        currentTasks.filterNot { it.completed } to currentTasks.filter { it.completed }
+    val visibleTasks = remember(currentTasks) { currentTasks.filterNot { it.isAbandoned } }
+    val (baseActive, baseCompleted) = remember(visibleTasks) {
+        visibleTasks.filterNot { it.completed } to visibleTasks.filter { it.completed }
     }
     val baseOverdue = if (currentTab == TaskTab.Today && query.isBlank()) overdueTasks else emptyList()
     val completionScope = rememberCoroutineScope()
@@ -308,7 +309,7 @@ internal fun TaskPageContent(
     LaunchedEffect(pendingCount) { onCompletionTransitionCountChanged(pendingCount) }
     DisposableEffect(Unit) { onDispose { onCompletionTransitionCountChanged(0) } }
     val hasVisibleActiveTask = active.isNotEmpty()
-    if ((currentTasks.isEmpty() && overdue.isEmpty() && pending.isEmpty()) ||
+    if ((visibleTasks.isEmpty() && overdue.isEmpty() && pending.isEmpty()) ||
         (completedMode == CompletedTasksMode.Hide && !hasVisibleActiveTask && overdue.isEmpty())
     ) {
         LazyColumn(modifier.fillMaxSize()) {
@@ -317,7 +318,7 @@ internal fun TaskPageContent(
                     EmptyState(
                         title = if (query.isNotBlank()) {
                             "没有找到匹配任务"
-                        } else if (currentTasks.isNotEmpty()) {
+                        } else if (visibleTasks.isNotEmpty()) {
                             "待办都完成了"
                         } else if (filterActive) {
                             "这里暂时没有待办"
@@ -332,7 +333,7 @@ internal fun TaskPageContent(
                         },
                         subtitle = when {
                             query.isNotBlank() -> "换个关键词再试试"
-                            currentTasks.isNotEmpty() -> "可在已完成任务中查看"
+                            visibleTasks.isNotEmpty() -> "可在已完成任务中查看"
                             filterActive -> "点「＋」记一件事，或换个筛选条件看看。"
                             else -> ""
                         },

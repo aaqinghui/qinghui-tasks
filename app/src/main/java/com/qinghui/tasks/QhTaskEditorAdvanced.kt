@@ -43,6 +43,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskChecklistItem
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
 import com.qinghui.tasks.design.QhCheckbox as Checkbox
 import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
@@ -251,7 +252,17 @@ internal fun QhTaskEditorAdvancedContent(
                             }
                         }
                     }
-                    TextButton(onClick = onAddReminder) { Text("添加提醒") }
+                    TextButton(
+                        onClick = onAddReminder,
+                        enabled = reminders.size < QhControlPolicy.reminderMaxPerTask,
+                    ) { Text("添加提醒") }
+                    if (reminders.size >= QhControlPolicy.reminderMaxPerTask) {
+                        Text(
+                            "每个任务最多 ${QhControlPolicy.reminderMaxPerTask} 个提醒",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedStrong,
+                        )
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { showReminders = false }) { Text("完成") } },

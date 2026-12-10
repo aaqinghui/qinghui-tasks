@@ -82,7 +82,7 @@ class ReminderReceiver : BroadcastReceiver() {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
                     val task = TaskDatabase(context).byId(taskId)
-                    if (task != null) NotificationScheduler.scheduleNextRepeatSlot(context, task, slot, occurrenceDate)
+                    if (task != null) NotificationScheduler.scheduleNextRepeatSlot(context, task, slot)
                 } finally {
                     pending.finish()
                 }

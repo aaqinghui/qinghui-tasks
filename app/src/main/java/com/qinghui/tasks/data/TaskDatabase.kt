@@ -570,13 +570,15 @@ class TaskDatabase(
         if (outboxEntry(db, entry.taskId) == entry) {
             db.delete("task_http_outbox", "task_id = ?", arrayOf(entry.taskId))
         }
-        findById(db, entry.taskId)?.takeIf { it.deleted }?.let { current ->
+        findById(db, entry.taskId)?.let { current ->
             putTask(db, current.copy(
+                deleted = true,
+                deletedAt = current.deletedAt ?: now,
                 purgedAt = now,
                 restorePending = false,
                 dirty = false,
                 httpConflictRemoteJson = "",
-                httpConflictRemoteDeleted = true,
+                httpConflictRemoteDeleted = false,
             ))
         }
     }

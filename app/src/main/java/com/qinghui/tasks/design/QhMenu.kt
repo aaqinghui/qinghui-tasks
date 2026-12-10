@@ -3,7 +3,6 @@ package com.qinghui.tasks.design
 import com.qinghui.tasks.appearance.qhMenuUsesBottom
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhStyle
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.Line
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.QhInputSheetWindow
 import com.qinghui.tasks.Surface
@@ -239,10 +236,13 @@ internal fun QhMenu(
                         )
                         QhSheetSurface(
                             Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.86f)
-                                .navigationBarsPadding().pointerInput(Unit) { awaitCancellation() }
+                                .pointerInput(Unit) { awaitCancellation() }
                                 .then(pageKeys).testTag("qh-menu-bottom"),
                         ) {
-                            Column(Modifier.verticalScroll(scrollState).padding(horizontal = menuStyle.space(QhSpacing.xs))) {
+                            Column(
+                                Modifier.navigationBarsPadding().verticalScroll(scrollState)
+                                    .padding(horizontal = menuStyle.space(QhSpacing.xs)),
+                            ) {
                                 menuContent()
                             }
                         }

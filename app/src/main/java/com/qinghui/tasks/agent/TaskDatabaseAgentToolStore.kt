@@ -36,6 +36,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.qinghui.tasks.data.Task as DbTask
+import com.qinghui.tasks.notifications.NotificationScheduler
 
 /**
  * Production Agent tool store backed by the app's existing task database and metadata stores.
@@ -154,6 +155,7 @@ class TaskDatabaseAgentToolStore(
             return AgentMutation(existing.toAgentTask(metadata), metadata.revision, replayed = true)
         }
         val saved = tasks.insertAgentTask(task.toDbTask(metadata, existing = null))
+        NotificationScheduler.schedule(appContext, saved)
         return AgentMutation(saved.toAgentTask(metadata), metadata.revision)
     }
 
@@ -162,6 +164,7 @@ class TaskDatabaseAgentToolStore(
         val saved = tasks.updateAgentTask(task.id, expectedVersion) { current ->
             task.toDbTask(metadata, existing = current)
         } ?: throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务已变化，请重新读取后再试")
+        NotificationScheduler.schedule(appContext, saved)
         return AgentMutation(saved.toAgentTask(metadata), metadata.revision)
     }
 
@@ -169,6 +172,7 @@ class TaskDatabaseAgentToolStore(
         val metadata = metadata()
         val deleted = tasks.deleteAgentTask(taskId, expectedVersion)
             ?: return null
+        NotificationScheduler.cancel(appContext, deleted.id)
         return AgentMutation(deleted.toAgentTask(metadata), metadata.revision)
     }
 
@@ -192,6 +196,7 @@ class TaskDatabaseAgentToolStore(
         val project = projectStore.all().firstOrNull { it.id == current.projectId && !it.archived }
             ?: projectStore.all().first { it.id == "inbox" }
         val restored = tasks.restore(taskId, project)
+        NotificationScheduler.schedule(appContext, restored)
         val nextMetadata = metadata()
         return AgentMutation(restored.toAgentTask(nextMetadata), nextMetadata.revision)
     }
@@ -212,6 +217,7 @@ class TaskDatabaseAgentToolStore(
         }
         val purged = tasks.purgeFromTrash(listOf(taskId)).firstOrNull()
             ?: throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务版本已变化，请重新读取后再试")
+        NotificationScheduler.cancel(appContext, purged.id)
         val nextMetadata = metadata()
         return AgentMutation(purged.toAgentTask(nextMetadata), nextMetadata.revision)
     }

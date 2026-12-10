@@ -20,6 +20,18 @@ import java.time.temporal.ChronoUnit
 data class ExternalCalendarSyncResult(
     val subscriptions: Int,
     val events: Int,
+    val eventsTruncated: Boolean = false,
+    val subscriptionsTruncated: Boolean = false,
+)
+
+private data class SubscriptionFetch(
+    val items: List<ExternalCalendarSubscription>,
+    val truncated: Boolean,
+)
+
+private data class EventFetch(
+    val items: List<ExternalEventOccurrence>,
+    val truncated: Boolean,
 )
 
 class ExternalCalendarSyncClient(context: Context) {
@@ -31,15 +43,20 @@ class ExternalCalendarSyncClient(context: Context) {
         val config = settings.config() ?: return@withContext ExternalCalendarSyncResult(0, 0)
         try {
             val subscriptions = fetchSubscriptions(config)
-            store.replaceSubscriptions(subscriptions)
-            subscriptions.forEach(store::recolorSubscriptionEvents)
-            store.pruneEventsExcept(subscriptions.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
+            store.replaceSubscriptions(subscriptions.items)
+            subscriptions.items.forEach(store::recolorSubscriptionEvents)
+            store.pruneEventsExcept(subscriptions.items.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
             val today = LocalDate.now()
             val from = today.minusYears(QhControlPolicy.externalCalendarSyncWindowYears.toLong())
             val to = today.plusYears(QhControlPolicy.externalCalendarSyncWindowYears.toLong())
             val events = fetchEvents(config, from, to)
-            store.replaceEventsInRange(events, from.toString(), to.toString())
-            ExternalCalendarSyncResult(subscriptions.size, events.size)
+            store.replaceEventsInRange(events.items, from.toString(), to.toString())
+            ExternalCalendarSyncResult(
+                subscriptions.items.size,
+                events.items.size,
+                eventsTruncated = events.truncated,
+                subscriptionsTruncated = subscriptions.truncated,
+            )
         } finally {
             store.close()
         }
@@ -53,8 +70,12 @@ class ExternalCalendarSyncClient(context: Context) {
         val config = settings.config() ?: return@withContext ExternalCalendarSyncResult(0, 0)
         try {
             val events = fetchEvents(config, from, to)
-            store.replaceEventsInRange(events, from.toString(), to.toString())
-            ExternalCalendarSyncResult(store.subscriptions().size, events.size)
+            store.replaceEventsInRange(events.items, from.toString(), to.toString())
+            ExternalCalendarSyncResult(
+                subscriptions = store.subscriptions().size,
+                events = events.items.size,
+                eventsTruncated = events.truncated,
+            )
         } finally {
             store.close()
         }
@@ -124,56 +145,64 @@ class ExternalCalendarSyncClient(context: Context) {
         }
     }
 
-    private fun fetchSubscriptions(config: HttpConnectionConfig): List<ExternalCalendarSubscription> {
+    private fun fetchSubscriptions(config: HttpConnectionConfig): SubscriptionFetch {
         val root = request(config, "GET", "/v1/external-calendars")
         val array = root.optJSONArray("subscriptions") ?: JSONArray()
-        return buildList {
-            for (index in 0 until minOf(array.length(), QhControlPolicy.externalCalendarMaxCalendars)) {
-                array.optJSONObject(index)?.let { add(parseSubscription(it)) }
-            }
-        }
+        val limit = QhControlPolicy.externalCalendarMaxCalendars
+        return SubscriptionFetch(
+            items = buildList {
+                for (index in 0 until minOf(array.length(), limit)) {
+                    array.optJSONObject(index)?.let { add(parseSubscription(it)) }
+                }
+            },
+            truncated = array.length() > limit,
+        )
     }
 
     private fun fetchEvents(
         config: HttpConnectionConfig,
         from: LocalDate,
         to: LocalDate,
-    ): List<ExternalEventOccurrence> {
+    ): EventFetch {
         val query = "?from=${encode(from.toString())}&to=${encode(to.toString())}"
         val root = request(config, "GET", "/v1/external-events$query")
         val array = root.optJSONArray("events") ?: JSONArray()
-        return buildList {
-            for (index in 0 until minOf(array.length(), QhControlPolicy.externalCalendarMaxEvents)) {
-                val item = array.optJSONObject(index) ?: continue
-                val id = item.optString("id")
-                val startDate = item.optString("startDate")
-                if (id.isBlank() || startDate.isBlank()) continue
-                add(
-                    ExternalEventOccurrence(
-                        id = id,
-                        subscriptionId = item.optString("subscriptionId"),
-                        calendarId = item.optString("calendarId"),
-                        calendarName = item.optString("calendarName"),
-                        calendarColor = item.optString("calendarColor", "#5479D4"),
-                        uid = item.optString("uid"),
-                        recurrenceId = item.optString("recurrenceId"),
-                        title = item.optString("title", "未命名日程"),
-                        description = item.optString("description"),
-                        location = item.optString("location"),
-                        startDate = startDate,
-                        endDate = item.optString("endDate", startDate),
-                        startTime = item.optString("startTime"),
-                        endTime = item.optString("endTime"),
-                        allDay = item.optBoolean("allDay", false),
-                        timezone = item.optString("timezone", "Asia/Shanghai"),
-                        status = item.optString("status", "confirmed"),
-                        url = item.optString("url"),
-                        sourceName = item.optString("sourceName"),
-                        recurring = item.optBoolean("recurring", false),
-                    ),
-                )
-            }
-        }
+        val limit = QhControlPolicy.externalCalendarMaxEvents
+        return EventFetch(
+            items = buildList {
+                for (index in 0 until minOf(array.length(), limit)) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val id = item.optString("id")
+                    val startDate = item.optString("startDate")
+                    if (id.isBlank() || startDate.isBlank()) continue
+                    add(
+                        ExternalEventOccurrence(
+                            id = id,
+                            subscriptionId = item.optString("subscriptionId"),
+                            calendarId = item.optString("calendarId"),
+                            calendarName = item.optString("calendarName"),
+                            calendarColor = item.optString("calendarColor", "#5479D4"),
+                            uid = item.optString("uid"),
+                            recurrenceId = item.optString("recurrenceId"),
+                            title = item.optString("title", "未命名日程"),
+                            description = item.optString("description"),
+                            location = item.optString("location"),
+                            startDate = startDate,
+                            endDate = item.optString("endDate", startDate),
+                            startTime = item.optString("startTime"),
+                            endTime = item.optString("endTime"),
+                            allDay = item.optBoolean("allDay", false),
+                            timezone = item.optString("timezone", "Asia/Shanghai"),
+                            status = item.optString("status", "confirmed"),
+                            url = item.optString("url"),
+                            sourceName = item.optString("sourceName"),
+                            recurring = item.optBoolean("recurring", false),
+                        ),
+                    )
+                }
+            },
+            truncated = array.length() > limit,
+        )
     }
 
     private fun parseSubscription(item: JSONObject): ExternalCalendarSubscription {
