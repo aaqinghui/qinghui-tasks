@@ -254,6 +254,7 @@ internal fun QuickAddDialog(
             val recognition = buildList {
                 parsedDueDate?.let { add(todayDisplay(it)) }
                 parsedReminderTime?.let { add("$it 提醒") }
+                if (parsedTitle.advanceIgnored) add("跨天提前提醒未启用")
                 parsedPriority?.let { add("${it.label}优先级") }
                 parsedTitle.projectName?.takeUnless { suppressParsedProject }?.let { name ->
                     add(if (parsedProject == null) "@$name 未找到" else "@${parsedProject.name}")

@@ -26,6 +26,7 @@ interface QuickAddExpected {
   priority: string;
   tagNames: string[];
   projectName: string | null;
+  advanceIgnored?: boolean;
 }
 
 interface QuickAddVector {
@@ -134,6 +135,7 @@ interface SortingTaskVector {
   endDate?: string;
   priority?: string;
   pinned?: boolean;
+  createdAt?: number;
   completed?: boolean;
 }
 
@@ -180,6 +182,7 @@ interface QuickAddActual {
   priority: string;
   tagNames: string[];
   projectName: string | null;
+  advanceIgnored: boolean;
 }
 
 class MatrixCounts {
@@ -265,7 +268,8 @@ function actualQuickAdd(vector: QuickAddVector): QuickAddActual {
     reminderTime: nullable(parsed.reminderTime),
     priority: parsed.priority,
     tagNames: parsed.tagNames,
-    projectName: nullable(parsed.projectName)
+    projectName: nullable(parsed.projectName),
+    advanceIgnored: parsed.advanceIgnored
   };
 }
 
@@ -294,13 +298,13 @@ export default function behaviorVectorsTest() {
     it('loadsStableSharedVectorInventory', 0, () => {
       expect(BEHAVIOR_SOURCE_PATH).assertEqual('design/parity/behavior-vectors.json');
       expect(ROOT.version).assertEqual(1);
-      expect(ROOT.quickAdd.length).assertEqual(33);
+      expect(ROOT.quickAdd.length).assertEqual(34);
       expect(ROOT.repeat.length).assertEqual(6);
       expect(ROOT.matrix.length).assertEqual(6);
       expect(ROOT.views.length).assertEqual(2);
       expect(ROOT.dateLabels.length).assertEqual(6);
       expect(ROOT.filters.length).assertEqual(13);
-      expect(ROOT.sorting.length).assertEqual(6);
+      expect(ROOT.sorting.length).assertEqual(7);
       const ids: string[] = [];
       ROOT.quickAdd.map((item: QuickAddVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.repeat.map((item: RepeatVector) => item.id).forEach((id: string) => ids.push(id));
@@ -309,8 +313,8 @@ export default function behaviorVectorsTest() {
       ROOT.dateLabels.map((item: DateLabelVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.filters.map((item: FilterVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.sorting.map((item: SortingVector) => item.id).forEach((id: string) => ids.push(id));
-      expect(ids.length).assertEqual(72);
-      expect(new Set<string>(ids).size).assertEqual(72);
+      expect(ids.length).assertEqual(74);
+      expect(new Set<string>(ids).size).assertEqual(74);
     });
 
     it('matchesQuickAddVectorsThroughProductionParser', 0, () => {
@@ -323,6 +327,7 @@ export default function behaviorVectorsTest() {
         expect(actual.priority).assertEqual(expected.priority);
         expect(actual.tagNames.join('\u0001')).assertEqual(expected.tagNames.join('\u0001'));
         expect(actual.projectName).assertEqual(expected.projectName);
+        expect(actual.advanceIgnored).assertEqual(expected.advanceIgnored === true);
       });
     });
 
@@ -465,6 +470,7 @@ export default function behaviorVectorsTest() {
             item.priority === undefined ? TaskPriority.none : item.priority
           );
           task.endDate = item.endDate === undefined ? '' : item.endDate;
+          task.createdAt = item.createdAt === undefined ? 0 : item.createdAt;
           task.pinned = item.pinned === true;
           task.completed = item.completed === true;
           return task;
@@ -473,7 +479,9 @@ export default function behaviorVectorsTest() {
         data.current = tasks;
         const mode = vector.mode === 'Priority'
           ? TaskSortMode.priority
-          : (vector.mode === 'Title' ? TaskSortMode.title : TaskSortMode.date);
+          : (vector.mode === 'Title'
+            ? TaskSortMode.title
+            : (vector.mode === 'Created' ? TaskSortMode.created : TaskSortMode.date));
         applyTaskListSort(data, mode, tasks);
         expect(data.current.map((task: Task) => task.id).join('\u0001'))
           .assertEqual(vector.expectedIds.join('\u0001'));

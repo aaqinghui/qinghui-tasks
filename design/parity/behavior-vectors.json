@@ -439,6 +439,20 @@
         "tagNames": [],
         "projectName": null
       }
+    },
+    {
+      "id": "quick-add-advance-crosses-midnight",
+      "input": "明天9点 提前12小时 开会",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "开会",
+        "dueDate": "2026-11-18",
+        "reminderTime": "09:00",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null,
+        "advanceIgnored": true
+      }
     }
   ],
   "repeat": [
@@ -1163,6 +1177,32 @@
       "expectedIds": [
         "endOnly",
         "dated"
+      ]
+    },
+    {
+      "id": "sorting-created-desc",
+      "mode": "Created",
+      "tasks": [
+        {
+          "id": "old",
+          "title": "旧",
+          "createdAt": 1000
+        },
+        {
+          "id": "new",
+          "title": "新",
+          "createdAt": 3000
+        },
+        {
+          "id": "mid",
+          "title": "中",
+          "createdAt": 2000
+        }
+      ],
+      "expectedIds": [
+        "new",
+        "mid",
+        "old"
       ]
     }
   ]

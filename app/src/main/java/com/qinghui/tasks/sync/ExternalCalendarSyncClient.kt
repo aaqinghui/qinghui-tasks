@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 data class ExternalCalendarSyncResult(
     val subscriptions: Int,
@@ -45,6 +46,10 @@ class ExternalCalendarSyncClient(context: Context) {
     }
 
     suspend fun syncWindow(from: LocalDate, to: LocalDate): ExternalCalendarSyncResult = withContext(Dispatchers.IO) {
+        require(!to.isBefore(from)) { "外部日历窗口无效" }
+        require(ChronoUnit.DAYS.between(from, to) <= QhControlPolicy.externalCalendarMaxWindowDays.toLong()) {
+            "外部日历窗口过大"
+        }
         val config = settings.config() ?: return@withContext ExternalCalendarSyncResult(0, 0)
         try {
             val events = fetchEvents(config, from, to)
@@ -123,7 +128,7 @@ class ExternalCalendarSyncClient(context: Context) {
         val root = request(config, "GET", "/v1/external-calendars")
         val array = root.optJSONArray("subscriptions") ?: JSONArray()
         return buildList {
-            for (index in 0 until array.length()) {
+            for (index in 0 until minOf(array.length(), QhControlPolicy.externalCalendarMaxCalendars)) {
                 array.optJSONObject(index)?.let { add(parseSubscription(it)) }
             }
         }
@@ -138,7 +143,7 @@ class ExternalCalendarSyncClient(context: Context) {
         val root = request(config, "GET", "/v1/external-events$query")
         val array = root.optJSONArray("events") ?: JSONArray()
         return buildList {
-            for (index in 0 until array.length()) {
+            for (index in 0 until minOf(array.length(), QhControlPolicy.externalCalendarMaxEvents)) {
                 val item = array.optJSONObject(index) ?: continue
                 val id = item.optString("id")
                 val startDate = item.optString("startDate")
@@ -174,7 +179,7 @@ class ExternalCalendarSyncClient(context: Context) {
     private fun parseSubscription(item: JSONObject): ExternalCalendarSubscription {
         val calendars = buildList {
             val array = item.optJSONArray("calendars") ?: JSONArray()
-            for (index in 0 until array.length()) {
+            for (index in 0 until minOf(array.length(), QhControlPolicy.externalCalendarMaxCalendars)) {
                 val raw = array.optJSONObject(index) ?: continue
                 add(
                     ExternalCalendarInfo(

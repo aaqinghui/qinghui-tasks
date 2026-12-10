@@ -59,6 +59,7 @@ export class ParsedQuickAdd {
   priority: string = TaskPriority.none;
   tagNames: string[] = [];
   projectName: string = '';
+  advanceIgnored: boolean = false;
 }
 
 const ISO_DATE = /(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/g;
@@ -410,6 +411,13 @@ function findAdvance(text: string): AdvanceMatchData | undefined {
   return new AdvanceMatchData(match.index, match[0].length, minutes);
 }
 
+function clockMinutes(time: string): number {
+  if (time.length !== 5) {
+    return 0;
+  }
+  return Number(time.substring(0, 2)) * 60 + Number(time.substring(3, 5));
+}
+
 function shiftTime(time: string, minutes: number): string {
   if (time.length !== 5) {
     return time;
@@ -488,8 +496,10 @@ export function parseQuickAdd(input: string, today: string = todayIso()): Parsed
   if (result.time.length > 0) {
     const advance = findAdvance(working);
     if (advance !== undefined) {
-      result.advanceMinutes = advance.minutes;
-      result.reminderTime = shiftTime(result.time, -advance.minutes);
+      const crossesMidnight = advance.minutes > clockMinutes(result.time);
+      result.advanceMinutes = crossesMidnight ? 0 : advance.minutes;
+      result.advanceIgnored = crossesMidnight;
+      result.reminderTime = crossesMidnight ? result.time : shiftTime(result.time, -advance.minutes);
       working = removeRange(working, advance.index, advance.length);
     } else {
       result.reminderTime = result.time;

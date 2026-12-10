@@ -39,6 +39,7 @@ class BehaviorVectorsTest {
             assertEquals("$id priority", expected.optString("priority", "none"), parsed.priority?.wireValue ?: "none")
             assertEquals("$id tags", expected.getJSONArray("tagNames").strings(), parsed.tagNames)
             assertEquals("$id project", expected.stringOrNull("projectName"), parsed.projectName)
+            assertEquals("$id advanceIgnored", expected.optBoolean("advanceIgnored", false), parsed.advanceIgnored)
         }
     }
 
@@ -201,6 +202,9 @@ class BehaviorVectorsTest {
                     dueTime = item.optString("dueTime", ""),
                     endDate = item.optString("endDate", ""),
                     priority = TaskPriority.fromWire(item.optString("priority", "none")),
+                    createdAt = item.optLong("createdAt", 0L).takeIf { it > 0L }
+                        ?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                        .orEmpty(),
                     pinned = item.optBoolean("pinned", false),
                 )
             }
@@ -243,7 +247,8 @@ class BehaviorVectorsTest {
                 .put("reminderTime", parsed.reminderTime ?: JSONObject.NULL)
                 .put("priority", parsed.priority?.wireValue ?: "none")
                 .put("tagNames", JSONArray(parsed.tagNames))
-                .put("projectName", parsed.projectName ?: JSONObject.NULL))
+                .put("projectName", parsed.projectName ?: JSONObject.NULL)
+                .put("advanceIgnored", parsed.advanceIgnored))
     }
 
     private fun actualRepeat(vector: JSONObject): JSONObject {

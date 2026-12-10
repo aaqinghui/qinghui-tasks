@@ -12,6 +12,7 @@ internal data class ParsedQuickAddText(
     val priority: TaskPriority? = null,
     val tagNames: List<String> = emptyList(),
     val projectName: String? = null,
+    val advanceIgnored: Boolean = false,
 )
 
 internal object QuickAddTextParser {
@@ -57,13 +58,15 @@ internal object QuickAddTextParser {
         }
         val withoutTime = if (timeMatch != null) withoutDate.removeRange(timeMatch.match.range) else withoutDate
         val advance = if (parsedTime != null) findAdvanceReminder(withoutTime) else null
+        val advanceCrossesMidnight = advance != null && parsedTime != null && advance.minutes > clockMinutes(parsedTime)
+        val effectiveAdvance = advance.takeUnless { advanceCrossesMidnight }
         val withoutAdvance = advance?.let { withoutTime.removeRange(it.range) } ?: withoutTime
         val title = withoutAdvance
             .replace(Regex("""^[\s,，、;；:：]+|[\s,，、;；:：]+$"""), "")
             .replace(Regex("""\s{2,}"""), " ")
             .trim()
         val reminderTime = parsedTime?.let { time ->
-            val offset = advance?.minutes ?: 0
+            val offset = effectiveAdvance?.minutes ?: 0
             if (offset <= 0) time else shiftTime(time, -offset)
         }
         return ParsedQuickAddText(
@@ -73,6 +76,7 @@ internal object QuickAddTextParser {
             priority = metadata.priority,
             tagNames = metadata.tagNames,
             projectName = metadata.projectName,
+            advanceIgnored = advanceCrossesMidnight,
         )
     }
 
@@ -233,6 +237,11 @@ internal object QuickAddTextParser {
             else -> 30
         } ?: return null
         return AdvanceReminder(match.range, minutes)
+    }
+
+    private fun clockMinutes(time: String): Int {
+        val parsed = runCatching { LocalTime.parse(time) }.getOrNull() ?: return 0
+        return parsed.hour * 60 + parsed.minute
     }
 
     private fun shiftTime(time: String, minutes: Int): String {
