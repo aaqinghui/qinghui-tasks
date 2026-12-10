@@ -289,8 +289,24 @@ struct Index {
   private readonly formLaunchListener = (): void => {
     this.consumePendingLaunches();
   };
+  private keyboardLifecycleSupported: boolean = false;
   private readonly keyboardHeightListener = (height: number): void => {
-    this.keyboardVisible = height > 0;
+    if (height > 0) {
+      this.keyboardVisible = true;
+    } else if (!this.keyboardLifecycleSupported) {
+      this.keyboardVisible = false;
+      this.getUIContext().getFocusController().clearFocus();
+    }
+  };
+  private readonly keyboardWillShowListener = (_info: window.KeyboardInfo): void => {
+    this.keyboardVisible = true;
+  };
+  private readonly keyboardWillHideListener = (_info: window.KeyboardInfo): void => {
+    this.getUIContext().getFocusController().clearFocus();
+  };
+  private readonly keyboardDidHideListener = (_info: window.KeyboardInfo): void => {
+    this.keyboardVisible = false;
+    this.getUIContext().getFocusController().clearFocus();
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
@@ -497,6 +513,9 @@ struct Index {
   aboutToDisappear(): void {
     this.dismissSnackbar();
     this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
+    this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
+    this.shellWindow?.off('keyboardWillHide', this.keyboardWillHideListener);
+    this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
     this.shellWindow = undefined;
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
@@ -631,8 +650,22 @@ struct Index {
     window.getLastWindow(hostContext as common.UIAbilityContext).then((windowClass: window.Window) => {
       if (this.shellWindow !== windowClass) {
         this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
+        this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
+        this.shellWindow?.off('keyboardWillHide', this.keyboardWillHideListener);
+        this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
         this.shellWindow = windowClass;
         windowClass.on('keyboardHeightChange', this.keyboardHeightListener);
+        try {
+          windowClass.on('keyboardWillShow', this.keyboardWillShowListener);
+          windowClass.on('keyboardWillHide', this.keyboardWillHideListener);
+          windowClass.on('keyboardDidHide', this.keyboardDidHideListener);
+          this.keyboardLifecycleSupported = true;
+        } catch (_) {
+          windowClass.off('keyboardWillShow', this.keyboardWillShowListener);
+          windowClass.off('keyboardWillHide', this.keyboardWillHideListener);
+          windowClass.off('keyboardDidHide', this.keyboardDidHideListener);
+          this.keyboardLifecycleSupported = false;
+        }
       }
       this.applyCutoutInsets(windowClass);
       windowClass.setWindowSystemBarProperties({
