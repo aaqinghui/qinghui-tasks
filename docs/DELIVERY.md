@@ -23,20 +23,21 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
-## 月视图农历节假日与农历重复 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
+## 任务、同步与助手完整版 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
 
-功能分支：`feat(both)/lunar-calendar-holidays`；共享数据提交：`8513914f`；双端实现：`d000dbb1`；2027 节假日与 CLI 修正：`a0ca9c5d`；本地 release 构建，未打 tag、未推送 GitHub Release。**这是历史候选包**：当前 `main` 已在其后合入 Agent、同步和 UI 修复，正式发布前必须从最终树重新构建并递增 `versionCode`。
+功能分支：`feat(both)/lunar-calendar-holidays`、`feat(both)/agent-capability-expansion`、`feat(both)/sync-audit-gaps` 及后续审查分支；发布分支：`release/1.11.0`；tag：`v1.11.0`。
 
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
-| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | 本地 `app/build/outputs/apk/release/app-release.apk` | `b50deb91fca7ab8fa286ed082eb181eb22d08ab9f7d077c019cadcd96921bd61` |
-| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `08241c8d3864e0c0761837dcbba38b15dbcc55ff7fee65817c33d1587f778140` |
+| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release `qinghui-android-1.11.0-59.apk`；本地 release 构建 `app/build/outputs/apk/release/app-release.apk` | Release 发布后以同名 `.sha256` 为准；本地 release 分支构建 `1096b532ec484f3ff04c3089cf1f0627e1a3a151b561b03a71b85146d400a674` |
+| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `5a33fe46f48caa95687aab944419bcaf3ea93f7194bea526d2e9c67b0529340f` |
 
-- 入口：Android/HarmonyOS 均为「我的 → 月视图显示」，三个开关默认关闭；开启后月视图在日期下显示农历/节气/节日，法定假期显示「休」，调休上班显示「班」。任务编辑与快速录入的重复频率新增「每年农历」；CLI 新增 `--repeat-lunar MM-DD`；Agent 的 `repeat` 支持 `yearly_lunar`。
-- 数据：`design/parity/lunar-calendar.json` 是唯一源，生成 Android、HarmonyOS 和 CLI 数据；覆盖 1900–2100 农历、24 节气（含逐年天文修正）、40 个节日与 2024–2027 国务院放假安排。`python3 tools/generate_lunar_calendar.py --check` 通过。
-- 门禁：Android JVM 300/300、Lint 0 error、Debug 与 Release 构建通过；Release 包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`。HarmonyOS Hypium 507/507、Debug HAP 构建通过。CLI `go test ./...`、`go vet ./...` 通过；共享数据和 UI 接线检查通过。
-- 未做设备验收：需求方提醒共享模拟器可能被其他会话占用；本次未把开发过程中的画面作为验收证据，也未在真机或模拟器完成最终走查。HarmonyOS 交付物仍为 unsigned Debug HAP。
-- 已知：CLI 源码已支持 `--repeat-lunar`，但尚未发布新的 CLI tag；下次 CLI 发布时一并构建。iOS 月视图未改动；旧 iOS 遇到 `yearly_lunar` 不展开，不会生成错误日期。
+- 正式 GitHub Release：[`v1.11.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.11.0)，更新日志见 [`docs/releases/v1.11.0.md`](releases/v1.11.0.md)。Release 同时附带 [`qinghui-cli-v0.3.3`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.3) 的 CLI/Skill；CLI 资产、`qinghui version` 输出和 Skill 包内容需在发布后核对。
+- 功能范围：月视图农历/节气/节假日与农历每年重复；助手 24 个工具、当前时间工具、看板列、批量/回收站/元数据工具和整屏设置；Android 元数据迁移到 SQLite；移除思源同步，保留 HTTP + S3；S3 自动同步、标签墓碑和写后回读；任务行/子任务/看板双端对齐。
+- 数据：Android SQLite v21（新增 metadata 表并回填，新增 `agent_operations`）；HarmonyOS RelationalStore v15；CLI 0.3.3 新增元数据写入、批量任务、恢复/彻底删除和农历重复；共享农历数据覆盖 1900–2100、24 节气、40 个节日和 2024–2027 放假安排。
+- 门禁：Android JVM 336/336、Lint 0 error、Debug/Release 构建和 AndroidTest 编译通过；Release 包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`。HarmonyOS Hypium 532/532、Debug HAP 构建通过。服务端 `go test ./...`、`go vet ./...` 通过；CLI `go test ./...`、`go vet ./...` 通过；Agent Runtime `npm test`、`npm run build` 通过；管理后台 typecheck、测试和构建通过；lunar/page catalog/UI 接线/Qh 视觉归属检查通过。
+- 设备验收：HarmonyOS `127.0.0.1:5555` 对助手输入框聚焦、键盘收起和底栏恢复做了逐帧检查，修复后底栏不再在键盘动画中露出；Android 发布包未做真机验收，其他页面未做全量设备走查。
+- 已知：GitHub Release 不分发 HarmonyOS HAP；iOS 仍不可交付；外部日历真实第三方服务需按部署环境核对；真实模型 E2E 未在本次发布门禁中重跑。
 
 ## 助手页面 · Android 1.10.0（58）与 HarmonyOS 1.10.0（26）
 
