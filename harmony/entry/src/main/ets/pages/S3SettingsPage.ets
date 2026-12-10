@@ -107,7 +107,7 @@ export struct S3SettingsPage {
       await S3Preferences.shared().setAutoSyncEnabled(enabled);
       await BackgroundSyncScheduler.shared().reconcile();
       this.setStatus(
-        enabled ? '自动同步已开启，未登录服务器时后台会按系统调度同步 S3。' : '自动同步已关闭，后台 S3 调度已取消。',
+        enabled ? '自动同步已开启，未登录清辉服务器时应用启动和任务变更后同步。' : '自动同步已关闭，后台 S3 调度已取消。',
         'muted'
       );
     } catch (error) {
@@ -243,20 +243,6 @@ export struct S3SettingsPage {
           inputType: InputType.Password,
           onValueChange: (value: string) => { this.secret = value; }
         })
-        Row({ space: QhSpacing.sm }) {
-          Column({ space: 2 }) {
-            Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
-              .fontColor(qhColors(this.dark).ink)
-            Text('未登录服务器时，后台按系统调度同步 S3 备份')
-              .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          QhSwitch({
-            checked: this.autoSyncEnabled,
-            dark: this.dark,
-            isEnabled: !this.busy,
-            onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
-          })
-        }.width('100%').alignItems(VerticalAlign.Center)
         Row() {
           QhTextButton({
             label: '清除配置',
@@ -273,6 +259,20 @@ export struct S3SettingsPage {
             dark: this.dark,
             isEnabled: this.valid() && !this.busy,
             onTap: () => { this.run('check'); }
+          })
+        }.width('100%').alignItems(VerticalAlign.Center)
+        Row({ space: QhSpacing.sm }) {
+          Column({ space: 2 }) {
+            Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
+              .fontColor(qhColors(this.dark).ink)
+            Text('未登录清辉服务器时，应用启动和本机任务变更后同步')
+              .fontSize(QhType.labelMediumSize).fontColor(qhColors(this.dark).mutedStrong)
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          QhSwitch({
+            checked: this.autoSyncEnabled,
+            dark: this.dark,
+            isEnabled: !this.busy,
+            onCheckedChange: (enabled: boolean) => { this.changeAutoSync(enabled); }
           })
         }.width('100%').alignItems(VerticalAlign.Center)
         if (this.status.length > 0) {
@@ -322,7 +322,7 @@ export struct S3SettingsPage {
         dark: this.dark,
         page: 'backup',
         title: 'S3 连接说明',
-        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。仅本地 MinIO 测试使用 HTTP。开启自动同步后，未登录服务器时由后台按系统调度同步。',
+        body: '任务、分类、清单和看板以一个 JSON 对象保存。存储服务需支持 SigV4 条件写入。密钥在本机加密保存。仅本地 MinIO 测试使用 HTTP。开启自动同步后，未登录清辉服务器时应用启动和本机任务变更后同步。',
         confirmLabel: '知道了',
         cancelLabel: '',
         onCancel: () => { this.helpOpen = false; },

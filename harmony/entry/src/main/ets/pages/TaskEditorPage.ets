@@ -1048,12 +1048,14 @@ export struct TaskEditorPage {
         QhDialog({
           dark: this.dark,
           title: this.isRepeatOccurrence && !this.editWholeSeries
-            ? '跳过这一次？'
-            : (this.editWholeSeries ? '删除整个重复系列？' : '删除这个任务？'),
+            ? '跳过本次？'
+            : (this.editWholeSeries ? '删除重复系列？' : '删除任务？'),
           body: this.isRepeatOccurrence && !this.editWholeSeries
-            ? '只会跳过当前日期，其他日期的重复任务保持不变。'
-            : '删除后会立即从任务页移除，并保留软删除标记。',
-          confirmLabel: this.isRepeatOccurrence && !this.editWholeSeries ? '跳过' : '删除',
+            ? '这只会跳过当前日期的一次重复任务，其他日期不受影响。'
+            : (this.editWholeSeries
+              ? '这会删除整个重复系列，其他日期也不会再出现。'
+              : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。'),
+          confirmLabel: this.isRepeatOccurrence && !this.editWholeSeries ? '跳过本次' : '删除',
           cancelLabel: '取消',
           onCancel: () => {
             this.showDeleteDialog = false;
