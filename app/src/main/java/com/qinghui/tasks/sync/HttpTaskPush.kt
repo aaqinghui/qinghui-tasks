@@ -27,7 +27,9 @@ internal class HttpTaskPush(
     val rejections = linkedMapOf<String, String>()
 
     fun resume() {
-        send(database.pendingHttpMutations())
+        send(database.pendingHttpMutations().filter { entry ->
+            database.byId(entry.taskId)?.hasHttpSyncConflict != true
+        })
     }
 
     fun stageAndSend(tasks: List<Task>, projects: Map<String, TaskProject>, missingProjects: Set<String>) {
