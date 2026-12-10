@@ -841,6 +841,24 @@ export default function agentToolExecutorTest() {
         'task_batch_reschedule', batch, 'external-batch', AgentApproval.explicitConfirmed);
       expect(batchResult.ok).assertFalse();
       expect(batchResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const createParent = new TaskCreateInput();
+      createParent.title = '子任务';
+      createParent.parentId = 'external::evt_1';
+      const createParentResult = executor.execute('task_create', createParent, '', AgentApproval.none);
+      expect(createParentResult.ok).assertFalse();
+      expect(createParentResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const updateParent = new TaskUpdateInput();
+      updateParent.taskId = 'task_own';
+      updateParent.expectedVersion = 1;
+      const parentPatch = new TaskPatch();
+      parentPatch.parentId = 'external::evt_1';
+      parentPatch.mark('parentId');
+      updateParent.patch = parentPatch;
+      const updateParentResult = executor.execute('task_update', updateParent, '', AgentApproval.none);
+      expect(updateParentResult.ok).assertFalse();
+      expect(updateParentResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
     });
   });
 }

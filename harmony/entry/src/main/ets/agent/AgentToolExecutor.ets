@@ -475,6 +475,7 @@ export class AgentToolExecutor {
   }
 
   taskCreate(input: TaskCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.parentId === null ? '' : input.parentId);
     this.requireApproval(approval, AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_create');
@@ -567,6 +568,7 @@ export class AgentToolExecutor {
 
   taskUpdate(input: TaskUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
     this.rejectReadOnlyTaskId(input.taskId);
+    this.rejectReadOnlyTaskId(input.patch.parentId === null ? '' : input.patch.parentId);
     this.requireApproval(approval, AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_update');

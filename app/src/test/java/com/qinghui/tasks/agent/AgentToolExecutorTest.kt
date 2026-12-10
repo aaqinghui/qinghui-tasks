@@ -1315,6 +1315,30 @@ class AgentToolExecutorTest {
         )
         assertFalse(batch.ok)
         assertEquals("READ_ONLY_EXTERNAL_EVENT", batch.code)
+
+        val createParent = executor.execute(
+            AgentToolCall(
+                name = "task_create",
+                arguments = mapOf("title" to "子任务", "parentId" to "external::evt_1"),
+                approval = AgentApproval.NONE,
+            ),
+        )
+        assertFalse(createParent.ok)
+        assertEquals("READ_ONLY_EXTERNAL_EVENT", createParent.code)
+
+        val updateParent = executor.execute(
+            AgentToolCall(
+                name = "task_update",
+                arguments = mapOf(
+                    "taskId" to "task_own",
+                    "expectedVersion" to 1,
+                    "patch" to mapOf("parentId" to "external::evt_1"),
+                ),
+                approval = AgentApproval.NONE,
+            ),
+        )
+        assertFalse(updateParent.ok)
+        assertEquals("READ_ONLY_EXTERNAL_EVENT", updateParent.code)
         assertTrue(store.operations.isEmpty())
     }
 }

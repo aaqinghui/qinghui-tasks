@@ -112,6 +112,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskCreate(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("parentId").orEmpty())
         requireApproval(call, AgentApproval.PREVIEW_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_create")
@@ -202,6 +203,8 @@ class AgentToolExecutor(
 
     private suspend fun taskUpdate(call: AgentToolCall): AgentToolResult {
         rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
+        val patchedParentId = call.arguments.mapValue("patch")?.get("parentId") as? String
+        rejectReadOnlyTaskId(patchedParentId.orEmpty())
         requireApproval(call, AgentApproval.PREVIEW_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_update")
