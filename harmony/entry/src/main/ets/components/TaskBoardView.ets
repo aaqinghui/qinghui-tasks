@@ -214,7 +214,7 @@ export struct TaskBoardView {
     }
     .priorityGesture(
       GestureGroup(GestureMode.Sequence,
-        LongPressGesture({ fingers: 1, duration: 500 }),
+        LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
         PanGesture({ fingers: 1, direction: PanDirection.All, distance: QhSpacing.xxs })
           .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
           .onActionUpdate((event: GestureEvent) => { this.drag(event); })

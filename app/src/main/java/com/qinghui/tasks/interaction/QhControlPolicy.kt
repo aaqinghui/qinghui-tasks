@@ -127,8 +127,8 @@ internal object QhControlPolicy {
     const val boardTickMillis = 48
     const val boardStep = 12
     const val agendaEdge = 36
-    const val agendaTickMillis = 48
-    const val agendaStep = 10
+    const val agendaTickMillis = 16
+    const val agendaStep = 12
 
     const val externalCalendarTtlMinutes = 5
     const val externalCalendarSyncWindowYears = 1
@@ -173,6 +173,8 @@ internal object QhControlPolicy {
         remoteUpdatedBy: String,
         deviceId: String,
         localVersion: Long,
+        localDeleted: Boolean = false,
+        remoteDeleted: Boolean = false,
     ): String {
         if (syncIgnoreStaleRevision && changeRevision > 0 && changeRevision <= localServerRevision) {
             return "ignore"
@@ -181,6 +183,9 @@ internal object QhControlPolicy {
             remoteUpdatedBy == deviceId && remoteVersion <= localVersion
         ) {
             return "acknowledge"
+        }
+        if (localDeleted && remoteDeleted && remoteVersion > localServerVersion) {
+            return "apply"
         }
         if (syncConflictWhenDirtyNewer && (localDirty || localConflictVersion > 0) &&
             remoteVersion > localServerVersion

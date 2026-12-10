@@ -702,14 +702,15 @@ function flattenViewData(data: TaskViewData): Task[] {
 }
 
 function viewStatusLabel(task: Task, boardLayouts: OrganizerEntity[]): string {
-  const columns = new Map<string, string>();
+  const defaults = new Map<string, string>();
   visibleBoardColumns([]).forEach((column: BoardColumn) => {
     if (column.id.length > 0) {
-      columns.set(column.id, column.name);
+      defaults.set(column.id, column.name);
     }
   });
+  const columns = new Map<string, string>(defaults);
   boardLayouts.forEach((layout: OrganizerEntity) => {
-    if (layout.kind !== OrganizerKind.boardColumns) {
+    if (layout.kind !== OrganizerKind.boardColumns || layout.id !== task.projectId) {
       return;
     }
     const data = layout.data as BoardColumnsData;

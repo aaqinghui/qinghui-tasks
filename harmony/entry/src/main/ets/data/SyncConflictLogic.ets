@@ -50,16 +50,21 @@ export function remoteApplyDecision(
 ): string {
   const remoteVersion = typeof dto.version === 'number' ? dto.version : 0;
   const remoteUpdatedBy = typeof dto.updatedBy === 'string' ? dto.updatedBy : '';
+  const storedConflict = parseStoredConflict(local.conflictJson);
+  const conflictVersion = storedConflict === undefined ||
+    storedConflict.serverEntity.version === undefined ? 0 : storedConflict.serverEntity.version;
   return QhControlPolicy.syncPullDecision(
     local.dirty,
     local.serverVersion,
     local.serverRevision,
-    local.conflictJson.length > 0 ? 1 : 0,
+    conflictVersion,
     remoteVersion,
     changeRevision,
     remoteUpdatedBy,
     deviceId,
-    local.version
+    local.version,
+    local.deleted,
+    dto.deletedAt !== undefined && dto.deletedAt !== null
   );
 }
 
@@ -105,7 +110,7 @@ export function remoteReplacementTask(
 }
 
 function labelValue(value: string): string {
-  return value.length > 0 ? value : '未设置';
+  return value.length > 0 ? value : '无';
 }
 
 function dueLabel(task: Task): string {
@@ -130,11 +135,19 @@ function remindersLabel(raw: string): string {
   return items.length === 0 ? '无' : items.join('、');
 }
 
+export function conflictRemoteDeleted(snapshot: ConflictSnapshot): boolean {
+  const deletedAt = snapshot.serverEntity.deletedAt;
+  return deletedAt !== undefined && deletedAt !== null;
+}
+
 export function conflictDifferences(
   local: Task,
   snapshot: ConflictSnapshot,
   tags: TaskTag[]
 ): ConflictDisplay[] {
+  if (conflictRemoteDeleted(snapshot)) {
+    return [new ConflictDisplay('任务状态', '手机保留', '服务器已删除')];
+  }
   const remote = taskFromApiJson(snapshot.serverEntity, tags, snapshot.revision, local, Date.now());
   const fallback = new Task('', '');
   const remoteTask = remote === undefined ? fallback : remote;
@@ -157,7 +170,11 @@ export function conflictDifferences(
     } else if (field === 'dueDate') {
       row = new ConflictDisplay('日期', dueLabel(local), dueLabel(remoteTask));
     } else if (field === 'deadlineDate') {
-      row = new ConflictDisplay('截止日', labelValue(local.deadlineDate), labelValue(remoteTask.deadlineDate));
+      row = new ConflictDisplay(
+        '截止日',
+        local.deadlineDate.length > 0 ? local.deadlineDate : '未设置',
+        remoteTask.deadlineDate.length > 0 ? remoteTask.deadlineDate : '未设置'
+      );
     } else if (field === 'priority') {
       row = new ConflictDisplay('优先级', TaskPriority.label(local.priority), TaskPriority.label(remoteTask.priority));
     } else if (field === 'sortOrder' && snapshot.serverEntity.sortOrder !== undefined) {

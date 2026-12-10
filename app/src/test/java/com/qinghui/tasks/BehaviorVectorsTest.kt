@@ -199,6 +199,7 @@ class BehaviorVectorsTest {
                     title = item.getString("title"),
                     dueDate = item.optString("dueDate", ""),
                     dueTime = item.optString("dueTime", ""),
+                    endDate = item.optString("endDate", ""),
                     priority = TaskPriority.fromWire(item.optString("priority", "none")),
                     pinned = item.optBoolean("pinned", false),
                 )

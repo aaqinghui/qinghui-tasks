@@ -381,6 +381,8 @@ internal object QhControlPolicy {{
         remoteUpdatedBy: String,
         deviceId: String,
         localVersion: Long,
+        localDeleted: Boolean = false,
+        remoteDeleted: Boolean = false,
     ): String {{
         if (syncIgnoreStaleRevision && changeRevision > 0 && changeRevision <= localServerRevision) {{
             return "ignore"
@@ -389,6 +391,9 @@ internal object QhControlPolicy {{
             remoteUpdatedBy == deviceId && remoteVersion <= localVersion
         ) {{
             return "acknowledge"
+        }}
+        if (localDeleted && remoteDeleted && remoteVersion > localServerVersion) {{
+            return "apply"
         }}
         if (syncConflictWhenDirtyNewer && (localDirty || localConflictVersion > 0) &&
             remoteVersion > localServerVersion
@@ -646,7 +651,9 @@ export class QhControlPolicy {{
     changeRevision: number,
     remoteUpdatedBy: string,
     deviceId: string,
-    localVersion: number
+    localVersion: number,
+    localDeleted: boolean = false,
+    remoteDeleted: boolean = false
   ): string {{
     if (QhControlPolicy.syncIgnoreStaleRevision && changeRevision > 0 &&
       changeRevision <= localServerRevision) {{
@@ -655,6 +662,9 @@ export class QhControlPolicy {{
     if (QhControlPolicy.syncAcknowledgeOwnEcho && localDirty && remoteUpdatedBy.length > 0 &&
       remoteUpdatedBy === deviceId && remoteVersion <= localVersion) {{
       return 'acknowledge';
+    }}
+    if (localDeleted && remoteDeleted && remoteVersion > localServerVersion) {{
+      return 'apply';
     }}
     if (QhControlPolicy.syncConflictWhenDirtyNewer && (localDirty || localConflictVersion > 0) &&
       remoteVersion > localServerVersion) {{
@@ -738,6 +748,13 @@ class QhControlPolicyTest {{
             "apply",
             QhControlPolicy.syncPullDecision(false, 5, 4, 0, 7, 5, "device-b", "device-a", 6),
         )
+        assertEquals(
+            "apply",
+            QhControlPolicy.syncPullDecision(
+                true, 5, 4, 0, 7, 5, "device-b", "device-a", 6,
+                localDeleted = true, remoteDeleted = true,
+            ),
+        )
     }}
 
     @Test
@@ -798,6 +815,8 @@ export default function controlPolicyTest() {{
       expect(QhControlPolicy.syncPullDecision(true, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6))
         .assertEqual('conflict');
       expect(QhControlPolicy.syncPullDecision(false, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6))
+        .assertEqual('apply');
+      expect(QhControlPolicy.syncPullDecision(true, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6, true, true))
         .assertEqual('apply');
     }});
 

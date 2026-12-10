@@ -1086,14 +1086,8 @@ private fun QinghuiApp(
             completedTaskForUndo?.let { completedTask ->
                 completionFeedback.show(snackbarHostState, completedTask, deferCompletionFeedback) {
                     scope.launch {
-                        val current = runCatching { repository.byId(completedTask.id) }.getOrNull()
-                        if (current == null ||
-                            current.updatedAt != completedTask.updatedAt ||
-                            current.localVersion != completedTask.localVersion
-                        ) {
-                            snackbarHostState.showQhSnackbar("任务已更新，无法撤销。")
-                        } else {
-                            toggleTaskCompletion(completedTask)
+                        undoCompletedTask(repository, snackbarHostState, completedTask) {
+                            toggleTaskCompletion(it)
                         }
                     }
                 }

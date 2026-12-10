@@ -131,6 +131,7 @@ interface SortingTaskVector {
   title: string;
   dueDate?: string;
   dueTime?: string;
+  endDate?: string;
   priority?: string;
   pinned?: boolean;
   completed?: boolean;
@@ -299,7 +300,7 @@ export default function behaviorVectorsTest() {
       expect(ROOT.views.length).assertEqual(2);
       expect(ROOT.dateLabels.length).assertEqual(6);
       expect(ROOT.filters.length).assertEqual(13);
-      expect(ROOT.sorting.length).assertEqual(5);
+      expect(ROOT.sorting.length).assertEqual(6);
       const ids: string[] = [];
       ROOT.quickAdd.map((item: QuickAddVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.repeat.map((item: RepeatVector) => item.id).forEach((id: string) => ids.push(id));
@@ -308,8 +309,8 @@ export default function behaviorVectorsTest() {
       ROOT.dateLabels.map((item: DateLabelVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.filters.map((item: FilterVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.sorting.map((item: SortingVector) => item.id).forEach((id: string) => ids.push(id));
-      expect(ids.length).assertEqual(71);
-      expect(new Set<string>(ids).size).assertEqual(71);
+      expect(ids.length).assertEqual(72);
+      expect(new Set<string>(ids).size).assertEqual(72);
     });
 
     it('matchesQuickAddVectorsThroughProductionParser', 0, () => {
@@ -463,6 +464,7 @@ export default function behaviorVectorsTest() {
             item.dueTime === undefined ? '' : item.dueTime,
             item.priority === undefined ? TaskPriority.none : item.priority
           );
+          task.endDate = item.endDate === undefined ? '' : item.endDate;
           task.pinned = item.pinned === true;
           task.completed = item.completed === true;
           return task;

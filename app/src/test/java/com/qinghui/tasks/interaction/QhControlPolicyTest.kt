@@ -40,6 +40,13 @@ class QhControlPolicyTest {
             "apply",
             QhControlPolicy.syncPullDecision(false, 5, 4, 0, 7, 5, "device-b", "device-a", 6),
         )
+        assertEquals(
+            "apply",
+            QhControlPolicy.syncPullDecision(
+                true, 5, 4, 0, 7, 5, "device-b", "device-a", 6,
+                localDeleted = true, remoteDeleted = true,
+            ),
+        )
     }
 
     @Test

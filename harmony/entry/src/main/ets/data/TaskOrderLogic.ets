@@ -144,7 +144,11 @@ export function applyTaskListSort(data: TaskViewData, mode: string, workspaceTas
     data.current.concat(data.completed).forEach((task: Task) => { tasks.set(task.id, task); });
     workspaceTasks.forEach((task: Task) => { tasks.set(task.id, task); });
     const isPinned = (task: Task): boolean => task.pinned || tasks.get(task.repeatSeriesId)?.pinned === true;
-    const dateKey = (task: Task): string => task.scheduleDate.length === 0 ? '9999-12-31' : task.scheduleDate;
+    const dateKey = (task: Task): string => {
+      const value = task.scheduleDate.length > 0 ? task.scheduleDate : task.endDate;
+      return value.length === 0 ? '9999-12-31' : value;
+    };
+    const timeKey = (task: Task): string => task.scheduleTime.length > 0 ? task.scheduleTime : task.endTime;
     const compare = (a: Task, b: Task): number => {
       const pinned = Number(isPinned(b)) - Number(isPinned(a));
       if (pinned !== 0) { return pinned; }
@@ -154,9 +158,9 @@ export function applyTaskListSort(data: TaskViewData, mode: string, workspaceTas
       if (mode === TaskSortMode.priority) { order = TaskPriority.rank(right.priority) - TaskPriority.rank(left.priority); }
       if (mode === TaskSortMode.created) { order = right.createdAt - left.createdAt; }
       if (mode === TaskSortMode.title) { order = left.title.localeCompare(right.title, 'zh-CN'); }
-      return order || dateKey(left).localeCompare(dateKey(right)) || left.scheduleTime.localeCompare(right.scheduleTime) ||
+      return order || dateKey(left).localeCompare(dateKey(right)) || timeKey(left).localeCompare(timeKey(right)) ||
         compareIds(left.id, right.id) || Number(!!a.parentId) - Number(!!b.parentId) ||
-        dateKey(a).localeCompare(dateKey(b)) || a.scheduleTime.localeCompare(b.scheduleTime) || compareIds(a.id, b.id);
+        dateKey(a).localeCompare(dateKey(b)) || timeKey(a).localeCompare(timeKey(b)) || compareIds(a.id, b.id);
     };
     data.current.sort(compare);
     data.completed.sort(compare);

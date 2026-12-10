@@ -48,7 +48,7 @@ internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>)
         .thenComparing(selectedOrder)
         .thenBy { root(it).id }
         .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
-        .thenBy { it.scheduleDate }
+        .thenBy { it.scheduleDate.ifBlank { "9999-12-31" } }
         .thenBy { it.scheduleTime }
 }
 

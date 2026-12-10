@@ -202,8 +202,8 @@
     "boardTick": 48,
     "boardStep": 12,
     "agendaEdge": 36,
-    "agendaTick": 48,
-    "agendaStep": 10
+    "agendaTick": 16,
+    "agendaStep": 12
   },
   "externalCalendar": {
     "ttlMinutes": 5,

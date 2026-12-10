@@ -139,8 +139,8 @@ export class QhControlPolicy {
   static readonly boardTickMillis: number = 48;
   static readonly boardStep: number = 12;
   static readonly agendaEdge: number = 36;
-  static readonly agendaTickMillis: number = 48;
-  static readonly agendaStep: number = 10;
+  static readonly agendaTickMillis: number = 16;
+  static readonly agendaStep: number = 12;
 
   static readonly externalCalendarTtlMinutes: number = 5;
   static readonly externalCalendarSyncWindowYears: number = 1;
@@ -186,7 +186,9 @@ export class QhControlPolicy {
     changeRevision: number,
     remoteUpdatedBy: string,
     deviceId: string,
-    localVersion: number
+    localVersion: number,
+    localDeleted: boolean = false,
+    remoteDeleted: boolean = false
   ): string {
     if (QhControlPolicy.syncIgnoreStaleRevision && changeRevision > 0 &&
       changeRevision <= localServerRevision) {
@@ -195,6 +197,9 @@ export class QhControlPolicy {
     if (QhControlPolicy.syncAcknowledgeOwnEcho && localDirty && remoteUpdatedBy.length > 0 &&
       remoteUpdatedBy === deviceId && remoteVersion <= localVersion) {
       return 'acknowledge';
+    }
+    if (localDeleted && remoteDeleted && remoteVersion > localServerVersion) {
+      return 'apply';
     }
     if (QhControlPolicy.syncConflictWhenDirtyNewer && (localDirty || localConflictVersion > 0) &&
       remoteVersion > localServerVersion) {

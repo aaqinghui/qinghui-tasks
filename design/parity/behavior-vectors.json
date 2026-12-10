@@ -1143,6 +1143,27 @@
         "a",
         "bei"
       ]
+    },
+    {
+      "id": "sorting-end-only-date",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "endOnly",
+          "title": "仅结束日",
+          "dueDate": "",
+          "endDate": "2026-11-18"
+        },
+        {
+          "id": "dated",
+          "title": "普通日期",
+          "dueDate": "2026-11-19"
+        }
+      ],
+      "expectedIds": [
+        "endOnly",
+        "dated"
+      ]
     }
   ]
 }

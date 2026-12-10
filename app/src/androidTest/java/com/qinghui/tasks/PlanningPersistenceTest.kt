@@ -37,7 +37,8 @@ class PlanningPersistenceTest {
                 helper.save(Task(id = "old", title = "旧版任务", completed = true,
                     httpRemoteJson = JSONObject().put("completedAt", completedAt.toTaskInstant()).toString()))
                 val db = helper.writableDatabase
-                listOf("deadline_date", "completed_at", "deleted_at", "purged_at", "restore_pending").forEach {
+                listOf("deadline_date", "completed_at", "deleted_at", "purged_at", "restore_pending",
+                    "updated_by", "local_version").forEach {
                     db.execSQL("ALTER TABLE tasks DROP COLUMN $it")
                 }
                 listOf("organizer", "organizer_checkpoint", "task_http_outbox").forEach { db.execSQL("DROP TABLE $it") }
@@ -65,6 +66,8 @@ class PlanningPersistenceTest {
                 helper.softDelete(task.id, preserveForBackup = false)
                 val db = helper.writableDatabase
                 db.execSQL("ALTER TABLE tasks DROP COLUMN purged_at")
+                db.execSQL("ALTER TABLE tasks DROP COLUMN updated_by")
+                db.execSQL("ALTER TABLE tasks DROP COLUMN local_version")
                 db.version = 17
             }
             TaskDatabase(context, name).use { helper ->
@@ -72,6 +75,36 @@ class PlanningPersistenceTest {
                 assertTrue(upgraded.deleted)
                 assertEquals(null, upgraded.purgedAt)
                 assertEquals(listOf("deleted"), helper.recentlyDeleted().map { it.id })
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun upgradeFrom21BackfillsSyncEchoMetadata() {
+        val name = "planning-echo-migration-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { helper ->
+                helper.save(
+                    Task(
+                        id = "synced",
+                        title = "已同步任务",
+                        dirty = false,
+                        serverVersion = 5,
+                        serverRevision = 9,
+                    ),
+                )
+                val db = helper.writableDatabase
+                db.execSQL("ALTER TABLE tasks DROP COLUMN updated_by")
+                db.execSQL("ALTER TABLE tasks DROP COLUMN local_version")
+                db.version = 21
+            }
+            TaskDatabase(context, name).use { helper ->
+                val migrated = requireNotNull(helper.byId("synced"))
+                assertEquals(5L, migrated.serverVersion)
+                assertEquals(5L, migrated.localVersion)
+                assertEquals("", migrated.updatedBy)
             }
         } finally {
             context.deleteDatabase(name)

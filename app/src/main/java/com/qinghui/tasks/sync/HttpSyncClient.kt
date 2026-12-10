@@ -154,8 +154,23 @@ class HttpSyncClient(context: Context) {
                         .orEmpty(),
                     deviceId = deviceId,
                     localVersion = current.localVersion,
+                    localDeleted = current.deleted,
+                    remoteDeleted = remoteDeleted,
                 )
                 if (decision == "ignore") continue
+                if (decision == "acknowledge") {
+                    if (remoteVersion >= current.localVersion) {
+                        rows[id] = taskFromHttp(entity, revision, current)
+                    } else {
+                        rows[id] = current.copy(
+                            serverVersion = maxOf(current.serverVersion, remoteVersion),
+                            serverRevision = maxOf(current.serverRevision, revision),
+                            httpConflictRemoteJson = "",
+                            httpConflictRemoteDeleted = false,
+                        )
+                    }
+                    continue
+                }
                 if (decision == "conflict") {
                     if (remoteVersion > knownConflict) {
                         rows[id] = current.copy(

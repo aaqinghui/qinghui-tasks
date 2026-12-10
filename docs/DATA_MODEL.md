@@ -128,7 +128,8 @@ RelationalStore 的对应表。
 
 Android 数据库 v22 为 `tasks` 增加 `updated_by` 和 `local_version`：前者保存最后一次
 服务端写入设备，用于识别本机回声；后者是本地编辑计数，升级时用 `server_version`
-回填旧行。两者只参与同步冲突判定，不进入任务 JSON 或备份。
+回填旧行。`updated_by` 参与同步冲突判定，`local_version` 还用于完成撤销守卫；
+两者随备份保留，但不发送给服务端。
 
 ### agent_operations（移动端本地）
 

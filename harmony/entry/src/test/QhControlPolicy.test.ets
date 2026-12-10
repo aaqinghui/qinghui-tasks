@@ -24,6 +24,8 @@ export default function controlPolicyTest() {
         .assertEqual('conflict');
       expect(QhControlPolicy.syncPullDecision(false, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6))
         .assertEqual('apply');
+      expect(QhControlPolicy.syncPullDecision(true, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6, true, true))
+        .assertEqual('apply');
     });
 
     it('shares the repeat policy', 0, () => {

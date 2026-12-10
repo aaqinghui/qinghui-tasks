@@ -366,7 +366,7 @@ export struct QhCalendarAgenda {
               ListItem() {
                 QhChip({ label: task.title, dark: this.dark, onTap: () => { this.chooseTask(task); } })
                   .priorityGesture(
-                    GestureGroup(GestureMode.Sequence, LongPressGesture({ fingers: 1, duration: 500 }),
+                    GestureGroup(GestureMode.Sequence, LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
                       PanGesture({ fingers: 1, direction: PanDirection.All, distance: QhSpacing.xxs })
                         .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
                         .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
@@ -649,7 +649,7 @@ export struct QhCalendarAgenda {
     })
     .priorityGesture(
       GestureGroup(GestureMode.Sequence,
-        LongPressGesture({ fingers: 1, duration: 350 }),
+        LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
         PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
           .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
           .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
@@ -810,7 +810,7 @@ export struct QhCalendarAgenda {
     })
     .priorityGesture(
       GestureGroup(GestureMode.Sequence,
-        LongPressGesture({ fingers: 1, duration: 350 }),
+        LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
         PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
           .onActionStart((event: GestureEvent) => { this.startDrag(item.task, event); })
           .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })

@@ -135,6 +135,8 @@ class TaskManualOrderDeviceTest {
                     "deleted_at",
                     "purged_at",
                     "restore_pending",
+                    "updated_by",
+                    "local_version",
                 )) {
                     it.execSQL("ALTER TABLE tasks DROP COLUMN $column")
                 }
