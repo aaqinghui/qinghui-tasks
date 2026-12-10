@@ -52,7 +52,7 @@ internal object QhControlPolicy {
     const val syncAcknowledgeOwnEcho = true
     const val syncIgnoreStaleRevision = true
     const val syncConflictWhenDirtyNewer = true
-    val syncConflictFields = listOf("title", "note", "dueDate", "deadlineDate", "priority", "sortOrder", "completed", "checklist", "reminders", "tags")
+    val syncConflictFields = listOf("title", "note", "dueDate", "deadlineDate", "priority", "sortOrder", "completed", "checklist", "reminders", "tags", "project", "category", "endDate", "endTime", "url", "pinned", "repeat", "kanbanStatus")
     const val syncSummaryTemplate = "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理"
     const val syncSummaryTemplateNoConflicts = "同步完成：服务器拉取 {pull}、推送 {push}"
     const val syncHttpSummaryTemplate = "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理"

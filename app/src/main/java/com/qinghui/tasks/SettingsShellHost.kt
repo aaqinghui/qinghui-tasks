@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.appearance.AppearanceSettingsScreen
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
@@ -82,6 +84,8 @@ internal fun SettingsShellHost(
     httpSettings: HttpSettingsStore,
     conflictTasks: List<Task>,
     projects: List<TaskProject>,
+    categories: List<TaskCategory>,
+    kanbanStatuses: List<TaskKanbanStatus>,
     externalCalendarController: ExternalCalendarController,
     coveredByArchive: Boolean,
     onOpenCompletedTasks: () -> Unit,
@@ -217,6 +221,8 @@ internal fun SettingsShellHost(
         QhSyncConflictDialog(
             tasks = conflictTasks,
             projects = projects,
+            categories = categories,
+            kanbanStatuses = kanbanStatuses,
             onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
             onResolve = syncController::resolveConflict,
         )

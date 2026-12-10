@@ -4,7 +4,7 @@ import { S3Preferences } from '../data/S3Preferences';
 import { runS3Exclusive } from '../data/S3BackupService';
 import { QhAppearanceScope } from '../components/QhAppearanceScope';
 import { qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
-import { OrganizerKind } from '../data/OrganizerModels';
+import { OrganizerKind, BoardColumn } from '../data/OrganizerModels';
 import { common } from '@kit.AbilityKit';
 import { QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import {
@@ -45,6 +45,7 @@ import {
 } from '../data/SyncEngine';
 import { Task, TaskTag } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
+import { canonicalBoardColumn, visibleBoardColumns } from '../data/TaskBoardLogic';
 import {
   BackupPayload,
   BackupSnapshot,
@@ -90,6 +91,9 @@ export struct SyncSettingsPage {
   @Local lastSyncStatus: string = '';
   @Local conflicts: Task[] = [];
   @Local tags: TaskTag[] = [];
+  private projectNames: Map<string, string> = new Map<string, string>();
+  private categoryNames: Map<string, string> = new Map<string, string>();
+  private boardColumns: Map<string, BoardColumn[]> = new Map<string, BoardColumn[]>();
   @Local pendingAuthInput: AuthFormInput | undefined = undefined;
   @Local switchConfirmOpen: boolean = false;
   @Local firstLoginMergeOpen: boolean = false;
@@ -240,6 +244,13 @@ export struct SyncSettingsPage {
       const repository = TaskRepository.shared();
       this.conflicts = await repository.getConflictedTasks();
       this.tags = await repository.getTags();
+      const projects = await repository.getProjects();
+      this.projectNames = new Map<string, string>(
+        projects.map((project): [string, string] => [project.id, project.name]));
+      const categories = await repository.getCategories();
+      this.categoryNames = new Map<string, string>(
+        categories.map((category): [string, string] => [category.id, category.name]));
+      this.boardColumns = repository.getBoardColumnsSync();
       this.lastSyncAt = await HttpSettingsStore.shared().getLastSyncAt();
       this.lastSyncStatus = await HttpSettingsStore.shared().getLastSyncStatus();
       const hostContext = this.getUIContext().getHostContext();
@@ -732,9 +743,25 @@ export struct SyncSettingsPage {
     return snapshot.serverEntity.version;
   }
 
+  private boardColumnName = (projectId: string, status: string): string => {
+    const columns = this.boardColumns.get(projectId) ?? [];
+    const visible = visibleBoardColumns(columns);
+    const id = canonicalBoardColumn(status, projectId);
+    const found = visible.find((column: BoardColumn): boolean => column.id === id);
+    if (found !== undefined) {
+      return found.name;
+    }
+    if (status.length === 0) {
+      const doing = visible.find((column: BoardColumn): boolean => column.id === 'doing');
+      return `默认（${doing !== undefined ? doing.name : '进行中'}）`;
+    }
+    return status;
+  };
+
   private conflictRows(task: Task): ConflictDisplay[] {
     const snapshot = this.conflictSnapshot(task);
-    return snapshot === undefined ? [] : conflictDifferences(task, snapshot, this.tags);
+    return snapshot === undefined ? [] : conflictDifferences(
+      task, snapshot, this.tags, this.projectNames, this.categoryNames, this.boardColumnName);
   }
 
   private conflictIsRemoteDeleted(task: Task): boolean {

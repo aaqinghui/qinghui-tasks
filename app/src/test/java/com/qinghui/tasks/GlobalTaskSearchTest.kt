@@ -45,4 +45,19 @@ class GlobalTaskSearchTest {
 
         assertTrue(result.tasks.isEmpty())
     }
+
+    @Test
+    fun `default board status is searchable by its visible column name`() {
+        val defaultStatus = Task(id = "doing", title = "看板默认列")
+        val explicit = Task(id = "review", title = "看板评审列", kanbanStatus = "doing")
+
+        val result = searchTasksAndOrganization(
+            "进行中",
+            listOf(defaultStatus, explicit),
+            emptyList(),
+            emptyList(),
+        )
+
+        assertEquals(listOf(defaultStatus, explicit), result.tasks)
+    }
 }

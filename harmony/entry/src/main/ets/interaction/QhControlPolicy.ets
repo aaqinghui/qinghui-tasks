@@ -64,7 +64,7 @@ export class QhControlPolicy {
   static readonly syncAcknowledgeOwnEcho: boolean = true;
   static readonly syncIgnoreStaleRevision: boolean = true;
   static readonly syncConflictWhenDirtyNewer: boolean = true;
-  static readonly syncConflictFields: string[] = ["title", "note", "dueDate", "deadlineDate", "priority", "sortOrder", "completed", "checklist", "reminders", "tags"];
+  static readonly syncConflictFields: string[] = ["title", "note", "dueDate", "deadlineDate", "priority", "sortOrder", "completed", "checklist", "reminders", "tags", "project", "category", "endDate", "endTime", "url", "pinned", "repeat", "kanbanStatus"];
   static readonly syncSummaryTemplate: string = "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理";
   static readonly syncSummaryTemplateNoConflicts: string = "同步完成：服务器拉取 {pull}、推送 {push}";
   static readonly syncHttpSummaryTemplate: string = "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理";

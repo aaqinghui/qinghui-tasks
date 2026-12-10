@@ -16,7 +16,9 @@ private fun JSONArray.reminderIndices() = (0 until length()).filter { reminderTi
 
 internal fun reminderTimeLabels(raw: String): List<String> = runCatching {
     val array = JSONArray(raw)
-    array.reminderIndices().mapNotNull { reminderTime(array.opt(it)) }
+    array.reminderIndices().mapNotNull { index ->
+        reminderTime(array.opt(index))?.let { QhControlPolicy.normalizeReminderClock(it) ?: it }
+    }
 }.getOrDefault(emptyList())
 
 internal fun replacePrimaryReminderTime(raw: String, time: String): String {
