@@ -2,7 +2,7 @@
 
 日常开发和评审只需要从这里进入：
 
-- [页面目录](PAGE_CATALOG.md)：由 `python3 tools/generate_page_catalog.py` 从 `design/parity/presentations.json`、`actions.json`、`interaction-journeys.json` 生成。每个场景列呈现类型、两端入口和已登记动作；没有动作的场景会明确写“尚未登记”。
+- [页面目录](PAGE_CATALOG.md)：由 `python3 tools/generate_page_catalog.py` 从 `design/parity/presentations.json`、`actions.json`、`interaction-journeys.json` 生成。每个页面与场景列呈现类型、两端入口、入口/返回检查和已登记动作；没有动作的场景写“尚未登记”，组件演示等明确无产品入口的场景写“已声明无可操作入口”。
 - [体验一致性](../EXPERIENCE_CONSISTENCY.md)：共同体验、状态矩阵和证据等级。
 - [新页面设计与组件选用指南](../UI_BUILD_GUIDE.md)：开工单、控件来源、组件复用和补库判断。
 - [双端界面基础](../UI_FOUNDATION.md)：宿主、导航和平台机制。
