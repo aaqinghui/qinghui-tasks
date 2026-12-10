@@ -69,7 +69,6 @@ class HttpSyncClient(context: Context) {
             val taskPush = HttpTaskPush(database, config.deviceId) { body ->
                 request(config, "POST", "/v1/sync/push", body.put("baseRevision", revision))
             }
-            taskPush.resume()
             while (true) {
                 val response = request(
                     config,
@@ -87,6 +86,9 @@ class HttpSyncClient(context: Context) {
                 settings.recordRevision(revision)
                 if (!response.optBoolean("hasMore", false)) break
             }
+            // Resume queued writes only after the pull so imported/zero-version tasks
+            // either gain a server version or become conflicts instead of overwriting.
+            taskPush.resume()
 
             val projectById = projectStore.all().associateBy { it.id }
             taskPush.stageAndSend(
