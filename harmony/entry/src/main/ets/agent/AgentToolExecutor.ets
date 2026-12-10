@@ -43,7 +43,7 @@ import {
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
 import { LunarCalendar } from '../data/LunarCalendar';
-import { syncRepeatDateAnchor } from '../data/RepeatProjection';
+import { syncRepeatDateAnchor, sanitizeInheritedRepeatProjectOverrides } from '../data/RepeatProjection';
 import { deviceTimeZone } from '../data/TaskModels';
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -593,7 +593,7 @@ export class AgentToolExecutor {
     const updated = this.applyPatch(current, input.patch);
     const moved = input.patch.has('projectId') && input.patch.projectId !== null &&
       updated.projectId !== current.projectId
-      ? this.moveTaskToProject(metadata, updated, updated.projectId)
+      ? this.moveTaskToProject(metadata, updated, updated.projectId, true)
       : updated;
     const mutation = this.store.updateTask(moved, input.expectedVersion);
     const result = this.mutationResult(mutation.task, mutation.revision, false);
@@ -1289,18 +1289,29 @@ export class AgentToolExecutor {
 
   /** Reuse the product move rules: keep only tags that exist in the target list and
    * drop board state/order that belongs to the previous list. */
-  private moveTaskToProject(metadata: AgentMetadataSnapshot, task: AgentTask, projectId: string): AgentTask {
-    if (task.projectId === projectId) {
+  private moveTaskToProject(metadata: AgentMetadataSnapshot, task: AgentTask, projectId: string,
+    force: boolean = false): AgentTask {
+    if (!force && task.projectId === projectId) {
       return task;
     }
-    const allowedTags = new Set<string>(metadata.tags
-      .filter((tag: AgentTag) => tag.projectId === projectId)
-      .map((tag: AgentTag) => tag.name));
+    const targetTags = metadata.tags.filter((tag: AgentTag) => tag.projectId === projectId);
+    const allowedTags = new Set<string>(targetTags.map((tag: AgentTag) => tag.name));
     const moved = cloneTask(task);
     moved.projectId = projectId;
     moved.tagNames = task.tagNames.filter((name: string) => allowedTags.has(name));
     moved.kanbanStatus = '';
     moved.sortOrder = 0;
+    if (moved.repeat !== null) {
+      const raw = JSON.stringify(moved.repeat);
+      const sanitized = sanitizeInheritedRepeatProjectOverrides(
+        raw, new Set<string>(targetTags.map((tag: AgentTag) => tag.id)));
+      if (sanitized !== raw) {
+        try {
+          moved.repeat = JSON.parse(sanitized) as Object;
+        } catch (_) {
+        }
+      }
+    }
     return moved;
   }
 

@@ -104,9 +104,13 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       .filter((task: AgentTask) => matchesTaskSearch(
         task, query.query === null ? '' : query.query, metadata.projects, metadata.categories));
     const limited = filtered.slice(0, query.limit);
+    let revision = metadata.revision;
+    for (const task of filtered) {
+      revision = Math.max(revision, task.updatedAt);
+    }
     return new AgentTaskPage(
       limited,
-      Math.max(metadata.revision, filtered.length > 0 ? filtered[0].updatedAt : 0),
+      revision,
       filtered.length > limited.length
     );
   }

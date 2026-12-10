@@ -1054,6 +1054,15 @@ export class TaskRepository {
     publishTaskChanged(taskId, 'restore-destination-unavailable', false);
   }
 
+  async confirmRestorePurged(taskId: string, intent: TaskRestoreIntent): Promise<void> {
+    const now = Date.now();
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET deleted = 1, deleted_at = COALESCE(deleted_at, ?), purged_at = ?,
+       dirty = 0, restore_json = '' WHERE id = ? AND restore_json = ?`,
+      [intent.deletedAt || now, now, taskId, JSON.stringify(intent)]);
+    publishTaskChanged(taskId, 'restore-purged', false);
+  }
+
   async applyRemoteTask(task: Task): Promise<void> {
     const values = this.toValues(task);
     const predicates = new relationalStore.RdbPredicates('tasks');
@@ -1408,8 +1417,9 @@ export class TaskRepository {
         if (local !== undefined && folder.updatedAt > local.updatedAt) {
           await transaction.execute(
             `UPDATE project_folders SET name = ?, icon = ?, parent_id = ?, sort = ?, collapsed = ?, updated_at = ?
-             WHERE id = ?`,
-            [folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt, folder.id]
+             WHERE id = ? AND updated_at < ?`,
+            [folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt,
+              folder.id, folder.updatedAt]
           );
         }
       }
@@ -1445,7 +1455,7 @@ export class TaskRepository {
         }
         await transaction.execute(
           `UPDATE projects SET name = ?, archived = ?, updated_at = ?, color = ?, color_custom = ?, sort = ?, folder_id = ?
-           WHERE id = ?`,
+           WHERE id = ? AND updated_at < ?`,
           [
             project.name,
             project.archived ? 1 : 0,
@@ -1454,7 +1464,8 @@ export class TaskRepository {
             validProjectColor(project.color) ? 1 : 0,
             project.sort,
             project.folderId,
-            project.id
+            project.id,
+            project.updatedAt
           ]
         );
       }
@@ -1771,7 +1782,12 @@ export class TaskRepository {
 
   getAgentTasksSync(includeDeleted: boolean): Task[] {
     const sql = `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks` +
-      (includeDeleted ? '' : ' WHERE deleted = 0');
+      (includeDeleted ? '' : ' WHERE deleted = 0') +
+      ` ORDER BY completed ASC, pinned DESC,
+        CASE WHEN schedule_date = '' AND end_date = '' THEN 1 ELSE 0 END,
+        CASE WHEN schedule_date = '' THEN end_date ELSE schedule_date END ASC,
+        CASE WHEN schedule_time = '' THEN end_time ELSE schedule_time END ASC,
+        created_at DESC`;
     return this.readTasks(this.requireStore().querySqlSync(sql));
   }
 
@@ -2435,6 +2451,9 @@ export class TaskRepository {
     if (task === undefined) {
       return false;
     }
+    if (task.scheduleDate === scheduleDate) {
+      return true;
+    }
     const updated = cloneTask(task);
     const shift = task.scheduleDate.length > 0 && scheduleDate.length > 0
       ? daysBetweenIso(task.scheduleDate, scheduleDate)
@@ -2442,6 +2461,9 @@ export class TaskRepository {
     updated.scheduleDate = scheduleDate;
     if (updated.endDate.length > 0 && shift !== 0) {
       updated.endDate = addDaysIso(updated.endDate, shift);
+    }
+    if (updated.endDate.length > 0 && updated.endDate < scheduleDate) {
+      updated.endDate = scheduleDate;
     }
     updated.updatedAt = Date.now();
     updated.version = task.version + 1;

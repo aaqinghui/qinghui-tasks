@@ -175,7 +175,7 @@ INSERT INTO tasks (id,title,project_id,category_id,updated_at,deleted,dirty,serv
 PRAGMA user_version=5;
 """)
 SCHEMA_VERSION = "15"
-LIFECYCLE_COLUMNS = "completed_at,deadline_date,deleted_at,purged_at,restore_json,server_deleted"
+LIFECYCLE_COLUMNS = "all_day,completed_at,deadline_date,deleted_at,purged_at,restore_json,server_deleted,timezone"
 EXPECTED_TABLES = "agent_operations,categories,organizer_cursor,organizer_entities,project_folders,projects,tags,task_filters,tasks"
 SORT_DEFAULT_SQL = "SELECT dflt_value FROM pragma_table_info('tasks') WHERE name='sort_order';"
 SORT_VALUE_SQL = "SELECT sort_order FROM tasks WHERE id='upgrade-task';"
@@ -234,7 +234,7 @@ def table_names() -> str:
         "SELECT group_concat(name, ',') FROM "
         "(SELECT name FROM sqlite_master WHERE type='table' "
         "AND name IN ('tasks','projects','categories','tags','task_filters',"
-        "'organizer_entities','organizer_cursor') ORDER BY name);"
+        "'organizer_entities','organizer_cursor','agent_operations','project_folders') ORDER BY name);"
     )
 
 
@@ -298,7 +298,7 @@ def main() -> int:
     fresh_sort_default = query(SORT_DEFAULT_SQL)
     lifecycle_columns = query(
         "SELECT group_concat(name, ',') FROM (SELECT name FROM pragma_table_info('tasks') "
-        "WHERE name IN ('completed_at','deadline_date','deleted_at','purged_at','restore_json','server_deleted') ORDER BY name);"
+        "WHERE name IN ('completed_at','deadline_date','deleted_at','purged_at','restore_json','server_deleted','timezone','all_day') ORDER BY name);"
     )
     if lifecycle_columns != LIFECYCLE_COLUMNS:
         raise AssertionError(f"fresh lifecycle columns mismatch: {lifecycle_columns}")
