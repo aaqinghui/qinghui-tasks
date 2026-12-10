@@ -1,3 +1,7 @@
+// Request and response shapes for task, sync, agent and external-calendar
+// endpoints. Field names are the wire contract shared with the Android and
+// HarmonyOS clients: add optional fields instead of renaming existing ones.
+
 package httpapi
 
 import (
@@ -80,6 +84,8 @@ type taskPatch struct {
 	Tags           *[]tagInput       `json:"tags"`
 	Repeat         json.RawMessage   `json:"repeat"`
 
+	// SortOrderExplicit distinguishes an explicit zero from older clients that
+	// always sent zero on edits, where zero meant "unchanged".
 	SortOrderExplicit bool `json:"sortOrderExplicit"`
 }
 

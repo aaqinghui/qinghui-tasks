@@ -1,3 +1,9 @@
+// Month grid shared with harmony/entry/src/main/ets/components/QhCalendarMonthGrid.ets. Cell
+// geometry, slot counts, task-bar thresholds and overflow rules come from QhInteractionRules
+// (design/parity/interaction-rules.json) so both platforms collapse and expand identically.
+// One draw pass interpolates each row from a collapsed dot to an expanded title bar using the
+// expansion fraction; title size is fitted to the measured cell and maxTitleChars. Annotated
+// (lunar/holiday) cells shrink the date circle to keep the secondary line.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.QhRole
@@ -218,6 +224,7 @@ internal fun QhCalendarDayCell(
     Column(
         modifier.testTag("month-day-$date").semantics(mergeDescendants = true) {
             this.selected = selected
+            // TalkBack reads the cell as one node: date, lunar/holiday note, task count and titles.
             contentDescription = buildString {
                 append(date)
                 if (secondary.isNotEmpty()) append("，").append(secondary)
@@ -347,6 +354,8 @@ internal fun QhCalendarTaskMarks(
             }
         }
     }
+    // A single draw pass covers both states: expansion interpolates dots into bars, and the title
+    // font is fitted to the measured cell width/height; the overflow badge shares the last row.
     Box(modifier.clipToBounds().drawWithCache {
         val gap = QhInteractionRules.calendarTaskBarGap.dp.toPx()
         val left = (if (leftAligned) QhInteractionRules.calendarTaskCellPadding.dp else 1.dp).toPx()
@@ -405,6 +414,8 @@ internal fun QhCalendarTaskMarks(
             )
         }
         onDrawBehind {
+            // Non-schedule grids render final bars; schedule grids follow the collapse/expand
+            // fraction supplied by the pager.
             val fraction = if (schedule) expansion.value else 1f
             val expanded = schedule && fraction >= 1f
             val showTaskBars = QhInteractionRules.calendarMonthShowsTaskBars(expanded) &&

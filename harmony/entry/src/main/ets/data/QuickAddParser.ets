@@ -1,3 +1,7 @@
+// Natural-language quick-add parser shared in behavior with Android QuickAddTextParser.kt: extracts a
+// date, clock time, advance reminder, priority, #tags and @project, then returns the remaining text
+// as the title. Tokens are removed right-to-left so earlier indices stay valid. Bare URLs are
+// treated as a title only. All date math is date-only and "today" is injected for testability.
 import { TaskPriority } from './TaskModels';
 import {
   addDaysIso,
@@ -132,6 +136,7 @@ function removeRange(text: string, index: number, length: number): string {
 }
 
 function removeRanges(text: string, start: number[], length: number[]): string {
+  // Remove matches from the end first so the indices of earlier matches remain valid.
   let result = text;
   const order: number[] = [];
   for (let index = 0; index < start.length; index += 1) {
@@ -217,6 +222,8 @@ function findDate(text: string, today: string): DateMatchData | undefined {
       ? Number(chinese[1])
       : Number(parts[0]);
     let value = isoFromParts(explicitYear, Number(chinese[2]), Number(chinese[3]));
+    // A month/day without a year means the next upcoming occurrence: if it would be more than a
+    // month in the past, roll it into next year.
     if (value.length > 0 &&
       (chinese[1] === undefined || chinese[1].length === 0) &&
       daysBetweenIso(value, today) > 31) {
@@ -279,6 +286,7 @@ function findDate(text: string, today: string): DateMatchData | undefined {
     const weekStart = addDaysIso(today, -mondayDelta);
     let candidate = addDaysIso(weekStart, weekdayNumber(weekdayMatch[2]) - 1);
     const prefix = weekdayMatch[1] === undefined ? '' : weekdayMatch[1];
+    // Without a prefix, a weekday that already passed this week means next week (Monday-first).
     if (prefix === '下') {
       candidate = addDaysIso(candidate, 7);
     } else if (prefix === '下下') {
@@ -350,6 +358,7 @@ function chineseDigit(value: string): number {
 }
 
 function timeWithPeriod(hour: number, minute: number, period: string): string {
+  // Period words only adjust ambiguous 12-hour values; 12 AM maps to 00 and 12 PM stays 12.
   let resolvedHour = hour;
   const upper = period.toUpperCase();
   if ((period === '下午' || period === '晚上' || upper === 'PM') && hour >= 1 && hour <= 11) {
@@ -496,6 +505,8 @@ export function parseQuickAdd(input: string, today: string = todayIso()): Parsed
   if (result.time.length > 0) {
     const advance = findAdvance(working);
     if (advance !== undefined) {
+      // A reminder that would fall on the previous day is dropped: the parsed task has no date to
+      // anchor it, so keep the due time and flag the ignored advance.
       const crossesMidnight = advance.minutes > clockMinutes(result.time);
       result.advanceMinutes = crossesMidnight ? 0 : advance.minutes;
       result.advanceIgnored = crossesMidnight;

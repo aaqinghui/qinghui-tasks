@@ -96,6 +96,8 @@ internal object LunarCalendar {
     private val solarCache = java.util.concurrent.ConcurrentHashMap<Long, LunarDate>()
 
     fun fromSolar(date: LocalDate): LunarDate? {
+        // Bounded cache: month grids ask for the same dates repeatedly, but the map must not grow
+        // without limit while the app browses far-away months.
         val key = date.toEpochDay()
         solarCache[key]?.let { return it }
         val computed = computeFromSolar(key)
@@ -223,6 +225,8 @@ internal object LunarCalendar {
         val matches = mutableListOf<LunarFestival>()
         solarFestivals[date.monthValue * 100 + date.dayOfMonth]?.let(matches::addAll)
         if (lunar != null && !lunar.isLeapMonth) {
+            // Lunar festivals are keyed by month/day; a leap month repeats the number but must not
+            // duplicate the festival, so leap dates are excluded here.
             lunarFestivals[lunar.month * 100 + lunar.day]?.let(matches::addAll)
             if (lastDayFestivals.isNotEmpty() &&
                 lunar.month == 12 &&
@@ -291,6 +295,9 @@ internal object LunarCalendar {
     }
 
     private fun solarTermDate(year: Int, index: Int): LocalDate {
+        // Correction dates win; otherwise the mean-solar formula uses solarTermInfo from
+        // design/parity/lunar-calendar.json. The math is UTC-based because solar terms are not
+        // local wall-clock events in this dataset.
         LunarCalendarData.solarTermCorrections[year * 100 + index]?.let { return it }
         val millis = (31556925974.7 * (year - 1900)).toLong() +
             LunarCalendarData.solarTermInfo[index] * 60_000L

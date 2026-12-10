@@ -1,3 +1,9 @@
+// Versioned local store for organizer entities: project and tag edits, day plans, list templates
+// and board columns. Each row is a JSON snapshot plus sync bookkeeping (version, dirty, request,
+// conflict, failure), and one pull cursor lives in organizer_checkpoint.
+// A prepared request is persisted so retries reuse its mutationId, and remote changes to dirty
+// rows are staged as conflicts instead of overwriting unuploaded edits. Mirrored by
+// harmony/entry/src/main/ets/data/OrganizerStore.ets (same entity kinds and versioned snapshots).
 package com.qinghui.tasks.data
 
 import android.content.ContentValues
@@ -66,11 +72,14 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
 
     fun edit(key: OrganizerKey, data: JSONObject) = transaction {
         val current = row(key)
+        // Re-editing identical content must not dirty the row; hiding is presentation-only, so a
+        // new edit also makes the row visible again.
         if (current != null && current.snapshot.data == data.toString() && !current.hidden) return@transaction
         val snapshot = current?.snapshot ?: OrganizerSnapshot(key, 0, 0, data.toString())
         put(
             (current ?: OrganizerRow(snapshot)).copy(
                 snapshot = snapshot.copy(data = data.toString()),
+                // Strictly monotonic so two edits in the same millisecond keep a stable order.
                 editedAt = maxOf(System.currentTimeMillis(), (current?.editedAt ?: 0) + 1),
                 dirty = true,
                 hidden = false,
@@ -90,6 +99,8 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
     }
 
     fun hide(key: OrganizerKey, currentData: JSONObject) = transaction {
+        // Hiding removes a tag/project from local navigation only; it is not a server tombstone,
+        // so dirty is cleared and no mutation is queued.
         val current = row(key) ?: OrganizerRow(OrganizerSnapshot(key, 0, 0, currentData.toString()))
         put(current.copy(hidden = true, dirty = false, request = "", conflict = null, failure = ""))
     }
@@ -102,6 +113,8 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
     }
 
     fun applyPage(changes: List<OrganizerSnapshot>, nextCursor: Long) = transaction {
+        // The cursor is a resumable watermark: reject a regression, and commit changes and cursor
+        // together so a crash cannot skip a page.
         require(nextCursor >= cursor()) { "组织同步游标回退" }
         changes.forEach(::integrate)
         db.execSQL("UPDATE organizer_checkpoint SET cursor = ? WHERE id = 1", arrayOf(nextCursor))
@@ -116,7 +129,11 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
     fun prepare(key: OrganizerKey, deviceId: String): JSONObject? = transaction {
         val current = row(key) ?: return@transaction null
         if (!current.dirty || current.hidden) return@transaction null
+        // Return the persisted request unchanged so a retry after a crash resends the same
+        // mutationId and the server can deduplicate it.
         if (current.request.isNotBlank()) return@transaction JSONObject(current.request)
+        // A negative version marks a project/tag seeded from /v1/metadata without an organizer
+        // version. Conflicts and failed pushes wait for the user instead of being retried blindly.
         if (current.snapshot.version < 0 || current.conflict != null || current.failure.isNotBlank()) {
             return@transaction null
         }
@@ -133,6 +150,8 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
     fun acknowledge(key: OrganizerKey, request: JSONObject, remote: OrganizerSnapshot) = transaction {
         val current = currentRequest(key, request) ?: return@transaction
         require(key == remote.key && remote.version > 0) { "组织同步回执与编辑不匹配" }
+        // A local edit that landed while the request was in flight survives the ack and stays
+        // dirty; a newer remote snapshot stays staged as a conflict until the user resolves it.
         val laterEdit = current.editedAt != request.getLong("updatedAt")
         val laterRemote = current.conflict?.takeIf { it.version > remote.version }
         val snapshot = if (laterEdit) remote.copy(data = current.snapshot.data) else laterRemote ?: remote
@@ -150,6 +169,7 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
     ) = transaction {
         val current = currentRequest(key, request) ?: return@transaction
         require(remote == null || remote.key == key)
+        // Keep the newest remote snapshot seen so far; resolution later chooses server or local.
         val newest = listOfNotNull(remote, current.conflict).maxByOrNull { it.version }
         put(current.copy(request = "", conflict = newest, failure = failure))
     }
@@ -176,6 +196,8 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
         } else if (remote.version > current.snapshot.version && remote.version > (current.conflict?.version ?: -2)) {
             when {
                 !current.dirty -> put(current.copy(snapshot = remote))
+                // -1 is a seed placeholder for entities the server has not assigned a version to;
+                // keep the local payload and wait for a real server version.
                 current.snapshot.version < 0 -> put(current.copy(snapshot = remote.copy(data = current.snapshot.data)))
                 else -> put(current.copy(conflict = remote))
             }
@@ -183,6 +205,7 @@ internal class OrganizerStore(private val db: SQLiteDatabase) {
     }
 
     private fun currentRequest(key: OrganizerKey, request: JSONObject): OrganizerRow? =
+        // Only the row that still owns this mutationId may apply its acknowledgement.
         row(key)?.takeIf { it.request.isNotBlank() &&
             JSONObject(it.request).getString("mutationId") == request.getString("mutationId") }
 

@@ -3,6 +3,11 @@ package com.qinghui.tasks.agent
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * JSON <-> tool-model conversion. Arrays nested inside arrays become empty lists because no tool
+ * argument uses them; keeping the mapping total means an unexpected runtime payload degrades to an
+ * INVALID_ARGUMENT result instead of a bridge exception.
+ */
 fun agentJsonToMap(json: JSONObject): Map<String, Any?> {
     val result = linkedMapOf<String, Any?>()
     val keys = json.keys()
@@ -25,6 +30,7 @@ fun agentJsonToMap(json: JSONObject): Map<String, Any?> {
     return result
 }
 
+/** Emits optional fields only when present; the runtime treats missing `code`/`message` as defaults. */
 fun agentResultToJson(result: AgentToolResult): JSONObject = JSONObject().apply {
     put("ok", result.ok)
     if (result.code.isNotEmpty()) {

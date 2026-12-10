@@ -1,3 +1,9 @@
+// Reconciles reminderAgentManager proxies with the local task database. Every
+// reconcile is a full rebuild: cancel registered reminders, rebuild plans from
+// tasks, preserve user snoozes, then republish. Windows, per-task/total caps and
+// snooze minutes come from design/parity/control-policy.json. Only a UIAbility
+// context may request notification permission; background callers never prompt.
+// Android counterpart: notifications/NotificationScheduler + ReminderReceiver.
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
@@ -57,6 +63,8 @@ function pad2(value: number): string {
 }
 
 function stableNotificationId(key: string): number {
+  // Stable per plan key so a republish updates the same displayed notification
+  // instead of stacking duplicates; this id is separate from reminderId.
   let hash = 17;
   for (let index = 0; index < key.length; index += 1) {
     hash = (hash * 31 + key.charCodeAt(index)) % 2147483647;
@@ -77,6 +85,8 @@ export class ReminderService {
   private lastResult: ReminderReconcileResult = new ReminderReconcileResult(true);
 
   private readonly taskListener = (event: TaskChangeEvent): void => {
+    // Order-only edits do not change reminder times; skipping avoids a full
+    // cancel/republish cycle for every drag sort.
     if (event.reason === 'task-order') {
       return;
     }
@@ -107,6 +117,8 @@ export class ReminderService {
   }
 
   async initialize(context: common.UIAbilityContext): Promise<void> {
+    // UI entry point: remembers a UIAbility context so the notification
+    // permission dialog can be shown later, only when the user asks.
     this.permissionContext = context;
     if (this.initialized) {
       return;
@@ -124,6 +136,8 @@ export class ReminderService {
   }
 
   async initializeBackground(context: common.Context): Promise<void> {
+    // Background entry point (form ability, sync, work scheduler): never
+    // prompts; it publishes only when notification permission already exists.
     if (this.initialized) {
       return;
     }
@@ -147,6 +161,8 @@ export class ReminderService {
     await TaskRepository.shared().initialize(context);
     await this.registry.initialize(context);
     if (!this.subscriptionInstalled) {
+      // Install bus and agent subscriptions once; re-entering the ability must
+      // not duplicate listeners or trigger recursive reconciles.
       subscribeTaskChanged(this.taskListener);
       try {
         await reminderAgentManager.subscribeReminderState(this.stateListener);
@@ -176,6 +192,8 @@ export class ReminderService {
       );
     }
     if (this.reconciling) {
+      // Reconcile is destructive (cancel all, then republish). Overlapping runs
+      // would cancel a half-built set, so mark a rerun instead of entering.
       this.rerunRequested = true;
       this.rerunPermission = this.rerunPermission || requestPermission;
       return this.lastResult;
@@ -199,6 +217,9 @@ export class ReminderService {
   private async performReconcile(
     requestPermission: boolean
   ): Promise<ReminderReconcileResult> {
+    // The agent has no update-in-place API, so rebuild from scratch. Snoozes are
+    // preserved from the pre-cancel bindings; otherwise any task edit would
+    // discard the user's active "snooze".
     const existing = await this.registry.loadBindings();
     await this.cancelBindings(existing);
 
@@ -220,6 +241,8 @@ export class ReminderService {
       }
       return reminderPlanKey(left).localeCompare(reminderPlanKey(right));
     });
+    // Keep the soonest reminders when the platform quota is exceeded; the cap
+    // applies after snoozes are merged so an active snooze is not dropped.
     plans.splice(MAX_REMINDERS_TOTAL);
     hilog.info(
       DOMAIN,
@@ -236,6 +259,8 @@ export class ReminderService {
 
     const enabled = await this.ensureNotificationPermission(requestPermission);
     if (!enabled) {
+      // Publishing without permission would leave invisible reminders queued.
+      // Save an empty binding set so the next reconcile starts clean.
       await this.registry.saveBindings([]);
       hilog.info(
         DOMAIN,
@@ -265,6 +290,9 @@ export class ReminderService {
           code,
           businessError.message
         );
+        // 1700002 = reminder quota/proxy unavailable, 1700001 = notification
+        // permission, 201/801 = system capability missing. Map each to an
+        // actionable message; task data is already saved locally.
         if (code === 1700002) {
           await this.logReminderCapacity();
           failureMessage = '系统未开放代理提醒或提醒数量已达上限，任务已保存但提醒未登记。';
@@ -278,6 +306,8 @@ export class ReminderService {
         break;
       }
     }
+    // Persist only reminders that published successfully, so the next reconcile
+    // cancels exactly what exists; failed slots are simply retried then.
     await this.registry.saveBindings(bindings);
     await this.registry.setLastReconcileSignature(reconcileSignature(Date.now()));
     return new ReminderReconcileResult(
@@ -319,6 +349,8 @@ export class ReminderService {
       if (await this.registry.permissionAsked()) {
         return false;
       }
+      // Ask at most once per install: repeated system dialogs are hostile, and
+      // a denied permission still leaves tasks saved locally.
       await this.registry.markPermissionAsked();
       await notificationManager.requestEnableNotification(this.permissionContext);
       return await notificationManager.isNotificationEnabled();
@@ -336,6 +368,9 @@ export class ReminderService {
   }
 
   private reminderRequest(plan: ReminderPlan): reminderAgentManager.ReminderRequestCalendar {
+    // Calendar reminders use the device-local wall clock and a fixed system
+    // time zone. EntryAbility reconciles on TIME_CHANGED/TIMEZONE_CHANGED so a
+    // stored reminder does not fire at the wrong local time after travel/DST.
     const trigger = new Date(plan.triggerAt);
     const dateTime: reminderAgentManager.LocalDateTime = {
       year: trigger.getFullYear(),
@@ -357,6 +392,11 @@ export class ReminderService {
       title: '完成',
       type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_CLOSE
     };
+    // The system renders these buttons; presses come back through the reminder
+    // state subscription, not through the wantAgent, so the registry must be
+    // read before acting on the state. Snooze copy is user-visible and must
+    // track reminderSnoozeMinutes; Android uses the same strings in
+    // ReminderReceiver.
     const snoozeButton: reminderAgentManager.ActionButton = {
       title: '稍后 10 分钟',
       type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_SNOOZE
@@ -427,6 +467,8 @@ export class ReminderService {
       await reminderAgentManager.cancelReminder(binding.reminderId);
     } catch (error) {
       const businessError = error as BusinessError;
+      // 1700003 means the reminder already fired or expired; cancel is then a
+      // no-op and should not be reported as a failure.
       if (errorCode(businessError) !== 1700003) {
         hilog.warn(
           DOMAIN,
@@ -453,6 +495,8 @@ export class ReminderService {
     const bindings = await this.registry.loadBindings();
     for (let index = 0; index < states.length; index += 1) {
       const state = states[index];
+      // Resent states repeat an action already handled; processing them again
+      // would complete or snooze the same occurrence twice.
       if (state.isMessageResent) {
         continue;
       }
@@ -484,6 +528,9 @@ export class ReminderService {
       return;
     }
     if (binding.occurrenceDate.length > 0 && supportsRepeatExpansion(task)) {
+      // A repeat reminder identifies one occurrence; completing the series root
+      // would mark every future instance done. Non-repeating tasks toggle the
+      // task itself.
       const updated = withRepeatInstanceCompleted(
         task,
         binding.occurrenceDate,
@@ -494,6 +541,8 @@ export class ReminderService {
       await repository.setTaskCompleted(task.id, true);
     }
     await this.cancelBinding(binding);
+    // Shared policy decides whether a completion from the notification should
+    // wake sync immediately or wait for the regular background cycle.
     if (QhControlPolicy.reminderSyncAfterComplete) {
       BackgroundSyncScheduler.shared().requestImmediateSync();
     }
@@ -508,6 +557,8 @@ export class ReminderService {
 
   private async snoozeFromReminder(binding: ReminderBinding): Promise<void> {
     await this.cancelBinding(binding);
+    // Rebuild the snooze through the shared plan builder so it uses the same
+    // snooze minutes and is recognized by preservedSnoozePlans next reconcile.
     const plan = buildSnoozePlan(
       binding.taskId,
       binding.occurrenceDate,

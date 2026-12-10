@@ -1,3 +1,8 @@
+// Full-screen preview of an unsaved appearance draft. It mounts the real theme and scene
+// components (matrix, board, menus, editor, search and quick-add) with synthetic data, so the
+// preview exercises production composition instead of a static mock.
+// The dialog is edge-to-edge; status/navigation icon contrast is derived from the draft
+// surface, and no preference is written. Harmony mirror: components/AppearanceDraftPreview.ets.
 package com.qinghui.tasks.appearance
 
 import com.qinghui.tasks.design.qhAccentContentColor
@@ -99,6 +104,8 @@ internal fun AppearanceDraftPreview(
     val context = LocalContext.current
     val catalog = remember(context) { AppearanceCatalog.get(context) }
     val definition = catalog.scenes.getValue(scene)
+    // Mount the real theme with the draft rules so previews exercise the same inheritance and
+    // scene scope as production.
     QinghuiTheme(
         themeMode = draft.mode ?: deviceMode,
         palette = draft.brand ?: deviceBrand,
@@ -114,6 +121,7 @@ internal fun AppearanceDraftPreview(
             ) {
                 val view = LocalView.current
                 val light = Ink.luminance() < 0.5f
+                // The preview is its own window; mirror the draft surface onto system bar icons.
                 SideEffect {
                     val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
                     WindowCompat.getInsetsController(window, view).apply {

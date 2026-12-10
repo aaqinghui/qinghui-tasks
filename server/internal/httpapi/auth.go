@@ -1,3 +1,9 @@
+// Account and session lifecycle: registration, login, logout, password change
+// and the bearer-token middleware. Only the SHA-256 hash of a session token is
+// stored, so the raw token is returned once and never recoverable. The
+// middleware resolves the user, workspace membership and workspace, which is
+// what makes requestWorkspace trustworthy downstream.
+
 package httpapi
 
 import (
@@ -47,6 +53,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auth.registerMu.Lock()
+	// Registration is serialized within this process so two concurrent first
+	// users cannot both see an empty user table and both become instance admin.
 	defer s.auth.registerMu.Unlock()
 	email, err := normalizeEmail(payload.Email)
 	if err != nil {
@@ -66,6 +74,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "displayName is too long")
 		return
 	}
+	// Cost 12 is the contract for new hashes; changing it should come with a
+	// rehash plan so verification cost stays uniform across accounts.
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	if err != nil {
 		internalError(w, err)
@@ -168,6 +178,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attemptKey := email + "|" + remoteIP(r)
+	// Failed logins are counted per email and source address for five minutes,
+	// which slows password guessing without locking out other clients.
 	if !s.loginAllowed(attemptKey) {
 		writeError(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many login attempts; try again later")
 		return
@@ -268,6 +280,8 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		}).Error; err != nil {
 			return err
 		}
+		// Changing a password invalidates every existing session (mobile bearer
+		// and admin console) so a leaked token stops working immediately.
 		if err := tx.Model(&store.AuthSession{}).
 			Where("user_id = ? AND revoked_at IS NULL", principal.User.ID).
 			Updates(map[string]any{"revoked_at": now}).Error; err != nil {
@@ -312,6 +326,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			return
 		}
 		var member store.WorkspaceMember
+		// A session is only valid while the user is still a member of its
+		// workspace; removing the member revokes access without a token sweep.
 		if err := s.DB.Where(
 			"workspace_id = ? AND user_id = ?", session.WorkspaceID, user.ID,
 		).First(&member).Error; err != nil {
@@ -324,6 +340,8 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			return
 		}
 		if session.LastUsedAt == nil || now.Sub(*session.LastUsedAt) >= 5*time.Minute {
+			// last_used_at is throttled; updating it on every request would make
+			// reads write to the database.
 			_ = s.DB.Model(&store.AuthSession{}).Where("id = ?", session.ID).
 				Update("last_used_at", now).Error
 			session.LastUsedAt = &now

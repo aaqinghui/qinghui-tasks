@@ -1,3 +1,10 @@
+// Repeat-rule expansion for calendar projections, filters, reminders and the Agent.
+// The rule lives in Task.repeatJson; per-instance edits, completions and exclusions are keyed by
+// the ORIGINAL occurrence date under repeat.instances, and generated tasks get the synthetic id
+// `<seriesId>::<originalDate>` while carrying repeatSeriesId/repeatInstanceDate back to the series.
+// Date math is civil-date only (no timezone conversion); weekdays use the legacy Sunday=0 encoding.
+// Shared contract: design/parity/control-policy.json and behavior-vectors.json;
+// Harmony counterpart: harmony/entry/src/main/ets/data/RepeatProjection.ets.
 package com.qinghui.tasks.data
 
 import org.json.JSONArray
@@ -26,6 +33,8 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
     val instances = config.optJSONObject("instances") ?: JSONObject()
     val results = mutableListOf<Task>()
     var generatedCount = 0
+    // A count-limited series must count from the series start; a date-window scan can start at the
+    // window because the ordinal does not matter for rendering.
     val scansFromSeriesStart = endCount > 0
     var cursor = if (scansFromSeriesStart || !baseDate.isBefore(startDate)) baseDate else startDate
     var scannedDays = 0
@@ -38,6 +47,8 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
         scannedOriginalDates += originalDate
         if (originalDate !in excludeDates && matchesRepeatDate(cursor, baseDate, config, interval)) {
             val state = instances.optJSONObject(originalDate) ?: JSONObject()
+            // A null `date` override means the occurrence date was cleared; treat it as deleted
+            // because the sparse pass cannot resolve a date for it either.
             val deleted = state.optBoolean("deleted", false) || (state.has("date") && state.isNull("date"))
             if (!deleted) {
                 generatedCount++
@@ -135,6 +146,7 @@ private fun isWithinRepeatCount(
 }
 
 private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, state: JSONObject): Task = copy(
+    // The id embeds the original date so two moved instances of one series stay distinguishable.
     id = "$id::$originalDate",
     title = state.stringOverride("title", title),
     note = state.stringOverride("note", note),
@@ -158,6 +170,8 @@ private fun Task.copyAsOccurrence(originalDate: String, occurrenceDate: String, 
 )
 
 private fun Task.projectedDeadlineDate(originalDate: String): String {
+    // Keep the due-to-deadline offset of the series on every occurrence instead of copying the
+    // series deadline date verbatim.
     if (deadlineDate.isBlank()) return ""
     return runCatching {
         val offset = ChronoUnit.DAYS.between(LocalDate.parse(dueDate), LocalDate.parse(deadlineDate))
@@ -166,6 +180,7 @@ private fun Task.projectedDeadlineDate(originalDate: String): String {
 }
 
 private fun Task.defaultOccurrenceEndDate(occurrenceDate: String): String {
+    // Preserve the series duration; a multi-day occurrence must stay multi-day after expansion.
     if (endDate.isBlank()) return ""
     val duration = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(dueDate), LocalDate.parse(endDate)) }
         .getOrNull()
@@ -186,6 +201,7 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
         "daily" -> days % interval == 0
         "weekly" -> {
             val weeks = days / 7
+            // A weekly rule without selected days repeats on the anchor weekday.
             val selectedDays = weekDays.ifEmpty { listOf(base.dayOfWeek.value % 7) }
             weeks % interval == 0 && weekday in selectedDays
         }
@@ -196,6 +212,8 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
                 if (config.optString("monthlyRepeatMode") == "weekday") {
                     matchesMonthlyWeekdayRule(date, config)
                 } else if (monthDays.isNotEmpty()) {
+                    // Clamp 29/30/31 to the month length so a monthly rule keeps firing in
+                    // shorter months instead of skipping them.
                     monthDays.map { it.coerceIn(1, date.lengthOfMonth()) }.contains(date.dayOfMonth)
                 } else date.dayOfMonth == base.dayOfMonth
             }
@@ -258,6 +276,7 @@ private fun matchesMonthlyWeekdayRule(date: LocalDate, config: JSONObject): Bool
 }
 
 private fun monthlyWeekdayDate(year: Int, month: Int, order: Int, weekday: Int): Int? {
+    // order == -1 means "last <weekday> of the month"; 1..5 means the nth occurrence.
     if (weekday !in 0..6 || (order != -1 && order !in 1..5)) return null
     val first = LocalDate.of(year, month, 1)
     val lastDay = first.lengthOfMonth()

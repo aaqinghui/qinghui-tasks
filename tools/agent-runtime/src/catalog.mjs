@@ -44,6 +44,8 @@ const API_ADAPTERS = {
   "google-generative-ai": googleGenerativeAIApi,
 };
 
+// Fallback metadata keeps an unknown/old model usable: settings can still start and the
+// user sees the real provider error instead of a catalog failure.
 const FALLBACK_CONTEXT_WINDOW = 128000;
 const FALLBACK_MAX_TOKENS = 8192;
 
@@ -113,7 +115,12 @@ function providerModels(catalog, config) {
   return models;
 }
 
-/** The concrete pi-ai provider used for streaming the configured model. */
+/**
+ * Builds the provider that streams the configured model. Built-in presets get their factory
+ * models plus user custom models; an unknown provider id becomes a `createProvider` instance
+ * with the configured API adapter (docs/AGENT_PAGE_OVERHAUL.md 12.2). `baseUrl` from settings
+ * overrides every model so a proxy address applies to the whole list.
+ */
 export function buildProvider(config) {
   const factory = FACTORIES[config.provider];
   if (factory) {
@@ -163,7 +170,8 @@ export function activeModel(config, models) {
     minimalModel(config, config.model, config.model);
 }
 
-/** Document 12.3: reasoning=false is always off; otherwise clamp to a supported level. */
+/** Document 12.3: reasoning=false is always off; otherwise clamp to a supported level.
+ * This is the final clamp; native pages only pre-clamp for display. */
 export function resolveThinkingLevel(config, model) {
   if (!model || model.reasoning !== true) {
     return "off";
@@ -234,6 +242,8 @@ function remoteCatalogModels(config, id, remoteModels, knownModels) {
   return models;
 }
 
+// Remote listing is only merged into the active provider; other providers keep the static
+// directory so switching providers never shows models the user never fetched.
 function catalogForProvider(config, id, remoteModels = null) {
   const factory = FACTORIES[id];
   const provider = factory();
@@ -282,6 +292,8 @@ function catalogForProvider(config, id, remoteModels = null) {
   };
 }
 
+// The custom provider has no factory directory: its models are exactly the saved custom
+// records plus the current model, and every API shares the configured base URL.
 function customCatalogFor(config, remoteModels = null) {
   if (config.provider === "custom" && Array.isArray(remoteModels)) {
     const baseUrls = {};

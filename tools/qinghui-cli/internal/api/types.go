@@ -1,3 +1,8 @@
+// Wire types of the HTTP API. JSON tags are the contract shared with the Android
+// and HarmonyOS clients; keep them backward compatible by adding optional fields
+// instead of renaming existing ones. Repeat stays raw JSON so a client can
+// round-trip rule fields it does not understand.
+
 package api
 
 import "encoding/json"
@@ -151,6 +156,8 @@ type FilterSyncResult struct {
 	Filters  []FilterItem `json:"filters"`
 }
 
+// AgentResponse is the envelope returned by /v1/agent/commands. It is an
+// agent-facing contract: keep the shape stable and only add optional fields.
 type AgentResponse struct {
 	Command      string         `json:"command"`
 	Confirmation string         `json:"confirmation"`

@@ -1,3 +1,8 @@
+// Management for external calendar subscriptions. Subscriptions and encrypted
+// credentials are server-owned; this page edits metadata and reads standardized events
+// through the client/cache, never writing external events into task tables or stats.
+// Android mirror: ExternalCalendarScreen.kt + ExternalCalendarController.kt.
+// API contract: docs/API.md (external calendar endpoints).
 import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';

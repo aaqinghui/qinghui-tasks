@@ -1,3 +1,7 @@
+// Date, time and wheel pickers. Month pages are fixed previous/current/next Swiper slots
+// so one swipe advances at most one month and the grids stay mounted; wheel values are
+// repeated into virtual cycles to scroll forever without infinite rows. Android mirror:
+// design/QhPickers.kt; swipe behavior: design/parity/control-policy.json.
 import { LengthMetrics } from '@kit.ArkUI';
 import { QhModalFrame } from './QhModalFrame';
 import { monthPageDelta } from '../data/DirectManipulation';
@@ -485,6 +489,9 @@ struct QhTimeWheel {
     return wheelVirtualIndex(selected, this.values.length);
   }
 
+  // The List holds several repeated cycles. Recentering silently jumps to the same
+  // logical value in the middle cycle without emitting onSelect, which is what allows
+  // endless scrolling in both directions while values still wrap.
   private recenterCycle(): void {
     const centered = this.centeredIndex(this.cycleIndex());
     if (centered !== this.currentIndex) {

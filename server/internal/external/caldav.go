@@ -14,6 +14,9 @@ import (
 	"github.com/emersion/go-webdav/caldav"
 )
 
+// FetchCalDAV enumerates the calendars under a CalDAV principal and downloads
+// their VEVENT objects. Every calendar is exposed read-only; one unparsable
+// object is skipped instead of failing the calendar.
 func FetchCalDAV(ctx context.Context, endpoint, username, password, fallbackColor, timezone string) ([]FetchedCalendar, error) {
 	endpoint = strings.TrimSpace(endpoint)
 	if !strings.HasPrefix(endpoint, "http://") && !strings.HasPrefix(endpoint, "https://") {
@@ -59,6 +62,7 @@ func FetchCalDAV(ctx context.Context, endpoint, username, password, fallbackColo
 		for _, data := range objectData {
 			_, parsedEvents, err := ParseCalendar(data, name, fallbackColor, timezone, "")
 			if err != nil {
+				// A single malformed object must not invalidate the calendar.
 				continue
 			}
 			for i := range parsedEvents {
@@ -125,6 +129,8 @@ func fetchCalendarObjects(
 ) ([][]byte, error) {
 	const batchSize = 50
 	var result [][]byte
+	// Multiget is batched to keep one REPORT body small; the batch size is a
+	// request-size bound, not pagination.
 	for start := 0; start < len(hrefs); start += batchSize {
 		end := start + batchSize
 		if end > len(hrefs) {
@@ -190,6 +196,8 @@ func caldavReport(
 		return nil, err
 	}
 	defer response.Body.Close()
+	// Cap each REPORT response; CalDAV servers can return a whole calendar in one
+	// response when the query is broad.
 	data, err := io.ReadAll(io.LimitReader(response.Body, 16<<20))
 	if err != nil {
 		return nil, err
@@ -201,6 +209,8 @@ func caldavReport(
 }
 
 func mustLocation(name string) *time.Location {
+	// Cached events keep their timezone name; an unknown zone (renamed in a tz
+	// database update) degrades to UTC instead of failing expansion.
 	loc, err := time.LoadLocation(name)
 	if err != nil {
 		return time.UTC

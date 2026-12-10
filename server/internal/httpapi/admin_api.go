@@ -1,3 +1,9 @@
+// Instance-admin read API behind the web console: overview metrics, user
+// listing/detail and CLI invocation audit. Every handler runs behind
+// adminAuthenticate and intentionally queries across workspaces, so it must not
+// reuse the workspace-scoped task helpers. Date ranges and page sizes are
+// bounded to keep the aggregate queries predictable on large instances.
+
 package httpapi
 
 import (
@@ -109,6 +115,8 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var durations []int64
+	// Percentiles use at most the newest 10000 calls to bound memory; totals
+	// above still count every call in the range.
 	if err := s.DB.Model(&store.AuditEvent{}).
 		Where("client_kind = ? AND occurred_at >= ? AND occurred_at < ?", "cli", dateRange.From, dateRange.End).
 		Order("occurred_at DESC").Limit(10000).Pluck("duration_ms", &durations).Error; err != nil {
@@ -481,6 +489,7 @@ func (s *Server) parseAdminDateRange(r *http.Request) (adminDateRange, error) {
 	if to.Before(from) {
 		return adminDateRange{}, fmt.Errorf("to date must not be before from date")
 	}
+	// Cap the window so overview aggregates cannot scan an unbounded audit table.
 	if to.Sub(from) > time.Duration(maxAdminRangeDays-1)*24*time.Hour {
 		return adminDateRange{}, fmt.Errorf("date range must not exceed %d days", maxAdminRangeDays)
 	}
@@ -556,6 +565,8 @@ func adminPage(r *http.Request) (int, int) {
 	if pageSize < 1 {
 		pageSize = defaultAdminPageSize
 	}
+	// The console cannot ask for more than the cap; out-of-range values are
+	// clamped rather than rejected so old clients keep working.
 	if pageSize > maxAdminPageSize {
 		pageSize = maxAdminPageSize
 	}

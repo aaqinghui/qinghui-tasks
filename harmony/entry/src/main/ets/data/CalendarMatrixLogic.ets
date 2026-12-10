@@ -1,3 +1,7 @@
+// Month-grid, agenda and matrix projections shared with Android CalendarProjection.kt and
+// MatrixBoard.kt. Recurring tasks are expanded through RepeatProjection over the visible window;
+// multi-day tasks occupy every covered day in buckets. The month projection cache is keyed by the
+// input tasks array identity plus view flags and drops the oldest month beyond seven entries.
 import { Task, TaskPriority } from './TaskModels';
 import {
   addDaysIso,
@@ -70,6 +74,8 @@ export class CalendarMonthProjectionCache {
     showHolidays: boolean = false,
     showObservances: boolean = false
   ): CalendarMonthData {
+    // Any change to the inputs invalidates all cached months; otherwise reuse the seven most
+    // recent projections (LRU via insertion order).
     if (this.tasks !== tasks || this.today !== today || this.hideCompleted !== hideCompleted ||
       this.revision !== revision || this.showLunar !== showLunar ||
       this.showHolidays !== showHolidays || this.showObservances !== showObservances) {
@@ -247,6 +253,8 @@ function calendarOccurrences(task: Task, startDate: string, endDate: string): Ta
   if (!supportsRepeatExpansion(task)) {
     return [task];
   }
+  // Expand from before the window so multi-day occurrences that started earlier still overlap it;
+  // both the scan length and instance count are bounded by the shared repeat policy.
   const expansionStart = addDaysIso(startDate, -Math.min(taskSpanDays(task), QhControlPolicy.repeatMaxScannedDays));
   const maxInstances = Math.max(1, Math.min(QhControlPolicy.repeatCalendarLimit, daysBetweenIso(expansionStart, endDate) + 1));
   return repeatOccurrences(task, expansionStart, endDate, maxInstances);
@@ -305,6 +313,7 @@ export function buildCalendarTaskBuckets(
     });
   });
   Object.keys(byDate).forEach((date: string) => {
+    // Buckets stay pre-sorted by time so every view renders the same order without re-sorting.
     byDate[date].sort(compareCalendarTasks);
   });
   return byDate;
@@ -401,6 +410,7 @@ export function buildCalendarMonth(
         cell.statutoryHoliday = annotation.statutoryHoliday;
       }
       cell.tasks = byDate[date];
+      // Cells show at most two titles; the remainder collapse into overflowCount.
       cell.visibleTasks = cell.tasks.slice(0, 2);
       cell.overflowCount = Math.max(0, cell.tasks.length - cell.visibleTasks.length);
       cells.push(cell);
@@ -419,6 +429,7 @@ export function buildCalendarMonth(
 }
 
 export function matrixQuadrant(task: Task, today: string): string {
+  // "Urgent" means scheduled within three days or overdue; medium/high priority counts as important.
   const important = task.priority === TaskPriority.high || task.priority === TaskPriority.medium;
   const urgent = isValidIsoDate(task.scheduleDate) && task.scheduleDate <= addDaysIso(today, 3);
   if (important && urgent) {

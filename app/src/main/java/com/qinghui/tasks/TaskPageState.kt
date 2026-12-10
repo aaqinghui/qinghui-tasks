@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.text.Collator
 import java.util.Locale
 
+// "inbox" is the built-in id; its display name is localized here instead of being stored.
 internal fun projectDisplayName(project: TaskProject): String =
     if (project.id == "inbox") "收集箱" else project.name
 
@@ -30,6 +31,11 @@ internal fun manualSortProjectId(tab: TaskTab, selectedProjectId: String, fromSa
         else -> null
     }
 
+/**
+ * Shared task ordering: completed sink, pinned rows (including a repeat series' pinned root) first,
+ * then the selected mode, then a stable id/parent/date tiebreak. Repeat roots decide date order so
+ * an occurrence sorts next to its series, not by its own expanded date.
+ */
 internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>): Comparator<Task> {
     fun root(task: Task): Task = task.parentId?.let { taskById[it] } ?: task
     fun isPinned(task: Task): Boolean =
@@ -67,6 +73,7 @@ private fun dueText(task: Task, referenceDate: String): String {
     return if (task.dueTime.isBlank()) label else "$label ${task.dueTime}"
 }
 
+/** Formats a start/end range; a blank start falls back to the end date, and a shared date prints once. */
 internal fun taskScheduleLabel(task: Task, referenceDate: String): String {
     if (task.dueDate.isBlank()) {
         return if (task.endDate.isBlank()) "" else dueText(task.copy(dueDate = task.endDate, dueTime = task.endTime), referenceDate)

@@ -1,3 +1,9 @@
+// Versioned writes for organizer metadata shared by the mobile and desktop
+// clients: categories, tags, day plans, list templates and board columns.
+// Mutation receipts make retries idempotent; a mutation ID may only be replayed
+// for the identical intent. Each accepted write bumps the workspace revision
+// and appends an "upsert" SyncChange consumed by organizerChanges.
+
 package httpapi
 
 import (
@@ -101,6 +107,8 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 	var receipt store.OrganizerReceipt
 	err = tx.Take(&receipt, "workspace_id = ? AND mutation_key = ?", workspaceID, key).Error
 	if err == nil {
+		// The cached result is returned only when the intent matches; reusing a
+		// key for different data must not replay the earlier edit.
 		if receipt.IntentHash != intent {
 			return result, errProjectMutationReused
 		}
@@ -132,6 +140,8 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 	if kind == "category" {
 		var category organizerCategory
 		if json.Unmarshal(data, &category) == nil && category.Deleted {
+			// A category with live tasks cannot be deleted; the tombstone would
+			// orphan them. Re-deleting an already deleted category is a no-op.
 			alreadyDeleted := false
 			if found {
 				var prior organizerCategory
@@ -151,6 +161,8 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 		}
 	}
 	if !found || !sameJSON(current.Data, data) {
+		// Validation that needs task/project lookups only runs when the document
+		// actually changes, so replaying identical data stays cheap.
 		if kind == "dayPlan" {
 			if err := validateDayPlanTasks(tx, workspaceID, data); err != nil {
 				return result, err
@@ -318,6 +330,8 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	more := len(rows) > limit
 	if more {
+		// Fetch one extra row to distinguish "exactly a page" from "more pages"
+		// without a second COUNT query.
 		rows = rows[:limit]
 	}
 	results := make([]organizerResult, 0, len(rows))
@@ -332,6 +346,8 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 			var fields map[string]json.RawMessage
 			_ = json.Unmarshal(row.PayloadJSON, &fields)
 			_, hasArchived := fields["archived"]
+			// Older project change rows lack color/archived; backfill from the
+			// current row so clients never receive an incomplete snapshot.
 			if project.Color == "" || !hasArchived {
 				var current store.Project
 				err := s.DB.Select("id", "name", "color", "archived", "version", "updated_at").

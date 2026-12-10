@@ -1,3 +1,7 @@
+// Quick-add sheet: parses natural language (date/time/reminder/priority/project/tag) from
+// the title, while explicit chip edits suppress the parsed value for that field so later
+// typing cannot overwrite a user's pick. IME focus moves to the title after mounting.
+// Android mirror: QuickAddDialog.kt + QuickAddTextParser.kt.
 import { QhFormHost } from './QhFormHost';
 import { qhFormColumn } from './QhFormLayout';
 import { QhCaretDocument } from './QhCaretDocument';
@@ -133,6 +137,8 @@ export struct TaskQuickAddSheet {
     this.parsed = parseQuickAdd(value, todayIso());
   }
 
+  // Chips win over parsing. Each suppression flag is set when the user edits that field,
+  // so retyping the title cannot silently replace an explicitly chosen date/time/priority.
   private effectiveDate(): string {
     if (!this.dateSuppressed && this.parsed.dueDate.length > 0) {
       return this.parsed.dueDate;

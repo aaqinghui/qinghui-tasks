@@ -1,3 +1,6 @@
+// Markdown AST parsing and Compose rendering for assistant messages. Input comes from the
+// shared runtime; unknown block kinds become an empty block, so parser and renderer must be
+// extended together when the runtime adds a block type.
 package com.qinghui.tasks
 
 import android.content.Context

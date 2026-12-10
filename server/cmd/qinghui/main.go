@@ -1,3 +1,6 @@
+// Command qinghui starts the Qinghui Tasks HTTP server: load .env and config,
+// open and migrate the database, seed the default workspace, then serve the API
+// with background external-calendar sync and audit cleanup until SIGTERM.
 package main
 
 import (
@@ -64,6 +67,8 @@ func main() {
 }
 
 func loadDotEnv(path string) {
+	// Missing .env is not an error: production deploys configure the process
+	// directly. Existing environment variables always win over the file.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return

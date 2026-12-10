@@ -1,3 +1,7 @@
+// Provider profile model and pure list rules shared by the settings pages, the store and
+// tests. A profile is a user-added provider instance (preset + display name + api + baseUrl
+// + model list); presets are templates only and are never rows by themselves. Android
+// counterpart: app/src/main/java/com/qinghui/tasks/agent/AgentProviderProfiles.kt.
 import { AgentCustomModel } from './AgentSettingsModels';
 import { AgentApis, AgentProviderTable } from './AgentModelCatalog';
 
@@ -119,6 +123,8 @@ export class AgentProviderProfileLogic {
   static readonly MODEL_ID_MAX_LENGTH: number = 100;
 
   static normalizePreset(value: string): string {
+    // An unknown/migrated provider id must still run, and the runtime treats unknown ids as
+    // custom; normalize here so the settings UI and runtime agree before building a request.
     const raw = value.trim().toLowerCase();
     return AgentProviderTable.isKnown(raw) ? raw : 'custom';
   }
@@ -136,6 +142,9 @@ export class AgentProviderProfileLogic {
   }
 
   static decode(raw: string): AgentProviderProfile[] {
+    // Decoding tolerates corrupt/partial JSON because this string is user-scoped storage:
+    // invalid profiles are skipped, ids are deduped, and missing name/baseUrl/model falls
+    // back to preset defaults so an old list still opens.
     if (raw.trim().length === 0) {
       return [];
     }
@@ -193,6 +202,8 @@ export class AgentProviderProfileLogic {
   }
 
   static active(profiles: AgentProviderProfile[], activeId: string): AgentProviderProfile | undefined {
+    // Fallback order matters for the runtime: stored id, then any enabled profile, then the
+    // first profile (so a user who disabled everything can still re-enable and edit).
     const stored = profiles.find((profile: AgentProviderProfile) => profile.id === activeId);
     if (stored !== undefined) {
       return stored;
@@ -230,6 +241,8 @@ export class AgentProviderProfileLogic {
   }
 
   static withModel(profile: AgentProviderProfile, model: AgentModelEntry): AgentProviderProfile {
+    // Adding a model keeps the existing selection; an empty selection adopts the new model so
+    // the profile cannot end up with models but no selected model.
     const models = profile.models.filter((entry: AgentModelEntry) => entry.id !== model.id);
     models.push(model);
     const selected = profile.selectedModel.length > 0 ? profile.selectedModel : model.id;
@@ -238,6 +251,8 @@ export class AgentProviderProfileLogic {
   }
 
   static withoutModel(profile: AgentProviderProfile, modelId: string): AgentProviderProfile {
+    // Removing the selected model must move the selection to a remaining model, otherwise
+    // the runtime would request a model that is no longer listed.
     const models = profile.models.filter((entry: AgentModelEntry) => entry.id !== modelId);
     let selected = profile.selectedModel;
     if (profile.selectedModel === modelId) {
@@ -313,7 +328,9 @@ export class AgentProviderProfileLogic {
     return models;
   }
 
-  /** Provider key map stored inside the encrypted Asset Store secret. */
+  /** Provider key map stored inside the encrypted Asset Store secret.
+   * Strict on purpose: if any value is not a string the blob is treated as the pre-profile
+   * bare key (`undefined`), which the store then migrates to the first profile. */
   static decodeKeyMap(raw: string): Map<string, string> | undefined {
     if (raw.trim().length === 0) {
       return undefined;

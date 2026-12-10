@@ -1,3 +1,7 @@
+// Scene preview for AppearancePage drafts. It renders representative controls per scene
+// with resolved roles, not real product pages, and caches QhColors by accent/palette so
+// dragging the accent slider does not rebuild palettes every frame. Android mirror:
+// appearance/AppearanceDraftPreview.kt.
 import { LengthMetrics } from '@kit.ArkUI';
 import { APPEARANCE_SCENES } from '../theme/AppearanceCatalog';
 import {

@@ -1,3 +1,6 @@
+// Package secure encrypts small secrets at rest with AES-256-GCM. The key is
+// derived from the instance secret, so ciphertext is only readable by a server
+// configured with the same secret. Empty values pass through unchanged.
 package secure
 
 import (
@@ -10,14 +13,20 @@ import (
 	"io"
 )
 
+// Box encrypts and decrypts with one fixed key. It is safe for concurrent use.
 type Box struct {
 	key [32]byte
 }
 
+// New derives a 256-bit key from the instance secret material. The derivation is
+// deliberately simple because the secret is high-entropy; it must stay stable or
+// existing encrypted credentials become unreadable.
 func New(material string) *Box {
 	return &Box{key: sha256.Sum256([]byte(material))}
 }
 
+// Encrypt returns a base64 nonce+ciphertext string, or "" for an empty input.
+// Two encryptions of the same plaintext differ because the nonce is random.
 func (b *Box) Encrypt(plain string) (string, error) {
 	if plain == "" {
 		return "", nil
@@ -38,6 +47,8 @@ func (b *Box) Encrypt(plain string) (string, error) {
 	return base64.RawStdEncoding.EncodeToString(sealed), nil
 }
 
+// Decrypt reverses Encrypt and fails on a malformed value or on a key mismatch,
+// which is how a rotated instance secret surfaces.
 func (b *Box) Decrypt(encoded string) (string, error) {
 	if encoded == "" {
 		return "", nil

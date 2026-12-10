@@ -1,3 +1,7 @@
+// Shared Qh* controls (buttons, chips, checkboxes, fields, progress, spinners). All
+// visuals come from theme tokens and qhRole(); platform default widgets are not allowed
+// here. Android mirrors: design/QhButtons.kt, QhChip.kt, QhInput.kt, QhSelection.kt.
+// New variants must be registered in design/layout-v2.json and ported to both ends.
 import { ColorMetrics, LengthMetrics } from '@kit.ArkUI';
 import { accessibility } from '@kit.AccessibilityKit';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
@@ -21,6 +25,8 @@ export struct QhButton {
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
+  // Danger buttons keep text legible when the red fill is light in some palettes:
+  // pick whichever of surface/ink has the higher contrast instead of a fixed pair.
   private computeForeground(colors: QhColors): string {
     if (this.tone === 'secondary') {
       return qhAccentContent(qhRoleColors(this.dark, this.scope(), 'button'), this.dark);
@@ -453,6 +459,9 @@ export struct QhTaskCheckbox {
     this.checkOpacity = this.checked ? 1 : 0;
   }
 
+  // Animate from a private visual state, not directly from `checked`: a list reload or
+  // undo can flip `checked` without the user tapping, and completion motion must only
+  // play for the row the user actually completed (`animateCompletion`).
   @Monitor('checked')
   onCheckedVisualChanged(): void {
     if (this.checked === this.visualChecked) {

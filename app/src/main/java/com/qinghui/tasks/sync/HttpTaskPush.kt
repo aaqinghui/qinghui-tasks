@@ -1,3 +1,8 @@
+// Stage-and-send of local task mutations. Candidates are dirty, conflict-free rows; new children
+// wait for an accepted parent, and tasks in projects the server does not know are skipped.
+// A conflict response drops the rejected mutation ids and their dependent children, then resends
+// the rest; batch-level 4xx/purged errors are split so one bad mutation cannot block the queue.
+// Harmony counterpart: harmony/entry/src/main/ets/data/SyncEngine.ets (push section).
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.Task
@@ -28,17 +33,23 @@ internal class HttpTaskPush(
     val rejections = linkedMapOf<String, String>()
 
     fun resume() {
+        // Replay only queue entries whose task is still conflict-free; a task with a stored
+        // conflict must wait for the user's resolution.
         send(database.pendingHttpMutations().filter { entry ->
             database.byId(entry.taskId)?.hasHttpSyncConflict != true
         })
     }
 
     fun stageAndSend(tasks: List<Task>, projects: Map<String, TaskProject>, missingProjects: Set<String>) {
+        // A tombstone is only worth uploading when the server knew the task (or its purge state);
+        // a purely local delete is never sent because the server has nothing to delete.
         val candidates = tasks.filter {
             it.dirty && !it.hasHttpSyncConflict && it.id !in rejections && it.projectId !in missingProjects &&
                 (!it.deleted || (it.serverVersion > 0 && (!it.remoteIsDeleted() || it.purgedAt != null || it.remoteIsPurged())))
         }
         val ordered = tasksInParentOrder(candidates)
+        // Parents accepted earlier in this run (or already on the server) are valid parent targets;
+        // otherwise a new child would reference an id the server has never seen.
         val acceptedParents = tasks.asSequence().filter { it.serverVersion > 0 && !it.remoteIsDeleted() }
             .mapTo(hashSetOf()) { it.id }
         val entries = ordered.mapNotNull { task ->
@@ -65,6 +76,9 @@ internal class HttpTaskPush(
         } catch (failure: HttpSyncFailure) {
             if (failure.status == 409 && failure.code == "CONFLICT") {
                 val conflicts = failure.body.optJSONArray("conflicts") ?: throw failure
+                // Store each server entity as the local conflict and resend the mutations that were
+                // not rejected. Children of a rejected parent are skipped because their parent
+                // will not exist.
                 val rejected = buildSet {
                     for (index in 0 until conflicts.length()) {
                         val conflict = conflicts.getJSONObject(index)
@@ -83,6 +97,8 @@ internal class HttpTaskPush(
                 return
             }
             if (failure.status == 409 && failure.code == "TASK_PURGED") {
+                // The task no longer exists on the server. A single-mutation batch can be closed
+                // immediately; a larger batch is split to isolate the purged task.
                 if (entries.size == 1) {
                     val entry = entries.single()
                     database.purgeAfterServerRejection(entry, System.currentTimeMillis())
@@ -95,6 +111,8 @@ internal class HttpTaskPush(
                 return
             }
             if (failure.status in setOf(400, 404, 422)) {
+                // A validation/not-found rejection is permanent for this mutation: drop it, report
+                // the reason, and bisect the batch so one bad row does not fail its siblings.
                 if (entries.size == 1) {
                     val entry = entries.single()
                     database.discardHttpMutation(entry)
@@ -115,6 +133,8 @@ internal class HttpTaskPush(
         val accepted = response.getJSONArray("accepted").stringSet()
         val repeated = response.getJSONArray("duplicates").stringSet()
         val entities = response.getJSONArray("entities")
+        // The response contract is positional: one entity per sent mutation, in order. A partial
+        // response keeps the outbox intact for a retry.
         check(entities.length() == entries.size && entries.all { it.mutationId in accepted || it.mutationId in repeated }) {
             "任务同步回执不完整，将保留队列重试"
         }

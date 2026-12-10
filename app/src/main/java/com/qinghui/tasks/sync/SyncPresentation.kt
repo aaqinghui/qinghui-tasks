@@ -1,3 +1,6 @@
+// Pure presentation helpers for the sync UI. Policy-driven wording, thresholds and merge decisions
+// come from QhControlPolicy/QhInteractionRules; the remaining sync summaries live here so Android
+// and Harmony produce identical status text. Keep platform layout out of this file.
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.TaskBackupPayload
@@ -46,6 +49,8 @@ internal enum class SyncRequestDecision {
 }
 
 internal fun SyncConfiguration.decideSyncRequest(manual: Boolean): SyncRequestDecision {
+    // A manual request ignores auto-sync switches; it only needs some configured channel. Automatic
+    // requests follow the active channel's switch.
     if (manual) {
         return if (httpConfigured || s3Configured) {
             SyncRequestDecision.Run

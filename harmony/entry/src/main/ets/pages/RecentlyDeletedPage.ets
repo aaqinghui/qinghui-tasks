@@ -1,3 +1,7 @@
+// Recently deleted archive: restore to a chosen list, permanent delete, multi-select
+// delete and undo. load() purges expired snapshots with the configured retention so the
+// visible list matches what will sync. Android mirror: RecentlyDeletedScreen.kt;
+// retention, undo window and copy: QhInteractionRules.
 import { ChildNavigation } from '../components/QhChildNavigation';
 import { qhAppearance, qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhTopBar } from '../components/QhNavigation';
@@ -22,6 +26,9 @@ export struct RecentlyDeletedPage {
       else if (this.selecting) { this.exitSelection(); }
     }
   };
+  // Keep exactly one Back layer registered while any local surface is open (selection,
+  // target picker or delete confirmation). It dismisses the topmost one only, so Back
+  // never leaves the page while a dialog is visible.
   @Monitor('target', 'busy', 'deleteTargets', 'selecting')
   targetChanged(): void {
     if (this.target || this.busy || this.deleteTargets.length > 0 || this.selecting) {
@@ -251,6 +258,9 @@ export struct RecentlyDeletedPage {
     }
   }
 
+  // Undo is only meaningful before the purge is pushed: clearTrashPurgeMany() restores
+  // the tombstone locally, and a zero result means the server already finalized it, so
+  // the snackbar reports failure instead of resurrecting a task the account no longer has.
   private async undoPurge(tasks: Task[]): Promise<void> {
     if (this.busy || tasks.length === 0) {
       return;

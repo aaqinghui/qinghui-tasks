@@ -3,6 +3,14 @@ package com.qinghui.tasks.agent
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
+/**
+ * JavaScript-to-Kotlin bridge for one tool call. The runtime only calls a write tool after the
+ * user approved its operationId, so [approved] maps to EXPLICIT_CONFIRMED (which also satisfies
+ * preview-only tools). Unapproved calls still reach the executor so it can answer with the stable
+ * APPROVAL_REQUIRED envelope instead of throwing across the JS boundary.
+ *
+ * Counterpart: harmony/entry/src/main/ets/agent/AgentToolBridge.ets.
+ */
 object AgentToolBridge {
     fun call(
         executor: AgentToolExecutor,

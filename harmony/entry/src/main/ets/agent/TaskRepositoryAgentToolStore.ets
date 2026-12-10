@@ -34,6 +34,7 @@ import { AgentToolStore } from './AgentToolStore';
  * The executor is synchronous because the native tool bridge is synchronous; Harmony's RDB
  * synchronous query/write APIs keep the tool transaction on the JavaBridge thread. Local task
  * versions are opaque to the model and reject stale writes instead of overwriting newer edits.
+ * Android counterpart: app/src/main/java/com/qinghui/tasks/agent/TaskDatabaseAgentToolStore.kt.
  */
 export class TaskRepositoryAgentToolStore implements AgentToolStore {
   private repository: TaskRepository;
@@ -53,6 +54,9 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
   }
 
   metadata(): AgentMetadataSnapshot {
+    // The local schema has no per-row version for projects/categories, so updatedAt is the
+    // opaque version the model must echo. Tags keep a separate version map; filters have an
+    // explicit version. `revision` is the max update time of the metadata sets.
     const projects = this.repository.getAgentProjectsSync();
     const categories = this.repository.getAgentCategoriesSync();
     const tags = this.repository.getAgentTagsSync();
@@ -89,6 +93,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       filters.reduce((max: number, filter: SavedTaskFilter) => Math.max(max, filter.updatedAt), 0)
     );
     const statuses: AgentKanbanStatus[] = [
+      // Built-in board columns exist for every project even when the board was never edited;
+      // project-specific columns are appended below.
       new AgentKanbanStatus('doing', '进行中'),
       new AgentKanbanStatus('short_term', '短期'),
       new AgentKanbanStatus('long_term', '长期'),
@@ -144,9 +150,14 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       revision = Math.max(revision, task.updatedAt);
     }
     const snapshot = this.externalSnapshot();
+    // External events are only merged into an unfiltered "all" query. A project/category
+    // filter or an open/completed/deleted status describes tasks, and including read-only
+    // calendar rows there would corrupt counts and task semantics.
     const includeExternal = query.status === 'all' &&
       query.projectId === null && query.categoryId === null;
     const today = todayIso();
+    // Default reporting range is ±30/90 days; the preloaded cache covers ±366 days, so a user
+    // range outside the cache is reported as cache_miss rather than silently incomplete.
     const requestedFrom = query.from === null ? addDaysIso(today, -30) : query.from;
     const requestedTo = query.to === null ? addDaysIso(today, 90) : query.to;
     let status = includeExternal ? snapshot.status : 'not_included';
@@ -160,10 +171,14 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
         reason = '外部日历缓存未覆盖查询范围，结果可能不完整。';
       }
       const matched = snapshot.events
+        // Overlap, not containment: a multi-day event that starts before the window but
+        // covers it still belongs in the result.
         .filter((event: AgentExternalEvent) => event.startDate <= requestedTo && event.endDate >= requestedFrom)
         .filter((event: AgentExternalEvent) => matchesExternalEventSearch(
           event, query.query === null ? '' : query.query))
         .sort((left: AgentExternalEvent, right: AgentExternalEvent): number => {
+          // All-day events sort at 00:00; timed events without a start time sort last
+          // (99:99) so they do not jump ahead of events with a real clock.
           if (left.startDate !== right.startDate) {
             return left.startDate < right.startDate ? -1 : 1;
           }
@@ -199,6 +214,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
   }
 
   getExternalEvent(id: string): AgentExternalEvent | undefined {
+    // Only prefixed ids are calendar lookups; a plain id must never accidentally resolve to
+    // an external event (task_get distinguishes the two result fields by this).
     if (!id.startsWith('external::')) {
       return undefined;
     }
@@ -217,6 +234,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
   }
 
   createTask(task: AgentTask): AgentMutation {
+    // The executor derives task.id from the operationId, so an existing live row means this
+    // call is a replay; return it without inserting or touching updatedAt.
     const metadata = this.metadata();
     const existing = this.repository.getAgentTaskSync(task.id);
     if (existing !== undefined && !existing.deleted) {
@@ -253,6 +272,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     if (current === undefined) {
       throw new AgentToolFailure('NOT_FOUND', `任务不存在：${taskId}`);
     }
+    // Purged rows still exist for sync/audit but are not restorable; an empty title means the
+    // delete path scrubbed the row, so restoring would create an unnamed task.
     if (!current.deleted) {
       return new AgentMutation(this.toAgentTask(current, metadata), metadata.revision, true);
     }
@@ -283,6 +304,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('INVALID_ARGUMENT', '任务不在最近删除中');
     }
     if (current.purgedAt > 0) {
+      // Purge is naturally idempotent: the first call removes the row, later calls report the
+      // already-purged state instead of NOT_FOUND.
       return new AgentMutation(this.toAgentTask(current, metadata), metadata.revision, true);
     }
     if (current.version !== expectedVersion) {
@@ -472,6 +495,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
   }
 
   putOperation(operation: AgentOperation): void {
+    // Preserve createdAt across the PENDING -> DONE update; the record is upserted, so a
+    // second insert must not reset the operation's audit age.
     const existing = this.repository.getAgentOperationSync(operation.id);
     const record = new AgentOperationRecord(
       operation.id,
@@ -488,6 +513,9 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
   }
 
   private toAgentTask(task: Task, metadata: AgentMetadataSnapshot): AgentTask {
+    // Storage uses empty strings for "unset", while the tool contract uses null so the model
+    // can distinguish clearing a field from an empty value. Tag ids are resolved to names
+    // because that is what write tools accept.
     const item = new AgentTask(task.id, task.title);
     item.note = task.note;
     item.url = task.url.length > 0 ? task.url : null;
@@ -529,6 +557,8 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
   }
 
   private toTask(task: AgentTask, metadata: AgentMetadataSnapshot, existing: Task | undefined): Task {
+    // Unknown tag names are rejected rather than silently dropped: a write that loses a tag
+    // is worse than a retryable TAG_NOT_FOUND.
     const projectTags = metadata.tags.filter((tag: AgentTag) => tag.projectId === task.projectId);
     const unknown = task.tagNames.filter((name: string) => !projectTags.some((tag: AgentTag) => tag.name === name));
     if (unknown.length > 0) {
@@ -570,6 +600,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     base.remindersJson = task.reminderTimes.length === 0 ? '' : JSON.stringify(task.reminderTimes);
     base.repeatJson = task.repeat === null ? '' : JSON.stringify(task.repeat);
     base.updatedAt = Math.max(task.updatedAt, Date.now());
+    // `dirty` is the sync outbox marker; every Agent write must sync like a UI edit.
     base.dirty = true;
     base.deleted = existing === undefined ? false : existing.deleted;
     return base;

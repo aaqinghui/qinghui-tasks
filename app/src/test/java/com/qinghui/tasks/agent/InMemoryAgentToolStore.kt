@@ -1,5 +1,11 @@
 package com.qinghui.tasks.agent
 
+/**
+ * Deterministic in-memory [AgentToolStore] for tool-executor tests.
+ *
+ * This is a test double, not a second specification: when production store semantics change,
+ * update the assertions here instead of copying production rules into this class.
+ */
 class InMemoryAgentToolStore(
     projects: List<AgentProject> = listOf(
         AgentProject("inbox", "收集箱"),

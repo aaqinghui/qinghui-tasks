@@ -1,3 +1,8 @@
+// HTTP sync client. One sync run: push categories, pull organizer, pull task pages, resume the
+// local outbox, then push staged task mutations and refresh metadata for the echoes.
+// The revision cursor is persisted after every pulled page so an interrupted sync resumes instead
+// of refetching everything; any 401 clears the local session. Protocol: docs/API.md.
+// Harmony counterparts: harmony/entry/src/main/ets/data/SyncEngine.ets and HttpSyncClient.ets.
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -72,6 +77,8 @@ class HttpSyncClient(context: Context) {
                 request(config, "POST", "/v1/sync/push", body.put("baseRevision", revision))
             }
             var pulledPages = 0
+            // Pull pages until the server reports no more changes or the policy cap is reached;
+            // record each page's revision so a crash resumes from the last applied change.
             while (pulledPages < QhControlPolicy.syncPullMaxPages) {
                 pulledPages++
                 val response = request(
@@ -134,12 +141,16 @@ class HttpSyncClient(context: Context) {
             val remoteVersion = entity.optLong("version", 0L)
             val remoteDeleted = change.optString("operation") == "delete" || entity.httpDeleted()
             val revision = change.optLong("revision")
+            // A lower version is stale. An equal version is also skipped when the row is dirty or
+            // already holds a remote snapshot: re-applying would either clobber a local edit or
+            // repeat a change already merged.
             if (current != null && (remoteVersion < current.serverVersion ||
                     (remoteVersion == current.serverVersion && (current.dirty || current.httpRemoteJson.isNotBlank())))) continue
 
             val knownConflict = current?.httpConflictRemoteJson?.let {
                 runCatching { JSONObject(it).optLong("version") }.getOrDefault(0)
             } ?: 0
+            // Never replace a stored conflict with an older remote change.
             if (remoteVersion < knownConflict) continue
 
             if (current != null) {
@@ -160,6 +171,9 @@ class HttpSyncClient(context: Context) {
                 )
                 if (decision == "ignore") continue
                 if (decision == "acknowledge") {
+                    // Server echo of our own write: adopt the remote row only when the server
+                    // version caught up with the local edit counter; otherwise keep local content
+                    // and just advance the known versions.
                     if (remoteVersion >= current.localVersion) {
                         rows[id] = taskFromHttp(entity, revision, current)
                     } else {
@@ -173,6 +187,8 @@ class HttpSyncClient(context: Context) {
                     continue
                 }
                 if (decision == "conflict") {
+                    // Keep the raw remote entity so the conflict UI can compare fields without a
+                    // second request; only a newer remote conflict replaces the stored one.
                     if (remoteVersion > knownConflict) {
                         rows[id] = current.copy(
                             httpConflictRemoteJson = entity.toString(),
@@ -184,6 +200,8 @@ class HttpSyncClient(context: Context) {
                 }
             }
             if (remoteDeleted) {
+                // Tombstones stay local so the trash can show them. Purge metadata is merged
+                // separately because older servers do not send purgedAt at all.
                 val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()
                 val snapshot = if (entity.optString("title").takeUnless { it == "null" }?.isNotBlank() == true) {
                     if (!entity.has("id")) entity.put("id", id)
@@ -268,6 +286,8 @@ class HttpSyncClient(context: Context) {
             )
             if (existing == null || remote.modifiedAt >= existing.modifiedAt) local[id] = remote
         }
+        // Last-writer-wins by modifiedAt, with tags merged by name so two devices do not create
+        // duplicate labels for the same text.
         projectStore.save(local.values.sortedBy { it.sort })
     }
 
@@ -357,6 +377,8 @@ class HttpSyncClient(context: Context) {
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 if (status == 401) {
+                    // Session revoked or expired: stop retrying with this token and make the UI
+                    // ask for a fresh login.
                     settings.clearSession()
                     throw IOException("登录已失效，请重新登录")
                 }

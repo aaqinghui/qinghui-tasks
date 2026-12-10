@@ -6,6 +6,7 @@ internal data class TaskEditBatch(
 )
 
 internal data class TaskRowEdit(val before: Task, val after: Task) {
+    /** Reverts only the organization fields this batch changed, refusing if the task moved meanwhile. */
     fun restore(current: Task): Task {
         check(!current.deleted && current.id == after.id &&
             current.organizationFields() == after.organizationFields()
@@ -24,6 +25,9 @@ internal data class TaskRowEdit(val before: Task, val after: Task) {
 }
 
 private data class OrganizationFields(
+    // The undo guard compares exactly these fields: if the user changed the schedule, list, tags,
+    // board column, repeat rule or rank after the batch, restoring the old snapshot would silently
+    // clobber that newer change.
     val dueDate: String,
     val dueTime: String,
     val endDate: String,

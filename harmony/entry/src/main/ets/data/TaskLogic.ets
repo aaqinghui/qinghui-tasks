@@ -1,3 +1,7 @@
+// Pure task helpers: cloning, local-edit bookkeeping, labels and sorting. Every local mutation
+// bumps version, sets dirty and makes updatedAt strictly newer than the previous value, which is
+// what the sync compare-and-set and conflict ordering rely on. Counterpart:
+// app/src/main/java/com/qinghui/tasks/data/Task.kt and data/TaskRowEdit.kt.
 import { Task, TaskPriority, TaskView, TaskViewData } from './TaskModels';
 
 let idSequence: number = 0;
@@ -126,6 +130,7 @@ export function cloneTask(task: Task): Task {
 export function withLocalTaskEdit(task: Task, previous: Task, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.createdAt = previous.createdAt;
+  // Monotonic updatedAt guards same-millisecond edits and gives pulls a stable ordering key.
   copy.updatedAt = Math.max(now, previous.updatedAt + 1);
   copy.version = previous.version + 1;
   copy.dirty = true;
@@ -145,6 +150,7 @@ export function withCompleted(task: Task, completed: boolean, now: number = Date
 export function withDeleted(task: Task, now: number = Date.now()): Task {
   const copy = cloneTask(task);
   copy.deleted = true;
+  // Deletion is a tombstone push; purgedAt is only set later by the trash purge path.
   copy.deletedAt = now;
   copy.purgedAt = 0;
   copy.updatedAt = Math.max(now, task.updatedAt + 1);
@@ -202,6 +208,7 @@ function compareTime(left: Task, right: Task): number {
 
 export function sortTasks(tasks: Task[], byTime: boolean): Task[] {
   const sorted = tasks.slice();
+  // Undated tasks go last; within a date, timed work sorts before untimed, then by priority.
   sorted.sort((left: Task, right: Task): number => {
     if (byTime) {
       return compareTime(left, right);
@@ -242,6 +249,8 @@ export function buildTaskViewData(
     const overdue = scoped.filter((task: Task) => isOverdue(task, today));
     const current = scoped.filter((task: Task) =>
       !task.completed && task.scheduleDate === today);
+    // A task completed today counts as today's work even if scheduled earlier; the date comes
+    // from the local updatedAt.
     const completed = scoped.filter((task: Task) =>
       task.completed && (task.scheduleDate === today || updatedDateIso(task.updatedAt) === today));
     result.overdue = sortTasks(overdue, false);

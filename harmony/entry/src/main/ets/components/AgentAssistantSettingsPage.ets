@@ -1,3 +1,7 @@
+// Provider-profile settings for the assistant: models, API protocol, base URL and key.
+// Edits stay local until Save; remote model discovery runs only after an explicit refresh
+// confirmation, so opening the page never fetches the model directory.
+// Android mirror: AgentAssistantSettingsPage.kt.
 import { AgentModelEntry, AgentProviderProfile } from '../agent/AgentProviderProfiles';
 import { AgentApis, AgentModelInfo, AgentProviderTable } from '../agent/AgentModelCatalog';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';

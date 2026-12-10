@@ -1,3 +1,8 @@
+// HarmonyOS model/assistant settings store. Extends the pre-profile configuration with
+// multiple provider profiles while keeping the legacy single-provider keys readable by the
+// runtime; API keys live in the Asset Store, never in Preferences. Android counterpart:
+// app/src/main/java/com/qinghui/tasks/agent/AgentModelConfigStore.kt; migration rules:
+// docs/AGENT_PAGE_OVERHAUL.md 11.1-11.3. Defaults come from design/parity/control-policy.json.
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { asset } from '@kit.AssetStoreKit';
@@ -27,8 +32,12 @@ import {
 } from './AgentProviderProfiles';
 
 const STORE_NAME: string = 'agent_model';
+// The Asset Store holds ONE secret: a JSON map profileId -> key. The same alias also held a
+// bare key before profiles existed; that shape is migrated into the first profile.
 const KEY_ALIAS: string = 'qinghui_agent_model_key';
 const NOT_FOUND_CODE: number = 24000002;
+// `getSync` cannot distinguish "missing" from an empty string; the sentinel preserves the
+// difference for enabledTools/customModels, where empty is meaningful.
 const MISSING: string = '__missing__';
 
 const PREF_PROVIDER: string = 'provider';
@@ -78,6 +87,9 @@ export class AgentModelConfigStore {
   private initialized: boolean = false;
 
   async initialize(context: common.Context): Promise<void> {
+    // Initialization is a one-time migration chain: read the single secret, decide whether a
+    // pre-profile config exists, normalize legacy keys, create the first profile, then move
+    // the bare key into it. It is idempotent because every step checks stored state first.
     if (this.initialized) {
       return;
     }
@@ -155,6 +167,8 @@ export class AgentModelConfigStore {
   }
 
   private migrateIfNeeded(): void {
+    // Pure rule from AgentModelConfigLogic; only writes when the normalized value differs,
+    // so repeated launches do not churn Preferences.
     const result = AgentModelConfigLogic.migrate(this.readRawConfig());
     if (!result.changed) {
       return;
@@ -187,6 +201,8 @@ export class AgentModelConfigStore {
     this.ensureProfiles();
     const stored = this.readString(PREF_ACTIVE_PROVIDER, '');
     const all = this.profiles();
+    // A stored id can be missing or refer to a now-disabled profile; the pure rule falls back
+    // to the first enabled profile (or the first profile) and we repair the stored value.
     const active = AgentProviderProfileLogic.active(all, stored);
     if (active !== undefined && active.id !== stored) {
       this.store?.putSync(PREF_ACTIVE_PROVIDER, active.id);
@@ -247,6 +263,8 @@ export class AgentModelConfigStore {
   /**
    * Saves the editable fields of one provider. A blank `apiKey` keeps the stored key.
    * Returns false for invalid names/URLs, unsupported protocols, missing models or keys.
+   * The profile is written only after the key persists, so a failed Asset Store write cannot
+   * leave the UI pointing at a provider that has no credential.
    */
   async updateProvider(
     profileId: string,
@@ -327,6 +345,8 @@ export class AgentModelConfigStore {
     const active = this.activeProfileId();
     let nextActive = active;
     if (!enabled && active === profileId) {
+      // Disabling the active profile must hand the runtime a working provider; otherwise the
+      // next send would use a disabled profile with no key path.
       const fallback = next.find((profile: AgentProviderProfile) => profile.enabled);
       nextActive = fallback === undefined ? '' : fallback.id;
     }
@@ -439,7 +459,8 @@ export class AgentModelConfigStore {
 
   /**
    * Keeps the pre-profile keys usable for the runtime and older readers. The active profile
-   * is mirrored into provider/api/base_url/model/key_provider/custom_models.
+   * is mirrored into provider/api/base_url/model/key_provider/custom_models. Both stores are
+   * written so a runtime that only reads legacy keys and a page that reads profiles agree.
    */
   private syncLegacy(profile: AgentProviderProfile): void {
     const store = this.store;
@@ -476,6 +497,9 @@ export class AgentModelConfigStore {
 
   /** Creates the first profile from the legacy single-provider configuration. */
   private ensureProfiles(freshInstall: boolean = false): boolean {
+    // The profiles key is written by every save path, so its presence means migration already
+    // ran. A fresh install gets an explicit empty list instead of synthesizing the default
+    // provider (the settings page starts from presets).
     const store = this.store;
     if (store === undefined) {
       return false;
@@ -539,6 +563,8 @@ export class AgentModelConfigStore {
   }
 
   private async persistProviderKeys(): Promise<boolean> {
+    // One encrypted asset for all profiles: overwrite keeps the alias stable, and
+    // DEVICE_FIRST_UNLOCKED lets background sync read settings before the first unlock UI.
     try {
       const attributes: asset.AssetMap = new Map<asset.Tag, asset.Value>();
       attributes.set(asset.Tag.ALIAS, aliasBytes(KEY_ALIAS));
@@ -737,6 +763,8 @@ export class AgentModelConfigStore {
   }
 
   configJson(): string {
+    // This is exactly QhHost.getConfig() (docs/AGENT_PAGE_OVERHAUL.md 12.1): the runtime
+    // re-reads it before every send, so `now`/sessionId are resolved per call, not cached.
     this.ensureProfiles();
     const profile = this.activeProfile();
     const provider = profile === undefined ? this.provider() : profile.preset;
@@ -854,6 +882,8 @@ export class AgentModelConfigStore {
       keyInput,
     );
     if (!saved) {
+      // Provider/api/baseUrl/model/key must save atomically from the user's perspective;
+      // throwing here aborts tools/prompt/session updates so the page keeps the old values.
       throw new Error('保存失败，请检查接口地址、模型和 API Key');
     }
     this.saveTools(draft.enabledTools);
@@ -863,7 +893,8 @@ export class AgentModelConfigStore {
     this.sessionId();
   }
 
-  /** Model-only change: the next message uses it without rebuilding the runtime. */
+  /** Model-only change: the next message uses it without rebuilding the runtime.
+   * Requires an enabled profile that already lists the model and has a stored key. */
   saveModel(providerValue: string, apiValue: string, modelValue: string): boolean {
     this.ensureProfiles();
     const provider = AgentProviderProfileLogic.normalizePreset(providerValue);

@@ -9,9 +9,11 @@ class TaskProjectStore(context: Context) {
     private val appContext = context.applicationContext
 
     fun all(): List<TaskProject> = TaskDatabase(appContext).use { database ->
+        // Organizer project/tag edits override the legacy metadata snapshot for presentation.
         database.organizer().projectOverlay(database.metadata().projects())
     }
 
+    /** Raw metadata rows, used by sync merge paths that must not see organizer overlays. */
     internal fun legacy(): List<TaskProject> = TaskDatabase(appContext).use { it.metadata().projects() }
 
     fun hasSaved(): Boolean = TaskDatabase(appContext).use { it.metadata().projectsSaved() }

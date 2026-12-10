@@ -1,3 +1,7 @@
+// Repeat-rule editor. The base date anchors weekly weekdays, the monthly day and the
+// lunar yearly label; removing the last weekday is refused so a weekly rule never has an
+// empty set. buildRepeatConfig() emits the shared JSON read by both platforms.
+// Android mirror: RepeatSettingsSheet.kt; rule semantics: docs/DATA_MODEL.md.
 import { QhFormHost, QhSheetHandle } from './QhFormHost';
 import { qhFormColumn } from './QhFormLayout';
 import { qhRole } from '../theme/AppearanceTheme';

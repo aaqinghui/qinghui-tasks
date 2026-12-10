@@ -1,3 +1,10 @@
+// Settings navigation host. SettingsNavigationState.stack is the single source of truth: child
+// pages, pop behavior and restored paths derive from it, and only valid paths survive process
+// death.
+// The same QhChildPageMotion is rendered for both the settings root and the profile origin, so
+// returning can restore focus to the shortcut that opened the child. Back is suppressed while
+// the archive covers settings (coveredByArchive).
+// Harmony counterpart: pages/SettingsPlaceholderPage.ets / the settings host in pages/Index.ets.
 package com.qinghui.tasks
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +62,7 @@ internal class SettingsShellHostState(
 
     val childMotion = QhChildPageMotion(initialNavigation.childPage)
 
+    // The reducer is the only mutation point; no-op actions must not re-open or animate a page.
     fun dispatch(action: SettingsNavigationAction) {
         val next = navigation.reduce(action)
         if (next == navigation) return
@@ -63,6 +71,7 @@ internal class SettingsShellHostState(
     }
 }
 
+// Persist only stack names; invalid or partial paths are dropped on restore.
 private val settingsShellHostStateSaver = listSaver<SettingsShellHostState, String>(
     save = { state -> state.navigation.stack.map { it.name } },
     restore = { names -> SettingsShellHostState(restoredSettingsNavigation(names)) },
@@ -229,6 +238,8 @@ internal fun SettingsShellHost(
     }
 
     val motion = state.childMotion
+    // "我的" and drawer "设置" differ only in origin; the same motion keeps back/return focus
+    // consistent.
     val profileOrigin = navigation.stack.firstOrNull() == SettingsDestination.Profile ||
         motion.displayed?.parent == SettingsDestination.Profile
     val goBack = {
@@ -289,6 +300,8 @@ internal fun SettingsShellHost(
         }
     }
 
+    // Keep the settings composition mounted while open; the archive may cover it and returning
+    // should restore scroll/focus.
     PageTransition(
         visible = navigation.rootVisible && navigation.isOpen,
         onBack = if (navigation.current == SettingsDestination.Root && !coveredByArchive) {

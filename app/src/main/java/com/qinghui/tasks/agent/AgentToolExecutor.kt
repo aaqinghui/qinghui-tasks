@@ -6,10 +6,21 @@ import com.qinghui.tasks.syncRepeatAnchorMap
 import com.qinghui.tasks.validateLunarRepeat
 import java.security.MessageDigest
 
+/**
+ * Executes the Pi runtime's tool calls against [AgentToolStore] and returns the stable envelope
+ * (`ok`, `code`, `message`, `data`, `details`) consumed by `AgentToolBridge`.
+ *
+ * Invariants: read-only external ids are rejected before approval is requested, every write needs
+ * the approval level declared by the runtime, and writes are idempotent by `operationId` so a
+ * retried call replays the stored result instead of mutating again. Shared contract:
+ * docs/AGENT_TOOL_AUDIT.md and design/parity/control-policy.json via QhControlPolicy; Harmony
+ * counterpart: harmony/entry/src/main/ets/agent/AgentToolExecutor.ets.
+ */
 class AgentToolExecutor(
     private val store: AgentToolStore,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /** Never throws: tool failures become `ok=false` envelopes with a stable [AgentToolResult.code]. */
     suspend fun execute(call: AgentToolCall): AgentToolResult {
         return try {
             when (call.name) {
@@ -58,6 +69,12 @@ class AgentToolExecutor(
         return ok(store.metadata().toMap())
     }
 
+    /**
+     * Returns tasks plus a read-only external projection. `externalEvents` are never task rows;
+     * `external.status` is one of ok/syncing/cache_miss/not_included/not_configured/error.
+     * `available` is false for not_included/not_configured/cache_miss/error; `syncing` reports
+     * available with incomplete data, so callers must check `status` before trusting an empty list.
+     */
     private suspend fun taskList(call: AgentToolCall): AgentToolResult {
         val args = call.arguments
         val status = args.optionalString("status") ?: "all"
@@ -101,6 +118,10 @@ class AgentToolExecutor(
         )
     }
 
+    /**
+     * Accepts a task id or an `external::` id. External ids resolve against the separate calendar
+     * cache and return `{externalEvent, readOnly: true}`, never a writable task.
+     */
     private suspend fun taskGet(call: AgentToolCall): AgentToolResult {
         val taskId = call.arguments.requireString("taskId")
         if (taskId.startsWith(EXTERNAL_CALENDAR_ID_PREFIX)) {
@@ -112,7 +133,13 @@ class AgentToolExecutor(
         return ok(task.toMap())
     }
 
+    /**
+     * Creates with a task id derived from `operationId`, so a retry after a crash finds the saved
+     * row or the completed operation instead of inserting a duplicate. A tombstoned row under that
+     * id is a conflict: reviving it would undo an explicit user deletion.
+     */
     private suspend fun taskCreate(call: AgentToolCall): AgentToolResult {
+        // Reject impossible external ids first so no approval sheet is shown for a write that can never apply.
         rejectReadOnlyTaskId(call.arguments.optionalString("parentId").orEmpty())
         requireApproval(call, AgentApproval.PREVIEW_CONFIRMED)
         val operationId = requireOperationId(call)
@@ -123,11 +150,13 @@ class AgentToolExecutor(
         val taskId = deterministicTaskId(operationId)
         val existing = store.getTask(taskId, includeDeleted = true)
         if (existing != null && !existing.deleted) {
+            // A deterministic id that still exists means an earlier attempt committed; return it.
             val result = mergedResult(existing, replayed = true)
             saveDone(previous, operationId, "task_create", taskId, result, call.arguments)
             return ok(result)
         }
         if (existing != null) {
+            // The id is tombstoned: reviving it would overwrite the user's explicit deletion.
             throw conflict("该操作创建的任务已删除，请使用新的 operationId")
         }
 
@@ -202,6 +231,11 @@ class AgentToolExecutor(
         return ok(result)
     }
 
+    /**
+     * Reconciles before comparing versions: when the patch already matches the row the call
+     * succeeds without a write, so a repeated approval is safe even after a concurrent edit.
+     * Otherwise `expectedVersion` must match exactly and the store rejects stale writes.
+     */
     private suspend fun taskUpdate(call: AgentToolCall): AgentToolResult {
         rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
         val patchedParentId = call.arguments.mapValue("patch")?.get("parentId") as? String
@@ -732,6 +766,7 @@ class AgentToolExecutor(
             mapOf("deleted" to true, "filterId" to filterId, "revision" to revision)
         }
 
+    /** Shared create/update/delete flow: approval, idempotency ledger, then one metadata write. */
     private suspend fun metadataOperation(
         call: AgentToolCall,
         tool: String,
@@ -806,6 +841,7 @@ class AgentToolExecutor(
         return raw
     }
 
+    /** Metadata ids are derived from the operationId so a retried create maps to the same row. */
     private fun newMetadataId(prefix: String, operationId: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(("qinghui-agent-meta:$prefix:$operationId").toByteArray(Charsets.UTF_8))
@@ -813,6 +849,7 @@ class AgentToolExecutor(
         return "${prefix}_agent_$hex"
     }
 
+    /** An operationId belongs to exactly one tool; reuse across tools is a caller bug. */
     private suspend fun loadOperation(operationId: String, tool: String): AgentOperation? {
         val operation = store.getOperation(operationId)
         if (operation != null && operation.tool != tool) {
@@ -845,6 +882,7 @@ class AgentToolExecutor(
         )
     }
 
+    /** Stores the result so [replayed] can answer a retry without touching task data. */
     private suspend fun saveDone(
         previous: AgentOperation?,
         operationId: String,
@@ -867,6 +905,7 @@ class AgentToolExecutor(
         )
     }
 
+    /** Replay markers tell the runtime this was a retry, not a fresh mutation or new edit. */
     private fun replayed(operation: AgentOperation): Map<String, Any?> {
         val result = operation.result ?: throw AgentToolFailure("INTERNAL", "操作已完成但缺少结果")
         return when (operation.tool) {
@@ -943,6 +982,7 @@ class AgentToolExecutor(
                     val date = value as? String
                     val next = updated.copy(dueDate = date)
                     if (!patch.containsKey("repeat") && !date.isNullOrBlank()) {
+                        // Moving the anchor of a repeat keeps its stored rule aligned with the new date.
                         next.copy(repeat = syncRepeatAnchorMap(updated.repeat, date))
                     } else {
                         next
@@ -1048,6 +1088,7 @@ class AgentToolExecutor(
             it.projectId.isBlank() || it.projectId == projectId
         }.mapTo(linkedSetOf()) { it.id }
         if (applicable.isEmpty()) {
+            // Lists without configured columns use the product's built-in default board columns.
             return listOf("doing", "short_term", "long_term", "completed", "abandoned")
         }
         return applicable.toList()
@@ -1099,6 +1140,7 @@ class AgentToolExecutor(
         if (direct == null || direct.deleted) {
             throw AgentToolFailure("PARENT_NOT_FOUND", "父任务不存在：$parentId")
         }
+        // Walk the ancestor chain with a visited set so corrupt data or a self-parent cannot loop.
         var cursor: String? = parentId
         val visited = mutableSetOf<String>()
         var depth = 0
@@ -1132,12 +1174,14 @@ class AgentToolExecutor(
         return value
     }
 
+    /** Ordinal escalation: EXPLICIT_CONFIRMED satisfies PREVIEW_CONFIRMED, never the reverse. */
     private fun requireApproval(call: AgentToolCall, required: AgentApproval) {
         if (call.approval.ordinal < required.ordinal) {
             throw AgentToolFailure("APPROVAL_REQUIRED", "需要用户确认后才能执行")
         }
     }
 
+    /** Every state-changing tool must carry an idempotency key supplied by the runtime per call. */
     private fun requireOperationId(call: AgentToolCall): String {
         return call.operationId?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw invalid("operationId 不能为空")
@@ -1161,6 +1205,7 @@ class AgentToolExecutor(
         }
     }
 
+    /** Same `operationId` always yields the same task id; changing the hash input breaks replay. */
     private fun deterministicTaskId(operationId: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(("qinghui-agent:$operationId").toByteArray(Charsets.UTF_8))
@@ -1289,6 +1334,7 @@ private fun Map<String, Any?>.checklistItems(key: String): List<AgentChecklistIt
         }
         val providedId = (item["id"] as? String)?.trim().orEmpty()
         AgentChecklistItem(
+            // Missing ids get a deterministic fallback so repeated calls do not churn checklist rows.
             id = providedId.ifEmpty { stableChecklistId(index, title, completed) },
             title = title,
             completed = completed,

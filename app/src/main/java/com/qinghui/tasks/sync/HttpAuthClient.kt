@@ -1,3 +1,7 @@
+// Login/register/logout calls against the Qinghui server (docs/API.md). A successful auth call
+// only returns the session; SyncController decides whether and when to persist it (account switch
+// risk confirmation, first-login merge) and logs out the previous server session afterwards.
+// Harmony counterpart: harmony/entry/src/main/ets/data/SyncEngine.ets (auth flow).
 package com.qinghui.tasks.sync
 
 import android.content.Context
@@ -84,6 +88,7 @@ class HttpAuthClient(context: Context) {
         }
         val config = HttpConnectionConfig(normalized, "", deviceId())
         val response = request(normalized, config, "POST", path, payload, requireSuccessBody = true)
+        // The server may return a partial profile; blank fields are carried through unchanged.
         val user = response.optJSONObject("user") ?: JSONObject()
         val workspace = response.optJSONObject("workspace") ?: JSONObject()
         val token = response.optString("token")
@@ -127,6 +132,8 @@ class HttpAuthClient(context: Context) {
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 if (status == 401 && clearSessionOnUnauthorized) {
+                    // Only logout treats 401 as "the token is already gone"; login failures must not
+                    // clear an unrelated stored session.
                     settings.clearSession()
                 }
                 val message = runCatching {

@@ -1,3 +1,8 @@
+// FormExtensionAbility behind the today/week cards. The system may create this
+// extension without the UIAbility, so handlers rebuild form name and size from
+// Form Kit whenever the in-memory map is empty, and card events carry their own
+// task/occurrence ids. Widget limits come from design/parity/control-policy.json.
+// Android counterparts: TodayTasksWidgetProvider and WeekCalendarWidgetProvider.
 import { Configuration, ConfigurationConstant, Want } from '@kit.AbilityKit';
 import {
   FormExtensionAbility,
@@ -74,6 +79,8 @@ interface CardEventMessage {
 }
 
 export default class EntryFormAbility extends FormExtensionAbility {
+  // Form Kit may destroy this extension at any time; the map is only a hot
+  // cache, so every handler must fall back to resolveForm() after onStop.
   private forms: Map<string, FormState> = new Map<string, FormState>();
 
   onAddForm(want: Want): formBindingData.FormBindingData {
@@ -95,6 +102,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
           : this.context.config.fontSizeScale
       );
     }
+    // Return a loading binding synchronously: Form Kit expects the first
+    // payload from onAddForm, and refresh() replaces it once data is open.
     return formBindingData.createFormBindingData(
       formName === WEEK_FORM_NAME
         ? loadingWeekFormSnapshot().bindingData()
@@ -103,6 +112,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {
+    // Name and dimension arrive independently and may be absent after a process
+    // restart. Prefer want params, then cached state, then Form Kit itself.
     const known = dimensionParameter(wantParams);
     const knownName = formNameParameter(wantParams);
     const remembered = this.forms.get(formId);
@@ -152,6 +163,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
     newDimension: formInfo.FormDimension,
     newRect: formInfo.Rect
   ): void {
+    // The week card has a fixed 4x4 layout; only the today card follows the
+    // dimension the user resized it to.
     const remembered = this.forms.get(formId);
     if (remembered === undefined) {
       this.resolveForm(formId).then((state: FormState) => {
@@ -175,6 +188,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {
+    // Font scale and color mode are baked into binding text/colors. After a
+    // process restart the map is empty, so ask Form Kit which cards are live.
     const fontScale = newConfig.fontSizeScale === undefined ? 1 : newConfig.fontSizeScale;
     if (this.forms.size === 0) {
       formProvider.getPublishedRunningFormInfos().then((infos: formInfo.RunningFormInfo[]) => {
@@ -197,6 +212,9 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onFormEvent(formId: string, message: string): void {
+    // postCardAction sends a JSON string here. "refresh" is the manual refresh
+    // gesture; "complete" carries the occurrence date so only one repeat
+    // instance is completed instead of the whole series.
     const text = message.trim();
     if (text.toLowerCase() === 'refresh') {
       this.refreshResolved(formId);
@@ -221,10 +239,14 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onStop(): void {
+    // The extension is being torn down; drop the cache so a later instance
+    // cannot read stale name/size state.
     this.forms.clear();
   }
 
   private async resolveForm(formId: string): Promise<FormState> {
+    // Form Kit is the durable source for name/size after process death; the
+    // week card is always forced to 4x4 to match its fixed layout.
     const running = await formProvider.getPublishedRunningFormInfoById(formId);
     return new FormState(
       running.formName === WEEK_FORM_NAME ? WEEK_FORM_NAME : '',
@@ -262,6 +284,9 @@ export default class EntryFormAbility extends FormExtensionAbility {
   private async completeTask(formId: string, taskId: string, occurrenceDate: string): Promise<void> {
     const repository = TaskRepository.shared();
     await repository.initialize(this.context);
+    // Pin the account generation before the async write. If the workspace
+    // switches meanwhile, the repository rejects the stale generation instead
+    // of completing a task in the newly signed-in account.
     const generation = repository.accountGeneration;
     await repository.setCompletionForTarget(
       new CompletionTarget(taskId, occurrenceDate),

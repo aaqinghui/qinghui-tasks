@@ -1,3 +1,8 @@
+// Calendar view-model builders (list/day/3-day/week/month/year) consumed by the ArkUI pages.
+// Dates are date-only ISO strings; multi-day tasks appear on every covered day, and read-only
+// external events are merged at render time. Sorting, truncation and title limits come from
+// QhInteractionRules so both platforms show the same order. Counterparts:
+// app/src/main/java/com/qinghui/tasks/CalendarProjection.kt and CalendarMonthView.kt.
 import { ExternalCalendarEvent } from './ExternalCalendarModels';
 import { Task } from './TaskModels';
 import { formatLongDate } from './TaskLogic';
@@ -138,6 +143,7 @@ export function calendarRangeDates(isoDate: string, mode: string): string[] {
     return [];
   }
   if (mode === CalendarViewMode.list) {
+    // List mode is a rolling seven-day agenda starting at the selected date, not a calendar week.
     const dates: string[] = [];
     for (let index = 0; index < 7; index += 1) {
       dates.push(addDaysIso(isoDate, index));
@@ -314,6 +320,7 @@ export class CalendarMonthCellEntry {
         task.title
       );
     } else if (external !== undefined) {
+      // External events never complete, so they sort in the timed slot like an open task.
       this.id = `external-${external.subscriptionId}-${external.calendarId}-${external.id}`;
       this.key = QhInteractionRules.calendarMonthEntrySortKey(
         false,
@@ -543,6 +550,8 @@ export function buildCalendarAgenda(
     dayTasks.forEach((task: Task) => {
       const endDate = validEndDate(task);
       const multiDay = endDate > task.scheduleDate;
+      // Multi-day tasks stay in the all-day lane; missing or invalid clocks also fall back to
+      // all-day instead of inventing a time.
       if (multiDay || task.scheduleTime.length === 0) {
         day.allDayTasks.push(task);
         return;
@@ -629,6 +638,8 @@ export function buildCalendarListData(
     false
   ).forEach((task: Task) => {
     if (isValidIsoDate(task.scheduleDate)) {
+      // Clamp multi-day tasks to the requested range so the list never shows out-of-range headers;
+      // taskDates feeds the mini month markers.
       const first = task.scheduleDate < startDate ? startDate : task.scheduleDate;
       const last = isValidIsoDate(task.endDate) && task.endDate >= task.scheduleDate
         ? (task.endDate > endDate ? endDate : task.endDate)
@@ -734,6 +745,7 @@ export function buildCalendarYear(
       month.taskColors.push('');
     }
     month.taskCount = occurrences.size;
+    // A multi-day event counts once for the month but lights every covered day.
     const first = month.month + '-01';
     const last = month.month + '-' + pad2(length);
     for (const event of externalEvents) {
@@ -755,6 +767,7 @@ export function buildCalendarYear(
 }
 
 export function normalizeCalendarSelection(isoDate: string, month: string): string {
+  // Keep the selected day when switching months; clamp it to the shorter month's last day.
   if (!isValidIsoDate(isoDate)) {
     return monthStart(month);
   }

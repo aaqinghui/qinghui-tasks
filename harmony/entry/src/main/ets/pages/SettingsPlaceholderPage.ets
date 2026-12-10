@@ -1,3 +1,7 @@
+// Shared options page behind settings routes such as tabs, month display, completed
+// options and recently-deleted options. It owns no persistence: each row emits an event
+// for Index to write through AppPreferences, so leaving the page cannot strand unsaved
+// local state. Android mirror: AppSettingsScreen.kt.
 import { QhBorder, QhControl, QhRadius, QhSpacing, QhType, QhWeights,
   paletteSeed, qhColors } from '../theme/QinghuiTheme';
 import { QhTopBar } from '../components/QhNavigation';

@@ -1,3 +1,7 @@
+// WorkScheduler extension that performs one background sync run. Wakes carry a
+// small system budget, so the run must not show UI or wait for user input; any
+// failure is logged and the work slot released. Only the two registered work ids
+// are accepted. Android counterpart: sync/BackgroundSyncWorker.
 import {
   WorkSchedulerExtensionAbility,
   workScheduler
@@ -26,6 +30,8 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
     );
     if (work.workId !== BACKGROUND_SYNC_WORK_ID &&
       work.workId !== BACKGROUND_SYNC_IMMEDIATE_WORK_ID) {
+      // Unknown ids can arrive after an app update; syncing them would duplicate
+      // runs or execute work this ability does not own.
       hilog.warn(
         DOMAIN,
         'QinghuiWorkScheduler',
@@ -35,6 +41,8 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
       return;
     }
     const run = this.execute(work);
+    // Keep the promise referenced until it settles so the process is not
+    // released mid-sync; the identity check avoids clearing a newer wake.
     this.running = run;
     const clear = (): void => {
       if (this.running === run) {
@@ -73,6 +81,8 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
         : 1;
       const dark = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
       try {
+        // Sync may have pulled tasks. Refresh widgets outside the sync result so
+        // a form failure cannot turn a successful sync into a failed run.
         await TaskFormPublisher.refreshBackground(this.context, fontScale, dark);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'unknown';
@@ -93,6 +103,8 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
         message
       );
     } finally {
+      // Release the execution slot without stopping the repeating registration;
+      // a hard cancel here would end future scheduled syncs.
       BackgroundSyncScheduler.shared().releaseCurrent(work.workId);
     }
   }

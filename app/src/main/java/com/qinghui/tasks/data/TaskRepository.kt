@@ -1,3 +1,7 @@
+// Android IO boundary for tasks: every method hops to Dispatchers.IO because SQLite is blocking,
+// and successful writes broadcast TaskEvents so the UI and Agent host refresh. loadScreenData
+// overlays organizer metadata (project/tag/board-column edits) on the legacy metadata snapshot.
+// Harmony counterpart: harmony/entry/src/main/ets/data/TaskRepository.ets.
 package com.qinghui.tasks.data
 
 import android.content.Context
@@ -28,6 +32,8 @@ class TaskRepository(
     ): TaskScreenData = withContext(Dispatchers.IO) {
         val rows = database.all(includeDeleted = true)
         val organizer = database.organizer()
+        // Organizer rows are the newer truth for projects, tags and board columns; the legacy
+        // metadata tables still supply rows that predate the organizer store.
         TaskScreenData(
             tasks = rows.filterNot { it.deleted },
             conflicts = rows.filter { it.hasHttpSyncConflict },
@@ -110,6 +116,8 @@ class TaskRepository(
     }
 
     internal suspend fun recentlyDeleted(retentionDays: Int): List<Task> = withContext(Dispatchers.IO) {
+        // Purge expired tombstones before listing so the trash view and the retention rule never
+        // disagree, even if the periodic cleanup did not run.
         database.purgeExpiredTrash(retentionDays, System.currentTimeMillis())
         database.recentlyDeleted()
     }

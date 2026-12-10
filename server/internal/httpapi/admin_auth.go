@@ -92,6 +92,9 @@ func (s *Server) adminSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	csrfToken, err := s.rotateAdminCSRF(principal.Session.ID)
+	// Reading the session rotates the CSRF token: the console must use the token
+	// from the latest response, and a stale page fails writes instead of reusing
+	// a leaked token.
 	if err != nil {
 		internalError(w, err)
 		return
@@ -125,6 +128,9 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// adminAuthenticate guards console APIs with the HttpOnly admin cookie. This is
+// deliberately separate from bearer authentication: a leaked mobile token must
+// not grant cross-workspace admin access.
 func (s *Server) adminAuthenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(adminSessionCookie)
@@ -174,6 +180,8 @@ func (s *Server) adminCSRF(next http.Handler) http.Handler {
 			return
 		}
 		token := strings.TrimSpace(r.Header.Get("X-CSRF-Token"))
+		// Hashes are compared in constant time so response timing does not reveal
+		// the stored token.
 		if token == "" || subtle.ConstantTimeCompare(
 			[]byte(hashSessionToken(token)), []byte(principal.Session.CSRFTokenHash),
 		) != 1 {
@@ -225,6 +233,8 @@ func (s *Server) rotateAdminCSRF(sessionID string) (string, error) {
 }
 
 func (s *Server) adminCookie(r *http.Request, token string, expires time.Time) *http.Cookie {
+	// Path /admin and SameSite=Strict keep the console session off API requests
+	// and cross-site navigations; Secure follows the request scheme.
 	maxAge := int(time.Until(expires).Seconds())
 	if maxAge < 0 {
 		maxAge = 0
@@ -242,6 +252,8 @@ func adminPrincipalFromContext(ctx context.Context) *adminPrincipal {
 }
 
 func isSecureRequest(r *http.Request) bool {
+	// TLS termination usually happens at a proxy, so honor the forwarded scheme;
+	// only an explicit https marks the cookie Secure.
 	if r.TLS != nil {
 		return true
 	}

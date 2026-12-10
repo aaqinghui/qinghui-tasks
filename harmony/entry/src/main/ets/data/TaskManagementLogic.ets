@@ -1,3 +1,8 @@
+// Metadata management helpers: name normalization/duplicate checks, usage counts, tag removal from
+// tasks (including recurrence-instance overrides) and grouping for the management UI. Shared rules
+// with the closest Android surfaces, WorkspaceManagementScreen.kt and TaskFilterUi.kt: deletes are
+// blocked while a category/tag is in use, and tag
+// removal must also clean config.instances so a series does not keep a deleted tag.
 import { Task, TaskCategory, TaskProject, TaskTag } from './TaskModels';
 import { cloneTask } from './TaskLogic';
 
@@ -182,6 +187,8 @@ export function taskReferencesTag(task: Task, tagId: string): boolean {
   if (task.tagIds.indexOf(tagId) >= 0) {
     return true;
   }
+  // Recurrence overrides can hold tag ids independently of the series, so usage and removal must
+  // scan config.instances too.
   if (task.repeatJson.trim().length === 0) {
     return false;
   }
@@ -234,6 +241,7 @@ export function removeTagFromTask(
         updated.repeatJson = JSON.stringify(config);
       }
     } catch (error) {
+      // A malformed repeat config must not block tag deletion; leave that series JSON untouched.
       updated.repeatJson = task.repeatJson;
     }
   }
@@ -247,6 +255,7 @@ export function groupTagsByProject(
   projects: TaskProject[],
   tags: TaskTag[]
 ): ProjectTagGroup[] {
+  // Inbox first, then active lists by name, archived lists last (mirrors the Android manager).
   return projects.slice()
     .sort((left: TaskProject, right: TaskProject): number => {
       if (left.id === 'inbox') {
@@ -278,6 +287,7 @@ export function validCategoryColor(color: string): string {
 }
 
 export function nextMetadataId(prefix: string, now: number = Date.now()): string {
+  // IDs only need local uniqueness; the server treats them as opaque and syncs them verbatim.
   return `${prefix}_${now}_${Math.floor(Math.random() * 1000000)}`;
 }
 

@@ -1,3 +1,10 @@
+// Kanban board for one project. Lanes are the fixed todo column, configured statuses, completed,
+// then any status found on tasks but missing from configuration; unknown lanes stay visible but
+// are not drop targets, so stale statuses never hide cards.
+// Drops hit-test the last measured lane bounds. Moving an unexpanded repeating series asks for
+// occurrence vs. whole series, and undo reuses the command edit so it cannot overwrite a newer
+// change. Large fonts switch the horizontal lanes to a vertical stack.
+// Harmony counterpart: components/TaskBoardView.ets.
 package com.qinghui.tasks
 
 import androidx.compose.ui.graphics.Color
@@ -76,6 +83,8 @@ import java.time.LocalDate
 
 internal data class ProjectBoardColumn(val id: String, val name: String, val available: Boolean = true)
 
+// Build visible lanes: fixed todo, configured statuses, completed, then unknown statuses found
+// on tasks (shown but not droppable).
 internal fun projectBoardColumns(
     projectId: String,
     statuses: List<TaskKanbanStatus>,
@@ -134,6 +143,7 @@ internal class BoardMoveState(
                 busy = false
             }
             if (edit == null) return@launch
+            // Only one move snackbar at a time: dismiss the previous one before offering undo.
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar(
                     "已移到「${column.name}」", actionLabel = "撤销", duration = SnackbarDuration.Long,
@@ -179,7 +189,9 @@ internal fun ProjectBoard(
     val columns = remember(project.id, tasks, statuses) { projectBoardColumns(project.id, statuses, tasks) }
     val byColumn = remember(tasks) { tasksInManualOrder(tasks).groupBy { it.boardColumn() } }
     val drag = remember(project.id) { PlanningDrag() }
+    // Large fonts stack lanes vertically; the same cards and actions are reused.
     val sections = qhBoardUsesSections() || LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
+    // Lane hit-testing uses the last measured root bounds; a drop picks the first containing lane.
     val targets = remember(project.id, columns, sections) { mutableMapOf<Pair<String, String?>, Rect>() }
     val columnStyle = qhStyle(QhRole.Column)
     val cardStyle = qhStyle(QhRole.Card)
@@ -191,6 +203,7 @@ internal fun ProjectBoard(
     var repeating by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
     var occurrenceDate by remember(project.id) { mutableStateOf<Pair<Task, ProjectBoardColumn>?>(null) }
 
+    // An unexpanded repeating series asks for scope before moving; other cards move directly.
     fun move(task: Task, column: ProjectBoardColumn) {
         if (!column.available || column.id == task.boardColumn() || state.busy) return
         if (task.repeatInstanceDate == null && task.supportsRepeatExpansion()) repeating = task to column

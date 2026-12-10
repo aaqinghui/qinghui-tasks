@@ -1,3 +1,8 @@
+// Login, registration, device-code login and session commands. The config file
+// is the CLI's only credential store: the raw token is saved after a successful
+// login and cleared on logout or password change. Device login is two-step so
+// agents never need a password on the command line or in argv.
+
 package cli
 
 import (
@@ -221,6 +226,8 @@ func newDeviceFinishCommand(app *App) *cobra.Command {
 				return err
 			}
 			deadline := time.Now().Add(10 * time.Minute)
+			// Poll no faster than the server-advertised interval (minimum 2s) to
+			// respect rate limiting during device login.
 			interval := time.Duration(max(pending.Interval, 2)) * time.Second
 			for {
 				var response api.DeviceTokenResponse
@@ -366,6 +373,8 @@ func newAuthLogoutCommand(app *App) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// An already-expired session still means logout succeeded locally;
+				// only unexpected failures abort before clearing the token.
 				if err := client.Post(cmd.Context(), "/v1/auth/logout", nil, "", nil); err != nil {
 					var apiErr *api.APIError
 					if !errors.As(err, &apiErr) || apiErr.Status != 401 {
@@ -413,6 +422,8 @@ func newChangePasswordCommand(app *App) *cobra.Command {
 				return err
 			}
 			_ = app.Save(func(file *config.File) { file.Token = "" })
+			// The server revokes every session on password change, so the local
+			// token is dead even if clearing the saved token failed.
 			if app.JSONOutput() {
 				app.PrintJSON(map[string]any{"changed": true, "reloginRequired": true})
 			} else {

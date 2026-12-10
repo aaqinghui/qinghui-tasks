@@ -9,6 +9,8 @@ import (
 	"github.com/teambition/rrule-go"
 )
 
+// StoredEvent is the cached form of one VEVENT. Recurrence fields keep the raw
+// RFC 5545 strings so expansion can be redone when the query window changes.
 type StoredEvent struct {
 	ID             string
 	SubscriptionID string
@@ -32,6 +34,9 @@ type StoredEvent struct {
 	SourceName     string
 }
 
+// Expand turns stored events into occurrences overlapping [from, to]. Events are
+// grouped by calendar and UID so a recurrence exception overrides its master.
+// Output is capped (1000 per series, 5000 total) to keep one query bounded.
 func Expand(events []StoredEvent, from, to time.Time) []Occurrence {
 	groups := make(map[string][]StoredEvent)
 	for _, event := range events {
@@ -65,6 +70,7 @@ func expandGroup(events []StoredEvent, from, to time.Time) []Occurrence {
 	for i := range events {
 		event := events[i]
 		if event.RecurrenceID == "" {
+			// Among duplicate masters, use the earliest start as the base event.
 			if master == nil || event.StartAt.Before(master.StartAt) {
 				copy := event
 				master = &copy
@@ -77,6 +83,8 @@ func expandGroup(events []StoredEvent, from, to time.Time) []Occurrence {
 		return nil
 	}
 	if strings.EqualFold(master.Status, "cancelled") {
+		// A cancelled master suppresses the whole series, including its
+		// exceptions.
 		return nil
 	}
 	if len(master.RRules) == 0 && len(master.RDates) == 0 {
@@ -120,6 +128,8 @@ func expandGroup(events []StoredEvent, from, to time.Time) []Occurrence {
 	}
 	candidates := []time.Time{}
 	if validRule {
+		// Shift the window back by the series duration so a long event that starts
+		// before `from` but still overlaps it is included.
 		candidates = append(candidates, set.Between(from.In(loc).Add(-seriesDuration(master)), to.In(loc), true)...)
 	}
 	if len(master.RDates) > 0 {
@@ -153,6 +163,8 @@ func expandGroup(events []StoredEvent, from, to time.Time) []Occurrence {
 		}
 		if exception, ok := exceptions[key]; ok {
 			consumed[key] = true
+			// A RECURRENCE-ID exception replaces the generated instance: it may
+			// move the time or cancel just that occurrence.
 			if strings.EqualFold(exception.Status, "cancelled") {
 				continue
 			}
@@ -168,6 +180,8 @@ func expandGroup(events []StoredEvent, from, to time.Time) []Occurrence {
 			continue
 		}
 		if occurrence, ok := toOccurrence(*master, start, end); ok {
+			// One record can yield many occurrences; append the instant so IDs stay
+			// unique within the expanded result.
 			occurrence.ID = occurrence.ID + "@" + start.UTC().Format("20060102T150405Z")
 			result = append(result, occurrence)
 		}
@@ -179,6 +193,8 @@ func expandGroup(events []StoredEvent, from, to time.Time) []Occurrence {
 		if consumed[key] || strings.EqualFold(exception.Status, "cancelled") {
 			continue
 		}
+		// Detached exceptions (RECURRENCE-ID outside the generated set) are still
+		// real occurrences and are emitted here.
 		if occurrence, ok := toOccurrence(exception, exception.StartAt, exception.EndAt); ok &&
 			overlap(occurrenceStart(&exception, exception.StartAt), occurrenceEnd(&exception, exception.EndAt, exception.StartAt), from, to) {
 			result = append(result, occurrence)
@@ -193,6 +209,8 @@ func toOccurrence(event StoredEvent, start, end time.Time) (Occurrence, bool) {
 	localEnd := end.In(loc)
 	startDate := localStart.Format("2006-01-02")
 	endDate := localEnd.Format("2006-01-02")
+	// iCalendar DTEND is exclusive and the clients show inclusive end dates, so
+	// a midnight end means the previous day.
 	if !event.AllDay && localEnd.After(localStart) && localEnd.Hour() == 0 && localEnd.Minute() == 0 {
 		endDate = localEnd.AddDate(0, 0, -1).Format("2006-01-02")
 	}
@@ -242,6 +260,8 @@ func seriesDuration(event *StoredEvent) time.Duration {
 
 func addSeriesDuration(event *StoredEvent, start time.Time) time.Time {
 	if event.AllDay {
+		// All-day events are stored as instants; use local calendar days rather
+		// than a duration so DST transitions do not shift the end date.
 		loc := mustLocation(event.Timezone)
 		localStart := start.In(loc)
 		originalStart := event.StartAt.In(loc)
@@ -273,6 +293,8 @@ func overlap(start, end, from, to time.Time) bool {
 	return !start.After(to) && !end.Before(from)
 }
 
+// DebugSeries renders a stored event's recurrence fields for diagnostics. The
+// format is not part of any wire contract.
 func DebugSeries(event StoredEvent) string {
 	return fmt.Sprintf("%s rules=%v rdates=%v exdates=%v", event.UID, event.RRules, event.RDates, event.ExDates)
 }

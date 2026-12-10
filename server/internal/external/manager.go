@@ -16,12 +16,16 @@ import (
 	"gorm.io/gorm"
 )
 
+// Manager owns external calendar fetching, caching and occurrence expansion. One
+// instance is shared by the HTTP server and the background sync goroutine.
 type Manager struct {
 	DB       *gorm.DB
 	Box      *secure.Box
 	Timezone string
 }
 
+// SyncAll refreshes every enabled subscription in one workspace. Errors are
+// recorded per subscription and do not stop the remaining feeds.
 func (m *Manager) SyncAll(ctx context.Context, workspaceID string) {
 	var subscriptions []store.ExternalSubscription
 	if err := m.DB.Where("workspace_id = ? AND enabled = ?", workspaceID, true).Find(&subscriptions).Error; err != nil {
@@ -32,6 +36,8 @@ func (m *Manager) SyncAll(ctx context.Context, workspaceID string) {
 	}
 }
 
+// SyncAllWorkspaces refreshes every workspace that has at least one enabled
+// subscription; it is the entry point for the periodic background sync.
 func (m *Manager) SyncAllWorkspaces(ctx context.Context) {
 	var workspaceIDs []string
 	if err := m.DB.Model(&store.ExternalSubscription{}).
@@ -45,6 +51,10 @@ func (m *Manager) SyncAllWorkspaces(ctx context.Context) {
 	}
 }
 
+// SyncSubscription replaces the cached contents of one subscription within a
+// single transaction: calendars that disappeared remotely are removed and every
+// present calendar's events are rewritten. A failed fetch records Status=error
+// and keeps the previous cache intact.
 func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptionID string) error {
 	var subscription store.ExternalSubscription
 	if err := m.DB.Where("workspace_id = ? AND id = ?", workspaceID, subscriptionID).First(&subscription).Error; err != nil {
@@ -66,6 +76,7 @@ func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptio
 	var calendars []FetchedCalendar
 	switch subscription.Kind {
 	case "ics":
+		// An ICS feed has no per-calendar structure; expose it as one source.
 		source, events, fetchErr := FetchICS(ctx, endpoint, subscription.Username, secret, subscription.Color, m.Timezone)
 		if fetchErr != nil {
 			m.recordError(&subscription, fetchErr)
@@ -120,6 +131,8 @@ func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptio
 			if err := tx.Where("calendar_id = ?", calendar.ID).Delete(&store.ExternalEvent{}).Error; err != nil {
 				return err
 			}
+			// The feed is authoritative for its window; cached rows are replaced
+			// wholesale so deletions upstream propagate.
 			rows := make([]store.ExternalEvent, 0, len(fetched.Events))
 			for _, event := range fetched.Events {
 				rules, _ := json.Marshal(event.RRules)
@@ -163,6 +176,8 @@ func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptio
 			if remoteIDs[calendar.RemoteID] {
 				continue
 			}
+			// Calendars removed from the remote subscription disappear from the
+			// cache; their events go first to keep referential cleanup simple.
 			if err := tx.Where("calendar_id = ?", calendar.ID).Delete(&store.ExternalEvent{}).Error; err != nil {
 				return err
 			}
@@ -186,6 +201,8 @@ func (m *Manager) SyncSubscription(ctx context.Context, workspaceID, subscriptio
 }
 
 func (m *Manager) recordError(subscription *store.ExternalSubscription, err error) {
+	// Refresh failures are user-visible status, not fatal server errors: keep the
+	// message so the client can show which feed is broken.
 	if subscription == nil {
 		return
 	}
@@ -198,6 +215,9 @@ func (m *Manager) recordError(subscription *store.ExternalSubscription, err erro
 		}).Error
 }
 
+// Occurrences expands the cached events of enabled calendars into concrete
+// instances overlapping [from, to]. Disabled calendars are filtered at query
+// time so toggling one does not require a resync.
 func (m *Manager) Occurrences(workspaceID string, from, to time.Time) ([]Occurrence, error) {
 	var calendars []store.ExternalCalendar
 	err := m.DB.
@@ -257,6 +277,8 @@ func (m *Manager) Occurrences(workspaceID string, from, to time.Time) ([]Occurre
 }
 
 func stableID(prefix string, parts ...string) string {
+	// Feed-derived IDs must not change between syncs, or clients would see every
+	// event as new after a refresh.
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return prefix + "_" + hex.EncodeToString(sum[:16])
 }
@@ -277,6 +299,7 @@ func firstNonBlank(values ...string) string {
 }
 
 func decryptValue(box *secure.Box, value string) (string, error) {
+	// Pre-encryption rows are plaintext and stay readable until rewritten.
 	if !strings.HasPrefix(value, "enc:") {
 		return value, nil
 	}

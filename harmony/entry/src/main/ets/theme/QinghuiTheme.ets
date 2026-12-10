@@ -1,3 +1,8 @@
+// HarmonyOS implementation of the design tokens. Palette seeds and semantic
+// colors must stay aligned with design/tokens.json and the Android tokens in
+// app/src/main/java/com/qinghui/tasks/design/QinghuiTokens.kt. Pages read these
+// helpers instead of literal colors; check_qh_visual_ownership rejects new raw
+// visual values. Dynamic accents are adjusted for contrast, not used as supplied.
 export class QhPaletteSeed {
   key: string;
   primary: string;
@@ -14,6 +19,8 @@ export class QhPaletteSeed {
   }
 }
 
+// Seed keys are persisted in appearance profiles; renaming one silently resets
+// existing users to the qinghui default, so keys are part of the API.
 export const QH_PALETTE_SEEDS: QhPaletteSeed[] = [
   new QhPaletteSeed('qinghui', '#4D6EF5', '#3D5DDC', '#EDF1FF', '#232C4C'),
   new QhPaletteSeed('ocean', '#0F7C83', '#08656B', '#E1F4F3', '#163434'),
@@ -27,6 +34,8 @@ class QhThemeState {
   @Trace accent: string = '';
 }
 
+// Global palette/accent state written when preferences load; qhColors defaults
+// to it so pages never thread the palette through every component.
 const themeState = new QhThemeState();
 
 export function setThemePalette(palette: string): void {
@@ -115,6 +124,8 @@ export class QhColors {
       this.primarySoft = mixQhColor(hexChannels(this.surface), accent, dark ? 0.24 : 0.12);
       this.primary = accent;
       // Use the first shade that is legible on both the default and selected surface.
+      // User accents can be too light for text; mix toward ink until both the
+      // page surface and the selected soft surface reach 4.5:1.
       for (let step = 0; step <= 100; step++) {
         this.primary = mixQhColor(seedChannels, this.ink, step / 100);
         if (Math.min(qhContrast(this.primary, this.surface), qhContrast(this.primary, this.primarySoft)) >= 4.5) {
@@ -122,6 +133,8 @@ export class QhColors {
         }
       }
       this.primaryPressed = mixQhColor(hexChannels(this.primary), this.ink, 0.12);
+      // Choose the foreground that wins the contrast comparison instead of
+      // assuming white works on every accent color.
       this.onPrimary = qhContrast('#FFFFFF', this.primary) >= qhContrast('#101827', this.primary)
         ? '#FFFFFF' : '#101827';
     }
@@ -170,6 +183,8 @@ export function qhContrast(first: string, second: string): number {
 }
 
 export function qhSwitchTrack(accent: string): string {
+  // Switch tracks need 3:1 against white; darken the user's accent in steps
+  // rather than discarding it when it is too light.
   if (qhContrast(accent, '#FFFFFF') >= 3) { return accent; }
   const base = hexChannels(accent);
   for (let step = 1; step <= 10; step++) {
@@ -192,6 +207,9 @@ function mixQhColor(base: number[], overlay: string, strength: number): string {
     value < 16 ? `0${value.toString(16)}` : value.toString(16)).join('')}`;
 }
 
+// Spacing, radius, control and type scales are layout tokens shared with
+// Android QhSpacing/QhRadius/QhControl and QinghuiTypography; add values there
+// and in design/tokens.json instead of introducing page-local constants.
 export class QhSpacing {
   static readonly xxs: number = 4;
   static readonly xs: number = 8;

@@ -1,3 +1,6 @@
+// Package adminui serves the embedded React admin console and the device-login
+// page. The UI is a build artifact under dist; when it has not been built, the
+// handlers return 503 instead of a blank page.
 package adminui
 
 import (
@@ -10,6 +13,8 @@ import (
 //go:embed all:dist
 var assets embed.FS
 
+// Handler serves the console under /admin/. Hashed assets are cached
+// immutably; every other path falls back to index.html for client-side routing.
 func Handler() http.Handler {
 	root, err := fs.Sub(assets, "dist")
 	if err != nil {
@@ -39,6 +44,8 @@ func Handler() http.Handler {
 	})
 }
 
+// DeviceHandler serves the device-login page. Any path returns the app shell;
+// the page reads the one-time user code from its query string.
 func DeviceHandler() http.Handler {
 	root, err := fs.Sub(assets, "dist")
 	if err != nil {
@@ -52,6 +59,7 @@ func DeviceHandler() http.Handler {
 }
 
 func serveIndex(w http.ResponseWriter, r *http.Request, root fs.FS) {
+	// index.html is never cached so a redeploy is picked up immediately.
 	raw, err := fs.ReadFile(root, "index.html")
 	if err != nil {
 		http.Error(w, "admin UI is not built", http.StatusServiceUnavailable)

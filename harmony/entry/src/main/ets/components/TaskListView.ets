@@ -1,3 +1,8 @@
+// Task list renderer shared by today/inbox/project/all and saved-filter views. A completed
+// row is held in a local snapshot until the repository refresh removes it, so the check
+// animation finishes instead of snapping; changing the view clears those snapshots.
+// Drag reorder is cancelled whenever selection, grouping or eligibility changes.
+// Android counterpart: MainActivity task list + design/QhTaskRow.kt.
 import { qhAppearance, qhOrder, qhRole } from '../theme/AppearanceTheme';
 import { accessibility } from '@kit.AccessibilityKit';
 import { addDaysIso } from '../data/RepeatProjection';
@@ -250,6 +255,9 @@ export struct TaskListView {
     this.completionTimers.set(taskId, timer);
   }
 
+  // Release is polled instead of scheduled once: the refresh that removes the completed
+  // task has no deterministic timing, so wait until the row is no longer visible-active
+  // and enforce a timeout so a failed refresh cannot keep the row pending forever.
   private checkCompletionRelease(taskId: string, startedAt: number): void {
     const elapsed = Date.now() - startedAt;
     if (shouldReleaseCompletionSnapshot(

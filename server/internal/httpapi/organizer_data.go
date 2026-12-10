@@ -1,3 +1,9 @@
+// Validation and normalization for organizer documents (day plans, list
+// templates, categories, tags and board columns). Input is strict JSON with
+// bounded sizes so clients cannot store unbounded payloads. Tag resolution keeps
+// client-supplied public IDs stable per workspace even when two workspaces
+// choose the same ID.
+
 package httpapi
 
 import (
@@ -63,6 +69,8 @@ func validOrganizerID(id string) bool {
 }
 
 func strictJSON(raw []byte, target any) error {
+	// Reject unknown fields so a newer client cannot silently persist fields
+	// this server does not understand and later drop them on read.
 	if !json.Valid(raw) || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return fmt.Errorf("Expected a JSON object")
 	}
@@ -92,6 +100,8 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 		return normalizeBoardColumns(id, raw)
 	case "dayPlan":
 		var data dayPlanData
+		// 500 items per day bounds the document size; larger plans are rejected
+		// rather than silently truncated.
 		if !validDay(id) || strictJSON(raw, &data) != nil || data.Items == nil || len(data.Items) > 500 {
 			return nil, fmt.Errorf("Invalid day plan")
 		}
@@ -116,6 +126,8 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 		for i := range data.Items {
 			item := &data.Items[i]
 			item.Title = strings.TrimSpace(item.Title)
+			// Keys must be unique and parents must appear before children, which
+			// lets clients rebuild the tree in a single forward pass.
 			if !validOrganizerID(item.Key) || keys[item.Key] || (item.ParentKey != "" && !keys[item.ParentKey]) {
 				return nil, fmt.Errorf("Template parents must precede their children and keys must be unique")
 			}
@@ -215,6 +227,8 @@ func clientTag(workspace, project, id, name, color string, now time.Time) store.
 		tag.ID = newID("tag")
 		return tag
 	}
+	// The database key embeds the workspace so identical public IDs can coexist;
+	// PublicID keeps the client-visible identifier stable.
 	digest := sha256.Sum256([]byte(workspace + "\x00" + id))
 	tag.ID = "tag_" + hex.EncodeToString(digest[:30])
 	tag.PublicID = &id
@@ -222,6 +236,8 @@ func clientTag(workspace, project, id, name, color string, now time.Time) store.
 }
 
 func findPublicTag(tx *gorm.DB, workspace, id string) (store.Tag, error) {
+	// Rows created before public IDs existed are still addressable by their raw
+	// database ID, which is what old clients cached.
 	var tag store.Tag
 	err := tx.Where("workspace_id = ? AND (public_id = ? OR (public_id IS NULL AND id = ?)) AND deleted_at IS NULL", workspace, id, id).Take(&tag).Error
 	return tag, err
@@ -271,6 +287,8 @@ func (s *Server) resolveTags(tx *gorm.DB, workspace, project string, ids, names 
 		}
 		attach(tag)
 		if len(ids) == len(names) {
+			// Parallel id/name lists are paired by index; mark the paired name as
+			// matched so it is not created a second time by name.
 			matchedName[strings.ToLower(normalize(names[i]))] = true
 		}
 	}

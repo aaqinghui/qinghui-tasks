@@ -1,3 +1,8 @@
+// Separate RDB store (qinghui_external_calendar.db, schema v2) for external calendar data, kept
+// apart from task tables so subscription reads never leak into task sync or stats. Events are
+// cached per workspace and per fetched window; replaceWindowEvents swaps a window atomically and
+// hasFreshWindow enforces the TTL. Schema v2 adds source_url; the v1 upgrade is an in-place,
+// re-runnable ALTER guarded in open(). Counterpart: Android ExternalCalendarSyncClient.kt.
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import {
@@ -124,6 +129,8 @@ export class ExternalCalendarCache {
       }
       store.version = DATABASE_VERSION;
     }
+    // Only stamp the version after the migration transaction commits; a failed upgrade retries
+    // from the old version on the next open.
     this.store = store;
   }
 
@@ -223,6 +230,8 @@ export class ExternalCalendarCache {
     if (externalCacheShouldClear(owner, workspaceId)) {
       await this.clearAll();
     }
+    // The first workspace that writes owns the cache; switching accounts wipes it instead of
+    // mixing rows from two workspaces.
     await store.executeSql(
       `INSERT INTO external_cache_meta (key, value)
        VALUES (?, ?)
@@ -326,6 +335,8 @@ export class ExternalCalendarCache {
       previousIds,
       subscriptions.map((item: ExternalCalendarSubscription) => item.id)
     );
+    // Subscriptions missing from the server response are pruned together with their events; any
+    // pruning invalidates window coverage because per-subscription rows changed.
     store.beginTransaction();
     try {
       await store.executeSql(
@@ -502,6 +513,8 @@ export class ExternalCalendarCache {
     await this.ensureWorkspace(workspaceId);
     const store = this.requireStore();
     const cachedAt = Date.now();
+    // Replace the whole window in one transaction: a failed fetch must never leave a half-updated
+    // range, and the window row is what hasFreshWindow trusts.
     store.beginTransaction();
     try {
       await store.executeSql(
@@ -539,6 +552,8 @@ export class ExternalCalendarCache {
     if (workspaceId.length === 0 || !window.isValid()) {
       return false;
     }
+    // A window is fresh only when a stored window fully covers the request and was fetched within
+    // the TTL; partial overlap is a miss.
     await this.ensureWorkspace(workspaceId);
     const result = await this.requireStore().querySql(
       `SELECT fetched_at

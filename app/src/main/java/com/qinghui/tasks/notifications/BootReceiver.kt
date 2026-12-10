@@ -1,3 +1,8 @@
+// AlarmManager does not persist alarms across reboot, app update or manual clock/timezone changes,
+// so re-arm every incomplete task on those broadcasts. Reminder ids are deterministic, which makes
+// re-scheduling idempotent.
+// Harmony counterpart: harmony/entry/src/main/ets/reminders/ReminderService.ets (reminderAgentManager
+// has different persistence semantics, so its own restart handling applies).
 package com.qinghui.tasks.notifications
 
 import android.content.BroadcastReceiver

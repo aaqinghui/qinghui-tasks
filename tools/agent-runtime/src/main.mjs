@@ -1,3 +1,11 @@
+// Agent runtime entry point shared by the Android and HarmonyOS hidden WebView hosts.
+//
+// The host injects `globalThis.QhHost` (config, synchronous tool bridge, streaming HTTP,
+// postMessage) and the runtime owns conversation persistence, approvals, and the
+// snapshot/markdown event protocol. Event shapes are a cross-platform contract:
+// docs/AGENT_PAGE_OVERHAUL.md sections 12.1-12.8, consumed by
+// app/src/main/java/com/qinghui/tasks/agent/AgentRuntimeHost.kt and
+// harmony/entry/src/main/ets/agent/AgentRuntimeHost.ets.
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   Harness,
@@ -43,6 +51,8 @@ const SYNC_TRIGGER_TOOLS = [
   "filter_create", "filter_update", "filter_delete",
 ];
 
+// One hidden page owns one conversation/watch pair. `starting` coalesces concurrent
+// start() calls because the host may trigger start from both page load and settings save.
 let state = null;
 let starting = null;
 let requestSequence = 0;
@@ -61,6 +71,11 @@ let lastStreamingMarkdownText = "";
 let lastMarkdownAt = 0;
 let markdownReset = true;
 
+/**
+ * Rebuilds a fetch Response from native streaming events (`headers`, base64 `chunk`, `end`,
+ * `error`). Unknown requestIds are dropped: an aborted request removes its entry before the
+ * host's late event arrives, and must not revive a closed stream.
+ */
 function dispatchHttp(raw) {
   const event = JSON.parse(raw);
   const request = httpRequests.get(event.requestId);
@@ -88,6 +103,11 @@ function dispatchHttp(raw) {
   }
 }
 
+/**
+ * fetch() replacement that streams through the native HTTP bridge. Only string bodies are
+ * forwarded (Pi sends JSON/SSE requests); abort must cancel the native request or a stopped
+ * run keeps consuming the socket. The host enforces HTTPS before opening the request.
+ */
 function nativeFetch(input, init = {}) {
   const url = typeof input === "string" ? input : input.url;
   const method = init.method || (typeof input === "string" ? "GET" : input.method) || "GET";
@@ -142,6 +162,7 @@ if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
 }
 
 
+// `__qhLastMessage` is an in-page observability/test hook; the host only sees postMessage.
 function post(message) {
   const text = JSON.stringify(message);
   if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
@@ -151,6 +172,10 @@ function post(message) {
   globalThis.__qhLastMessage = message;
 }
 
+/**
+ * Maps provider/network failures to actionable Chinese text. Order matters: auth phrases are
+ * checked before network phrases so a 401 page containing "network" is not mislabeled.
+ */
 function friendlyError(message) {
   const text = String(message || "");
   if (/401|unauthorized|invalid.*api.*key|incorrect.*api.*key/i.test(text)) {
@@ -219,6 +244,11 @@ let runtimeModels = null;
 const metadataProjects = new Map();
 const approvalPreviews = new Map();
 
+/**
+ * Process-level cache of `metadata_list` project names for tool-row labels. It is shared by all
+ * conversations and never cleared; only the inbox label has a fallback ("收集箱"), and unknown
+ * ids resolve to an empty string.
+ */
 function rememberMetadata(entries) {
   for (const entry of entries) {
     if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) ||
@@ -254,6 +284,8 @@ function projectNameForId(id) {
   return key === "inbox" ? "收集箱" : "";
 }
 
+// Bounded by callId because approval previews are addressed by the call, not by operationId,
+// and the same preview must survive until the approval sheet renders.
 function cacheApprovalPreview(callId, preview) {
   if (typeof callId !== "string" || callId.length === 0) {
     return;
@@ -265,6 +297,9 @@ function cacheApprovalPreview(callId, preview) {
   }
 }
 
+// The first snapshot replays the restored transcript; treat those results as already
+// announced so a reload does not re-trigger background sync for old writes. Later snapshots
+// notify once per callId for successful write tools only.
 function announceTaskChanges(results) {
   if (!taskResultsInitialized) {
     results.forEach((result) => {
@@ -310,6 +345,11 @@ function markdownForMessage(id, text) {
   return { ast, changed: true };
 }
 
+/**
+ * Publishes incremental `agentMarkdown` v1 events. `reset` replaces the page's cache after a
+ * conversation switch or reload; otherwise only changed messages are sent. Throttled while a
+ * run streams, forced on reset and when the run settles so the final AST is never dropped.
+ */
 function publishMarkdown(messages, streamingText, running) {
   if (!state) {
     return;
@@ -368,6 +408,10 @@ function publishMarkdown(messages, streamingText, running) {
   }
 }
 
+/**
+ * Emits `agentSnapshot` v2 (docs/AGENT_PAGE_OVERHAUL.md 12.5). Failure events are deduped by
+ * reason+detail so a persistent run failure does not spam the page on every snapshot tick.
+ */
 function publishSnapshot(view) {
   if (!state) {
     return;
@@ -462,6 +506,12 @@ function normalizeNativeToolData(name, args, data) {
   return value;
 }
 
+/**
+ * Wraps a native tool. Calls the native executor synchronously; a write tool returns
+ * APPROVAL_REQUIRED on the first attempt, we surface the approval sheet, and after approval
+ * re-issue the same operationId so the native write-ahead record makes the retry idempotent.
+ * A rejected approval never reaches the store.
+ */
 function nativeTool(name, description, parameters) {
   return defineTool({
     name,
@@ -503,6 +553,11 @@ function nativeTool(name, description, parameters) {
   });
 }
 
+/**
+ * Runs a read-only native lookup for the approval preview. The synthetic operationId keeps
+ * previews out of the write-operation table; any failure returns null so the approval event
+ * still fires with argument-only content.
+ */
 function readToolData(name, args) {
   if (typeof globalThis.QhHost === "undefined" || !globalThis.QhHost ||
       typeof globalThis.QhHost.callTool !== "function") {
@@ -521,6 +576,11 @@ function readToolData(name, args) {
   }
 }
 
+/**
+ * Emits `agentApproval` v1 and waits for the host's `approve`. Times out after five minutes
+ * (the sheet may be dismissed without an explicit answer) and always posts a resolved event
+ * so the native page cannot keep a stale approval visible.
+ */
 async function requestApproval(operationId, name, args, callId) {
   let preview;
   try {
@@ -569,6 +629,11 @@ const currentTimeTool = createCurrentTimeTool({
   readConfig: () => (state && state.config ? state.config : readConfig()),
 });
 
+// Tool schemas are the cross-platform runtime contract in this file (QINGHUI_TOOLS); the native
+// executors own validation and business rules, so descriptions here only guide the model.
+// docs/agent-tools.schema.json is historical (8 tools) and must not be treated as current.
+// Every write call returns APPROVAL_REQUIRED on the first attempt and is re-issued by
+// nativeTool after the user approves the same operationId.
 const QINGHUI_TOOLS = [
   currentTimeTool,
   nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
@@ -793,6 +858,12 @@ async function applyRuntimeModels(config) {
   return models;
 }
 
+/**
+ * Opens storage, builds the provider catalog, and restores the last conversation recorded in
+ * the localStorage index. A deleted/missing root falls back to a new ownerless conversation.
+ * Re-applying `agentChange` is required because a restored transcript keeps the instructions
+ * captured when it was created (clock rules, timezone, enabled tools would be stale).
+ */
 async function openRuntime(config) {
   const storage = config.memoryStorage
     ? new MemoryStorage()
@@ -839,6 +910,9 @@ async function openRuntime(config) {
   return { harness, conversation, watch, config, models };
 }
 
+// `state` also gates re-entry: a second start while ready only re-announces the conversation.
+// Without an API key the runtime stays unstarted and reports `agentConfigMissing`, which the
+// native page uses to show the settings empty state instead of an error.
 async function start() {
   if (state) {
     post({ type: "agentReady", conversationId: String(state.conversation.id) });
@@ -899,6 +973,12 @@ async function abortActiveRun() {
   }
 }
 
+/**
+ * Submits one user turn. Configuration is re-read on every send so model, thinking level,
+ * enabled tools and prompt edits apply to the next message without a runtime restart.
+ * Offline is rejected before submitting; `stoppedRequests` lets the settles path report
+ * "stopped" instead of treating the aborted submission as an unanswered failure.
+ */
 async function send(text, requestId) {
   const content = String(text || "").trim();
   if (content.length === 0) {
@@ -973,6 +1053,8 @@ async function stop() {
   }
 }
 
+// Switching conversation must abort the active run and stop the previous watcher; otherwise
+// a late snapshot from the old conversation would overwrite the new page state.
 async function newConversation() {
   if (!state) {
     return;
@@ -1032,6 +1114,9 @@ function writeCurrentId(id) {
   }
 }
 
+// The conversation index is UI-owned metadata, not Pi state. localStorage is the source of
+// truth; the in-memory copy only covers hosts that block storage, and both always accept a
+// JSON array (a corrupt value falls back instead of throwing).
 function readIndex() {
   try {
     if (typeof globalThis.localStorage !== "undefined" && globalThis.localStorage) {
@@ -1060,6 +1145,8 @@ function writeIndex(conversations) {
   }
 }
 
+// `customTitle` protects renames: the first user message only names the conversation while
+// the title is still the default, and later messages never overwrite it.
 function upsertConversation(id, title, updatedAt) {
   const key = String(id);
   const conversations = readIndex();
@@ -1134,6 +1221,8 @@ async function renameConversation(id, title) {
   await history();
 }
 
+// Deliberately keeps a tombstone in the index: the Durable transcript may already be gone,
+// and the tombstone must still hide it from history after a failed reset.
 async function deleteConversation(id) {
   if (!state) {
     return;
@@ -1223,6 +1312,8 @@ async function models() {
   }
 }
 
+// Resolves the pending requestApproval promise. The native page calls this after the sheet's
+// confirm/reject action and before the runtime retries the write.
 function approve(operationId, allow) {
   const resolver = pendingApprovals.get(operationId);
   if (resolver) {
@@ -1236,6 +1327,8 @@ function approve(operationId, allow) {
   }
 }
 
+// Public command surface invoked through QhHost.runJavaScript; keep it aligned with the
+// native host wrappers in both AgentRuntimeHost implementations.
 globalThis.window = globalThis.window || globalThis;
 globalThis.QhAgent = {
   start,

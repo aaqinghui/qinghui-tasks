@@ -15,12 +15,18 @@ import (
 
 const maxCalendarBytes = 32 << 20
 
+// ParseCalendar parses iCalendar data into one read-only source and its events.
+// Events without a UID or DTSTART are skipped rather than failing the whole
+// feed. The name falls back when the feed does not declare one; the color is
+// subscription metadata and always comes from fallbackColor.
 func ParseCalendar(data []byte, fallbackName, fallbackColor, defaultTimezone, etag string) (CalendarSource, []EventRecord, error) {
 	calendar, err := ics.ParseCalendar(bytes.NewReader(data))
 	if err != nil {
 		return CalendarSource{}, nil, fmt.Errorf("parse iCalendar: %w", err)
 	}
 	loc, err := time.LoadLocation(defaultTimezone)
+	// An unknown instance timezone must not fail parsing; fall back to UTC so the
+	// feed still loads with absolute times.
 	if err != nil {
 		loc = time.UTC
 		defaultTimezone = "UTC"
@@ -65,6 +71,7 @@ func parseEvent(event *ics.VEvent, timezone string, defaultLoc *time.Location, e
 	}
 	start, allDay, err := parseDateProperty(startProp.Value, startProp, loc)
 	if err != nil {
+		// Skip malformed events; one bad VEVENT should not drop the calendar.
 		return EventRecord{}, false
 	}
 	end := start
@@ -78,6 +85,8 @@ func parseEvent(event *ics.VEvent, timezone string, defaultLoc *time.Location, e
 		}
 	}
 	if !end.After(start) {
+		// Missing or zero-length DTEND: all-day events last one day, timed events
+		// collapse to their start.
 		if allDay {
 			end = start.AddDate(0, 0, 1)
 		} else {
@@ -143,6 +152,8 @@ func parseDateList(event *ics.VEvent, key ics.ComponentProperty, loc *time.Locat
 }
 
 func propertyTimezone(prop *ics.IANAProperty, fallback string) string {
+	// TZID wins, then the trailing Z (UTC) marker; otherwise keep the calendar
+	// default so naive local times are interpreted as configured.
 	if prop == nil {
 		return fallback
 	}
@@ -223,6 +234,8 @@ func parseICalDuration(raw string) (time.Duration, error) {
 	return sign * total, nil
 }
 
+// FetchICS downloads one feed with Basic auth. The size limit bounds memory and
+// protects the server from a hostile or misconfigured subscription.
 func FetchICS(ctx context.Context, rawURL, username, password, fallbackColor, timezone string) (CalendarSource, []EventRecord, error) {
 	endpoint := strings.TrimSpace(rawURL)
 	if strings.HasPrefix(strings.ToLower(endpoint), "webcal://") {
@@ -255,6 +268,7 @@ func FetchICS(ctx context.Context, rawURL, username, password, fallbackColor, ti
 	if err != nil {
 		return CalendarSource{}, nil, err
 	}
+	// Read one extra byte so an oversized feed is detected instead of truncated.
 	if len(body) > maxCalendarBytes {
 		return CalendarSource{}, nil, fmt.Errorf("calendar file exceeds %d bytes", maxCalendarBytes)
 	}

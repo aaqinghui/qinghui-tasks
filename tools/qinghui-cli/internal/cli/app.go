@@ -30,6 +30,8 @@ type Options struct {
 	Verbose  bool
 }
 
+// App holds process-wide IO and resolved options. Commands must use its writers
+// rather than os.Stdout/os.Stderr so tests and callers can capture output.
 type App struct {
 	Version string
 	In      io.Reader
@@ -43,6 +45,7 @@ type App struct {
 	loaded   bool
 }
 
+// New returns an App bound to the real stdin/stdout/stderr.
 func New(version string) *App {
 	return &App{
 		Version: version,
@@ -52,6 +55,9 @@ func New(version string) *App {
 	}
 }
 
+// Load resolves the env-file and config path once. Precedence is --config,
+// QINGHUI_CONFIG, then the default path; when the default file has no server,
+// the legacy location is used so pre-0.3 installs keep working.
 func (a *App) Load() error {
 	if a.loaded {
 		return nil
@@ -92,6 +98,9 @@ func (a *App) Load() error {
 	return nil
 }
 
+// BaseURL resolves the server address from --server/--base-url, the environment
+// and the saved config, in that order. It normalizes the value and reports a
+// usage error when required and absent.
 func (a *App) BaseURL(required bool) (string, error) {
 	value := firstNonEmpty(a.Options.Server, a.Options.BaseURL, os.Getenv("QINGHUI_API_URL"),
 		a.envValue("QINGHUI_API_URL"), a.file.BaseURL)
@@ -108,6 +117,8 @@ func (a *App) BaseURL(required bool) (string, error) {
 	return normalized, nil
 }
 
+// Timezone returns the IANA zone used for natural-language dates and lunar
+// calculations, falling back to Asia/Shanghai.
 func (a *App) Timezone() string {
 	value := firstNonEmpty(a.Options.Timezone, os.Getenv("QINGHUI_TIMEZONE"),
 		a.envValue("QINGHUI_TIMEZONE"), a.file.Timezone)
@@ -117,6 +128,7 @@ func (a *App) Timezone() string {
 	return value
 }
 
+// DeviceID identifies this CLI installation in audit and sync metadata.
 func (a *App) DeviceID() string {
 	value := firstNonEmpty(a.Options.DeviceID, os.Getenv("QINGHUI_DEVICE_ID"),
 		a.envValue("QINGHUI_DEVICE_ID"), a.file.DeviceID)
@@ -126,6 +138,8 @@ func (a *App) DeviceID() string {
 	return value
 }
 
+// Timeout parses --timeout/QINGHUI_TIMEOUT; non-positive or malformed values are
+// usage errors rather than silently falling back.
 func (a *App) Timeout() (time.Duration, error) {
 	raw := firstNonEmpty(a.Options.Timeout, os.Getenv("QINGHUI_TIMEOUT"), a.envValue("QINGHUI_TIMEOUT"))
 	if raw == "" {
@@ -138,16 +152,21 @@ func (a *App) Timeout() (time.Duration, error) {
 	return value, nil
 }
 
+// JSONOutput reports whether machine-readable output was requested via --json or
+// output=json.
 func (a *App) JSONOutput() bool {
 	value := firstNonEmpty(a.Options.Output, os.Getenv("QINGHUI_OUTPUT"), a.envValue("QINGHUI_OUTPUT"))
 	return a.Options.JSON || strings.EqualFold(value, "json")
 }
 
+// Token resolves the bearer token from --token, the environment, then the saved
+// login.
 func (a *App) Token() string {
 	return firstNonEmpty(a.Options.Token, os.Getenv("QINGHUI_SESSION_TOKEN"),
 		a.envValue("QINGHUI_SESSION_TOKEN"), a.file.Token)
 }
 
+// Client builds an authenticated client and validates the timezone up front.
 func (a *App) Client(command string) (*api.Client, error) {
 	base, err := a.BaseURL(true)
 	if err != nil {
@@ -162,6 +181,8 @@ func (a *App) Client(command string) (*api.Client, error) {
 		return nil, err
 	}
 	token := a.Token()
+	// Never send a saved token to a different origin: --server may point at an
+	// attacker or a test instance, and the token must not leak across servers.
 	if a.file.Token != "" && token == a.file.Token &&
 		a.file.BaseURL != "" && !config.SameOrigin(base, a.file.BaseURL) {
 		return nil, NewError("TOKEN_ORIGIN_MISMATCH", 1, fmt.Errorf(
@@ -172,6 +193,7 @@ func (a *App) Client(command string) (*api.Client, error) {
 	return client.WithCommand(command), nil
 }
 
+// PublicClient builds a client without a token for login and health checks.
 func (a *App) PublicClient(command string) (*api.Client, error) {
 	base, err := a.BaseURL(true)
 	if err != nil {
@@ -184,6 +206,8 @@ func (a *App) PublicClient(command string) (*api.Client, error) {
 	return api.NewClient(base, "", a.DeviceID(), a.Version, timeout).WithCommand(command), nil
 }
 
+// Save mutates the in-memory config and writes it atomically. The mutate callback
+// lets callers update one field without rebuilding the whole file.
 func (a *App) Save(mutate func(*config.File)) error {
 	mutate(&a.file)
 	if err := config.Save(a.filePath, a.file); err != nil {
@@ -209,6 +233,8 @@ func (a *App) Print(value any) {
 	fmt.Fprintln(a.Out, string(raw))
 }
 
+// PrintJSON writes indented JSON with HTML escaping disabled, so titles and notes
+// containing <, > or & stay readable for agents.
 func (a *App) PrintJSON(value any) {
 	encoder := json.NewEncoder(a.Out)
 	encoder.SetIndent("", "  ")
@@ -230,6 +256,8 @@ func (a *App) ReadLine(prompt string) (string, error) {
 	return strings.TrimSpace(value), nil
 }
 
+// ReadSecret reads a password without echo when stdin is a terminal. In
+// non-interactive use the caller must opt into --password-stdin.
 func (a *App) ReadSecret(prompt string, fromStdin bool) (string, error) {
 	if fromStdin {
 		reader := bufio.NewReader(a.In)
@@ -275,6 +303,8 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+// Query builds query values, skipping blank strings so optional filters stay off
+// the wire.
 func Query(values map[string]string) url.Values {
 	result := url.Values{}
 	for key, value := range values {

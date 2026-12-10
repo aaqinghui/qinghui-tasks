@@ -1,3 +1,8 @@
+// Assistant landing page and conversation host. History/providers/prompts/system/tools
+// subpages are local overlays, not NavPathStack routes, because Back must close them
+// before leaving the assistant section. Approval is brokered by AgentRuntimeHost; the
+// sheet only relays allow/reject and a dismissal rejects. Android counterpart:
+// AgentPage.kt; shared agent UX: docs/AGENT_PAGE_UX.md.
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -638,6 +643,9 @@ export struct AgentPage {
     }
   }
 
+  // Streaming updates arrive faster than frames. Debounce one bottom scroll and skip it
+  // while the user is reading history, otherwise each token would yank the viewport.
+  // followLatest is re-armed only when scrolling reaches the end again.
   private scheduleFollow(): void {
     if (!this.followLatest || this.userScrolling) {
       return;
@@ -984,6 +992,9 @@ export struct AgentPage {
     this.openApprovalWindow();
   }
 
+  // Dismissing this sheet counts as a rejection: approvalRejectOnClose is set before show
+  // and cleared only by an explicit allow/reject, so Back or a scrim tap never leaves the
+  // runtime waiting for an answer. Destructive tools open a second confirmation instead.
   private openApprovalWindow(): void {
     this.approvalWindowOpen = true;
     this.approvalRejectOnClose = true;
@@ -1072,6 +1083,9 @@ export struct AgentPage {
     }
   }
 
+  // Subpages stay inside this component on purpose: Back closes one first and the
+  // assistant remains the active main section, so Index only observes onPageOpenChange
+  // to hide the bottom bar while a subpage is open.
   private openSubPage(name: string): void {
     this.clearFocusAndKeyboard();
     this.subPage = name;

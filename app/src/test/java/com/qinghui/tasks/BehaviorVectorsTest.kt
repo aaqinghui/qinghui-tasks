@@ -13,6 +13,10 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
+/**
+ * Runs the shared behavior vectors (design/parity/behavior-vectors.json) against Android.
+ * The Harmony suite runs the same vectors; update the shared JSON instead of forking cases.
+ */
 class BehaviorVectorsTest {
     private val root = JSONObject(repoFile("design/parity/behavior-vectors.json").readText())
 

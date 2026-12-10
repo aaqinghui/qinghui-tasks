@@ -88,6 +88,8 @@ func readProjectWrite(w http.ResponseWriter, r *http.Request) (projectWriteReque
 		}
 	}
 	cmd.MutationID = strings.TrimSpace(cmd.MutationID)
+	// Project IDs become part of (workspace_id, id) keys and URLs; reject path
+	// separators and traversal segments before they reach the database.
 	if !validProjectText(cmd.ID, 64) || strings.Contains(cmd.ID, "/") || cmd.ID == "." || cmd.ID == ".." {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid project ID")
 		return cmd, false
@@ -157,6 +159,8 @@ func applyProjectWrite(tx *gorm.DB, workspaceID, actor string, cmd projectWriteR
 	var receipt store.ProjectWriteReceipt
 	err = tx.Take(&receipt, "workspace_id = ? AND mutation_key = ?", workspaceID, key).Error
 	if err == nil {
+		// A receipt is only replayable for the same edit; a reused key with new
+		// fields must fail instead of silently returning the old project.
 		if receipt.ProjectID != cmd.ID || receipt.Name != cmd.Name || receipt.BaseVersion != *cmd.BaseVersion ||
 			(cmd.Color != nil && receipt.Color != *cmd.Color) ||
 			(cmd.Archived != nil && receipt.Archived != *cmd.Archived) {
@@ -208,6 +212,8 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 		return result, err
 	}
 	if (missing && *cmd.BaseVersion != 0) || (!missing && (project.DeletedAt != nil || project.ID != cmd.ID)) {
+		// Create requires baseVersion 0; update of a missing/tombstoned project
+		// reports not-found rather than recreating it.
 		return result, gorm.ErrRecordNotFound
 	}
 	if !missing {
@@ -232,6 +238,8 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 		archived = *cmd.Archived
 	}
 	if !missing && cmd.Name == project.Name && color == project.Color && archived == project.Archived {
+		// Identical content is a no-op: no version bump and no sync change, so
+		// retries and redundant saves do not spam other devices.
 		return result, nil
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)

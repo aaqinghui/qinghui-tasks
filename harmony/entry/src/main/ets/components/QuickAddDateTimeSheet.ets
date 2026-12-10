@@ -1,3 +1,7 @@
+// Date/time/range/reminder sheet for quick add and editor schedule buttons. One local
+// mode selects date vs range; moving the start date pushes the end date through the
+// shared scheduleEndAfterStart rule, so an inverted range cannot be produced. Back closes
+// one nested picker/sheet per press. Android mirror: QuickDateTimeSheet.kt.
 import { uiAppearance } from '@kit.ArkUI';
 import { QhFormHost } from './QhFormHost';
 import {
@@ -105,6 +109,8 @@ export struct QuickAddDateTimeSheet {
     this.selectStartDate(datePickerCellDate(datePickerMonth(year, month), day));
   }
 
+  // Keep the range valid on every start-date change: the end is pushed forward rather
+  // than silently rejected, so a user editing a long range forward never loses the end.
   private selectStartDate(date: string): void {
     this.endDate = QhInteractionRules.scheduleEndAfterStart(this.date, this.endDate, date);
     this.date = date;

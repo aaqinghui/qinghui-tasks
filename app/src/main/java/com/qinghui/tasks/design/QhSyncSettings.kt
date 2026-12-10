@@ -1,3 +1,5 @@
+// Sync and account settings surfaces: server URL/token, S3 backup, first-login merge and
+// conflict dialogs. Secret fields stay masked; auth failures must keep the entered values.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.QhAppearanceScene

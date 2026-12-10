@@ -5,13 +5,15 @@
 // page entry or model-menu opening.
 
 const REQUEST_TIMEOUT_MS = 15000;
+// Bound the settings payload; providers can return thousands of variants.
 const MAX_MODELS = 500;
 
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** Versioned model endpoint for the provider protocol. */
+/** Versioned model endpoint for the provider protocol. Anthropic needs `/v1` unless the
+ * configured base already carries a version; Gemini takes the key as a query parameter. */
 export function modelsEndpoint(config) {
   const base = text(config && config.baseUrl).replace(/\/+$/, "");
   if (base.length === 0) {
@@ -111,10 +113,14 @@ export async function fetchRemoteModels(config, fetchImpl = globalThis.fetch) {
     const payload = await response.json();
     const models = parseRemoteModels(payload);
     if (models.length === 0) {
+      // An empty success is a contract mismatch, not a valid empty selection; surface it as
+      // an error so the page keeps the previous catalog instead of clearing the model list.
       throw new Error("提供商没有返回可用模型");
     }
     return models;
   } catch (error) {
+    // Native fetch rejects with AbortError/DOMException; normalize it to the same "network
+    // timeout" text both hosts already map to a retryable message.
     if (error && (error.name === "AbortError" || /aborted/i.test(String(error.message)))) {
       throw new Error("network timeout");
     }

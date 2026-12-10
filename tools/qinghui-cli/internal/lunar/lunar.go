@@ -1,3 +1,7 @@
+// Package lunar converts between civil dates and the Chinese lunar calendar for
+// yearly lunar repeats. The supported range is 1900-01-31 through 2100-12-31,
+// matching the generated lunarInfo table; unsupported dates return false instead
+// of guessing.
 package lunar
 
 import "time"

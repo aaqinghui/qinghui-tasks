@@ -1,3 +1,9 @@
+// HarmonyOS Agent tool executor: validates model-supplied arguments and applies them to the
+// local task store. Mirrors app/src/main/java/com/qinghui/tasks/agent/AgentToolExecutor.kt.
+// Numeric limits come from QhControlPolicy; error codes are local constants, and the conflict
+// code is hardcoded here while Android uses QhControlPolicy.agentConflictCode. Writes require
+// approval, are idempotent per operationId, and external calendar ids (prefix `external::`) are
+// read-only projections that must never reach writes.
 import {
   AgentApproval,
   AgentBatchFailure,
@@ -48,6 +54,8 @@ import { syncRepeatDateAnchor, sanitizeInheritedRepeatProjectOverrides } from '.
 import { deviceTimeZone } from '../data/TaskModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
+// `CLOCK`/`DATE` require canonical zero-padded forms; loose parsing would accept `9:00` or
+// out-of-range components and store values other clients cannot read.
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_CHECKLIST_ITEMS = QhControlPolicy.agentMaxChecklistItems;
@@ -78,6 +86,8 @@ function conflict(message: string): AgentToolFailure {
   return new AgentToolFailure('VERSION_CONFLICT', message);
 }
 
+// Deterministic so a retried call with the same title/position keeps the same checklist id;
+// random ids would make every replay look like a different checklist.
 function stableChecklistId(index: number, title: string, completed: boolean): string {
   let hash = 2166136261;
   const input = `${index}|${title}|${completed}`;
@@ -316,6 +326,8 @@ function cloneTask(task: AgentTask): AgentTask {
   return copy;
 }
 
+// Maps an operationId to a stable task id so a host retry after a timeout finds the task it
+// already created instead of inserting a duplicate (idempotent create).
 function deterministicTaskId(operationId: string): string {
   let h1 = 2166136261;
   let h2 = 2166136261;
@@ -346,6 +358,8 @@ export class AgentToolExecutor {
     operationId: string = '',
     approval: AgentApproval = AgentApproval.none
   ): AgentToolResult {
+    // The bridge is synchronous and must always return a result object: expected failures
+    // become stable codes, unexpected exceptions become INTERNAL instead of escaping ArkWeb.
     try {
       switch (name) {
         case 'metadata_list':
@@ -414,6 +428,8 @@ export class AgentToolExecutor {
   }
 
   taskList(input: TaskListInput): AgentToolResult {
+    // status/limits are validated here because the bridge accepts arbitrary JSON; the store
+    // additionally decides whether external events are eligible for this query.
     if (input.status !== 'open' && input.status !== 'completed' && input.status !== 'all' &&
       input.status !== 'deleted') {
       throw invalid('status 只能是 open、completed、all 或 deleted');
@@ -454,6 +470,8 @@ export class AgentToolExecutor {
   }
 
   taskGet(input: TaskGetInput): AgentToolResult {
+    // `external::` ids are resolved from the preloaded read-only snapshot, never from the
+    // task table; the result carries `externalEvent` so the UI renders a read-only card.
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
@@ -476,6 +494,8 @@ export class AgentToolExecutor {
   }
 
   taskCreate(input: TaskCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    // Read-only ids are rejected before the approval gate: showing an approval sheet for an
+    // operation that can never succeed would mislead the user.
     this.rejectReadOnlyTaskId(input.parentId === null ? '' : input.parentId);
     this.requireApproval(approval, AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
@@ -485,6 +505,9 @@ export class AgentToolExecutor {
     }
     const taskId = deterministicTaskId(opId);
     const existing = this.store.getTask(taskId, true);
+    // Same operationId already produced a live task: this is a retry, return it as replayed.
+    // A deleted task with that id cannot be reused because restoring it would resurrect the
+    // user's deleted data, so force a fresh operationId instead.
     if (existing !== undefined && !existing.deleted) {
       const result = this.createResult(existing, true);
       this.saveDone(previous, opId, 'task_create', taskId, result);
@@ -568,6 +591,7 @@ export class AgentToolExecutor {
   }
 
   taskUpdate(input: TaskUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    // taskId and parentId may both point at an external event; reject either before approval.
     this.rejectReadOnlyTaskId(input.taskId);
     this.rejectReadOnlyTaskId(input.patch.parentId === null ? '' : input.patch.parentId);
     this.requireApproval(approval, AgentApproval.previewConfirmed);
@@ -617,6 +641,9 @@ export class AgentToolExecutor {
       this.validateKanbanStatus(metadata, targetProject, normalizeKanbanStatus(input.patch.kanbanStatus));
     }
     this.savePending(previous, opId, 'task_update', input.taskId, input.expectedVersion);
+    // Retry reconciliation: if every requested field already equals the stored value, the
+    // mutation happened even though `expectedVersion` no longer matches (the retry read a
+    // newer version). Report success without writing, so a lost response is not an error.
     if (this.patchApplied(current, input.patch)) {
       const result = this.mutationResult(current, metadata.revision, true);
       this.saveDone(previous, opId, 'task_update', input.taskId, result);
@@ -654,6 +681,8 @@ export class AgentToolExecutor {
       throw notFound('任务不存在');
     }
     this.savePending(previous, opId, 'task_complete', input.taskId, input.expectedVersion);
+    // Already in the requested state: success even if the version moved on, same reasoning
+    // as task_update's reconciliation.
     if (current.completed === input.completed) {
       const result = this.mutationResult(current, this.store.metadata().revision, true);
       this.saveDone(previous, opId, 'task_complete', input.taskId, result);
@@ -693,6 +722,7 @@ export class AgentToolExecutor {
       throw notFound('任务不存在');
     }
     this.savePending(previous, opId, 'task_move', input.taskId, input.expectedVersion);
+    // Moving to the current project is an idempotent no-op, not a version conflict.
     if (current.projectId === input.projectId) {
       const result = this.mutationResult(current, metadata.revision, true);
       this.saveDone(previous, opId, 'task_move', input.taskId, result);
@@ -727,6 +757,8 @@ export class AgentToolExecutor {
       throw notFound('任务不存在');
     }
     this.savePending(previous, opId, 'task_delete', input.taskId, input.expectedVersion);
+    // Soft delete is idempotent: a retry after the tombstone exists reports alreadyDeleted
+    // instead of failing version validation on the deleted row.
     if (current.deleted) {
       const result = new AgentToolResult(true);
       result.deleted = true;
@@ -768,6 +800,7 @@ export class AgentToolExecutor {
       throw notFound('任务不存在');
     }
     this.savePending(previous, opId, 'task_restore', input.taskId, input.expectedVersion);
+    // Restoring a live task is a reconciled success; only a deleted row needs a versioned write.
     if (!current.deleted) {
       const result = this.mutationResult(current, this.store.metadata().revision, true);
       this.saveDone(previous, opId, 'task_restore', input.taskId, result);
@@ -800,6 +833,8 @@ export class AgentToolExecutor {
       throw notFound('任务不存在');
     }
     if (!current.deleted) {
+      // Purge is only allowed from the trash; refusing here protects live data from a stale
+      // or malicious model call even though the tool description says "recently deleted".
       throw invalid('任务不在最近删除中');
     }
     this.savePending(previous, opId, 'task_purge', input.taskId, input.expectedVersion);
@@ -894,6 +929,8 @@ export class AgentToolExecutor {
   }
 
   private applyBatch(targets: AgentBatchTarget[], patch: TaskPatch): AgentToolResult {
+    // Partial success is the contract: one stale/missing task must not block the rest.
+    // `updated` and `failed` are both returned so the model can report exactly what changed.
     const updated: AgentTask[] = [];
     const failed: AgentBatchFailure[] = [];
     targets.forEach((target: AgentBatchTarget) => {
@@ -1197,6 +1234,9 @@ export class AgentToolExecutor {
 
   private metadataTool(tool: string, operationId: string, approval: AgentApproval,
     body: () => AgentToolResult): AgentToolResult {
+    // All metadata writes share previewConfirm + operation replay. A PENDING record is written
+    // before the mutation and a DONE record after it; only DONE is replayed. A crash before DONE
+    // leaves PENDING, so the retry relies on deterministic ids and business checks, not the ledger.
     this.requireApproval(approval, AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, tool);
@@ -1209,6 +1249,8 @@ export class AgentToolExecutor {
     return result;
   }
 
+  // Metadata ids are derived from the operationId so a retried create returns the same row;
+  // a random id would create duplicates on every retry.
   private newMetadataId(prefix: string, operationId: string): string {
     const raw = `qinghui-agent-meta:${prefix}:${operationId}`;
     let hash = 2166136261;
@@ -1252,6 +1294,8 @@ export class AgentToolExecutor {
     return result;
   }
 
+  // Rebuilds the stored result and marks why it is a replay; the flow flags differ per tool
+  // and the UI/runtime uses them to explain that nothing ran twice.
   private replayed(operation: AgentOperation): AgentToolResult {
     const stored = operation.result as AgentToolResult;
     if (stored === null || stored === undefined) {
@@ -1286,6 +1330,8 @@ export class AgentToolExecutor {
     return result;
   }
 
+  // One operationId belongs to exactly one tool; reusing it for another tool would replay an
+  // unrelated result, so reject the mismatch instead of returning the old payload.
   private loadOperation(operationId: string, tool: string): AgentOperation | undefined {
     const operation = this.store.getOperation(operationId);
     if (operation !== undefined && operation.tool !== tool) {
@@ -1294,6 +1340,8 @@ export class AgentToolExecutor {
     return operation;
   }
 
+  // Write-ahead: PENDING is persisted before touching task data so a kill between the write
+  // and saveDone leaves a recoverable marker rather than an unknown side effect.
   private savePending(
     previous: AgentOperation | undefined,
     operationId: string,
@@ -1316,6 +1364,8 @@ export class AgentToolExecutor {
     ));
   }
 
+  // DONE with the full result is the replay source for the rest of the operation's lifetime.
+  // The expectedVersion of the original PENDING record is preserved across the update.
   private saveDone(
     previous: AgentOperation | undefined,
     operationId: string,
@@ -1350,6 +1400,8 @@ export class AgentToolExecutor {
     moved.kanbanStatus = '';
     moved.sortOrder = 0;
     if (moved.repeat !== null) {
+      // Project-scoped repeat overrides point at tag ids from the old project; drop them when
+      // moving so a recurring task does not reference tags that do not exist in the target.
       const raw = JSON.stringify(moved.repeat);
       const sanitized = sanitizeInheritedRepeatProjectOverrides(
         raw, new Set<string>(targetTags.map((tag: AgentTag) => tag.id)));
@@ -1363,6 +1415,9 @@ export class AgentToolExecutor {
     return moved;
   }
 
+  // `present` distinguishes "field absent" from "clear the field" (explicit null); only the
+  // former leaves the stored value alone. Nullable values are skipped so a clear request is
+  // not treated as an already-applied no-op.
   private patchApplied(task: AgentTask, patch: TaskPatch): boolean {
     if (patch.has('title') && patch.title !== null && task.title !== patch.title) {
       return false;
@@ -1456,6 +1511,8 @@ export class AgentToolExecutor {
     if (patch.has('dueDate')) {
       updated.dueDate = patch.dueDate;
       if (!patch.has('repeat') && updated.dueDate !== null && updated.dueDate.length > 0) {
+        // Keep the yearly lunar anchor in sync with the new date; only the date anchor changes,
+        // the rest of the repeat JSON is preserved byte-for-byte.
         updated.repeat = anchorRepeat(updated.repeat, updated.dueDate);
       }
     }
@@ -1506,6 +1563,8 @@ export class AgentToolExecutor {
       updated.repeat = patch.repeat;
     }
     if ((patch.has('dueTime') || patch.has('endTime')) && !patch.has('allDay')) {
+      // Same derivation as task_create: a task is all-day only when neither start nor end has
+      // a time, unless the caller set allDay explicitly.
       updated.allDay = (updated.dueTime === null || updated.dueTime.length === 0) &&
         (updated.endTime === null || updated.endTime.length === 0);
     }
@@ -1664,6 +1723,8 @@ export class AgentToolExecutor {
     }
   }
 
+  // Approval is an ordered enum: a call that only showed a preview must not be accepted where
+  // the business rule requires an explicit confirm (complete/delete/purge/batch).
   private requireApproval(actual: AgentApproval, required: AgentApproval): void {
     if (actual < required) {
       throw new AgentToolFailure('APPROVAL_REQUIRED', '需要用户确认后才能执行');
@@ -1678,7 +1739,9 @@ export class AgentToolExecutor {
     return value;
   }
 
-  /** External calendar entries are read-only projections; never route them into task writes. */
+  /** External calendar entries are read-only projections; never route them into task writes.
+   * The `external::` prefix is shared with Android's EXTERNAL_CALENDAR_ID_PREFIX and the
+   * runtime's tool-result parsing; changing it breaks both read-only detection and lookups. */
   private rejectReadOnlyTaskId(taskId: string): void {
     if (taskId.startsWith('external::')) {
       throw new AgentToolFailure(
@@ -1695,6 +1758,8 @@ export class AgentToolExecutor {
   }
 }
 
+// The repeat JSON is a shared cross-platform contract (repeat projection on both natives);
+// only the date anchor is rewritten, so unknown/future repeat fields survive a date change.
 function anchorRepeat(repeat: Object | null, date: string): Object | null {
   if (repeat === null) {
     return null;

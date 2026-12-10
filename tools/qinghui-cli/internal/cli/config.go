@@ -1,3 +1,7 @@
+// The config subcommands only read the resolved configuration; it is written by
+// the auth commands. Tokens are masked in output and never printed, and the path
+// comes from --config, QINGHUI_CONFIG or the default per-user location.
+
 package cli
 
 import (
@@ -32,6 +36,8 @@ func newConfigCommand(app *App) *cobra.Command {
 			Short: "显示配置（隐藏 token）",
 			Args:  cobra.NoArgs,
 			RunE: func(_ *cobra.Command, _ []string) error {
+				// BaseURL(false) resolves the precedence chain without requiring a
+				// configured server, and reports the server that requests would use.
 				base, _ := app.BaseURL(false)
 				result := map[string]any{
 					"path":               app.ConfigFilePath(),

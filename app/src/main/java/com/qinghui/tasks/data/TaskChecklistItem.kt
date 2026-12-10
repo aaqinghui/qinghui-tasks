@@ -12,6 +12,8 @@ data class TaskChecklistItem(
 
 object TaskChecklistItems {
     fun decode(raw: String): List<TaskChecklistItem> = runCatching {
+        // Accepts old payloads that used `text`/`isCompleted`/`status` and drops blank titles, so
+        // malformed checklists degrade to an empty list instead of failing the task.
         val array = JSONArray(raw)
         buildList {
             for (index in 0 until array.length()) {
@@ -30,6 +32,7 @@ object TaskChecklistItems {
         }
     }.getOrDefault(emptyList())
 
+    // Empty lists serialize to "" (the column default) instead of "[]".
     fun encode(items: List<TaskChecklistItem>): String = if (items.isEmpty()) "" else JSONArray().apply {
         items.forEach { item ->
             put(

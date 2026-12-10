@@ -1,3 +1,6 @@
+// Read-only external calendar wire and view models shared with Android data/ExternalCalendar.kt.
+// JSON interfaces mirror the server payloads (optional because servers evolve independently);
+// dates are ISO date-only strings and times HH:mm, empty when absent. The UI never writes these.
 export interface ExternalCalendarInfoJson {
   id?: string;
   name?: string;

@@ -1,3 +1,9 @@
+// Task commands for people and agents: add (natural language or structured),
+// list, show, edit, complete, move, delete, restore and purge. JSON output and
+// exit codes are part of the agent contract, so response structs and stable
+// error codes must not change casually. Task IDs may be shortened to an
+// unambiguous prefix; read-only external events are rejected before any write.
+
 package cli
 
 import (
@@ -151,6 +157,8 @@ func newTaskAddCommand(app *App) *cobra.Command {
 				payload["repeat"] = repeat
 			}
 			if dryRun {
+				// Client-side preview only for structured input; natural-language
+				// dryRun is evaluated by the server parser.
 				result := map[string]any{"dryRun": true, "request": payload,
 					"message": "客户端预览，未提交服务端"}
 				if app.JSONOutput() {
@@ -203,6 +211,8 @@ func newTaskListCommand(app *App) *cobra.Command {
 			}
 			includeExternal := status == "all" && !completed && project == "" && category == ""
 			requestLimit := limit
+			// External events are only meaningful for an unfiltered listing, and
+			// the task page must cover the same window before the client trims it.
 			if includeExternal && requestLimit < 1000 {
 				requestLimit = 1000
 			}
@@ -230,6 +240,8 @@ func newTaskListCommand(app *App) *cobra.Command {
 				response.ExternalEvents = events
 				response.External = meta
 				if externalErr != nil {
+					// Auth failures are fatal; anything else degrades to a warning
+					// so a broken calendar feed never hides the task list.
 					var apiErr *api.APIError
 					if errors.As(externalErr, &apiErr) &&
 						(apiErr.Status == 401 || apiErr.Status == 403) {
@@ -318,9 +330,15 @@ func newTaskEditCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// PATCH is presence-based: only fields whose flags changed are sent.
+			// version is the concurrency guard, so a task edited on another device
+			// after this read fails with CONFLICT instead of losing that edit.
 			patch := map[string]any{"version": current.Version}
 			changed := false
 			if flags.clearDate && repeatType(current.Repeat) == "yearly_lunar" {
+				// A lunar repeat needs an anchor date. This check runs before new repeat
+				// flags are applied, so clearing the date is rejected while the current
+				// rule is yearly_lunar; change the rule first.
 				return NewUsageError("任务使用农历重复；清除日期前请先更换重复规则")
 			}
 			setPatchString(cmd, patch, "title", flags.title, &changed)
@@ -422,6 +440,8 @@ func newTaskEditCommand(app *App) *cobra.Command {
 				changed = true
 			}
 			if cmd.Flags().Changed("date") && flags.repeatLunar == "" && flags.repeatJSON == "" {
+				// Yearly repeats are anchored to the date; moving the date keeps
+				// the rule pointing at the new day instead of the old month/day.
 				if repeat, ok := syncRepeatAnchor(current.Repeat, flags.date); ok {
 					patch["repeat"] = repeat
 					changed = true
@@ -607,9 +627,13 @@ func resolveTask(ctx context.Context, client *api.Client, value string) (api.Tas
 	if id == "" {
 		return api.Task{}, NewUsageError("任务 ID 不能为空")
 	}
+	// External events share list positions but are not tasks; reject their
+	// synthetic ID prefix before any task endpoint call.
 	if strings.HasPrefix(id, "external::") {
 		return api.Task{}, readOnlyExternalTaskError()
 	}
+	// Full IDs can be fetched directly; short prefixes fall back to scanning the
+	// list because the server has no prefix-search endpoint.
 	if len(id) >= 16 {
 		var response api.TaskResponse
 		err := client.Get(ctx, "/v1/tasks/"+url.PathEscape(id), nil, &response)
@@ -821,6 +845,8 @@ func printTaskDetail(app *App, task api.Task) {
 
 func printAgentResult(app *App, response api.AgentResponse) error {
 	if app.JSONOutput() {
+		// Agents read the full envelope: command, parsed fields, task, replayed
+		// and warnings. Compact text output is for people.
 		app.PrintJSON(response)
 		return nil
 	}

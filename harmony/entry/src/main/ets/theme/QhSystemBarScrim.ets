@@ -87,6 +87,9 @@ class QhSystemBarScrimState {
     const key = statusBar + '|' + navigationBar;
     if (key === this.appliedBar) { return; }
     if (this.applying) {
+      // setWindowSystemBarProperties is async; ignore events that arrive during
+      // a write and re-apply once it settles so the final color reflects the
+      // topmost scrim instead of an intermediate modal state.
       this.dirty = true;
       return;
     }

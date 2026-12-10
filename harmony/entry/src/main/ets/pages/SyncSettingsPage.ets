@@ -1,3 +1,7 @@
+// Account, sync and backup settings child page. Auth, account switch and logout are
+// gated by confirmations; normal logout/switch syncs first, while an offline clear is allowed
+// only after explicit confirmation. Android mirror: design/QhSyncSettings.kt
+// and sync/SyncController.kt; protocol and session rules: docs/API.md, docs/USER_SYSTEM.md.
 import { QhFormHost } from '../components/QhFormHost';
 import { S3SettingsPage } from './S3SettingsPage';
 import { S3Preferences } from '../data/S3Preferences';
@@ -147,6 +151,9 @@ export struct SyncSettingsPage {
     SyncEngine.shared().unsubscribe(this.syncListener);
   }
 
+  // sessionRead is a generation token: async account reads (persisted state first,
+  // network verification second) can finish after the page closes or another sign-in,
+  // so stale results are dropped instead of overwriting the newer session's UI.
   private async initialize(): Promise<void> {
     const read = ++this.sessionRead;
     this.sessionReady = false;

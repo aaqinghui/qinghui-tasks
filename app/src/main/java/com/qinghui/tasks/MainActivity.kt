@@ -86,7 +86,18 @@ import org.json.JSONArray
 import java.time.LocalDate
 import java.util.Locale
 
+/**
+ * Activity shell. Owns launch-intent state (deep links, share/process-text, widgets), the single
+ * process-scoped assistant runtime host, and the root Compose shell (drawer, bottom bar, retained
+ * sections, dialog/page hosts).
+ *
+ * Workspace data and feature state live in the composables and stores below. This file is already
+ * at its structural size limit: new features must extract logic and pages into their own files
+ * instead of growing it. Harmony counterpart: harmony/entry/src/main/ets/pages/Index.ets; shell
+ * rules: docs/UI_FOUNDATION.md.
+ */
 class MainActivity : ComponentActivity() {
+    // Consumed launch state. Each pending* field mirrors one intent extra and is cleared after use.
     var pendingTaskId by mutableStateOf<String?>(null)
         private set
     var pendingOccurrenceDate by mutableStateOf("")
@@ -124,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 appPreferences.normalizeCalendarDisplayFlags()
             }
             val loadedSettings = appPreferences.settings.collectAsStateWithLifecycle(initialValue = null)
+            // Compose starts only after the first settings emission; theme and text scale own the root.
             val appSettings = loadedSettings.value ?: return@setContent
             QinghuiTheme(
                 themeMode = appSettings.themeMode,
@@ -139,6 +151,8 @@ class MainActivity : ComponentActivity() {
                     )
                     AndroidView(
                         factory = { viewContext ->
+                            // Attached to the Activity, not the assistant page, so tab switches keep
+                            // the hidden runtime (and its in-flight run) alive.
                             FrameLayout(viewContext).also {
                                 AgentRuntimeHost.shared(viewContext).attach(it)
                             }
@@ -158,6 +172,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Bumped on every resume; planning effects reload today's rows without a process restart.
         resumeVersion++
     }
 
@@ -211,6 +226,7 @@ class MainActivity : ComponentActivity() {
         pendingCalendar = intent?.getBooleanExtra(EXTRA_OPEN_CALENDAR, false) == true
         pendingCalendarDate = intent?.getStringExtra(EXTRA_OPEN_CALENDAR_DATE).orEmpty()
         pendingToday = intent?.getBooleanExtra(EXTRA_OPEN_TODAY, false) == true
+        // Share/process-text becomes a quick-add title; cap it so a huge paste cannot block the UI.
         val sharedText = when (intent?.action) {
             Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
@@ -251,6 +267,7 @@ private fun QinghuiApp(
     val activity = context as? MainActivity
     val uiStateStore = remember { TaskUiStateStore(context) }
     val workspaceGeneration by TaskWorkspace.generation.collectAsStateWithLifecycle()
+    // A workspace switch increments the generation; every remember keyed on it drops stale UI state.
     val initialUiState = remember(workspaceGeneration) { uiStateStore.load() }
     var drawerHomeSelected by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.drawerHomeSelected) }
     val repository = remember { TaskRepository(context) }
@@ -386,6 +403,7 @@ private fun QinghuiApp(
     suspend fun refresh() {
         val generation = TaskWorkspace.generation.value
         val data = repository.loadScreenData(projectStore, kanbanStatusStore)
+        // A workspace switch during the async load must not publish the previous workspace's rows.
         if (TaskWorkspace.generation.value != generation) return
         tasks = data.tasks
         conflictTasks = data.conflicts
@@ -406,6 +424,7 @@ private fun QinghuiApp(
     }
 
     fun closeWidgetLaunchSurfaces() {
+        // A new launch intent (widget/share) always wins: close every overlay it could land behind.
         settingsShellState.dispatch(SettingsNavigationAction.CloseSettings)
         showManagement = false
         showCompletedTasks = false
@@ -468,6 +487,7 @@ private fun QinghuiApp(
         calendarTagId, selectedPriority, selectedDateScope, includeCompletedFilter,
         drawerHomeSelected, managedResult, globalSearch.origin, workspaceGeneration,
     ) {
+        // Search/management temporarily navigate away; saving now would persist their scratch view.
         if (managedResult || globalSearch.origin != null) return@LaunchedEffect
         uiStateStore.save(
             TaskUiState(
@@ -557,6 +577,7 @@ private fun QinghuiApp(
 
     fun requestTaskEdit(task: Task) {
         if (isExternalCalendarTask(task)) {
+            // External rows never enter the task editor; the detail sheet is their only surface.
             externalCalendarController.selectEventForTask(task.id)
             return
         }
@@ -649,6 +670,7 @@ private fun QinghuiApp(
     val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
     LaunchedEffect(mainSection, calendarRange.first, calendarRange.second) {
         if (mainSection != MainSection.Calendar || !httpSettings.isConfigured()) return@LaunchedEffect
+        // Wait for the page transition before requesting a window; paging must not trigger a sync storm.
         delay(450)
         runCatching {
             externalCalendarController.syncWindow(
@@ -658,6 +680,8 @@ private fun QinghuiApp(
         }
     }
     val externalCalendarTasks = remember(externalCalendarState.events) {
+        // External occurrences are projected as read-only tasks for calendar layout only; every
+        // mutation path routes them back to the read-only detail sheet.
         externalCalendarState.events.map(ExternalEventOccurrence::asCalendarTask)
     }
     val calendarScopedTasks = remember(
@@ -803,6 +827,8 @@ private fun QinghuiApp(
             calendarCategoryIds, calendarProjectId, calendarTagId, appSettings.completedTasksMode,
         ) { mutableStateOf<List<Task>?>(null) }
         LaunchedEffect(result) {
+            // Calendar search expands repeats over the visible range; debounce and run it off the
+            // main thread so typing never blocks the grid.
             delay(130)
             result.value = withContext(Dispatchers.Default) {
                 computeVisibleTasks(TaskTab.Calendar, calendarQuery, range = range).filter {
@@ -814,6 +840,7 @@ private fun QinghuiApp(
     }
     fun toggleTaskCompletion(task: Task, deferCompletionFeedback: Boolean = false) {
         if (isExternalCalendarTask(task)) {
+            // External events have no completion state; open the read-only detail instead.
             requestTaskEdit(task)
             return
         }
@@ -1041,6 +1068,7 @@ private fun QinghuiApp(
         rootMainSection = rootMainSection,
     )
     BackHandler(enabled = backState.hasNestedNavigation) {
+        // Back priority: transient overlays first, then drawer, then the root section.
         when (backState.backAction) {
             ShellBackAction.CloseCompletedTasks -> showCompletedTasks = false
             ShellBackAction.NavigateSettingsBack -> settingsShellState.dispatch(SettingsNavigationAction.Back)
@@ -1092,6 +1120,8 @@ private fun QinghuiApp(
     }
     DrawerNavigationHost(
         navigation = drawerNav,
+        // Gestures stay off while any overlay owns the back stack, so a swipe cannot open the drawer
+        // underneath a dialog or full-screen child page.
         gesturesEnabled = !organization.selecting && !searchOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
@@ -1229,6 +1259,8 @@ private fun QinghuiApp(
             planning.hasOpenPage || templates.browsing || settingsShellState.navigation.isOpen || showCompletedTasks,
         ),
         containerColor = Canvas,
+        // Single-tab layouts hide the bottom bar, so the Scaffold must consume the navigation-bar
+        // inset itself; multi-tab layouts let the bottom bar handle it.
         contentWindowInsets = if (visibleMainSections.size <= 1) {
             WindowInsets.navigationBars
         } else {
@@ -1277,6 +1309,7 @@ private fun QinghuiApp(
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            // Retains every visited section composed; only the selected page is placed and drawn.
             RetainedPageHost(
                 selected = mainSection,
                 pages = MainSection.entries,
@@ -1523,6 +1556,8 @@ private fun QinghuiApp(
             }
         }
     }
+    // Overlays and dialogs are hosted outside the retained pages so they never scroll with content
+    // and stay above whichever section is visible.
     TaskOrganizationDialogs(organization, taskPageTasks, projects)
     QhAppearanceScene("timeline") { CalendarSchedulingDialogs(calendarScheduling) }
     QinghuiTaskSortDialogHost(
@@ -1585,6 +1620,8 @@ private fun QinghuiApp(
             },
             projects = projects.filterNot { it.archived },
             categories = categories,
+            // Quick add inherits list/category/tag only from the Inbox/Lists contexts; other
+            // sections fall back to inbox/"life" so a widget launch never guesses a list.
             defaultProjectId = if (
                 mainSection == MainSection.Tasks && taskTab == TaskTab.Lists && selectedProjectId != "全部"
             ) {

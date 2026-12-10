@@ -75,6 +75,17 @@ private val externalCalendarColors = listOf(
     "#5479D4", "#61B69E", "#E26D68", "#E3A645", "#8A6FD1", "#27AE60",
 )
 
+/**
+ * External calendar settings and read-only detail screens. Subscriptions are server-owned; this
+ * client submits credentials only to the configured Qinghui server and renders normalized
+ * occurrences from the local cache.
+ *
+ * External events are read-only by contract: the detail dialog offers "open source" instead of
+ * edit/complete, and calendar projections must never route them into task mutations. Adding a
+ * subscription requires a configured Qinghui server because pulling and credential storage happen
+ * there. Harmony counterpart: harmony/entry/src/main/ets/components/QhExternalCalendar.ets;
+ * domain rules: docs/DATA_MODEL.md.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ExternalCalendarScreen(
@@ -118,6 +129,7 @@ internal fun ExternalCalendarScreen(
             )
         },
         floatingActionButton = {
+            // Without the server there is nowhere to store credentials or run the pull job.
             if (serverConfigured) {
                 FloatingActionButton(onClick = { showAdd = true }) {
                     Icon(Icons.Filled.Add, contentDescription = "添加订阅")
@@ -201,6 +213,7 @@ internal fun ExternalCalendarScreen(
             onDismissRequest = { pendingDelete = null },
             title = { Text("删除外部日历订阅？") },
             text = {
+                // Deleting removes the server subscription and local cache, never remote events.
                 Text("删除“${subscription.name}”及其本机缓存。不会修改远端日历。")
             },
             confirmButton = {
@@ -361,6 +374,7 @@ private fun ExternalCalendarCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                        // Stored colors are user-editable strings; a bad value must not crash the list.
                         .background(runCatching { Color(android.graphics.Color.parseColor(subscription.color)) }.getOrDefault(Blue)),
                     contentAlignment = Alignment.Center,
                 ) {

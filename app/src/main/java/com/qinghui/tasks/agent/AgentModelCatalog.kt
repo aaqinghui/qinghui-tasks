@@ -5,6 +5,14 @@ import com.qinghui.tasks.interaction.QhControlPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 
+/*
+ * Catalog of providers, protocols and models parsed from the runtime `agentModels` event, plus an
+ * offline fallback table so settings stay usable before the runtime is ready.
+ *
+ * The runtime directory wins for model capabilities; custom models are merged into their provider
+ * list and also kept in [AgentModelCatalog.customModels] so the editor can delete them. Parsing
+ * never throws. Harmony counterpart: harmony/entry/src/main/ets/agent/AgentModelCatalog.ets.
+ */
 /** A user-added model row from the local settings, shared with the Pi runtime config. */
 data class AgentCustomModel(
     val provider: String,
@@ -78,6 +86,7 @@ data class AgentCustomModel(
     }
 }
 
+/** One model from the runtime directory; capabilities drive the thinking-level picker. */
 data class AgentModelInfo(
     val id: String,
     val name: String,
@@ -88,6 +97,7 @@ data class AgentModelInfo(
     val maxTokens: Long? = null,
 )
 
+/** Provider entry with its supported protocols, default base URLs and model list. */
 data class AgentProviderInfo(
     val id: String,
     val name: String,
@@ -431,6 +441,7 @@ class AgentModelCatalog(
     }
 }
 
+/** Custom models join their provider without replacing a directory entry with the same api/id. */
 private fun mergeCustomModels(
     providers: List<AgentProviderInfo>,
     customModels: List<AgentCustomModel>,

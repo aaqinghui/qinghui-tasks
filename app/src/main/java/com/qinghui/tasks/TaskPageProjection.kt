@@ -13,6 +13,13 @@ import com.qinghui.tasks.data.tasksInManualOrder
 import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 
+/**
+ * Pure task projections for the task/upcoming/calendar/matrix pages.
+ *
+ * This is Android composition, but the rules are shared: limits come from QhControlPolicy and the
+ * interaction rules, so Harmony's calendar/task projections produce the same rows. External
+ * calendar occurrences only appear on the calendar tab and bypass its metadata filters.
+ */
 internal fun visibleTasksForPage(
     targetTab: TaskTab,
     tasks: List<Task>,
@@ -30,6 +37,7 @@ internal fun visibleTasksForPage(
     actualTodayDate: LocalDate = LocalDate.now(),
 ): List<Task> {
     val upcomingEnd = actualTodayDate.plusDays(7)
+    // "Upcoming" is exactly the next seven days, matching the drawer label and shared limits.
     val plannedIds = if (targetTab == TaskTab.Today) todayPlanTasks.mapTo(hashSetOf()) { it.id } else emptySet()
     val candidates = when (targetTab) {
         TaskTab.Today -> {
@@ -88,6 +96,7 @@ internal fun visibleTasksForPage(
     }
     val comparator = taskListComparator(mode, tasks.associateBy { it.id })
     if (plannedIds.isEmpty()) return visible.sortedWith(comparator)
+    // Manually planned tasks stay on top; the sort mode only orders the rest.
     val (planned, scheduled) = visible.partition { it.id in plannedIds }
     return planned + scheduled.sortedWith(comparator)
 }
@@ -102,6 +111,7 @@ internal fun visibleTasksForSavedFilter(
 ): List<Task> {
     val today = LocalDate.now()
     val projectsById = projects.associateBy { it.id }
+    // Saved filters evaluate their date scope per occurrence, so they expand repeats themselves.
     return tasks.flatMap { task ->
         criteria.occurrencesFor(task, today)
     }
@@ -121,6 +131,7 @@ internal fun Task.matchesTaskQuery(
 ): Boolean {
     if (query.isEmpty()) return true
     fun String.matches() = contains(query, ignoreCase = true)
+    // Search fields come from the shared control policy so both platforms search the same fields.
     val tagQuery = if (QhControlPolicy.searchTagHashPrefix && query.startsWith("#")) {
         query.drop(1)
     } else {

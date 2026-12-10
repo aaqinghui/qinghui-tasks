@@ -23,6 +23,9 @@ type batchFailure struct {
 	Exit    int    `json:"-"`
 }
 
+// batchResult is the agent-visible outcome of a batch command: successful
+// updates and per-task failures are reported together because batches are
+// intentionally not atomic.
 type batchResult struct {
 	Updated []batchUpdate  `json:"updated"`
 	Failed  []batchFailure `json:"failed"`
@@ -73,6 +76,8 @@ func newTaskBatchRescheduleCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Each task is resolved and patched independently: one failure must
+			// not roll back or skip the remaining tasks.
 			result := batchResult{
 				Updated: make([]batchUpdate, 0, len(ids)),
 				Failed:  make([]batchFailure, 0),
@@ -190,6 +195,8 @@ func printBatchResult(app *App, result batchResult) error {
 	if len(result.Failed) == 0 {
 		return nil
 	}
+	// Partial success still exits non-zero so scripts cannot mistake a batch with
+	// failures for a clean run; the JSON body carries which tasks were updated.
 	return batchFailureError(result.Failed)
 }
 
@@ -200,6 +207,8 @@ func batchFailureError(failures []batchFailure) error {
 		exit = 1
 	}
 	for _, failure := range failures {
+		// A conflict anywhere is the most actionable outcome: the caller must
+		// refresh before retrying, even if another task failed for another reason.
 		if failure.Code == "CONFLICT" {
 			return NewError("CONFLICT", 5, fmt.Errorf("%d 个任务更新失败", len(failures)))
 		}
@@ -208,6 +217,8 @@ func batchFailureError(failures []batchFailure) error {
 }
 
 func uniqueStrings(values []string) []string {
+	// Duplicate --id values would otherwise be applied twice and the second
+	// write would conflict with the first.
 	seen := map[string]bool{}
 	result := make([]string, 0, len(values))
 	for _, value := range values {

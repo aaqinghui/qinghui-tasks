@@ -1,3 +1,8 @@
+// ArkUI form card for the five-day week widget. The projection has already
+// resolved covering tasks, ordering, overflow counts and overlap flags, so the
+// card only renders and routes taps. Every tap opens EntryAbility with a
+// qh_form_* parameter; there is no in-card completion action.
+// Android counterpart: WeekCalendarWidgetProvider.
 import { TaskFormAppearance, decodeTaskFormAppearance } from '../forms/TaskFormAppearance';
 import {
   TASK_FORM_ACTION_CALENDAR,
@@ -243,10 +248,14 @@ struct WeekTasksCard {
   }
 
   private visibleSlots(day: WeekFormDay): number {
+    // Rows grow with the busiest day up to four; extra tasks become the +N
+    // affordance that opens the calendar.
     return Math.max(2, Math.min(4, day.tasks.length));
   }
 
   private dayKey(day: WeekFormDay): string {
+    // Include rendered fields in the identity so a binding refresh rebuilds
+    // rows instead of reusing a cached node with the previous day's text.
     const tasks = day.tasks.map((item: WeekFormTask) =>
       `${item.key}|${item.title}|${item.timeLabel}|${item.overlapping}`).join(',');
     return `${day.date}|${day.isToday}|${day.overflowCount}|${tasks}`;

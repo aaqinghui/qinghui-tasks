@@ -1,3 +1,5 @@
+// Shared task editor form. Basic fields stay visible; advanced fields stay collapsed so the
+// primary edit path matches both platforms (docs/DESIGN.md#ui-copy-and-interaction).
 package com.qinghui.tasks
 
 import com.qinghui.tasks.design.QhSpacing

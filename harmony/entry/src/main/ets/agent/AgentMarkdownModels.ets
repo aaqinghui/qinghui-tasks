@@ -1,3 +1,7 @@
+// Parsed `agentMarkdown` v1 payload and a plain-text projection used for accessibility and
+// compact previews. The AST is produced by tools/agent-runtime/src/markdown.mjs and rendered by
+// AgentMessageContent.ets; Android renders the same AST in QhMarkdown.kt. Unknown block/inline
+// kinds must be ignored, not treated as errors, so a newer runtime degrades gracefully.
 export interface MarkdownInline {
   kind: string;
   text?: string;
@@ -69,6 +73,8 @@ function appendInlineText(nodes: MarkdownInline[] | undefined, out: string[]): v
 }
 
 function appendBlockText(blocks: MarkdownBlock[] | undefined, out: string[]): void {
+  // Task items keep their checkbox marker in plain text; ordered lists use the AST start
+  // value so a list starting at 3 reads correctly in screen readers.
   if (blocks === undefined) {
     return;
   }

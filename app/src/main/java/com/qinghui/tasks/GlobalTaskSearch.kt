@@ -1,3 +1,9 @@
+// Global search over tasks, lists and tags. Queries are debounced and filtered off the main
+// thread; matched fields, tag "#" handling and external-event exclusion come from
+// QhControlPolicy. The scope toggle decides whether list/tag results are included.
+// Search state survives tab switches but is recreated per data generation; a keyword change
+// resets the result scroll.
+// Harmony counterpart: pages/TaskSearchPage.ets.
 package com.qinghui.tasks
 
 import androidx.compose.ui.Alignment
@@ -75,6 +81,7 @@ internal data class SearchOrigin(
     val filterId: String,
 )
 
+// State is recreated per data generation; a keyword change resets the result scroll.
 @Stable
 internal class GlobalTaskSearchState(val listState: LazyListState) {
     var allLists by mutableStateOf(true)
@@ -122,6 +129,7 @@ internal fun searchTasksAndOrganization(
     val tagNames = projects.associate { project -> project.id to project.tags.associate { it.id to it.name } }
     fun String.matches() = contains(keyword, ignoreCase = true)
     fun field(name: String) = name in QhControlPolicy.searchGlobalFields
+    // A leading "#" narrows matching to tag names and is stripped before comparison.
     val tagKeyword = if (QhControlPolicy.searchTagHashPrefix && keyword.startsWith("#")) {
         keyword.drop(1)
     } else {
@@ -195,6 +203,7 @@ internal fun SearchInputAndScope(
     val preferInline = qhLayout(QhLayout.Search) == "inline"
     val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Inline scope needs both the appearance layout and enough width; large fonts stack instead.
         if (preferInline && !largeFont && maxWidth >= QhControlPolicy.inlineSearchWidth.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs),
@@ -228,6 +237,8 @@ internal fun WorkspaceSearchResults(
     var result by remember(keyword, tasks, projects, statuses, includeOrganization) {
         mutableStateOf<GlobalTaskSearchResults?>(null)
     }
+    // Debounce typing and filter off the main thread; result is keyed to the keyword so stale
+    // work is discarded.
     LaunchedEffect(keyword, tasks, projects, statuses, includeOrganization) {
         if (keyword.isNotEmpty()) {
             delay(130)
@@ -241,6 +252,7 @@ internal fun WorkspaceSearchResults(
     val order = qhOrder("search", listOf("group1", "group2"))
     Column(Modifier.fillMaxSize().background(Canvas).imePadding()) {
         val current = result
+        // result == null while the debounce/filter is in flight; a blank query renders nothing.
         when {
             query.isBlank() -> Unit
             current == null -> SearchMessage("正在查找…")

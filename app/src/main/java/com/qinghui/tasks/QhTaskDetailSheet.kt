@@ -1,3 +1,9 @@
+// Bottom task-detail sheet with peek/read/edit modes. DetailExpansion is the shared drag state:
+// it follows the finger, then settles from position or fling; tapping the handle opens full
+// height (and the IME while editing). During editing the IME is the animation clock for both
+// sheet height and status-bar padding.
+// Scrim and system-bar icon contrast derive from the current backdrop; the scrim enters
+// independently of the sheet travel. Harmony counterpart: components/QhTaskDetailSheet.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.interaction.QhControlPolicy
@@ -51,6 +57,8 @@ import kotlin.math.min
 internal enum class TaskDetailMode { Peek, Read, Edit }
 internal enum class TaskTextPart { Title, Note }
 
+// Single expansion value: drag mutates it directly, settle animates it, and callers derive sheet
+// height, scrim and status-bar padding from it.
 @Stable
 private class DetailExpansion(expanded: Boolean) {
     var fraction by mutableFloatStateOf(if (expanded) 1f else 0f)
@@ -86,6 +94,7 @@ private fun Modifier.dragDetail(
     onFull: () -> Unit,
 ): Modifier = pointerInput(enabled, travel, expansion, scope) {
     if (!enabled || travel <= 0f) return@pointerInput
+    // Cap the threshold at half the travel so short peeks still require a real gesture.
     val threshold = min(QhControlPolicy.detailThresholdMin.dp.toPx(), travel / 2)
     val flingSpeed = QhControlPolicy.detailFling.dp.toPx()
     val velocity = VelocityTracker()
@@ -164,8 +173,10 @@ internal fun QhTaskDetailSheet(
             if (closing || editing) expansion.interrupt() else if (expanded) expansion.settle(scope, open = true)
         }
         val density = LocalDensity.current
+        // Editing may demand full height before the IME finishes; the larger reveal wins.
         val progress = if (editing && canExpand) maxOf(expansion.fraction, editReveal) else expansion.fraction
         val peekScrim = QhInteractionRules.taskDetailScrimAlpha(1f, 0f)
+        // System icon contrast follows the backdrop actually drawn behind the bars.
         val backdrop = if (expanded) color else Color.Black.copy(alpha = peekScrim).compositeOver(Surface)
         QhInputSheetWindow(
             drawOwnScrim = true,
@@ -189,6 +200,8 @@ internal fun QhTaskDetailSheet(
                     status.value,
                     canExpand,
                 ).dp
+                // Peek height is measured once from content; full height is derived from the
+                // window viewport so the IME can shrink the available area.
                 var peekPixels by remember { mutableIntStateOf(0) }
                 var peekViewport by remember { mutableIntStateOf(0) }
                 var rootTop by remember { mutableFloatStateOf(0f) }
@@ -227,6 +240,8 @@ internal fun QhTaskDetailSheet(
                     Column((if (fillDocument) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                         .padding(top = status * progress).navigationBarsPadding()) {
                         if (progress < 1f) {
+                            // The handle is the keyboard/TalkBack path to full height; while
+                            // editing it also requests the IME expansion.
                             val handle = if (canExpand) Modifier.height(QhControlPolicy.detailHandle.dp * (1f - progress))
                                 .semantics { contentDescription = "全屏查看" }
                                 .clickable(role = Role.Button) { if (editing) expandNow = true else onExpand() } else Modifier.height(QhControlPolicy.detailCompactHandle.dp)

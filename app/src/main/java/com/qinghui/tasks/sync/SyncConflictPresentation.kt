@@ -68,6 +68,8 @@ internal fun syncConflictRows(
         else -> "${value.endDate} ${value.endTime}"
     }
     return QhControlPolicy.syncConflictFields.mapNotNull { field ->
+        // The field list is shared policy: both platforms compare the same fields in the same order
+        // so users see identical conflict rows. Equal values are omitted.
         val (label, local, remoteValue) = when (field) {
             "title" -> Triple("标题", task.title, remote.title)
             "note" -> Triple("备注", task.note.ifBlank { "无" }, remote.note.ifBlank { "无" })

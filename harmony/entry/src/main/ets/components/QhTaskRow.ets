@@ -1,3 +1,7 @@
+// One task row: completion checkbox, subtask indent, metadata, optional drag handle and a
+// per-row menu. The drag handle claims the vertical pan; TaskListView owns insertion flags
+// and hit-testing, this row only renders them. Tap opens the editor, long press opens
+// quick actions. Android mirror: design/QhTaskRow.kt.
 import { url } from '@kit.ArkTS';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { accessibility } from '@kit.AccessibilityKit';

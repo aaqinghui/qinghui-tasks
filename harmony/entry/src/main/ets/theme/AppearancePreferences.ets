@@ -1,3 +1,7 @@
+// Persistence for the v2 appearance profile. Rules and the effective device
+// display preferences are stored together so every reader resolves the same
+// theme; a missing or invalid value is the signal to fall back to legacy
+// AppPreferences and default catalog values.
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import {
@@ -5,6 +9,7 @@ import {
 } from './AppearanceRules';
 
 const STORE: string = 'qinghui_appearance';
+// Versioned key: older payloads are revalidated and may be dropped, never trusted.
 const KEY: string = 'profile_v2';
 
 export class AppearanceProfile {
@@ -29,6 +34,9 @@ export async function readAppearanceProfile(context: common.Context): Promise<Ap
       return undefined;
     }
     const raw = JSON.parse(value) as AppearanceProfile;
+    // Stored JSON crosses an app upgrade boundary and may be hand-edited;
+    // revalidate the rules and recompute effective display instead of trusting
+    // the cached display block.
     const rules = parseAppearanceRules(JSON.stringify(raw.rules));
     return new AppearanceProfile(rules,
       appearanceDevicePreferences(rules, raw.display.mode, raw.display.brand, raw.display.dynamic === true));

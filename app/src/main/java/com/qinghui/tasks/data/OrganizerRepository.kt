@@ -1,3 +1,7 @@
+// IO facade for organizer entities used by the UI and Agent: day plans, list templates and backup
+// entries. UI/Agent mutations carry a TaskWorkspace generation so an account switch cancels them,
+// and reads open a short-lived TaskDatabase on Dispatchers.IO.
+// Harmony counterpart: harmony/entry/src/main/ets/data/OrganizerStore.ets.
 package com.qinghui.tasks.data
 
 import android.content.Context
@@ -26,6 +30,7 @@ internal class OrganizerRepository(context: Context) {
     }
 
     suspend fun backupEntries(): List<BackupOrganizerEntry> = read { store ->
+        // Hidden rows are local presentation choices and are not exported.
         listOf(OrganizerKind.Tag, OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns).flatMap { kind ->
             store.rows(kind).filterNot { it.hidden }.map {
                 BackupOrganizerEntry(kind.wire, it.key.id, it.snapshot.data, it.editedAt)
@@ -132,6 +137,8 @@ internal fun ProjectTag.organizerData(projectId: String, deleted: Boolean = fals
 internal fun OrganizerStore.projectOverlay(legacy: List<TaskProject>): List<TaskProject> {
     val projects = legacy.associateBy { it.id }.toMutableMap()
     val tagsByProject = rows(OrganizerKind.Tag).groupBy { it.data.optString("projectId") }
+    // Projects created through the organizer store get ranks after every legacy project so the
+    // existing navigation order stays stable.
     val firstNewOrder = (legacy.filter { it.id != "inbox" }.maxOfOrNull { it.sort } ?: 0) + 10
     rows(OrganizerKind.Project).forEachIndexed { index, row ->
         val project = projects[row.key.id] ?: TaskProject(row.key.id, row.label, "#5479D4", firstNewOrder + index)
@@ -146,6 +153,7 @@ internal fun OrganizerStore.projectOverlay(legacy: List<TaskProject>): List<Task
     return projects.values.map { project ->
         val tags = project.tags.associateBy { it.id }.toMutableMap()
         tagsByProject[project.id].orEmpty().forEach { row ->
+            // A hidden or deleted tag row removes the tag from the overlay instead of renaming it.
             if (row.hidden || row.data.optBoolean("deleted", false)) tags.remove(row.key.id)
             else tags[row.key.id] = ProjectTag(row.key.id, row.label, row.data.optString("color", "#5479D4").ifBlank { "#5479D4" })
         }

@@ -1,3 +1,8 @@
+// Month grid with in-place day expansion: the selected week keeps its cells and the day
+// panel grows between rows, matching Android's CalendarMonthView.kt. Expansion is driven
+// by a native animator only after the frame that mounts the panel; geometry is derived
+// from `expansion`, so an interrupted animation continues from its current position.
+// Shared anchor rule: QhInteractionRules.monthExpansionAnchor + design/parity/interaction-cases.json.
 import { FrameCallback, RectShape } from '@kit.ArkUI';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhProgressMotion } from './QhProgressMotion';
@@ -91,6 +96,9 @@ export struct QhCalendarMonthGrid {
     this.motion.cancel();
   }
 
+  // The generation token discards frames posted before a newer expand/collapse. Without
+  // it, a fast tap-open-tap-close sequence lets the older frame finish and clear the panel
+  // after the user reopened another date.
   @Monitor('expandedDate')
   animateSelection(): void {
     const target = this.expandedDate ? 1 : 0;

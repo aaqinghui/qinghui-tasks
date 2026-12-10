@@ -1,3 +1,8 @@
+// Pure provider/model directory for the assistant settings page. Protocol strings mirror
+// tools/agent-runtime/src/config.mjs; the `agentModels` event shape is
+// docs/AGENT_PAGE_OVERHAUL.md 12.4. The offline table answers provider questions before the
+// runtime directory arrives. Android counterpart:
+// app/src/main/java/com/qinghui/tasks/agent/AgentModelCatalog.kt.
 import { AgentCustomModel } from './AgentSettingsModels';
 
 /** Protocol ids shared with the Pi runtime; keep the strings identical to `agentModels`. */
@@ -209,6 +214,8 @@ const BUILTIN_PROVIDERS: AgentProviderDefinition[] = [
     AgentApis.all(), {}),
 ];
 
+// Only the models the app can guarantee offline; migration uses this to decide whether a
+// saved pre-profile model needs a custom-model fallback entry.
 const BUILTIN_MODEL_IDS: Record<string, string[]> = {
   'opencode-go': ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
 };
@@ -475,7 +482,8 @@ export class AgentModelCatalog {
     return this.providerList;
   }
 
-  /** Parsed provider, or the offline definition with an empty model list. */
+  /** Parsed provider, or the offline definition with an empty model list.
+   * An unknown provider returns undefined; callers must not invent a provider row. */
   provider(id: string): AgentProviderInfo | undefined {
     const key = id.trim().toLowerCase();
     const parsed = this.providerList.find((provider: AgentProviderInfo) => provider.id === key);
@@ -490,6 +498,8 @@ export class AgentModelCatalog {
   }
 
   models(provider: string, api: string): AgentModelInfo[] {
+    // A model id is unique per api within a provider; custom entries never replace a known
+    // model with richer metadata, they only fill gaps.
     const providerId = provider.trim().toLowerCase();
     const apiId = api.trim().toLowerCase();
     const parsed = this.providerList.find((item: AgentProviderInfo) => item.id === providerId);
@@ -546,6 +556,8 @@ export class AgentModelCatalog {
   }
 
   defaultBaseUrl(provider: string, api: string): string {
+    // Runtime-reported baseUrls win, because a proxy or regional endpoint may differ from the
+    // static table; the table is only the offline fallback.
     const providerId = provider.trim().toLowerCase();
     const apiId = api.trim().toLowerCase();
     const parsed = this.providerList.find((item: AgentProviderInfo) => item.id === providerId);

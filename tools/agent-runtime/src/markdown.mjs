@@ -1,3 +1,10 @@
+// Markdown-to-AST conversion for assistant messages (agentMarkdown v1).
+//
+// The AST is display-only and must be safe for both native renderers (QhMarkdown.kt and
+// AgentMessageContent.ets): raw HTML is disabled, links only allow http/https/mailto, and
+// every nesting/size dimension is capped. A malformed document must never throw; it degrades
+// to plain text. The original text remains the only persisted source of truth
+// (docs/AGENT_PAGE_OVERHAUL.md 12.5).
 import MarkdownIt from "markdown-it";
 
 // Markdown is display-only. The parser runs in the shared runtime, never in the Pi kernel,
@@ -17,6 +24,7 @@ const md = new MarkdownIt({
   maxNesting: MAX_DEPTH,
 });
 
+// Blocking javascript:/data: URLs here protects both renderers from a model-generated link.
 function safeHref(raw) {
   const value = String(raw || "").trim();
   if (value.length === 0 || value.length > MAX_HREF) {
@@ -105,6 +113,8 @@ function parseInlines(children, depth = 0) {
       case "em_close":
       case "s_close":
       case "link_close": {
+        // Markdown-it can emit a close token without a matching open after a malformed
+        // document; unwind to the matching opener instead of popping an unrelated node.
         const openType = token.type.replace("_close", "_open");
         for (let index = stack.length - 1; index > 0; index -= 1) {
           if (stack[index].type === openType) {
@@ -162,6 +172,8 @@ function parseList(tokens, openIndex, closeIndex, ordered, depth) {
     const blocks = parseBlocks(tokens, index + 1, itemClose, depth + 1);
     let task = null;
     const first = blocks[0];
+    // GitHub task syntax is not parsed by markdown-it, so detect `[ ]`/`[x]` on the first
+    // paragraph and strip it from the text to keep the rendered item title clean.
     if (first && first.kind === "paragraph" && first.inlines.length > 0) {
       const firstInline = first.inlines[0];
       if (firstInline.kind === "text") {
@@ -315,6 +327,8 @@ function parseBlocks(tokens, start, end, depth = 0) {
 
 export function markdownToAst(source) {
   const raw = typeof source === "string" ? source : String(source || "");
+  // Truncation happens before parsing so the parser work is bounded as well; the flag tells
+  // the UI the text shown is incomplete.
   const text = raw.length > MAX_SOURCE ? raw.slice(0, MAX_SOURCE) : raw;
   if (text.trim().length === 0) {
     return { v: 1, blocks: [] };
@@ -327,6 +341,7 @@ export function markdownToAst(source) {
       truncated: text.length < raw.length,
     };
   } catch (_) {
+    // A parser bug must not lose the message: fall back to one plain paragraph.
     return { v: 1, blocks: [{ kind: "paragraph", inlines: [textNode(text)] }], truncated: text.length < raw.length };
   }
 }

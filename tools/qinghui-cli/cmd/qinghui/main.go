@@ -1,3 +1,6 @@
+// Command qinghui is the CLI entrypoint for people and agents. It maps command
+// errors to stable exit codes and prints them on stderr; successful commands
+// write their result (text or --json) on stdout.
 package main
 
 import (
@@ -22,6 +25,7 @@ func main() {
 	if err := root.ExecuteContext(ctx); err != nil {
 		exitCode := app.PrintError(err)
 		if exitCode == 0 {
+			// A failed command must never exit 0 even if mapping produced no code.
 			exitCode = 1
 		}
 		os.Exit(exitCode)

@@ -1,3 +1,10 @@
+// Shared task row used by task lists, boards, archive and search. External-calendar tasks are
+// read-only: they show a calendar glyph instead of the completion checkbox and expose no
+// category or skip-instance actions.
+// selectionChecked != null switches the leading control to selection mode; otherwise it toggles
+// completion. The large-font threshold comes from QhControlPolicy; maxLines are local constants
+// and touch sizes come from QhControl tokens.
+// Harmony counterpart: harmony/entry/src/main/ets/components/QhTaskRow.ets.
 package com.qinghui.tasks.design
 
 import com.qinghui.tasks.appearance.QhRole
@@ -93,6 +100,7 @@ internal fun QhTaskRow(
     showCategory: Boolean = true,
 ) {
     val context = LocalContext.current
+    // Large fonts get more title/note lines without changing hit targets.
     val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val externalEvent = isExternalCalendarTask(task)
     val externalAccent = task.qhExternalAccent()
@@ -151,6 +159,7 @@ internal fun QhTaskRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
+                // External calendar events are read-only here: no completion toggle.
                 if (externalEvent) {
                     Box(
                         Modifier.size(QhControl.taskCheckTouch)
@@ -189,6 +198,7 @@ internal fun QhTaskRow(
                     )
                 }
             }
+            // Subtask indent/glyph is driven by parentId, not by the list that renders the row.
             if (!task.parentId.isNullOrBlank()) {
                 Spacer(Modifier.width(2.dp))
                 Text("↳", color = Muted, fontSize = 15.sp)
@@ -454,6 +464,7 @@ private fun hasTaskMetadata(task: Task, showSchedule: Boolean, checklistCount: I
         checklistCount > 0 ||
         tagCount > 0
 
+// Accept bare domains but reject non-http(s) schemes; failures stay in a local toast.
 private fun openTaskUrl(context: Context, rawUrl: String) {
     val value = rawUrl.trim()
     if (value.isBlank()) return

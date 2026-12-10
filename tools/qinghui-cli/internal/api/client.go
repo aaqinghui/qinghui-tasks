@@ -1,3 +1,8 @@
+// Package api is the typed HTTP client shared by every CLI command. It adds the
+// client, version, command and device headers the server audits, sends the
+// bearer token only to the configured base URL, and maps non-2xx responses to
+// APIError with the stable server code. It never retries: callers decide whether
+// a request may be replayed with the same idempotency key.
 package api
 
 import (
@@ -16,6 +21,8 @@ import (
 	"time"
 )
 
+// APIError is a non-2xx server response. Code and Message come from the server
+// error envelope when present; RetryAfter is parsed from the Retry-After header.
 type APIError struct {
 	Status     int
 	Code       string
@@ -32,6 +39,8 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("%s（HTTP %d）", e.Message, e.Status)
 }
 
+// Client copies its configuration on construction; WithCommand returns a shallow
+// copy so a command name can be attached without mutating the shared client.
 type Client struct {
 	BaseURL    string
 	Token      string
@@ -41,6 +50,7 @@ type Client struct {
 	HTTPClient *http.Client
 }
 
+// NewClient builds a client; a non-positive timeout falls back to 20 seconds.
 func NewClient(baseURL, token, deviceID, version string, timeout time.Duration) *Client {
 	if timeout <= 0 {
 		timeout = 20 * time.Second
@@ -58,6 +68,9 @@ func (c *Client) WithCommand(command string) *Client {
 	return &clone
 }
 
+// Do sends one request and returns the raw body. A non-empty idempotencyKey is
+// sent as the Idempotency-Key header and is the caller's promise that replaying
+// the request is safe. The client itself performs exactly one attempt.
 func (c *Client) Do(
 	ctx context.Context,
 	method, path string,
@@ -102,6 +115,7 @@ func (c *Client) Do(
 		return nil, err
 	}
 	defer response.Body.Close()
+	// Responses are bounded: even a misbehaving server cannot exhaust CLI memory.
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
 	if err != nil {
 		return nil, err
@@ -122,9 +136,12 @@ func (c *Client) Do(
 		apiErr.Message = envelope.Error.Message
 		apiErr.RequestID = envelope.Error.RequestID
 	} else {
+		// Proxies and older servers may return plain text; preserve it so the
+		// user still sees why the request failed.
 		apiErr.Code = "HTTP_ERROR"
 		apiErr.Message = strings.TrimSpace(string(raw))
 	}
+	// Retry-After is advisory metadata; callers decide whether to wait and retry.
 	if retryAfter := response.Header.Get("Retry-After"); retryAfter != "" {
 		if seconds, parseErr := strconv.Atoi(retryAfter); parseErr == nil {
 			apiErr.RetryAfter = time.Duration(seconds) * time.Second
@@ -171,6 +188,8 @@ func (c *Client) Delete(ctx context.Context, path string, query url.Values) erro
 }
 
 func (c *Client) endpoint(path string, query url.Values) (string, error) {
+	// The base URL may include a path prefix (reverse proxy mount); append the
+	// API path instead of replacing it.
 	base, err := url.Parse(c.BaseURL)
 	if err != nil {
 		return "", fmt.Errorf("invalid server URL: %w", err)
@@ -200,6 +219,7 @@ func newRequestID() string {
 	return "req_" + hex.EncodeToString(raw)
 }
 
+// IsAPIError reports whether err is a server response with the given stable code.
 func IsAPIError(err error, code string) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.Code == code

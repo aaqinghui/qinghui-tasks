@@ -1,3 +1,6 @@
+// Runs the shared behavior vectors (design/parity/behavior-vectors.json) against the
+// Harmony implementation. Android runs the same vectors; a failing case means one platform
+// diverged from the shared contract.
 import { describe, expect, it } from '@ohos/hypium';
 import { Task, TaskPriority, TaskView, TaskViewData } from '../main/ets/data/TaskModels';
 import { buildTaskViewData } from '../main/ets/data/TaskLogic';

@@ -1,3 +1,9 @@
+// Root page of the HarmonyOS app: owns activeSection, the bottom bar, the side drawer,
+// the child NavPathStack and the single Back priority chain in onBackPress().
+// activeSection is the only truth for bar selection, drawer highlight and visible main
+// section; do not introduce a second page flag. Android counterpart is MainActivity.kt
+// plus RetainedPageHost.kt; cross-end rules live in docs/DESIGN.md#navigation-motion
+// and design/parity/presentations.json.
 import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhDialogWindow } from '../components/QhDialogWindow';
 import { bundleManager } from '@kit.AbilityKit';
@@ -553,6 +559,9 @@ struct Index {
     }
   }
 
+  // Back is a single priority chain, not independent handlers: editing surfaces win
+  // over navigation so a discard prompt cannot lose the draft, and returning false
+  // only when every layer is closed lets the system background the app.
   onBackPress(): boolean {
     if (this.editorOpen) {
       if (this.editorBack) { this.editorBack(); } else { this.closeEditor(); }
@@ -642,6 +651,9 @@ struct Index {
     return false;
   }
 
+  // Window listeners are attached once per window; re-attaching would stack keyboard
+  // callbacks and make IME height jump. Bar colors stay with QhSystemBarScrim so a
+  // modal scrim and the page theme cannot overwrite each other.
   private applySystemBars(): void {
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
@@ -1134,6 +1146,9 @@ struct Index {
     return this.selectedView.type === TaskView.all ? settings.mode : TaskSortMode.date;
   }
 
+  // One in-flight read per workspace. The project argument only seeds defaults inside
+  // the stored settings map, so concurrent callers must share the read instead of
+  // racing separate preference reads that could resolve out of order.
   private readTaskSortSettings(workspace: string, project: string): Promise<TaskSortSettings> {
     const pending = this.taskSortReads.get(workspace);
     if (pending !== undefined) { return pending; }
@@ -1521,6 +1536,9 @@ struct Index {
     });
   }
 
+  // Persist only restorable main sections; temporarily selected views (search results,
+  // managed filters, filtered views) must not become the cold-start home. Android's
+  // TaskUiStateStore.kt consumes the same QhControlPolicy.stateRestorableSections list.
   @Monitor('activeSection')
   saveActiveSection(): void {
     if (QhControlPolicy.stateRestoreMainSection &&
@@ -1665,6 +1683,9 @@ struct Index {
     this.closeContextFilter();
   }
 
+  // Selection is a transient mode, not a saved page: reloads reconcile the id set to
+  // tasks still visible under the current completed/future grouping, so hidden rows
+  // can never be mutated by a batch action.
   private startTaskSelection(): void {
     if (this.loading || this.initError.length > 0) {
       requestQhFocus(this.getUIContext(), TASK_MENU_TRIGGER);
@@ -2022,6 +2043,9 @@ struct Index {
     }
   }
 
+  // Opening a task resets every draft flag before the page mounts. Closing is two
+  // phase: closeEditor() starts the exit animation and finishEditorClose() runs in
+  // onClosed, so a queued launch or the search page is not restored under a closing sheet.
   private openEditorById(taskId: string): void {
     this.editorTaskId = taskId;
     this.editorDraftTask = undefined;
@@ -2269,6 +2293,9 @@ struct Index {
     this.pathStack.pushPathByName('management', 'filters', true);
   }
 
+  // Child pages live in NavPathStack, not in local open flags, so the system push/back
+  // gesture and onBackPress share one route source. Consumers that change task data pass
+  // a reload callback and refresh only once the route has popped.
   private openManagement(): void {
     this.drawerOpen = false;
     this.pathStack.pushPathByName('management', '', () => { this.reload().catch(() => { this.showSnackbar('管理结果刷新失败，请重试。', ''); }); }, true);
@@ -3262,6 +3289,8 @@ struct Index {
         })
       } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
         !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
+        // The assistant conversation is a full-screen subpage: hide the bar while the IME
+        // is up or a conversation is open, but keep it on the assistant landing page.
         QhBottomBar({
           page: this.activeAppearancePage(),
           largeFont: this.largeFont,
@@ -3290,6 +3319,9 @@ struct Index {
     .height('100%')
   }
 
+  // Drawer is transient navigation: every selection closes it, and its scroll offset is
+  // kept here so reopening restores the previous position (Android side drawer behaves
+  // the same; see docs/DESIGN.md#navigation-motion).
   @Builder
   drawerPanel() {
     TaskDrawer({
@@ -3415,6 +3447,10 @@ struct Index {
     }
   }
 
+  // Stack order is interaction order: drawer/home first, then context filter, quick add,
+  // filter sheet, discard dialog and snackbar. onBackPress() unwinds these topmost-first
+  // before navigation, and zIndex is reserved for sheets that must outrank a sibling
+  // (context filter at 50, editor host at 60).
   @Builder
   mainShell() {
     Stack({ alignContent: Alignment.Center }) {
@@ -3870,6 +3906,9 @@ struct Index {
     .navDestination(this.pageMap)
   }
 
+  // The page is a stack of hosts: the navigation shell, a 1x1 hidden WebView running the
+  // shared agent runtime, then settings/editor overlays. The WebView must stay mounted so
+  // agent conversations survive tab switches, which is why it is not gated by activeSection.
   build() {
     Stack() {
       Column() { this.appNavigation() }.width('100%').height('100%')

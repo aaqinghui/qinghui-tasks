@@ -20,6 +20,9 @@ type requestState struct {
 
 type requestStateKey struct{}
 
+// requestStateMiddleware captures the request ID and client metadata used by
+// audit. The ID is echoed in X-Request-Id so a user can quote it when reporting
+// a failure; caller-supplied values are accepted only after sanitizing.
 func requestStateMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := sanitizeRequestID(r.Header.Get("X-Request-Id"))
@@ -52,6 +55,8 @@ func clientKind(r *http.Request) string {
 }
 
 func sanitizeRequestID(value string) string {
+	// Only a bounded token is accepted so a request ID cannot inject newlines into
+	// logs or response headers.
 	value = strings.TrimSpace(value)
 	if value == "" || len(value) > 96 {
 		return ""

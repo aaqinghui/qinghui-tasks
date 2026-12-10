@@ -26,6 +26,9 @@ func newTaskRestoreCommand(app *App) *cobra.Command {
 				return err
 			}
 			var response api.TaskResponse
+			// The current version is a guard: if another device edited the
+			// tombstone while it sat in the trash, the server returns CONFLICT.
+			// Restoring an already restored task replays successfully.
 			if err := client.Post(cmd.Context(), "/v1/tasks/"+url.PathEscape(current.ID)+"/restore",
 				map[string]any{"version": current.Version}, "", &response); err != nil {
 				return err

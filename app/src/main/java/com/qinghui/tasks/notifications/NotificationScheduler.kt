@@ -1,3 +1,8 @@
+// Schedules task reminders with AlarmManager: one alarm per reminder slot, only the next future
+// occurrence of a repeating task, plus snooze alarms. Exact alarms fall back to inexact when the
+// OS denies SCHEDULE_EXACT_ALARM, and notification ids stay stable per task/slot so cancel and
+// replace hit the same pending intent. Slot/window/snooze values come from QhControlPolicy.
+// Harmony counterpart: harmony/entry/src/main/ets/reminders/ReminderService.ets.
 package com.qinghui.tasks.notifications
 
 import android.app.NotificationChannel
@@ -26,6 +31,8 @@ object NotificationScheduler {
 
     fun schedule(context: Context, task: Task) {
         ensureChannel(context)
+        // Cancel first: an edit, completion or delete must not leave a stale alarm behind.
+        // Inactive tasks also drop snoozes so a completed occurrence cannot re-alert.
         val inactive = task.completed || task.deleted || task.isAbandoned || task.scheduleDate.isBlank()
         cancelAlarms(context, task.id, includeSnooze = inactive)
         if (inactive) return
@@ -35,6 +42,8 @@ object NotificationScheduler {
             val occurrences = task.repeatOccurrences(today, today.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
             val slotCount = occurrences.maxOfOrNull { reminderTimes(it).size }?.coerceAtMost(MAX_ALARMS_PER_TASK) ?: 0
             repeat(slotCount) { slot ->
+                // Only the next future occurrence per slot is armed; when it fires,
+                // ReminderReceiver schedules the following occurrence.
                 val next = nextRepeatReminder(occurrences, slot, System.currentTimeMillis()) ?: return@repeat
                 scheduleAlarm(context, alarmManager, task, slot, next.originalDate, next.triggerAt)
             }
@@ -46,6 +55,9 @@ object NotificationScheduler {
         }
     }
 
+    // Called after a repeat occurrence fires: arm the same slot for the next uncompleted
+    // occurrence. Skipping completed/deleted instances matches projections, so a completed
+    // occurrence never re-alerts.
     internal fun scheduleNextRepeatSlot(context: Context, task: Task, slot: Int) {
         if (!task.supportsRepeatExpansion() || task.completed || task.deleted || task.isAbandoned) return
         val today = LocalDate.now()
@@ -131,6 +143,8 @@ object NotificationScheduler {
 
     internal fun channelId(): String = CHANNEL_ID
     internal fun notificationId(taskId: String, slot: Int): Int =
+        // Slot 0 uses the bare task-id hash, the id shared with legacy alarms, so cancelling by
+        // task id still finds it.
         if (slot == 0) taskId.hashCode() else "$taskId#$slot".hashCode()
 
     private fun reminderTimes(task: Task): List<String> =
@@ -152,6 +166,8 @@ object NotificationScheduler {
     ) {
         val pending = pendingIntent(context, task.id, task.title, slot, occurrenceDate)
         try {
+            // SCHEDULE_EXACT_ALARM may be denied (Android 12+); fall back to an inexact alarm
+            // rather than dropping the reminder.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             } else {
@@ -166,6 +182,8 @@ object NotificationScheduler {
         scheduleTime: String,
         reminderTimesJson: String,
     ): List<String> = buildList {
+        // scheduleTime is the legacy single due-time reminder; it is merged with the JSON list,
+        // normalized to HH:mm, deduplicated and capped by the shared policy.
         if (scheduleTime.isNotBlank()) add(scheduleTime)
         addAll(parseReminderTimes(reminderTimesJson))
     }.mapNotNull(QhControlPolicy::normalizeReminderClock)

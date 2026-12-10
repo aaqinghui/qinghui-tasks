@@ -1,3 +1,8 @@
+// Recurrence engine shared in shape with Android's data/TaskRecurrence.kt: JSON repeat configs are
+// expanded in memory over a bounded window (QhControlPolicy limits), never written as rows.
+// Occurrence identity is the original series date; per-instance overrides live in config.instances
+// and exclusions in config.excludeDates. All dates are date-only civil strings, with no timezone
+// math, and every returned occurrence has id `${seriesId}::${originalDate}`.
 import { Task, TaskPriority } from './TaskModels';
 import { cloneTask } from './TaskLogic';
 import { LunarCalendar } from './LunarCalendar';
@@ -216,6 +221,7 @@ export function buildRepeatConfig(
   config.endDate = endType === 'date' ? endDate : '';
   config.endCount = endType === 'count' ? Math.max(1, Math.floor(endCount)) : 1;
   if (!preserveInstances) {
+    // Changing the rule normally drops per-instance edits, which no longer match the new dates.
     config.excludeDates = [];
     config.instances = emptyInstances();
   }
@@ -396,6 +402,7 @@ function matchesRepeatDate(
       return matchesMonthlyWeekday(date, config);
     }
     if (monthDays.length > 0) {
+      // Clamp day-of-month to the month length so "the 31st" still occurs in shorter months.
       const monthLength = daysInMonth(dateParts[0], dateParts[1]);
       return monthDays.some((day: number) =>
         Math.min(Math.max(Math.floor(day), 1), monthLength) === dateParts[2]);
@@ -593,6 +600,8 @@ export function repeatOccurrences(
   let scannedDays = 0;
   const maxScannedDays = endCount > 0 ? COUNT_MAX_SCANNED_DAYS : DEFAULT_MAX_SCANNED_DAYS;
 
+  // Scan day by day because weekday, lunar and ebbinghaus rules are not arithmetic; both the
+  // requested window and the scan length are capped by the shared control policy.
   while (cursor <= endDate && scannedDays < maxScannedDays && results.length < maxInstances) {
     if (repeatEndDate.length > 0 && cursor > repeatEndDate) {
       break;
@@ -627,6 +636,8 @@ export function repeatOccurrences(
   }
 
   const instanceDates = Object.keys(instances);
+  // Instances moved outside the scanned range must still surface in the requested window, so they
+  // are appended separately; withinRepeatCount keeps count-based rules consistent after moves.
   for (let index = 0; index < instanceDates.length && results.length < maxInstances; index += 1) {
     const originalDate = instanceDates[index];
     if (scannedDates.indexOf(originalDate) >= 0 ||
@@ -672,6 +683,7 @@ export function repeatOccurrences(
   return results;
 }
 
+/** Resolves one occurrence by its original series date; undefined when excluded, deleted or out of range. */
 export function repeatOccurrence(task: Task, originalDate: string): Task | undefined {
   if (!supportsRepeat(task) || !isValidIsoDate(originalDate)) {
     return undefined;
@@ -891,6 +903,8 @@ export function withRepeatInstanceEdits(
   const config = baseRepeatConfig(task.repeatJson);
   const instances = config.instances === undefined ? emptyInstances() : config.instances;
   const current = instances[originalDate] === undefined ? emptyInstanceState() : instances[originalDate];
+  // Only the fields selected by the edit scope are stored, so "this occurrence only" edits keep
+  // inheriting everything else from the series.
   if (scope !== RepeatInstanceEditScope.project) {
     current.date = occurrence.scheduleDate.length > 0 ? occurrence.scheduleDate : originalDate;
     current.endDate = occurrence.endDate.length > 0 ? occurrence.endDate : null;
@@ -935,6 +949,7 @@ export function withRepeatScheduleRestored(task: Task, before: Task, originalDat
   const config = baseRepeatConfig(task.repeatJson);
   const instances = config.instances ?? emptyInstances();
   const current = instances[originalDate] ?? emptyInstanceState();
+  // Undo restores exactly the previous override fields; unrelated instance state stays untouched.
   const previous = baseRepeatConfig(before.repeatJson).instances?.[originalDate];
   current.date = previous?.date;
   current.time = previous?.time;

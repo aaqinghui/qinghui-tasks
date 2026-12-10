@@ -1,3 +1,8 @@
+// Handles reminder alarms and their notification actions. Completion and snooze are performed
+// here without opening the app, using goAsync for the short database write; a fired repeating
+// occurrence also arms the next one for the same slot. Actions carry everything the receiver needs,
+// so a redelivered alarm still works after a reboot or process death.
+// Harmony counterpart: harmony/entry/src/main/ets/reminders/ReminderService.ets.
 package com.qinghui.tasks.notifications
 
 import android.Manifest
@@ -39,6 +44,8 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         NotificationScheduler.ensureChannel(context)
+        // Android 13+ requires the runtime notification permission; the alarm may still fire
+        // before the user granted it, so bail out quietly instead of crashing.
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -78,6 +85,8 @@ class ReminderReceiver : BroadcastReceiver() {
             .build()
         NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
         if (occurrenceDate.isNotBlank() && intent.action != ACTION_SNOOZE_TRIGGER) {
+            // A repeating occurrence fired: arm the next occurrence for this slot before the
+            // receiver returns, using goAsync to keep the process alive for the DB read.
             val pending = goAsync()
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 try {
@@ -97,6 +106,8 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 TaskDatabase(context).use { database ->
                     val task = database.byId(taskId) ?: return@use
+                    // With an occurrence date the action completes only that repeat instance;
+                    // without one it completes the whole task.
                     val updated = if (occurrenceDate.isNotBlank() && task.supportsRepeatExpansion()) {
                         task.withRepeatInstanceCompletion(occurrenceDate, true)
                     } else {

@@ -1,3 +1,6 @@
+// One-time, idempotent backfill of legacy Android SharedPreferences metadata into SQLite.
+// Android-only migration: Harmony stores metadata in its task database from first launch and
+// falls back to the shared control-policy defaults, so it has no equivalent bootstrap step.
 package com.qinghui.tasks.data
 
 import android.content.Context
@@ -12,6 +15,8 @@ import org.json.JSONArray
  */
 internal object MetadataBootstrap {
     fun initialize(dao: MetadataDao, snapshot: () -> MetadataPrefsSnapshot) {
+        // The marker is written by seed() in the same transaction as the rows; once it exists the
+        // legacy SharedPreferences files are never read again.
         if (dao.migrationApplied()) return
         dao.seed(buildSeed(snapshot()))
     }
@@ -145,6 +150,8 @@ internal object MetadataBootstrap {
 /** Reads the legacy metadata SharedPreferences once during the SQLite backfill. */
 internal object AndroidMetadataPreferences {
     fun read(context: Context): MetadataPrefsSnapshot {
+        // `contains` is captured alongside the value: an absent key means "never customized" and
+        // must not overwrite the defaults with an empty list.
         val projects = context.getSharedPreferences("task_projects", Context.MODE_PRIVATE)
         val categories = context.getSharedPreferences("task_categories", Context.MODE_PRIVATE)
         val statuses = context.getSharedPreferences("task_kanban_statuses", Context.MODE_PRIVATE)

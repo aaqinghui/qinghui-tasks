@@ -1,3 +1,10 @@
+// Read-only cache of external calendar subscriptions and event occurrences, stored in a separate
+// database file so calendar data can be cleared on account switch without touching task tables.
+// The server owns subscriptions and credentials; this store only mirrors normalized events.
+// external_sync_coverage records which date ranges were fully fetched, so month projections know
+// when a window still needs a network sync. Events never enter tasks, matrix stats or the outbox.
+// Harmony counterparts: harmony/entry/src/main/ets/data/ExternalCalendarCache.ets and
+// ExternalCalendarModels.ets (same fields and windows).
 package com.qinghui.tasks.data
 
 import android.content.ContentValues
@@ -32,6 +39,8 @@ class ExternalCalendarStore(
     }
 
     fun replaceSubscriptions(subscriptions: List<ExternalCalendarSubscription>) {
+        // The server list is authoritative: delete and reinsert in one transaction so a failed
+        // insert cannot leave a partially updated subscription set.
         helper.writableDatabase.beginTransaction()
         try {
             helper.writableDatabase.delete("external_subscriptions", null, null)
@@ -77,6 +86,7 @@ class ExternalCalendarStore(
     }
 
     fun events(from: String, to: String): List<ExternalEventOccurrence> {
+        // Overlap, not containment: a multi-day event starting before `from` still intersects.
         val rows = mutableListOf<ExternalEventOccurrence>()
         helper.readableDatabase.rawQuery(
             """SELECT id, subscription_id, calendar_id, calendar_name, calendar_color, uid,
@@ -125,6 +135,8 @@ class ExternalCalendarStore(
     }
 
     fun replaceEventsInRange(events: List<ExternalEventOccurrence>, from: String, to: String) {
+        // Replace only the requested window and record coverage afterwards, in the same
+        // transaction: a crash must not advertise a window that was never fully written.
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
@@ -188,6 +200,8 @@ class ExternalCalendarStore(
     }
 
     fun pruneEventsExcept(subscriptionIds: Set<String>) {
+        // Called after the subscription list is replaced. An empty set means no enabled
+        // subscription remains, so every cached event is stale.
         if (subscriptionIds.isEmpty()) {
             helper.writableDatabase.delete("external_events", null, null)
             return
@@ -215,6 +229,7 @@ class ExternalCalendarStore(
     }
 
     fun recolorSubscriptionEvents(subscription: ExternalCalendarSubscription) {
+        // A color change must be visible immediately, without refetching every event.
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
@@ -229,6 +244,7 @@ class ExternalCalendarStore(
     }
 
     fun clearAll() {
+        // Account switch/logout must not leak one workspace's calendar cache into another.
         helper.writableDatabase.beginTransaction()
         try {
             helper.writableDatabase.delete("external_events", null, null)
@@ -375,6 +391,8 @@ private class ExternalCalendarDatabase(context: Context, databaseName: String) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
+            // The coverage table starts empty after upgrade, forcing one refetch instead of
+            // trusting a cache whose completeness was never recorded.
             createCoverageTable(db)
         }
     }

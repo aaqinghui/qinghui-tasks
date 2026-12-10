@@ -1,3 +1,10 @@
+// System prompt and prompt-template rules for the shared runtime.
+//
+// Variables are rendered in the configured IANA timezone; unknown macros stay untouched so a
+// user typo is visible instead of silently disappearing. The same variable list and error
+// strings are mirrored by AgentPromptTemplate on both natives
+// (harmony/entry/src/main/ets/agent/AgentSettingsModels.ets,
+// app/src/main/java/com/qinghui/tasks/agent/AgentPromptTemplate.kt).
 export const TEMPLATE_VARIABLES = ["time", "date", "datetime", "timezone", "weekday"];
 export const DEFAULT_TIMEZONE = "Asia/Shanghai";
 export const MAX_PROMPT_TEMPLATE_LENGTH = 2000;
@@ -15,6 +22,8 @@ function validTimeZone(value) {
   }
 }
 
+// Invalid or unavailable zone names fall back to the device zone and then the shipped
+// default, never to an exception; Intl support varies across WebView/ArkWeb versions.
 function resolvedTimeZone(config) {
   const configured = validTimeZone(config && config.timezone);
   if (configured.length > 0) {
@@ -45,7 +54,8 @@ function formatWeekday(now, timeZone) {
   }
 }
 
-/** Current wall-clock parts in the configured zone. `now` accepts the native ISO instant. */
+/** Current wall-clock parts in the configured zone. `now` accepts the native ISO instant;
+ * tests pin `config.now`, while normal runs read the device clock per call. */
 export function timeParts(config = {}) {
   const parsed = config && config.now ? new Date(config.now) : new Date();
   const now = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
@@ -161,6 +171,8 @@ export function currentTimeData(config = {}, now = new Date()) {
  * The single system prompt used by every run. Time-sensitive values are intentionally not
  * baked in: the model reads them through `current_time` when a request needs them, so a
  * long-lived conversation cannot keep using the instant captured when it was created.
+ * Rules are conditional on the enabled tool set so the model is never told to call a tool
+ * the user turned off, and the custom template is explicitly subordinate to safety rules.
  */
 export function buildInstructions(config, options = {}) {
   const parts = timeParts(config);

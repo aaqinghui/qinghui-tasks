@@ -41,6 +41,8 @@ object SyncWorkScheduler {
                     .build(),
             )
             .build()
+        // KEEP preserves the existing periodic schedule when settings change; only an explicit
+        // disable cancels it, so re-configuring the account does not postpone the next run.
         workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
@@ -66,6 +68,8 @@ object SyncWorkScheduler {
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
             IMMEDIATE_WORK_NAME,
+            // REPLACE collapses bursts of immediate requests into one pending run; the worker is
+            // idempotent, so replacing an unstarted request is safe.
             ExistingWorkPolicy.REPLACE,
             request,
         )

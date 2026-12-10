@@ -1,3 +1,7 @@
+// Internal component gallery, not a product page: it demonstrates Qh* components,
+// theme variants and control sizes for manual review. Nothing here is a product
+// behavior source and no real user data is read. Android mirror is the debug-only
+// QhGalleryActivity.kt; extend both when adding a shared component variant.
 import { QhModalBackdrop } from '../components/QhModalBackdrop';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';

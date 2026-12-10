@@ -4,6 +4,10 @@
 // between Android (`metadata_list` returns the map directly) and HarmonyOS
 // (`{task|tasks|metadata, ...}` wrapper), so every accessor accepts both.
 
+// Every tool in this list can mutate business data and must pass the native approval gate.
+// Keep it identical to the write sets in QINGHUI_TOOLS (main.mjs), Android AgentToolCatalog
+// and Harmony AgentSettingsModels; a mismatch would let a write bypass previews or make a
+// read wait for an approval sheet.
 export const WRITE_TOOLS = [
   "task_create", "task_update", "task_complete", "task_move", "task_delete",
   "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
@@ -74,6 +78,7 @@ function object(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
 
+/** Write-tool check used by tests and preview code; the native host owns the actual gate. */
 export function isWriteTool(name) {
   return WRITE_TOOLS.includes(name);
 }
@@ -315,6 +320,8 @@ export function summarizeToolResult(name, data, isError, context = {}) {
       const tasks = value && Array.isArray(value.tasks) ? value.tasks : [];
       const events = value && Array.isArray(value.externalEvents) ? value.externalEvents : [];
       const external = value && object(value.external);
+      // An unavailable/syncing calendar means "unknown", not "no events": never summarize it
+      // as an empty result without the caveat, or the model will claim there is nothing today.
       const externalUnavailable = external &&
         external.status !== "ok" && external.status !== "not_included";
       if (tasks.length === 0 && events.length === 0) {
@@ -557,7 +564,9 @@ function pushField(fields, label, value) {
 
 /**
  * Approval preview from arguments plus whatever read-only lookups succeeded.
- * Never includes operationId or taskId in the visible parts.
+ * Never includes operationId or taskId in the visible parts. The returned
+ * `details.arguments` keeps the raw call (including ids/version) for the collapsed
+ * "details" section only; `title`, `fields` and `summary` are what the sheet shows.
  */
 export function buildApprovalPreview(name, args, context = {}) {
   const value = object(args) || {};

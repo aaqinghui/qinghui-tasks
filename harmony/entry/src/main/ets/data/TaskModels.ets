@@ -1,3 +1,8 @@
+// Core task/list/category/tag/view models shared with Android data/Task.kt, TaskCategory.kt,
+// TaskProject.kt and TaskTag.kt. Dates are date-only
+// ISO strings, times HH:mm and timestamps epoch milliseconds. dirty/serverVersion/serverRevision/
+// conflictJson/restoreJson/purgedAt are sync bookkeeping owned by TaskRepository, not the UI. New
+// fields need defaults so old backups and server payloads still decode.
 export class TaskPriority {
   static readonly none: string = 'none';
   static readonly low: string = 'low';

@@ -1,3 +1,7 @@
+// Package config loads server settings from environment variables (and the
+// .env file loaded by the entrypoint). Numeric settings are bounded and unknown
+// or malformed values fall back to defaults, so a typo cannot disable session
+// expiry or audit retention.
 package config
 
 import (
@@ -8,6 +12,9 @@ import (
 	"time"
 )
 
+// Config is the immutable server configuration resolved once at startup.
+// SecretMaterial keys credential encryption and device-code hashing; changing it
+// makes previously stored encrypted values unreadable.
 type Config struct {
 	DatabaseURL        string
 	WorkspaceID        string
@@ -23,6 +30,8 @@ type Config struct {
 	ExternalSyncOnBoot bool
 }
 
+// Load reads the configuration once at startup. QINGHUI_SECRET_KEY is required;
+// every other setting has a documented default.
 func Load() (Config, error) {
 	tzName := envOr("QINGHUI_TIMEZONE", "Asia/Shanghai")
 	tz, err := time.LoadLocation(tzName)
@@ -63,6 +72,8 @@ func envInt(key string, fallback, minimum, maximum int) int {
 	if raw == "" {
 		return fallback
 	}
+	// Out-of-range values are treated as absent rather than clamped, so a
+	// misconfiguration is visible by its default instead of a surprising value.
 	value, err := strconv.Atoi(raw)
 	if err != nil || value < minimum || value > maximum {
 		return fallback

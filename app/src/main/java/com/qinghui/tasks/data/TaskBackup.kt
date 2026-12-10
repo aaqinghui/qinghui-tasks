@@ -1,3 +1,9 @@
+// Backup/restore envelope (`qinghui.tasks.backup`, version 1) shared by S3 sync and file
+// import/export. The payload is the full local state including sync bookkeeping, so restoring on
+// another device can continue the same sync chain.
+// decode() is strict about format, size limits and duplicate ids, but tolerant when old payloads
+// omit fields: deadline/timezone come from previous rows, and allDay is inferred from clock times.
+// Harmony counterpart: harmony/entry/src/main/ets/data/TaskBackup.ets.
 package com.qinghui.tasks.data
 
 import org.json.JSONArray
@@ -21,6 +27,7 @@ data class TaskBackupPayload(
 
 object TaskBackup {
     const val MIME_TYPE = "application/json"
+    // Hard caps reject hostile or corrupt files before allocating unbounded memory.
     const val MAX_BYTES = 25 * 1024 * 1024
     private const val FORMAT = "qinghui.tasks.backup"
     private const val VERSION = 1
@@ -47,6 +54,8 @@ object TaskBackup {
             .put("projectFolders", JSONArray().apply { projectFolders.forEach { put(it.toBackupJson()) } })
             .put("taskFilters", JSONArray().apply { taskFilters.forEach { put(it.toFilterJson()) } })
         if (organizer.isNotEmpty()) {
+            // New backups carry the generic organizer array; legacy top-level arrays are written
+            // too so builds that shipped before the organizer table can still restore.
             root.put("organizer", JSONArray().apply {
                 organizer.forEach {
                     put(JSONObject().put("kind", it.kind).put("id", it.id)
@@ -61,6 +70,7 @@ object TaskBackup {
     }
 
     fun readLimited(input: InputStream): ByteArray {
+        // Stream with a running cap so a huge file is rejected before the whole buffer is built.
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var total = 0
@@ -75,6 +85,8 @@ object TaskBackup {
     }
 
     fun decode(bytes: ByteArray, previousTasks: Map<String, Task> = emptyMap()): TaskBackupPayload {
+        // previousTasks lets a restore keep deadline/timezone values when the file predates those
+        // fields; S3 sync passes the local snapshot for the same reason.
         require(bytes.isNotEmpty()) { "备份文件为空" }
         require(bytes.size <= MAX_BYTES) { "备份文件超过 25 MB" }
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
@@ -170,6 +182,7 @@ object TaskBackup {
             require(organizerRows.length() <= MAX_TASKS) { "备份中的组织记录过多" }
             for (index in 0 until organizerRows.length()) {
                 val raw = organizerRows.optJSONObject(index) ?: error("第 ${index + 1} 条组织记录格式错误")
+                // Unknown kinds are skipped instead of failing so a newer backup stays readable.
                 val kind = OrganizerKind.fromWire(raw.optString("kind")) ?: continue
                 if (kind !in setOf(OrganizerKind.Tag, OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns)) continue
                 entries += decodeOrganizerEntry(kind, raw)
@@ -187,6 +200,7 @@ object TaskBackup {
                 entries += decodeOrganizerEntry(kind, raw)
             }
         }
+        // The organizer array and the legacy arrays can carry the same row; keep the first.
         return entries.distinctBy { it.kind to it.id }
     }
 
@@ -279,6 +293,7 @@ object TaskBackup {
             tagIdsJson = if (has("tagIdsJson")) optString("tagIdsJson", "").takeUnless { it == "null" }.orEmpty()
                 else remote.optJSONArray("tagIds")?.toString() ?: baseline.optJSONArray("tagIds")?.toString().orEmpty(),
             dueDate = optString("dueDate", ""),
+            // Missing field means a pre-deadline backup: keep what this device already knows.
             deadlineDate = readDeadlineDate(previous?.deadlineDate.orEmpty()),
             dueTime = optString("dueTime", ""),
             endDate = if (has("endDate")) optString("endDate", "").takeUnless { it == "null" }.orEmpty() else legacyString("endDate"),
@@ -286,6 +301,7 @@ object TaskBackup {
             timezone = optString("timezone", "").takeUnless { it == "null" }.orEmpty()
                 .ifBlank { previous?.timezone.orEmpty() },
             allDay = if (has("allDay") && !isNull("allDay")) optBoolean("allDay")
+            // Pre-allDay backups infer the flag from whether a clock time exists.
             else optString("dueTime", "").isBlank() && optString("endTime", "").isBlank(),
             url = if (has("url")) optString("url", "").takeUnless { it == "null" }.orEmpty() else legacyString("url"),
             reminderTimesJson = optString("reminderTimesJson", ""),
@@ -297,17 +313,21 @@ object TaskBackup {
             parentId = if (isNull("parentId")) null else optString("parentId").takeIf { it.isNotBlank() },
             completed = optBoolean("completed", false),
             completedAt = if (optBoolean("completed", false)) {
+                // Payloads that predate completedAt recover it from the stored remote snapshots;
+                // otherwise a restore would silently drop the completion time.
                 if (has("completedAt")) taskTimestamp(opt("completedAt"))
                 else runCatching { JSONObject(optString("httpRemoteJson")).opt("completedAt") }
                     .getOrNull().let(::taskTimestamp)
                     ?: taskTimestamp(remote.opt("completedTime")) ?: taskTimestamp(baseline.opt("completedTime"))
             } else null,
             pinned = optBoolean("pinned", false),
+            // S3-era payloads stored the rank as `sort`; both forms are accepted.
             sortOrder = parseTaskSortOrder(opt("sortOrder")) ?: parseTaskSortOrder(opt("sort")) ?: 0L,
             createdAt = optString("createdAt", "").ifBlank { error("任务 $id 缺少创建时间") },
             updatedAt = optLong("updatedAt", 0L),
             dirty = optBoolean("dirty", true),
             deleted = optBoolean("deleted", false),
+            // Older backups only had deleted + updatedAt; keep that as the trash timestamp.
             deletedAt = if (optBoolean("deleted", false)) taskTimestamp(opt("deletedAt")) ?: taskTimestamp(opt("updatedAt")) else null,
             purgedAt = if (optBoolean("deleted", false)) taskTimestamp(opt("purgedAt")) else null,
             restorePending = optBoolean("restorePending", false),
@@ -318,6 +338,8 @@ object TaskBackup {
             serverVersion = optLong("serverVersion", 0L),
             serverRevision = optLong("serverRevision", 0L),
             updatedBy = optString("updatedBy", ""),
+            // Restoring must not lower the edit counter below the server version it already knows,
+            // or the next echo acknowledgement would overwrite the restored content.
             localVersion = maxOf(optLong("localVersion", 0L), optLong("serverVersion", 0L)),
             httpRemoteJson = optString("httpRemoteJson", ""),
             httpConflictRemoteJson = optString("httpConflictRemoteJson", ""),

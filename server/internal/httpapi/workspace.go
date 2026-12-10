@@ -14,6 +14,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// EnsureWorkspace is called once at startup. It creates the configured default
+// workspace with its inbox, starter categories and board columns, then promotes
+// an instance admin if none exists. Both steps are idempotent.
 func EnsureWorkspace(db *gorm.DB, cfg config.Config, manager *external.Manager) error {
 	server := &Server{DB: db, Config: cfg, External: manager, auth: newAuthState()}
 	if err := server.ensureWorkspace(); err != nil {
@@ -37,6 +40,8 @@ func (s *Server) ensureInstanceAdmin() error {
 		var workspace store.Workspace
 		if err := tx.Where("id = ?", s.Config.WorkspaceID).First(&workspace).Error; err == nil &&
 			workspace.OwnerUserID != nil {
+			// Prefer the configured workspace owner so legacy deployments keep a
+			// predictable administrator after upgrading.
 			if err := tx.Where("id = ?", *workspace.OwnerUserID).First(&user).Error; err == nil {
 				return tx.Model(&store.User{}).
 					Where("id = ?", user.ID).
@@ -55,6 +60,8 @@ func (s *Server) ensureInstanceAdmin() error {
 	})
 }
 
+// RunBackgroundSync refreshes external calendars on a fixed interval until the
+// context is cancelled. The optional boot sync warms the cache after a restart.
 func RunBackgroundSync(ctx context.Context, cfg config.Config, manager *external.Manager) {
 	if cfg.ExternalSyncOnBoot {
 		go manager.SyncAllWorkspaces(ctx)
@@ -87,6 +94,9 @@ func (s *Server) ensureWorkspace() error {
 	})
 }
 
+// createWorkspaceTx seeds the structures every client assumes exist: the inbox
+// project, starter categories and the fixed inbox board columns, so clients can
+// rely on an existing inbox instead of special-casing a missing one.
 func (s *Server) createWorkspaceTx(
 	tx *gorm.DB,
 	workspaceID, ownerUserID, name string,
@@ -216,6 +226,8 @@ func lockWorkspace(tx *gorm.DB, id string) (store.Workspace, error) {
 }
 
 func (s *Server) writeInWorkspace(workspace *store.Workspace, write func(*gorm.DB) error) error {
+	// All writes take the workspace row lock first, so revision assignment and
+	// mutation receipt checks are serialized across concurrent devices.
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		locked, err := lockWorkspace(tx, workspace.ID)
 		if err != nil {

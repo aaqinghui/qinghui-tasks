@@ -1,3 +1,9 @@
+// Project, category and tag writes send a mutation ID and a base version so the
+// server can reject stale edits. Saved-filter writes use updatedAt/version with
+// last-write-wins semantics and do not send a mutation ID. Create IDs are derived
+// from idempotency keys, which keeps a retried create from making a second object;
+// filter keys are scoped to server and session.
+
 package cli
 
 import (
@@ -117,6 +123,8 @@ func newProjectUpdateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The API expects the full editable snapshot, so start from the
+			// server's current values and apply only the flags that changed.
 			current, err := resolveMetadataItem(items(raw["projects"]), args[0], "清单")
 			if err != nil {
 				return err
@@ -671,6 +679,8 @@ func newFilterDeleteCommand(app *App) *cobra.Command {
 func putOrganizer(
 	ctx context.Context, client *api.Client, kind, id, mutationID string, baseVersion int64, data any,
 ) (api.OrganizerResult, error) {
+	// baseVersion is the version the caller read; the server returns CONFLICT
+	// instead of overwriting a newer edit from another device.
 	encoded, err := json.Marshal(data)
 	if err != nil {
 		return api.OrganizerResult{}, NewError("INTERNAL", 1, err)
@@ -702,6 +712,8 @@ func metadataWriteTimestamp(item map[string]any) int64 {
 }
 
 func verifyFilterWrite(result api.FilterSyncResult, id, name string, criteria json.RawMessage, deleted bool) error {
+	// Filter sync is last-write-wins and may ignore an update whose timestamp is
+	// older; checking the echoed row catches that instead of reporting success.
 	for _, filter := range result.Filters {
 		if filter.ID != id {
 			continue
@@ -832,6 +844,8 @@ func metadataString(item map[string]any, key string) string {
 }
 
 func metadataInt64(item map[string]any, key string) int64 {
+	// Metadata is decoded into map[string]any, so numbers may arrive as float64,
+	// json.Number or string depending on the decoder path.
 	switch value := item[key].(type) {
 	case float64:
 		return int64(value)

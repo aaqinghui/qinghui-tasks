@@ -1,3 +1,8 @@
+// Organizer sync over the HTTP API: seed project/tag snapshots from /v1/metadata, pull the
+// organizer change feed by cursor, and push dirty rows with per-row mutation ids.
+// The endpoint is optional: a 404/405 marks organizer sync unsupported, so legacy servers still
+// sync projects/categories/board columns through /v1/metadata.
+// Harmony counterpart: harmony/entry/src/main/ets/data/OrganizerSync.ets.
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.OrganizerKey
@@ -89,6 +94,8 @@ internal class HttpOrganizerSync(
             val reply = try {
                 request("GET", "/v1/organizer/changes?since=$cursor&limit=200", null)
             } catch (error: HttpSyncFailure) {
+                // Older servers do not implement the feed; the caller then skips this pull and the
+                // tag/board-column pushes, while project push still runs.
                 if (error.status == 404 || error.status == 405) return false
                 throw error
             }
@@ -101,6 +108,7 @@ internal class HttpOrganizerSync(
             }
             val next = reply.getLong("nextCursor")
             val more = reply.getBoolean("hasMore")
+            // A page without cursor progress would loop forever; fail the sync instead.
             check(next >= cursor && (!more || next > cursor)) { "组织同步游标无进展" }
             store.applyPage(entities, next)
             if (!more) return true
@@ -109,6 +117,8 @@ internal class HttpOrganizerSync(
     }
 
     fun push(kind: OrganizerKind, dependencyReady: (String) -> Boolean = { true }) {
+        // Push order follows the dependency graph: tags need their project, board columns need the
+        // project, and day-plan items need the referenced tasks to exist on the server.
         store.rows(kind).filter { it.dirty && !it.hidden }.forEach { row ->
             val data = if (row.request.isBlank()) row.data else JSONObject(row.request).getJSONObject("data")
             val ready = when (kind) {
@@ -157,8 +167,11 @@ internal class HttpOrganizerSync(
         } catch (error: HttpSyncFailure) {
             val remote = error.body.snapshot(project)
             when {
+                // A true conflict carries the server entity so the user can compare and resolve.
                 error.status == 409 && error.code == "CONFLICT" && remote != null ->
                     store.reject(key, command, remote)
+                // Other client errors are permanent for this mutation: keep the edit and surface
+                // the failure instead of retrying it forever.
                 error.status in setOf(400, 404, 405, 409, 422) ->
                     store.reject(key, command, failure = when (error.status) {
                         404, 405 -> "服务器暂时无法接收这项编辑"

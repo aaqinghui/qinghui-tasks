@@ -1,3 +1,9 @@
+// Owns the WorkScheduler registration for background sync. Registration follows
+// the shared auto-sync target (HTTP owns the run when configured and enabled; S3
+// only takes over when HTTP does not claim it and never masks a missing HTTP
+// session). HarmonyOS enforces a minimum repeat cycle from control-policy
+// sync.backgroundFloorMinutes.harmony and may clamp it upward.
+// Android counterpart: sync/SyncWorkScheduler + BackgroundSyncWorker.
 import { common } from '@kit.AbilityKit';
 import { workScheduler } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -60,6 +66,8 @@ export class BackgroundSyncScheduler {
     }
     const s3Configured = (await this.s3Preferences.loadConfig()) !== undefined;
     const s3AutoSyncEnabled = await this.s3Preferences.getAutoSyncEnabled();
+    // One wake-up must resolve to exactly one transport; the shared policy keeps
+    // HTTP and S3 from both running for the same schedule.
     const decision = backgroundSyncDecision(
       autoSyncEnabled,
       authenticated,
@@ -90,6 +98,8 @@ export class BackgroundSyncScheduler {
   }
 
   requestImmediateSync(): void {
+    // One-shot wake used after a completion that should sync now; not persisted
+    // because the regular repeating work item remains the durable retry path.
     const spec = backgroundSyncWorkSpec();
     try {
       workScheduler.startWork({
@@ -163,6 +173,8 @@ export class BackgroundSyncScheduler {
   }
 
   releaseCurrent(workId: number = backgroundSyncWorkSpec().workId): void {
+    // Called after one execution with stopWork(..., false): false releases only
+    // the current run, keeping the repeating registration for future wakes.
     try {
       const info = this.workInfo();
       info.workId = workId;
@@ -194,6 +206,8 @@ export class BackgroundSyncScheduler {
     result.networkType = spec.networkType;
     result.isRepeat = spec.isRepeat;
     result.isPersisted = spec.isPersisted;
+    // getWorkStatus throws when the work id is unknown; any error is treated as
+    // "not registered" so reconcile can start it again.
     try {
       const info = await workScheduler.getWorkStatus(spec.workId);
       result.registered = true;
@@ -205,6 +219,8 @@ export class BackgroundSyncScheduler {
       result.networkType = info.networkType === workScheduler.NetworkType.NETWORK_TYPE_ANY
         ? BACKGROUND_SYNC_NETWORK_ANY
         : `${info.networkType}`;
+      // The platform may clamp the cycle upward; a longer cycle is fine, but a
+      // missing repeat/persistence/network match requires re-registration.
       result.matchesRequirements = result.repeatCycleTime >= spec.repeatCycleTime &&
         result.isRepeat &&
         result.isPersisted &&

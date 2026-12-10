@@ -1,3 +1,9 @@
+// Loads persisted tasks and appearance rules into immutable form snapshots.
+// Snapshot JSON is the contract with the ArkUI cards and is treated as
+// untrusted when decoded. The workspace hash is read before and after the task
+// read so an account switch during loading triggers a retry instead of a
+// snapshot whose label and rows may come from different accounts.
+// Android counterpart: WidgetTaskData.kt / WeekCalendarWidgetData.kt.
 import { AppPreferences } from '../data/AppPreferences';
 import { readAppearanceProfile } from '../theme/AppearancePreferences';
 import { AppearanceRules, ResolvedAppearancePage, appearanceDevicePreferences } from '../theme/AppearanceRules';
@@ -19,11 +25,16 @@ import {
 } from './WeekFormProjection';
 
 async function currentAccountScope(): Promise<string> {
+  // The raw workspace id must never enter form binding data; the hash only
+  // lets the card detect that a snapshot belongs to another account.
   const account = await HttpSettingsStore.shared().getAccount();
   return taskFormAccountScope(account === undefined ? '' : account.workspaceId);
 }
 
 async function loadFormAppearance(context: common.Context, systemDark: boolean): Promise<TaskFormAppearance> {
+  // Appearance rules are shared with the app UI. Profiles written before the v2
+  // appearance store fall back to AppPreferences so cards do not render with
+  // default colors after an upgrade.
   const profile = await readAppearanceProfile(context);
   const rules = profile?.rules ?? new AppearanceRules();
   const legacy = AppPreferences.shared();
@@ -68,6 +79,9 @@ export async function loadTaskFormSnapshot(
 
   const appearance = await loadFormAppearance(context, dark);
 
+  // An account switch can land between the scope read and the task read. Retry
+  // once to avoid emitting a snapshot whose label and rows came from different
+  // accounts.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const before = await currentAccountScope();
     const tasks: Task[] = await TaskRepository.shared().getAllTasks();
@@ -96,6 +110,8 @@ export async function loadWeekFormSnapshot(
 
   const appearance = await loadFormAppearance(context, dark);
 
+  // Same scope-switch guard as the today card: the week snapshot must describe
+  // one workspace even if sign-in changes mid-read.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const before = await currentAccountScope();
     const tasks: Task[] = await TaskRepository.shared().getAllTasks();

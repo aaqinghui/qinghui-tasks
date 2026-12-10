@@ -112,6 +112,16 @@ private fun Modifier.clearFocusOnTap(
     }
 }
 
+/**
+ * Assistant page: observes the process-scoped [AgentRuntimeHost], renders snapshots, markdown,
+ * thinking and tool calls, and owns the sub-pages (history, settings, providers, prompts, system
+ * prompt, tools).
+ *
+ * State is derived from host events rather than replayed locally. Approvals are dismissed when the
+ * runtime goes idle, and destructive writes require a second confirmation. Do not add network or
+ * database calls here; the host and its tool store own them. Harmony counterpart:
+ * harmony/entry/src/main/ets/components/AgentPage.ets; shared UX: docs/AGENT_PAGE_UX.md.
+ */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentPage(
@@ -129,6 +139,7 @@ internal fun AgentPage(
     val promptStore = remember(context) { AgentPromptStore(context) }
     val scope = rememberCoroutineScope()
 
+    // Page state mirrored from the host; the host remains the source of truth for messages.
     var profiles by remember { mutableStateOf(configStore.profiles()) }
     var activeProfileId by remember { mutableStateOf(configStore.activeProfileId()) }
     var activeProfileHasKey by remember {
@@ -218,6 +229,7 @@ internal fun AgentPage(
     }
 
     LaunchedEffect(pageActive) {
+        // Switching main sections closes child pages so back always returns to the visible section.
         if (!pageActive && subPage != null) {
             closePage()
         }
@@ -241,6 +253,8 @@ internal fun AgentPage(
         deleteConfirm = null
     }
 
+    // Host events drive the conversation; explicit local resets (for example deleting the
+    // current conversation) also mutate it.
     fun applyEvent(event: JSONObject) {
         when (event.optString("type")) {
             "agentReady" -> {
@@ -276,6 +290,7 @@ internal fun AgentPage(
                     error = failure.optString("detail").ifBlank { failure.optString("reason") }
                 }
                 if (event.optString("status") == "idle") {
+                    // Idle means the runtime dropped the approval; resolve it as rejected locally.
                     approval?.let { host.approveInRuntime(it.operationId, false) }
                     approval = null
                     deleteConfirm = null
@@ -352,6 +367,7 @@ internal fun AgentPage(
         }
     }
 
+    // Replay the host's cached snapshots before subscribing, so a recomposed page is never blank.
     LaunchedEffect(host) {
         host.lastSnapshot()?.let { raw ->
             runCatching { applyEvent(JSONObject(raw)) }
@@ -369,12 +385,15 @@ internal fun AgentPage(
     }
 
     LaunchedEffect(imeVisible) {
+        // Losing the IME must clear Compose focus too, or the caret stays active without a keyboard.
         if (imeWasVisible && !imeVisible) {
             focusManager.clearFocus(force = true)
         }
         imeWasVisible = imeVisible
     }
 
+    // Follow the latest message only while the user has not scrolled away; contentRevision covers
+    // markdown blocks that change without changing the snapshot text length.
     val bottomThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
     val atBottom by remember {
         derivedStateOf {
@@ -477,6 +496,8 @@ internal fun AgentPage(
             previousProfile?.api != target.api ||
             previousProfile?.baseUrl != target.baseUrl
         if (restart) {
+            // Provider, protocol or endpoint changes need a new runtime; model-only switches are
+            // applied by the runtime in place.
             connecting = true
             approval = null
             deleteConfirm = null
@@ -503,6 +524,7 @@ internal fun AgentPage(
     BackHandler(enabled = pageActive && subPage != null) {
         when (subPage) {
             AgentSubPage.Providers -> {
+                // Back from an empty provider list closes to the chat; otherwise it returns to settings.
                 if (profiles.isEmpty()) closePage() else openPage(AgentSubPage.Settings)
             }
             else -> closePage()
@@ -775,6 +797,8 @@ internal fun AgentPage(
         }
     }
 
+    // Sub-pages are full-window and replace the main page in composition; the page state is
+    // hoisted in AgentPage, so returning restores the conversation unchanged.
     if (subPage == AgentSubPage.History) {
         AgentHistoryPage(
             conversations = conversations,
@@ -1023,6 +1047,7 @@ internal fun AgentPage(
         )
     }
 
+    // Approvals only surface while the agent page is active; a background page must not prompt.
     if (pageActive && subPage == null) {
         approval?.let { pending ->
             AgentApprovalSheet(

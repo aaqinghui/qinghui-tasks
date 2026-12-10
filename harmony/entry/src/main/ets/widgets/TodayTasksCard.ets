@@ -1,3 +1,8 @@
+// ArkUI form card for the today_tasks widget. Task selection, ordering and
+// truncation all happen in TaskFormProjection before the binding is published,
+// so this card only decodes the snapshot and posts actions. Router actions open
+// EntryAbility; completion messages go to EntryFormAbility.
+// Android counterpart: TodayTasksWidgetProvider / TodayTasksWidgetService.
 import { TaskFormAppearance, decodeTaskFormAppearance } from '../forms/TaskFormAppearance';
 import {
   decodeTaskFormSnapshot,
@@ -30,6 +35,8 @@ interface CardTaskActionParams {
 @Entry(localStorage)
 @Component
 struct TodayTasksCard {
+  // Form Kit replaces binding data in place; each observed field re-decodes the
+  // immutable snapshot instead of mutating card state incrementally.
   @LocalStorageProp('snapshotJson') @Watch('onSnapshotChanged')
   snapshotJson: string = '';
   @LocalStorageProp('appearanceJson') @Watch('onAppearanceChanged')
@@ -98,6 +105,8 @@ struct TodayTasksCard {
   }
 
   private completeTask(item: TaskFormItem): void {
+    // Message actions stay inside the form provider; the extension owns the
+    // write so it can refresh all cards, reminders and sync afterward.
     postCardAction(this, {
       action: 'message',
       params: {

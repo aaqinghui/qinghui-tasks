@@ -7,6 +7,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * Locks the Agent tool contract: result shapes, approval gating, operation idempotency,
+ * read-only external events, and batch partial success.
+ *
+ * The Harmony suite (AgentToolExecutor.test.ets) covers the same behaviors. When tool
+ * semantics change, update both suites so the platforms cannot drift silently.
+ */
 class AgentToolExecutorTest {
     private fun executor(
         store: InMemoryAgentToolStore = InMemoryAgentToolStore(),

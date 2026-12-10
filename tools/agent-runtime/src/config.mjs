@@ -4,6 +4,9 @@
 // Everything below infers the provider/api/thinking defaults from that shape so
 // the old configuration keeps starting without losing baseUrl, model or apiKey.
 
+// Runtime-side copies of the shared contract defaults; the native pages read the same values
+// from design/parity/control-policy.json (agent.*). Change both together or the settings UI
+// and the running provider disagree.
 export const PROVIDER_IDS = ["opencode-go", "deepseek", "openai", "anthropic", "google", "custom"];
 export const BUILTIN_PROVIDER_IDS = ["opencode-go", "deepseek", "openai", "anthropic", "google"];
 export const API_IDS = [
@@ -107,6 +110,8 @@ function parseArray(value) {
   return null;
 }
 
+// Identity is provider+api+id, so the same model id may exist under different protocols.
+// Unknown providers become `custom`; the list is capped to bound the runtime config payload.
 function normalizeCustomModels(raw, provider, api) {
   const items = parseArray(raw);
   if (!items) {
@@ -150,6 +155,12 @@ export function normalizeThinkingLevel(value) {
 /**
  * Normalize any host configuration (old or new) into the runtime shape.
  * Unknown fields such as `memoryStorage` and `databaseName` are preserved.
+ *
+ * Migration rules (docs/AGENT_PAGE_OVERHAUL.md 11.2): missing provider is inferred from
+ * baseUrl, unknown provider becomes custom, unknown/missing api falls back to the preset
+ * default, and a missing keyProvider binds to the inferred provider. `enabledTools` is only
+ * deleted when the field is absent (meaning "all"); an explicit empty array stays empty and
+ * means all tools are off.
  */
 export function normalizeConfig(raw) {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -173,6 +184,8 @@ export function normalizeConfig(raw) {
   const rawApi = text(source.api);
   const api = API_IDS.includes(rawApi) ? rawApi : defaultApiFor(provider);
   const baseUrl = text(source.baseUrl) || defaultBaseUrlFor(provider, api);
+  // A saved model may not be in the catalog; settings still needs to round-trip it, so the
+  // value is kept verbatim and the catalog adds a minimal fallback entry.
   const model = text(source.model) || DEFAULT_MODEL;
   const providerName = text(source.providerName) ||
     (provider === "custom" && rawProvider.length > 0 && rawProvider !== "custom"

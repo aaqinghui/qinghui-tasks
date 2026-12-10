@@ -1,3 +1,8 @@
+// Builds local reminder plans for tasks and recurring occurrences. Times are device-local wall
+// clock; triggerAt is epoch milliseconds. Only future reminders inside the policy window and caps
+// survive. Snoozes are preserved across reconciles only while the task/occurrence, schedule date
+// and reminder time still match (ReminderRegistry identifies bindings). Counterpart:
+// app/src/main/java/com/qinghui/tasks/notifications/NotificationScheduler.kt.
 import { Task } from './TaskModels';
 import {
   addDaysIso,
@@ -67,6 +72,7 @@ function validClock(value: string): boolean {
 }
 
 export function effectiveReminderTimes(task: Task): string[] {
+  // The schedule clock is itself a reminder; explicit reminderTimes add extra slots, deduplicated.
   const times: string[] = [];
   const scheduleClock = QhControlPolicy.normalizeReminderClock(task.scheduleTime);
   if (scheduleClock.length > 0 && times.indexOf(scheduleClock) < 0) {
@@ -81,6 +87,7 @@ export function effectiveReminderTimes(task: Task): string[] {
   return times;
 }
 
+/** Epoch millis for a wall-clock date/time in the device zone; -1 when any part is malformed. */
 export function localTimestamp(isoDate: string, clock: string): number {
   if (!isValidIsoDate(isoDate) || !validClock(clock)) {
     return -1;
@@ -98,6 +105,7 @@ export function localTimestamp(isoDate: string, clock: string): number {
   ).getTime();
 }
 
+/** Epoch millis for a wall-clock date/time at a fixed UTC offset given in minutes east of UTC. */
 export function timestampAtOffset(
   isoDate: string,
   clock: string,
@@ -170,6 +178,8 @@ function taskPlans(
     task,
     today,
     endDate,
+    // Expand a bounded number first, then keep the earliest maxPerTask plans, so a long daily
+    // series cannot crowd the global plan list.
     options.maxPerTask * 4
   );
   const plans: ReminderPlan[] = [];
@@ -266,6 +276,8 @@ export function preservedSnoozePlans(
     byId[task.id] = task;
   });
   const plans: ReminderPlan[] = [];
+  // A snooze survives only while it still matches an active occurrence; task edits drop it
+  // instead of firing a reminder for a stale time.
   bindings.forEach((binding: ReminderBinding) => {
     if (!binding.isSnooze || binding.triggerAt <= nowEpoch) {
       return;

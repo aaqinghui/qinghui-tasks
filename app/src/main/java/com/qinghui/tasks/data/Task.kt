@@ -90,9 +90,14 @@ data class Task(
     }
     val scheduleDate: String get() = dueDate.ifBlank { endDate }
     val scheduleTime: String get() = dueTime.ifBlank { endTime }
+    /**
+     * Date a reminder is anchored to. When only an end time is set the reminder belongs to the end
+     * date; otherwise it follows the schedule date.
+     */
     val reminderDate: String
         get() = if (dueTime.isBlank() && endTime.isNotBlank()) endDate.ifBlank { scheduleDate } else scheduleDate
     val hasHttpSyncConflict: Boolean get() = httpConflictRemoteDeleted || httpConflictRemoteJson.isNotBlank()
+    /** True when any stored payload proves this task has a server or S3 copy; purely local rows return false. */
     val hasRemoteCopy: Boolean
         get() = baselineJson.isNotBlank() ||
             remoteJson.isNotBlank() ||
@@ -118,6 +123,8 @@ data class Task(
     )
 
     fun withRepeatInstanceCompletion(date: String, value: Boolean): Task {
+        // Per-instance completion lives inside repeatJson, not on the series row, so the series
+        // stays one sync entity and every device projects the same occurrence state.
         val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
         val instances = repeat.optJSONObject("instances") ?: JSONObject()
         val state = instances.optJSONObject(date) ?: JSONObject()
@@ -134,6 +141,8 @@ data class Task(
     }
 
     fun withRepeatInstanceSkipped(date: String): Task {
+        // Skipping adds the original date to excludeDates, which removes it from projections on
+        // every device without deleting the series rule.
         val repeat = runCatching { JSONObject(repeatJson) }.getOrElse { JSONObject() }
         val excluded = repeat.optJSONArray("excludeDates") ?: JSONArray()
         val existing = (0 until excluded.length()).map { excluded.optString(it) }
@@ -176,6 +185,7 @@ data class Task(
     }
 
     companion object {
+        /** Unique id for a newly created local task; ids are opaque to the server and other clients. */
         fun newTaskId(): String {
             val suffix = UUID.randomUUID().toString().replace("-", "").take(7)
             return "reminder_${System.currentTimeMillis()}_$suffix"

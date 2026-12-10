@@ -1,3 +1,8 @@
+// Pure projection for the five-day week card. The window starts at today rather
+// than a calendar week, matching the Android widget; day count and visible rows
+// come from design/parity/control-policy.json. The snapshot is serialized into
+// Form Kit binding data and decoded defensively by the card.
+// Android counterpart: WeekCalendarWidgetData.kt.
 import { Task } from '../data/TaskModels';
 import { addDaysIso, isValidIsoDate } from '../data/RepeatProjection';
 import { buildCalendarTaskBuckets } from '../data/CalendarMatrixLogic';
@@ -6,6 +11,8 @@ import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export const WEEK_FORM_NAME: string = 'week_calendar';
 export const WEEK_FORM_DIMENSION_4X4: string = '4*4';
+// Five rolling days from today, not Monday-Sunday; Android uses the same window
+// so both widgets show the same columns on the same date.
 export const WEEK_FORM_DAY_COUNT: number = QhControlPolicy.widgetWeekDays;
 export const WEEK_FORM_VISIBLE_TASKS: number = QhControlPolicy.widgetWeekVisibleTasks;
 export const WEEK_FORM_ACTION_CALENDAR: string = 'calendar';
@@ -169,6 +176,8 @@ export function weekFormDateLabel(date: string, today: string): string {
 }
 
 export function weekFormTimeLabel(task: Task, date: string): string {
+  // A multi-day task only shows a clock on its start date; other covering days
+  // read as all-day so the slot does not imply a separate start.
   return task.scheduleDate === date && task.scheduleTime.length > 0 ? task.scheduleTime : '全天';
 }
 
@@ -191,6 +200,8 @@ export function weekFormOverlaps(task: Task, dayTasks: Task[]): boolean {
     return false;
   }
   const parsedEnd = clockMinutes(task.endTime);
+  // Without an end time, treat a timed task as 30 minutes so overlap detection
+  // does not depend on the optional end field.
   const end = parsedEnd > start ? parsedEnd : start + 30;
   return dayTasks.some((other: Task) => {
     if (other.id === task.id || other.scheduleDate !== task.scheduleDate || other.scheduleTime.length === 0) {
@@ -207,6 +218,8 @@ export function weekFormOverlaps(task: Task, dayTasks: Task[]): boolean {
 }
 
 function weekTask(task: Task): WeekFormTask {
+  // Repeat instances keep the series id plus occurrence date so completing from
+  // the card can target exactly one occurrence.
   return new WeekFormTask(
     task.id,
     task.repeatSeriesId.length > 0 ? task.repeatSeriesId : task.id,
@@ -267,6 +280,8 @@ export function decodeWeekFormSnapshot(raw: string): WeekFormSnapshot {
   }
   try {
     const decoded = JSON.parse(raw) as WeekFormSnapshotJson;
+    // Form binding data is untrusted after upgrades; cap days/tasks and drop
+    // entries without ids rather than rendering an oversized or broken card.
     const days: WeekFormDay[] = [];
     const rawDays = Array.isArray(decoded.days) ? decoded.days : [];
     rawDays.slice(0, WEEK_FORM_DAY_COUNT).forEach((day: WeekFormDayJson) => {
