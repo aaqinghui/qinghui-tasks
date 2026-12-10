@@ -74,15 +74,17 @@ internal fun visibleTasksForPage(
             }
         }
         .filter { task ->
-            targetTab !in setOf(TaskTab.Inbox, TaskTab.Lists) || criteria.matches(task, actualTodayDate)
+            targetTab !in setOf(TaskTab.Inbox, TaskTab.Lists) || criteria.matchesTaskPage(task, actualTodayDate)
         }
         .filter { it.matchesTaskQuery(query, projectById, kanbanStatuses) }
         .toList()
     val mode = if (targetTab == TaskTab.Inbox || targetTab == TaskTab.Lists) taskSortMode else TaskSortMode.Date
     val project = manualSortProjectId(targetTab, criteria.projectId, fromSavedFilter = false)
     if (mode == TaskSortMode.Manual && project != null && visible.size > 1) {
-        val visibleIds = visible.mapTo(hashSetOf()) { it.id }
-        return tasksInManualOrder(tasks.filter { it.projectId == project }).filter { it.id in visibleIds }
+        val order = tasksInManualOrder(tasks.filter { it.projectId == project })
+            .mapIndexed { index, task -> task.id to index }
+            .toMap()
+        return visible.sortedBy { order[it.repeatSeriesId ?: it.id] ?: Int.MAX_VALUE }
     }
     val comparator = taskListComparator(mode, tasks.associateBy { it.id })
     if (plannedIds.isEmpty()) return visible.sortedWith(comparator)
@@ -119,11 +121,17 @@ internal fun Task.matchesTaskQuery(
 ): Boolean {
     if (query.isEmpty()) return true
     fun String.matches() = contains(query, ignoreCase = true)
+    val tagQuery = if (QhControlPolicy.searchTagHashPrefix && query.startsWith("#")) {
+        query.drop(1)
+    } else {
+        query
+    }
+    fun String.matchesTag() = tagQuery.isNotEmpty() && contains(tagQuery, ignoreCase = true)
     fun field(name: String) = name in QhControlPolicy.searchViewFields
     return (field("title") && title.matches()) ||
         (field("note") && note.matches()) ||
         (field("url") && url.matches()) ||
         (field("checklist") && checklistItems.any { it.title.matches() }) ||
-        (field("tag") && projectsById[projectId]?.tags?.any { it.id in tagIds && it.name.matches() } == true) ||
+        (field("tag") && projectsById[projectId]?.tags?.any { it.id in tagIds && it.name.matchesTag() } == true) ||
         (field("status") && kanbanStatusLabel(kanbanStatus, statuses, projectId).matches())
 }

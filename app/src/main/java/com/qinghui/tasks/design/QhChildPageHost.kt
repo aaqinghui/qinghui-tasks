@@ -114,8 +114,8 @@ internal fun <T : Any> QhChildPageHost(
             motion.settle(1f)
         }
     }
-    if (handleBack) {
-        QhPageBackGesture(motion, active = page != null && destination != null) {
+    if (handleBack && page != null && destination != null) {
+        QhPageBackGesture(motion) {
             if (currentDestination == page) onBack()
         }
     }
@@ -152,24 +152,19 @@ internal fun <T : Any> QhChildPageHost(
 }
 
 @Composable
-internal fun QhPageBackGesture(motion: QhChildPageMotion<*>, active: Boolean = true, onBack: () -> Unit) {
-    val stillActive by rememberUpdatedState(active)
+internal fun QhPageBackGesture(motion: QhChildPageMotion<*>, onBack: () -> Unit) {
     val latestBack by rememberUpdatedState(onBack)
     val scope = rememberCoroutineScope()
     PredictiveBackHandler { events ->
-        if (!stillActive) {
-            events.collect {}
-            return@PredictiveBackHandler
-        }
         val start = motion.progress.value
         val animateGesture = coroutineContext[MotionDurationScale]?.scaleFactor != 0f
         try {
             events.collect { event ->
                 if (animateGesture) motion.progress.snapTo(start * (1f - event.progress.coerceIn(0f, 1f)))
             }
-            if (stillActive) latestBack()
+            latestBack()
         } catch (cancelled: CancellationException) {
-            if (stillActive && motion.displayed != null) scope.launch { motion.settle(1f) }
+            if (motion.displayed != null) scope.launch { motion.settle(1f) }
             throw cancelled
         }
     }

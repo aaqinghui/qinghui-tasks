@@ -137,6 +137,8 @@ class TaskManualOrderDeviceTest {
                     "restore_pending",
                     "updated_by",
                     "local_version",
+                    "timezone",
+                    "all_day",
                 )) {
                     it.execSQL("ALTER TABLE tasks DROP COLUMN $column")
                 }
@@ -146,7 +148,7 @@ class TaskManualOrderDeviceTest {
                 it.version = 12
             }
             TaskDatabase(context, name).use { migrated ->
-                assertEquals(old, migrated.byId(old.id))
+                assertEquals(old.copy(timezone = ""), migrated.byId(old.id))
                 val sending = migrated.byId(oldSynced.id)!!
                 assertEquals(2048L, sending.sortOrder)
                 val entry = requireNotNull(migrated.stageHttpMutation(sending, JSONObject()

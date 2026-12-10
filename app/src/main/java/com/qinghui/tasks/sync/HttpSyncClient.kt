@@ -14,6 +14,7 @@ import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.parseSavedTaskFilter
+import com.qinghui.tasks.data.sameTaskContent
 import com.qinghui.tasks.data.toFilterJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -193,16 +194,26 @@ class HttpSyncClient(context: Context) {
                     val remotePurgedAt = taskTimestamp(entity.opt("purgedAt"))
                     val remoteKnowsPurge = entity.has("purgedAt")
                     val trash = mergeRemoteTrashDeletion(base, remotePurgedAt, remoteKnowsPurge)
-                    rows[id] = base.markDeleted(deletedAt, pending = false).copy(
+                    val applied = base.markDeleted(deletedAt, pending = false).copy(
                         deletedAt = deletedAt, serverVersion = remoteVersion, serverRevision = revision,
                         purgedAt = trash.purgedAt,
                         dirty = trash.dirty,
                         httpRemoteJson = entity.put("deletedAt", deletedAt).toString(),
                         httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
                     )
+                    rows[id] = if (current != null && !sameTaskContent(current, applied)) {
+                        applied.copy(localVersion = maxOf(applied.localVersion, current.localVersion + 1))
+                    } else {
+                        applied
+                    }
                 }
             } else {
-                rows[id] = taskFromHttp(entity, revision, current)
+                val applied = taskFromHttp(entity, revision, current)
+                rows[id] = if (current != null && !sameTaskContent(current, applied)) {
+                    applied.copy(localVersion = maxOf(applied.localVersion, current.localVersion + 1))
+                } else {
+                    applied
+                }
             }
         }
         repository.applySyncResult(rows.values.toList(), observed.values.filterNotNull(), emptySet())

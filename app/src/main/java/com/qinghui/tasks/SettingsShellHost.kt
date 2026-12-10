@@ -290,6 +290,9 @@ internal fun SettingsShellHost(
         } else {
             null
         },
+        // The root settings page has no parent transition to drive; a plain back
+        // callback closes it reliably with both key and predictive back.
+        predictiveBack = false,
     ) {
         QhChildPageHost(
             motion,
@@ -348,4 +351,5 @@ internal fun SettingsShellHost(
             },
         )
     }
+
 }

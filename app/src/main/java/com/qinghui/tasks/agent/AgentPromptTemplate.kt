@@ -1,7 +1,10 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.interaction.QhControlPolicy
+
 /** Mirrors the shared runtime's template rules so the editor can reject bad input before saving. */
-object AgentPromptTemplate {    const val MAX_LENGTH = 2000
+object AgentPromptTemplate {
+    const val MAX_LENGTH = QhControlPolicy.agentPromptMaxLength
 
     val variables: List<Pair<String, String>> = listOf(
         "time" to "当前时间，例如 14:30",

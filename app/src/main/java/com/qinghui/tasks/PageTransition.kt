@@ -37,9 +37,9 @@ internal fun Modifier.qhShellPageLayer(motion: QhChildPageMotion<*>): Modifier {
 
 @Composable
 internal fun PageBackHandler(predictive: Boolean = true, onBack: () -> Unit) {
+    if (LocalPageLeaving.current) return
     val motion = LocalPageMotion.current
-    if (LocalPageLeaving.current) BackHandler { }
-    else if (motion != null && predictive) QhPageBackGesture(motion, onBack = onBack)
+    if (motion != null && predictive) QhPageBackGesture(motion, onBack = onBack)
     else BackHandler(onBack = onBack)
 }
 
@@ -47,6 +47,7 @@ internal fun PageBackHandler(predictive: Boolean = true, onBack: () -> Unit) {
 internal fun PageTransition(
     visible: Boolean,
     onBack: (() -> Unit)? = null,
+    predictiveBack: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // The child host owns the exit lifetime; don't keep a second retained flag that can outlive it.
@@ -57,7 +58,7 @@ internal fun PageTransition(
     QhChildPageHost(motion, if (visible) Unit else null, handleBack = false, onBack = {},
         modifier = Modifier.qhShellPageLayer(motion), backgroundColor = Canvas) {
         CompositionLocalProvider(LocalPageMotion provides motion, LocalPageLeaving provides !visible) {
-            if (onBack != null) PageBackHandler(onBack = onBack)
+            if (onBack != null && visible) PageBackHandler(predictive = predictiveBack, onBack = onBack)
             content()
         }
     }
