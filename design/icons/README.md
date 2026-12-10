@@ -51,7 +51,7 @@ design/icons/
 
 ## 审核状态
 
-- 共享源按 [icons.json](icons.json) 的语义名与 `svg/` 逐项对应。各端导出进度见[跨端复盘](../../docs/UI_REVIEW_2026-11-26.md)。
+- 共享源按 [icons.json](icons.json) 的语义名与 `svg/` 逐项对应。各端导出进度见[跨端复盘](../../docs/archive/UI_REVIEW_2026-11-26.md)。
 - `QhIcons.kt` 内部临时 Material 映射为 0。
 - `tools/qh_usage_audit.sh` 继续分别统计页面层直接 Material Icons 导入和
   QhIcon 内部临时映射，防止后续回退。

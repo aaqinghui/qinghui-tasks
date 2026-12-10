@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，本次组件和导航实现见[鸿蒙 0.2 对照](UI_PARITY_0_2.md)，此前的安卓 1.7.7 走查见[历史对齐记录](ANDROID_PARITY_1_7_7.md)。当前实现包括：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，本次组件和导航实现见[鸿蒙 0.2 对照](../archive/harmony/UI_PARITY_0_2.md)，此前的安卓 1.7.7 走查见[历史对齐记录](../archive/harmony/ANDROID_PARITY_1_7_7.md)。当前实现包括：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、未来 7 天、所有任务、清单、分类及命名筛选器均可作任务主页；
@@ -40,7 +40,7 @@
 Form Kit 约束见 `FORM_KIT.md`。
 
 设置、任务编辑器和快速录入的 M15 对齐结果见
-`M15_SETTINGS_EDITOR_QUICK_ADD.md`。
+`../archive/harmony/M15_SETTINGS_EDITOR_QUICK_ADD.md`。
 
 页面的具体调用点登记在[两端呈现目录](../../design/parity/presentations.json)。`Index` 保存任务或外部日程的稳定身份，列表和搜索共用一次详情呈现。系统导航管理整屏页面的返回，`QhModalFrame` 管居中弹层的遮罩和返回顺序，`QhProgressMotion` 管取消与接续。月历自己决定选哪一天，抽屉自己决定停在哪一侧。新页面可按操作查[组件入口](COMPONENTS.md)和[ArkUI 接入实例](ARKUI_INTERACTIONS.md#dialog-ownership)。
 
@@ -339,7 +339,7 @@ Hypium 共 173 个用例，覆盖任务、重复、日历矩阵、六视图投�
 Form Kit 新增今日/周历投影、未来回退、空态、重复实例、尺寸、账号快照和深链参数测试。
 后台同步新增注册/取消决策、周期下限、联网条件、无会话退出、401、单次失败、
 进程内互斥和 dirty 落库绑定一致性测试。
-详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
+详细结果见 `../archive/harmony/PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
 

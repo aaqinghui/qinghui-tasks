@@ -6,7 +6,7 @@
 
 做双端功能先读[体验一致性](EXPERIENCE_CONSISTENCY.md)：目标不是两端各有一个同名功能，而是同一个用户经历同一段入口、操作、状态、反馈和返回。先写共同体验，再选平台组件。
 
-与既有流程相同时可查[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。历史取舍和平台差异见[界面与组件复盘](UI_REVIEW_2026-11-26.md)。
+与既有流程相同时可查[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。历史取舍和平台差异见[界面与组件复盘](archive/UI_REVIEW_2026-11-26.md)。
 
 ## 1. 视觉方向
 
