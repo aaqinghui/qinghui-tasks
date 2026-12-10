@@ -760,6 +760,9 @@
         "icon": {
           "type": "string"
         },
+        "projectId": {
+          "type": "string"
+        },
         "isFixed": {
           "type": "boolean"
         },

@@ -58,12 +58,22 @@ data class AgentFilter(
     val version: Long = 1,
 )
 
+data class AgentKanbanStatus(
+    val id: String,
+    val name: String,
+    val projectId: String = "",
+    val color: String = "",
+    val sort: Int = 0,
+    val version: Long = 1,
+)
+
 data class AgentMetadataSnapshot(
     val revision: Long,
     val projects: List<AgentProject>,
     val categories: List<AgentCategory>,
     val tags: List<AgentTag> = emptyList(),
     val filters: List<AgentFilter> = emptyList(),
+    val kanbanStatuses: List<AgentKanbanStatus> = emptyList(),
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "revision" to revision,
@@ -97,7 +107,16 @@ data class AgentMetadataSnapshot(
             )
         },
         "folders" to emptyList<Any>(),
-        "kanbanStatuses" to emptyList<Any>(),
+        "kanbanStatuses" to kanbanStatuses.map { status ->
+            mapOf(
+                "id" to status.id,
+                "name" to status.name,
+                "projectId" to status.projectId,
+                "color" to status.color,
+                "sort" to status.sort,
+                "version" to status.version,
+            )
+        },
     )
 }
 

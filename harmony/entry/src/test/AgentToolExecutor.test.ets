@@ -367,6 +367,15 @@ export default function agentToolExecutorTest() {
       expect(tooLongResult.ok).assertFalse();
       expect(tooLongResult.code).assertEqual('INVALID_ARGUMENT');
 
+      const unknown = new TaskUpdateInput();
+      unknown.taskId = created.id;
+      unknown.expectedVersion = 1;
+      unknown.patch.kanbanStatus = 'missing-column';
+      unknown.patch.mark('kanbanStatus');
+      const unknownResult = executor.execute('task_update', unknown, 'update-kanban-unknown', AgentApproval.previewConfirmed);
+      expect(unknownResult.ok).assertFalse();
+      expect(unknownResult.code).assertEqual('INVALID_ARGUMENT');
+
       const negative = new TaskUpdateInput();
       negative.taskId = created.id;
       negative.expectedVersion = 1;

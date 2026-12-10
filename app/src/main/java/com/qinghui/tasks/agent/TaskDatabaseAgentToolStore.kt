@@ -43,6 +43,7 @@ class TaskDatabaseAgentToolStore(
     private val projectStore = TaskProjectStore(appContext)
     private val categoryStore = TaskCategoryStore(appContext)
     private val filterStore = TaskFilterStore(appContext)
+    private val kanbanStatusStore = com.qinghui.tasks.sync.TaskKanbanStatusStore(appContext)
 
     override suspend fun metadata(): AgentMetadataSnapshot {
         val projects = projectStore.all()
@@ -66,6 +67,15 @@ class TaskDatabaseAgentToolStore(
             categories = categories.map { it.toAgentCategory() },
             tags = tags,
             filters = filters.map { it.toAgentFilter() },
+            kanbanStatuses = kanbanStatusStore.all().map { status ->
+                AgentKanbanStatus(
+                    id = status.id,
+                    name = status.name,
+                    projectId = status.projectId,
+                    color = status.color,
+                    sort = status.sort,
+                )
+            },
         )
     }
 

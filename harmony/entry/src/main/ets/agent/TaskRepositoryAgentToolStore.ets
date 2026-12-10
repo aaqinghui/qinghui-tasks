@@ -8,6 +8,7 @@ import {
   AgentCategory,
   AgentChecklistItem,
   AgentFilter,
+  AgentKanbanStatus,
   AgentMetadataSnapshot,
   AgentMutation,
   AgentOperation,
@@ -72,7 +73,26 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       categories.reduce((max: number, category: TaskCategory) => Math.max(max, category.updatedAt), 0),
       filters.reduce((max: number, filter: SavedTaskFilter) => Math.max(max, filter.updatedAt), 0)
     );
-    return new AgentMetadataSnapshot(revision, agentProjects, agentCategories, agentTags, agentFilters);
+    const statuses: AgentKanbanStatus[] = [
+      new AgentKanbanStatus('doing', '进行中'),
+      new AgentKanbanStatus('short_term', '短期'),
+      new AgentKanbanStatus('long_term', '长期'),
+      new AgentKanbanStatus('completed', '已完成'),
+      new AgentKanbanStatus('abandoned', '放弃'),
+    ];
+    const seen = new Set<string>(statuses.map((status: AgentKanbanStatus) => `\n${status.id}`));
+    for (const entry of this.repository.getBoardColumnsSync()) {
+      const projectId = entry[0];
+      for (const column of entry[1]) {
+        const key = `${projectId}\n${column.id}`;
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        statuses.push(new AgentKanbanStatus(column.id, column.name, projectId, column.color, column.sort));
+      }
+    }
+    return new AgentMetadataSnapshot(revision, agentProjects, agentCategories, agentTags, agentFilters, statuses);
   }
 
   listTasks(query: AgentTaskQuery): AgentTaskPage {
