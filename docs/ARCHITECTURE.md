@@ -53,7 +53,7 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 页面怎样复用界面行为
 
-共享目录提供主题角色和交互约定。各端的原生基础控件负责按压、焦点和触控区域。排期、阅读转编辑、搜索、导航返回等业务操作再组合这些控件，管理本次草稿和来源位置。页面传入任务及当前值，确认后仍通过现有任务命令或数据层写入。安卓可从 `QuickAddDialog` 和 `QhTaskEditor` 对 `QuickDateTimeSheet` 的两个调用入手，鸿蒙和 iOS 的对应进度见[跨端复盘](UI_REVIEW_2026-11-26.md)。新入口的验收例子见[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。
+共享目录提供主题角色和交互约定。各端的原生基础控件负责按压、焦点和触控区域。排期、阅读转编辑、搜索、导航返回等业务操作再组合这些控件，管理本次草稿和来源位置。页面传入任务及当前值，确认后仍通过现有任务命令或数据层写入。安卓可从 `QuickAddDialog` 和 `QhTaskEditor` 对 `QuickDateTimeSheet` 的两个调用入手，鸿蒙和 iOS 的对应进度见[跨端复盘](archive/UI_REVIEW_2026-11-26.md)。新入口的验收例子见[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。
 
 ### 现有优点
 

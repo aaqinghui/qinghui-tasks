@@ -26,7 +26,7 @@
 `design/tokens.json` 为准。业务截图数据来自 `design/parity/fixtures.json`。
 页面只使用项目自有 `Qh*` 组件，ArkUI 平台组件承担滚动、手势、输入和导航底层。
 
-新增页面时先选宿主，再选输入或操作组件。下表可直接用于页面设计与代码评审。对照安卓入口和设备证据见[本轮逐项记录](ANDROID_PARITY_1_7_7.md)。
+新增页面时先选宿主，再选输入或操作组件。下表可直接用于页面设计与代码评审。对照安卓入口和设备证据见[本轮逐项记录](../archive/harmony/ANDROID_PARITY_1_7_7.md)。
 
 开发手势、导航、浮层、输入或布局时，先查 [ArkUI 交互 API](ARKUI_INTERACTIONS.md) 的华为文档、
 SDK 声明和生产入口，并按对应动作验收。
@@ -47,7 +47,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 正文侧滑开关清单导航 | `QhDrawerHost` + `TaskDrawer` | 宿主持有手势、位移与吸附，页面提供侧栏和目标内容。 |
 | 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhConfirmDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点；确认与取消使用文字动作。 |
 
-见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
+见[从安卓生产入口移植](../archive/harmony/UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
 
 ### 安卓动作对应的公共表单
 

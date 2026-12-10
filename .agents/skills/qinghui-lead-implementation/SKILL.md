@@ -127,6 +127,7 @@ HarmonyOS 落地：入口 → 页面 → 状态分支 → 公共组件/宿主 �
 ```sh
 python3 tools/test_ui_interaction_foundation.py
 python3 -B -m unittest discover -s tools -p 'test_ui_*.py'
+python3 tools/generate_page_catalog.py --check
 python3 tools/check_ui_presentations.py android --root . --design-root .
 python3 tools/check_ui_presentations.py harmony --root . --design-root .
 ```

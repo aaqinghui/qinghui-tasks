@@ -36,7 +36,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 已有任务从把手或正文起拖时，`QhTaskDetailSheet` 用实测的半屏高度和当前可用全屏高度作为两个端点。越过系统的触摸识别距离后，每次纵向位移直接改变面板高度。手指停住时保持位置，反向拖动时沿原路返回。松手后只补完剩余距离，系统取消手势则退回半屏。全屏阅读时由正文接管纵向滚动，点文字才进入编辑。
 
-回归用例 `detailSheetTracksTheHeldPointerAndReversesBeforeRelease` 在同一次按下期间依次检查上移、停住、回拖，再检查取消和短拉松手。签名包还从正常入口分别验证短任务把手和长任务正文。详见[安卓设备记录](DEVICE_ACCEPTANCE.md#detail-sheet-drag-34)。
+回归用例 `detailSheetTracksTheHeldPointerAndReversesBeforeRelease` 在同一次按下期间依次检查上移、停住、回拖，再检查取消和短拉松手。签名包还从正常入口分别验证短任务把手和长任务正文。详见[安卓设备记录](../archive/android/DEVICE_ACCEPTANCE.md#detail-sheet-drag-34)。
 
 ## 编辑中的光标与可见正文
 
@@ -331,7 +331,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   仍未完成。
 
 设备命令、截图、自动化结果和性能观察见
-`docs/android/DEVICE_ACCEPTANCE.md`。
+`docs/archive/android/DEVICE_ACCEPTANCE.md`。
 
 图标清单命令：
 
@@ -398,7 +398,7 @@ tools/android_main_activity_audit.sh
 
 `tools/qh_parity_goldens.sh` 会生成 Gallery、今天、快速录入、任务编辑器、
 空态和图标覆盖的 390 宽并排图及热图到 `docs/android/evidence/parity/`。
-逐项 P0/P1/P2 结论、证据和修复建议见 `docs/android/PARITY_DIFF.md`。
+逐项 P0/P1/P2 结论、证据和修复建议见 `docs/android/../archive/android/PARITY_DIFF.md`。
 
 本轮并排前先修 Android 自身三处偏离：空态统一到 `QhEmptyState`、按钮统一
 `labelLarge` 且 loading 保持宽度、任务行 `AccessTime/Repeat/Checklist`
@@ -425,7 +425,7 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 
 检查从应用清单中的 Activity 与三个小组件开始，沿 `MainActivity`、`SettingsShellHost`、
 `PlanningScreensHost` 和各个二级页检查 Surface、绘制背景、Material 容器及 XML
-背景资源。设备覆盖和待验证项记录在 [Android 设备验收](DEVICE_ACCEPTANCE.md)。
+背景资源。设备覆盖和待验证项记录在 [Android 设备验收](../archive/android/DEVICE_ACCEPTANCE.md)。
 
 桌面卡片入口与真实调用点：
 
@@ -446,4 +446,4 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 
 任务详情、范围切换、排期、拖动与完成继续调用原来的状态及回调。全局搜索的触控热区
 随结果卡增高，页内结果仍随各主分区的内容样式。试用包和本轮离线验证见
-[Android 设备验收](DEVICE_ACCEPTANCE.md#android-132-23-矩阵搜索与控件边界)。
+[Android 设备验收](../archive/android/DEVICE_ACCEPTANCE.md#android-132-23-矩阵搜索与控件边界)。

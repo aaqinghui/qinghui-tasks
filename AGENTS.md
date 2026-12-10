@@ -23,7 +23,7 @@
 `docs/EXPERIENCE_CONSISTENCY.md`、`docs/ROADMAP.md` 和 `docs/PERFORMANCE.md`；涉及数据或接口时同时读
 `docs/DATA_MODEL.md`、`docs/API.md` 和 `docs/USER_SYSTEM.md`；涉及鸿蒙端时
 先读 `docs/HARMONYOS.md` 和 `docs/HARMONYOS_SETUP.md`。
-新增、改版或评审界面，从[体验一致性](docs/EXPERIENCE_CONSISTENCY.md)和[新页面设计与组件选用指南](docs/UI_BUILD_GUIDE.md)开始。负责人先写同一段用户体验，再按用户动作选页面和真实组件，直接完成 Android 与 HarmonyOS 的同一体验实现；不是先列两份平台功能。组件有缺口时标明采用已有变体、页面内组合或补公共库。负责人的完整交付门禁见 [`qinghui-lead-implementation`](.agents/skills/qinghui-lead-implementation/SKILL.md)，项目 UI Skill 的入口是 [`qinghui-ui`](.agents/skills/qinghui-ui/SKILL.md)。
+新增、改版或评审界面，从[体验一致性](docs/EXPERIENCE_CONSISTENCY.md)、[页面目录](docs/ui/PAGE_CATALOG.md)和[新页面设计与组件选用指南](docs/UI_BUILD_GUIDE.md)开始。负责人先写同一段用户体验，再按用户动作选页面和真实组件，直接完成 Android 与 HarmonyOS 的同一体验实现；不是先列两份平台功能。组件有缺口时标明采用已有变体、页面内组合或补公共库。负责人的完整交付门禁见 [`qinghui-lead-implementation`](.agents/skills/qinghui-lead-implementation/SKILL.md)，项目 UI Skill 的入口是 [`qinghui-ui`](.agents/skills/qinghui-ui/SKILL.md)。
 `main` 是唯一主干和发布来源；新功能从 `main` 用独立 worktree 建短功能分支，完成后合回 `main`。详见 [`docs/BRANCHING.md`](docs/BRANCHING.md)。
 涉及服务端、CLI、Skill 或 GitHub Release 的改动，先读 [`docs/AGENT_RELEASE_RUNBOOK.md`](docs/AGENT_RELEASE_RUNBOOK.md)。
 查看[手册第 6 页的通用示例](design/ui-guide.html#p6)，按需要查[已有交互组合](design/parity/ANATOMY.md#shared-flows)。[全局布局 v2 交互稿](design/layout-preview-v2.html)展示协议支持的预设，平台实际开放的入口以交付记录为准。再读
@@ -32,7 +32,7 @@
 共享运行规则、原生宿主与页面组合分层见[双端界面基础](docs/UI_FOUNDATION.md)。
 移植前用 `python3 tools/ui_journeys.py <场景名>` 找安卓参照、生产入口和观察阶段。
 纯交互规则在共享目录维护并生成两端实现。新页面组合已有宿主；如做设备验收，记录实际安装包、测试数据和结果。
-移植交互或新增页面时，先查[生产页面接线](design/parity/presentations.json)和[新页面接入办法](docs/UI_BUILD_GUIDE.md#新页面从入口搭起)。从安卓实际调用点跟到宿主和返回，再在本端接同一行为。页面交付把「源码已接线」「自动测试」和「设备实测（仅在用户明确要求时）」分开记录。
+移植交互或新增页面时，先查[页面目录](docs/ui/PAGE_CATALOG.md)、[生产页面接线](design/parity/presentations.json)和[新页面接入办法](docs/UI_BUILD_GUIDE.md#新页面从入口搭起)。从安卓实际调用点跟到宿主和返回，再在本端接同一行为。页面交付把「源码已接线」「自动测试」和「设备实测（仅在用户明确要求时）」分开记录。
 新增导航入口时，按[页面关系与转场](docs/DESIGN.md#navigation-motion)标明来源、呈现类型、进入和返回方式，记录返回中途取消后的页面、焦点和滚动位置。
 负责人先明确入口、布局、组件、交互状态与返回，再在同一实现流程内完成两端。既有设计直接引用手册页码与提交；
 新增页面或改变设计时，负责人在当前功能分支补上共同体验契约、规则和可看的示意图，让 Android 与 HarmonyOS 实现读取同一版本，再一起合回 `main`。

@@ -7,10 +7,10 @@
 
 > 历史表格中的 `DONE` 是按旧功能口径记录的，尚未按本页新定义全部重审；新任务不得把旧 `DONE` 直接当作体验一致的证据。
 
-此表记录截至 2026-11-18 的里程碑。后续页面行为和双端落差见[2026-11-26 界面复盘](UI_REVIEW_2026-11-26.md)。
+此表记录截至 2026-11-18 的里程碑。后续页面行为和双端落差见[2026-11-26 界面复盘](archive/UI_REVIEW_2026-11-26.md)。
 
-细化到行为和验收口径的清单见 `docs/parity/FEATURES.md`。
-并排审计行动项见 `docs/parity/ACTION_ITEMS.md`。
+细化到行为和验收口径的清单见 `docs/archive/parity/FEATURES.md`。
+并排审计行动项见 `docs/archive/parity/ACTION_ITEMS.md`。
 
 | 领域 | Android | HarmonyOS | 当前差距 / 下一步 |
 | --- | --- | --- | --- |

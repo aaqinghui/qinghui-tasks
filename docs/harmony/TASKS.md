@@ -317,7 +317,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 - 项目、标签管理仍是默认/fixture 数据；
 - 当前模拟器代理提醒控制名单未开放，真实通知触发和动作仍需获批设备；
 - 周时间轴窄列长标题仍会按最大行数截断，重叠任务暂不并排分栏；
-- 共享 SVG、Gallery 组件目录和空态语义图标已完成，详见 `M4B_PARITY.md`。
+- 共享 SVG、Gallery 组件目录和空态语义图标已完成，详见 `../archive/harmony/M4B_PARITY.md`。
 
 ## 12. M7 视图、已完成与元数据
 
