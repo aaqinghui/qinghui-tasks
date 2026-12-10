@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -151,12 +150,11 @@ internal fun QuickDateTimeSheet(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = false,
-        backdrop = Color.Black.copy(alpha = 0.34f),
         color = Surface,
         panelModifier = Modifier.fillMaxWidth().fillMaxHeight(0.93f).testTag("quick-date-time-sheet"),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             QuickDateTimeTopBar(
                 tab = if (tab == QuickDateTimeTab.Range.name) {
                     QuickDateTimeTab.Range

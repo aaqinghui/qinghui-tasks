@@ -193,7 +193,6 @@ import {
 } from '../data/ExternalCalendarChangeBus';
 import {
   QhBorder,
-  QhColors,
   QhRadius,
   QhControl,
   QhMotion,
@@ -204,6 +203,7 @@ import {
   setSystemAccent,
   setThemePalette
 } from '../theme/QinghuiTheme';
+import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
@@ -623,7 +623,6 @@ struct Index {
   }
 
   private applySystemBars(): void {
-    const colors: QhColors = qhColors(this.dark);
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
       return;
@@ -635,16 +634,9 @@ struct Index {
         windowClass.on('keyboardHeightChange', this.keyboardHeightListener);
       }
       this.applyCutoutInsets(windowClass);
-      windowClass.setWindowSystemBarProperties({
-        statusBarColor: colors.surface,
-        statusBarContentColor: colors.ink,
-        navigationBarColor: colors.surface,
-        navigationBarContentColor: colors.ink,
-        enableStatusBarAnimation: true,
-        enableNavigationBarAnimation: true
-      }).catch((error: BusinessError) => {
-        console.error(`Task shell system bar update failed: ${error.message}`);
-      });
+      // The controller owns system bar colors so an active modal scrim and the
+      // theme base cannot overwrite each other.
+      QhSystemBarScrim.attach(windowClass, this.dark);
     }).catch((error: BusinessError) => {
       console.error(`Task shell window lookup failed: ${error.message}`);
     });
@@ -1559,22 +1551,13 @@ struct Index {
 
   private openContextFilter(target: string): void {
     this.contextFilterTarget = target;
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.contextFilterOpen = true;
-    });
+    // QhModalFrame owns the host animation; a second animateTo here would fight it.
+    this.contextFilterOpen = true;
     requestQhFocus(this.getUIContext(), CONTEXT_FILTER_HEADING);
   }
 
   private closeContextFilter(): void {
-    animateTo({
-      duration: QhMotion.standardMs,
-      curve: Curve.EaseOut
-    }, () => {
-      this.contextFilterOpen = false;
-    });
+    this.contextFilterOpen = false;
     if (this.contextFilterTarget === this.activeSection) {
       requestQhFocus(this.getUIContext(), this.contextFilterTarget === MainSection.calendar
         ? CALENDAR_MENU_TRIGGER : MATRIX_FILTER_TRIGGER);
@@ -1582,22 +1565,12 @@ struct Index {
   }
 
   private setQuickAddOpen(open: boolean): void {
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.quickAddOpen = open;
-      if (!open) { this.quickAddBack = undefined; }
-    });
+    this.quickAddOpen = open;
+    if (!open) { this.quickAddBack = undefined; }
   }
 
   private setTaskFilterOpen(open: boolean): void {
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.taskFilterSheetOpen = open;
-    });
+    this.taskFilterSheetOpen = open;
   }
 
   private applyContextFilter(selection: ContextFilterSelection): void {

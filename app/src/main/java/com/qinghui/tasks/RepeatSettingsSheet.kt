@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -135,7 +133,6 @@ internal fun RepeatSettingsSheet(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = true,
-        backdrop = Color.Black.copy(alpha = 0.32f),
         color = Surface,
         panelModifier = Modifier.fillMaxWidth().then(
             if (enabled) Modifier.fillMaxHeight(0.9f) else Modifier.heightIn(max = 360.dp),
@@ -388,7 +385,7 @@ internal fun RepeatSettingsSheet(
             }
             HorizontalDivider(color = Line)
             Row(
-                Modifier.fillMaxWidth().navigationBarsPadding()
+                Modifier.fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

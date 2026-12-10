@@ -46,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,7 +144,6 @@ internal fun TaskFilterSheet(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = false,
-        backdrop = Color.Black.copy(alpha = 0.28f),
         color = sheet.accent?.soft ?: Surface,
         panelModifier = Modifier.fillMaxWidth().fillMaxHeight(0.84f).imePadding(),
         shape = RoundedCornerShape(topStart = corner, topEnd = corner),

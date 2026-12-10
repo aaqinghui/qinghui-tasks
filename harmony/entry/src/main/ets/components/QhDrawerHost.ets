@@ -20,6 +20,8 @@ export struct QhDrawerHost {
 
   private widthVp(): number { return Math.min(328, Math.max(1, this.viewport - QhControl.minTouch)); }
 
+  // The drawer panel covers both edges; the shared scrim table keeps the system
+  // bars panel-coloured, so this host does not register a bar tint.
   aboutToAppear(): void { this.progress = this.open ? 1 : 0; }
   aboutToDisappear(): void { this.motion.cancel(); }
 

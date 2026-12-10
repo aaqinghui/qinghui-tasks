@@ -26,6 +26,8 @@ def definitions(design):
     design_tokens = read(design / "tokens.json")
     motion = design_tokens["motion"]
     task_detail_scrim = design_tokens["opacity"]["taskDetailScrim"]
+    scrim_overlay = design_tokens["opacity"]["overlay"]
+    scrim = rules["scrim"]["surfaces"]
     settings_shortcut_columns = design_tokens["control"]["settingsShortcutColumns"]
     pull_refresh = rules["pullRefresh"]
     spinner = rules["spinner"]
@@ -49,6 +51,7 @@ def definitions(design):
         "sheetMillis": motion["sheetMs"],
         "standardMillis": motion["standardMs"],
         "emphasizedMillis": motion["emphasizedMs"],
+        "scrimMillis": motion["scrimMs"],
         "shortFeedbackMillis": rules["feedback"]["shortMillis"],
         "completionFeedbackMillis": rules["feedback"]["completionMillis"],
         "completionHoldMillis": rules["feedback"]["completionHoldMillis"],
@@ -87,6 +90,18 @@ def definitions(design):
         raise ValueError("加载环规格超出有效范围")
     if type(task_detail_scrim) not in (int, float) or not 0 <= task_detail_scrim <= 1:
         raise ValueError("任务详情遮罩不透明度应在 0–1")
+    if type(scrim_overlay) not in (int, float) or not 0 <= scrim_overlay <= 1:
+        raise ValueError("模态遮罩不透明度应在 0–1")
+    scrim_surfaces = {"bottomSheet", "dialog", "taskDetail", "drawer", "bottomMenu", "systemDialog"}
+    if set(scrim) != scrim_surfaces:
+        raise ValueError("遮罩宿主须覆盖底部面板、对话框、任务详情、侧栏、底部菜单和系统对话框")
+    for surface, spec in scrim.items():
+        if set(spec) != {"statusBar", "navigationBar", "alpha"}:
+            raise ValueError(f"遮罩宿主 {surface} 须包含系统栏覆盖和暗度")
+        if type(spec["statusBar"]) is not bool or type(spec["navigationBar"]) is not bool:
+            raise ValueError(f"遮罩宿主 {surface} 的系统栏覆盖应为布尔值")
+        if spec["alpha"] not in {"overlay", "taskDetail"}:
+            raise ValueError(f"遮罩宿主 {surface} 的暗度须引用共享 token")
     if not all(type(value) in (int, float) and 0 < value <= 1 for value in detail_ratios.values()):
         raise ValueError("任务详情收起上限须为 0 到 1 的比例")
     if type(settings_shortcut_columns) is not int or not 1 <= settings_shortcut_columns <= 4:
@@ -203,6 +218,7 @@ def definitions(design):
         raise ValueError("月视图圆点数量应为 1–9 的整数")
     detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
     visual_constants = {
+        "scrimOverlay": float(scrim_overlay),
         "pullRefreshIndicatorHeight": pull_refresh["indicatorHeight"],
         "pullRefreshTriggerDistance": pull_refresh["triggerDistance"],
         "pullRefreshMaxDistance": pull_refresh["maxDistance"],
@@ -315,6 +331,7 @@ def definitions(design):
         visual_constants,
         settings_constants,
         account_constants,
+        scrim,
         read(parity / "interaction-cases.json"),
     )
 
@@ -334,7 +351,7 @@ CONDITIONS = {
 }
 
 
-def generate_rule_source(template, constants, flags, android):
+def generate_rule_source(template, constants, flags, android, scrim):
     substitutions = {"constants": constants}
     for name, condition in CONDITIONS.items():
         if android:
@@ -356,6 +373,32 @@ def generate_rule_source(template, constants, flags, android):
             substitutions["anchorLine2"] = condition[divider + 4 :]
         else:
             substitutions[name] = condition
+    for surface, spec in scrim.items():
+        alpha = "taskDetailScrim" if spec["alpha"] == "taskDetail" else "scrimOverlay"
+        if android:
+            substitutions.setdefault("scrimAlphaBranches", []).append(
+                f'        "{surface}" -> {alpha}'
+            )
+            substitutions.setdefault("scrimStatusBranches", []).append(
+                f'        "{surface}" -> {str(spec["statusBar"]).lower()}'
+            )
+            substitutions.setdefault("scrimNavigationBranches", []).append(
+                f'        "{surface}" -> {str(spec["navigationBar"]).lower()}'
+            )
+        else:
+            substitutions.setdefault("scrimAlphaCases", []).append(
+                f"      case '{surface}': return QhInteractionRules.{alpha};"
+            )
+            substitutions.setdefault("scrimStatusCases", []).append(
+                f"      case '{surface}': return {str(spec['statusBar']).lower()};"
+            )
+            substitutions.setdefault("scrimNavigationCases", []).append(
+                f"      case '{surface}': return {str(spec['navigationBar']).lower()};"
+            )
+    for key in ("scrimAlphaBranches", "scrimStatusBranches", "scrimNavigationBranches",
+                "scrimAlphaCases", "scrimStatusCases", "scrimNavigationCases"):
+        if key in substitutions:
+            substitutions[key] = "\n".join(substitutions[key])
     for key, value in substitutions.items():
         template = template.replace("{" + key + "}", value)
     return template
@@ -375,6 +418,21 @@ internal object QhInteractionRules {
     fun taskDetailCompactCap(windowHeight: Float, statusTop: Float, canExpand: Boolean): Float =
         minOf(windowHeight * (if (canExpand) taskDetailReadingCap else taskDetailDraftCap),
             (windowHeight - statusTop).coerceAtLeast(0f))
+
+    fun scrimAlpha(surface: String): Float = when (surface) {
+{scrimAlphaBranches}
+        else -> scrimOverlay
+    }
+
+    fun scrimTintsStatusBar(surface: String): Boolean = when (surface) {
+{scrimStatusBranches}
+        else -> true
+    }
+
+    fun scrimTintsNavigationBar(surface: String): Boolean = when (surface) {
+{scrimNavigationBranches}
+        else -> true
+    }
 
     fun settingsCompletedModeTitle(mode: String): String = when (mode) {
         "show" -> settingsCompletedShowTitle
@@ -550,6 +608,27 @@ export class QhInteractionRules {
   static taskDetailCompactCap(windowHeight: number, statusTop: number, canExpand: boolean): number {
     const ratio = canExpand ? QhInteractionRules.taskDetailReadingCap : QhInteractionRules.taskDetailDraftCap;
     return Math.min(windowHeight * ratio, Math.max(0, windowHeight - statusTop));
+  }
+
+  static scrimAlpha(surface: string): number {
+    switch (surface) {
+{scrimAlphaCases}
+      default: return QhInteractionRules.scrimOverlay;
+    }
+  }
+
+  static scrimTintsStatusBar(surface: string): boolean {
+    switch (surface) {
+{scrimStatusCases}
+      default: return true;
+    }
+  }
+
+  static scrimTintsNavigationBar(surface: string): boolean {
+    switch (surface) {
+{scrimNavigationCases}
+      default: return true;
+    }
   }
 
   static settingsCompletedModeTitle(mode: string): string {
@@ -757,11 +836,13 @@ def outputs(platform, design):
         visual_constants,
         settings_constants,
         account_constants,
+        scrim,
         cases,
     ) = definitions(design)
     functions = {
         "scheduleEndAfterStart", "scheduleRangeAllowed", "expandedMonthDate",
         "monthExpansionAnchor", "completionTarget", "taskDetailScrimAlpha", "taskDetailCompactCap", "scheduleToolLabel",
+        "scrimAlpha", "scrimTintsStatusBar", "scrimTintsNavigationBar",
         "settingsCompletedModeTitle", "settingsCompletedModeDescription", "settingsShortcutGridColumns",
         "calendarMonthTaskLimit", "calendarMonthCellSlotCount", "calendarMonthTitleChars", "calendarMonthVisibleTaskCount",
         "calendarMonthOverflowCount", "calendarMonthShowsTaskBars", "calendarMonthCellSlotHeight",
@@ -780,7 +861,7 @@ def outputs(platform, design):
             raise ValueError(f"{name} 缺少用例")
         for case, args, expected in examples:
             float_result = name in {
-                "taskDetailScrimAlpha", "taskDetailCompactCap",
+                "taskDetailScrimAlpha", "taskDetailCompactCap", "scrimAlpha",
                 "calendarMonthCellSlotHeight", "calendarMonthTitleFontSize",
             }
             float_args = {
@@ -858,7 +939,7 @@ class QhInteractionRulesTest {
     }
 }
 """
-        return {ANDROID: generate_rule_source(KOTLIN, constants, flags, android), ANDROID_TEST: test}
+        return {ANDROID: generate_rule_source(KOTLIN, constants, flags, android, scrim), ANDROID_TEST: test}
     constants = "\n".join(
         [f"  private static readonly {key}: boolean = {literal(value)};" for key, value in flags.items()] +
         [f"  static readonly {key}: number = {value};" for key, value in timings.items()] +
@@ -896,7 +977,7 @@ export default function interactionRulesTest() {
         visual_checks +
         "\n    });\n  });\n}\n",
     )
-    return {HARMONY: generate_rule_source(ARKTS, constants, flags, android), HARMONY_TEST: test}
+    return {HARMONY: generate_rule_source(ARKTS, constants, flags, android, scrim), HARMONY_TEST: test}
 
 
 def verify(platform, root, design):

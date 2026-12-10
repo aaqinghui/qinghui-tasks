@@ -4,7 +4,8 @@ import { common } from '@kit.AbilityKit';
 import { FrameCallback, window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
-import { QhMotion, qhColors, qhScrimOver } from '../theme/QinghuiTheme';
+import { QhMotion, qhColors } from '../theme/QinghuiTheme';
+import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
 import { qhRole } from '../theme/AppearanceTheme';
 
 class DetailRevealFrame extends FrameCallback {
@@ -32,6 +33,7 @@ export struct QhTaskDetailSheet {
   @Event onClosed: () => void = () => {};
   @Event onScrollable: (canScroll: boolean) => void = (canScroll: boolean) => {};
   @Local revealProgress: number = 0;
+  @Local scrimProgress: number = 0;
   @Local available: number = 0;
   @Local systemTop: number = 0;
   @Local systemBottom: number = 0;
@@ -45,10 +47,10 @@ export struct QhTaskDetailSheet {
   private revealQueued: boolean = false;
   private openingRequested: boolean = false;
   private revealMotion: QhProgressMotion = new QhProgressMotion();
+  private scrimMotion: QhProgressMotion = new QhProgressMotion();
+  private scrimCloseTimer: number = -1;
+  private scrimId: number = 0;
   private hostWindow: window.Window | undefined = undefined;
-  private originalStatus: window.SystemBarProperties | undefined = undefined;
-  private appliedStatusColor: string = '';
-  private statusUpdatePending: boolean = false;
   private systemInsetsChanged = (change: window.AvoidAreaOptions): void => {
     if (change.type === window.AvoidAreaType.TYPE_SYSTEM ||
       change.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
@@ -63,6 +65,9 @@ export struct QhTaskDetailSheet {
 
   async aboutToAppear(): Promise<void> {
     this.mounted = true;
+    this.scrimId = QhSystemBarScrim.register(0,
+      QhInteractionRules.scrimTintsStatusBar('taskDetail'),
+      QhInteractionRules.scrimTintsNavigationBar('taskDetail'));
     try {
       const win = await window.getLastWindow(this.getUIContext().getHostContext() as common.UIAbilityContext);
       if (!this.mounted) { return; }
@@ -71,29 +76,23 @@ export struct QhTaskDetailSheet {
       win.on('keyboardDidShow', this.didShow);
       this.readSystemInsets();
       win.on('avoidAreaChange', this.systemInsetsChanged);
-      try {
-        this.originalStatus = win.getWindowSystemBarProperties();
-        this.updateStatusBar();
-      } catch (_) { /* Only the main window exposes system bar properties. */ }
     } catch (_) { /* Window resizing still drives caret avoidance on other window types. */ }
   }
 
   aboutToDisappear(): void {
     this.motion.cancel();
     this.revealMotion.cancel();
+    this.scrimMotion.cancel();
+    if (this.scrimCloseTimer >= 0) {
+      clearTimeout(this.scrimCloseTimer);
+      this.scrimCloseTimer = -1;
+    }
     this.mounted = false;
+    QhSystemBarScrim.release(this.scrimId);
     if (this.hostWindow) {
       try { this.hostWindow.off('keyboardWillShow', this.willShow); } catch (_) {}
       try { this.hostWindow.off('keyboardDidShow', this.didShow); } catch (_) {}
       try { this.hostWindow.off('avoidAreaChange', this.systemInsetsChanged); } catch (_) {}
-      if (this.originalStatus && this.appliedStatusColor) {
-        const prior = this.originalStatus;
-        this.hostWindow.setWindowSystemBarProperties({
-          statusBarColor: prior.statusBarColor,
-          statusBarContentColor: prior.statusBarContentColor,
-          enableStatusBarAnimation: prior.enableStatusBarAnimation
-        }).catch(() => {});
-      }
     }
   }
 
@@ -109,19 +108,40 @@ export struct QhTaskDetailSheet {
     } catch (_) {}
   }
 
-  @Monitor('revealProgress', 'fraction', 'keyboardReveal', 'editing', 'expanded', 'expandImmediately', 'dark')
-  updateStatusBar(): void {
-    const host = this.hostWindow;
-    if (!this.mounted || !host || !this.originalStatus || this.statusUpdatePending) { return; }
-    const barColor = qhScrimOver(qhColors(this.dark).surface, this.detailScrimAlpha());
-    if (barColor === this.appliedStatusColor || (this.revealProgress === 0 && !this.appliedStatusColor)) { return; }
-    this.statusUpdatePending = true;
-    this.appliedStatusColor = barColor;
-    host.setWindowSystemBarProperties({ statusBarColor: barColor, enableStatusBarAnimation: false })
-      .catch(() => { this.appliedStatusColor = ''; })
-      .finally(() => {
-        this.statusUpdatePending = false;
-        if (this.appliedStatusColor) { this.updateStatusBar(); }
+  @Monitor('fraction', 'keyboardReveal', 'editing', 'expanded', 'expandImmediately')
+  updateScrimBars(): void {
+    if (!this.mounted) { return; }
+    QhSystemBarScrim.update(this.scrimId, this.detailScrimAlpha());
+  }
+
+  // The scrim owns a short fade that is independent of the panel travel. A
+  // half-risen sheet already has the full background shade. On close it waits
+  // for the panel to travel before fading out.
+  private settleScrimOnSchedule(closing: boolean): void {
+    if (!closing) {
+      if (this.scrimCloseTimer >= 0) {
+        clearTimeout(this.scrimCloseTimer);
+        this.scrimCloseTimer = -1;
+      }
+      this.settleScrim(1);
+      return;
+    }
+    if (this.scrimCloseTimer >= 0) { clearTimeout(this.scrimCloseTimer); }
+    this.scrimCloseTimer = setTimeout(() => {
+      this.scrimCloseTimer = -1;
+      if (this.mounted) { this.settleScrim(0); }
+    }, 120);
+  }
+
+  private settleScrim(target: number): void {
+    this.scrimMotion.settle(this.getUIContext(), this.scrimProgress, target, QhInteractionRules.scrimMillis, 'ease-out',
+      (value: number) => {
+        this.scrimProgress = value;
+        QhSystemBarScrim.update(this.scrimId, this.detailScrimAlpha());
+      },
+      () => {
+        this.scrimProgress = target;
+        QhSystemBarScrim.update(this.scrimId, this.detailScrimAlpha());
       });
   }
 
@@ -141,6 +161,7 @@ export struct QhTaskDetailSheet {
       } else {
         this.openingRequested = true;
       }
+      this.settleScrimOnSchedule(closing);
       this.revealMotion.settle(this.getUIContext(), this.revealProgress, closing ? 0 : 1,
         QhMotion.sheetMs, 'cubic-bezier(0.4,0,0.2,1)',
         (value: number) => { this.revealProgress = value; },
@@ -216,7 +237,7 @@ export struct QhTaskDetailSheet {
   }
 
   private detailScrimAlpha(): number {
-    return QhInteractionRules.taskDetailScrimAlpha(this.revealProgress, this.expansionProgress());
+    return QhInteractionRules.taskDetailScrimAlpha(this.scrimProgress, this.expansionProgress());
   }
 
   private currentHandleHeight(): number {

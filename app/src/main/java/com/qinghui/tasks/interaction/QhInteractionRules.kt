@@ -10,6 +10,7 @@ internal object QhInteractionRules {
     const val sheetMillis = 280
     const val standardMillis = 180
     const val emphasizedMillis = 260
+    const val scrimMillis = 140
     const val shortFeedbackMillis = 4000
     const val completionFeedbackMillis = 1500
     const val completionHoldMillis = 420
@@ -18,6 +19,7 @@ internal object QhInteractionRules {
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f
     private const val taskDetailDraftCap = 0.95f
+    const val scrimOverlay = 0.32f
     const val pullRefreshIndicatorHeight = 32
     const val pullRefreshTriggerDistance = 48
     const val pullRefreshMaxDistance = 96
@@ -133,6 +135,36 @@ internal object QhInteractionRules {
     fun taskDetailCompactCap(windowHeight: Float, statusTop: Float, canExpand: Boolean): Float =
         minOf(windowHeight * (if (canExpand) taskDetailReadingCap else taskDetailDraftCap),
             (windowHeight - statusTop).coerceAtLeast(0f))
+
+    fun scrimAlpha(surface: String): Float = when (surface) {
+        "bottomSheet" -> scrimOverlay
+        "dialog" -> scrimOverlay
+        "taskDetail" -> taskDetailScrim
+        "drawer" -> scrimOverlay
+        "bottomMenu" -> scrimOverlay
+        "systemDialog" -> scrimOverlay
+        else -> scrimOverlay
+    }
+
+    fun scrimTintsStatusBar(surface: String): Boolean = when (surface) {
+        "bottomSheet" -> true
+        "dialog" -> true
+        "taskDetail" -> true
+        "drawer" -> false
+        "bottomMenu" -> true
+        "systemDialog" -> true
+        else -> true
+    }
+
+    fun scrimTintsNavigationBar(surface: String): Boolean = when (surface) {
+        "bottomSheet" -> false
+        "dialog" -> true
+        "taskDetail" -> false
+        "drawer" -> false
+        "bottomMenu" -> false
+        "systemDialog" -> true
+        else -> true
+    }
 
     fun settingsCompletedModeTitle(mode: String): String = when (mode) {
         "show" -> settingsCompletedShowTitle

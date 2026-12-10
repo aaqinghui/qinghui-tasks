@@ -197,6 +197,60 @@ export default function interactionRulesTest() {
     it("fullscreen leaves no scrim", 0, () => {
       expect(Math.abs(QhInteractionRules.taskDetailScrimAlpha(1.0, 1.0) - 0.0) < 0.0001).assertTrue();
     });
+    it("bottom sheet uses the modal overlay", 0, () => {
+      expect(Math.abs(QhInteractionRules.scrimAlpha("bottomSheet") - 0.32) < 0.0001).assertTrue();
+    });
+    it("centered dialog uses the modal overlay", 0, () => {
+      expect(Math.abs(QhInteractionRules.scrimAlpha("dialog") - 0.32) < 0.0001).assertTrue();
+    });
+    it("task detail uses the reading shade", 0, () => {
+      expect(Math.abs(QhInteractionRules.scrimAlpha("taskDetail") - 0.28) < 0.0001).assertTrue();
+    });
+    it("drawer uses the modal overlay", 0, () => {
+      expect(Math.abs(QhInteractionRules.scrimAlpha("drawer") - 0.32) < 0.0001).assertTrue();
+    });
+    it("bottom menu uses the modal overlay", 0, () => {
+      expect(Math.abs(QhInteractionRules.scrimAlpha("bottomMenu") - 0.32) < 0.0001).assertTrue();
+    });
+    it("system dialog uses the modal overlay", 0, () => {
+      expect(Math.abs(QhInteractionRules.scrimAlpha("systemDialog") - 0.32) < 0.0001).assertTrue();
+    });
+    it("bottom sheet dims the status bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("bottomSheet")).assertEqual(true);
+    });
+    it("centered dialog dims the status bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("dialog")).assertEqual(true);
+    });
+    it("task detail dims the status bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("taskDetail")).assertEqual(true);
+    });
+    it("drawer keeps the panel-coloured status bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("drawer")).assertEqual(false);
+    });
+    it("bottom menu dims the status bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("bottomMenu")).assertEqual(true);
+    });
+    it("system dialog dims the status bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("systemDialog")).assertEqual(true);
+    });
+    it("bottom sheet keeps the panel-coloured navigation bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("bottomSheet")).assertEqual(false);
+    });
+    it("centered dialog dims the navigation bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("dialog")).assertEqual(true);
+    });
+    it("task detail keeps the panel-coloured navigation bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("taskDetail")).assertEqual(false);
+    });
+    it("drawer keeps the panel-coloured navigation bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("drawer")).assertEqual(false);
+    });
+    it("bottom menu keeps the panel-coloured navigation bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("bottomMenu")).assertEqual(false);
+    });
+    it("system dialog dims the navigation bar", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("systemDialog")).assertEqual(true);
+    });
     it("compact reading uses total window height", 0, () => {
       expect(Math.abs(QhInteractionRules.taskDetailCompactCap(844, 39, true) - 658.32) < 0.0001).assertTrue();
     });
@@ -339,10 +393,12 @@ export default function interactionRulesTest() {
       expect(QhInteractionRules.sheetMillis).assertEqual(280);
       expect(QhInteractionRules.standardMillis).assertEqual(180);
       expect(QhInteractionRules.emphasizedMillis).assertEqual(260);
+      expect(QhInteractionRules.scrimMillis).assertEqual(140);
       expect(QhInteractionRules.shortFeedbackMillis).assertEqual(4000);
       expect(QhInteractionRules.completionFeedbackMillis).assertEqual(1500);
       expect(QhInteractionRules.completionHoldMillis).assertEqual(420);
       expect(QhInteractionRules.completionTimeoutMillis).assertEqual(3000);
+      expect(Math.abs(QhInteractionRules.scrimOverlay - 0.32) < 0.0001).assertTrue();
       expect(QhInteractionRules.pullRefreshIndicatorHeight).assertEqual(32);
       expect(QhInteractionRules.pullRefreshTriggerDistance).assertEqual(48);
       expect(QhInteractionRules.pullRefreshMaxDistance).assertEqual(96);

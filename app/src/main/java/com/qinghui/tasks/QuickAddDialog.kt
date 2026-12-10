@@ -210,11 +210,8 @@ internal fun QuickAddDialog(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = true,
-        backdrop = Color(0x55000000),
         color = Surface,
-        viewportModifier = Modifier.statusBarsPadding().qhInputSheetViewport().navigationBarsPadding()
-            .testTag("quick-add-viewport"),
-        edgeToEdge = true,
+        viewportModifier = Modifier.qhInputSheetViewport().testTag("quick-add-viewport"),
         entryOffset = 24.dp,
         panelModifier = Modifier.fillMaxWidth().heightIn(max = if (largeFont) 740.dp else 560.dp)
             .testTag("quick-add-sheet"),
