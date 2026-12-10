@@ -142,6 +142,7 @@ function deletedOf(toolName, data, isError) {
 export function toolResultsFromEntries(entries) {
   const byCallId = new Map();
   const results = [];
+  const syncCandidates = [];
   for (const entry of entries) {
     if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) ||
         entry.model.length === 0) {
@@ -161,6 +162,7 @@ export function toolResultsFromEntries(entries) {
     const deleted = deletedOf(toolName, data, isError);
     if (callId.length > 0) {
       byCallId.set(callId, { data, task, deleted, isError, rejected, errorText });
+      syncCandidates.push({ callId, toolName, isError });
     }
     if (!task && !deleted) {
       continue;
@@ -173,7 +175,7 @@ export function toolResultsFromEntries(entries) {
       task,
     });
   }
-  return { byCallId, results: results.slice(-20) };
+  return { byCallId, results: results.slice(-20), syncCandidates: syncCandidates.slice(-20) };
 }
 
 function previewInputSummary(options, callId) {

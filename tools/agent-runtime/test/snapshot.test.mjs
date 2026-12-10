@@ -71,11 +71,13 @@ const entries = [
   }),
 ];
 
-const { byCallId, results } = toolResultsFromEntries(entries);
+const { byCallId, results, syncCandidates } = toolResultsFromEntries(entries);
 assert.equal(byCallId.size, 2);
 assert.equal(results.length, 1, "only business results produce legacy cards");
 assert.equal(results[0].toolName, "task_create");
 assert.equal(results[0].task.title, "交周报");
+assert.equal(syncCandidates.length, 2, "every tool result can request a sync");
+assert.ok(syncCandidates.some((candidate) => candidate.toolName === "metadata_list"));
 
 const messages = buildSnapshotMessages(entries, { byCallId, projectName });
 assert.equal(messages.length, 3, "redacted-only assistant entries are dropped");

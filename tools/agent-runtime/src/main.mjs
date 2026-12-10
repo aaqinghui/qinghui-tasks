@@ -386,8 +386,8 @@ function publishSnapshot(view) {
     ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
     : null;
   rememberMetadata(view.entries);
-  const { byCallId, results } = toolResultsFromEntries(view.entries);
-  announceTaskChanges(results);
+  const { byCallId, results, syncCandidates } = toolResultsFromEntries(view.entries);
+  announceTaskChanges(syncCandidates);
   if (failure) {
     const signature = `${failure.reason}:${failure.detail}`;
     if (signature !== lastFailureSignature) {
@@ -428,6 +428,40 @@ function publishSnapshot(view) {
   publishMarkdown(messages, streamingText, Boolean(live.run));
 }
 
+const METADATA_KINDS = {
+  projects: "projects",
+  categories: "categories",
+  tags: "tags",
+  filters: "filters",
+};
+
+/** Normalize native read results so the model sees one envelope on both platforms. */
+function normalizeNativeToolData(name, args, data) {
+  const value = data && typeof data === "object" ? data : {};
+  if (name === "metadata_list") {
+    const metadata = value.metadata && typeof value.metadata === "object" ? value.metadata : value;
+    const kind = typeof args?.kind === "string" ? args.kind : "all";
+    if (kind !== "all") {
+      const key = METADATA_KINDS[kind];
+      if (!key) {
+        return metadata;
+      }
+      const filtered = { revision: metadata.revision };
+      for (const collection of ["projects", "categories", "tags", "filters"]) {
+        filtered[collection] = collection === key && Array.isArray(metadata[collection])
+          ? metadata[collection]
+          : [];
+      }
+      return { metadata: filtered };
+    }
+    return { metadata };
+  }
+  if (name === "task_get" && !value.task && typeof value.id === "string" && typeof value.title === "string") {
+    return { task: value };
+  }
+  return value;
+}
+
 function nativeTool(name, description, parameters) {
   return defineTool({
     name,
@@ -460,9 +494,10 @@ function nativeTool(name, description, parameters) {
       if (!result.ok) {
         throw new Error(`${result.code || "TOOL_ERROR"}: ${result.message || "工具执行失败"}`);
       }
+      const data = normalizeNativeToolData(name, args, result.data);
       return {
-        output: [{ type: "text", text: JSON.stringify(result.data || {}) }],
-        details: result.data || {},
+        output: [{ type: "text", text: JSON.stringify(data) }],
+        details: data,
       };
     },
   });
