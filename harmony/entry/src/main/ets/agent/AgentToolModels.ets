@@ -264,6 +264,7 @@ export class AgentExternalEvent {
   recurring: boolean;
   url: string;
   readOnly: boolean = true;
+  source: string = 'external_calendar';
 
   constructor(id: string, title: string, startDate: string, endDate: string) {
     this.id = id;

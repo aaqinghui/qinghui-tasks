@@ -91,6 +91,13 @@ func TestTaskListReturnsExternalEventsBesideTasks(t *testing.T) {
 	if len(output.ExternalEvents) != 1 || output.ExternalEvents[0]["title"] != "飞书评审" {
 		t.Fatalf("externalEvents = %#v", output.ExternalEvents)
 	}
+	if output.ExternalEvents[0]["id"] != "external::evt_feishu_1" {
+		t.Fatalf("external event id = %#v", output.ExternalEvents[0]["id"])
+	}
+	if output.ExternalEvents[0]["readOnly"] != true ||
+		output.ExternalEvents[0]["source"] != "external_calendar" {
+		t.Fatalf("external event markers = %#v", output.ExternalEvents[0])
+	}
 	if output.External.Status != "ok" || !output.External.ReadOnly || !output.External.Available {
 		t.Fatalf("external = %#v", output.External)
 	}

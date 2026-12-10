@@ -218,6 +218,8 @@ type ExternalEvent struct {
 	URL            string `json:"url,omitempty"`
 	SourceName     string `json:"sourceName"`
 	Recurring      bool   `json:"recurring"`
+	ReadOnly       bool   `json:"readOnly"`
+	Source         string `json:"source"`
 }
 
 type ExternalEventList struct {

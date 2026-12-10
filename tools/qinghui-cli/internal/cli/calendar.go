@@ -60,6 +60,7 @@ func newCalendarEventsCommand(app *App) *cobra.Command {
 				events = events[:limit]
 				app.Warn(fmt.Sprintf("结果已达到 limit=%d，可能还有未显示的日程。", limit))
 			}
+			events = markExternalEventIDs(events)
 			if app.JSONOutput() {
 				app.PrintJSON(calendarEventsOutput{
 					Events:    events,
@@ -169,10 +170,25 @@ func fetchExternalEvents(
 	if meta.Truncated {
 		events = events[:limit]
 	}
+	events = markExternalEventIDs(events)
 	if events == nil {
 		events = []api.ExternalEvent{}
 	}
 	return events, meta, nil
+}
+
+func markExternalEventIDs(events []api.ExternalEvent) []api.ExternalEvent {
+	for index := range events {
+		if !strings.HasPrefix(events[index].ID, "external::") {
+			events[index].ID = "external::" + events[index].ID
+		}
+		if strings.TrimSpace(events[index].Title) == "" {
+			events[index].Title = "未命名日程"
+		}
+		events[index].ReadOnly = true
+		events[index].Source = "external_calendar"
+	}
+	return events
 }
 
 func printTaskAndExternalTable(
