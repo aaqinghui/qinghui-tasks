@@ -73,7 +73,9 @@ def validate(policy):
     for key in ("acknowledgeOwnEcho", "ignoreStaleRevision", "conflictWhenDirtyNewer"):
         require(type(sync[key]) is bool, f"{key} 必须是布尔值")
     allowed_conflict_fields = {"title", "note", "dueDate", "deadlineDate", "priority",
-                               "sortOrder", "completed", "checklist", "reminders", "tags"}
+                               "sortOrder", "completed", "checklist", "reminders", "tags",
+                               "project", "category", "endDate", "endTime", "url", "pinned",
+                               "repeat", "kanbanStatus"}
     require(isinstance(sync["conflictFields"], list) and sync["conflictFields"],
             "冲突字段不能为空")
     require(set(sync["conflictFields"]) <= allowed_conflict_fields, "冲突字段包含未知值")

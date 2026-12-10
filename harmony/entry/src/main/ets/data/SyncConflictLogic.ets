@@ -7,6 +7,7 @@ import {
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes } from './TaskJson';
 import { Task, TaskPriority, TaskTag } from './TaskModels';
 import { taskFromApiJson } from './TaskHttpMapper';
+import { repeatRuleLabel } from './RepeatProjection';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export class RemoteApplyDecision {
@@ -132,7 +133,33 @@ function checklistLabel(raw: string): string {
 
 function remindersLabel(raw: string): string {
   const items = decodeReminderTimes(raw);
-  return items.length === 0 ? '无' : items.join('、');
+  const normalized = items.map((value: string): string => {
+    const parts = value.trim().split(':');
+    if (parts.length !== 2) { return value; }
+    const hour = Number.parseInt(parts[0], 10);
+    const minute = Number.parseInt(parts[1], 10);
+    if (!Number.isFinite(hour) || !Number.isFinite(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      return value;
+    }
+    const hourText = hour < 10 ? `0${hour}` : `${hour}`;
+    const minuteText = minute < 10 ? `0${minute}` : `${minute}`;
+    return `${hourText}:${minuteText}`;
+  });
+  return normalized.length === 0 ? '无' : normalized.join('、');
+}
+
+function endLabel(task: Task): string {
+  if (task.endDate.length === 0) { return '未设置'; }
+  return task.endTime.length === 0 ? task.endDate : `${task.endDate} ${task.endTime}`;
+}
+
+function projectLabel(id: string, names: Map<string, string>): string {
+  if (id.length === 0 || id === 'inbox') { return '收集箱'; }
+  return names.get(id) ?? id;
+}
+
+function categoryLabel(id: string, names: Map<string, string>): string {
+  return names.get(id) ?? (id.length === 0 ? '无' : id);
 }
 
 export function conflictRemoteDeleted(snapshot: ConflictSnapshot): boolean {
@@ -143,7 +170,11 @@ export function conflictRemoteDeleted(snapshot: ConflictSnapshot): boolean {
 export function conflictDifferences(
   local: Task,
   snapshot: ConflictSnapshot,
-  tags: TaskTag[]
+  tags: TaskTag[],
+  projectNames: Map<string, string> = new Map<string, string>(),
+  categoryNames: Map<string, string> = new Map<string, string>(),
+  boardColumnName: (projectId: string, status: string) => string =
+    (projectId: string, status: string): string => status.length === 0 ? '默认（进行中）' : status
 ): ConflictDisplay[] {
   if (conflictRemoteDeleted(snapshot)) {
     return [new ConflictDisplay('任务状态', '手机保留', '服务器已删除')];
@@ -191,6 +222,24 @@ export function conflictDifferences(
       row = new ConflictDisplay('提醒', remindersLabel(local.remindersJson), remindersLabel(remoteTask.remindersJson));
     } else if (field === 'tags') {
       row = new ConflictDisplay('标签', tagLabel(local.tagIds), tagLabel(remoteTask.tagIds));
+    } else if (field === 'project') {
+      row = new ConflictDisplay('清单', projectLabel(local.projectId, projectNames),
+        projectLabel(remoteTask.projectId, projectNames));
+    } else if (field === 'category') {
+      row = new ConflictDisplay('分类', categoryLabel(local.categoryId, categoryNames),
+        categoryLabel(remoteTask.categoryId, categoryNames));
+    } else if (field === 'endDate' || field === 'endTime') {
+      row = new ConflictDisplay('结束时间', endLabel(local), endLabel(remoteTask));
+    } else if (field === 'url') {
+      row = new ConflictDisplay('链接', labelValue(local.url), labelValue(remoteTask.url));
+    } else if (field === 'pinned') {
+      row = new ConflictDisplay('置顶', local.pinned ? '已置顶' : '未置顶',
+        remoteTask.pinned ? '已置顶' : '未置顶');
+    } else if (field === 'repeat') {
+      row = new ConflictDisplay('重复', repeatRuleLabel(local.repeatJson), repeatRuleLabel(remoteTask.repeatJson));
+    } else if (field === 'kanbanStatus') {
+      row = new ConflictDisplay('看板状态', boardColumnName(local.projectId, local.kanbanStatus),
+        boardColumnName(remoteTask.projectId, remoteTask.kanbanStatus));
     }
     if (row !== undefined && row.localValue !== row.remoteValue) {
       rows.push(row);

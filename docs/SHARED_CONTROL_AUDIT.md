@@ -164,11 +164,11 @@ cd harmony && hvigorw test --mode module -p product=default -p module=entry@defa
 10. **其他用户可见收口**：当前清单搜索支持 `#标签`；外部日历超 5,000 条时提示缩小范围；助手写入后立即调度/取消提醒；同步重排不再取消 snooze；提醒超过 32 个时禁用添加并显示上限；助手提示词长度读取共享策略；S3 自动同步在前台和后台采用同一“保留服务器地址即暂停 S3 自动同步”规则。
 11. **设置根页返回被隐藏页面吞掉**：不可见的 `PageTransition` 和 `QhChildPageHost` 仍注册空返回回调，用户在设置根页按一次返回无反应，再按一次直接退出应用。改为只在页面可见且活动时注册 `PageBackHandler`/`QhPageBackGesture`，设置子页仍逐级返回，根页返回原主页。
 12. **清单手动排序拖不动**：主页任务行以 `active-<任务 ID>` 作为 LazyList key，拖动状态仍按裸任务 ID 查找，按下手柄找不到任务、跨行也找不到落点，真机和设备用例的手动排序都失效。改为从行 key 解析任务后再判分组；`TaskManualOrderDeviceTest` 与 `emulator-5556` 实际入口均可完成排序。
+13. **冲突差异、旧提醒时钟和默认看板搜索**：同步冲突字段扩展到清单、分类、结束时间、链接、置顶、重复和看板状态，两端按当前名称展示；旧版 `H:mm` 提醒统一显示为 `HH:mm`；全局搜索按看板实际列名匹配默认状态；Android 日历拖动边缘滚动改读 `agendaEdge/agendaStep`。
 
 仍记录、未在本批修改：
 
-- 冲突字段差异只覆盖常用字段；项目、分类、结束时间、URL、置顶、重复、看板状态被修改时可能显示“未识别到可展示的字段差异”，按钮仍会实际改变这些字段。
-- 手势策略只部分接入：Android 依赖 Material 抽屉阈值，`drawerEdge/detailSlop/listTickMillis` 等值未消费；看板边缘自动滚动仍缺失。
+- 手势策略仍部分接入：Android 抽屉继续使用 Material 阈值，`drawerEdge`、`detailSlop`、`listTick` 等值未消费；Android 看板没有拖动，因此 `boardEdge/boardStep` 只由鸿蒙消费。
 - 重复投影的密集规则可能挤掉移动实例；列表“已过期”仍按策略展开最多 500 条。
 - v22 回填对“升级前待推送编辑”的本机回声判断存在窄边界；迁移前已有待推送编辑时可能产生一次假冲突。
 - Android 8 基础主题仍保留不透明黑色导航栏。

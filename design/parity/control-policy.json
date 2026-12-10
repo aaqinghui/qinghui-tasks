@@ -93,7 +93,15 @@
       "completed",
       "checklist",
       "reminders",
-      "tags"
+      "tags",
+      "project",
+      "category",
+      "endDate",
+      "endTime",
+      "url",
+      "pinned",
+      "repeat",
+      "kanbanStatus"
     ]
   },
   "filter": {

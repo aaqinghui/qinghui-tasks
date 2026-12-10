@@ -1150,6 +1150,8 @@ private fun QinghuiApp(
                 httpSettings = httpSettings,
                 conflictTasks = conflictTasks,
                 projects = projects,
+                categories = categories,
+                kanbanStatuses = kanbanStatuses,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
                 onRefreshConflicts = {
