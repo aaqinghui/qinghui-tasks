@@ -6,7 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.time.Instant
 
-data class BackupOrganizerEntry(val kind: String, val id: String, val data: String)
+data class BackupOrganizerEntry(val kind: String, val id: String, val data: String, val updatedAt: Long = 0L)
 
 data class TaskBackupPayload(
     val exportedAt: String,
@@ -49,7 +49,8 @@ object TaskBackup {
         if (organizer.isNotEmpty()) {
             root.put("organizer", JSONArray().apply {
                 organizer.forEach {
-                    put(JSONObject().put("kind", it.kind).put("id", it.id).put("data", JSONObject(it.data)))
+                    put(JSONObject().put("kind", it.kind).put("id", it.id)
+                        .put("updatedAt", it.updatedAt).put("data", JSONObject(it.data)))
                 }
             })
             putLegacyOrganizer(root, organizer, OrganizerKind.DayPlan, "dayPlans")
@@ -170,7 +171,7 @@ object TaskBackup {
             for (index in 0 until organizerRows.length()) {
                 val raw = organizerRows.optJSONObject(index) ?: error("第 ${index + 1} 条组织记录格式错误")
                 val kind = OrganizerKind.fromWire(raw.optString("kind")) ?: continue
-                if (kind !in setOf(OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns)) continue
+                if (kind !in setOf(OrganizerKind.Tag, OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns)) continue
                 entries += decodeOrganizerEntry(kind, raw)
             }
         }
@@ -193,6 +194,10 @@ object TaskBackup {
         val id = raw.optString("id").takeIf { it.isNotBlank() } ?: error("组织记录缺少 ID")
         val data = raw.optJSONObject("data") ?: error("组织记录缺少数据")
         when (kind) {
+            OrganizerKind.Tag -> {
+                require(id.length <= 64) { "标签 ID 过长" }
+                require(data.optString("projectId").isNotBlank()) { "标签缺少所属清单" }
+            }
             OrganizerKind.DayPlan -> {
                 java.time.LocalDate.parse(id)
                 require(data.optJSONArray("items")?.length()?.let { it <= maxOrganizerItems } == true) {
@@ -206,7 +211,7 @@ object TaskBackup {
             OrganizerKind.BoardColumns -> data.getJSONArray("columns")
             else -> error("不支持的组织记录")
         }
-        return BackupOrganizerEntry(kind.wire, id, data.toString())
+        return BackupOrganizerEntry(kind.wire, id, data.toString(), raw.optLong("updatedAt", 0L))
     }
 
     private fun Task.toBackupJson() = JSONObject()

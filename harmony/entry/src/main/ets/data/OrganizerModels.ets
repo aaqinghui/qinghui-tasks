@@ -83,6 +83,7 @@ export interface OrganizerEntity {
 export interface OrganizerBackupEntry {
   id: string;
   data: Object;
+  updatedAt?: number;
 }
 
 export interface OrganizerChange {

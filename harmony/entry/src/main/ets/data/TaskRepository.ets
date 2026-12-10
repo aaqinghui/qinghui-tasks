@@ -1260,7 +1260,9 @@ export class TaskRepository {
 
   async organizerBackup(kind: string): Promise<OrganizerBackupEntry[]> {
     const entities = await OrganizerStore.read(this.requireStore(), kind);
-    return entities.map((entity: OrganizerEntity): OrganizerBackupEntry => ({ id: entity.id, data: entity.data }));
+    return entities.map((entity: OrganizerEntity): OrganizerBackupEntry => ({
+      id: entity.id, data: entity.data, updatedAt: entity.modifiedAt
+    }));
   }
 
   async organizationCursor(): Promise<number> {
@@ -1365,7 +1367,11 @@ export class TaskRepository {
     const snapshot = new BackupSnapshot(await this.getAllTasks(true), await this.getCategories(), await this.getProjects(),
       await this.getTags(), await this.getTaskFilters(true), await this.organizerBackup(OrganizerKind.dayPlan),
       await this.organizerBackup(OrganizerKind.listTemplate), await this.organizerBackup(OrganizerKind.boardColumns),
-      await this.getProjectFolders());
+      await this.getProjectFolders(),
+      (await this.organizerBackup(OrganizerKind.tag)).filter((entry: OrganizerBackupEntry): boolean => {
+        const data = entry.data as TagOrganizerData;
+        return data.deleted === true;
+      }));
     this.requireAccount(generation);
     return snapshot;
   }
@@ -1494,6 +1500,16 @@ export class TaskRepository {
         if (availableProjects.some((project: TaskProject) => project.id === tag.projectId) &&
           validOrganizerData(OrganizerKind.tag, tag.id, data)) {
           await OrganizerStore.queue(transaction, OrganizerKind.tag, tag.id, data, undefined, true);
+        }
+      }
+      for (const tombstone of payload.tagTombstones) {
+        const data = tombstone.data as TagOrganizerData;
+        if (data.deleted !== true) {
+          continue;
+        }
+        await transaction.execute('DELETE FROM tags WHERE id = ?', [tombstone.id]);
+        if (validOrganizerData(OrganizerKind.tag, tombstone.id, data)) {
+          await OrganizerStore.queue(transaction, OrganizerKind.tag, tombstone.id, data, undefined, true);
         }
       }
       for (let index = 0; index < plan.taskFilters.length; index += 1) {

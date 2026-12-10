@@ -26,16 +26,23 @@ internal class OrganizerRepository(context: Context) {
     }
 
     suspend fun backupEntries(): List<BackupOrganizerEntry> = read { store ->
-        listOf(OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns).flatMap { kind ->
-            store.rows(kind).filterNot { it.hidden }.map { BackupOrganizerEntry(kind.wire, it.key.id, it.snapshot.data) }
+        listOf(OrganizerKind.Tag, OrganizerKind.DayPlan, OrganizerKind.ListTemplate, OrganizerKind.BoardColumns).flatMap { kind ->
+            store.rows(kind).filterNot { it.hidden }.map {
+                BackupOrganizerEntry(kind.wire, it.key.id, it.snapshot.data, it.editedAt)
+            }
         }
     }
 
     suspend fun mergeBackup(entries: List<BackupOrganizerEntry>) = read { store ->
-        val imported = entries.mapNotNull { item ->
-            OrganizerKind.fromWire(item.kind)?.let { key -> OrganizerKey(key, item.id) to JSONObject(item.data) }
-        }.toMap()
-        store.importIfMissing(imported)
+        for (item in entries) {
+            val kind = OrganizerKind.fromWire(item.kind) ?: continue
+            val key = OrganizerKey(kind, item.id)
+            val local = store.row(key)
+            // Old backups have no updatedAt: keep the original "only add missing" behavior.
+            if (local == null || item.updatedAt > local.editedAt) {
+                store.edit(key, JSONObject(item.data))
+            }
+        }
     }
 
     suspend fun hasPendingEdits(): Boolean = read { store ->
