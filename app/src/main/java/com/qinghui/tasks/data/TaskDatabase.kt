@@ -536,6 +536,22 @@ class TaskDatabase(
         }
     }
 
+    /** The server confirmed the task was permanently deleted, so a queued restore can never succeed. */
+    internal fun purgeAfterServerRejection(entry: TaskOutboxEntry, now: Long) = transaction { db ->
+        if (outboxEntry(db, entry.taskId) == entry) {
+            db.delete("task_http_outbox", "task_id = ?", arrayOf(entry.taskId))
+        }
+        findById(db, entry.taskId)?.takeIf { it.deleted }?.let { current ->
+            putTask(db, current.copy(
+                purgedAt = now,
+                restorePending = false,
+                dirty = false,
+                httpConflictRemoteJson = "",
+                httpConflictRemoteDeleted = true,
+            ))
+        }
+    }
+
     private fun outboxEntry(db: SQLiteDatabase, id: String): TaskOutboxEntry? =
         db.query("task_http_outbox", null, "task_id = ?", arrayOf(id), null, null, null).use { cursor ->
             if (cursor.moveToFirst()) TaskOutboxEntry(id, cursor.getLong(1), cursor.getString(2)) else null

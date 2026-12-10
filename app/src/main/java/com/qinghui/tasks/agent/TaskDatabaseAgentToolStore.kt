@@ -311,7 +311,7 @@ class TaskDatabaseAgentToolStore(
     }
 
     override suspend fun createFilter(filter: AgentFilter): AgentFilter {
-        val created = filterStore.storeDefinition(null, filter.name, filter.criteria.toFilterCriteria())
+        val created = filterStore.storeDefinition(null, filter.name, filter.criteria.toFilterCriteria(), filter.id)
             ?: throw AgentToolFailure("INTERNAL", "筛选器保存失败")
         return created.toAgentFilter()
     }

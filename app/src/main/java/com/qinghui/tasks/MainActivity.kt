@@ -2065,7 +2065,7 @@ private fun QinghuiApp(
                     updatedAt = System.currentTimeMillis(),
                 )
                 val updatedCategories = categoryStore.all() + category
-                categories = updatedCategories
+                categories = updatedCategories.filter { it.deletedAt == null }
                 categoryStore.save(updatedCategories, markDirty = true)
                 requestSync(manual = false)
                 showNewCategory = false

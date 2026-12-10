@@ -226,7 +226,12 @@ class AgentToolExecutor(
         if (current.version != expectedVersion) {
             throw conflict("任务版本已变化，请重新读取后再试")
         }
-        val updated = applyPatch(current, patch, clock())
+        val patched = applyPatch(current, patch, clock())
+        val updated = if (patch.containsKey("projectId") && patched.projectId != current.projectId) {
+            moveTaskToProject(metadata, patched, patched.projectId)
+        } else {
+            patched
+        }
         val mutation = store.updateTask(updated, expectedVersion)
         val result = mutationResult(mutation.task, mutation.revision, reconciled = false)
         saveDone(previous, operationId, "task_update", taskId, result, call.arguments)
@@ -288,7 +293,8 @@ class AgentToolExecutor(
         if (current.version != expectedVersion) {
             throw conflict("任务版本已变化，请重新读取后再试")
         }
-        val mutation = store.updateTask(current.copy(projectId = projectId, updatedAt = clock()), expectedVersion)
+        val updated = moveTaskToProject(metadata, current, projectId).copy(updatedAt = clock())
+        val mutation = store.updateTask(updated, expectedVersion)
         val result = mutationResult(mutation.task, mutation.revision, reconciled = false)
         saveDone(previous, operationId, "task_move", taskId, result, call.arguments)
         return ok(result)
@@ -476,7 +482,7 @@ class AgentToolExecutor(
             val saved = metadata.projects.firstOrNull { it.id == id } ?: store.createProject(
                 AgentProject(id = id, name = name, color = color),
             )
-            mapOf("project" to saved.toMap(), "revision" to metadata.revision)
+            mapOf("project" to saved.toMap(), "revision" to store.metadata().revision)
         }
 
     private suspend fun projectUpdate(call: AgentToolCall): AgentToolResult =
@@ -524,7 +530,7 @@ class AgentToolExecutor(
             val saved = metadata.categories.firstOrNull { it.id == id } ?: store.createCategory(
                 AgentCategory(id = id, name = name, color = color, icon = icon),
             )
-            mapOf("category" to saved.toMap(), "revision" to metadata.revision)
+            mapOf("category" to saved.toMap(), "revision" to store.metadata().revision)
         }
 
     private suspend fun categoryUpdate(call: AgentToolCall): AgentToolResult =
@@ -582,7 +588,7 @@ class AgentToolExecutor(
             val saved = metadata.tags.firstOrNull { it.id == id } ?: store.createTag(
                 AgentTag(id = id, projectId = projectId, name = name, color = color),
             )
-            mapOf("tag" to saved.toMap(), "revision" to metadata.revision)
+            mapOf("tag" to saved.toMap(), "revision" to store.metadata().revision)
         }
 
     private suspend fun tagUpdate(call: AgentToolCall): AgentToolResult =
@@ -636,7 +642,7 @@ class AgentToolExecutor(
             val saved = metadata.filters.firstOrNull { it.id == id } ?: store.createFilter(
                 AgentFilter(id = id, name = name, criteria = criteria),
             )
-            mapOf("filter" to saved.toMap(), "revision" to metadata.revision)
+            mapOf("filter" to saved.toMap(), "revision" to store.metadata().revision)
         }
 
     private suspend fun filterUpdate(call: AgentToolCall): AgentToolResult =
@@ -841,6 +847,17 @@ class AgentToolExecutor(
         "reconciled" to reconciled,
     )
 
+    /** Mirrors the product move rules: keep only tags of the target list and drop its board/order. */
+    private fun moveTaskToProject(metadata: AgentMetadataSnapshot, task: AgentTask, projectId: String): AgentTask {
+        val allowedTags = metadata.tags.filter { it.projectId == projectId }.mapTo(hashSetOf()) { it.name }
+        return task.copy(
+            projectId = projectId,
+            tagNames = task.tagNames.filter(allowedTags::contains),
+            kanbanStatus = "",
+            sortOrder = 0L,
+        )
+    }
+
     private fun patchApplied(task: AgentTask, patch: Map<String, Any?>): Boolean {
         return patch.all { (key, value) ->
             when (key) {
@@ -935,6 +952,15 @@ class AgentToolExecutor(
         }
         patch.optionalString("note")
         patch.optionalString("url")
+        if (patch.containsKey("priority") && patch["priority"] == null) {
+            throw invalid("priority 不能为 null")
+        }
+        if (patch.containsKey("pinned") && patch["pinned"] == null) {
+            throw invalid("pinned 不能为 null")
+        }
+        if (patch.containsKey("projectId") && patch["projectId"] == null) {
+            throw invalid("projectId 不能为 null")
+        }
         patch.optionalString("priority")?.let(::validatePriority)
         patch.optionalBoolean("pinned")
         patch.optionalString("projectId")

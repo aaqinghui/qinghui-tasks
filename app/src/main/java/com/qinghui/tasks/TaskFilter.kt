@@ -35,10 +35,15 @@ internal class TaskFilterStore(
         next
     }
 
-    fun storeDefinition(original: SavedTaskFilter?, name: String, criteria: TaskFilterCriteria): SavedTaskFilter? =
+    fun storeDefinition(
+        original: SavedTaskFilter?,
+        name: String,
+        criteria: TaskFilterCriteria,
+        id: String? = null,
+    ): SavedTaskFilter? =
         synchronized(lock) {
             val rows = all(includeDeleted = true)
-            val next = defineSavedFilter(rows, original, name, criteria) ?: return@synchronized null
+            val next = defineSavedFilter(rows, original, name, criteria, id = id) ?: return@synchronized null
             write(rows.filterNot { it.id == next.id } + next, markDirty = true)
             next
         }

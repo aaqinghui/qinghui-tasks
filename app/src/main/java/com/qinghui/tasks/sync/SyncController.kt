@@ -909,10 +909,15 @@ internal class SyncController(
                 )
                 val deleted = task.httpConflictRemoteDeleted || remote.deleted
                 val updated = when {
-                    useRemoteVersion && deleted -> task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
-                        .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
-                            purgedAt = remote.purgedAt,
-                            httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
+                    useRemoteVersion && deleted -> {
+                        val remoteHasPurgedAt = runCatching {
+                            org.json.JSONObject(task.httpConflictRemoteJson).has("purgedAt")
+                        }.getOrDefault(false)
+                        task.markDeleted(remote.deletedAt ?: remote.updatedAt, pending = false)
+                            .copy(serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,
+                                purgedAt = if (remoteHasPurgedAt) remote.purgedAt else task.purgedAt,
+                                httpConflictRemoteJson = "", httpConflictRemoteDeleted = false)
+                    }
                     useRemoteVersion -> remote
                     task.deleted && deleted -> task.copy(
                         serverVersion = remote.serverVersion, httpRemoteJson = remote.httpRemoteJson,

@@ -125,8 +125,15 @@ internal fun defineSavedFilter(
     name: String,
     criteria: TaskFilterCriteria,
     now: Long = System.currentTimeMillis(),
+    id: String? = null,
 ): SavedTaskFilter? {
-    if (original == null) return SavedTaskFilter(name = name.trim(), criteria = criteria)
+    if (original == null) {
+        return SavedTaskFilter(
+            id = id?.takeIf(String::isNotBlank) ?: "filter_${UUID.randomUUID()}",
+            name = name.trim(),
+            criteria = criteria,
+        )
+    }
     val current = rows.find { it.id == original.id && !it.deleted } ?: return null
     if (current != original) return null
     return current.copy(
