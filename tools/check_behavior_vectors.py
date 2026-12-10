@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VECTORS = ROOT / "design/parity/behavior-vectors.json"
 ADAPTER = ROOT / "harmony/entry/src/test/generated/BehaviorVectorsData.ets"
-CATEGORIES = ("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters")
+CATEGORIES = ("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters", "sorting")
 
 
 def main() -> int:

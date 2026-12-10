@@ -61,6 +61,10 @@ export class QhControlPolicy {
   static readonly syncPushBatch: number = 200;
   static readonly syncMaxRetries: number = 4;
   static readonly syncHttpConfiguredExclusive: boolean = true;
+  static readonly syncAcknowledgeOwnEcho: boolean = true;
+  static readonly syncIgnoreStaleRevision: boolean = true;
+  static readonly syncConflictWhenDirtyNewer: boolean = true;
+  static readonly syncConflictFields: string[] = ["title", "note", "dueDate", "deadlineDate", "priority", "sortOrder", "completed", "checklist", "reminders", "tags"];
   static readonly syncSummaryTemplate: string = "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理";
   static readonly syncSummaryTemplateNoConflicts: string = "同步完成：服务器拉取 {pull}、推送 {push}";
   static readonly syncHttpSummaryTemplate: string = "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理";
@@ -97,6 +101,9 @@ export class QhControlPolicy {
   static readonly widgetWeekCompactTitle: number = 5;
 
   static readonly stateRestoreMainSection: boolean = true;
+  static readonly stateClearTaskScopedPreferences: boolean = true;
+  static readonly stateReseedDefaultsAfterClear: boolean = true;
+  static readonly stateCancelNotificationsAfterClear: boolean = true;
   static readonly stateRestorableSections: string[] = ["tasks", "matrix", "calendar", "profile", "assistant"];
   static readonly manualSortGap: number = 1024;
 
@@ -132,8 +139,8 @@ export class QhControlPolicy {
   static readonly boardTickMillis: number = 48;
   static readonly boardStep: number = 12;
   static readonly agendaEdge: number = 36;
-  static readonly agendaTickMillis: number = 48;
-  static readonly agendaStep: number = 10;
+  static readonly agendaTickMillis: number = 16;
+  static readonly agendaStep: number = 12;
 
   static readonly externalCalendarTtlMinutes: number = 5;
   static readonly externalCalendarSyncWindowYears: number = 1;
@@ -167,6 +174,38 @@ export class QhControlPolicy {
 
   static supportsRepeat(type: string): boolean {
     return QhControlPolicy.repeatTypes.indexOf(type) >= 0;
+  }
+
+  /** Pure pull decision shared by both clients. */
+  static syncPullDecision(
+    localDirty: boolean,
+    localServerVersion: number,
+    localServerRevision: number,
+    localConflictVersion: number,
+    remoteVersion: number,
+    changeRevision: number,
+    remoteUpdatedBy: string,
+    deviceId: string,
+    localVersion: number,
+    localDeleted: boolean = false,
+    remoteDeleted: boolean = false
+  ): string {
+    if (QhControlPolicy.syncIgnoreStaleRevision && changeRevision > 0 &&
+      changeRevision <= localServerRevision) {
+      return 'ignore';
+    }
+    if (QhControlPolicy.syncAcknowledgeOwnEcho && localDirty && remoteUpdatedBy.length > 0 &&
+      remoteUpdatedBy === deviceId && remoteVersion <= localVersion) {
+      return 'acknowledge';
+    }
+    if (localDeleted && remoteDeleted && remoteVersion > localServerVersion) {
+      return 'apply';
+    }
+    if (QhControlPolicy.syncConflictWhenDirtyNewer && (localDirty || localConflictVersion > 0) &&
+      remoteVersion > localServerVersion) {
+      return 'conflict';
+    }
+    return 'apply';
   }
 
   /** Accepts the legacy HarmonyOS "all" value and returns the persisted sentinel. */

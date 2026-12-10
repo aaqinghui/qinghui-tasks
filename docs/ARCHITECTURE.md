@@ -36,7 +36,7 @@ TaskRepository + Metadata stores
         |
         +---- AgentRuntimeHost (Pi runtime / 24 tools)
         +---- SQLite TaskDatabase
-        +---- SQLite metadata tables (v21)
+        +---- SQLite metadata tables (v22)
         +---- Keystore credential stores
         |
         v
@@ -67,7 +67,7 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 已降至 1994 行，并建立 2000 行结构门禁；账号、同步、
+- `MainActivity.kt` 当前 2119 行，2000 行结构门禁未通过；账号、同步、
   S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
   设置导航、文件 launcher 与外部日历页面也已拆出。剩余主要结构债是任务编辑器
   草稿状态和最终数据刷新接线。

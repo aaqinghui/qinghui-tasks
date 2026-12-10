@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.appearance.AppearanceSettingsScreen
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
@@ -80,6 +81,7 @@ internal fun SettingsShellHost(
     s3Settings: S3SettingsStore,
     httpSettings: HttpSettingsStore,
     conflictTasks: List<Task>,
+    projects: List<TaskProject>,
     externalCalendarController: ExternalCalendarController,
     coveredByArchive: Boolean,
     onOpenCompletedTasks: () -> Unit,
@@ -214,6 +216,7 @@ internal fun SettingsShellHost(
     if (navigation.conflictsVisible) {
         QhSyncConflictDialog(
             tasks = conflictTasks,
+            projects = projects,
             onDismiss = { state.dispatch(SettingsNavigationAction.Back) },
             onResolve = syncController::resolveConflict,
         )

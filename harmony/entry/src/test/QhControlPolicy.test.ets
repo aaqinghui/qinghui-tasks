@@ -16,6 +16,18 @@ export default function controlPolicyTest() {
       expect(QhControlPolicy.normalizeReminderClock('009:05')).assertEqual('');
     });
 
+    it('shares the sync pull decision', 0, () => {
+      expect(QhControlPolicy.syncPullDecision(true, 5, 9, 0, 6, 9, '', '', 1)).assertEqual('ignore');
+      expect(QhControlPolicy.syncPullDecision(true, 5, 4, 0, 6, 5, 'device-a', 'device-a', 6))
+        .assertEqual('acknowledge');
+      expect(QhControlPolicy.syncPullDecision(true, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6))
+        .assertEqual('conflict');
+      expect(QhControlPolicy.syncPullDecision(false, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6))
+        .assertEqual('apply');
+      expect(QhControlPolicy.syncPullDecision(true, 5, 4, 0, 7, 5, 'device-b', 'device-a', 6, true, true))
+        .assertEqual('apply');
+    });
+
     it('shares the repeat policy', 0, () => {
       expect(QhControlPolicy.repeatMaxInstances).assertEqual(2000);
       expect(QhControlPolicy.supportsRepeat('ebbinghaus')).assertTrue();

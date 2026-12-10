@@ -126,6 +126,11 @@ Android 数据库 v21 起把清单、分类、标签、看板列、项目文件�
 旧 SharedPreferences 只用于这次回填，不再作为事实源。HarmonyOS 使用
 RelationalStore 的对应表。
 
+Android 数据库 v22 为 `tasks` 增加 `updated_by` 和 `local_version`：前者保存最后一次
+服务端写入设备，用于识别本机回声；后者是本地编辑计数，升级时用 `server_version`
+回填旧行。`updated_by` 参与同步冲突判定，`local_version` 还用于完成撤销守卫；
+两者随备份保留，但不发送给服务端。
+
 ### agent_operations（移动端本地）
 
 Android SQLite 与 HarmonyOS RelationalStore 都保存助手工具操作记录：

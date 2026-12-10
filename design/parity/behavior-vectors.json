@@ -1023,5 +1023,147 @@
       },
       "expected": true
     }
+  ],
+  "sorting": [
+    {
+      "id": "sorting-date-and-undated",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "late",
+          "title": "后天",
+          "dueDate": "2026-11-19"
+        },
+        {
+          "id": "early",
+          "title": "明天",
+          "dueDate": "2026-11-18"
+        },
+        {
+          "id": "none",
+          "title": "无日期",
+          "dueDate": ""
+        }
+      ],
+      "expectedIds": [
+        "early",
+        "late",
+        "none"
+      ]
+    },
+    {
+      "id": "sorting-date-time-tiebreak",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "nine",
+          "title": "九点",
+          "dueDate": "2026-11-18",
+          "dueTime": "09:00"
+        },
+        {
+          "id": "eight",
+          "title": "八点",
+          "dueDate": "2026-11-18",
+          "dueTime": "08:00"
+        }
+      ],
+      "expectedIds": [
+        "eight",
+        "nine"
+      ]
+    },
+    {
+      "id": "sorting-pinned-first",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "later-pinned",
+          "title": "后但置顶",
+          "dueDate": "2026-11-20",
+          "pinned": true
+        },
+        {
+          "id": "early",
+          "title": "早",
+          "dueDate": "2026-11-18"
+        }
+      ],
+      "expectedIds": [
+        "later-pinned",
+        "early"
+      ]
+    },
+    {
+      "id": "sorting-priority-descending",
+      "mode": "Priority",
+      "tasks": [
+        {
+          "id": "low",
+          "title": "低",
+          "priority": "low"
+        },
+        {
+          "id": "high",
+          "title": "高",
+          "priority": "high"
+        },
+        {
+          "id": "none",
+          "title": "无",
+          "priority": "none"
+        },
+        {
+          "id": "medium",
+          "title": "中",
+          "priority": "medium"
+        }
+      ],
+      "expectedIds": [
+        "high",
+        "medium",
+        "low",
+        "none"
+      ]
+    },
+    {
+      "id": "sorting-title-locale",
+      "mode": "Title",
+      "tasks": [
+        {
+          "id": "bei",
+          "title": "北"
+        },
+        {
+          "id": "a",
+          "title": "阿"
+        }
+      ],
+      "expectedIds": [
+        "a",
+        "bei"
+      ]
+    },
+    {
+      "id": "sorting-end-only-date",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "endOnly",
+          "title": "仅结束日",
+          "dueDate": "",
+          "endDate": "2026-11-18"
+        },
+        {
+          "id": "dated",
+          "title": "普通日期",
+          "dueDate": "2026-11-19"
+        }
+      ],
+      "expectedIds": [
+        "endOnly",
+        "dated"
+      ]
+    }
   ]
 }

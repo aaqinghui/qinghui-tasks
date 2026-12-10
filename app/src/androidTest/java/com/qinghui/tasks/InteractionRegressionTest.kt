@@ -1382,6 +1382,7 @@ class InteractionRegressionTest {
             TestTheme {
                 QhSyncConflictDialog(
                     tasks = listOf(phoneTask, remoteDeletedTask),
+                    projects = emptyList(),
                     onDismiss = {},
                     onResolve = { task, useRemote -> resolutions += task.id to useRemote },
                 )

@@ -35,6 +35,7 @@ import { HttpSyncError } from '../data/HttpSyncClient';
 import { HttpSettingsStore } from '../data/HttpSettingsStore';
 import {
   conflictDifferences,
+  conflictRemoteDeleted,
   parseStoredConflict
 } from '../data/SyncConflictLogic';
 import {
@@ -736,6 +737,11 @@ export struct SyncSettingsPage {
     return snapshot === undefined ? [] : conflictDifferences(task, snapshot, this.tags);
   }
 
+  private conflictIsRemoteDeleted(task: Task): boolean {
+    const snapshot = this.conflictSnapshot(task);
+    return snapshot !== undefined && conflictRemoteDeleted(snapshot);
+  }
+
   private modeIndex(): number {
     return this.formMode === AuthFormMode.register ? 1 : 0;
   }
@@ -1083,7 +1089,7 @@ export struct SyncSettingsPage {
                     .fontWeight(QhWeights.medium)
                     .fontColor(qhColors(this.dark).mutedStrong)
                   ForEach(qhOrder('conflict'), (slot: string) => {
-                    Text(slot === 'device' ? `本机：${row.localValue}` : `远端：${row.remoteValue}`)
+                    Text(slot === 'device' ? `手机：${row.localValue}` : `服务器：${row.remoteValue}`)
                       .width('100%')
                       .fontSize(QhType.bodySmallSize)
                       .fontColor(slot === 'device' ? qhColors(this.dark).ink :
@@ -1097,7 +1103,7 @@ export struct SyncSettingsPage {
             }
             Row({ space: QhSpacing.xs }) {
               QhButton({
-                label: '保留本机',
+                label: '保留手机版',
                 tone: 'secondary',
                 dark: this.dark,
                 isEnabled: !this.busy,
@@ -1107,7 +1113,7 @@ export struct SyncSettingsPage {
               })
               Blank()
               QhButton({
-                label: '采用远端',
+                label: this.conflictIsRemoteDeleted(task) ? '采用远端删除' : '采用远端版',
                 tone: 'primary',
                 dark: this.dark,
                 isEnabled: !this.busy,

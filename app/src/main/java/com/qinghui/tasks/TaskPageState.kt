@@ -35,7 +35,7 @@ internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>)
     fun isPinned(task: Task): Boolean =
         task.pinned || task.repeatSeriesId?.let { taskById[it]?.pinned } == true
 
-    val dateOrder = compareBy<Task> { root(it).scheduleDate }
+    val dateOrder = compareBy<Task> { root(it).scheduleDate.ifBlank { "9999-12-31" } }
         .thenBy { root(it).scheduleTime }
     val selectedOrder = when (mode) {
         TaskSortMode.Date, TaskSortMode.Manual -> dateOrder
@@ -48,7 +48,7 @@ internal fun taskListComparator(mode: TaskSortMode, taskById: Map<String, Task>)
         .thenComparing(selectedOrder)
         .thenBy { root(it).id }
         .thenBy { if (it.parentId.isNullOrBlank()) 0 else 1 }
-        .thenBy { it.scheduleDate }
+        .thenBy { it.scheduleDate.ifBlank { "9999-12-31" } }
         .thenBy { it.scheduleTime }
 }
 

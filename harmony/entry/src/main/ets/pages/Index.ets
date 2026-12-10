@@ -2466,7 +2466,7 @@ struct Index {
     const view = this.selectedView;
     const criteria = this.taskFilterCriteria.clone();
     return new CurrentTaskSearchScope((tasks: Task[], projects: TaskProject[], dayPlan: DayPlanItem[]): Task[] =>
-      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan, this.tags));
+      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan, this.tags, this.boardLayouts));
   }
 
   private openTaskSearch(): void {

@@ -1085,7 +1085,11 @@ private fun QinghuiApp(
             }
             completedTaskForUndo?.let { completedTask ->
                 completionFeedback.show(snackbarHostState, completedTask, deferCompletionFeedback) {
-                    toggleTaskCompletion(completedTask)
+                    scope.launch {
+                        undoCompletedTask(repository, snackbarHostState, completedTask) {
+                            toggleTaskCompletion(it)
+                        }
+                    }
                 }
             }
         }
@@ -1412,6 +1416,7 @@ private fun QinghuiApp(
                 s3Settings = s3Settings,
                 httpSettings = httpSettings,
                 conflictTasks = conflictTasks,
+                projects = projects,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
                 onRefreshConflicts = {

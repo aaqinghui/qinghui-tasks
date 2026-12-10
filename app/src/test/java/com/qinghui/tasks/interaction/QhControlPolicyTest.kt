@@ -23,6 +23,33 @@ class QhControlPolicyTest {
     }
 
     @Test
+    fun sharedSyncPullDecision() {
+        assertEquals(
+            "ignore",
+            QhControlPolicy.syncPullDecision(true, 5, 9, 0, 6, 9, "", "", 1),
+        )
+        assertEquals(
+            "acknowledge",
+            QhControlPolicy.syncPullDecision(true, 5, 4, 0, 6, 5, "device-a", "device-a", 6),
+        )
+        assertEquals(
+            "conflict",
+            QhControlPolicy.syncPullDecision(true, 5, 4, 0, 7, 5, "device-b", "device-a", 6),
+        )
+        assertEquals(
+            "apply",
+            QhControlPolicy.syncPullDecision(false, 5, 4, 0, 7, 5, "device-b", "device-a", 6),
+        )
+        assertEquals(
+            "apply",
+            QhControlPolicy.syncPullDecision(
+                true, 5, 4, 0, 7, 5, "device-b", "device-a", 6,
+                localDeleted = true, remoteDeleted = true,
+            ),
+        )
+    }
+
+    @Test
     fun sharedRepeatPolicy() {
         assertEquals(2000, QhControlPolicy.repeatMaxInstances)
         assertTrue(QhControlPolicy.supportsRepeat("ebbinghaus"))

@@ -18,7 +18,7 @@ class BehaviorVectorsTest {
 
     @Test
     fun vectorIdsAreUniqueAcrossCategories() {
-        val ids = listOf("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters").flatMap { category ->
+        val ids = listOf("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters", "sorting").flatMap { category ->
             root.getJSONArray(category).objects().map { it.getString("id") }
         }
 
@@ -185,6 +185,31 @@ class BehaviorVectorsTest {
                 "$id matches",
                 vector.getBoolean("expected"),
                 criteria.matches(task, LocalDate.parse(vector.getString("today"))),
+            )
+        }
+    }
+
+    @Test
+    fun sortingVectorsMatchProductionComparator() {
+        root.getJSONArray("sorting").objects().forEach { vector ->
+            val id = vector.getString("id")
+            val tasks = vector.getJSONArray("tasks").objects().map { item ->
+                Task(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    dueDate = item.optString("dueDate", ""),
+                    dueTime = item.optString("dueTime", ""),
+                    endDate = item.optString("endDate", ""),
+                    priority = TaskPriority.fromWire(item.optString("priority", "none")),
+                    pinned = item.optBoolean("pinned", false),
+                )
+            }
+            val mode = TaskSortMode.entries.first { it.name == vector.getString("mode") }
+            val sorted = tasks.sortedWith(taskListComparator(mode, tasks.associateBy { it.id }))
+            assertEquals(
+                "$id order",
+                vector.getJSONArray("expectedIds").strings(),
+                sorted.map { it.id },
             )
         }
     }

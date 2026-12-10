@@ -7,6 +7,7 @@ import {
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes } from './TaskJson';
 import { Task, TaskPriority, TaskTag } from './TaskModels';
 import { taskFromApiJson } from './TaskHttpMapper';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export class RemoteApplyDecision {
   static readonly ignore: string = 'ignore';
@@ -47,21 +48,24 @@ export function remoteApplyDecision(
   changeRevision: number,
   deviceId: string
 ): string {
-  if (changeRevision > 0 && changeRevision <= local.serverRevision) {
-    return RemoteApplyDecision.ignore;
-  }
   const remoteVersion = typeof dto.version === 'number' ? dto.version : 0;
   const remoteUpdatedBy = typeof dto.updatedBy === 'string' ? dto.updatedBy : '';
-  if (local.dirty && remoteUpdatedBy.length > 0 &&
-    remoteUpdatedBy === deviceId &&
-    remoteVersion <= local.version) {
-    return RemoteApplyDecision.acknowledge;
-  }
-  if ((local.dirty || local.conflictJson.length > 0) &&
-    remoteVersion > local.serverVersion) {
-    return RemoteApplyDecision.conflict;
-  }
-  return RemoteApplyDecision.apply;
+  const storedConflict = parseStoredConflict(local.conflictJson);
+  const conflictVersion = storedConflict === undefined ||
+    storedConflict.serverEntity.version === undefined ? 0 : storedConflict.serverEntity.version;
+  return QhControlPolicy.syncPullDecision(
+    local.dirty,
+    local.serverVersion,
+    local.serverRevision,
+    conflictVersion,
+    remoteVersion,
+    changeRevision,
+    remoteUpdatedBy,
+    deviceId,
+    local.version,
+    local.deleted,
+    dto.deletedAt !== undefined && dto.deletedAt !== null
+  );
 }
 
 export function detectTaskConflicts(
@@ -106,7 +110,7 @@ export function remoteReplacementTask(
 }
 
 function labelValue(value: string): string {
-  return value.length > 0 ? value : '未设置';
+  return value.length > 0 ? value : '无';
 }
 
 function dueLabel(task: Task): string {
@@ -131,46 +135,66 @@ function remindersLabel(raw: string): string {
   return items.length === 0 ? '无' : items.join('、');
 }
 
+export function conflictRemoteDeleted(snapshot: ConflictSnapshot): boolean {
+  const deletedAt = snapshot.serverEntity.deletedAt;
+  return deletedAt !== undefined && deletedAt !== null;
+}
+
 export function conflictDifferences(
   local: Task,
   snapshot: ConflictSnapshot,
   tags: TaskTag[]
 ): ConflictDisplay[] {
+  if (conflictRemoteDeleted(snapshot)) {
+    return [new ConflictDisplay('任务状态', '手机保留', '服务器已删除')];
+  }
   const remote = taskFromApiJson(snapshot.serverEntity, tags, snapshot.revision, local, Date.now());
   const fallback = new Task('', '');
   const remoteTask = remote === undefined ? fallback : remote;
+  const tagLabel = (ids: string[]): string => {
+    if (ids.length === 0) {
+      return '无';
+    }
+    return ids.map((id: string): string => {
+      const found = tags.find((tag: TaskTag) => tag.id === id);
+      return found === undefined ? id : found.name;
+    }).join('、');
+  };
   const rows: ConflictDisplay[] = [];
-  rows.push(new ConflictDisplay('标题', labelValue(local.title), labelValue(remoteTask.title)));
-  rows.push(new ConflictDisplay('备注', labelValue(local.note), labelValue(remoteTask.note)));
-  rows.push(new ConflictDisplay('日期', dueLabel(local), dueLabel(remoteTask)));
-  rows.push(new ConflictDisplay('截止日', labelValue(local.deadlineDate), labelValue(remoteTask.deadlineDate)));
-  rows.push(new ConflictDisplay(
-    '优先级',
-    TaskPriority.label(local.priority),
-    TaskPriority.label(remoteTask.priority)
-  ));
-  if (snapshot.serverEntity.sortOrder !== undefined) {
-    rows.push(new ConflictDisplay('手动顺序', String(local.sortOrder), String(remoteTask.sortOrder)));
-  }
-  rows.push(new ConflictDisplay(
-    '完成状态',
-    local.completed ? '已完成' : '未完成',
-    remoteTask.completed ? '已完成' : '未完成'
-  ));
-  rows.push(new ConflictDisplay(
-    '检查项',
-    checklistLabel(local.checklistJson),
-    checklistLabel(remoteTask.checklistJson)
-  ));
-  rows.push(new ConflictDisplay(
-    '提醒',
-    remindersLabel(local.remindersJson),
-    remindersLabel(remoteTask.remindersJson)
-  ));
-  rows.push(new ConflictDisplay(
-    '标签',
-    local.tagIds.length === 0 ? '无' : local.tagIds.join('、'),
-    remoteTask.tagIds.length === 0 ? '无' : remoteTask.tagIds.join('、')
-  ));
-  return rows.filter((row: ConflictDisplay) => row.localValue !== row.remoteValue);
+  QhControlPolicy.syncConflictFields.forEach((field: string) => {
+    let row: ConflictDisplay | undefined = undefined;
+    if (field === 'title') {
+      row = new ConflictDisplay('标题', labelValue(local.title), labelValue(remoteTask.title));
+    } else if (field === 'note') {
+      row = new ConflictDisplay('备注', labelValue(local.note), labelValue(remoteTask.note));
+    } else if (field === 'dueDate') {
+      row = new ConflictDisplay('日期', dueLabel(local), dueLabel(remoteTask));
+    } else if (field === 'deadlineDate') {
+      row = new ConflictDisplay(
+        '截止日',
+        local.deadlineDate.length > 0 ? local.deadlineDate : '未设置',
+        remoteTask.deadlineDate.length > 0 ? remoteTask.deadlineDate : '未设置'
+      );
+    } else if (field === 'priority') {
+      row = new ConflictDisplay('优先级', TaskPriority.label(local.priority), TaskPriority.label(remoteTask.priority));
+    } else if (field === 'sortOrder' && snapshot.serverEntity.sortOrder !== undefined) {
+      row = new ConflictDisplay('手动顺序', String(local.sortOrder), String(remoteTask.sortOrder));
+    } else if (field === 'completed') {
+      row = new ConflictDisplay(
+        '完成状态',
+        local.completed ? '已完成' : '未完成',
+        remoteTask.completed ? '已完成' : '未完成'
+      );
+    } else if (field === 'checklist') {
+      row = new ConflictDisplay('检查项', checklistLabel(local.checklistJson), checklistLabel(remoteTask.checklistJson));
+    } else if (field === 'reminders') {
+      row = new ConflictDisplay('提醒', remindersLabel(local.remindersJson), remindersLabel(remoteTask.remindersJson));
+    } else if (field === 'tags') {
+      row = new ConflictDisplay('标签', tagLabel(local.tagIds), tagLabel(remoteTask.tagIds));
+    }
+    if (row !== undefined && row.localValue !== row.remoteValue) {
+      rows.push(row);
+    }
+  });
+  return rows;
 }

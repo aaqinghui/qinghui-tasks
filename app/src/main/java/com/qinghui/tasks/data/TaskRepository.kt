@@ -36,10 +36,11 @@ class TaskRepository(
         )
     }
 
-    suspend fun save(task: Task) = withContext(Dispatchers.IO) {
-        database.save(task)
-        TaskEvents.notifyChanged(appContext)
+    suspend fun save(task: Task): Task = withContext(Dispatchers.IO) {
+        database.save(task).also { TaskEvents.notifyChanged(appContext) }
     }
+
+    suspend fun byId(id: String): Task? = withContext(Dispatchers.IO) { database.byId(id) }
 
     internal suspend fun agentOperation(id: String): AgentOperationRecord? = withContext(Dispatchers.IO) {
         database.agentOperation(id)

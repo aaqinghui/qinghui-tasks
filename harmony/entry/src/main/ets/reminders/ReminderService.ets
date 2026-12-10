@@ -410,6 +410,12 @@ export class ReminderService {
     return binding;
   }
 
+  async cancelAll(): Promise<void> {
+    const bindings = await this.registry.loadBindings();
+    await this.cancelBindings(bindings);
+    await this.registry.saveBindings([]);
+  }
+
   private async cancelBindings(bindings: ReminderBinding[]): Promise<void> {
     for (let index = 0; index < bindings.length; index += 1) {
       await this.cancelBinding(bindings[index]);
