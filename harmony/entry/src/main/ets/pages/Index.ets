@@ -2677,6 +2677,7 @@ struct Index {
         scroller: this.taskViewScroller,
         categories: this.categories,
         tags: this.tags,
+        kanbanColumns: this.visibleBoardColumns(),
         today: todayIso(),
         dark: this.dark,
         largeFont: this.largeFont,

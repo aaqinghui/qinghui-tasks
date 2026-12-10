@@ -37,6 +37,8 @@ class InMemoryAgentToolStore(
         categories = categoryItems.toList(),
         tags = tagItems.toList(),
         filters = filterItems.toList(),
+        kanbanStatuses = listOf("doing", "short_term", "long_term", "completed", "abandoned", "done", "review")
+            .map { AgentKanbanStatus(it, it) },
     )
 
     override suspend fun listTasks(query: AgentTaskQuery): AgentTaskPage {

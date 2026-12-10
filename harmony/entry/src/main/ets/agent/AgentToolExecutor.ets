@@ -503,6 +503,7 @@ export class AgentToolExecutor {
     this.validateParent(parentId === null || parentId.length === 0 ? null : parentId, taskId);
     const checklistItems = normalizeChecklist(input.checklistItems);
     const kanbanStatus = normalizeKanbanStatus(input.kanbanStatus);
+    this.validateKanbanStatus(metadata, input.projectId, kanbanStatus);
     const sortOrder = normalizeSortOrder(input.sortOrder);
     const inputZone = normalizeTimeZone(input.timezone);
     const timezone = inputZone.length > 0 ? inputZone : deviceTimeZone();
@@ -580,6 +581,11 @@ export class AgentToolExecutor {
     }
     if (input.patch.has('categoryId') && input.patch.categoryId !== null) {
       this.validateCategory(metadata, input.patch.categoryId);
+    }
+    if (input.patch.has('kanbanStatus')) {
+      const targetProject = input.patch.projectId !== null && input.patch.projectId !== undefined
+        ? input.patch.projectId : current.projectId;
+      this.validateKanbanStatus(metadata, targetProject, normalizeKanbanStatus(input.patch.kanbanStatus));
     }
     this.savePending(previous, opId, 'task_update', input.taskId, input.expectedVersion);
     if (this.patchApplied(current, input.patch)) {
@@ -1524,6 +1530,26 @@ export class AgentToolExecutor {
     }
     if (patch.has('reminderTimes') && patch.reminderTimes !== null) {
       validateReminders(patch.reminderTimes);
+    }
+  }
+
+  private kanbanStatusIds(metadata: AgentMetadataSnapshot, projectId: string): string[] {
+    const ids = new Set<string>(['doing', 'short_term', 'long_term', 'completed', 'abandoned']);
+    for (const status of metadata.kanbanStatuses) {
+      if (status.projectId.length === 0 || status.projectId === projectId) {
+        ids.add(status.id);
+      }
+    }
+    return Array.from(ids);
+  }
+
+  private validateKanbanStatus(metadata: AgentMetadataSnapshot, projectId: string, status: string): void {
+    if (status.length === 0) {
+      return;
+    }
+    const allowed = this.kanbanStatusIds(metadata, projectId);
+    if (allowed.indexOf(status) < 0) {
+      throw invalid(`清单中不存在看板列：${status}`);
     }
   }
 

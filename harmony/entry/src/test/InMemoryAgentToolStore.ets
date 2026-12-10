@@ -1,6 +1,7 @@
 import {
   AgentCategory,
   AgentFilter,
+  AgentKanbanStatus,
   AgentMetadataSnapshot,
   AgentMutation,
   AgentOperation,
@@ -89,7 +90,9 @@ export class InMemoryAgentToolStore implements AgentToolStore {
       this.projects.slice(),
       this.categories.slice(),
       this.tags.slice(),
-      this.filters.slice()
+      this.filters.slice(),
+      ['doing', 'short_term', 'long_term', 'completed', 'abandoned', 'done', 'review']
+        .map((id: string) => new AgentKanbanStatus(id, id))
     );
   }
 

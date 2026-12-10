@@ -661,6 +661,23 @@ class AgentToolExecutorTest {
         assertFalse(tooLong.ok)
         assertEquals("INVALID_ARGUMENT", tooLong.code)
 
+        val unknown = runBlocking {
+            executor.execute(
+                AgentToolCall(
+                    name = "task_update",
+                    arguments = mapOf(
+                        "taskId" to taskId,
+                        "expectedVersion" to 1,
+                        "patch" to mapOf("kanbanStatus" to "missing-column"),
+                    ),
+                    operationId = "update-kanban-unknown",
+                    approval = AgentApproval.PREVIEW_CONFIRMED,
+                ),
+            )
+        }
+        assertFalse(unknown.ok)
+        assertEquals("INVALID_ARGUMENT", unknown.code)
+
         val negative = runBlocking {
             executor.execute(
                 AgentToolCall(

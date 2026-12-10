@@ -64,25 +64,44 @@ export class AgentFilter {
   }
 }
 
+export class AgentKanbanStatus {
+  id: string;
+  name: string;
+  projectId: string;
+  color: string;
+  sort: number;
+
+  constructor(id: string, name: string, projectId: string = '', color: string = '', sort: number = 0) {
+    this.id = id;
+    this.name = name;
+    this.projectId = projectId;
+    this.color = color;
+    this.sort = sort;
+  }
+}
+
 export class AgentMetadataSnapshot {
   revision: number;
   projects: AgentProject[];
   categories: AgentCategory[];
   tags: AgentTag[];
   filters: AgentFilter[];
+  kanbanStatuses: AgentKanbanStatus[];
 
   constructor(
     revision: number,
     projects: AgentProject[],
     categories: AgentCategory[],
     tags: AgentTag[] = [],
-    filters: AgentFilter[] = []
+    filters: AgentFilter[] = [],
+    kanbanStatuses: AgentKanbanStatus[] = []
   ) {
     this.revision = revision;
     this.projects = projects;
     this.categories = categories;
     this.tags = tags;
     this.filters = filters;
+    this.kanbanStatuses = kanbanStatuses;
   }
 }
 

@@ -12,7 +12,7 @@ import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic'
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
 import { repeatOccurrence, RepeatInstanceEditScope, addDaysIso, daysBetweenIso, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
-  BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
+  BoardColumn, BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
 } from './OrganizerModels';
 import { OrganizerStore } from './OrganizerStore';
@@ -1794,6 +1794,22 @@ export class TaskRepository {
       this.notifyChanged(updated, 'agent-delete');
     }
     return updated;
+  }
+
+  getBoardColumnsSync(): Map<string, BoardColumn[]> {
+    const result = this.requireStore().querySqlSync(
+      'SELECT id, data_json FROM organizer_entities WHERE kind = ?', [OrganizerKind.boardColumns]);
+    const columns = new Map<string, BoardColumn[]>();
+    try {
+      while (result.goToNextRow()) {
+        const id = result.getString(0);
+        const data = JSON.parse(result.getString(1)) as BoardColumnsData;
+        columns.set(id, data.columns ?? []);
+      }
+    } finally {
+      result.close();
+    }
+    return columns;
   }
 
   getAgentTasksSync(includeDeleted: boolean): Task[] {

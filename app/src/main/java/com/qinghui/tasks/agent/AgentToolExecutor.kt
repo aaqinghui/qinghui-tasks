@@ -157,7 +157,9 @@ class AgentToolExecutor(
             allDay = allDay,
             parentId = parentId,
             checklistItems = args.checklistItems("checklistItems"),
-            kanbanStatus = args.kanbanStatusValue("kanbanStatus"),
+            kanbanStatus = args.kanbanStatusValue("kanbanStatus").also { status ->
+                validateKanbanStatus(metadata, projectId, status)
+            },
             sortOrder = args.optionalSortOrder("sortOrder") ?: 0L,
             tagNames = tagNames,
             reminderTimes = reminderTimes,
@@ -216,6 +218,10 @@ class AgentToolExecutor(
         }
         if (patch.containsKey("categoryId")) {
             patch.optionalString("categoryId")?.let { validateCategory(metadata, it) }
+        }
+        if (patch.containsKey("kanbanStatus")) {
+            val targetProject = patch.optionalString("projectId")?.takeIf { it.isNotBlank() } ?: current.projectId
+            validateKanbanStatus(metadata, targetProject, patch.kanbanStatusValue("kanbanStatus"))
         }
         savePending(previous, operationId, "task_update", taskId, expectedVersion, call.arguments)
         if (patchApplied(current, patch)) {
@@ -998,6 +1004,29 @@ class AgentToolExecutor(
         }
         patch.stringList("reminderTimes").forEach(::validClock)
         patch.mapValue("repeat")
+    }
+
+    private fun kanbanStatusIds(metadata: AgentMetadataSnapshot, projectId: String): List<String> {
+        val applicable = metadata.kanbanStatuses.filter {
+            it.projectId.isBlank() || it.projectId == projectId
+        }.mapTo(linkedSetOf()) { it.id }
+        if (applicable.isEmpty()) {
+            return listOf("doing", "short_term", "long_term", "completed", "abandoned")
+        }
+        return applicable.toList()
+    }
+
+    private fun validateKanbanStatus(metadata: AgentMetadataSnapshot, projectId: String, status: String) {
+        val normalized = status.trim()
+        if (normalized.isEmpty()) return
+        val allowed = kanbanStatusIds(metadata, projectId)
+        if (normalized !in allowed) {
+            throw AgentToolFailure(
+                "INVALID_ARGUMENT",
+                "清单中不存在看板列：$normalized",
+                mapOf("kanbanStatuses" to allowed),
+            )
+        }
     }
 
     private fun validateProject(metadata: AgentMetadataSnapshot, projectId: String) {
