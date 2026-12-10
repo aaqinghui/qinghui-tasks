@@ -420,7 +420,7 @@ func (s *Server) restoreTaskTx(tx *gorm.DB, workspace *store.Workspace, task sto
 		return tx.Select("id").Take(&project, "workspace_id = ? AND id = ? AND archived = ? AND deleted_at IS NULL", workspace.ID, id, false).Error
 	}
 	err := activeProject(destination)
-	if errors.Is(err, gorm.ErrRecordNotFound) && !explicitDestination && destination != "inbox" {
+	if errors.Is(err, gorm.ErrRecordNotFound) && (!explicitDestination || destination == task.ProjectID) && destination != "inbox" {
 		// The task's own list may have been archived or deleted while it sat in
 		// recently deleted; keep the restore usable by falling back to the inbox.
 		destination = "inbox"
