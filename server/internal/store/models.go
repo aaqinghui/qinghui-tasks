@@ -278,6 +278,17 @@ type MutationReceipt struct {
 	CreatedAt     time.Time `gorm:"not null"`
 }
 
+// FilterSyncReceipt makes a filter create/update replay safe when the client sends a mutation id.
+type FilterSyncReceipt struct {
+	WorkspaceID  string         `gorm:"primaryKey;size:64"`
+	MutationKey  string         `gorm:"primaryKey;size:64"`
+	FilterID     string         `gorm:"size:64;not null"`
+	Name         string         `gorm:"size:120;not null"`
+	CriteriaJSON datatypes.JSON `gorm:"type:json;not null"`
+	Deleted      bool           `gorm:"not null"`
+	CreatedAt    time.Time      `gorm:"not null"`
+}
+
 // Project writes keep the original reply even after a later rename.
 type ProjectWriteReceipt struct {
 	WorkspaceID     string    `gorm:"primaryKey;size:64"`

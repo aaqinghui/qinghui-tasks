@@ -98,12 +98,13 @@ type moveRequest struct {
 }
 
 type savedFilterInput struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Criteria  json.RawMessage `json:"criteria"`
-	UpdatedAt int64           `json:"updatedAt"`
-	Version   int64           `json:"version"`
-	Deleted   bool            `json:"deleted"`
+	ID         string          `json:"id"`
+	MutationID string          `json:"mutationId,omitempty"`
+	Name       string          `json:"name"`
+	Criteria   json.RawMessage `json:"criteria"`
+	UpdatedAt  int64           `json:"updatedAt"`
+	Version    int64           `json:"version"`
+	Deleted    bool            `json:"deleted"`
 }
 
 type filterSyncRequest struct {
