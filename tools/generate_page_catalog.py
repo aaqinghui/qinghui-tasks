@@ -49,6 +49,15 @@ def render() -> str:
         "",
         f"当前覆盖 **{len(scenes)} 个场景**、**{sum(len(value) for value in by_scene.values())} 个动作**。",
         "",
+    ]
+    missing = sorted(scene for scene in scenes if scene not in by_scene)
+    if missing:
+        lines += [
+            f"其中 **{len(missing)} 个场景尚未登记动作**：{'、'.join(f'`{scene}`' for scene in missing)}。",
+            "这些页面卡只说明宿主和返回，不能当作完整按钮清单；新增或改版前先补 `design/parity/actions.json`。",
+            "",
+        ]
+    lines += [
         "## 状态矩阵",
         "",
         f"每个页面在收口时按同一组数据核对：{STATE_MATRIX}。",
