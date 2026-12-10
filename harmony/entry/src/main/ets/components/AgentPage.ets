@@ -85,6 +85,7 @@ interface AgentResultTaskJson {
   projectId?: string;
   completed?: boolean;
   deleted?: boolean;
+  readOnly?: boolean;
 }
 
 interface AgentStreamingJson {
@@ -216,6 +217,7 @@ export struct AgentPage {
   aboutToAppear(): void {
     this.updateWindowInsets();
     this.reloadProfiles();
+    this.host.refreshExternalCalendar();
     this.applyMarkdownJson(this.host.markdownSnapshot());
     this.snapshotView = this.parseSnapshot();
     this.applyModelsJson();
@@ -522,6 +524,7 @@ export struct AgentPage {
           task === undefined || task === null || task.dueDate === undefined ? '' : task.dueDate,
           task === undefined || task === null || task.dueTime === undefined ? '' : task.dueTime,
           task === undefined || task === null || task.projectId === undefined ? '' : task.projectId,
+          task === undefined || task === null ? false : task.readOnly === true,
           resultRaw.deleted === true,
           resultRaw.isError === true,
         );

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -99,6 +100,10 @@ func applyAddFieldFlags(cmd *cobra.Command, flags *taskFlags, payload map[string
 		if value == "" {
 			return NewUsageError("--parent 不能为空")
 		}
+		if strings.HasPrefix(value, "external::") {
+			return NewError("READ_ONLY_EXTERNAL_EVENT", 2,
+				fmt.Errorf("外部日程只读，不能作为父任务"))
+		}
 		payload["parentId"] = value
 	}
 	if cmd.Flags().Changed("kanban-status") {
@@ -138,6 +143,10 @@ func validateEditFieldFlags(cmd *cobra.Command, flags *taskFlags) error {
 	}
 	if parentChanged && strings.TrimSpace(flags.parent) == "" {
 		return NewUsageError("--parent 不能为空；清除父任务请使用 --clear-parent")
+	}
+	if parentChanged && strings.HasPrefix(strings.TrimSpace(flags.parent), "external::") {
+		return NewError("READ_ONLY_EXTERNAL_EVENT", 2,
+			fmt.Errorf("外部日程只读，不能作为父任务"))
 	}
 	kanbanChanged := cmd.Flags().Changed("kanban-status")
 	if kanbanChanged && flags.clearKanban {

@@ -58,6 +58,11 @@ func TestTaskListUsesConfigAndJSONOutput(t *testing.T) {
 	var requestSeen bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestSeen = true
+		if r.URL.Path == "/v1/external-events" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"events": []any{}, "from": "", "to": ""})
+			return
+		}
 		if r.URL.Path != "/v1/tasks" {
 			t.Errorf("path = %s", r.URL.Path)
 		}

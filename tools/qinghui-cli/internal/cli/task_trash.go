@@ -82,6 +82,9 @@ func resolveTaskIncludingDeleted(ctx context.Context, client *api.Client, value 
 	if id == "" {
 		return api.Task{}, NewUsageError("任务 ID 不能为空")
 	}
+	if strings.HasPrefix(id, "external::") {
+		return api.Task{}, readOnlyExternalTaskError()
+	}
 	if len(id) >= 16 {
 		var response api.TaskResponse
 		err := client.Get(ctx, "/v1/tasks/"+url.PathEscape(id), url.Values{"includeDeleted": {"true"}}, &response)

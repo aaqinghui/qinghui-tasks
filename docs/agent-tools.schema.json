@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://qinghui.local/schemas/agent-tools.schema.json",
   "title": "清辉清单 Agent 工具契约",
-  "description": "第一版 Agent 页面工具契约（8 个工具，已冻结）。后续最近删除、批量、清单/分类/标签/筛选器写入见 docs/AGENT_TOOL_AUDIT.md 9.4；运行时 tools/agent-runtime/src/tools.mjs 的 QINGHUI_TOOLS 是当前 24 个工具的权威目录，本文件只描述冻结的第一版。",
+  "description": "第一版 Agent 页面工具契约（8 个工具，已冻结）。后续最近删除、批量、清单/分类/标签/筛选器写入见 docs/AGENT_TOOL_AUDIT.md 9.4，外部日程合并读取见 9.5；运行时 tools/agent-runtime/src/tools.mjs 的 QINGHUI_TOOLS 是当前 24 个工具的权威目录，本文件只描述冻结的第一版。",
   "x-status": "historical",
   "x-superseded-by": "tools/agent-runtime/src/tools.mjs#QINGHUI_TOOLS (24 tools, 2026-12-10)",
   "x-current-tool-count": 24,

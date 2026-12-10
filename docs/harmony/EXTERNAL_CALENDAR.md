@@ -128,6 +128,9 @@ python3 scripts/check-external-detail-sources.py \
 
 ## 7. 边界与后续
 
+- 助手读取层可以在 `task_list` 的 `externalEvents` 和 `task_get` 的 `externalEvent`
+  中只读展示外部日程；该投影不写 `tasks`、不产生任务版本或审批，账号切换、退出和
+  401 时同时清空 Agent 内存快照；
 - 当前提供来源级颜色编辑；子日历级重命名/改色仍由服务器 API 支持但未做独立 UI；
 - 后台定时外部日历刷新仍依赖服务器周期任务与客户端前台窗口读取；
 - 不提供 CalDAV 写入、邀请回复或提醒；

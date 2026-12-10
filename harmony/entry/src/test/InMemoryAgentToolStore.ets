@@ -1,5 +1,7 @@
 import {
   AgentCategory,
+  AgentExternalEvent,
+  AgentExternalEventSnapshot,
   AgentFilter,
   AgentKanbanStatus,
   AgentMetadataSnapshot,
@@ -11,6 +13,7 @@ import {
   AgentTaskPage,
   AgentTaskQuery,
   AgentToolFailure,
+  matchesExternalEventSearch,
   matchesTaskSearch
 } from '../main/ets/agent/AgentToolModels';
 import { AgentToolStore } from '../main/ets/agent/AgentToolStore';
@@ -58,6 +61,7 @@ export class InMemoryAgentToolStore implements AgentToolStore {
 
   readonly tasks: Map<string, AgentTask>;
   readonly operations: Map<string, AgentOperation>;
+  readonly externalEvents: AgentExternalEvent[];
   private readonly purged: Set<string> = new Set<string>();
 
   constructor(
@@ -68,7 +72,8 @@ export class InMemoryAgentToolStore implements AgentToolStore {
     tasks: Map<string, AgentTask> = new Map<string, AgentTask>(),
     operations: Map<string, AgentOperation> = new Map<string, AgentOperation>(),
     initialRevision: number = 1,
-    now: () => number = () => Date.now()
+    now: () => number = () => Date.now(),
+    externalEvents: AgentExternalEvent[] = []
   ) {
     this.projects = projects.slice();
     this.categories = categories.slice();
@@ -78,6 +83,7 @@ export class InMemoryAgentToolStore implements AgentToolStore {
     this.operations = new Map<string, AgentOperation>(operations);
     this.revision = initialRevision;
     this.now = now;
+    this.externalEvents = externalEvents.slice();
   }
 
   get currentRevision(): number {
@@ -150,8 +156,37 @@ export class InMemoryAgentToolStore implements AgentToolStore {
       }
       return left.id < right.id ? -1 : 1;
     });
-    const truncated = filtered.length > query.limit;
-    return new AgentTaskPage(filtered.slice(0, query.limit), this.revision, truncated);
+    const includeExternal = query.status === 'all' &&
+      query.categoryId === null && query.projectId === null;
+    const external = includeExternal
+      ? this.externalEvents
+        .filter((event: AgentExternalEvent) =>
+          event.startDate <= (query.to === null ? '9999-12-31' : query.to) &&
+          event.endDate >= (query.from === null ? '0000-01-01' : query.from))
+        .filter((event: AgentExternalEvent) => matchesExternalEventSearch(
+          event, query.query === null ? '' : query.query))
+      : [];
+    return new AgentTaskPage(
+      filtered.slice(0, query.limit),
+      this.revision,
+      filtered.length > query.limit,
+      external.slice(0, query.limit),
+      external.length > query.limit,
+      includeExternal ? 'ok' : 'not_included',
+      query.from === null ? '' : query.from,
+      query.to === null ? '' : query.to
+    );
+  }
+
+  externalSnapshot(): AgentExternalEventSnapshot {
+    return new AgentExternalEventSnapshot(this.externalEvents.slice(), 'ok');
+  }
+
+  getExternalEvent(id: string): AgentExternalEvent | undefined {
+    if (!id.startsWith('external::')) {
+      return undefined;
+    }
+    return this.externalEvents.find((event: AgentExternalEvent) => event.id === id);
   }
 
   getTask(id: string, includeDeleted: boolean): AgentTask | undefined {

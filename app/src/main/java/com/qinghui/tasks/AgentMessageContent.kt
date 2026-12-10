@@ -374,7 +374,9 @@ private fun AgentToolCallRow(
             }
         }
         call.result?.let { result ->
-            if (result.taskId.isNotBlank() || result.title.isNotBlank() || result.deleted) {
+            if (!result.readOnly &&
+                (result.taskId.isNotBlank() || result.title.isNotBlank() || result.deleted)
+            ) {
                 Spacer(Modifier.size(QhSpacing.xxs))
                 AgentResultCard(
                     result = result,

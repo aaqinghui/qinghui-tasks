@@ -1,13 +1,14 @@
 ---
 name: qinghui-tasks
-description: "Create, inspect, complete, move, restore, purge, batch-reschedule, or batch-move Qinghui Tasks schedules, and manage lists/categories/tags/filters through an installed qinghui CLI. Use when an agent is asked to add an event, review a schedule, manage a personal Qinghui account, or clean up recently deleted tasks. Do not use to install the CLI or this skill."
+description: "Create, inspect, complete, move, restore, purge, batch-reschedule, or batch-move Qinghui Tasks schedules, read subscribed ICS/WebCal/CalDAV external calendars, and manage lists/categories/tags/filters through an installed qinghui CLI. Use when an agent is asked to add an event, review a schedule, check external calendar events, manage a personal Qinghui account, or clean up recently deleted tasks. Do not use to install the CLI or this skill."
 ---
 
 # 清辉日程
 
 通过清辉清单 CLI 操作用户自己的任务服务器。适用于“帮我明天下午三点建个日程”、
 “看看这周安排”“把任务移到我自己的清单”等请求。不要用这个 skill 管理第三方
-日历或滴答清单账号。
+日历订阅或滴答清单账号。查询日程时 `qinghui task list` 会同时返回清辉任务和
+已订阅的外部日程；外部日程只读，不能修改、完成或删除。
 
 ## 1. 检查 CLI 和登录状态
 
@@ -118,15 +119,34 @@ qinghui --json task add "月底前提交材料" --dry-run
 
 ## 4. 查询
 
+用户问“最近的日程”“这周安排”或会议时，执行一次 `task list`。它同时返回
+`tasks`（清辉任务）和 `externalEvents`（已订阅的 ICS/WebCal/CalDAV 只读日程）：
+
 ```bash
-qinghui --json task list
 qinghui --json task list --from 2026-11-29 --to 2026-12-06
-qinghui --json task list --status open --project inbox --category work
-qinghui --json task show <task-id>
 ```
 
-任务列表达到 limit 时 CLI 会在 stderr 提示可能被截断。不要声称已经列出全部，除非
-用更精确的日期范围或完整 ID 核实。
+`externalEvents` 的每个条目带 `readOnly: true`、`sourceName`、`calendarName`、
+`startDate`、`startTime` 等字段。回答时把任务和外部日程合并成一条时间线，并标出
+外部日程来源；外部日程不是待办任务，不要计入任务完成率。外部日程 ID 以
+`external::` 开头，不能传给 `task edit`、`task done`、`task move`、`task delete`
+等写命令。
+
+`task list` 的 JSON 还包含 `external.status`。只有 `status` 为 `ok` 时才能确认
+外部日历可用；`not_configured`、`syncing`、`error`、`unsupported`、`cache_miss`
+要如实告诉用户，不能改口说“没有外部日程”。旧服务器不支持外部日程时会返回
+`unsupported`，任务结果仍然可用。
+
+```bash
+qinghui --json task list
+qinghui --json task list --status open --project inbox --category work
+qinghui --json task show <task-id>
+qinghui --json calendar events --query 飞书 --limit 20
+```
+
+`calendar events` 只查外部日程，用于用户明确要求“只看外部日历”或排查订阅；
+它不是查询日程的必需步骤。任务列表达到 limit 时 CLI 会在 stderr 提示可能被截断。
+不要声称已经列出全部，除非用更精确的日期范围或完整 ID 核实。
 
 ## 5. 修改和完成
 

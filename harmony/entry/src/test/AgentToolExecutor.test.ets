@@ -3,6 +3,8 @@ import {
   AgentApproval,
   AgentBatchTarget,
   AgentChecklistItem,
+  AgentExternalEvent,
+  AgentOperation,
   AgentOperationStatus,
   AgentTask,
   AgentToolResult,
@@ -19,7 +21,9 @@ import {
   TaskCompleteInput,
   TaskCreateInput,
   TaskDeleteInput,
+  TaskGetInput,
   TaskListInput,
+  TaskMoveInput,
   TaskPatch,
   TaskPurgeInput,
   TaskRestoreInput,
@@ -70,6 +74,35 @@ function taskFrom(result: AgentToolResult): AgentTask {
     throw new Error('missing task');
   }
   return result.task;
+}
+
+function externalEvent(
+  id: string,
+  title: string,
+  startDate: string,
+  startTime: string = '',
+  sourceName: string = '飞书'
+): AgentExternalEvent {
+  const event = new AgentExternalEvent(`external::${id}`, title, startDate, startDate);
+  event.startTime = startTime;
+  event.endTime = startTime;
+  event.sourceName = sourceName;
+  event.calendarName = '项目日历';
+  return event;
+}
+
+function externalStore(events: AgentExternalEvent[]): InMemoryAgentToolStore {
+  return new InMemoryAgentToolStore(
+    [],
+    [],
+    [],
+    [],
+    new Map<string, AgentTask>(),
+    new Map<string, AgentOperation>(),
+    1,
+    () => Date.now(),
+    events
+  );
 }
 
 export default function agentToolExecutorTest() {
@@ -653,6 +686,179 @@ export default function agentToolExecutorTest() {
       expect(executor.execute('filter_delete', removeFilter, 'filter-delete',
         AgentApproval.explicitConfirmed).ok).assertTrue();
       expect(store.metadata().filters.length).assertEqual(0);
+    });
+
+    it('taskListReturnsSeparateExternalEvents', 0, () => {
+      const own = new AgentTask('task_own', '交周报');
+      own.projectId = 'work';
+      own.dueDate = '2026-12-09';
+      const store = new InMemoryAgentToolStore(
+        [],
+        [],
+        [],
+        [],
+        new Map<string, AgentTask>([['task_own', own]]),
+        new Map<string, AgentOperation>(),
+        1,
+        () => Date.now(),
+        [
+          externalEvent('evt_feishu_1', '飞书评审', '2026-12-10', '14:00'),
+          externalEvent('evt_ics_1', '外部培训', '2026-12-12', '', '团队 ICS'),
+        ]
+      );
+      const executor = new AgentToolExecutor(store);
+      const input = new TaskListInput();
+      input.from = '2026-12-01';
+      input.to = '2026-12-31';
+      const result = executor.execute('task_list', input);
+      expect(result.ok).assertTrue();
+      if (result.tasks === null || result.externalEvents === null || result.external === null) {
+        throw new Error('missing task list result');
+      }
+      expect(result.tasks.length).assertEqual(1);
+      expect(result.externalEvents.length).assertEqual(2);
+      expect(result.externalEvents[0].title).assertEqual('飞书评审');
+      expect(result.externalEvents[0].sourceName).assertEqual('飞书');
+      expect(result.externalEvents[0].readOnly).assertTrue();
+      expect(result.external.status).assertEqual('ok');
+      expect(result.external.readOnly).assertTrue();
+      expect(result.external.from).assertEqual('2026-12-01');
+      expect(result.external.to).assertEqual('2026-12-31');
+    });
+
+    it('taskListFiltersExternalEvents', 0, () => {
+      const own = new AgentTask('task_own', '交周报');
+      own.projectId = 'work';
+      own.dueDate = '2026-12-09';
+      const store = new InMemoryAgentToolStore(
+        [],
+        [],
+        [],
+        [],
+        new Map<string, AgentTask>([['task_own', own]]),
+        new Map<string, AgentOperation>(),
+        1,
+        () => Date.now(),
+        [
+          externalEvent('evt_1', '飞书评审', '2026-12-10', '', '飞书'),
+          externalEvent('evt_2', '外部培训', '2026-12-12', '', '团队 ICS'),
+        ]
+      );
+      const executor = new AgentToolExecutor(store);
+      const keyword = new TaskListInput();
+      keyword.from = '2026-12-01';
+      keyword.to = '2026-12-31';
+      keyword.query = '飞书';
+      const keywordResult = executor.execute('task_list', keyword);
+      expect(keywordResult.ok).assertTrue();
+      if (keywordResult.tasks === null || keywordResult.externalEvents === null) {
+        throw new Error('missing task list result');
+      }
+      expect(keywordResult.tasks.length).assertEqual(0);
+      expect(keywordResult.externalEvents.length).assertEqual(1);
+
+      const open = new TaskListInput();
+      open.from = '2026-12-01';
+      open.to = '2026-12-31';
+      open.status = 'open';
+      const openResult = executor.execute('task_list', open);
+      expect(openResult.ok).assertTrue();
+      if (openResult.externalEvents === null || openResult.external === null) {
+        throw new Error('missing task list result');
+      }
+      expect(openResult.externalEvents.length).assertEqual(0);
+      expect(openResult.external.status).assertEqual('not_included');
+
+      const project = new TaskListInput();
+      project.from = '2026-12-01';
+      project.to = '2026-12-31';
+      project.projectId = 'work';
+      const projectResult = executor.execute('task_list', project);
+      expect(projectResult.ok).assertTrue();
+      if (projectResult.tasks === null || projectResult.externalEvents === null) {
+        throw new Error('missing task list result');
+      }
+      expect(projectResult.tasks.length).assertEqual(1);
+      expect(projectResult.externalEvents.length).assertEqual(0);
+    });
+
+    it('taskGetReturnsExternalEventEnvelope', 0, () => {
+      const executor = new AgentToolExecutor(externalStore([
+        externalEvent('evt_1', '飞书评审', '2026-12-10', '14:00'),
+      ]));
+      const input = new TaskGetInput();
+      input.taskId = 'external::evt_1';
+      const result = executor.execute('task_get', input);
+      expect(result.ok).assertTrue();
+      if (result.externalEvent === null) {
+        throw new Error('missing external event');
+      }
+      expect(result.externalEvent.title).assertEqual('飞书评审');
+      expect(result.externalEvent.readOnly).assertTrue();
+      expect(result.task === null).assertTrue();
+    });
+
+    it('writeToolsRejectExternalEventIds', 0, () => {
+      const executor = new AgentToolExecutor(externalStore([
+        externalEvent('evt_1', '飞书评审', '2026-12-10', '14:00'),
+      ]));
+      const update = new TaskUpdateInput();
+      update.taskId = 'external::evt_1';
+      update.expectedVersion = 1;
+      const patch = new TaskPatch();
+      patch.setTitle('改名');
+      update.patch = patch;
+      const updateResult = executor.execute(
+        'task_update', update, 'external-update', AgentApproval.previewConfirmed);
+      expect(updateResult.ok).assertFalse();
+      expect(updateResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const move = new TaskMoveInput();
+      move.taskId = 'external::evt_1';
+      move.projectId = 'inbox';
+      move.expectedVersion = 1;
+      const moveResult = executor.execute(
+        'task_move', move, 'external-move', AgentApproval.explicitConfirmed);
+      expect(moveResult.ok).assertFalse();
+      expect(moveResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const complete = new TaskCompleteInput();
+      complete.taskId = 'external::evt_1';
+      complete.expectedVersion = 1;
+      complete.completed = true;
+      const completeResult = executor.execute(
+        'task_complete', complete, 'external-complete', AgentApproval.explicitConfirmed);
+      expect(completeResult.ok).assertFalse();
+      expect(completeResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const batch = new TaskBatchRescheduleInput();
+      const target = new AgentBatchTarget();
+      target.taskId = 'external::evt_1';
+      target.expectedVersion = 1;
+      batch.tasks = [target];
+      batch.dueDate = '2026-12-20';
+      const batchResult = executor.execute(
+        'task_batch_reschedule', batch, 'external-batch', AgentApproval.explicitConfirmed);
+      expect(batchResult.ok).assertFalse();
+      expect(batchResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const createParent = new TaskCreateInput();
+      createParent.title = '子任务';
+      createParent.parentId = 'external::evt_1';
+      const createParentResult = executor.execute('task_create', createParent, '', AgentApproval.none);
+      expect(createParentResult.ok).assertFalse();
+      expect(createParentResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
+
+      const updateParent = new TaskUpdateInput();
+      updateParent.taskId = 'task_own';
+      updateParent.expectedVersion = 1;
+      const parentPatch = new TaskPatch();
+      parentPatch.parentId = 'external::evt_1';
+      parentPatch.mark('parentId');
+      updateParent.patch = parentPatch;
+      const updateParentResult = executor.execute('task_update', updateParent, '', AgentApproval.none);
+      expect(updateParentResult.ok).assertFalse();
+      expect(updateParentResult.code).assertEqual('READ_ONLY_EXTERNAL_EVENT');
     });
   });
 }

@@ -82,8 +82,26 @@ type ChecklistItem struct {
 }
 
 type TaskList struct {
-	Tasks    []Task `json:"tasks"`
-	Revision int64  `json:"revision"`
+	Tasks          []Task          `json:"tasks"`
+	Revision       int64           `json:"revision"`
+	Truncated      bool            `json:"truncated,omitempty"`
+	ExternalEvents []ExternalEvent `json:"externalEvents"`
+	External       ExternalMeta    `json:"external"`
+	Warnings       []string        `json:"warnings,omitempty"`
+}
+
+// ExternalMeta explains whether the external-calendar half of task list is usable.
+type ExternalMeta struct {
+	Status       string `json:"status"`
+	From         string `json:"from"`
+	To           string `json:"to"`
+	Truncated    bool   `json:"truncated"`
+	ReadOnly     bool   `json:"readOnly"`
+	Available    bool   `json:"available"`
+	Reason       string `json:"reason,omitempty"`
+	FetchedAt    string `json:"fetchedAt,omitempty"`
+	CoverageFrom string `json:"coverageFrom,omitempty"`
+	CoverageTo   string `json:"coverageTo,omitempty"`
 }
 
 type TaskResponse struct {
@@ -176,4 +194,36 @@ type MetadataItem struct {
 	Icon     string `json:"icon"`
 	Archived bool   `json:"archived"`
 	Version  int64  `json:"version"`
+}
+
+// ExternalEvent is one expanded read-only event from an ICS/WebCal/CalDAV subscription.
+type ExternalEvent struct {
+	ID             string `json:"id"`
+	SubscriptionID string `json:"subscriptionId"`
+	CalendarID     string `json:"calendarId"`
+	CalendarName   string `json:"calendarName"`
+	CalendarColor  string `json:"calendarColor"`
+	UID            string `json:"uid"`
+	RecurrenceID   string `json:"recurrenceId,omitempty"`
+	Title          string `json:"title"`
+	Description    string `json:"description"`
+	Location       string `json:"location"`
+	StartDate      string `json:"startDate"`
+	EndDate        string `json:"endDate"`
+	StartTime      string `json:"startTime,omitempty"`
+	EndTime        string `json:"endTime,omitempty"`
+	AllDay         bool   `json:"allDay"`
+	Timezone       string `json:"timezone"`
+	Status         string `json:"status"`
+	URL            string `json:"url,omitempty"`
+	SourceName     string `json:"sourceName"`
+	Recurring      bool   `json:"recurring"`
+	ReadOnly       bool   `json:"readOnly"`
+	Source         string `json:"source"`
+}
+
+type ExternalEventList struct {
+	Events []ExternalEvent `json:"events"`
+	From   string          `json:"from"`
+	To     string          `json:"to"`
 }

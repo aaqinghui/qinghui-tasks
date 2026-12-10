@@ -1,5 +1,7 @@
 import {
   AgentCategory,
+  AgentExternalEvent,
+  AgentExternalEventSnapshot,
   AgentFilter,
   AgentMetadataSnapshot,
   AgentMutation,
@@ -15,6 +17,10 @@ export interface AgentToolStore {
   metadata(): AgentMetadataSnapshot;
 
   listTasks(query: AgentTaskQuery): AgentTaskPage;
+
+  externalSnapshot(): AgentExternalEventSnapshot;
+
+  getExternalEvent(id: string): AgentExternalEvent | undefined;
 
   getTask(id: string, includeDeleted: boolean): AgentTask | undefined;
 

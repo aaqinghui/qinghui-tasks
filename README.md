@@ -77,7 +77,7 @@ qinghui auth login begin --server https://tasks.example.com --json
 | 历史与恢复 | 最近删除支持恢复或彻底删除；保留时间可选 7/30/90 天或永久；完成操作可撤销 |
 | 多端同步 | 账号、工作区、revision 拉取/推送、mutation 幂等和同步冲突保留 |
 | 备份 | 本地 JSON、S3 兼容存储和 HTTP 增量同步 |
-| 外部日历 | ICS / WebCal 与 CalDAV 只读订阅；外部日程不写入任务表，也不进入任务统计 |
+| 外部日历 | ICS / WebCal 与 CalDAV 只读订阅；外部日程不写入任务表，也不进入任务统计；助手和 CLI 可只读查询 |
 | 桌面与通知 | Android 今日、周历、快速添加入口；通知完成和延后动作 |
 | 清辉助手 | Android/HarmonyOS 内置 Pi 运行时；24 个工具、逐次审批、Markdown 渲染、会话历史、模型与工具管理 |
 

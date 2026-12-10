@@ -1,7 +1,7 @@
 # qinghui CLI
 
 供人和 Agent 使用的清辉清单命令行。CLI 使用 Go + Cobra，通过清辉服务器 HTTP API
-读写任务；不创建本地任务数据库，不依赖 Python。
+读写任务，并读取已订阅的 ICS/WebCal/CalDAV 外部日程；不创建本地任务数据库，不依赖 Python。
 
 维护、版本和 GitHub Release 流程见
 [`docs/AGENT_RELEASE_RUNBOOK.md`](../../docs/AGENT_RELEASE_RUNBOOK.md)。
@@ -158,6 +158,9 @@ qinghui task add "明天下午三点交周报 #工作 !高 提前30分钟" --jso
 qinghui task add --title "公司项目评审" --date 2026-11-30 --time 14:00 \
   --deadline 2026-12-02 --category work --project inbox --reminder 13:30 --json
 qinghui task list --from 2026-11-29 --to 2026-12-06 --json
+# task list 同时返回 tasks 和 externalEvents（只读外部日程）；external.status 说明外部日历是否可用
+qinghui calendar events --from 2026-11-29 --to 2026-12-06 --json
+qinghui calendar events --query 飞书 --limit 20 --json
 qinghui task show a1b2c3d4 --json
 qinghui task edit a1b2c3d4 --title "新标题" --date 2026-12-01 --json
 qinghui task done a1b2c3d4 --json
