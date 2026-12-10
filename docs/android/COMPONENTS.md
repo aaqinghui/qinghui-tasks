@@ -289,9 +289,10 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 **1805 行**，只保留 Activity、主题、主壳编排、
-  数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
-  `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
+- `MainActivity.kt` 已从 5324 行降至 **1805 行**，保留 Activity、主题、主壳编排、
+  数据仓库接线、页面切换，以及快速添加/筛选/管理弹层和编辑器草稿状态；任务/
+  矩阵/日历页内容已迁到 `TaskPage.kt`、`MatrixPage.kt`、`CalendarPage.kt`，
+  投影和状态函数在对应的 `*PageState.kt`。
   本轮进一步把启动深链（`QinghuiLaunchEffects.kt`）、提醒权限
   （`QinghuiReminderAccess.kt`）、同步/账号生命周期（`QinghuiSyncLifecycle.kt`）、
   侧栏（`QinghuiDrawerSheet.kt`）和快捷操作/排序/删除弹层
