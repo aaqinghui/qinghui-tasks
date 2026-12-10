@@ -34,6 +34,20 @@ data class TaskFilterCriteria(
         // the filter explicitly includes them.
         if (task.deleted || (QhControlPolicy.filterExcludeAbandoned && task.isAbandoned)) return false
         if (!includeCompleted && task.completed) return false
+        return matchesPageFields(task, today)
+    }
+
+    /**
+     * Main task pages must keep completed and abandoned rows so the completed
+     * group and board columns can render them. Completion visibility is decided
+     * by the app-level CompletedTasksMode; list rows still hide abandoned tasks separately.
+     */
+    fun matchesTaskPage(task: Task, today: LocalDate): Boolean {
+        if (task.deleted) return false
+        return matchesPageFields(task, today)
+    }
+
+    private fun matchesPageFields(task: Task, today: LocalDate): Boolean {
         if (projectId != QhControlPolicy.filterAllSentinel && task.projectId != projectId) return false
         if (categoryId != QhControlPolicy.filterAllSentinel && task.categoryId != categoryId) return false
         if (tagId != QhControlPolicy.filterAllSentinel && tagId !in task.tagIds) return false

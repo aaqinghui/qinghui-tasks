@@ -39,6 +39,7 @@ internal data class SyncConfiguration(
     val httpAutoSync: Boolean,
     val s3Configured: Boolean,
     val s3AutoSync: Boolean,
+    val httpServerConfigured: Boolean = httpConfigured,
 )
 
 internal enum class SyncRequestDecision {
@@ -59,6 +60,9 @@ internal fun SyncConfiguration.decideSyncRequest(manual: Boolean): SyncRequestDe
     }
     if (httpConfigured) {
         return if (httpAutoSync) SyncRequestDecision.Run else SyncRequestDecision.Ignore
+    }
+    if (QhControlPolicy.syncHttpConfiguredExclusive && httpServerConfigured) {
+        return SyncRequestDecision.Ignore
     }
     return if (s3AutoSync && s3Configured) SyncRequestDecision.Run else SyncRequestDecision.Ignore
 }

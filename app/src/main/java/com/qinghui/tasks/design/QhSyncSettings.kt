@@ -43,6 +43,8 @@ import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.sync.syncConflictRows
 import com.qinghui.tasks.interaction.QhInteractionRules
@@ -93,6 +95,8 @@ internal fun QhFirstLoginMergeDialog(
 internal fun QhSyncConflictDialog(
     tasks: List<Task>,
     projects: List<TaskProject>,
+    categories: List<TaskCategory>,
+    kanbanStatuses: List<TaskKanbanStatus>,
     onDismiss: () -> Unit,
     onResolve: (Task, Boolean) -> Unit,
 ) = QhAppearanceScene("conflict") {
@@ -118,9 +122,9 @@ internal fun QhSyncConflictDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                            val rows = syncConflictRows(task, projects)
+                            val rows = syncConflictRows(task, projects, categories, kanbanStatuses)
                             if (rows.isEmpty()) {
-                                Text("仅版本信息不同，内容没有差异。", color = Muted, fontSize = 12.sp)
+                                Text("两端版本不同，但未识别到可展示的字段差异；请按需要保留一版。", color = Muted, fontSize = 12.sp)
                             } else {
                                 rows.forEach { row ->
                                     Text(

@@ -15,7 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -23,7 +25,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.qinghui.tasks.commands.TaskCommandCoordinator
@@ -80,7 +82,7 @@ class CalendarPlanningInteractionTest {
                 compose.onNodeWithText("待安排").performClick()
                 val card = compose.onNodeWithTag("waiting-task-${task.id}")
                 val slot = compose.onNodeWithTag("agenda-slot-${monday.plusDays(1)}-09")
-                slot.performScrollTo()
+                revealSlot(slot)
                 val screenOffset = compose.runOnUiThread {
                     val decor = compose.activity.window.decorView
                     val screen = IntArray(2).also(decor::getLocationOnScreen)
@@ -119,6 +121,21 @@ class CalendarPlanningInteractionTest {
         } finally {
             runBlocking { repository.close() }
             context.deleteDatabase(dbName)
+        }
+    }
+
+    private fun revealSlot(slot: SemanticsNodeInteraction) {
+        // The week timeline nests the date columns in a horizontal scroller, so
+        // performScrollTo() only reaches that inner scroller. Drive the vertical one by semantics.
+        val timeline = compose.onNodeWithTag("agenda-timeline")
+        val viewport = timeline.fetchSemanticsNode()
+        val slotNode = slot.fetchSemanticsNode()
+        val slotCenter = slotNode.positionInRoot.y + slotNode.size.height / 2f
+        val viewportCenter = viewport.positionInRoot.y + viewport.size.height / 2f
+        timeline.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, slotCenter - viewportCenter) }
+        compose.waitForIdle()
+        check(slot.fetchSemanticsNode().boundsInWindow.height > 0f) {
+            "无法把 09:00 时段滚动到可见区域"
         }
     }
 

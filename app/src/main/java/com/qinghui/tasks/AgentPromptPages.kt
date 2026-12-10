@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.design.QhAssistantPage
+import com.qinghui.tasks.interaction.QhControlPolicy
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,9 +51,11 @@ internal fun validateAgentPrompt(label: String, content: String): String? {
     val trimmedContent = content.trim()
     return when {
         trimmedLabel.isEmpty() -> "标签不能为空"
-        trimmedLabel.length > 20 -> "标签不能超过 20 个字符"
+        trimmedLabel.length > QhControlPolicy.agentPromptLabelMax ->
+            "标签不能超过 ${QhControlPolicy.agentPromptLabelMax} 个字符"
         trimmedContent.isEmpty() -> "内容不能为空"
-        trimmedContent.length > 2000 -> "内容不能超过 2000 个字符"
+        trimmedContent.length > QhControlPolicy.agentPromptMaxLength ->
+            "内容不能超过 ${QhControlPolicy.agentPromptMaxLength} 个字符"
         else -> null
     }
 }
@@ -149,14 +152,14 @@ internal fun AgentPromptManagerPage(
                     QhOutlinedTextField(
                         value = content,
                         onValueChange = {
-                            content = it.take(2000)
+                            content = it.take(QhControlPolicy.agentPromptMaxLength)
                             editorError = ""
                         },
                         label = { Text("内容") },
                         placeholder = { Text("请输入提示词内容") },
                         minLines = 4,
                         maxLines = 8,
-                        supportingText = { Text("${content.length}/2000") },
+                        supportingText = { Text("${content.length}/${QhControlPolicy.agentPromptMaxLength}") },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (editorError.isNotBlank()) {

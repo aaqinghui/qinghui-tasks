@@ -38,7 +38,7 @@ class PlanningPersistenceTest {
                     httpRemoteJson = JSONObject().put("completedAt", completedAt.toTaskInstant()).toString()))
                 val db = helper.writableDatabase
                 listOf("deadline_date", "completed_at", "deleted_at", "purged_at", "restore_pending",
-                    "updated_by", "local_version").forEach {
+                    "updated_by", "local_version", "timezone", "all_day").forEach {
                     db.execSQL("ALTER TABLE tasks DROP COLUMN $it")
                 }
                 listOf("organizer", "organizer_checkpoint", "task_http_outbox").forEach { db.execSQL("DROP TABLE $it") }
@@ -68,6 +68,8 @@ class PlanningPersistenceTest {
                 db.execSQL("ALTER TABLE tasks DROP COLUMN purged_at")
                 db.execSQL("ALTER TABLE tasks DROP COLUMN updated_by")
                 db.execSQL("ALTER TABLE tasks DROP COLUMN local_version")
+                db.execSQL("ALTER TABLE tasks DROP COLUMN timezone")
+                db.execSQL("ALTER TABLE tasks DROP COLUMN all_day")
                 db.version = 17
             }
             TaskDatabase(context, name).use { helper ->

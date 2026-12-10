@@ -1,8 +1,13 @@
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskCategory
+import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.interaction.QhControlPolicy
+import com.qinghui.tasks.kanbanStatusLabel
+import com.qinghui.tasks.projectDisplayName
+import com.qinghui.tasks.repeatRuleLabel
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,7 +17,12 @@ internal data class SyncConflictRow(
     val remote: String,
 )
 
-internal fun syncConflictRows(task: Task, projects: List<TaskProject>): List<SyncConflictRow> {
+internal fun syncConflictRows(
+    task: Task,
+    projects: List<TaskProject>,
+    categories: List<TaskCategory> = emptyList(),
+    kanbanStatuses: List<TaskKanbanStatus> = emptyList(),
+): List<SyncConflictRow> {
     if (task.httpConflictRemoteDeleted) {
         return listOf(SyncConflictRow("任务状态", "手机保留", "服务器已删除"))
     }
@@ -21,6 +31,9 @@ internal fun syncConflictRows(task: Task, projects: List<TaskProject>): List<Syn
     val tagNames = projects.flatMap { it.tags }.associate { it.id to it.name }
     fun tagLabel(ids: List<String>): String =
         ids.mapNotNull { tagNames[it] ?: it.takeIf(String::isNotBlank) }.joinToString("、").ifBlank { "无" }
+    fun projectLabel(id: String): String = projects.firstOrNull { it.id == id }
+        ?.let(::projectDisplayName) ?: id.ifBlank { "无" }
+    fun categoryLabel(id: String): String = categories.firstOrNull { it.id == id }?.name ?: id.ifBlank { "无" }
     fun checklistLabel(raw: String): String {
         val items = runCatching { JSONArray(raw) }.getOrNull() ?: return "无"
         if (items.length() == 0) return "无"
@@ -36,8 +49,9 @@ internal fun syncConflictRows(task: Task, projects: List<TaskProject>): List<Syn
         val times = buildList {
             for (index in 0 until items.length()) {
                 when (val value = items.opt(index)) {
-                    is String -> if (value.isNotBlank()) add(value)
-                    is JSONObject -> value.optString("time", "").takeIf(String::isNotBlank)?.let(::add)
+                    is String -> if (value.isNotBlank()) add(QhControlPolicy.normalizeReminderClock(value) ?: value)
+                    is JSONObject -> value.optString("time", "").takeIf(String::isNotBlank)
+                        ?.let { add(QhControlPolicy.normalizeReminderClock(it) ?: it) }
                 }
             }
         }
@@ -47,6 +61,11 @@ internal fun syncConflictRows(task: Task, projects: List<TaskProject>): List<Syn
         value.scheduleDate.isBlank() -> "未设置"
         value.scheduleTime.isBlank() -> value.scheduleDate
         else -> "${value.scheduleDate} ${value.scheduleTime}"
+    }
+    fun endLabel(value: Task): String = when {
+        value.endDate.isBlank() -> "未设置"
+        value.endTime.isBlank() -> value.endDate
+        else -> "${value.endDate} ${value.endTime}"
     }
     return QhControlPolicy.syncConflictFields.mapNotNull { field ->
         // The field list is shared policy: both platforms compare the same fields in the same order
@@ -81,6 +100,21 @@ internal fun syncConflictRows(task: Task, projects: List<TaskProject>): List<Syn
                 reminderLabel(remote.reminderTimesJson),
             )
             "tags" -> Triple("标签", tagLabel(task.tagIds), tagLabel(remote.tagIds))
+            "project" -> Triple("清单", projectLabel(task.projectId), projectLabel(remote.projectId))
+            "category" -> Triple("分类", categoryLabel(task.categoryId), categoryLabel(remote.categoryId))
+            "endDate", "endTime" -> Triple("结束时间", endLabel(task), endLabel(remote))
+            "url" -> Triple("链接", task.url.ifBlank { "无" }, remote.url.ifBlank { "无" })
+            "pinned" -> Triple(
+                "置顶",
+                if (task.pinned) "已置顶" else "未置顶",
+                if (remote.pinned) "已置顶" else "未置顶",
+            )
+            "repeat" -> Triple("重复", repeatRuleLabel(task.repeatJson), repeatRuleLabel(remote.repeatJson))
+            "kanbanStatus" -> Triple(
+                "看板状态",
+                kanbanStatusLabel(task.kanbanStatus, kanbanStatuses, task.projectId),
+                kanbanStatusLabel(remote.kanbanStatus, kanbanStatuses, remote.projectId),
+            )
             else -> return@mapNotNull null
         }
         SyncConflictRow(label, local, remoteValue).takeIf { local != remoteValue }

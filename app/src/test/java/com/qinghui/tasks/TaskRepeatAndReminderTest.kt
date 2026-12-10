@@ -152,6 +152,14 @@ class TaskRepeatAndReminderTest {
     }
 
     @Test
+    fun legacySingleDigitReminderClocksDisplayInTheSharedClockForm() {
+        val raw = JSONArray().put("9:5").put(JSONObject().put("time", "8:30")).toString()
+
+        assertEquals(listOf("09:05", "08:30"), reminderTimeLabels(raw))
+        assertEquals(listOf("09:05", "08:30"), reminderTimeLabels(appendReminderTime(raw, "08:30")))
+    }
+
+    @Test
     fun editingThePrimaryReminderKeepsUnknownEntriesAndAdditionalReminders() {
         val raw = """[{"kind":"separate"},{"time":"08:30","source":"legacy"},"09:40"]"""
         assertEquals(raw, replacePrimaryReminderTime(raw, "08:30"))

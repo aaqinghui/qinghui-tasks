@@ -1284,7 +1284,7 @@ class InteractionRegressionTest {
         compose.onNodeWithContentDescription("同步方式说明").performClick()
         compose.onNodeWithText("通过服务器同步", substring = true).assertIsDisplayed()
         compose.onNodeWithText("知道了").performClick()
-        compose.onNodeWithText("配置").performClick()
+        compose.onAllNodesWithText("配置").onFirst().performClick()
         compose.runOnIdle { assertEquals(1, openedServer) }
         compose.onNodeWithText("S3 兼容存储（可选）").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("本地 JSON 备份").performScrollTo().assertIsDisplayed()
@@ -1383,6 +1383,8 @@ class InteractionRegressionTest {
                 QhSyncConflictDialog(
                     tasks = listOf(phoneTask, remoteDeletedTask),
                     projects = emptyList(),
+                    categories = emptyList(),
+                    kanbanStatuses = emptyList(),
                     onDismiss = {},
                     onResolve = { task, useRemote -> resolutions += task.id to useRemote },
                 )
@@ -1721,7 +1723,7 @@ class InteractionRegressionTest {
         compose.onNodeWithTag("calendar-year-month-1").assertIsDisplayed()
         compose.onNodeWithTag("calendar-year-month-11").performClick()
         compose.runOnIdle { assertEquals("2026-11-17", openedMonth) }
-        compose.onNodeWithTag("calendar-year-month-12").performScrollTo().performClick()
+        compose.onNodeWithTag("calendar-year-month-12").performClick()
         compose.runOnIdle { assertEquals("2026-12-17", openedMonth) }
     }
 

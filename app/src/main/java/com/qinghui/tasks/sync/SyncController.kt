@@ -25,7 +25,9 @@ import com.qinghui.tasks.notifications.NotificationScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -93,14 +95,35 @@ internal class SyncController(
     )
 
     private var lastAutoSyncAt: Long = 0L
+    private var autoSyncDelay: Job? = null
 
-    fun requestSync(manual: Boolean, pull: Boolean = false) {
-        if (!manual) {
+    private fun scheduleAutoSyncAfter(delayMillis: Long) {
+        autoSyncDelay?.cancel()
+        autoSyncDelay = scope.launch {
+            delay(delayMillis)
+            autoSyncDelay = null
+            requestSync(manual = false)
+        }
+    }
+
+    fun requestSync(manual: Boolean, pull: Boolean = false, force: Boolean = false) {
+        if (mutableState.value.syncing) {
+            syncQueued = true
+            syncQueuedManual = syncQueuedManual || manual
+            syncQueuedPull = syncQueuedPull || pull
+            if (pull) mutableState.update { it.copy(manualSyncing = true) }
+            return
+        }
+        if (!manual && !force) {
             // Foreground auto-sync is throttled so screen changes cannot spam the server; manual
             // requests always run.
             val now = System.currentTimeMillis()
-            if (now - lastAutoSyncAt < QhControlPolicy.syncForegroundThrottleSeconds * 1000L) return
-            lastAutoSyncAt = now
+            val remaining = QhControlPolicy.syncForegroundThrottleSeconds * 1000L -
+                (now - lastAutoSyncAt)
+            if (remaining > 0) {
+                scheduleAutoSyncAfter(remaining)
+                return
+            }
         }
         if (httpSettings.hasBoundAccount() && !httpSettings.isConfigured()) {
             // A bound account without a token means the session was cleared (for example after a
@@ -127,15 +150,9 @@ internal class SyncController(
             }
             SyncRequestDecision.Run -> Unit
         }
-        if (mutableState.value.syncing) {
-            // Coalesce requests made while a sync is running: remember whether the next run must
-            // be manual or a pull, then rerun once in the finally block.
-            syncQueued = true
-            syncQueuedManual = syncQueuedManual || manual
-            syncQueuedPull = syncQueuedPull || pull
-            if (pull) mutableState.update { it.copy(manualSyncing = true) }
-            return
-        }
+        if (!manual) lastAutoSyncAt = System.currentTimeMillis()
+        autoSyncDelay?.cancel()
+        autoSyncDelay = null
 
         val httpConfigured = configuration.httpConfigured
         val s3Configured = configuration.s3Configured
@@ -237,7 +254,7 @@ internal class SyncController(
                     syncQueued = false
                     syncQueuedManual = false
                     syncQueuedPull = false
-                    requestSync(queuedManual, queuedPull)
+                    requestSync(queuedManual, queuedPull, force = true)
                 }
             }
         }
@@ -1053,6 +1070,7 @@ internal class SyncController(
         httpAutoSync = httpSettings.autoSyncEnabled(),
         s3Configured = s3Settings.isConfigured(),
         s3AutoSync = s3Settings.autoSyncEnabled(),
+        httpServerConfigured = httpSettings.hasServerUrl(),
     )
 
     private fun updateSyncingMessage(message: String) {

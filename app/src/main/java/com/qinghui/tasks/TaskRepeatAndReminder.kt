@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.LunarCalendar
+import com.qinghui.tasks.interaction.QhControlPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -15,7 +16,9 @@ private fun JSONArray.reminderIndices() = (0 until length()).filter { reminderTi
 
 internal fun reminderTimeLabels(raw: String): List<String> = runCatching {
     val array = JSONArray(raw)
-    array.reminderIndices().mapNotNull { reminderTime(array.opt(it)) }
+    array.reminderIndices().mapNotNull { index ->
+        reminderTime(array.opt(index))?.let { QhControlPolicy.normalizeReminderClock(it) ?: it }
+    }
 }.getOrDefault(emptyList())
 
 internal fun replacePrimaryReminderTime(raw: String, time: String): String {
@@ -173,6 +176,7 @@ internal fun syncRepeatDateAnchor(raw: String, date: String): String {
 }
 
 internal fun appendReminderTime(raw: String, time: String): String {
+    if (reminderTimeLabels(raw).size >= QhControlPolicy.reminderMaxPerTask) return raw
     val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
     if (reminderTimeLabels(raw).contains(time)) return raw
     array.put(time)

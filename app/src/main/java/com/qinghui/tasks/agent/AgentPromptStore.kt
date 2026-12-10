@@ -167,7 +167,7 @@ class AgentPromptStore internal constructor(
 
     companion object {
         const val LABEL_MAX_LENGTH = QhControlPolicy.agentPromptLabelMax
-        const val CONTENT_MAX_LENGTH = 2000
+        const val CONTENT_MAX_LENGTH = QhControlPolicy.agentPromptMaxLength
 
         private const val STORE_NAME = "agent_prompts"
         private const val KEY_PROMPTS = "prompts"

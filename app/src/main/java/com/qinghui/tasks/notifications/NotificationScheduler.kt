@@ -32,25 +32,20 @@ object NotificationScheduler {
     fun schedule(context: Context, task: Task) {
         ensureChannel(context)
         // Cancel first: an edit, completion or delete must not leave a stale alarm behind.
-        cancelAlarms(context, task.id)
-        if (task.completed || task.deleted || task.isAbandoned || task.scheduleDate.isBlank()) return
+        // Inactive tasks also drop snoozes so a completed occurrence cannot re-alert.
+        val inactive = task.completed || task.deleted || task.isAbandoned || task.scheduleDate.isBlank()
+        cancelAlarms(context, task.id, includeSnooze = inactive)
+        if (inactive) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (task.supportsRepeatExpansion()) {
             val today = LocalDate.now()
             val occurrences = task.repeatOccurrences(today, today.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
             val slotCount = occurrences.maxOfOrNull { reminderTimes(it).size }?.coerceAtMost(MAX_ALARMS_PER_TASK) ?: 0
             repeat(slotCount) { slot ->
-                for (occurrence in occurrences) {
-                    if (occurrence.completed) continue
-                    val time = reminderTimes(occurrence).getOrNull(slot) ?: continue
-                    val triggerAt = triggerAt(occurrence.reminderDate, time) ?: continue
-                    if (triggerAt <= System.currentTimeMillis()) continue
-                    val originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate
-                    scheduleAlarm(context, alarmManager, task, slot, originalDate, triggerAt)
-                    // Only the next future occurrence per slot is armed; when it fires,
-                    // ReminderReceiver schedules the following occurrence.
-                    break
-                }
+                // Only the next future occurrence per slot is armed; when it fires,
+                // ReminderReceiver schedules the following occurrence.
+                val next = nextRepeatReminder(occurrences, slot, System.currentTimeMillis()) ?: return@repeat
+                scheduleAlarm(context, alarmManager, task, slot, next.originalDate, next.triggerAt)
             }
         } else {
             reminderTimes(task).forEachIndexed { slot, time ->
@@ -60,27 +55,43 @@ object NotificationScheduler {
         }
     }
 
-    internal fun scheduleNextRepeatSlot(context: Context, task: Task, slot: Int, afterOriginalDate: String) {
-        // Called after a repeat occurrence fires: arm the same slot for the next uncompleted
-        // occurrence after the original date. Skipping completed/deleted instances matches
-        // projections, so a completed occurrence never re-alerts.
+    // Called after a repeat occurrence fires: arm the same slot for the next uncompleted
+    // occurrence. Skipping completed/deleted instances matches projections, so a completed
+    // occurrence never re-alerts.
+    internal fun scheduleNextRepeatSlot(context: Context, task: Task, slot: Int) {
         if (!task.supportsRepeatExpansion() || task.completed || task.deleted || task.isAbandoned) return
-        val start = runCatching { LocalDate.parse(afterOriginalDate).plusDays(1) }.getOrNull() ?: return
-        val occurrences = task.repeatOccurrences(start, start.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
+        val today = LocalDate.now()
+        val occurrences = task.repeatOccurrences(today, today.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
+        val next = nextRepeatReminder(occurrences, slot, System.currentTimeMillis()) ?: return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        for (occurrence in occurrences) {
-            if (occurrence.completed) continue
-            val time = reminderTimes(occurrence).getOrNull(slot) ?: continue
-            val triggerAt = triggerAt(occurrence.reminderDate, time) ?: continue
-            if (triggerAt <= System.currentTimeMillis()) continue
-            val originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate
-            scheduleAlarm(context, alarmManager, task, slot, originalDate, triggerAt)
-            return
-        }
+        scheduleAlarm(context, alarmManager, task, slot, next.originalDate, next.triggerAt)
     }
 
+    internal data class RepeatReminder(val originalDate: String, val triggerAt: Long)
+
+    /**
+     * Moved instances can resolve later than occurrences that appear earlier in
+     * the repeat list, so pick the earliest future trigger instead of the first row.
+     */
+    internal fun nextRepeatReminder(
+        occurrences: List<Task>,
+        slot: Int,
+        nowMillis: Long,
+    ): RepeatReminder? = occurrences.asSequence()
+        .filterNot { it.completed }
+        .mapNotNull { occurrence ->
+            val time = reminderTimes(occurrence).getOrNull(slot) ?: return@mapNotNull null
+            val triggerAt = triggerAt(occurrence.reminderDate, time) ?: return@mapNotNull null
+            if (triggerAt <= nowMillis) return@mapNotNull null
+            RepeatReminder(
+                originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate,
+                triggerAt = triggerAt,
+            )
+        }
+        .minByOrNull { it.triggerAt }
+
     fun cancel(context: Context, taskId: String) {
-        cancelAlarms(context, taskId)
+        cancelAlarms(context, taskId, includeSnooze = true)
         repeat(MAX_ALARMS_PER_TASK) { slot ->
             NotificationManagerCompat.from(context).cancel(notificationId(taskId, slot))
         }
@@ -119,12 +130,14 @@ object NotificationScheduler {
         }
     }
 
-    private fun cancelAlarms(context: Context, taskId: String) {
+    private fun cancelAlarms(context: Context, taskId: String, includeSnooze: Boolean = false) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(legacyPendingIntent(context, taskId))
         repeat(MAX_ALARMS_PER_TASK) { slot ->
             alarmManager.cancel(pendingIntent(context, taskId, "", slot, ""))
-            alarmManager.cancel(snoozePendingIntent(context, taskId, "", slot, ""))
+            if (includeSnooze) {
+                alarmManager.cancel(snoozePendingIntent(context, taskId, "", slot, ""))
+            }
         }
     }
 

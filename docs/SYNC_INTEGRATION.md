@@ -84,7 +84,9 @@ organizer 的 `tag` 数据增加可选 `deleted` 布尔值：
 - 兼容字段 `dayPlans`、`listTemplates`、`boardColumns`：`[{id,data}]`。
 
 读取时合并两组数据并按 `(kind,id)` 去重。S3 必须携带本机 organizer 并保留远端已有
-条目，写回后不能抹掉其他设备创建的计划、模板或看板列。
+条目，写回后不能抹掉其他设备创建的计划、模板或看板列。S3 判断任务内容是否相同只比较
+用户可见字段，`localVersion`、`updatedBy`、server revision 和冲突快照不参与，避免同步
+元数据造成假冲突。
 
 ### 3.4 S3 自动同步
 
@@ -92,6 +94,8 @@ Android 与 HarmonyOS 的 S3 设置都提供“自动同步”开关，按 remot
 自动同步只选一个 transport：HTTP 已登录且 HTTP 自动同步开启时走 HTTP；否则若 S3 配置
 完整（Endpoint、Bucket、Access Key 和加密密钥齐全）且 S3 自动同步开启，则走 S3。
 两者都不满足时取消后台任务；S3 配置不完整不登记。已登录但会话缺失时不回退 S3。
+保留服务器地址但未登录、且 HTTP 会话未配置时，Android 前台与后台都暂停 S3 自动同步，
+手动同步仍按设置执行，避免同一个开关在前后台表现不同。
 
 HarmonyOS 的前台启动、回到前台和任务变更复用同一判定；手动保存、清除或切换 S3 开关
 会重新登记或取消 WorkScheduler。后台与手动 S3 同步共用跨进程锁，动作都是完整的

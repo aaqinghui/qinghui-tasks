@@ -67,7 +67,7 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 当前 1805 行，2000 行结构门禁通过；账号、同步、
+- `MainActivity.kt` 当前 1808 行，2000 行结构门禁通过；账号、同步、
   S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
   设置导航、文件 launcher、外部日历页面、同步/提醒生命周期、启动深链、侧栏
   和快捷操作/排序/删除弹层也已拆出。剩余结构债是编辑器草稿状态、快速添加/

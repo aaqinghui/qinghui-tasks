@@ -395,7 +395,8 @@ private fun QhCalendarTimeline(
         }
     }
     val dragging by remember(drag) { derivedStateOf { drag.point != null } }
-    val scrollEdge = with(density) { 36.dp.toPx() }
+    val scrollEdge = with(density) { QhControlPolicy.agendaEdge.dp.toPx() }
+    val scrollStep = with(density) { QhControlPolicy.agendaStep.dp.toPx() }
     LaunchedEffect(dragging, fitColumns) {
         if (!dragging) return@LaunchedEffect
         while (true) {
@@ -403,11 +404,11 @@ private fun QhCalendarTimeline(
             val point = drag.point ?: break
             val viewport = drop.viewport ?: continue
             if (point.x in viewport.left..viewport.right) {
-                val vertical = edgeScroll(point.y, viewport.top, viewport.bottom, scrollEdge)
+                val vertical = edgeScroll(point.y, viewport.top, viewport.bottom, scrollEdge, scrollStep)
                 if (vertical != 0f) verticalScrollState.scrollBy(vertical)
             }
             if (!fitColumns && point.y in viewport.top..viewport.bottom) {
-                val horizontal = edgeScroll(point.x, viewport.left, viewport.right, scrollEdge)
+                val horizontal = edgeScroll(point.x, viewport.left, viewport.right, scrollEdge, scrollStep)
                 if (horizontal != 0f) horizontalScrollState.scrollBy(horizontal)
             }
         }
@@ -653,9 +654,9 @@ private class TimelineDropTarget {
     }
 }
 
-private fun edgeScroll(point: Float, start: Float, end: Float, edge: Float): Float = when {
-    point in start..(start + edge) -> -edge / 3
-    point in (end - edge)..end -> edge / 3
+private fun edgeScroll(point: Float, start: Float, end: Float, edge: Float, step: Float): Float = when {
+    point in start..(start + edge) -> -step
+    point in (end - edge)..end -> step
     else -> 0f
 }
 
