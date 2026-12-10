@@ -22,6 +22,11 @@ required_files=(
   "app/src/main/java/com/qinghui/tasks/MainShellState.kt"
   "app/src/main/java/com/qinghui/tasks/SettingsNavigationState.kt"
   "app/src/main/java/com/qinghui/tasks/SettingsShellHost.kt"
+  "app/src/main/java/com/qinghui/tasks/QinghuiLaunchEffects.kt"
+  "app/src/main/java/com/qinghui/tasks/QinghuiReminderAccess.kt"
+  "app/src/main/java/com/qinghui/tasks/QinghuiSyncLifecycle.kt"
+  "app/src/main/java/com/qinghui/tasks/QinghuiDrawerSheet.kt"
+  "app/src/main/java/com/qinghui/tasks/QinghuiShellDialogs.kt"
   "app/src/main/java/com/qinghui/tasks/ExternalCalendarController.kt"
   "app/src/main/java/com/qinghui/tasks/ExternalCalendarPageHost.kt"
   "app/src/main/java/com/qinghui/tasks/PageTransition.kt"
@@ -63,6 +68,13 @@ forbidden=(
   "ExternalCalendarScreen("
   "ExternalCalendarSyncClient("
   "ExternalCalendarStore("
+  "rememberLauncherForActivityResult"
+  "BroadcastReceiver"
+  "SyncEvent."
+  "TaskQuickActionsSheet("
+  "TaskSortDialog("
+  "RepeatEditChoiceDialog("
+  "QhDrawer("
 )
 
 for pattern in "${forbidden[@]}"; do

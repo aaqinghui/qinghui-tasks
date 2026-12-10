@@ -289,9 +289,13 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
 - 页面层 `MaterialTheme.colorScheme.*` 品牌取色：`0`。第一批页面已改用
   `Ink`、`Muted`、`MutedStrong`、`Blue`、`BlueSoft`、`Canvas`、
   `HighRed`、`RedSoft` 等语义 token。
-- `MainActivity.kt` 已从 5324 行降至 **1974 行**，只保留 Activity、主题、主壳编排、
-  抽屉、数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
+- `MainActivity.kt` 已从 5324 行降至 **1805 行**，只保留 Activity、主题、主壳编排、
+  数据仓库接线和页面切换；任务/矩阵/日历页内容已迁到 `TaskPage.kt`、
   `MatrixPage.kt`、`CalendarPage.kt`，投影和状态函数在对应的 `*PageState.kt`。
+  本轮进一步把启动深链（`QinghuiLaunchEffects.kt`）、提醒权限
+  （`QinghuiReminderAccess.kt`）、同步/账号生命周期（`QinghuiSyncLifecycle.kt`）、
+  侧栏（`QinghuiDrawerSheet.kt`）和快捷操作/排序/删除弹层
+  （`QinghuiShellDialogs.kt`）拆出应用壳。
 - 主壳纯状态已迁到 `MainShellState.kt`：恢复任务页、主分区可见性、根分区、返回
   层级和“任务页回今天”的决策都不依赖 Compose，并由 `MainShellStateTest` 覆盖。
 - 任务命令已收口到 `commands/TaskCommandPlanner.kt` 与
@@ -352,8 +356,8 @@ tools/android_main_activity_audit.sh
 
 脚本校验 `MainActivity.kt` 不超过 2000 行、设置/外部日历/命令/主壳/提醒/同步/备份
 边界文件存在、对应测试文件存在，任务命令仍经协调器执行，并禁止应用壳直接构造
-同步客户端、外部日历客户端、设置弹层、文件 launcher 或调用
-`TaskBackup.encode/decode`；当前输出为 `1994/2000 lines`。
+同步客户端、外部日历客户端、设置弹层、文件 launcher、同步事件、侧栏或快捷操作
+弹层，或调用 `TaskBackup.encode/decode`；当前输出为 `1805/2000 lines`。
 
 ### 设置、文件 launcher 与外部日历边界
 
@@ -363,7 +367,9 @@ tools/android_main_activity_audit.sh
 | 设置页面与 launcher | `SettingsShellHost.kt` | 只持有页面级 Compose 状态；`CreateDocument`/`OpenDocument` 和备份摘要弹窗不再回到应用壳 |
 | 外部日历页面接线 | `ExternalCalendarController.kt` / `ExternalCalendarPageHost.kt` | 管理列表、动作、错误提示和选中事件；独立缓存，不进入任务统计 |
 | 统一页面转场 | `PageTransition.kt` | 设置、外部日历、管理、归档和公共计划页复用 `QhMotion.Emphasized`（260ms）父子整屏转场 |
-| 应用壳 | `MainActivity.kt` | 只保留 Activity、主分区/任务页状态、抽屉、数据刷新和页面编排 |
+| 应用壳 | `MainActivity.kt` | 只保留 Activity、主分区/任务页状态、过滤投影、快速添加/筛选/管理弹层和页面编排 |
+| 应用壳生命周期 | `QinghuiLaunchEffects.kt` / `QinghuiReminderAccess.kt` / `QinghuiSyncLifecycle.kt` | 启动深链、通知权限 launcher、同步/账号事件与广播接收；应用壳只转交状态 |
+| 应用壳弹层 | `QinghuiDrawerSheet.kt` / `QinghuiShellDialogs.kt` | 侧栏、快捷操作、排序、删除和重复范围选择 |
 
 设置返回优先级固定为：已完成归档 → 设置栈顶（子层逐级退回）→ 管理页 → 搜索 →
 抽屉 → 根主分区 → 任务页回到今天。外部日历从设置根页进入，返回时先回设置页，
@@ -388,7 +394,7 @@ tools/android_main_activity_audit.sh
 
 ## 6. 下一批计划
 
-1. 再拆任务编辑器草稿状态和 `MainActivity` 剩余数据刷新接线。
+1. 再拆任务编辑器草稿状态、快速添加/筛选/管理弹层和 `MainActivity` 剩余数据刷新接线。
 2. 与 HarmonyOS 使用同一组 390×844 页面金标、200% 字体和手势脚本做并排验收。
 3. 按 `tools/qh_usage_audit.sh --strict` 保持五项静态欠账和 fixture 一致性为 0 欠账。
 4. 将 `tools/android_main_activity_audit.sh` 纳入后续 Android 交付检查，防止
