@@ -1020,7 +1020,12 @@ export struct AgentPage {
         this.getUIContext(),
         this.dark,
         () => { this.deleteConfirmPanel(); },
-        () => { this.hasDeleteApproval = false; },
+        () => {
+          this.hasDeleteApproval = false;
+          if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
+            this.openApprovalWindow();
+          }
+        },
         'dialog',
       );
       return;
