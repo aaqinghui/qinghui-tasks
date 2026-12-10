@@ -30,7 +30,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 | 平台 | 可安装文件 | SHA-256 |
 | --- | --- | --- |
 | Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release [`qinghui-android-1.11.0-59.apk`](https://github.com/aaqinghui/qinghui-tasks/releases/download/v1.11.0/qinghui-android-1.11.0-59.apk)；本地 release 构建 `app/build/outputs/apk/release/app-release.apk` | Release `18375a8189ce779ed11634d23bf5ce58e0c655e4292ccdefb975c191d9231235`；本地 `1096b532ec484f3ff04c3089cf1f0627e1a3a151b561b03a71b85146d400a674` |
-| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap` | `5a33fe46f48caa95687aab944419bcaf3ea93f7194bea526d2e9c67b0529340f` |
+| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地归档 `<artifact-root>/harmonyos/artifacts/qinghui/1.11.0-27/entry-default-unsigned.hap`（工作树构建路径 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`） | `5a33fe46f48caa95687aab944419bcaf3ea93f7194bea526d2e9c67b0529340f` |
 
 - 正式 GitHub Release：[`v1.11.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.11.0)，更新日志见 [`docs/releases/v1.11.0.md`](releases/v1.11.0.md)。Release 同时附带 [`qinghui-cli-v0.3.3`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.3) 的 CLI/Skill。已下载并核对 Release APK：SHA-256 与同名 `.sha256` 一致，包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`；CLI 资产校验和、`qinghui version` 输出 `0.3.3` 和 Skill 包内容已核对。
 - 功能范围：月视图农历/节气/节假日与农历每年重复；助手 24 个工具、当前时间工具、看板列、批量/回收站/元数据工具和整屏设置；Android 元数据迁移到 SQLite；移除思源同步，保留 HTTP + S3；S3 自动同步、标签墓碑和写后回读；任务行/子任务/看板双端对齐。
