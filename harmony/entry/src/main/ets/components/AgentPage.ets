@@ -1407,6 +1407,7 @@ export struct AgentPage {
               onReopenApproval: (_callId: string) => { this.reopenApproval(); },
               onLongPress: (target: AgentChatMessage) => { this.openContextMenu(target); },
               onTap: () => {
+                this.clearFocusAndKeyboard();
                 if (this.selectionMessageId === message.id) {
                   this.selectionMessageId = '';
                 }
@@ -1448,6 +1449,7 @@ export struct AgentPage {
       })
       .onReachEnd(() => { this.followLatest = true; })
       .onAreaChange(() => { this.scheduleFollow(); })
+      .onClick(() => { this.clearFocusAndKeyboard(); })
       if (!this.followLatest && this.snapshotView.messages.length > 0) {
         this.backToLatestButton()
       }
@@ -1836,6 +1838,7 @@ export struct AgentPage {
         .width('100%')
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
+        .onClick(() => { this.clearFocusAndKeyboard(); })
       } else {
         this.messageList()
       }
