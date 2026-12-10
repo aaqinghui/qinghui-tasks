@@ -34,7 +34,8 @@ def render() -> str:
     presentations = load(PRESENTATIONS)
     actions = load(ACTIONS)
     journeys = load(JOURNEYS)
-    scenes = presentations.get("scenes", {})
+    scenes = {**presentations.get("scenes", {}), **presentations.get("additional", {})}
+    declared_only = set(actions.get("sceneOnly", []))
     checkpoints = journeys.get("checkpoints", {})
     by_scene: dict[str, list[tuple[str, dict]]] = {}
     for key, action in sorted(actions.get("actions", {}).items()):
@@ -47,14 +48,19 @@ def render() -> str:
         "> `actions.json` 和 `interaction-journeys.json` 生成。不要手改；新增页面或动作先改注册表。",
         "> 场景没有登记动作时，页面卡会明确写出“尚未登记”，这本身就是待补的契约。",
         "",
-        f"当前覆盖 **{len(scenes)} 个场景**、**{sum(len(value) for value in by_scene.values())} 个动作**。",
+        f"当前覆盖 **{len(scenes)} 个页面与场景**、**{sum(len(value) for value in by_scene.values())} 个动作**。",
         "",
     ]
-    missing = sorted(scene for scene in scenes if scene not in by_scene)
+    missing = sorted(scene for scene in scenes if scene not in by_scene and scene not in declared_only)
     if missing:
         lines += [
             f"其中 **{len(missing)} 个场景尚未登记动作**：{'、'.join(f'`{scene}`' for scene in missing)}。",
             "这些页面卡只说明宿主和返回，不能当作完整按钮清单；新增或改版前先补 `design/parity/actions.json`。",
+            "",
+        ]
+    if declared_only:
+        lines += [
+            f"另有 **{len(declared_only)} 个场景已声明无可操作入口**：{'、'.join(f'`{scene}`' for scene in sorted(declared_only))}。",
             "",
         ]
     lines += [
@@ -81,7 +87,10 @@ def render() -> str:
         lines += ["", "| 动作 | 点击后 | 呈现 | Android 入口 | Harmony 入口 |", "| --- | --- | --- | --- | --- |"]
         entries = by_scene.get(scene, [])
         if not entries:
-            lines.append("| — | 尚未登记动作；先补 `design/parity/actions.json` | — | — | — |")
+            if scene in declared_only:
+                lines.append("| — | 已声明无可操作入口 | — | — | — |")
+            else:
+                lines.append("| — | 尚未登记动作；先补 `design/parity/actions.json` | — | — | — |")
         for key, action in entries:
             lines.append(
                 f"| `{key}` | {action.get('label', '')} | `{action.get('presentation', '')}` | "
