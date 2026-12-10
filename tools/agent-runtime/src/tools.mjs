@@ -314,16 +314,23 @@ export function summarizeToolResult(name, data, isError, context = {}) {
       const value = object(data);
       const tasks = value && Array.isArray(value.tasks) ? value.tasks : [];
       const events = value && Array.isArray(value.externalEvents) ? value.externalEvents : [];
+      const external = value && object(value.external);
+      const externalUnavailable = external &&
+        external.status !== "ok" && external.status !== "not_included";
       if (tasks.length === 0 && events.length === 0) {
+        if (externalUnavailable) {
+          return external.status === "syncing"
+            ? "没有匹配的任务，外部日历同步中"
+            : "没有匹配的任务，外部日历不可用";
+        }
         return "没有匹配的任务或外部日程";
       }
       const parts = [];
       if (tasks.length > 0) parts.push(`${tasks.length} 条任务`);
       if (events.length > 0) parts.push(`${events.length} 条外部日程`);
       const truncated = value && (value.truncated === true || value.externalTruncated === true);
-      const external = value && object(value.external);
       let unavailable = "";
-      if (external && external.status !== "ok" && external.status !== "not_included") {
+      if (externalUnavailable) {
         unavailable = external.status === "syncing" ? "，外部日历同步中" : "，外部日历不可用";
       }
       return `共 ${parts.join("、")}${truncated ? "，结果已截断" : ""}${unavailable}`;

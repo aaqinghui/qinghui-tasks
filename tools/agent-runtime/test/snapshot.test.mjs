@@ -207,6 +207,13 @@ assert.equal(
 assert.equal(summarizeToolResult("task_list", { tasks: [] }, false), "没有匹配的任务或外部日程");
 assert.equal(
   summarizeToolResult("task_list", {
+    tasks: [],
+    external: { status: "not_configured", reason: "尚未配置外部日历。" },
+  }, false),
+  "没有匹配的任务，外部日历不可用",
+);
+assert.equal(
+  summarizeToolResult("task_list", {
     tasks: [{ title: "交周报" }],
     externalEvents: [{ title: "飞书评审", readOnly: true }],
   }, false),
