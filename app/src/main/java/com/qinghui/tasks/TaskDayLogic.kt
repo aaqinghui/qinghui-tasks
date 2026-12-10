@@ -3,6 +3,7 @@ package com.qinghui.tasks
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -11,7 +12,7 @@ internal fun taskOccurrencesCoveringDate(task: Task, date: LocalDate): List<Task
     if (!task.supportsRepeatExpansion()) {
         return listOf(task).filter { calendarTaskCoversDate(it, date) }
     }
-    val span = calendarTaskSpanDays(task).coerceAtMost(3_650)
+    val span = calendarTaskSpanDays(task).coerceAtMost(QhControlPolicy.repeatMaxScannedDays.toLong())
     val start = date.minusDays(span + 1)
     val maxInstances = (ChronoUnit.DAYS.between(start, date) + 1).coerceAtLeast(1).toInt()
     return task.repeatOccurrences(start, date, maxInstances = maxInstances)
@@ -32,18 +33,18 @@ internal fun overdueTaskOccurrences(tasks: List<Task>, today: String): List<Task
     val candidates = tasks.flatMap { task ->
         if (task.supportsRepeatExpansion()) {
             val recent = task.repeatOccurrences(
-                todayDate.minusDays(60),
+                todayDate.minusDays(QhControlPolicy.filterOverdueRecentDays.toLong()),
                 rangeEnd,
-                maxInstances = 120,
+                maxInstances = QhControlPolicy.filterOverdueRecentMaxInstances,
             )
             if (recent.any { it.isOverdueOn(todayDate) }) {
                 recent
             } else {
                 // Sparse yearly/custom repeats may have no recent instance.
                 task.repeatOccurrences(
-                    todayDate.minusDays(400),
+                    todayDate.minusDays(QhControlPolicy.filterOverdueLookbackDays.toLong()),
                     rangeEnd,
-                    maxInstances = 500,
+                    maxInstances = QhControlPolicy.filterOverdueMaxInstances,
                 )
             }
         } else {

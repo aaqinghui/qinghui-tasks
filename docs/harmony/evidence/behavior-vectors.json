@@ -11,7 +11,8 @@
           "reminderTime": "15:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -22,7 +23,8 @@
           "reminderTime": "20:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -35,7 +37,8 @@
           "tagNames": [
             "工作"
           ],
-          "projectName": "公司"
+          "projectName": "公司",
+          "advanceIgnored": false
         }
       },
       {
@@ -46,7 +49,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -57,7 +61,363 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-url-title",
+        "actual": {
+          "title": "https://example.com/a?b=1",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-removal-keeps-adjacent-chinese",
+        "actual": {
+          "title": "开会讨论",
+          "dueDate": "2026-11-18",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-next-weekday",
+        "actual": {
+          "title": "评审",
+          "dueDate": "2026-11-25",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-this-week-past-weekday",
+        "actual": {
+          "title": "补记录",
+          "dueDate": "2026-11-16",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-weekday-rolls-forward",
+        "actual": {
+          "title": "交周报",
+          "dueDate": "2026-11-23",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-weekend",
+        "actual": {
+          "title": "大扫除",
+          "dueDate": "2026-11-22",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-next-weekend",
+        "actual": {
+          "title": "露营",
+          "dueDate": "2026-11-29",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-relative-days",
+        "actual": {
+          "title": "提交",
+          "dueDate": "2026-11-20",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-relative-weeks",
+        "actual": {
+          "title": "两周后复盘",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-next-month-day",
+        "actual": {
+          "title": "缴费",
+          "dueDate": "2026-12-05",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-this-month-end",
+        "actual": {
+          "title": "归档",
+          "dueDate": "2026-11-30",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-chinese-time-half",
+        "actual": {
+          "title": "开会",
+          "dueDate": "2026-11-18",
+          "reminderTime": "10:30",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-chinese-time-minutes",
+        "actual": {
+          "title": "面试",
+          "dueDate": "2026-11-19",
+          "reminderTime": "15:15",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-chinese-numerals",
+        "actual": {
+          "title": "",
+          "dueDate": "2026-11-18",
+          "reminderTime": "15:00",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-advance-half-hour",
+        "actual": {
+          "title": "提醒",
+          "dueDate": "2026-11-18",
+          "reminderTime": "07:30",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-advance-hours",
+        "actual": {
+          "title": "",
+          "dueDate": "2026-11-18",
+          "reminderTime": "08:00",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-advance-minutes",
+        "actual": {
+          "title": "",
+          "dueDate": "2026-11-18",
+          "reminderTime": "08:30",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-priority-forms",
+        "actual": {
+          "title": "站会",
+          "dueDate": "2026-11-18",
+          "reminderTime": "09:00",
+          "priority": "high",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-duplicate-tags",
+        "actual": {
+          "title": "整理",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [
+            "工作",
+            "学习"
+          ],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-project-only-first",
+        "actual": {
+          "title": "联系",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": "公司",
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-cross-year-chinese-date",
+        "actual": {
+          "title": "跨年",
+          "dueDate": "2027-01-01",
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-iso-date-time",
+        "actual": {
+          "title": "发布",
+          "dueDate": "2026-12-01",
+          "reminderTime": "09:00",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-tag-hash-boundary",
+        "actual": {
+          "title": "写周报",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [
+            "工作"
+          ],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-adjacent-tag",
+        "actual": {
+          "title": "写周报",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [
+            "工作"
+          ],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-adjacent-project",
+        "actual": {
+          "title": "联系",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": "公司",
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-repeated-priority",
+        "actual": {
+          "title": "写报告",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "high",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-numeric-boundary-days",
+        "actual": {
+          "title": "1234天后",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-numeric-boundary-iso",
+        "actual": {
+          "title": "版本12026-12-01",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-advance-crosses-midnight",
+        "actual": {
+          "title": "开会",
+          "dueDate": "2026-11-18",
+          "reminderTime": "09:00",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": true
         }
       }
     ],
@@ -236,6 +596,86 @@
           "ImportantNotUrgent": 1,
           "NotImportantUrgent": 1,
           "NotImportantNotUrgent": 1
+        }
+      }
+    ],
+    "filters": [
+      {
+        "id": "filter-project-match",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-category-mismatch",
+        "actual": {
+          "matches": false
+        }
+      },
+      {
+        "id": "filter-tag-match",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-priority-match",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-abandoned-hidden",
+        "actual": {
+          "matches": false
+        }
+      },
+      {
+        "id": "filter-completed-hidden",
+        "actual": {
+          "matches": false
+        }
+      },
+      {
+        "id": "filter-completed-shown",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-deleted-hidden",
+        "actual": {
+          "matches": false
+        }
+      },
+      {
+        "id": "filter-today-spanning",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-overdue-ended-yesterday",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-overdue-not-yet",
+        "actual": {
+          "matches": false
+        }
+      },
+      {
+        "id": "filter-next-seven-overlap",
+        "actual": {
+          "matches": true
+        }
+      },
+      {
+        "id": "filter-no-date",
+        "actual": {
+          "matches": true
         }
       }
     ],

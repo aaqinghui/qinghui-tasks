@@ -159,6 +159,8 @@ internal fun taskFromHttp(json: JSONObject, fallbackRevision: Long, previous: Ta
         purgedAt = purgedAt,
         serverVersion = json.optLong("version", 0L),
         serverRevision = fallbackRevision,
+        updatedBy = json.optString("updatedBy", "").takeUnless { it == "null" }.orEmpty(),
+        localVersion = maxOf(json.optLong("version", 0L), previous?.localVersion ?: 0L),
         httpRemoteJson = json.toString(),
     )
 }

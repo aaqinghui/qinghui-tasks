@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +51,7 @@ import com.qinghui.tasks.design.QhTimePickerDialog
 import com.qinghui.tasks.design.QhTimeRangePickerDialog
 import com.qinghui.tasks.design.QhTextButtonVariant
 import com.qinghui.tasks.interaction.QhInteractionRules
+import com.qinghui.tasks.interaction.QhControlPolicy
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -116,7 +116,7 @@ internal fun QuickDateTimeSheet(
     val validRange = (allDay || (dueTime.isNotBlank() && endTime.isNotBlank())) &&
         QhInteractionRules.scheduleRangeAllowed(selectedDate.toString(), dueTime, endDay.toString(), endTime, allDay)
     val today = LocalDate.now()
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val shortcuts = listOf(
         QhDateShortcut("今天", today),
         QhDateShortcut("明天", today.plusDays(1)),
@@ -152,12 +152,11 @@ internal fun QuickDateTimeSheet(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = false,
-        backdrop = Color.Black.copy(alpha = 0.34f),
         color = Surface,
         panelModifier = Modifier.fillMaxWidth().fillMaxHeight(0.93f).testTag("quick-date-time-sheet"),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             QuickDateTimeTopBar(
                 tab = if (tab == QuickDateTimeTab.Range.name) {
                     QuickDateTimeTab.Range

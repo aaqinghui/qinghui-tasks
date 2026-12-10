@@ -1,7 +1,10 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
+
 export const BACKGROUND_SYNC_WORK_ID: number = 91001;
+export const BACKGROUND_SYNC_IMMEDIATE_WORK_ID: number = BACKGROUND_SYNC_WORK_ID + 1;
 export const BACKGROUND_SYNC_ABILITY_NAME: string = 'QinghuiBackgroundSyncAbility';
 export const BACKGROUND_SYNC_BUNDLE_NAME: string = 'com.qinghui.tasks';
-export const BACKGROUND_SYNC_MIN_CYCLE_MS: number = 2 * 60 * 60 * 1000;
+export const BACKGROUND_SYNC_MIN_CYCLE_MS: number = QhControlPolicy.syncBackgroundCycleMinutes('harmony') * 60 * 1000;
 export const BACKGROUND_SYNC_REPEAT_CYCLE_MS: number = BACKGROUND_SYNC_MIN_CYCLE_MS;
 export const BACKGROUND_SYNC_NETWORK_ANY: string = 'any';
 
@@ -98,8 +101,14 @@ export function resolveAutoSyncTarget(
   accountAvailable: boolean,
   sessionAvailable: boolean,
   s3Configured: boolean,
-  s3AutoSyncEnabled: boolean
+  s3AutoSyncEnabled: boolean,
+  httpConfigured: boolean = false
 ): string {
+  if (QhControlPolicy.syncHttpConfiguredExclusive && httpConfigured) {
+    return httpAutoSyncEnabled && authenticated && accountAvailable
+      ? (sessionAvailable ? AutoSyncTarget.http : AutoSyncTarget.none)
+      : AutoSyncTarget.none;
+  }
   if (httpAutoSyncEnabled && authenticated && accountAvailable) {
     return sessionAvailable ? AutoSyncTarget.http : AutoSyncTarget.none;
   }
@@ -139,7 +148,8 @@ export function backgroundSyncDecision(
   accountAvailable: boolean,
   sessionAvailable: boolean,
   s3Configured: boolean = false,
-  s3AutoSyncEnabled: boolean = false
+  s3AutoSyncEnabled: boolean = false,
+  httpConfigured: boolean = false
 ): BackgroundSyncDecision {
   const target = resolveAutoSyncTarget(
     autoSyncEnabled,
@@ -147,7 +157,8 @@ export function backgroundSyncDecision(
     accountAvailable,
     sessionAvailable,
     s3Configured,
-    s3AutoSyncEnabled
+    s3AutoSyncEnabled,
+    httpConfigured
   );
   if (target !== AutoSyncTarget.none) {
     return new BackgroundSyncDecision(true, false, target, target);
@@ -173,7 +184,8 @@ export function backgroundWakeDecision(
   accountAvailable: boolean,
   sessionAvailable: boolean,
   s3Configured: boolean = false,
-  s3AutoSyncEnabled: boolean = false
+  s3AutoSyncEnabled: boolean = false,
+  httpConfigured: boolean = false
 ): BackgroundWakeDecision {
   const target = resolveAutoSyncTarget(
     autoSyncEnabled,
@@ -181,7 +193,8 @@ export function backgroundWakeDecision(
     accountAvailable,
     sessionAvailable,
     s3Configured,
-    s3AutoSyncEnabled
+    s3AutoSyncEnabled,
+    httpConfigured
   );
   if (target !== AutoSyncTarget.none) {
     return new BackgroundWakeDecision(true, false, target, target);

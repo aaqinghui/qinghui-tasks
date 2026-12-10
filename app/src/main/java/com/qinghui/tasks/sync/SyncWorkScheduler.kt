@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -24,6 +25,7 @@ object SyncWorkScheduler {
             httpAutoSync = http.autoSyncEnabled(),
             s3Configured = s3.isConfigured(),
             s3AutoSync = s3.autoSyncEnabled(),
+            httpServerConfigured = http.hasServerUrl(),
         )
         val workManager = WorkManager.getInstance(appContext)
         if (!configured) {
@@ -32,7 +34,7 @@ object SyncWorkScheduler {
             return
         }
 
-        val request = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(15, TimeUnit.MINUTES)
+        val request = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(QhControlPolicy.syncBackgroundCycleMinutes("android").toLong(), TimeUnit.MINUTES)
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -52,6 +54,7 @@ object SyncWorkScheduler {
             httpAutoSync = http.autoSyncEnabled(),
             s3Configured = s3.isConfigured(),
             s3AutoSync = s3.autoSyncEnabled(),
+            httpServerConfigured = http.hasServerUrl(),
         )
         if (!configured) return
         val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()

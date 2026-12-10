@@ -513,9 +513,10 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 - 设置页版本号改为从安装包读取，不再硬编码。
 - 底栏、chip、checkbox、switch、radio、输入框、日期选择器和时间选择器均有设备回归；
   当前 Compose 交互回归 44 项，独立 R8 设备用例 2 项。
-- Android 主壳已拆至 1994 行，新增 `MainShellState`、任务命令规划/协调器、
-  重复提醒序列化边界、`SyncController`、设置导航/文件 launcher、外部日历页面
-  和 2000 行结构门禁；视觉、数据字段和同步语义未变。
+- Android 主壳已进一步拆至 1805 行，新增 `MainShellState`、任务命令规划/协调器、
+  重复提醒序列化边界、`SyncController`、设置导航/文件 launcher、外部日历页面、
+  启动深链、提醒权限、同步生命周期、侧栏和快捷操作弹层边界，以及 2000 行结构门禁；
+  视觉、数据字段和同步语义未变。
 - HarmonyOS 已提供独立 Stage 客户端，覆盖任务、快速录入、编辑器、未来视图、
   已完成策略/归档、清单/分类/标签管理、组合筛选、自定义筛选器、范围搜索、
   六种日历、矩阵、共享行为向量、代理提醒代码，以及账号/安全会话、HTTP revision
@@ -595,7 +596,8 @@ Compose layout P95 仅 `0.09ms`、draw P95 `15.89ms`，GPU 单阶段已超过 25
 - 从 0.11.x 升级会先把四个元数据表的单列主键迁移为 `(workspace_id, id)`，再启动服务；升级前仍应先备份数据库。
 - 从旧 Python 服务迁移前必须先备份 MySQL；Go 服务会补齐 `schema_migrations` 和外部日历表，不自动回滚旧库。
 - 当前外部日历是只读；不支持从清辉清单 RSVP、修改或删除远端日程。
-- `MainActivity.kt` 已降至 1994 行；编辑器草稿状态和最终数据刷新接线仍是架构债。
+- `MainActivity.kt` 已降至 1805 行并通过 2000 行结构门禁；快速添加、筛选、管理
+  弹层和编辑器草稿状态仍在应用壳，作为后续结构优化，禁止继续堆入新功能。
 - Release 仍使用本地 debug 签名；正式分发前应配置长期签名。
 - Harmony 发布签名尚未完成；调试 HAP 只能通过 `hdc` 安装，免电脑安装需要
   AGC 发布证书、发布 Profile 和邀请测试，流程见

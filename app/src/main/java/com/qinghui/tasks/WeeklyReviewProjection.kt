@@ -6,6 +6,7 @@ import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.data.taskTimestamp
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -30,7 +31,7 @@ internal fun projectWeeklyReview(
 ): List<WeeklyReviewGroup> {
     val end = start.plusDays(6)
     val nextStart = end.plusDays(1)
-    val nextEnd = nextStart.plusDays(6)
+    val nextEnd = nextStart.plusDays(QhControlPolicy.weeklyReviewNextWindowDays.toLong() - 1)
     val cutoff = nextStart.atStartOfDay(zone).toInstant().toEpochMilli()
     val firstInstant = start.atStartOfDay(zone).toInstant().toEpochMilli()
     val activeTasks = tasks.filterNot { it.deleted || isExternalCalendarTask(it) }
@@ -41,9 +42,13 @@ internal fun projectWeeklyReview(
         task.reviewOccurrences(start, end, nextEnd, firstInstant, cutoff)
     } + planned).distinctBy { it.id }
     val dateOrder = compareBy<Task> { it.deadlineDate.ifBlank { it.scheduleDate.ifBlank { "9999-12-31" } } }
-        .thenBy { it.title }
+        .let { order ->
+            if (QhControlPolicy.weeklyReviewSortUnfinishedByTitle) order.thenBy { it.title } else order
+        }
     fun Task.completedInWeek() = completed && completedAt?.let { it in firstInstant until cutoff } == true
-    fun Task.unfinishedAtCutoff() = !isAbandoned && (!completed || completedAt?.let { it >= cutoff } == true)
+    fun Task.unfinishedAtCutoff() =
+        !(QhControlPolicy.weeklyReviewExcludeAbandoned && isAbandoned) &&
+            (!completed || completedAt?.let { it >= cutoff } == true)
 
     return candidates.groupBy { it.projectId }.mapNotNull { (project, group) ->
         val completed = group.filter { it.completedInWeek() }.sortedByDescending { it.completedAt }

@@ -46,14 +46,15 @@ import { AgentToolStore } from './AgentToolStore';
 import { LunarCalendar } from '../data/LunarCalendar';
 import { syncRepeatDateAnchor, sanitizeInheritedRepeatProjectOverrides } from '../data/RepeatProjection';
 import { deviceTimeZone } from '../data/TaskModels';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_CHECKLIST_ITEMS = 100;
-const MAX_CHECKLIST_TITLE = 500;
-const MAX_KANBAN_STATUS = 64;
-const MAX_PARENT_DEPTH = 32;
-const MAX_BATCH_TASKS = 200;
+const MAX_CHECKLIST_ITEMS = QhControlPolicy.agentMaxChecklistItems;
+const MAX_CHECKLIST_TITLE = QhControlPolicy.agentMaxChecklistTitle;
+const MAX_KANBAN_STATUS = QhControlPolicy.agentMaxKanbanStatus;
+const MAX_PARENT_DEPTH = QhControlPolicy.agentMaxParentDepth;
+const MAX_BATCH_TASKS = QhControlPolicy.agentMaxBatch;
 const COLOR_PATTERN = /^#([a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/;
 const FILTER_DATE_SCOPES = ['All', 'Today', 'Overdue', 'Next7Days', 'NoDate'];
 
@@ -417,8 +418,8 @@ export class AgentToolExecutor {
       input.status !== 'deleted') {
       throw invalid('status 只能是 open、completed、all 或 deleted');
     }
-    if (input.limit < 1 || input.limit > 1000) {
-      throw invalid('limit 必须在 1 到 1000 之间');
+    if (input.limit < 1 || input.limit > QhControlPolicy.agentMaxListTotal) {
+      throw invalid('limit 必须在 1 到 ' + QhControlPolicy.agentMaxListTotal + ' 之间');
     }
     validateDate(input.from, 'from');
     validateDate(input.to, 'to');
@@ -490,7 +491,7 @@ export class AgentToolExecutor {
       return result;
     }
     if (existing !== undefined) {
-      throw new AgentToolFailure('CONFLICT', '该操作创建的任务已删除，请使用新的 operationId');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '该操作创建的任务已删除，请使用新的 operationId');
     }
     const metadata = this.store.metadata();
     this.validateProject(metadata, input.projectId);

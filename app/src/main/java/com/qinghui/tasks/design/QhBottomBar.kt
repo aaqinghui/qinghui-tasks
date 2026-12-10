@@ -47,6 +47,7 @@ import com.qinghui.tasks.Line
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.Surface as QinghuiSurface
 import com.qinghui.tasks.pressScale
+import com.qinghui.tasks.interaction.QhControlPolicy
 
 internal data class QhBottomBarItem<T>(
     val value: T,
@@ -66,7 +67,7 @@ internal fun <T> QhBottomBar(
     val haptic = LocalHapticFeedback.current
     val style = qhStyle(QhRole.Nav)
     val preferInline = qhLayout(QhLayout.Nav) == "inline"
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     Surface(modifier = modifier.fillMaxWidth(), color = QinghuiSurface) {
         BoxWithConstraints {
             val inline = preferInline && !largeFont && maxWidth >= 144.dp * items.size

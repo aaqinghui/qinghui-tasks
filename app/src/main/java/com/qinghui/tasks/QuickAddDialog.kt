@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,7 +89,7 @@ internal fun QuickAddDialog(
     onQuickAdd: (QuickAddDraft) -> Unit,
     onMore: (QuickAddDraft) -> Unit,
 ) {
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     var note by rememberSaveable { mutableStateOf("") }
     var checklistItems by remember { mutableStateOf(emptyList<TaskChecklistItem>()) }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
@@ -210,12 +211,9 @@ internal fun QuickAddDialog(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = true,
-        backdrop = Color(0x55000000),
         color = Surface,
-        viewportModifier = Modifier.statusBarsPadding().qhInputSheetViewport().navigationBarsPadding()
-            .testTag("quick-add-viewport"),
-        edgeToEdge = true,
-        entryOffset = 24.dp,
+        viewportModifier = Modifier.qhInputSheetViewport().testTag("quick-add-viewport"),
+        entryOffset = QhControlPolicy.formEnterOffsetDp.dp,
         panelModifier = Modifier.fillMaxWidth().heightIn(max = if (largeFont) 740.dp else 560.dp)
             .testTag("quick-add-sheet"),
         shape = RoundedCornerShape(topStart = corner, topEnd = corner),
@@ -256,6 +254,7 @@ internal fun QuickAddDialog(
             val recognition = buildList {
                 parsedDueDate?.let { add(todayDisplay(it)) }
                 parsedReminderTime?.let { add("$it 提醒") }
+                if (parsedTitle.advanceIgnored) add("跨天提前提醒未启用")
                 parsedPriority?.let { add("${it.label}优先级") }
                 parsedTitle.projectName?.takeUnless { suppressParsedProject }?.let { name ->
                     add(if (parsedProject == null) "@$name 未找到" else "@${parsedProject.name}")

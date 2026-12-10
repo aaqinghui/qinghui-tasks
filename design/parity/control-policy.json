@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "reminder": {
+    "windowDays": 366,
+    "maxPerTask": 32,
+    "maxTotal": 128,
+    "snoozeMinutes": 10,
+    "clockPattern": "HH:mm",
+    "syncAfterComplete": true
+  },
+  "repeat": {
+    "maxInstances": 2000,
+    "maxScannedDays": 3660,
+    "countMaxScannedDays": 100000,
+    "calendarLimit": 2000,
+    "ebbinghausPattern": [
+      1,
+      2,
+      4,
+      7,
+      15
+    ],
+    "ebbinghausIntervalDays": 15,
+    "types": [
+      "daily",
+      "weekly",
+      "monthly",
+      "yearly",
+      "yearly_lunar",
+      "custom",
+      "ebbinghaus"
+    ]
+  },
+  "defaultMetadata": {
+    "categories": [
+      {
+        "id": "work",
+        "name": "工作",
+        "color": "#E74C3C",
+        "icon": "🎯"
+      },
+      {
+        "id": "study",
+        "name": "学习",
+        "color": "#3498DB",
+        "icon": "📖"
+      },
+      {
+        "id": "life",
+        "name": "生活",
+        "color": "#27AE60",
+        "icon": "☘️"
+      }
+    ],
+    "projects": [
+      {
+        "id": "inbox",
+        "name": "收集箱",
+        "color": "#4772FA",
+        "sort": -2147483648
+      }
+    ]
+  },
+  "sync": {
+    "backgroundTargetMinutes": 15,
+    "backgroundFloorMinutes": {
+      "android": 15,
+      "harmony": 120
+    },
+    "foregroundThrottleSeconds": 60,
+    "pullLimit": 200,
+    "pullMaxPages": 50,
+    "pushBatch": 200,
+    "maxRetries": 4,
+    "httpConfiguredExclusive": true,
+    "summaryTemplate": "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理",
+    "failureTemplate": "同步失败：{reason}",
+    "summaryPrefix": "同步完成：",
+    "httpSummaryTemplate": "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理",
+    "failurePrefix": "同步失败：",
+    "httpSummaryTemplateNoConflicts": "服务器拉取 {pull}、推送 {push}",
+    "summaryTemplateNoConflicts": "同步完成：服务器拉取 {pull}、推送 {push}",
+    "acknowledgeOwnEcho": true,
+    "ignoreStaleRevision": true,
+    "conflictWhenDirtyNewer": true,
+    "conflictFields": [
+      "title",
+      "note",
+      "dueDate",
+      "deadlineDate",
+      "priority",
+      "sortOrder",
+      "completed",
+      "checklist",
+      "reminders",
+      "tags"
+    ]
+  },
+  "filter": {
+    "allSentinel": "全部",
+    "excludeAbandoned": true,
+    "overdueLookbackDays": 400,
+    "overdueMaxInstances": 500,
+    "overdueRecentDays": 60,
+    "overdueRecentMaxInstances": 120,
+    "overdueSelection": "all",
+    "overdueLabel": "已过期"
+  },
+  "search": {
+    "globalFields": [
+      "title",
+      "note",
+      "url",
+      "checklist",
+      "tag",
+      "status"
+    ],
+    "viewFields": [
+      "title",
+      "note",
+      "url",
+      "checklist",
+      "tag",
+      "status"
+    ],
+    "excludeExternalCalendar": true,
+    "tagHashPrefix": true
+  },
+  "weeklyReview": {
+    "excludeAbandoned": true,
+    "sortUnfinishedByTitle": true,
+    "nextWindowDays": 7
+  },
+  "widget": {
+    "upcomingDays": 7,
+    "overdueRecentDays": 60,
+    "overdueRecentMaxInstances": 120,
+    "overdueFallbackDays": 400,
+    "overdueFallbackMaxInstances": 500,
+    "weekDays": 5,
+    "weekVisibleTasks": 4,
+    "weekCompactTitle": 5
+  },
+  "state": {
+    "restoreMainSection": true,
+    "restorableSections": [
+      "tasks",
+      "matrix",
+      "calendar",
+      "profile",
+      "assistant"
+    ],
+    "manualGap": 1024,
+    "clearTaskScopedPreferences": true,
+    "reseedDefaultsAfterClear": true,
+    "cancelNotificationsAfterClear": true
+  },
+  "presentation": {
+    "formEnterMillis": 280,
+    "formEnterOffsetDp": 24,
+    "weekdayOrder": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      0
+    ]
+  },
+  "layout": {
+    "largeFontScale": 1.4,
+    "inlineSearchWidth": 350,
+    "fontScaleMultipliers": [
+      0.92,
+      1,
+      1.12
+    ],
+    "fontScaleMin": 0.5,
+    "fontScaleMax": 2
+  },
+  "gestures": {
+    "drawerWidth": 328,
+    "drawerEdge": 48,
+    "drawerSlop": 8,
+    "drawerFling": 350,
+    "drawerClose": 72,
+    "drawerMaxFraction": 0.5,
+    "detailSlop": 4,
+    "detailFling": 360,
+    "detailThresholdMin": 36,
+    "detailHandle": 32,
+    "detailCompactHandle": 14,
+    "calendarSwipe": 46,
+    "calendarPagerSwipe": 54,
+    "calendarPan": 12,
+    "longPress": 500,
+    "listEdge": 56,
+    "listTick": 32,
+    "listStep": 16,
+    "boardEdge": 34,
+    "boardTick": 48,
+    "boardStep": 12,
+    "agendaEdge": 36,
+    "agendaTick": 16,
+    "agendaStep": 12
+  },
+  "externalCalendar": {
+    "ttlMinutes": 5,
+    "syncWindowYears": 1,
+    "readPastYears": 2,
+    "readFutureYears": 5,
+    "connectTimeoutSeconds": 20,
+    "readTimeoutSeconds": 60,
+    "maxWindowDays": 3660,
+    "maxEvents": 5000,
+    "maxCalendars": 200
+  },
+  "agent": {
+    "connectTimeoutSeconds": 30,
+    "readTimeoutSeconds": 120,
+    "toolCatalogVersion": 2,
+    "maxList": 100,
+    "maxListTotal": 1000,
+    "maxBatch": 200,
+    "maxParentDepth": 32,
+    "maxChecklistItems": 100,
+    "maxChecklistTitle": 500,
+    "maxKanbanStatus": 64,
+    "promptMaxLength": 2000,
+    "promptLabelMax": 20,
+    "conflictCode": "VERSION_CONFLICT",
+    "defaultProvider": "opencode-go",
+    "defaultApi": "openai-completions",
+    "defaultBaseUrl": "https://opencode.ai/inference/go/openai/v1",
+    "defaultModel": "deepseek-v4.1-flash",
+    "defaultThinking": "medium"
+  }
+}

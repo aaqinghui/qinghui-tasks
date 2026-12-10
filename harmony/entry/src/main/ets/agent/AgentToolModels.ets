@@ -1,3 +1,5 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
+
 export enum AgentApproval {
   none = 0,
   previewConfirmed = 1,
@@ -196,7 +198,7 @@ export class AgentTaskQuery {
   categoryId: string | null = null;
   status: string = 'all';
   query: string | null = null;
-  limit: number = 100;
+  limit: number = QhControlPolicy.agentMaxList;
 }
 
 export class AgentTaskPage {
@@ -452,7 +454,7 @@ export class TaskListInput {
   categoryId: string | null = null;
   status: string = 'all';
   query: string | null = null;
-  limit: number = 100;
+  limit: number = QhControlPolicy.agentMaxList;
 }
 
 export class TaskCreateInput {

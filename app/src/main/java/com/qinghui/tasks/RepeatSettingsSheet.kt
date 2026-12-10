@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.LunarCalendar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -137,7 +136,6 @@ internal fun RepeatSettingsSheet(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = true,
-        backdrop = Color.Black.copy(alpha = 0.32f),
         color = Surface,
         panelModifier = Modifier.fillMaxWidth().then(
             if (enabled) Modifier.fillMaxHeight(0.9f) else Modifier.heightIn(max = 360.dp),
@@ -229,7 +227,9 @@ internal fun RepeatSettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        listOf("日", "一", "二", "三", "四", "五", "六").forEachIndexed { day, label ->
+                        val weekdayLabels = listOf("日", "一", "二", "三", "四", "五", "六")
+                        QhControlPolicy.weekdayOrderMondayFirst.forEach { day ->
+                            val label = weekdayLabels[day]
                             CategoryChip("周$label", day in weekDays) {
                                 val days = weekDays.toMutableSet()
                                 if (day in days) {
@@ -403,7 +403,7 @@ internal fun RepeatSettingsSheet(
             }
             HorizontalDivider(color = Line)
             Row(
-                Modifier.fillMaxWidth().navigationBarsPadding()
+                Modifier.fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

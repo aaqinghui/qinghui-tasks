@@ -1,6 +1,6 @@
 # 清辉清单 HarmonyOS 组件
 
-鸿蒙底部表单通过 `QhFormHost` 和 `QhModalFrame`。遮罩在原位渐入，卡片独立位移。等待组件就绪后安排到下一帧，继续使用路由局部的返回层。排期和主月历引用 `interaction/QhInteractionRules.ets`，任务完成和撤销以同一个实例目标提交到工作区事务。参照及设备走查阶段见[双端界面基础](../UI_FOUNDATION.md)。
+鸿蒙底部表单通过 `QhFormHost` 和 `QhModalFrame`。遮罩用 `quickMs`（140 ms）独立渐入，卡片独立位移；系统栏由 `theme/QhSystemBarScrim.ets` 合成与页面相同的遮罩色。等待组件就绪后安排到下一帧，继续使用路由局部的返回层。排期和主月历引用 `interaction/QhInteractionRules.ets`，任务完成和撤销以同一个实例目标提交到工作区事务。参照及设备走查阶段见[双端界面基础](../UI_FOUNDATION.md)和[遮罩与系统栏](../UI_SCRIM.md)。
 
 ## 助手消息与 Markdown
 
@@ -51,7 +51,7 @@ SDK 声明和生产入口，并按对应动作验收。
 
 ### 安卓动作对应的公共表单
 
-生产表单通过 `components/QhFormHost.ets` 接受内容、主要动作、取消、返回焦点与可提交状态。明确传 `presentation: 'dialog'` 或 `'sheet'`。底部表单另外传 `dismissOnBackdrop`；点遮罩和系统返回有各自的行为。默认表单使用宿主标题、可滚动正文与操作区，自带键盘工具栏的表单用 `customPanel` 传布局。嵌套日期选择器单独挂在外层表单之上，系统返回由当前最上层接收。
+生产表单通过 `components/QhFormHost.ets` 接受内容、主要动作、取消、返回焦点与可提交状态。明确传 `presentation: 'dialog'` 或 `'sheet'`。底部表单另外传 `dismissOnBackdrop`；点遮罩和系统返回有各自的行为。遮罩由 `QhModalFrame` 独立控制，不跟面板位移；宿主按实际贴边内容向 `QhSystemBarScrim` 注册压暗上边或上下两边。默认表单使用宿主标题、可滚动正文与操作区，自带键盘工具栏的表单用 `customPanel` 传布局。嵌套日期选择器单独挂在外层表单之上，系统返回由当前最上层接收。
 
 - 管理清单、分类和标签的表单通过 `ManagementEditorSheet` 打开居中宿主；从清单「保存为模板」通过 `SaveTemplateDialog` 居中填写，模板库保留整页导航。
 - 任务排序和批量移清单用 `QhChoiceDialog`。字段级选项复用锚定 `QhMenu`。已有任务和快速新增共用排期与待办面板。排期的日历格与开始日期子层调用同一个草稿更新函数，时段子层一次提交两个时间。

@@ -37,7 +37,9 @@
         "dueDate": "2026-11-18",
         "reminderTime": "14:30",
         "priority": "high",
-        "tagNames": ["工作"],
+        "tagNames": [
+          "工作"
+        ],
         "projectName": "公司"
       }
     },
@@ -66,6 +68,391 @@
         "tagNames": [],
         "projectName": null
       }
+    },
+    {
+      "id": "quick-add-url-title",
+      "input": "https://example.com/a?b=1",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "https://example.com/a?b=1",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-removal-keeps-adjacent-chinese",
+      "input": "开会明天讨论",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "开会讨论",
+        "dueDate": "2026-11-18",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-next-weekday",
+      "input": "下周三评审",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "评审",
+        "dueDate": "2026-11-25",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-this-week-past-weekday",
+      "input": "本周一补记录",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "补记录",
+        "dueDate": "2026-11-16",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-weekday-rolls-forward",
+      "input": "周一交周报",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "交周报",
+        "dueDate": "2026-11-23",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-weekend",
+      "input": "周末大扫除",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "大扫除",
+        "dueDate": "2026-11-22",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-next-weekend",
+      "input": "下周末露营",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "露营",
+        "dueDate": "2026-11-29",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-relative-days",
+      "input": "3天后提交",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "提交",
+        "dueDate": "2026-11-20",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-relative-weeks",
+      "input": "两周后复盘",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "两周后复盘",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-next-month-day",
+      "input": "下个月5号缴费",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "缴费",
+        "dueDate": "2026-12-05",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-this-month-end",
+      "input": "本月底归档",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "归档",
+        "dueDate": "2026-11-30",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-chinese-time-half",
+      "input": "明天上午10点半开会",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "开会",
+        "dueDate": "2026-11-18",
+        "reminderTime": "10:30",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-chinese-time-minutes",
+      "input": "后天下午3点15分面试",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "面试",
+        "dueDate": "2026-11-19",
+        "reminderTime": "15:15",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-chinese-numerals",
+      "input": "明天下午三点",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "",
+        "dueDate": "2026-11-18",
+        "reminderTime": "15:00",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-advance-half-hour",
+      "input": "明天早上8点提醒 提前半小时",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "提醒",
+        "dueDate": "2026-11-18",
+        "reminderTime": "07:30",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-advance-hours",
+      "input": "明天10点 提前2小时",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "",
+        "dueDate": "2026-11-18",
+        "reminderTime": "08:00",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-advance-minutes",
+      "input": "明天10点 提前90分钟",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "",
+        "dueDate": "2026-11-18",
+        "reminderTime": "08:30",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-priority-forms",
+      "input": "明天9点站会 !p1",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "站会",
+        "dueDate": "2026-11-18",
+        "reminderTime": "09:00",
+        "priority": "high",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-duplicate-tags",
+      "input": "整理 #工作 #工作 #学习",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "整理",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [
+          "工作",
+          "学习"
+        ],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-project-only-first",
+      "input": "联系 @公司 @客户",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "联系",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": "公司"
+      }
+    },
+    {
+      "id": "quick-add-cross-year-chinese-date",
+      "input": "1月1日跨年",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "跨年",
+        "dueDate": "2027-01-01",
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-iso-date-time",
+      "input": "2026-12-01 09:00 发布",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "发布",
+        "dueDate": "2026-12-01",
+        "reminderTime": "09:00",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-tag-hash-boundary",
+      "input": "写周报 #工作",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "写周报",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [
+          "工作"
+        ],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-adjacent-tag",
+      "input": "写周报#工作",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "写周报",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [
+          "工作"
+        ],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-adjacent-project",
+      "input": "联系@公司",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "联系",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": "公司"
+      }
+    },
+    {
+      "id": "quick-add-repeated-priority",
+      "input": "写报告 !高 !低",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "写报告",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "high",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-numeric-boundary-days",
+      "input": "1234天后",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "1234天后",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-numeric-boundary-iso",
+      "input": "版本12026-12-01",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "版本12026-12-01",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-advance-crosses-midnight",
+      "input": "明天9点 提前12小时 开会",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "开会",
+        "dueDate": "2026-11-18",
+        "reminderTime": "09:00",
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null,
+        "advanceIgnored": true
+      }
     }
   ],
   "repeat": [
@@ -79,13 +466,28 @@
           "enabled": true,
           "type": "weekly",
           "interval": 1,
-          "weekDays": [1, 3, 5]
+          "weekDays": [
+            1,
+            3,
+            5
+          ]
         }
       },
-      "window": {"start": "2026-11-16", "end": "2026-11-22"},
+      "window": {
+        "start": "2026-11-16",
+        "end": "2026-11-22"
+      },
       "expected": {
-        "occurrenceDates": ["2026-11-16", "2026-11-18", "2026-11-20"],
-        "instanceDates": ["2026-11-16", "2026-11-18", "2026-11-20"],
+        "occurrenceDates": [
+          "2026-11-16",
+          "2026-11-18",
+          "2026-11-20"
+        ],
+        "instanceDates": [
+          "2026-11-16",
+          "2026-11-18",
+          "2026-11-20"
+        ],
         "completedDates": []
       }
     },
@@ -99,13 +501,26 @@
           "enabled": true,
           "type": "weekly",
           "interval": 2,
-          "weekDays": [1]
+          "weekDays": [
+            1
+          ]
         }
       },
-      "window": {"start": "2026-11-16", "end": "2026-12-15"},
+      "window": {
+        "start": "2026-11-16",
+        "end": "2026-12-15"
+      },
       "expected": {
-        "occurrenceDates": ["2026-11-16", "2026-11-30", "2026-12-14"],
-        "instanceDates": ["2026-11-16", "2026-11-30", "2026-12-14"],
+        "occurrenceDates": [
+          "2026-11-16",
+          "2026-11-30",
+          "2026-12-14"
+        ],
+        "instanceDates": [
+          "2026-11-16",
+          "2026-11-30",
+          "2026-12-14"
+        ],
         "completedDates": []
       }
     },
@@ -119,15 +534,28 @@
           "enabled": true,
           "type": "monthly",
           "interval": 1,
-          "monthDays": [31],
+          "monthDays": [
+            31
+          ],
           "endType": "count",
           "endCount": 3
         }
       },
-      "window": {"start": "2026-01-01", "end": "2026-06-30"},
+      "window": {
+        "start": "2026-01-01",
+        "end": "2026-06-30"
+      },
       "expected": {
-        "occurrenceDates": ["2026-01-31", "2026-02-28", "2026-03-31"],
-        "instanceDates": ["2026-01-31", "2026-02-28", "2026-03-31"],
+        "occurrenceDates": [
+          "2026-01-31",
+          "2026-02-28",
+          "2026-03-31"
+        ],
+        "instanceDates": [
+          "2026-01-31",
+          "2026-02-28",
+          "2026-03-31"
+        ],
         "completedDates": []
       }
     },
@@ -141,15 +569,28 @@
           "enabled": true,
           "type": "yearly",
           "interval": 1,
-          "months": [2],
-          "monthDays": [29],
+          "months": [
+            2
+          ],
+          "monthDays": [
+            29
+          ],
           "endType": "never"
         }
       },
-      "window": {"start": "2024-01-01", "end": "2028-12-31"},
+      "window": {
+        "start": "2024-01-01",
+        "end": "2028-12-31"
+      },
       "expected": {
-        "occurrenceDates": ["2024-02-29", "2028-02-29"],
-        "instanceDates": ["2024-02-29", "2028-02-29"],
+        "occurrenceDates": [
+          "2024-02-29",
+          "2028-02-29"
+        ],
+        "instanceDates": [
+          "2024-02-29",
+          "2028-02-29"
+        ],
         "completedDates": []
       }
     },
@@ -163,17 +604,34 @@
           "enabled": true,
           "type": "daily",
           "interval": 1,
-          "excludeDates": ["2026-11-17"],
+          "excludeDates": [
+            "2026-11-17"
+          ],
           "instances": {
-            "2026-11-16": {"completed": true}
+            "2026-11-16": {
+              "completed": true
+            }
           }
         }
       },
-      "window": {"start": "2026-11-15", "end": "2026-11-18"},
+      "window": {
+        "start": "2026-11-15",
+        "end": "2026-11-18"
+      },
       "expected": {
-        "occurrenceDates": ["2026-11-15", "2026-11-16", "2026-11-18"],
-        "instanceDates": ["2026-11-15", "2026-11-16", "2026-11-18"],
-        "completedDates": ["2026-11-16"]
+        "occurrenceDates": [
+          "2026-11-15",
+          "2026-11-16",
+          "2026-11-18"
+        ],
+        "instanceDates": [
+          "2026-11-15",
+          "2026-11-16",
+          "2026-11-18"
+        ],
+        "completedDates": [
+          "2026-11-16"
+        ]
       }
     },
     {
@@ -186,17 +644,31 @@
           "enabled": true,
           "type": "weekly",
           "interval": 1,
-          "weekDays": [1],
+          "weekDays": [
+            1
+          ],
           "instances": {
-            "2026-11-02": {"date": "2026-11-20", "title": "已调整"}
+            "2026-11-02": {
+              "date": "2026-11-20",
+              "title": "已调整"
+            }
           }
         }
       },
-      "window": {"start": "2026-11-20", "end": "2026-11-20"},
+      "window": {
+        "start": "2026-11-20",
+        "end": "2026-11-20"
+      },
       "expected": {
-        "occurrenceDates": ["2026-11-20"],
-        "instanceDates": ["2026-11-02"],
-        "titles": ["已调整"],
+        "occurrenceDates": [
+          "2026-11-20"
+        ],
+        "instanceDates": [
+          "2026-11-02"
+        ],
+        "titles": [
+          "已调整"
+        ],
         "completedDates": []
       }
     }
@@ -316,6 +788,422 @@
       "function": "todayDisplay",
       "date": "2027-01-01",
       "expected": "1月1日 星期五"
+    }
+  ],
+  "filters": [
+    {
+      "id": "filter-project-match",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "work",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "projectId": "work"
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-category-mismatch",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "work",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "categoryId": "life"
+      },
+      "expected": false
+    },
+    {
+      "id": "filter-tag-match",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [
+          "tag-a",
+          "tag-b"
+        ],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "tagId": "tag-b"
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-priority-match",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "high",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "priority": "high"
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-abandoned-hidden",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "",
+        "endDate": "",
+        "kanbanStatus": "abandoned"
+      },
+      "criteria": {},
+      "expected": false
+    },
+    {
+      "id": "filter-completed-hidden",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": true,
+        "deleted": false,
+        "scheduleDate": "2026-11-17",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {},
+      "expected": false
+    },
+    {
+      "id": "filter-completed-shown",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": true,
+        "deleted": false,
+        "scheduleDate": "2026-11-17",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "includeCompleted": true
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-deleted-hidden",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": true,
+        "scheduleDate": "2026-11-17",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "includeCompleted": true
+      },
+      "expected": false
+    },
+    {
+      "id": "filter-today-spanning",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "2026-11-16",
+        "endDate": "2026-11-18",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "dateScope": "Today"
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-overdue-ended-yesterday",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "2026-11-10",
+        "endDate": "2026-11-16",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "dateScope": "Overdue"
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-overdue-not-yet",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "2026-11-17",
+        "endDate": "2026-11-17",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "dateScope": "Overdue"
+      },
+      "expected": false
+    },
+    {
+      "id": "filter-next-seven-overlap",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "2026-11-20",
+        "endDate": "2026-11-25",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "dateScope": "Next7Days"
+      },
+      "expected": true
+    },
+    {
+      "id": "filter-no-date",
+      "today": "2026-11-17",
+      "task": {
+        "projectId": "inbox",
+        "categoryId": "life",
+        "tagIds": [],
+        "priority": "none",
+        "completed": false,
+        "deleted": false,
+        "scheduleDate": "",
+        "endDate": "",
+        "kanbanStatus": ""
+      },
+      "criteria": {
+        "dateScope": "NoDate"
+      },
+      "expected": true
+    }
+  ],
+  "sorting": [
+    {
+      "id": "sorting-date-and-undated",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "late",
+          "title": "后天",
+          "dueDate": "2026-11-19"
+        },
+        {
+          "id": "early",
+          "title": "明天",
+          "dueDate": "2026-11-18"
+        },
+        {
+          "id": "none",
+          "title": "无日期",
+          "dueDate": ""
+        }
+      ],
+      "expectedIds": [
+        "early",
+        "late",
+        "none"
+      ]
+    },
+    {
+      "id": "sorting-date-time-tiebreak",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "nine",
+          "title": "九点",
+          "dueDate": "2026-11-18",
+          "dueTime": "09:00"
+        },
+        {
+          "id": "eight",
+          "title": "八点",
+          "dueDate": "2026-11-18",
+          "dueTime": "08:00"
+        }
+      ],
+      "expectedIds": [
+        "eight",
+        "nine"
+      ]
+    },
+    {
+      "id": "sorting-pinned-first",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "later-pinned",
+          "title": "后但置顶",
+          "dueDate": "2026-11-20",
+          "pinned": true
+        },
+        {
+          "id": "early",
+          "title": "早",
+          "dueDate": "2026-11-18"
+        }
+      ],
+      "expectedIds": [
+        "later-pinned",
+        "early"
+      ]
+    },
+    {
+      "id": "sorting-priority-descending",
+      "mode": "Priority",
+      "tasks": [
+        {
+          "id": "low",
+          "title": "低",
+          "priority": "low"
+        },
+        {
+          "id": "high",
+          "title": "高",
+          "priority": "high"
+        },
+        {
+          "id": "none",
+          "title": "无",
+          "priority": "none"
+        },
+        {
+          "id": "medium",
+          "title": "中",
+          "priority": "medium"
+        }
+      ],
+      "expectedIds": [
+        "high",
+        "medium",
+        "low",
+        "none"
+      ]
+    },
+    {
+      "id": "sorting-title-locale",
+      "mode": "Title",
+      "tasks": [
+        {
+          "id": "bei",
+          "title": "北"
+        },
+        {
+          "id": "a",
+          "title": "阿"
+        }
+      ],
+      "expectedIds": [
+        "a",
+        "bei"
+      ]
+    },
+    {
+      "id": "sorting-end-only-date",
+      "mode": "Date",
+      "tasks": [
+        {
+          "id": "endOnly",
+          "title": "仅结束日",
+          "dueDate": "",
+          "endDate": "2026-11-18"
+        },
+        {
+          "id": "dated",
+          "title": "普通日期",
+          "dueDate": "2026-11-19"
+        }
+      ],
+      "expectedIds": [
+        "endOnly",
+        "dated"
+      ]
+    },
+    {
+      "id": "sorting-created-desc",
+      "mode": "Created",
+      "tasks": [
+        {
+          "id": "old",
+          "title": "旧",
+          "createdAt": 1000
+        },
+        {
+          "id": "new",
+          "title": "新",
+          "createdAt": 3000
+        },
+        {
+          "id": "mid",
+          "title": "中",
+          "createdAt": 2000
+        }
+      ],
+      "expectedIds": [
+        "new",
+        "mid",
+        "old"
+      ]
     }
   ]
 }

@@ -34,6 +34,7 @@ import { QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import {
   QhButton
 } from './QhPrimitives';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 @ComponentV2
 export struct TaskQuickAddSheet {
@@ -108,7 +109,7 @@ export struct TaskQuickAddSheet {
   aboutToAppear(): void {
     this.onBindBack(() => { this.back(); });
     try {
-      this.largeFont = uiAppearance.getFontScale() >= 1.5;
+      this.largeFont = uiAppearance.getFontScale() >= QhControlPolicy.largeFontScale;
     } catch (error) {
       this.largeFont = false;
     }
@@ -232,6 +233,9 @@ export struct TaskQuickAddSheet {
     }
     if (this.parsed.reminderTime.length > 0 && !this.reminderSuppressed) {
       labels.push(`${this.parsed.reminderTime} 提醒`);
+    }
+    if (this.parsed.advanceIgnored) {
+      labels.push('跨天提前提醒未启用');
     }
     if (this.parsed.priority !== TaskPriority.none && !this.prioritySuppressed) {
       labels.push(`${TaskPriority.label(this.parsed.priority)}优先级`);

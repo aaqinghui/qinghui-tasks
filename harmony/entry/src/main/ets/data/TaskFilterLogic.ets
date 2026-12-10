@@ -1,5 +1,9 @@
 import { DayPlanItem } from './OrganizerModels';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { addHandPickedTasks } from './DayPlanLogic';
+import { ChecklistItem, decodeChecklistItems } from './TaskJson';
+import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from './OrganizerModels';
+import { canonicalBoardColumn, visibleBoardColumns } from './TaskBoardLogic';
 import {
   CompletedTasksMode,
   FutureTaskGroup,
@@ -24,9 +28,9 @@ import {
 export const TASK_FILTER_ALL: string = 'all';
 const FILTER_ALL_LEGACY: string = '全部';
 const FILTER_NAME_MAX_LENGTH: number = 40;
-const FILTER_OCCURRENCE_MAX: number = 500;
-const OVERDUE_RECENT_DAYS: number = 60;
-const OVERDUE_FALLBACK_DAYS: number = 400;
+const FILTER_OCCURRENCE_MAX: number = QhControlPolicy.filterOverdueMaxInstances;
+const OVERDUE_RECENT_DAYS: number = QhControlPolicy.filterOverdueRecentDays;
+const OVERDUE_FALLBACK_DAYS: number = QhControlPolicy.filterOverdueLookbackDays;
 
 export class TaskFilterDateScope {
   static readonly all: string = 'All';
@@ -54,7 +58,7 @@ export class TaskFilterDateScope {
       return '今天';
     }
     if (value === TaskFilterDateScope.overdue) {
-      return '已逾期';
+      return QhControlPolicy.filterOverdueLabel;
     }
     if (value === TaskFilterDateScope.next7Days) {
       return '未来 7 天';
@@ -438,6 +442,9 @@ export function matchesTaskFilter(
   if (task.deleted) {
     return false;
   }
+  if (QhControlPolicy.filterExcludeAbandoned && task.kanbanStatus === 'abandoned') {
+    return false;
+  }
   if (!criteria.includeCompleted && task.completed) {
     return false;
   }
@@ -462,7 +469,7 @@ function latestOverdueOccurrence(task: Task, today: string): Task | undefined {
     task,
     addDaysIso(today, -OVERDUE_RECENT_DAYS),
     endDate,
-    120
+    QhControlPolicy.filterOverdueRecentMaxInstances
   );
   let occurrences = recent;
   if (occurrences.length === 0) {
@@ -503,6 +510,14 @@ function expandForFilter(task: Task, criteria: TaskFilterCriteria, today: string
     return repeatOccurrences(task, today, addDaysIso(today, 6), FILTER_OCCURRENCE_MAX);
   }
   if (criteria.dateScope === TaskFilterDateScope.overdue) {
+    if (QhControlPolicy.filterOverdueSelection === 'all') {
+      return repeatOccurrences(
+        task,
+        addDaysIso(today, -QhControlPolicy.filterOverdueLookbackDays),
+        addDaysIso(today, -1),
+        QhControlPolicy.filterOverdueMaxInstances
+      );
+    }
     const latest = latestOverdueOccurrence(task, today);
     return latest === undefined ? [] : [latest];
   }
@@ -686,6 +701,50 @@ function flattenViewData(data: TaskViewData): Task[] {
   return result;
 }
 
+function viewStatusLabel(task: Task, boardLayouts: OrganizerEntity[]): string {
+  const defaults = new Map<string, string>();
+  visibleBoardColumns([]).forEach((column: BoardColumn) => {
+    if (column.id.length > 0) {
+      defaults.set(column.id, column.name);
+    }
+  });
+  const columns = new Map<string, string>(defaults);
+  boardLayouts.forEach((layout: OrganizerEntity) => {
+    if (layout.kind !== OrganizerKind.boardColumns || layout.id !== task.projectId) {
+      return;
+    }
+    const data = layout.data as BoardColumnsData;
+    data.columns.forEach((column: BoardColumn) => {
+      if (column.id.length > 0) {
+        columns.set(canonicalBoardColumn(column.id, layout.id), column.name);
+      }
+    });
+  });
+  if (task.kanbanStatus.length === 0) {
+    return `默认（${columns.get('doing') ?? '进行中'}）`;
+  }
+  const resolved = columns.get(canonicalBoardColumn(task.kanbanStatus, task.projectId));
+  if (resolved !== undefined) {
+    return resolved;
+  }
+  if (task.kanbanStatus === 'doing') {
+    return '进行中';
+  }
+  if (task.kanbanStatus === 'short_term') {
+    return '短期';
+  }
+  if (task.kanbanStatus === 'long_term') {
+    return '长期';
+  }
+  if (task.kanbanStatus === 'completed') {
+    return '看板已完成';
+  }
+  if (task.kanbanStatus === 'abandoned') {
+    return '放弃';
+  }
+  return task.kanbanStatus;
+}
+
 export function searchTasksForView(
   tasks: Task[],
   view: TaskView,
@@ -694,7 +753,9 @@ export function searchTasksForView(
   query: string,
   today: string,
   projects: TaskProject[] = [],
-  dayPlan: DayPlanItem[] = []
+  dayPlan: DayPlanItem[] = [],
+  tags: TaskTag[] = [],
+  boardLayouts: OrganizerEntity[] = []
 ): Task[] {
   const data = buildFilteredTaskPageViewData(tasks, view, criteria, today);
   if (view.type === TaskView.today && criteria.isDefault()) {
@@ -706,9 +767,21 @@ export function searchTasksForView(
   }
   const keyword = query.trim().toLocaleLowerCase();
   if (keyword.length > 0) {
+    const searchField = (name: string): boolean => QhControlPolicy.searchViewFields.indexOf(name) >= 0;
+    const tagKeyword = QhControlPolicy.searchTagHashPrefix && keyword.startsWith('#')
+      ? keyword.substring(1)
+      : keyword;
+    const tagNames = new Map<string, string>();
+    tags.forEach((tag: TaskTag) => tagNames.set(tag.id, tag.name));
     scoped = scoped.filter((task: Task) =>
-      task.title.toLocaleLowerCase().includes(keyword) ||
-      task.note.toLocaleLowerCase().includes(keyword));
+      (searchField('title') && task.title.toLocaleLowerCase().includes(keyword)) ||
+      (searchField('note') && task.note.toLocaleLowerCase().includes(keyword)) ||
+      (searchField('url') && task.url.toLocaleLowerCase().includes(keyword)) ||
+      (searchField('checklist') && decodeChecklistItems(task.checklistJson).some((item: ChecklistItem) =>
+        item.title.toLocaleLowerCase().includes(keyword))) ||
+      (searchField('tag') && tagKeyword.length > 0 && task.tagIds.some((id: string) =>
+        (tagNames.get(id) ?? '').toLocaleLowerCase().includes(tagKeyword))) ||
+      (searchField('status') && viewStatusLabel(task, boardLayouts).toLocaleLowerCase().includes(keyword)));
   }
   return sortTasks(scoped, false);
 }

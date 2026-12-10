@@ -1,8 +1,11 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.repeatOccurrences
+import com.qinghui.tasks.interaction.QhControlPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -15,7 +18,7 @@ class BehaviorVectorsTest {
 
     @Test
     fun vectorIdsAreUniqueAcrossCategories() {
-        val ids = listOf("quickAdd", "repeat", "matrix", "views", "dateLabels").flatMap { category ->
+        val ids = listOf("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters", "sorting").flatMap { category ->
             root.getJSONArray(category).objects().map { it.getString("id") }
         }
 
@@ -36,6 +39,7 @@ class BehaviorVectorsTest {
             assertEquals("$id priority", expected.optString("priority", "none"), parsed.priority?.wireValue ?: "none")
             assertEquals("$id tags", expected.getJSONArray("tagNames").strings(), parsed.tagNames)
             assertEquals("$id project", expected.stringOrNull("projectName"), parsed.projectName)
+            assertEquals("$id advanceIgnored", expected.optBoolean("advanceIgnored", false), parsed.advanceIgnored)
         }
     }
 
@@ -150,6 +154,71 @@ class BehaviorVectorsTest {
     }
 
     @Test
+    fun filterVectorsMatchProductionCriteria() {
+        root.getJSONArray("filters").objects().forEach { vector ->
+            val id = vector.getString("id")
+            val taskJson = vector.getJSONObject("task")
+            val task = Task(
+                id = id,
+                title = id,
+                dueDate = taskJson.optString("scheduleDate", ""),
+                endDate = taskJson.optString("endDate", ""),
+                tagIdsJson = JSONArray(taskJson.getJSONArray("tagIds").strings()).toString(),
+                priority = TaskPriority.fromWire(taskJson.optString("priority", "none")),
+                kanbanStatus = taskJson.optString("kanbanStatus", ""),
+                categoryId = taskJson.optString("categoryId", "life"),
+                projectId = taskJson.optString("projectId", "inbox"),
+                completed = taskJson.optBoolean("completed", false),
+                deleted = taskJson.optBoolean("deleted", false),
+            )
+            val criteriaJson = vector.getJSONObject("criteria")
+            val criteria = TaskFilterCriteria(
+                projectId = criteriaJson.optString("projectId", QhControlPolicy.filterAllSentinel),
+                categoryId = criteriaJson.optString("categoryId", QhControlPolicy.filterAllSentinel),
+                tagId = criteriaJson.optString("tagId", QhControlPolicy.filterAllSentinel),
+                priority = criteriaJson.optString("priority", QhControlPolicy.filterAllSentinel),
+                dateScope = TaskFilterDateScope.entries.firstOrNull {
+                    it.name == criteriaJson.optString("dateScope", "All")
+                } ?: TaskFilterDateScope.All,
+                includeCompleted = criteriaJson.optBoolean("includeCompleted", false),
+            )
+            assertEquals(
+                "$id matches",
+                vector.getBoolean("expected"),
+                criteria.matches(task, LocalDate.parse(vector.getString("today"))),
+            )
+        }
+    }
+
+    @Test
+    fun sortingVectorsMatchProductionComparator() {
+        root.getJSONArray("sorting").objects().forEach { vector ->
+            val id = vector.getString("id")
+            val tasks = vector.getJSONArray("tasks").objects().map { item ->
+                Task(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    dueDate = item.optString("dueDate", ""),
+                    dueTime = item.optString("dueTime", ""),
+                    endDate = item.optString("endDate", ""),
+                    priority = TaskPriority.fromWire(item.optString("priority", "none")),
+                    createdAt = item.optLong("createdAt", 0L).takeIf { it > 0L }
+                        ?.let { java.time.Instant.ofEpochMilli(it).toString() }
+                        .orEmpty(),
+                    pinned = item.optBoolean("pinned", false),
+                )
+            }
+            val mode = TaskSortMode.entries.first { it.name == vector.getString("mode") }
+            val sorted = tasks.sortedWith(taskListComparator(mode, tasks.associateBy { it.id }))
+            assertEquals(
+                "$id order",
+                vector.getJSONArray("expectedIds").strings(),
+                sorted.map { it.id },
+            )
+        }
+    }
+
+    @Test
     fun exportAndroidActualResultsForComparator() {
         val results = JSONObject()
         results.put("quickAdd", JSONArray(root.getJSONArray("quickAdd").objects().map(::actualQuickAdd)))
@@ -157,6 +226,7 @@ class BehaviorVectorsTest {
         results.put("matrix", JSONArray(root.getJSONArray("matrix").objects().map(::actualMatrix)))
         results.put("views", JSONArray(root.getJSONArray("views").objects().map(::actualView)))
         results.put("dateLabels", JSONArray(root.getJSONArray("dateLabels").objects().map(::actualDateLabel)))
+        results.put("filters", JSONArray(root.getJSONArray("filters").objects().map(::actualFilter)))
         val output = JSONObject()
             .put("version", root.getInt("version"))
             .put("source", "android-jvm-test")
@@ -177,7 +247,8 @@ class BehaviorVectorsTest {
                 .put("reminderTime", parsed.reminderTime ?: JSONObject.NULL)
                 .put("priority", parsed.priority?.wireValue ?: "none")
                 .put("tagNames", JSONArray(parsed.tagNames))
-                .put("projectName", parsed.projectName ?: JSONObject.NULL))
+                .put("projectName", parsed.projectName ?: JSONObject.NULL)
+                .put("advanceIgnored", parsed.advanceIgnored))
     }
 
     private fun actualRepeat(vector: JSONObject): JSONObject {
@@ -238,6 +309,38 @@ class BehaviorVectorsTest {
             else -> error("unsupported fixture screen")
         }
         return JSONObject().put("id", vector.getString("id")).put("actual", actual)
+    }
+
+    private fun actualFilter(vector: JSONObject): JSONObject {
+        val taskJson = vector.getJSONObject("task")
+        val task = Task(
+            id = vector.getString("id"),
+            title = vector.getString("id"),
+            dueDate = taskJson.optString("scheduleDate", ""),
+            endDate = taskJson.optString("endDate", ""),
+            tagIdsJson = JSONArray(taskJson.getJSONArray("tagIds").strings()).toString(),
+            priority = TaskPriority.fromWire(taskJson.optString("priority", "none")),
+            kanbanStatus = taskJson.optString("kanbanStatus", ""),
+            categoryId = taskJson.optString("categoryId", "life"),
+            projectId = taskJson.optString("projectId", "inbox"),
+            completed = taskJson.optBoolean("completed", false),
+            deleted = taskJson.optBoolean("deleted", false),
+        )
+        val criteriaJson = vector.getJSONObject("criteria")
+        val criteria = TaskFilterCriteria(
+            projectId = criteriaJson.optString("projectId", QhControlPolicy.filterAllSentinel),
+            categoryId = criteriaJson.optString("categoryId", QhControlPolicy.filterAllSentinel),
+            tagId = criteriaJson.optString("tagId", QhControlPolicy.filterAllSentinel),
+            priority = criteriaJson.optString("priority", QhControlPolicy.filterAllSentinel),
+            dateScope = TaskFilterDateScope.entries.firstOrNull {
+                it.name == criteriaJson.optString("dateScope", "All")
+            } ?: TaskFilterDateScope.All,
+            includeCompleted = criteriaJson.optBoolean("includeCompleted", false),
+        )
+        return JSONObject().put("id", vector.getString("id")).put(
+            "actual",
+            JSONObject().put("matches", criteria.matches(task, LocalDate.parse(vector.getString("today")))),
+        )
     }
 
     private fun actualDateLabel(vector: JSONObject): JSONObject {

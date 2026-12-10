@@ -106,6 +106,28 @@ class SyncPresentationTest {
                 s3AutoSync = true,
             ),
         )
+        assertEquals(
+            false,
+            shouldRunAutomaticSync(
+                hasBoundAccount = false,
+                httpConfigured = false,
+                httpAutoSync = false,
+                s3Configured = true,
+                s3AutoSync = true,
+                httpServerConfigured = true,
+            ),
+        )
+        assertEquals(
+            true,
+            shouldRunAutomaticSync(
+                hasBoundAccount = true,
+                httpConfigured = true,
+                httpAutoSync = true,
+                s3Configured = true,
+                s3AutoSync = true,
+                httpServerConfigured = true,
+            ),
+        )
     }
 
     @Test
@@ -134,7 +156,7 @@ class SyncPresentationTest {
             .status()
 
         assertEquals(
-            "同步失败：服务器：网络不可用；S3：拒绝访问；已完成：服务器拉取 2、推送 3、重复 1、冲突 4；外部日历 5 个订阅、6 条日程",
+            "同步失败：服务器：网络不可用；S3：拒绝访问；已完成：服务器拉取 2、推送 3；4 个冲突待处理；外部日历 5 个订阅、6 条日程",
             status,
         )
     }

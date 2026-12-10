@@ -72,6 +72,7 @@ import { ProjectFolder, TaskProject, TaskTag } from './TaskModels';
 import { TaskRepository } from './TaskRepository';
 import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { ExternalCalendarCache } from './ExternalCalendarCache';
 import { publishExternalCalendarChanged } from './ExternalCalendarChangeBus';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
@@ -93,8 +94,8 @@ import { S3Config } from './RemoteStoreTransport';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
-const MAX_PULL_PAGES: number = 50;
-const AUTO_SYNC_INTERVAL_MS: number = 60000;
+const MAX_PULL_PAGES: number = QhControlPolicy.syncPullMaxPages;
+const AUTO_SYNC_INTERVAL_MS: number = QhControlPolicy.syncForegroundThrottleSeconds * 1000;
 
 export type SyncStatusListener = (outcome: SyncOutcome) => void;
 
@@ -250,6 +251,43 @@ export class SyncEngine {
     this.persistSyncSummary(outcome).catch(() => {});
     const listeners = this.listeners.slice();
     listeners.forEach((listener: SyncStatusListener) => listener(outcome));
+  }
+
+  private async pushWithRetry(
+    client: HttpSyncClient,
+    token: string,
+    payload: PushRequestJson
+  ): Promise<PushHttpResult> {
+    let lastError: Error | undefined = undefined;
+    for (let attempt = 0; attempt <= QhControlPolicy.syncMaxRetries; attempt += 1) {
+      try {
+        return await client.push(token, payload);
+      } catch (error) {
+        const thrown = error instanceof Error ? error : new Error(String(error));
+        lastError = thrown;
+        const httpError = asHttpError(thrown);
+        const retryable = httpError !== undefined &&
+          [HttpErrorKind.network, HttpErrorKind.rateLimited, HttpErrorKind.server].indexOf(httpError.kind) >= 0;
+        if (!retryable || attempt >= QhControlPolicy.syncMaxRetries) {
+          throw thrown;
+        }
+        await new Promise<void>((resolve: () => void) => {
+          setTimeout(resolve, 200 * (attempt + 1));
+        });
+      }
+    }
+    throw lastError ?? new Error('push failed');
+  }
+
+  private async clearLocalAccountData(requireSynced: boolean): Promise<boolean> {
+    const cleared = await this.repository.clearAllLocalAccountData(requireSynced);
+    if (cleared && QhControlPolicy.stateCancelNotificationsAfterClear) {
+      if (this.context !== undefined) {
+        await ReminderService.shared().initializeBackground(this.context);
+      }
+      await ReminderService.shared().cancelAll();
+    }
+    return cleared;
   }
 
   private async persistSyncSummary(outcome: SyncOutcome): Promise<void> {
@@ -541,7 +579,7 @@ export class SyncEngine {
 
     try {
       await this.writeSession(async () => {
-        if (changesAccount && !await this.repository.clearAllLocalAccountData(true)) {
+        if (changesAccount && !await this.clearLocalAccountData(true)) {
           throw new HttpSyncError(HttpErrorKind.network, 'Local changes after account sync', 0, '',
             '旧账号刚有新改动，请同步后再切换。');
         }
@@ -593,7 +631,7 @@ export class SyncEngine {
         await this.secure.save(pending.session.token);
         await this.settings.setServerUrl(pending.serverUrl);
         await this.settings.setAccount(pending.session.account, true);
-        if (!mergeLocal && !await this.repository.clearAllLocalAccountData(false)) {
+        if (!mergeLocal && !await this.clearLocalAccountData(false)) {
           throw new HttpSyncError(HttpErrorKind.network, 'Local data could not be cleared', 0, '',
             '无法清理本机任务，登录已取消，本机数据未改变。');
         }
@@ -633,7 +671,7 @@ export class SyncEngine {
     if (account === undefined) {
       await this.writeSession(async () => {
         this.backgroundScheduler.cancel();
-        await this.repository.clearAllLocalAccountData();
+        await this.clearLocalAccountData(false);
         await this.reconcileRemindersAfterAccountClear();
         AgentRuntimeHost.shared().clearExternalCalendarSnapshot();
         await this.externalCache.clearAll();
@@ -722,7 +760,7 @@ export class SyncEngine {
     const oldToken = oldSecure.found ? oldSecure.token : '';
     await this.writeSession(async () => {
       this.backgroundScheduler.cancel();
-      if (!await this.repository.clearAllLocalAccountData(false)) {
+      if (!await this.clearLocalAccountData(false)) {
         throw new HttpSyncError(
           HttpErrorKind.network,
           'Local data could not be cleared',
@@ -767,7 +805,7 @@ export class SyncEngine {
     const client = new HttpSyncClient(pending.serverUrl, await this.settings.getDeviceId());
     try {
       await this.writeSession(async () => {
-        if (!await this.repository.clearAllLocalAccountData(false)) {
+        if (!await this.clearLocalAccountData(false)) {
           throw new HttpSyncError(
             HttpErrorKind.network,
             'Local data could not be cleared',
@@ -831,6 +869,14 @@ export class SyncEngine {
     }
     const httpAutoSyncEnabled = await this.settings.getAutoSyncEnabled();
     const authenticated = await this.settings.isAuthenticated();
+    const httpConfigured = (await this.settings.getServerUrl()).trim().length > 0;
+    if (QhControlPolicy.syncHttpConfiguredExclusive && httpConfigured) {
+      if (!httpAutoSyncEnabled || !authenticated) {
+        return new SyncOutcome(SyncTaskStatus.idle, '');
+      }
+      this.lastAutoSyncAt = now;
+      return this.syncNow(true);
+    }
     if (httpAutoSyncEnabled && authenticated) {
       this.lastAutoSyncAt = now;
       return this.syncNow(true);
@@ -883,6 +929,7 @@ export class SyncEngine {
     const autoSyncEnabled = await this.settings.getAutoSyncEnabled();
     const authenticated = await this.settings.isAuthenticated();
     const account = await this.settings.getAccount();
+    const httpConfigured = (await this.settings.getServerUrl()).trim().length > 0;
     const revisionBefore = await this.settings.getLastRevision();
     let sessionAvailable = false;
     if (authenticated && account !== undefined) {
@@ -897,7 +944,8 @@ export class SyncEngine {
       account !== undefined,
       sessionAvailable,
       s3Config !== undefined,
-      s3AutoSyncEnabled
+      s3AutoSyncEnabled,
+      httpConfigured
     );
     if (target === AutoSyncTarget.none) {
       const decision: BackgroundWakeDecision = backgroundWakeDecision(
@@ -906,7 +954,8 @@ export class SyncEngine {
         account !== undefined,
         sessionAvailable,
         s3Config !== undefined,
-        s3AutoSyncEnabled
+        s3AutoSyncEnabled,
+        httpConfigured
       );
       if (decision.shouldCancelWork) {
         const s3AutoSyncEnabled = await this.s3Preferences.getAutoSyncEnabled();
@@ -1024,7 +1073,7 @@ export class SyncEngine {
     };
     let response: PushHttpResult;
     try {
-      response = await client.push(token, { baseRevision: revision, deviceId: deviceId, mutations: [mutation] });
+      response = await this.pushWithRetry(client, token, { baseRevision: revision, deviceId: deviceId, mutations: [mutation] });
     } catch (error) {
       const failure = asHttpError(error as Object);
       if (failure?.status === 409 && failure?.code === 'TASK_PURGED') {
@@ -1174,7 +1223,7 @@ export class SyncEngine {
         deviceId: deviceId,
         mutations: [mutation]
       };
-      const response = await client.push(token, payload);
+      const response = await this.pushWithRetry(client, token, payload);
       if (response.conflict) {
         const serverEntity = this.firstConflict(response)?.serverEntity;
         if (serverEntity !== undefined) {
@@ -1249,9 +1298,13 @@ export class SyncEngine {
     const conflictCount = Math.max(pushConflicts, conflicts.length) + organizerConflicts.length;
     pushed += categoryPushed;
     pulled += organizationPulled;
-    const message = conflictCount > 0
-      ? `同步完成：服务器拉取 ${pulled}、推送 ${pushed}；${conflictCount} 个冲突待处理`
-      : `同步完成：服务器拉取 ${pulled}、推送 ${pushed}`;
+    const template = conflictCount > 0
+      ? QhControlPolicy.syncSummaryTemplate
+      : QhControlPolicy.syncSummaryTemplateNoConflicts;
+    const message = template
+      .replace('{pull}', `${pulled}`)
+      .replace('{push}', `${pushed}`)
+      .replace('{conflicts}', `${conflictCount}`);
     const outcome = new SyncOutcome(
       conflictCount > 0 ? SyncTaskStatus.conflict : SyncTaskStatus.success,
       (remainingDirty > 0 || remainingOrganization.length > 0) && conflictCount === 0

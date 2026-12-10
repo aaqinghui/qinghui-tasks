@@ -90,6 +90,35 @@ class TaskFilterTest {
     }
 
     @Test
+    fun pageFilterExpandsRepeatOccurrencesForOverdueScope() {
+        val daily = Task(
+            id = "daily-page",
+            title = "每日任务",
+            dueDate = "2026-11-10",
+            repeatJson = """{"enabled":true,"type":"daily","interval":1}""",
+            projectId = "inbox",
+        )
+        val visible = visibleTasksForPage(
+            targetTab = TaskTab.Lists,
+            tasks = listOf(daily),
+            projects = emptyList(),
+            kanbanStatuses = emptyList(),
+            criteria = TaskFilterCriteria(dateScope = TaskFilterDateScope.Overdue),
+            query = "",
+            taskSortMode = TaskSortMode.Date,
+            calendarRange = today to today,
+            calendarCategoryIds = emptySet(),
+            calendarProjectId = "全部",
+            calendarTagId = "全部",
+            externalCalendarTasks = emptyList(),
+            actualTodayDate = today,
+        )
+
+        assertTrue(visible.any { it.repeatInstanceDate == "2026-11-14" })
+        assertTrue(visible.all { it.scheduleDate < today.toString() })
+    }
+
+    @Test
     fun completedTasksAreExcludedUnlessRequested() {
         val completed = work.copy(completed = true)
 

@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
@@ -94,7 +93,6 @@ internal fun CalendarFilterSheet(
     QhBottomFormHost(
         onDismiss = onDismiss,
         dismissOnBackdrop = false,
-        backdrop = Color.Black.copy(alpha = 0.28f),
         color = style.accent?.soft ?: Surface,
         panelModifier = Modifier.fillMaxWidth().imePadding().testTag("calendar-filter-sheet"),
         shape = RoundedCornerShape(topStart = corner, topEnd = corner),

@@ -48,6 +48,8 @@ import calendarScheduleLogicTest from './CalendarScheduleLogic.test';
 import organizerFeaturesTest from './OrganizerFeatures.test';
 import reviewAndRestoreTest from './ReviewAndRestore.test';
 import trashLifecycleTest from './TrashLifecycle.test';
+import scrimThemeTest from './QhScrimTheme.test';
+import controlPolicyTest from './QhControlPolicy.test';
 
 import appearanceRulesTests from './AppearanceRules.test';
 
@@ -103,4 +105,6 @@ export default function testsuite() {
   organizerFeaturesTest();
   reviewAndRestoreTest();
   trashLifecycleTest();
+  scrimThemeTest();
+  controlPolicyTest();
 }

@@ -1,13 +1,14 @@
 import { AgentCustomModel, AgentSettingsDraft } from './AgentSettingsModels';
 import { AgentApis, AgentProviderTable, AgentThinkingLevels } from './AgentModelCatalog';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 /** Defaults from the shared assistant settings contract (docs/AGENT_PAGE_OVERHAUL.md 11.1). */
 export class AgentConfigDefaults {
-  static readonly PROVIDER: string = 'opencode-go';
-  static readonly API: string = AgentApis.OPENAI_COMPLETIONS;
-  static readonly BASE_URL: string = 'https://opencode.ai/inference/go/openai/v1';
-  static readonly MODEL: string = 'deepseek-v4.1-flash';
-  static readonly THINKING_LEVEL: string = AgentThinkingLevels.MEDIUM;
+  static readonly PROVIDER: string = QhControlPolicy.agentDefaultProvider;
+  static readonly API: string = QhControlPolicy.agentDefaultApi;
+  static readonly BASE_URL: string = QhControlPolicy.agentDefaultBaseUrl;
+  static readonly MODEL: string = QhControlPolicy.agentDefaultModel;
+  static readonly THINKING_LEVEL: string = QhControlPolicy.agentDefaultThinking;
 }
 
 /** Persisted values before migration; empty strings mean the key was not written yet. */

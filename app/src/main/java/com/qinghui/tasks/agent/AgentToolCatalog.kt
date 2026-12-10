@@ -1,6 +1,7 @@
 package com.qinghui.tasks.agent
 
 import org.json.JSONArray
+import com.qinghui.tasks.interaction.QhControlPolicy
 
 /** The tools the assistant may use. The runtime owns the same names and filters per conversation. */
 data class AgentToolInfo(
@@ -14,7 +15,7 @@ data class AgentToolInfo(
 
 object AgentToolCatalog {
     /** Bump when adding a tool so existing explicit tool selections gain it once. */
-    const val VERSION = 2
+    const val VERSION = QhControlPolicy.agentToolCatalogVersion
     private const val CURRENT_TIME_SINCE = 1
     private const val SECOND_WAVE_SINCE = 2
 

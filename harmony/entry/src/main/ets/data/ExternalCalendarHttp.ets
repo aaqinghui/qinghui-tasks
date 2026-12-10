@@ -30,10 +30,11 @@ import {
   externalEventRows, mapExternalCalendarEvents,
   sanitizeExternalServerText
 } from './ExternalCalendarLogic';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 const MAX_RESPONSE_LENGTH: number = 16 * 1024 * 1024;
-const CONNECT_TIMEOUT_MS: number = 15000;
-const READ_TIMEOUT_MS: number = 30000;
+const CONNECT_TIMEOUT_MS: number = QhControlPolicy.externalCalendarConnectTimeoutSeconds * 1000;
+const READ_TIMEOUT_MS: number = QhControlPolicy.externalCalendarReadTimeoutSeconds * 1000;
 
 class ExternalHttpResponse {
   status: number = 0;

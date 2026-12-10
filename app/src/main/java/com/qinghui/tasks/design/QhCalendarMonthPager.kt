@@ -35,6 +35,7 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.dateForCalendarMonthPage
 import com.qinghui.tasks.projectMonthTasks
+import com.qinghui.tasks.interaction.QhControlPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
@@ -124,9 +125,9 @@ internal fun QhCalendarMonthPager(
         } else {
             modifier.fillMaxWidth().height(
                 when {
-                    annotationsEnabled && fontScale >= 1.5f -> 460.dp
+                    annotationsEnabled && fontScale >= QhControlPolicy.largeFontScale -> 460.dp
                     annotationsEnabled -> 380.dp
-                    fontScale >= 1.5f -> 400.dp
+                    fontScale >= QhControlPolicy.largeFontScale -> 400.dp
                     else -> 320.dp
                 },
             )

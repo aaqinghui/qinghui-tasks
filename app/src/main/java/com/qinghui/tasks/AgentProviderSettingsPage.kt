@@ -221,11 +221,10 @@ private fun AgentAddProviderSheet(
         dismissOnBackdrop = true,
         panelModifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = QhRadius.lg, topEnd = QhRadius.lg),
-        backdrop = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
         color = com.qinghui.tasks.Surface,
     ) {
         QhSheetSurface(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
+            Modifier.fillMaxWidth().imePadding(),
         ) {
             Column(
                 Modifier

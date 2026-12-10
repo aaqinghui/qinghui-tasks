@@ -36,7 +36,7 @@ TaskRepository + Metadata stores
         |
         +---- AgentRuntimeHost (Pi runtime / 24 tools)
         +---- SQLite TaskDatabase
-        +---- SQLite metadata tables (v21)
+        +---- SQLite metadata tables (v22)
         +---- Keystore credential stores
         |
         v
@@ -67,10 +67,11 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 已降至 1994 行，并建立 2000 行结构门禁；账号、同步、
+- `MainActivity.kt` 当前 1805 行，2000 行结构门禁通过；账号、同步、
   S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
-  设置导航、文件 launcher 与外部日历页面也已拆出。剩余主要结构债是任务编辑器
-  草稿状态和最终数据刷新接线。
+  设置导航、文件 launcher、外部日历页面、同步/提醒生命周期、启动深链、侧栏
+  和快捷操作/排序/删除弹层也已拆出。剩余结构债是编辑器草稿状态、快速添加/
+  筛选/管理弹层和最终数据刷新接线。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
 - Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。

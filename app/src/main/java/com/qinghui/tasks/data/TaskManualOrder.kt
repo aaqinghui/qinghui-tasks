@@ -1,7 +1,9 @@
 package com.qinghui.tasks.data
 
+import com.qinghui.tasks.interaction.QhControlPolicy
+
 private const val MAX_TASK_SORT_ORDER = 9_007_199_254_740_991L
-private const val TASK_SORT_INTERVAL = 1024L
+private val TASK_SORT_INTERVAL = QhControlPolicy.manualSortGap.toLong()
 
 internal fun parseTaskSortOrder(raw: Any?): Long? {
     if (raw !is Number && raw !is String) return null

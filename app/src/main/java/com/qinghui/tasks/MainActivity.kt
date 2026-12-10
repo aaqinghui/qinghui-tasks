@@ -1,49 +1,26 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.design.qhFabShape
-import android.Manifest
-import android.content.BroadcastReceiver
 import android.content.Intent
-import android.content.Context
-import android.content.IntentFilter
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.FrameLayout
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.qinghui.tasks.design.QhIcons as Icons
-import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
-import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.appearance.QhAppearanceScene
-import com.qinghui.tasks.appearance.QhRole
-import com.qinghui.tasks.appearance.qhStyle
-import com.qinghui.tasks.design.QhDrawer
 import com.qinghui.tasks.design.QhCalendarPageHeader
 import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhEditProjectDialog
@@ -55,19 +32,11 @@ import com.qinghui.tasks.design.QhFloatingActionButton as FloatingActionButton
 import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhSnackbarHost
 import com.qinghui.tasks.design.QhPullToRefresh
-import com.qinghui.tasks.design.showQhSnackbar
-import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -77,25 +46,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskFilterCriteria
-import com.qinghui.tasks.data.TaskFilterDateScope
 import com.qinghui.tasks.data.matches
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.TaskTagIds
@@ -105,18 +68,12 @@ import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.asCalendarTask
 import com.qinghui.tasks.data.isExternalCalendarTask
-import com.qinghui.tasks.data.repeatOccurrence
-import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
-import com.qinghui.tasks.design.QhDatePickerDialog
-import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.HttpSettingsStore
-import com.qinghui.tasks.sync.SyncWorkScheduler
 import com.qinghui.tasks.sync.SyncController
-import com.qinghui.tasks.sync.SyncEvent
 import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
@@ -478,74 +435,20 @@ private fun QinghuiApp(
     }
 
     Box(Modifier.fillMaxSize()) {
-    LaunchedEffect(
-        activity?.pendingQuickAdd,
-        activity?.pendingQuickAddTitle,
-        activity?.pendingQuickAddDate,
-        activity?.pendingQuickAddToday,
-        activity?.pendingQuickAddSource,
-    ) {
-        if (activity?.pendingQuickAdd == true) {
-            closeWidgetLaunchSurfaces()
-            when (activity.pendingQuickAddSource) {
-                "today" -> {
-                    mainSection = MainSection.Tasks
-                    taskTab = TaskTab.Today
-                    selectedDate = Task.today()
-                }
-                "week" -> {
-                    mainSection = MainSection.Calendar
-                    selectedDate = runCatching {
-                        LocalDate.parse(activity.pendingQuickAddDate)
-                    }.getOrNull()?.toString() ?: Task.today()
-                    calendarViewMode = CalendarViewMode.Week
-                }
-            }
-            val sharedTitle = activity.pendingQuickAddTitle
-            if (sharedTitle.isBlank()) {
-                val requestedDate = if (activity.pendingQuickAddToday) {
-                    Task.today()
-                } else {
-                    activity.pendingQuickAddDate.ifBlank { newTaskDefaultDate }
-                }
-                editor.openAt(requestedDate, "")
-            } else {
-                quickAddTitle = sharedTitle
-                showQuickAdd = true
-            }
-            activity.clearPendingQuickAdd()
-        }
-    }
-
-    LaunchedEffect(activity?.pendingCalendar, activity?.pendingCalendarDate) {
-        val activity = activity ?: return@LaunchedEffect
-        if (!activity.pendingCalendar && activity.pendingCalendarDate.isBlank()) return@LaunchedEffect
-        val requestedDate = activity.pendingCalendarDate.ifBlank { Task.today() }
-        val parsed = runCatching { LocalDate.parse(requestedDate) }.getOrNull()
-        if (parsed == null) {
-            activity.clearPendingCalendarOpen()
-            return@LaunchedEffect
-        }
-        closeWidgetLaunchSurfaces()
-        mainSection = MainSection.Calendar
-        selectedDate = parsed.toString()
-        calendarViewMode = if (activity.pendingCalendarDate.isBlank()) {
-            CalendarViewMode.Week
-        } else {
-            CalendarViewMode.Day
-        }
-        activity.clearPendingCalendarOpen()
-    }
-
-    LaunchedEffect(activity?.pendingToday) {
-        val activity = activity ?: return@LaunchedEffect
-        if (!activity.pendingToday) return@LaunchedEffect
-        closeWidgetLaunchSurfaces()
-        mainSection = MainSection.Tasks
-        taskTab = TaskTab.Today
-        selectedDate = Task.today()
-        activity.clearPendingTodayOpen()
-    }
+    QinghuiLaunchEffects(
+        activity = activity,
+        newTaskDefaultDate = newTaskDefaultDate,
+        onCloseSurfaces = ::closeWidgetLaunchSurfaces,
+        onSection = { mainSection = it },
+        onTaskTab = { taskTab = it },
+        onSelectedDate = { selectedDate = it },
+        onCalendarViewMode = { calendarViewMode = it },
+        onOpenEditorAt = { editor.openAt(it, "") },
+        onOpenQuickAdd = {
+            quickAddTitle = it
+            showQuickAdd = true
+        },
+    )
 
     LaunchedEffect(
         taskTab,
@@ -634,145 +537,23 @@ private fun QinghuiApp(
 
     LaunchedEffect(planning, organizerRefresh) { planning.refresh() }
 
-    LaunchedEffect(activity?.resumeVersion) {
-        if ((activity?.resumeVersion ?: 0) > 1) {
-            syncController.clearInvalidatedSessionIfNeeded()
-            refresh()
-            syncController.requestSync(manual = false)
-        }
-    }
+    val reminderAccess = rememberReminderAccessController(context, repository, scope)
+    fun requestReminderAccess(task: Task) = reminderAccess.request(task)
+    fun requestReminderAccess(tasks: List<Task>) = reminderAccess.request(tasks)
 
-    LaunchedEffect(workspaceGeneration) {
-        syncController.clearInvalidatedSessionIfNeeded()
-        refresh()
-        SyncWorkScheduler.refresh(context)
-        syncController.requestSync(manual = false)
-    }
-    DisposableEffect(syncController) {
-        onDispose { syncController.close() }
-    }
-    DisposableEffect(externalCalendarController) {
-        onDispose { externalCalendarController.close() }
-    }
-    LaunchedEffect(externalCalendarController) {
-        externalCalendarController.events.collect { event ->
-            when (event) {
-                is ExternalCalendarUiEvent.Message -> Toast.makeText(
-                    context,
-                    event.text,
-                    if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
-    }
-    DisposableEffect(context, workspaceGeneration) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: android.content.Context?, intent: Intent?) {
-                scope.launch {
-                    syncController.clearInvalidatedSessionIfNeeded()
-                    refresh()
-                    if (intent?.action == MainActivity.ACTION_REMOTE_SYNC_COMPLETED) {
-                        organizerRefresh++
-                        syncController.reloadStoredState()
-                    }
-                }
-            }
-        }
-        val syncActions = IntentFilter(MainActivity.ACTION_TASKS_CHANGED).apply {
-            addAction(MainActivity.ACTION_REMOTE_SYNC_COMPLETED)
-        }
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            syncActions,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
-
-    val alarmSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        scope.launch {
-            repository.all().forEach { NotificationScheduler.schedule(context, it) }
-        }
-    }
-
-    fun requestExactAlarmAccess() {
-        val alarmManager = context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                data = Uri.parse("package:${context.packageName}")
-            }
-            runCatching { alarmSettings.launch(intent) }
-        }
-    }
-
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            scope.launch {
-                repository.all().forEach { NotificationScheduler.schedule(context, it) }
-                requestExactAlarmAccess()
-            }
-        }
-    }
-
-    fun requestReminderAccess(task: Task) {
-        if (!task.hasReminderTimeConfiguration) return
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            return
-        }
-        requestExactAlarmAccess()
-    }
-
-    fun requestReminderAccess(tasks: List<Task>) {
-        tasks.forEach(::requestReminderAccess)
-    }
-
-    LaunchedEffect(syncController, workspaceGeneration) {
-        syncController.events.collect { event ->
-            when (event) {
-                SyncEvent.DataChanged -> {
-                    refresh()
-                    organizerRefresh++
-                }
-                is SyncEvent.Message -> {
-                    Toast.makeText(
-                        context,
-                        event.text,
-                        if (event.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
-                    ).show()
-                }
-                SyncEvent.TaskPullNeedsAccount -> scope.launch {
-                    val result = snackbarHostState.showQhSnackbar(
-                        message = "登录清辉服务器后可同步任务。",
-                        actionLabel = "同步设置",
-                        durationMillis = QhInteractionRules.shortFeedbackMillis,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
-                        settingsShellState.dispatch(SettingsNavigationAction.OpenSyncAndBackup)
-                        settingsShellState.dispatch(SettingsNavigationAction.OpenHttpServer)
-                    }
-                }
-                is SyncEvent.TaskPullFailed -> scope.launch {
-                    snackbarHostState.showQhSnackbar(
-                        message = event.text,
-                        durationMillis = QhInteractionRules.shortFeedbackMillis,
-                    )
-                }
-                is SyncEvent.BackupDecoded -> Unit
-                is SyncEvent.ReminderAccessRequested -> requestReminderAccess(event.task)
-                SyncEvent.HttpAuthenticationCompleted ->
-                    settingsShellState.dispatch(
-                        SettingsNavigationAction.HttpAuthenticationCompleted,
-                    )
-                SyncEvent.ConflictQueueCleared ->
-                    settingsShellState.dispatch(
-                        SettingsNavigationAction.ConflictQueueCleared,
-                    )
-            }
-        }
-    }
+    QinghuiSyncLifecycleEffects(
+        activity = activity,
+        context = context,
+        scope = scope,
+        workspaceGeneration = workspaceGeneration,
+        syncController = syncController,
+        externalCalendarController = externalCalendarController,
+        snackbarHostState = snackbarHostState,
+        settingsShellState = settingsShellState,
+        onRefresh = { refresh() },
+        onOrganizerRefresh = { organizerRefresh++ },
+        onReminderAccess = ::requestReminderAccess,
+    )
 
     fun requestTaskEdit(task: Task) {
         if (isExternalCalendarTask(task)) {
@@ -854,46 +635,16 @@ private fun QinghuiApp(
         }
     }
 
-    LaunchedEffect(
-        activity?.pendingTaskId,
-        activity?.pendingOccurrenceDate,
-        activity?.pendingTaskSource,
-        activity?.pendingTaskDate,
-    ) {
-        val taskId = activity?.pendingTaskId ?: return@LaunchedEffect
-        closeWidgetLaunchSurfaces()
-        when (activity.pendingTaskSource) {
-            "today" -> {
-                mainSection = MainSection.Tasks
-                taskTab = TaskTab.Today
-                selectedDate = Task.today()
-            }
-            "week" -> {
-                val sourceDate = runCatching { LocalDate.parse(activity.pendingTaskDate) }.getOrNull()
-                if (sourceDate != null) {
-                    mainSection = MainSection.Calendar
-                    selectedDate = sourceDate.toString()
-                    calendarViewMode = CalendarViewMode.Week
-                }
-            }
-        }
-        val allTasks = repository.all()
-        val embeddedDate = taskId.substringAfter("::", "")
-        val seriesId = taskId.substringBefore("::")
-        val occurrenceDate = activity.pendingOccurrenceDate.ifBlank { embeddedDate }
-        val series = allTasks.firstOrNull { it.id == seriesId }
-        val task = if (series != null && occurrenceDate.isNotBlank() && series.supportsRepeatExpansion()) {
-            val date = runCatching { LocalDate.parse(occurrenceDate) }.getOrNull()
-            date?.let(series::repeatOccurrence) ?: series
-        } else {
-            allTasks.firstOrNull { it.id == taskId } ?: series
-        }
-        if (task != null) {
-            if (task.repeatInstanceDate != null) selectedDate = task.scheduleDate
-            editor.open(task)
-        }
-        activity.clearPendingTaskOpen()
-    }
+    QinghuiTaskLaunchEffect(
+        activity = activity,
+        onCloseSurfaces = ::closeWidgetLaunchSurfaces,
+        onSection = { mainSection = it },
+        onTaskTab = { taskTab = it },
+        onSelectedDate = { selectedDate = it },
+        onCalendarViewMode = { calendarViewMode = it },
+        onOpenTaskEditor = { editor.open(it) },
+        loadTasks = { repository.all() },
+    )
 
     val calendarRange = remember(selectedDate, calendarViewMode) { calendarVisibleRange(selectedDate, calendarViewMode) }
     LaunchedEffect(mainSection, calendarRange.first, calendarRange.second) {
@@ -1084,7 +835,11 @@ private fun QinghuiApp(
             }
             completedTaskForUndo?.let { completedTask ->
                 completionFeedback.show(snackbarHostState, completedTask, deferCompletionFeedback) {
-                    toggleTaskCompletion(completedTask)
+                    scope.launch {
+                        undoCompletedTask(repository, snackbarHostState, completedTask) {
+                            toggleTaskCompletion(it)
+                        }
+                    }
                 }
             }
         }
@@ -1341,66 +1096,49 @@ private fun QinghuiApp(
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
             !showManagement && !planning.hasOpenPage && !templates.browsing,
-        drawerContent = { QhAppearanceScene("drawer") {
-            val style = qhStyle(QhRole.Drawer)
-            val corner = style.corner(24.dp)
-            ModalDrawerSheet(
-                modifier = Modifier
-                    .width(328.dp)
-                    .fillMaxHeight(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                drawerContainerColor = style.accent?.soft ?: Surface,
-                drawerContentColor = Ink,
-                drawerTonalElevation = 0.dp,
-                drawerShape = RoundedCornerShape(topEnd = corner, bottomEnd = corner),
-            ) {
-                Column(
-                    Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-                ) {
-                    QhDrawer(
-                    tasks = tasks,
-                    categories = categories,
-                    projects = projects,
-                    selectedCategory = selectedCategory,
-                    selectedProjectId = selectedProjectId,
-                    selectedTab = taskTab,
-                    savedFilters = savedFilters,
-                    hiddenFilterKeys = hiddenFilterKeys,
-                    activeFilterId = activeFilterId,
-                    taskRoutesActive = mainSection == MainSection.Tasks,
-                    onNavigate = { destination -> selectDrawerHome {
-                        selectCriteria(TaskFilterCriteria())
-                        navigateToTaskTab(destination)
-                    } },
-                    onSelectCategory = { categoryId -> selectDrawerHome {
-                        selectCriteria(TaskFilterCriteria(categoryId = categoryId))
-                        navigateToTaskTab(TaskTab.Lists)
-                    } },
-                    onSelectProject = { projectId -> selectDrawerHome {
-                        openList(projectId)
-                    } },
-                    onSearch = { drawerNav.select(::openSearch) },
-                    onManage = { drawerNav.select {
-                        managementStart = ManagementSection.Lists
-                        managedResult = false
-                        showManagement = true
-                    } },
-                    onSelectFilter = { filter -> selectDrawerHome {
-                        openNamedFilter(filter)
-                    } },
-                    onShowCompleted = { drawerNav.select {
-                        showCompletedTasks = true
-                    } },
-                    onShowRecentlyDeleted = { drawerNav.select {
-                        planning.showRecentlyDeleted = true
-                    } },
-                    onSettings = { drawerNav.select {
-                        settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
-                    } },
-                    )
-                }
-            }
-        } },
+        drawerContent = {
+            QinghuiDrawerSheet(
+                tasks = tasks,
+                categories = categories,
+                projects = projects,
+                selectedCategory = selectedCategory,
+                selectedProjectId = selectedProjectId,
+                selectedTab = taskTab,
+                savedFilters = savedFilters,
+                hiddenFilterKeys = hiddenFilterKeys,
+                activeFilterId = activeFilterId,
+                taskRoutesActive = mainSection == MainSection.Tasks,
+                onNavigate = { destination -> selectDrawerHome {
+                    selectCriteria(TaskFilterCriteria())
+                    navigateToTaskTab(destination)
+                } },
+                onSelectCategory = { categoryId -> selectDrawerHome {
+                    selectCriteria(TaskFilterCriteria(categoryId = categoryId))
+                    navigateToTaskTab(TaskTab.Lists)
+                } },
+                onSelectProject = { projectId -> selectDrawerHome {
+                    openList(projectId)
+                } },
+                onSearch = { drawerNav.select(::openSearch) },
+                onManage = { drawerNav.select {
+                    managementStart = ManagementSection.Lists
+                    managedResult = false
+                    showManagement = true
+                } },
+                onSelectFilter = { filter -> selectDrawerHome {
+                    openNamedFilter(filter)
+                } },
+                onShowCompleted = { drawerNav.select {
+                    showCompletedTasks = true
+                } },
+                onShowRecentlyDeleted = { drawerNav.select {
+                    planning.showRecentlyDeleted = true
+                } },
+                onSettings = { drawerNav.select {
+                    settingsShellState.dispatch(SettingsNavigationAction.OpenSettings)
+                } },
+            )
+        },
         overlay = {
             SettingsShellHost(
                 state = settingsShellState,
@@ -1411,6 +1149,7 @@ private fun QinghuiApp(
                 s3Settings = s3Settings,
                 httpSettings = httpSettings,
                 conflictTasks = conflictTasks,
+                projects = projects,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
                 onRefreshConflicts = {
@@ -1781,101 +1520,54 @@ private fun QinghuiApp(
     }
     TaskOrganizationDialogs(organization, taskPageTasks, projects)
     QhAppearanceScene("timeline") { CalendarSchedulingDialogs(calendarScheduling) }
-    if (showSortOptions) QhAppearanceScene(sectionScene(MainSection.Tasks)) {
-        TaskSortDialog(
-            selected = taskPageSort,
-            allowManual = manualSortProject != null,
-            onSelect = { mode ->
-                manualSortProject?.let {
-                    manualSortProjects = uiStateStore.rememberManualSort(it, mode == TaskSortMode.Manual)
-                }
-                if (mode != TaskSortMode.Manual) taskSortMode = mode
-            },
-            onDismiss = { showSortOptions = false },
-        )
-    }
-    if (showCalendarDatePicker) QhAppearanceScene("calendar") {
-        val initial = runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() }
-        QhDatePickerDialog(
-            initialDate = initial,
-            onSelect = {
-                selectedDate = it.toString()
-                showCalendarDatePicker = false
-            },
-            onDismiss = { showCalendarDatePicker = false },
-            focusOnOpen = true,
-        )
-    }
+    QinghuiTaskSortDialogHost(
+        visible = showSortOptions,
+        scene = sectionScene(MainSection.Tasks),
+        selected = taskPageSort,
+        allowManual = manualSortProject != null,
+        onSelect = { mode ->
+            manualSortProject?.let {
+                manualSortProjects = uiStateStore.rememberManualSort(it, mode == TaskSortMode.Manual)
+            }
+            if (mode != TaskSortMode.Manual) taskSortMode = mode
+        },
+        onDismiss = { showSortOptions = false },
+    )
+    QinghuiCalendarDatePickerHost(
+        visible = showCalendarDatePicker,
+        selectedDate = selectedDate,
+        onSelect = { selectedDate = it },
+        onDismiss = { showCalendarDatePicker = false },
+    )
 
-    quickActionTask?.let { task ->
-        TaskQuickActionsSheet(
-            task = task,
-            onDismiss = { quickActionTask = null },
-            onTogglePinned = {
-                quickActionTask = null
-                toggleTaskPinned(task)
-            },
-            onEdit = {
-                quickActionTask = null
-                requestTaskEdit(task)
-            },
-            onSkipInstance = task.repeatInstanceDate?.let {
-                {
-                    quickActionTask = null
-                    skipRepeatOccurrence(task)
-                }
-            },
-            onDelete = {
-                quickActionTask = null
-                deleteWholeSeries = task.repeatInstanceDate != null || task.isRepeating
-                taskDeleteCandidate = task
-            },
-        )
-    }
+    QinghuiQuickActionHost(
+        task = quickActionTask,
+        onDismiss = { quickActionTask = null },
+        onTogglePinned = ::toggleTaskPinned,
+        onEdit = ::requestTaskEdit,
+        onSkipOccurrence = ::skipRepeatOccurrence,
+        onRequestDelete = { task, series ->
+            deleteWholeSeries = series
+            taskDeleteCandidate = task
+        },
+    )
 
-    taskDeleteCandidate?.let { task ->
-        AlertDialog(
-            onDismissRequest = { taskDeleteCandidate = null },
-            title = { Text(if (deleteWholeSeries) "删除重复系列？" else "删除任务？") },
-            text = {
-                Text(
-                    if (deleteWholeSeries) {
-                        "这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。"
-                    } else {
-                        "删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。"
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val confirmTask = task
-                    val confirmSeries = deleteWholeSeries
-                    taskDeleteCandidate = null
-                    deleteTaskNow(confirmTask, confirmSeries, closeEditor = false)
-                }) {
-                    Text("删除", color = HighRed)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { taskDeleteCandidate = null }) { Text("取消") }
-            },
-        )
-    }
+    QinghuiTaskDeleteDialog(
+        task = taskDeleteCandidate,
+        deleteWholeSeries = deleteWholeSeries,
+        onDismiss = { taskDeleteCandidate = null },
+        onConfirm = { task, series ->
+            taskDeleteCandidate = null
+            deleteTaskNow(task, series, closeEditor = false)
+        },
+    )
 
-    repeatEditChoice?.let { occurrence ->
-        RepeatEditChoiceDialog(
-            onDismiss = { repeatEditChoice = null },
-            onEditOccurrence = {
-                repeatEditChoice = null
-                editor.open(occurrence)
-            },
-            onEditSeries = {
-                val series = tasks.firstOrNull { it.id == occurrence.repeatSeriesId }
-                repeatEditChoice = null
-                editor.open(series)
-            },
-        )
-    }
+    QinghuiRepeatEditChoiceHost(
+        occurrence = repeatEditChoice,
+        allTasks = tasks,
+        onDismiss = { repeatEditChoice = null },
+        onOpenEditor = { editor.open(it) },
+    )
 
     if (showQuickAdd) QhAppearanceScene("quick") {
         QuickAddDialog(

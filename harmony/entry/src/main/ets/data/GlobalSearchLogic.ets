@@ -7,6 +7,7 @@ import { ExternalCalendarEvent, ExternalEventWindow } from './ExternalCalendarMo
 import { filterExternalEventsToWindow } from './ExternalCalendarLogic';
 import { canonicalBoardColumn, visibleBoardColumns } from './TaskBoardLogic';
 import { ChecklistItem, decodeChecklistItems } from './TaskJson';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 type ProjectCurrentTasks = (
   tasks: Task[],
@@ -55,14 +56,20 @@ class TaskSearchMetadata {
   }
 
   matchesTask(task: Task, keyword: string, scoped: boolean): boolean {
-    if (task.title.toLocaleLowerCase().includes(keyword) || task.note.toLocaleLowerCase().includes(keyword) ||
-      task.url.toLocaleLowerCase().includes(keyword) ||
-      decodeChecklistItems(task.checklistJson).some((item: ChecklistItem) => item.title.toLocaleLowerCase().includes(keyword))) {
+    const field = (name: string): boolean => QhControlPolicy.searchGlobalFields.indexOf(name) >= 0;
+    if ((field('title') && task.title.toLocaleLowerCase().includes(keyword)) ||
+      (field('note') && task.note.toLocaleLowerCase().includes(keyword)) ||
+      (field('url') && task.url.toLocaleLowerCase().includes(keyword)) ||
+      (field('checklist') && decodeChecklistItems(task.checklistJson).some((item: ChecklistItem) =>
+        item.title.toLocaleLowerCase().includes(keyword)))) {
       return true;
     }
     const tags = this.tagNames.get(task.projectId);
-    if (tags !== undefined && task.tagIds.some((id: string) =>
-      (tags.get(id) ?? '').toLocaleLowerCase().includes(keyword))) {
+    const tagKeyword = QhControlPolicy.searchTagHashPrefix && keyword.startsWith('#')
+      ? keyword.substring(1)
+      : keyword;
+    if (field('tag') && tags !== undefined && tagKeyword.length > 0 && task.tagIds.some((id: string) =>
+      (tags.get(id) ?? '').toLocaleLowerCase().includes(tagKeyword))) {
       return true;
     }
     const columns = this.columnNames.get(task.projectId);
@@ -72,7 +79,7 @@ class TaskSearchMetadata {
       status = id.length === 0 ? `默认（${columns?.get('doing') ?? this.defaultColumns.get('doing')}）` :
         task.kanbanStatus;
     }
-    return status.toLocaleLowerCase().includes(keyword);
+    return field('status') && status.toLocaleLowerCase().includes(keyword);
   }
 }
 

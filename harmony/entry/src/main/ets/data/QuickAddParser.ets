@@ -59,15 +59,16 @@ export class ParsedQuickAdd {
   priority: string = TaskPriority.none;
   tagNames: string[] = [];
   projectName: string = '';
+  advanceIgnored: boolean = false;
 }
 
-const ISO_DATE = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/g;
+const ISO_DATE = /(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/g;
 const CHINESE_DATE = /(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号]?/g;
 const NEXT_MONTH_DATE = /下个?月\s*(\d{1,2})[日号]?/g;
 const MONTH_END = /下个?月底|这个月底|本月底|月底/g;
 const RELATIVE_DATE = /大后天|后天|明天|明早|今晚|今天/g;
-const RELATIVE_DAYS = /(\d{1,3})\s*天后/g;
-const RELATIVE_WEEKS = /(\d{1,2})\s*周后/g;
+const RELATIVE_DAYS = /(?<!\d)(\d{1,3})\s*天后(?!\d)/g;
+const RELATIVE_WEEKS = /(?<!\d)(\d{1,2})\s*周后(?!\d)/g;
 const WEEKDAY_DATE = /(下下|下|本|这)?(?:周|星期)([一二三四五六日天])/g;
 const WEEKEND_DATE = /(下|本|这)?周末/g;
 const PRIORITY_TOKEN = /!([高中低]|p[123])/gi;
@@ -85,12 +86,10 @@ function isWordChar(value: string): boolean {
   if (value.length === 0) {
     return false;
   }
-  const code = value.charCodeAt(0);
   return isDigit(value) ||
     (value >= 'A' && value <= 'Z') ||
     (value >= 'a' && value <= 'z') ||
-    value === '_' ||
-    code > 127;
+    value === '_';
 }
 
 function validBoundary(text: string, index: number, length: number, wordBoundary: boolean): boolean {
@@ -129,7 +128,7 @@ function allMatches(pattern: RegExp, text: string, checkBoundary: boolean = fals
 }
 
 function removeRange(text: string, index: number, length: number): string {
-  return text.substring(0, index) + ' ' + text.substring(index + length);
+  return text.substring(0, index) + text.substring(index + length);
 }
 
 function removeRanges(text: string, start: number[], length: number[]): string {
@@ -220,7 +219,7 @@ function findDate(text: string, today: string): DateMatchData | undefined {
     let value = isoFromParts(explicitYear, Number(chinese[2]), Number(chinese[3]));
     if (value.length > 0 &&
       (chinese[1] === undefined || chinese[1].length === 0) &&
-      daysBetweenIso(value, today) < -31) {
+      daysBetweenIso(value, today) > 31) {
       value = `${explicitYear + 1}${value.substring(4)}`;
     }
     if (value.length > 0) {
@@ -412,6 +411,13 @@ function findAdvance(text: string): AdvanceMatchData | undefined {
   return new AdvanceMatchData(match.index, match[0].length, minutes);
 }
 
+function clockMinutes(time: string): number {
+  if (time.length !== 5) {
+    return 0;
+  }
+  return Number(time.substring(0, 2)) * 60 + Number(time.substring(3, 5));
+}
+
 function shiftTime(time: string, minutes: number): string {
   if (time.length !== 5) {
     return time;
@@ -490,8 +496,10 @@ export function parseQuickAdd(input: string, today: string = todayIso()): Parsed
   if (result.time.length > 0) {
     const advance = findAdvance(working);
     if (advance !== undefined) {
-      result.advanceMinutes = advance.minutes;
-      result.reminderTime = shiftTime(result.time, -advance.minutes);
+      const crossesMidnight = advance.minutes > clockMinutes(result.time);
+      result.advanceMinutes = crossesMidnight ? 0 : advance.minutes;
+      result.advanceIgnored = crossesMidnight;
+      result.reminderTime = crossesMidnight ? result.time : shiftTime(result.time, -advance.minutes);
       working = removeRange(working, advance.index, advance.length);
     } else {
       result.reminderTime = result.time;

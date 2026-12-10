@@ -212,7 +212,7 @@ export struct TaskFilterSheet {
     return [
       new TaskFilterOption(TaskFilterDateScope.all, '全部'),
       new TaskFilterOption(TaskFilterDateScope.today, '今天'),
-      new TaskFilterOption(TaskFilterDateScope.overdue, '已逾期'),
+      new TaskFilterOption(TaskFilterDateScope.overdue, TaskFilterDateScope.label(TaskFilterDateScope.overdue)),
       new TaskFilterOption(TaskFilterDateScope.next7Days, '未来 7 天'),
       new TaskFilterOption(TaskFilterDateScope.noDate, '无日期')
     ];

@@ -12,6 +12,7 @@ internal data class ParsedQuickAddText(
     val priority: TaskPriority? = null,
     val tagNames: List<String> = emptyList(),
     val projectName: String? = null,
+    val advanceIgnored: Boolean = false,
 )
 
 internal object QuickAddTextParser {
@@ -25,11 +26,11 @@ internal object QuickAddTextParser {
     private val weekdayDate = Regex("""(下下|下|本|这)?(?:周|星期)([一二三四五六日天])""")
     private val weekendDate = Regex("""(下|本|这)?周末""")
     private val priorityToken = Regex(
-        """(?<![\p{L}\p{N}_])!(高|中|低|p[123])(?![\p{L}\p{N}_])""",
+        """(?<![A-Za-z0-9_])!(高|中|低|p[123])(?![A-Za-z0-9_])""",
         RegexOption.IGNORE_CASE,
     )
-    private val tagToken = Regex("""(?<![\p{L}\p{N}_])#([\p{L}\p{N}_-]{1,32})""")
-    private val projectToken = Regex("""(?<![\p{L}\p{N}_])@([\p{L}\p{N}_-]{1,60})""")
+    private val tagToken = Regex("""(?<![A-Za-z0-9_])#([\p{L}\p{N}_-]{1,32})""")
+    private val projectToken = Regex("""(?<![A-Za-z0-9_])@([\p{L}\p{N}_-]{1,60})""")
     private val advanceReminder = Regex(
         """提前\s*(半小时|半(?:个)?小时|(\d{1,3})\s*分钟|(\d{1,2})\s*(?:个)?小时)""",
     )
@@ -43,6 +44,10 @@ internal object QuickAddTextParser {
     )
 
     fun parse(input: String, today: LocalDate = LocalDate.now()): ParsedQuickAddText {
+        val trimmed = input.trim()
+        if (Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE).matches(trimmed)) {
+            return ParsedQuickAddText(title = trimmed)
+        }
         val metadata = extractMetadata(input)
         val withoutMetadata = input.removeRanges(metadata.ranges)
         val date = findDate(withoutMetadata, today)
@@ -53,13 +58,15 @@ internal object QuickAddTextParser {
         }
         val withoutTime = if (timeMatch != null) withoutDate.removeRange(timeMatch.match.range) else withoutDate
         val advance = if (parsedTime != null) findAdvanceReminder(withoutTime) else null
+        val advanceCrossesMidnight = advance != null && parsedTime != null && advance.minutes > clockMinutes(parsedTime)
+        val effectiveAdvance = advance.takeUnless { advanceCrossesMidnight }
         val withoutAdvance = advance?.let { withoutTime.removeRange(it.range) } ?: withoutTime
         val title = withoutAdvance
             .replace(Regex("""^[\s,，、;；:：]+|[\s,，、;；:：]+$"""), "")
             .replace(Regex("""\s{2,}"""), " ")
             .trim()
         val reminderTime = parsedTime?.let { time ->
-            val offset = advance?.minutes ?: 0
+            val offset = effectiveAdvance?.minutes ?: 0
             if (offset <= 0) time else shiftTime(time, -offset)
         }
         return ParsedQuickAddText(
@@ -69,13 +76,14 @@ internal object QuickAddTextParser {
             priority = metadata.priority,
             tagNames = metadata.tagNames,
             projectName = metadata.projectName,
+            advanceIgnored = advanceCrossesMidnight,
         )
     }
 
     private fun extractMetadata(input: String): MetadataMatch {
         val ranges = mutableListOf<IntRange>()
-        val priority = priorityToken.find(input)?.let { match ->
-            ranges += match.range
+        val priorityMatches = priorityToken.findAll(input).toList()
+        val priority = priorityMatches.firstOrNull()?.let { match ->
             when (match.groupValues[1].lowercase()) {
                 "高", "p1" -> TaskPriority.HIGH
                 "中", "p2" -> TaskPriority.MEDIUM
@@ -83,14 +91,15 @@ internal object QuickAddTextParser {
                 else -> null
             }
         }
+        priorityMatches.forEach { ranges += it.range }
         val tagNames = tagToken.findAll(input).map { match ->
             ranges += match.range
             match.groupValues[1].trim()
         }.filter(String::isNotBlank).distinctBy { it.lowercase() }.toList()
-        val projectName = projectToken.find(input)?.let { match ->
-            ranges += match.range
-            match.groupValues[1].trim().takeIf(String::isNotBlank)
-        }
+        val projectMatches = projectToken.findAll(input).toList()
+        val projectName = projectMatches.firstOrNull()?.groupValues?.get(1)?.trim()
+            ?.takeIf(String::isNotBlank)
+        projectMatches.forEach { ranges += it.range }
         return MetadataMatch(priority, tagNames, projectName, ranges)
     }
 
@@ -228,6 +237,11 @@ internal object QuickAddTextParser {
             else -> 30
         } ?: return null
         return AdvanceReminder(match.range, minutes)
+    }
+
+    private fun clockMinutes(time: String): Int {
+        val parsed = runCatching { LocalTime.parse(time) }.getOrNull() ?: return 0
+        return parsed.hour * 60 + parsed.minute
     }
 
     private fun shiftTime(time: String, minutes: Int): String {

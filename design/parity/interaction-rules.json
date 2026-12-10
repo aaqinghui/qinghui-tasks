@@ -63,6 +63,16 @@
     "readingCap": 0.78,
     "draftCap": 0.95
   },
+  "scrim": {
+    "surfaces": {
+      "bottomSheet": { "statusBar": true, "navigationBar": false, "alpha": "overlay" },
+      "dialog": { "statusBar": true, "navigationBar": true, "alpha": "overlay" },
+      "taskDetail": { "statusBar": true, "navigationBar": false, "alpha": "taskDetail" },
+      "drawer": { "statusBar": false, "navigationBar": false, "alpha": "overlay" },
+      "bottomMenu": { "statusBar": true, "navigationBar": false, "alpha": "overlay" },
+      "systemDialog": { "statusBar": true, "navigationBar": true, "alpha": "overlay" }
+    }
+  },
   "settings": {
     "home": {
       "preferencesTitle": "偏好设置",
@@ -186,7 +196,7 @@
       [
         "QhTaskDetailSheet.kt#QhTaskDetailSheet",
         "QhInteractionRules.taskDetailCompactCap(",
-        "QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)"
+        "QhInteractionRules.taskDetailScrimAlpha(scrimReveal.value, progress)"
       ],
       [
         "SettingsHome.kt#SettingsShortcutGrid",
@@ -266,7 +276,7 @@
       ],
       [
         "QhBottomFormHost.kt#QhBottomFormHost",
-        "QhInteractionRules.standardMillis"
+        "QhControlPolicy.formEnterMillis"
       ],
       [
         "design/QhPullToRefresh.kt",
@@ -521,7 +531,7 @@
       ],
       [
         "components/QhModalFrame.ets#QhModalFrame.scheduleReveal",
-        "QhInteractionRules.sheetMillis",
+        "QhControlPolicy.formEnterMillis",
         "QhInteractionRules.standardMillis"
       ],
       [

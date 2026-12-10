@@ -2,8 +2,9 @@ import { requestQhFocus } from './QhFocus';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { QhChip, QhTextField } from './QhPrimitives';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
-const WIDE_SEARCH_WIDTH: number = 350;
+const WIDE_SEARCH_WIDTH: number = QhControlPolicy.inlineSearchWidth;
 
 @ComponentV2
 export struct QhInlineSearchBar {
@@ -21,7 +22,7 @@ export struct QhInlineSearchBar {
   }
 
   private inlineScope(): boolean {
-    return this.searchWidth >= WIDE_SEARCH_WIDTH && this.fontScale < 1.5 && qhAppearance('search').layout('search') === 'inline';
+    return this.searchWidth >= WIDE_SEARCH_WIDTH && this.fontScale < QhControlPolicy.largeFontScale && qhAppearance('search').layout('search') === 'inline';
   }
 
   @Builder

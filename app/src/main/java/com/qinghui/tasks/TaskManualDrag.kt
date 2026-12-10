@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.TaskReorder
 import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.data.manualGroup
@@ -65,8 +66,8 @@ internal fun rememberTaskManualDrag(
     val latestOnReorder by rememberUpdatedState(onReorder)
     val drag = remember(tasks, list) { TaskManualDragState(tasks, list) { latestOnReorder(it) } }
     val density = LocalDensity.current
-    val edge = with(density) { 56.dp.toPx() }
-    val maxStep = with(density) { 16.dp.toPx() }
+    val edge = with(density) { QhControlPolicy.listEdge.dp.toPx() }
+    val maxStep = with(density) { QhControlPolicy.listStep.dp.toPx() }
     LaunchedEffect(drag, drag.dragging?.id, edge, maxStep) {
         if (drag.dragging == null) return@LaunchedEffect
         snapshotFlow {

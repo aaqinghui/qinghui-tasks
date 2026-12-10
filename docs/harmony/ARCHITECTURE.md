@@ -42,7 +42,7 @@ Form Kit 约束见 `FORM_KIT.md`。
 设置、任务编辑器和快速录入的 M15 对齐结果见
 `../archive/harmony/M15_SETTINGS_EDITOR_QUICK_ADD.md`。
 
-页面的具体调用点登记在[两端呈现目录](../../design/parity/presentations.json)。`Index` 保存任务或外部日程的稳定身份，列表和搜索共用一次详情呈现。系统导航管理整屏页面的返回，`QhModalFrame` 管居中弹层的遮罩和返回顺序，`QhProgressMotion` 管取消与接续。月历自己决定选哪一天，抽屉自己决定停在哪一侧。新页面可按操作查[组件入口](COMPONENTS.md)和[ArkUI 接入实例](ARKUI_INTERACTIONS.md#dialog-ownership)。
+页面的具体调用点登记在[两端呈现目录](../../design/parity/presentations.json)。`Index` 保存任务或外部日程的稳定身份，列表和搜索共用一次详情呈现。系统导航管理整屏页面的返回，`QhModalFrame` 管居中弹层的遮罩和返回顺序，`QhSystemBarScrim` 把当前遮罩合成到系统状态栏/导航栏，`QhProgressMotion` 管取消与接续。月历自己决定选哪一天，抽屉自己决定停在哪一侧。新页面可按操作查[组件入口](COMPONENTS.md)和[ArkUI 接入实例](ARKUI_INTERACTIONS.md#dialog-ownership)。
 
 ## 2. 目录
 
@@ -252,7 +252,7 @@ M11 不修改数据库 schema。JSON 导入在单个事务内只插入缺失 ID�
 
 - 把 `scheduleTime` 与 `remindersJson` 合并去重，一个任务可有多个提醒；
 - 非重复任务按日期时间筛选未来提醒，过期槽位跳过；
-- 重复任务只在 30 天查询窗口内动态投影，最多 32 条/任务、128 条/全局；
+- 重复任务只在共享策略的 366 天查询窗口内动态投影，最多 32 条/任务、128 条/全局；
 - 已完成、已跳过、软删除和无效日期不生成计划；
 - 实例标题、日期、时间和提醒覆盖复用 `RepeatProjection`；
 - `localTimestamp`、`timestampAtOffset` 和固定 `nowEpoch` 支持确定性的时区/时钟测试。

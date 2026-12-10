@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskEvents
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -238,7 +239,7 @@ class WeekCalendarWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.qinghui.tasks.action.WEEK_WIDGET_REFRESH"
-        private const val MAX_VISIBLE_TASKS = 4
+        private const val MAX_VISIBLE_TASKS = QhControlPolicy.widgetWeekVisibleTasks
 
         private val DAY_HEADERS = intArrayOf(
             R.id.week_day_header_0,

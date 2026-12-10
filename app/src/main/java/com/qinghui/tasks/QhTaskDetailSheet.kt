@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.interaction.QhInteractionRules
 
 import androidx.compose.animation.core.Animatable
@@ -43,6 +44,7 @@ import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.qhContrastRatio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.min
 
@@ -84,8 +86,8 @@ private fun Modifier.dragDetail(
     onFull: () -> Unit,
 ): Modifier = pointerInput(enabled, travel, expansion, scope) {
     if (!enabled || travel <= 0f) return@pointerInput
-    val threshold = min(36.dp.toPx(), travel / 2)
-    val flingSpeed = 360.dp.toPx()
+    val threshold = min(QhControlPolicy.detailThresholdMin.dp.toPx(), travel / 2)
+    val flingSpeed = QhControlPolicy.detailFling.dp.toPx()
     val velocity = VelocityTracker()
     var displacement = 0f
     detectDragGestures(
@@ -135,11 +137,23 @@ internal fun QhTaskDetailSheet(
     Dialog(onDismissRequest = onBack,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val reveal = remember { Animatable(0f) }
+        // The scrim has its own short entrance, so a half-risen sheet already
+        // shows the full reading shade instead of darkening in step with travel.
+        val scrimReveal = remember { Animatable(0f) }
         var laidOut by remember { mutableStateOf(false) }
         LaunchedEffect(closing, laidOut) {
             if (!laidOut) return@LaunchedEffect
             reveal.animateTo(if (closing) 0f else 1f, tween(QhMotion.Sheet, easing = FastOutSlowInEasing))
             if (closing) latestClosed()
+        }
+        LaunchedEffect(closing, laidOut) {
+            if (!laidOut) return@LaunchedEffect
+            if (closing) {
+                delay(120)
+                scrimReveal.animateTo(0f, tween(QhInteractionRules.scrimMillis, easing = FastOutSlowInEasing))
+            } else {
+                scrimReveal.animateTo(1f, tween(QhInteractionRules.scrimMillis, easing = FastOutSlowInEasing))
+            }
         }
         val expansion = remember { DetailExpansion(expanded) }
         val scope = rememberCoroutineScope()
@@ -161,7 +175,7 @@ internal fun QhTaskDetailSheet(
         Box(Modifier.fillMaxSize().onGloballyPositioned { if (!laidOut) laidOut = true }) {
             Box(Modifier.matchParentSize()
                 .drawBehind {
-                    drawRect(Color.Black.copy(alpha = QhInteractionRules.taskDetailScrimAlpha(reveal.value, progress)))
+                    drawRect(Color.Black.copy(alpha = QhInteractionRules.taskDetailScrimAlpha(scrimReveal.value, progress)))
                 }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClickLabel = "关闭任务详情", onClick = onBack))
@@ -213,9 +227,9 @@ internal fun QhTaskDetailSheet(
                     Column((if (fillDocument) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                         .padding(top = status * progress).navigationBarsPadding()) {
                         if (progress < 1f) {
-                            val handle = if (canExpand) Modifier.height(32.dp * (1f - progress))
+                            val handle = if (canExpand) Modifier.height(QhControlPolicy.detailHandle.dp * (1f - progress))
                                 .semantics { contentDescription = "全屏查看" }
-                                .clickable(role = Role.Button) { if (editing) expandNow = true else onExpand() } else Modifier.height(14.dp)
+                                .clickable(role = Role.Button) { if (editing) expandNow = true else onExpand() } else Modifier.height(QhControlPolicy.detailCompactHandle.dp)
                             Box(Modifier.fillMaxWidth().then(handle), contentAlignment = Alignment.Center) {
                                 Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(QhRadius.pill)).background(Line))
                             }

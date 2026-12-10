@@ -8,6 +8,7 @@ import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
@@ -69,7 +70,9 @@ class HttpSyncClient(context: Context) {
             val taskPush = HttpTaskPush(database, config.deviceId) { body ->
                 request(config, "POST", "/v1/sync/push", body.put("baseRevision", revision))
             }
-            while (true) {
+            var pulledPages = 0
+            while (pulledPages < QhControlPolicy.syncPullMaxPages) {
+                pulledPages++
                 val response = request(
                     config,
                     "POST",
@@ -77,9 +80,9 @@ class HttpSyncClient(context: Context) {
                     JSONObject()
                         .put("sinceRevision", revision)
                         .put("deviceId", config.deviceId)
-                        .put("limit", 500),
+                        .put("limit", QhControlPolicy.syncPullLimit),
                 )
-                val batch = applyPulledChanges(response.optJSONArray("changes") ?: JSONArray())
+                val batch = applyPulledChanges(response.optJSONArray("changes") ?: JSONArray(), config.deviceId)
                 pulled += batch.first
                 conflicts += batch.second
                 revision = response.optLong("revision", revision)
@@ -113,7 +116,7 @@ class HttpSyncClient(context: Context) {
     fun decodeRemoteTask(json: String, revision: Long, previous: Task? = null): Task =
         taskFromHttp(JSONObject(json), revision, previous)
 
-    private suspend fun applyPulledChanges(changes: JSONArray): Pair<Int, Int> {
+    private suspend fun applyPulledChanges(changes: JSONArray, deviceId: String): Pair<Int, Int> {
         if (changes.length() == 0) return 0 to 0
         val rows = linkedMapOf<String, Task>()
         val observed = linkedMapOf<String, Task?>()
@@ -138,14 +141,46 @@ class HttpSyncClient(context: Context) {
             } ?: 0
             if (remoteVersion < knownConflict) continue
 
-            if (current != null && current.dirty && remoteVersion > current.serverVersion &&
-                (!remoteDeleted || !current.deleted)
-            ) {
-                if (remoteVersion > knownConflict) {
-                    rows[id] = current.copy(httpConflictRemoteJson = entity.toString(), httpConflictRemoteDeleted = remoteDeleted)
-                    conflicts++
+            if (current != null) {
+                val decision = QhControlPolicy.syncPullDecision(
+                    localDirty = current.dirty,
+                    localServerVersion = current.serverVersion,
+                    localServerRevision = current.serverRevision,
+                    localConflictVersion = knownConflict,
+                    remoteVersion = remoteVersion,
+                    changeRevision = revision,
+                    remoteUpdatedBy = entity.optString("updatedBy", "")
+                        .takeUnless { it == "null" }
+                        .orEmpty(),
+                    deviceId = deviceId,
+                    localVersion = current.localVersion,
+                    localDeleted = current.deleted,
+                    remoteDeleted = remoteDeleted,
+                )
+                if (decision == "ignore") continue
+                if (decision == "acknowledge") {
+                    if (remoteVersion >= current.localVersion) {
+                        rows[id] = taskFromHttp(entity, revision, current)
+                    } else {
+                        rows[id] = current.copy(
+                            serverVersion = maxOf(current.serverVersion, remoteVersion),
+                            serverRevision = maxOf(current.serverRevision, revision),
+                            httpConflictRemoteJson = "",
+                            httpConflictRemoteDeleted = false,
+                        )
+                    }
+                    continue
                 }
-                continue
+                if (decision == "conflict") {
+                    if (remoteVersion > knownConflict) {
+                        rows[id] = current.copy(
+                            httpConflictRemoteJson = entity.toString(),
+                            httpConflictRemoteDeleted = remoteDeleted,
+                        )
+                        conflicts++
+                    }
+                    continue
+                }
             }
             if (remoteDeleted) {
                 val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()

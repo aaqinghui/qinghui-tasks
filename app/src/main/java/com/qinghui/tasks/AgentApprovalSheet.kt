@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,15 +57,13 @@ internal fun AgentApprovalSheet(
         dismissOnBackdrop = true,
         panelModifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = QhRadius.lg, topEnd = QhRadius.lg),
-        backdrop = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
         color = com.qinghui.tasks.Surface,
     ) {
         val maxSheetHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.8f).coerceAtMost(560.dp)
         QhSheetSurface(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxSheetHeight)
-                .navigationBarsPadding(),
+                .heightIn(max = maxSheetHeight),
         ) {
             Column(
                 Modifier

@@ -1,3 +1,4 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 
@@ -28,8 +29,8 @@ export class AgentHttpBridge {
     const options: http.HttpRequestOptions = {
       method: method.toUpperCase() === 'GET' ? http.RequestMethod.GET : http.RequestMethod.POST,
       header: JSON.parse(headersJson) as Record<string, string>,
-      connectTimeout: 30000,
-      readTimeout: 120000,
+      connectTimeout: QhControlPolicy.agentConnectTimeoutSeconds * 1000,
+      readTimeout: QhControlPolicy.agentReadTimeoutSeconds * 1000,
       usingCache: false,
       expectDataType: http.HttpDataType.ARRAY_BUFFER
     };

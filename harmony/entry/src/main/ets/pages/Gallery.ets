@@ -34,9 +34,10 @@ import {
   QhSpacing,
   QhType,
   QhWeights,
-  QhColors,
   qhColors
 } from '../theme/QinghuiTheme';
+import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 @Entry
 @ComponentV2
@@ -74,30 +75,20 @@ struct Gallery {
 
   onPageShow(): void {
     try {
-      this.menuLargeFont = uiAppearance.getFontScale() >= 1.4;
+      this.menuLargeFont = uiAppearance.getFontScale() >= QhControlPolicy.largeFontScale;
     } catch (_) {
       this.menuLargeFont = false;
     }
   }
 
   private applySystemBars(): void {
-    const colors: QhColors = qhColors(this.dark);
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
       return;
     }
     window.getLastWindow(hostContext as common.UIAbilityContext)
       .then((windowClass: window.Window) => {
-        windowClass.setWindowSystemBarProperties({
-          statusBarColor: colors.surface,
-          statusBarContentColor: colors.ink,
-          navigationBarColor: colors.surface,
-          navigationBarContentColor: colors.ink,
-          enableStatusBarAnimation: true,
-          enableNavigationBarAnimation: true
-        }).catch((error: BusinessError) => {
-          console.error(`Qh Gallery system bar update failed: ${error.message}`);
-        });
+        QhSystemBarScrim.attach(windowClass, this.dark);
       })
       .catch((error: BusinessError) => {
         console.error(`Qh Gallery window lookup failed: ${error.message}`);

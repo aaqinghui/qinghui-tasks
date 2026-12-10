@@ -1,3 +1,4 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { appearanceTimelineHourHeight, appearanceTimelineMinute } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhFormHost } from './QhFormHost';
@@ -258,7 +259,7 @@ export struct QhCalendarAgenda {
     this.planningGeneration = TaskRepository.shared().accountGeneration;
     this.swipeActive = false;
     this.moveDrag(event);
-    this.dragScrollTimer = setInterval(() => { this.scrollDragAtEdge(); }, 48);
+    this.dragScrollTimer = setInterval(() => { this.scrollDragAtEdge(); }, QhControlPolicy.agendaTickMillis);
   }
 
   private moveDrag(event: GestureEvent): void {
@@ -281,7 +282,9 @@ export struct QhCalendarAgenda {
     const rect = context.getComponentUtils().getRectangleById(this.timelineId());
     const top = context.px2vp(rect.windowOffset.y);
     const bottom = top + context.px2vp(rect.size.height);
-    const scroll = this.pointerY < top + 36 ? -10 : (this.pointerY > bottom - 36 ? 10 : 0);
+    const edge = QhControlPolicy.agendaEdge;
+    const step = QhControlPolicy.agendaStep;
+    const scroll = this.pointerY < top + edge ? -step : (this.pointerY > bottom - edge ? step : 0);
     if (scroll !== 0) {
       const offset = this.scroller.offset()?.yOffset ?? 0;
       this.scroller.scrollTo({ xOffset: 0, yOffset: Math.max(0, offset + scroll) });
@@ -363,7 +366,7 @@ export struct QhCalendarAgenda {
               ListItem() {
                 QhChip({ label: task.title, dark: this.dark, onTap: () => { this.chooseTask(task); } })
                   .priorityGesture(
-                    GestureGroup(GestureMode.Sequence, LongPressGesture({ fingers: 1, duration: 500 }),
+                    GestureGroup(GestureMode.Sequence, LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
                       PanGesture({ fingers: 1, direction: PanDirection.All, distance: QhSpacing.xxs })
                         .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
                         .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
@@ -546,7 +549,7 @@ export struct QhCalendarAgenda {
 
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
-    if (Math.abs(offset) >= 46) {
+    if (Math.abs(offset) >= QhControlPolicy.calendarSwipe) {
       this.onShiftPage(offset < 0 ? 1 : -1);
     }
   }
@@ -646,7 +649,7 @@ export struct QhCalendarAgenda {
     })
     .priorityGesture(
       GestureGroup(GestureMode.Sequence,
-        LongPressGesture({ fingers: 1, duration: 350 }),
+        LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
         PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
           .onActionStart((event: GestureEvent) => { this.startDrag(task, event); })
           .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })
@@ -807,7 +810,7 @@ export struct QhCalendarAgenda {
     })
     .priorityGesture(
       GestureGroup(GestureMode.Sequence,
-        LongPressGesture({ fingers: 1, duration: 350 }),
+        LongPressGesture({ fingers: 1, duration: QhControlPolicy.longPressMillis }),
         PanGesture({ fingers: 1, direction: PanDirection.All, distance: 4 })
           .onActionStart((event: GestureEvent) => { this.startDrag(item.task, event); })
           .onActionUpdate((event: GestureEvent) => { this.moveDrag(event); })

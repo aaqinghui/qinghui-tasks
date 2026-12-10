@@ -192,7 +192,6 @@ import {
 } from '../data/ExternalCalendarChangeBus';
 import {
   QhBorder,
-  QhColors,
   QhRadius,
   QhControl,
   QhMotion,
@@ -203,6 +202,8 @@ import {
   setSystemAccent,
   setThemePalette
 } from '../theme/QinghuiTheme';
+import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
@@ -211,7 +212,7 @@ const CONTEXT_FILTER_HEADING: string = 'qh-context-filter-heading';
 const MATRIX_FILTER_TRIGGER: string = 'qh-matrix-filter';
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
-const LARGE_FONT_SCALE: number = 1.4;
+const LARGE_FONT_SCALE: number = QhControlPolicy.largeFontScale;
 
 interface CompletionUndo {
   readonly target: CompletionTarget;
@@ -642,7 +643,6 @@ struct Index {
   }
 
   private applySystemBars(): void {
-    const colors: QhColors = qhColors(this.dark);
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
       return;
@@ -668,16 +668,9 @@ struct Index {
         }
       }
       this.applyCutoutInsets(windowClass);
-      windowClass.setWindowSystemBarProperties({
-        statusBarColor: colors.surface,
-        statusBarContentColor: colors.ink,
-        navigationBarColor: colors.surface,
-        navigationBarContentColor: colors.ink,
-        enableStatusBarAnimation: true,
-        enableNavigationBarAnimation: true
-      }).catch((error: BusinessError) => {
-        console.error(`Task shell system bar update failed: ${error.message}`);
-      });
+      // The controller owns system bar colors so an active modal scrim and the
+      // theme base cannot overwrite each other.
+      QhSystemBarScrim.attach(windowClass, this.dark);
     }).catch((error: BusinessError) => {
       console.error(`Task shell window lookup failed: ${error.message}`);
     });
@@ -757,7 +750,7 @@ struct Index {
     }
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
-      return systemScale >= 1.5;
+      return systemScale >= QhControlPolicy.largeFontScale;
     }
     const configScale = (hostContext as common.UIAbilityContext).config.fontSizeScale;
     const effectiveScale = typeof configScale === 'number'
@@ -894,6 +887,14 @@ struct Index {
       this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
       this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
       this.mainSections = await AppPreferences.shared().getMainSections();
+      if (QhControlPolicy.stateRestoreMainSection) {
+        const savedSection = await AppPreferences.shared().getActiveMainSection();
+        if (savedSection.length > 0 &&
+          QhControlPolicy.stateRestorableSections.indexOf(savedSection) >= 0 &&
+          this.mainSections.indexOf(savedSection) >= 0) {
+          this.activeSection = savedSection;
+        }
+      }
       if (this.mainSections.indexOf(this.activeSection) < 0) {
         this.activeSection = this.mainSections[0];
       }
@@ -1411,10 +1412,10 @@ struct Index {
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'events fetch ok count=%{public}d window=%{public}s..%{public}s',
         remote.length, window.from, window.to);
-      this.externalMessage = remote.length >= 5000
-        ? '当前窗口外部日程较多，已显示前 5000 项；请缩小日历范围查看。'
+      this.externalMessage = remote.length >= QhControlPolicy.externalCalendarMaxEvents
+        ? `当前窗口外部日程较多，已显示前 ${QhControlPolicy.externalCalendarMaxEvents} 项；请缩小日历范围查看。`
         : '';
-      this.externalTone = remote.length >= 5000 ? 'warning' : 'muted';
+      this.externalTone = remote.length >= QhControlPolicy.externalCalendarMaxEvents ? 'warning' : 'muted';
     } catch (error) {
       if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
         return;
@@ -1520,6 +1521,15 @@ struct Index {
     });
   }
 
+  @Monitor('activeSection')
+  saveActiveSection(): void {
+    if (QhControlPolicy.stateRestoreMainSection &&
+      QhControlPolicy.stateRestorableSections.indexOf(this.activeSection) >= 0 &&
+      this.mainSections.indexOf(this.activeSection) >= 0) {
+      AppPreferences.shared().setActiveMainSection(this.activeSection).catch(() => {});
+    }
+  }
+
   private async selectView(view: TaskView): Promise<void> {
     this.resetTaskSelection();
     this.taskSortSheetOpen = false;
@@ -1597,22 +1607,13 @@ struct Index {
 
   private openContextFilter(target: string): void {
     this.contextFilterTarget = target;
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.contextFilterOpen = true;
-    });
+    // QhModalFrame owns the host animation; a second animateTo here would fight it.
+    this.contextFilterOpen = true;
     requestQhFocus(this.getUIContext(), CONTEXT_FILTER_HEADING);
   }
 
   private closeContextFilter(): void {
-    animateTo({
-      duration: QhMotion.standardMs,
-      curve: Curve.EaseOut
-    }, () => {
-      this.contextFilterOpen = false;
-    });
+    this.contextFilterOpen = false;
     if (this.contextFilterTarget === this.activeSection) {
       requestQhFocus(this.getUIContext(), this.contextFilterTarget === MainSection.calendar
         ? CALENDAR_MENU_TRIGGER : MATRIX_FILTER_TRIGGER);
@@ -1620,22 +1621,12 @@ struct Index {
   }
 
   private setQuickAddOpen(open: boolean): void {
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.quickAddOpen = open;
-      if (!open) { this.quickAddBack = undefined; }
-    });
+    this.quickAddOpen = open;
+    if (!open) { this.quickAddBack = undefined; }
   }
 
   private setTaskFilterOpen(open: boolean): void {
-    animateTo({
-      duration: QhMotion.sheetMs,
-      curve: Curve.FastOutSlowIn
-    }, () => {
-      this.taskFilterSheetOpen = open;
-    });
+    this.taskFilterSheetOpen = open;
   }
 
   private applyContextFilter(selection: ContextFilterSelection): void {
@@ -2475,7 +2466,7 @@ struct Index {
     const view = this.selectedView;
     const criteria = this.taskFilterCriteria.clone();
     return new CurrentTaskSearchScope((tasks: Task[], projects: TaskProject[], dayPlan: DayPlanItem[]): Task[] =>
-      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan));
+      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan, this.tags, this.boardLayouts));
   }
 
   private openTaskSearch(): void {

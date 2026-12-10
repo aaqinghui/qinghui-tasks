@@ -103,7 +103,8 @@ export class QhColors {
     this.violet = dark ? '#A99AF0' : '#7B6DD8';
     this.violetSoft = dark ? '#2D2943' : '#F1EFFF';
     this.onPrimary = '#FFFFFF';
-    this.scrim = dark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(14, 17, 24, 0.64)';
+    // Modal scrim: same 32% black in both themes, matching Android and design/tokens.json.
+    this.scrim = 'rgba(0, 0, 0, 0.32)';
     this.shadowSoft = dark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(24, 32, 51, 0.08)';
     this.shadowMedium = dark ? 'rgba(0, 0, 0, 0.34)' : 'rgba(24, 32, 51, 0.16)';
     this.shadowStrong = dark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(0, 0, 0, 0.18)';
@@ -224,6 +225,7 @@ export class QhControl {
   static readonly compactChipHeight: number = 40;
   static readonly bottomBarHeight: number = 64;
   static readonly taskRowMinHeight: number = 56;
+  static readonly calendarCellMinHeight: number = 78;
   static readonly taskScheduleToolMaxWidth: number = 132;
   static readonly boardColumnWidth: number = 205;
   static readonly boardModeWidth: number = 148;
@@ -282,7 +284,7 @@ export class QhMotion {
 export class QhOpacity {
   static readonly disabled: number = 0.38;
   static readonly pressed: number = 0.12;
-  static readonly overlay: number = 0.64;
+  static readonly overlay: number = 0.32;
 }
 
 export class QhBorder {

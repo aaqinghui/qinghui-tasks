@@ -94,6 +94,30 @@
     ["halfway expanded reading sheet reveals the background", [1.0, 0.5], 0.14],
     ["fullscreen leaves no scrim", [1.0, 1.0], 0.0]
   ],
+  "scrimAlpha": [
+    ["bottom sheet uses the modal overlay", ["bottomSheet"], 0.32],
+    ["centered dialog uses the modal overlay", ["dialog"], 0.32],
+    ["task detail uses the reading shade", ["taskDetail"], 0.28],
+    ["drawer uses the modal overlay", ["drawer"], 0.32],
+    ["bottom menu uses the modal overlay", ["bottomMenu"], 0.32],
+    ["system dialog uses the modal overlay", ["systemDialog"], 0.32]
+  ],
+  "scrimTintsStatusBar": [
+    ["bottom sheet dims the status bar", ["bottomSheet"], true],
+    ["centered dialog dims the status bar", ["dialog"], true],
+    ["task detail dims the status bar", ["taskDetail"], true],
+    ["drawer keeps the panel-coloured status bar", ["drawer"], false],
+    ["bottom menu dims the status bar", ["bottomMenu"], true],
+    ["system dialog dims the status bar", ["systemDialog"], true]
+  ],
+  "scrimTintsNavigationBar": [
+    ["bottom sheet keeps the panel-coloured navigation bar", ["bottomSheet"], false],
+    ["centered dialog dims the navigation bar", ["dialog"], true],
+    ["task detail keeps the panel-coloured navigation bar", ["taskDetail"], false],
+    ["drawer keeps the panel-coloured navigation bar", ["drawer"], false],
+    ["bottom menu keeps the panel-coloured navigation bar", ["bottomMenu"], false],
+    ["system dialog dims the navigation bar", ["systemDialog"], true]
+  ],
   "taskDetailCompactCap": [
     ["compact reading uses total window height", [844, 39, true], 658.32],
     ["compact draft uses total window height", [844, 39, false], 801.8],

@@ -8,6 +8,12 @@ execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/check_
   { cwd: repo, stdio: 'inherit' });
 execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/check_qh_visual_ownership.py'],
   { cwd: repo, stdio: 'inherit' });
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/check_control_tokens.py'],
+  { cwd: repo, stdio: 'inherit' });
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/generate_control_policy.py', '--root', '.', '--design-root', '.', '--check'],
+  { cwd: repo, stdio: 'inherit' });
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['tools/check_behavior_vectors.py'],
+  { cwd: repo, stdio: 'inherit' });
 
 export default {
   system: appTasks,

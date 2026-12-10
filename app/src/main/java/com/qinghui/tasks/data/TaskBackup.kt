@@ -252,6 +252,8 @@ object TaskBackup {
         .put("baselineJson", baselineJson)
         .put("serverVersion", serverVersion)
         .put("serverRevision", serverRevision)
+        .put("updatedBy", updatedBy)
+        .put("localVersion", localVersion)
         .put("httpRemoteJson", httpRemoteJson)
         .put("httpConflictRemoteJson", httpConflictRemoteJson)
         .put("httpConflictRemoteDeleted", httpConflictRemoteDeleted)
@@ -315,6 +317,8 @@ object TaskBackup {
             baselineJson = optString("baselineJson", ""),
             serverVersion = optLong("serverVersion", 0L),
             serverRevision = optLong("serverRevision", 0L),
+            updatedBy = optString("updatedBy", ""),
+            localVersion = maxOf(optLong("localVersion", 0L), optLong("serverVersion", 0L)),
             httpRemoteJson = optString("httpRemoteJson", ""),
             httpConflictRemoteJson = optString("httpConflictRemoteJson", ""),
             httpConflictRemoteDeleted = optBoolean("httpConflictRemoteDeleted", false),

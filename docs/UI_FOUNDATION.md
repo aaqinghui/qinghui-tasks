@@ -16,7 +16,7 @@ Android 是默认行为参照。需求方已经确认另一平台的表现更好
 
 | 层 | 代码与责任 | 新功能怎样接 |
 | --- | --- | --- |
-| 共享体验与可观察契约 | `design/tokens.json` 管视觉时长、尺寸和角色。`interaction-rules.json` 管纯交互决定及调用位置。`presentations.json`、`actions.json` 管场景和操作入口。`interaction-journeys.json` 管需要观察的阶段。 | 先从同一段用户体验确定两端共同结果，再决定事件、输入标识、接受条件和共享规则。不能先用两端当前实现反推契约。 |
+| 共享体验与可观察契约 | `design/tokens.json` 管视觉时长、尺寸和角色。`interaction-rules.json` 管纯交互决定及调用位置。`control-policy.json` 管提醒、重复、同步、筛选、搜索、周回顾、小组件、助手和尚未由 interaction-rules 建模的手势/入场等跨页控制决定。`presentations.json`、`actions.json` 管场景和操作入口。`interaction-journeys.json` 管需要观察的阶段。 | 先从同一段用户体验确定两端共同结果，再决定事件、输入标识、接受条件和共享规则。不能先用两端当前实现反推契约。 |
 | 应用与数据 | 应用宿主保管来源路由、页面状态和反馈会话。任务完成的目标包含根任务 ID 及可选实例原日期。实际写入由工作区绑定的 repository 在事务中执行。 | 业务动作把稳定标识、当前值和必要回调交给这一层。取消应用只丢弃局部草稿。写入、刷新、通知和同步继续使用各平台已有服务。 |
 | 原生宿主和组件 | Android 的 Compose Dialog、Insets、预测返回和动画；HarmonyOS 的 ArkUI `NavDestination`、`ChildNavigation`、模态层与帧回调。品牌组件继续使用各端 `Qh*`。 | 通过公共宿主按角色显示内容。宿主管固定遮罩、面板位移、键盘占用和最上层返回。系统触摸和键盘保持原生。 |
 | 页面组合 | 页面传业务数据、来源、内容槽及回调。草稿只在相应操作会话内存活。 | 复用现有 `Qh*`、业务组合和宿主，用页面测试证明上层没有绕开。新增临时表单复用同一角色，而新行为先列出共享决定与实际入口。 |
@@ -36,6 +36,14 @@ flowchart LR
 
 图中顺序不能反过来。先有同一段体验，才有共享规则和两端实现；不能两端写完后再决定体验是什么。
 
+## 共享控制层
+
+页面布局和组件可以各写各的，但用户看到的结果、顺序、默认值和数据行为只能有一份来源。时长、阈值、上限、默认元数据、同步与重试、提醒窗口、重复类型、筛选/搜索字段、周回顾分界、小组件条数和助手限制，统一写入 `design/parity/control-policy.json`，由 `tools/generate_control_policy.py` 生成两端 `QhControlPolicy`。平台机制差异写成“共享目标 + 平台下限/上限”，不能只在平台代码里换一个值。
+
+跨语言算法仍可能各写一份实现，但必须由 `design/parity/behavior-vectors.json` 的同一组输入和期望锁定。当前向量覆盖快速添加、重复展开、矩阵、视图计数、日期文案和筛选；两端单元测试与 `tools/behavior_vectors_compare.py` 必须同时通过。新增控制行为时先补共享向量，再改两端实现；只在单端通过的测试不算共享契约。
+
+构建会执行 `generate_control_policy.py --check` 和 `check_control_tokens.py`：生成文件漂移或 `QhMotion/QhControl/QhOpacity` 手写镜像与 `tokens.json` 不一致都会失败。
+
 ## 生产接入
 
 - **新建、快录与编辑中的排期。** 三个来源都调用各自同一个排期组件。内嵌日历、日期快捷项和开始日期子选择器走同一草稿更新；`QhInteractionRules` 决定结束日是否随开始日移动，并检查规范化日期和时间的先后关系。浏览月份只移动日历视口。取消结束日期或时间段子层保留当前排期草稿。
@@ -44,7 +52,8 @@ flowchart LR
 - **任务编辑首帧。** 安卓任务编辑窗口先使用透明窗口背景，并在面板完成一帧布局后才启动入场；不能从默认窗口底色切到面板底色。新建和详情编辑共用这一入场，键盘跟随面板位移，不额外闪出整屏黑帧或白帧。
 - **主月历。** 选到借位日时只更新选中日和当前月份。展开后的换选保留首次锚点，收起动画结束后释放。纯决定在两端调用共享函数。Pager、手指进度和画面位置仍由平台执行。
 - **时间轴。** 日、三日和周的时间轴空档打开完整任务编辑器，载入所点日期和整点。原样关闭返回相同时间轴位置。跨时区的周起点按 ISO 日期计算。构建检查沿空档点击追到两端详情宿主。
-- **任务详情。** 鸿蒙由 `pages/Index.ets` 的根层唯一 `TaskEditorPage` 覆盖宿主承接首页、日历、搜索、矩阵和已完成归档，不再注册第二个原生 `taskDetail` 目的地。独立背景层读取 `taskDetailScrimAlpha`，由入场和展开进度共同决定暗度。阅读面板定态使用安卓确认过的 28% 遮罩。收起高度读取 `taskDetailCompactCap`，按完整窗口高度计算阅读与草稿比例，再扣除各平台系统安全区。用真实短任务入口比较顶栏与原任务行的背景位置和暗度，测量初始高度时记录各系统导航安全区。
+- **遮罩与系统栏。** 模态遮罩是宿主拥有的整窗层，不随面板位移，打开时用 `quickMs`（140 ms）先到位；统一暗度为 32%，任务详情为 28%。Android 用全屏 Dialog 和自绘遮罩覆盖系统栏；HarmonyOS 由 `QhSystemBarScrim` 把系统栏底色合成为同一遮罩色。全部宿主、入口和已知边界见[遮罩与系统栏](UI_SCRIM.md)。
+- **任务详情。** 鸿蒙由 `pages/Index.ets` 的根层唯一 `TaskEditorPage` 覆盖宿主承接首页、日历、搜索、矩阵和已完成归档，不再注册第二个原生 `taskDetail` 目的地。独立背景层读取 `taskDetailScrimAlpha`，由遮罩自身入场和展开进度共同决定暗度。阅读面板定态使用安卓确认过的 28% 遮罩。收起高度读取 `taskDetailCompactCap`，按完整窗口高度计算阅读与草稿比例，再扣除各平台系统安全区。用真实短任务入口比较顶栏与原任务行的背景位置和暗度，测量初始高度时记录各系统导航安全区。
 - **搜索返回。** 从全局搜索结果跳转清单或标签时，完整搜索页留在目标页下方。搜索页头和结果滚动区用固定尺寸的 `Visibility.Hidden` 占位，整层同时退出命中与读屏；目标页操作完成后只需恢复可见，不重建列表或按延时猜滚动位置。数据来源变化后重新读取结果，目标标签失效时返回同一查询。
 - **完成与撤销。** 两端同样辨识普通任务和重复实例。任务主页点完成框后先显示勾选和
   浅绿完成态，按共享 `completionHoldMillis` 保持原行位置，再用 `emphasizedMillis`
@@ -70,6 +79,10 @@ python3 tools/generate_ui_interactions.py android --root . --design-root . --wri
 python3 tools/generate_ui_interactions.py harmony --root . --design-root . --write
 python3 tools/check_ui_presentations.py android --root . --design-root .
 python3 tools/check_ui_presentations.py harmony --root . --design-root .
+python3 tools/generate_control_policy.py --root . --design-root . --check
+python3 tools/check_control_tokens.py
+node harmony/scripts/export-behavior-vectors.mjs
+python3 tools/behavior_vectors_compare.py --actual docs/harmony/evidence/behavior-vectors.json
 python3 tools/ui_journeys.py calendar
 ```
 

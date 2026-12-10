@@ -53,7 +53,9 @@ internal object QhIconSize {
 internal object QhOpacity {
     const val Disabled = 0.38f
     const val Pressed = 0.12f
-    const val Overlay = 0.64f
+
+    /** Modal scrim opacity. Keep equal to design/tokens.json `opacity.overlay`. */
+    const val Overlay = 0.32f
 }
 
 internal object QhBorder {

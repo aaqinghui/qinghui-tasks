@@ -7,6 +7,7 @@ import {
   repeatOccurrences,
   supportsRepeatExpansion
 } from '../data/RepeatProjection';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export const TASK_FORM_NAME: string = 'today_tasks';
 export const TASK_FORM_DIMENSION_2X2: string = '2*2';
@@ -28,8 +29,8 @@ const TASK_FORM_2X2_ITEM_LIMIT: number = 2;
 const TASK_FORM_4X4_ITEM_LIMIT: number = 8;
 const TASK_FORM_2X2_TITLE_LIMIT: number = 28;
 const TASK_FORM_4X4_TITLE_LIMIT: number = 48;
-const MAX_PROJECTION_SPAN_DAYS: number = 3650;
-const TASK_FORM_LARGE_FONT_SCALE: number = 1.4;
+const MAX_PROJECTION_SPAN_DAYS: number = QhControlPolicy.repeatMaxScannedDays;
+const TASK_FORM_LARGE_FONT_SCALE: number = QhControlPolicy.largeFontScale;
 
 export class TaskFormLayout {
   static isSupported(dimension: string): boolean {
@@ -318,10 +319,12 @@ function latestOverdue(task: Task, today: string): Task[] {
   if (task.repeatSeriesId.length > 0 || !supportsRepeatExpansion(task)) {
     candidates = [task];
   } else {
-    candidates = repeatOccurrences(task, addDaysIso(today, -60), rangeEnd, 120)
+    candidates = repeatOccurrences(task, addDaysIso(today, -QhControlPolicy.widgetOverdueRecentDays), rangeEnd,
+      QhControlPolicy.widgetOverdueRecentMaxInstances)
       .filter((occurrence: Task) => isOverdueOn(occurrence, today));
     if (candidates.length === 0) {
-      candidates = repeatOccurrences(task, addDaysIso(today, -400), rangeEnd, 500)
+      candidates = repeatOccurrences(task, addDaysIso(today, -QhControlPolicy.widgetOverdueFallbackDays), rangeEnd,
+        QhControlPolicy.widgetOverdueFallbackMaxInstances)
         .filter((occurrence: Task) => isOverdueOn(occurrence, today));
     }
   }
@@ -343,7 +346,7 @@ function latestOverdue(task: Task, today: string): Task[] {
 
 function upcomingOccurrences(task: Task, today: string): Task[] {
   const start = addDaysIso(today, 1);
-  const end = addDaysIso(today, 7);
+  const end = addDaysIso(today, QhControlPolicy.widgetUpcomingDays);
   if (task.repeatSeriesId.length > 0) {
     return task.scheduleDate > today && task.scheduleDate <= end ? [task] : [];
   }
