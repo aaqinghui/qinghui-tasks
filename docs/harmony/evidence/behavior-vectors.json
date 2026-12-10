@@ -11,7 +11,8 @@
           "reminderTime": "15:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -22,7 +23,8 @@
           "reminderTime": "20:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -35,7 +37,8 @@
           "tagNames": [
             "工作"
           ],
-          "projectName": "公司"
+          "projectName": "公司",
+          "advanceIgnored": false
         }
       },
       {
@@ -46,7 +49,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -57,7 +61,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -68,7 +73,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -79,7 +85,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -90,7 +97,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -101,7 +109,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -112,7 +121,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -123,7 +133,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -134,7 +145,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -145,7 +157,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -156,7 +169,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -167,7 +181,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -178,7 +193,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -189,7 +205,8 @@
           "reminderTime": "10:30",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -200,7 +217,8 @@
           "reminderTime": "15:15",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -211,7 +229,8 @@
           "reminderTime": "15:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -222,7 +241,8 @@
           "reminderTime": "07:30",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -233,7 +253,8 @@
           "reminderTime": "08:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -244,7 +265,8 @@
           "reminderTime": "08:30",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -255,7 +277,8 @@
           "reminderTime": "09:00",
           "priority": "high",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -269,7 +292,8 @@
             "工作",
             "学习"
           ],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -280,7 +304,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": "公司"
+          "projectName": "公司",
+          "advanceIgnored": false
         }
       },
       {
@@ -291,7 +316,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -302,7 +328,8 @@
           "reminderTime": "09:00",
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -315,7 +342,8 @@
           "tagNames": [
             "工作"
           ],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -328,7 +356,8 @@
           "tagNames": [
             "工作"
           ],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -339,7 +368,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": "公司"
+          "projectName": "公司",
+          "advanceIgnored": false
         }
       },
       {
@@ -350,7 +380,8 @@
           "reminderTime": null,
           "priority": "high",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -361,7 +392,8 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
         }
       },
       {
@@ -372,7 +404,20 @@
           "reminderTime": null,
           "priority": "none",
           "tagNames": [],
-          "projectName": null
+          "projectName": null,
+          "advanceIgnored": false
+        }
+      },
+      {
+        "id": "quick-add-advance-crosses-midnight",
+        "actual": {
+          "title": "开会",
+          "dueDate": "2026-11-18",
+          "reminderTime": "09:00",
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null,
+          "advanceIgnored": true
         }
       }
     ],

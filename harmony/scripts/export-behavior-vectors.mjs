@@ -150,7 +150,8 @@ const results = {
         reminderTime: nullable(parsed.reminderTime),
         priority: parsed.priority,
         tagNames: parsed.tagNames,
-        projectName: nullable(parsed.projectName)
+        projectName: nullable(parsed.projectName),
+        advanceIgnored: parsed.advanceIgnored
       }
     };
   }),

@@ -27,7 +27,7 @@
 
 | 领域 | 共享决定 |
 | --- | --- |
-| 提醒 | 窗口 366 天、每任务 32、稍后 10 分钟、`HH:mm` 时钟规范化、完成后同步；全局 128 是 HarmonyOS reminderAgent 平台上限 |
+| 提醒 | 窗口 366 天、每任务 32、稍后 10 分钟、`HH:mm` 时钟规范化、完成后同步；全局 128 是 HarmonyOS reminderAgent 平台上限，Android 不设人为上限 |
 | 重复 | 最大实例 2000、扫描上限、日历展开上限 2000、支持类型含 `ebbinghaus`、艾宾浩斯间隔 |
 | 默认元数据 | 工作/学习/生活三个分类，收集箱清单与颜色 |
 | 同步 | 后台目标 15 分钟、平台下限（Android 15 / HarmonyOS 120）、前台节流 60 秒、拉取 200/50 页、HTTP 独占、冲突判定与本机回声确认、字段级冲突差异；推送批量/重试是 Android WorkManager 机制，HarmonyOS 单条推送 |
@@ -35,7 +35,7 @@
 | 状态 | 冷启动恢复五个主分区、恢复开关、手动排序间隔 1024、完成撤销版本守卫、账号清理范围 |
 | 搜索 | 全局与视图内搜索字段（标题/备注/链接/检查项/标签/看板状态）、排除外部日历、# 标签前缀 |
 | 周回顾 | 排除 abandoned、未完成按标题补排序、下周窗口 7 天 |
-| 排序 | 置顶在前、日期/时间/优先级/标题顺序和未安排日期置后，由 5 条共享向量锁定；创建时间顺序尚未加向量 |
+| 排序 | 置顶在前、日期/时间/优先级/标题/创建时间顺序和未安排日期置后，由 7 条共享向量锁定 |
 | 小组件 | 今天/接下来 7 天、逾期 60/400 天扫描、周卡片 5 天/4 条/5 字；HarmonyOS 周卡片标题按自身布局 |
 | 呈现 | 底部表单 280ms/24dp、星期从周一开始 |
 | 布局 | 大字号阈值 1.4、内联搜索 350、字号倍率 |
@@ -78,35 +78,39 @@
 
 - 通知调度：Android AlarmManager/WorkManager；HarmonyOS reminderAgent/WorkScheduler。
 - 后台周期：Android WorkManager 下限 15 分钟；HarmonyOS WorkScheduler 下限 2 小时。共享目标 + 平台下限已写入 `control-policy.json`。
-- 提醒总量：HarmonyOS reminderAgent 需要 128 条上限；Android 按任务调度，暂未强加全局上限。
-- 返回栈宿主：Compose BackHandler 与 ArkUI `onBackPress` 的注册方式不同，顺序表仍是两端各自接线。
+- 提醒总量：HarmonyOS reminderAgent 需要 128 条平台上限；Android AlarmManager 可以逐任务调度，产品决定不设人为全局上限，避免静默丢弃提醒。
+- 返回栈宿主：Compose BackHandler 与 ArkUI `onBackPress` 的注册方式不同；可见返回顺序由共享导航规范约束，注册机制留在各端宿主。
+- 推送传输：HarmonyOS 逐任务 mutation 以确认每条回声，Android 按批推送；两端都保留 `syncMaxRetries` 语义，HarmonyOS 已在网络/限流/服务端错误上做重试。
 - 键盘、系统权限、文件选择器、通知渠道外观。
 
 ## 5. 行为级统一进展
 
 本批已经把以下行为拉入共享向量或共享模板：
 
-1. **快速添加解析**：`behavior-vectors.json` 现有 33 条快速添加输入，两端逐条比对；修复了纯链接标题、中文相邻文本去词、多个 @/优先级 token、中文紧邻 #标签/@清单、数字边界、跨年中文日期、周几/周末/相对天数和提前提醒。解析代码仍是两端各自实现，但输出由同一组向量锁定。
+1. **快速添加解析**：`behavior-vectors.json` 现有 34 条快速添加输入，两端逐条比对；修复了纯链接标题、中文相邻文本去词、多个 @/优先级 token、中文紧邻 #标签/@清单、数字边界、跨年中文日期、周几/周末/相对天数和提前提醒。解析代码仍是两端各自实现，但输出由同一组向量锁定。
 2. **筛选**：新增 13 条匹配向量，覆盖项目/分类/标签/优先级、abandoned、完成、删除、今天/逾期/未来 7 天/无日期；Android 未保存筛选的清单页也改为按日期范围展开重复实例。
 3. **搜索**：搜索字段进入 `control-policy.json`；两端全局搜索和视图内搜索读取同一字段表，HarmonyOS 视图内搜索从“标题+备注”补齐为六类字段，并统一 `#标签`、默认和自定义看板列名。
 4. **周回顾**：排除 abandoned（含下周截止）、未完成标题按同一字符串序补排序、下周窗口进入共享策略；两端补齐。
 5. **小组件**：今天/接下来的天数、逾期扫描窗口、周卡片天数和可见条数进入共享策略；Android 仍在三槽布局使用 6 字标题，HarmonyOS 周卡片按自身布局显示完整标题。
 6. **同步摘要**：成功/失败前缀和 HTTP 摘要模板进入共享策略，两端按同一模板生成；无冲突时不再显示“0 个冲突待处理”，Android 不再显示重复数（HarmonyOS 本来不显示）。
 7. **提醒完成后的同步**：HarmonyOS 用独立 workId 启动一次后台同步，Ability 已接受该 workId 并释放对应工作；Android 也按 `reminderSyncAfterComplete` 开关执行。
-8. **外部日历缓存 TTL / 超时**：HarmonyOS 读取 TTL 和超时；Android 读取连接/读取超时和同步窗口。`readPastYears/readFutureYears/maxEvents/maxCalendars` 目前只由 HarmonyOS 强制。
+8. **外部日历缓存 TTL / 超时**：HarmonyOS 读取 TTL 和超时；Android 读取连接/读取超时和同步窗口。`readPastYears/readFutureYears` 仍只由 HarmonyOS 用于缓存读取；`maxEvents/maxCalendars/maxWindowDays` 已在两端强制。
 9. **同步冲突**：共享 `syncPullDecision` 判定 ignore/acknowledge/conflict/apply；Android v22 增加 `updated_by` 和 `local_version`，冲突界面按 `syncConflictFields` 显示字段级差异，鸿蒙也改为调用同一判定函数。
-10. **完成撤销**：Android 撤销前比较 `updatedAt` 与 `localVersion`，任务被同步或编辑后提示“任务已更新，无法撤销”，与鸿蒙的版本守卫一致。
+10. **完成撤销**：Android 撤销前按 `CompletionTarget` 查系列行并比较 `localVersion`，任务被同步或编辑后提示“任务已更新，无法撤销”；重复实例也能正确撤销。
 11. **账号切换清理**：`clearTaskScopedPreferences`、`reseedDefaultsAfterClear`、`cancelNotificationsAfterClear` 进入共享策略；鸿蒙清理任务筛选/日历/矩阵选择和主分区恢复点并取消提醒，Android 继续清理 `task_ui_state` 和通知。
-12. **排序**：置顶、日期/时间、优先级、标题和未安排日期置后由 6 条共享排序向量锁定；两端排序键都改为空日期最后，并把仅设置 endDate 的任务按结束日参与排序；显示层仍保留各端原有日期字段。
+12. **排序**：置顶、日期/时间/优先级/标题/创建时间和未安排日期置后由 7 条共享排序向量锁定；两端排序键都改为空日期最后，并把仅设置 endDate 的任务按结束日参与排序。
+13. **跨午夜提前提醒**：产品决定不启用跨天提前；`明天9点 提前12小时` 保留任务和 09:00 提醒，预览显示“跨天提前提醒未启用”，不再生成错误的前一天 21:00 提醒。
+14. **外部日历本地上限**：Android 现在同样读取订阅数、日历数、日程数和窗口天数上限。
 
-以下仍未完成，属于结构性或下一批范围（也是“共享源已声明但未接线”的主要部分）：
+以下不再列为行为缺口，只记录平台机制和既有结构债：
 
-1. **返回栈顺序**：Compose BackHandler 与 ArkUI `onBackPress` 的注册顺序仍是两端各自接线。
-2. **提醒总量**：HarmonyOS reminderAgent 需要 128 条全局上限；Android 仍按任务调度，未强加全局上限。
-3. **平台机制换算**：HarmonyOS 按单条 mutation 推送以逐条确认服务端回声；`syncPushBatch` 和 WorkManager 重试只在 Android 生效。外部日历 `readPastYears/readFutureYears/maxEvents/maxCalendars` 只在 HarmonyOS 强制；Android 未设置同样的本地硬上限。`drawerEdge`、`calendarPagerSwipe/calendarPan` 等共享值仍未全部接到生产分支。
-4. **快速添加跨午夜提前提醒**：`明天9点 提前12小时` 两端目前都得到当天 21:00，没有把提醒日期回退到前一天；这需要给解析结果增加提醒日期字段，未在本批处理。
+1. **返回栈注册**：Compose BackHandler 与 ArkUI `onBackPress` 的注册方式不同；可见返回顺序由共享导航规范约束。
+2. **推送传输**：HarmonyOS 逐任务 mutation 确认回声，Android 按批推送；两端都按共享重试次数处理可重试错误。
+3. **提醒总量**：Android 不设人为全局上限，HarmonyOS 使用 reminderAgent 的 128 条平台上限。
+4. **MainActivity 结构债**：2119 行，2000 行结构门禁仍未通过；本轮已把撤销守卫移出主文件，但存量仍超限。
+5. **设备验收**：未做。
 
-这些项需要下一批继续，不能因为常量或向量共享就声称行为已经完全一致。
+行为级控制项已没有未决项；不能因为共享策略通过就声称界面已经设备验收。
 
 ## 6. 为什么会出现这些问题
 

@@ -252,6 +252,32 @@ export class SyncEngine {
     listeners.forEach((listener: SyncStatusListener) => listener(outcome));
   }
 
+  private async pushWithRetry(
+    client: HttpSyncClient,
+    token: string,
+    payload: PushRequestJson
+  ): Promise<PushHttpResult> {
+    let lastError: Error | undefined = undefined;
+    for (let attempt = 0; attempt <= QhControlPolicy.syncMaxRetries; attempt += 1) {
+      try {
+        return await client.push(token, payload);
+      } catch (error) {
+        const thrown = error instanceof Error ? error : new Error(String(error));
+        lastError = thrown;
+        const httpError = asHttpError(thrown);
+        const retryable = httpError !== undefined &&
+          [HttpErrorKind.network, HttpErrorKind.rateLimited, HttpErrorKind.server].indexOf(httpError.kind) >= 0;
+        if (!retryable || attempt >= QhControlPolicy.syncMaxRetries) {
+          throw thrown;
+        }
+        await new Promise<void>((resolve: () => void) => {
+          setTimeout(resolve, 200 * (attempt + 1));
+        });
+      }
+    }
+    throw lastError ?? new Error('push failed');
+  }
+
   private async clearLocalAccountData(requireSynced: boolean): Promise<boolean> {
     const cleared = await this.repository.clearAllLocalAccountData(requireSynced);
     if (cleared && QhControlPolicy.stateCancelNotificationsAfterClear) {
@@ -1038,7 +1064,7 @@ export class SyncEngine {
     };
     let response: PushHttpResult;
     try {
-      response = await client.push(token, { baseRevision: revision, deviceId: deviceId, mutations: [mutation] });
+      response = await this.pushWithRetry(client, token, { baseRevision: revision, deviceId: deviceId, mutations: [mutation] });
     } catch (error) {
       const failure = asHttpError(error as Object);
       if (failure?.status === 409 && failure?.code === 'TASK_PURGED') {
@@ -1188,7 +1214,7 @@ export class SyncEngine {
         deviceId: deviceId,
         mutations: [mutation]
       };
-      const response = await client.push(token, payload);
+      const response = await this.pushWithRetry(client, token, payload);
       if (response.conflict) {
         const serverEntity = this.firstConflict(response)?.serverEntity;
         if (serverEntity !== undefined) {

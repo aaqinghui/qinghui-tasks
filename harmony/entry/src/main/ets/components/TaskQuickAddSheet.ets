@@ -234,6 +234,9 @@ export struct TaskQuickAddSheet {
     if (this.parsed.reminderTime.length > 0 && !this.reminderSuppressed) {
       labels.push(`${this.parsed.reminderTime} 提醒`);
     }
+    if (this.parsed.advanceIgnored) {
+      labels.push('跨天提前提醒未启用');
+    }
     if (this.parsed.priority !== TaskPriority.none && !this.prioritySuppressed) {
       labels.push(`${TaskPriority.label(this.parsed.priority)}优先级`);
     }

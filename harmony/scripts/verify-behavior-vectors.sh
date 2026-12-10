@@ -32,4 +32,4 @@ for negative in "$REPO_ROOT"/tools/testdata/behavior-vectors/negative-*.json; do
   fi
 done
 
-echo "Behavior vectors: 66/66 compared; 6 sorting cases covered by unit tests; negative samples rejected."
+echo "Behavior vectors: 67/67 compared; 7 sorting cases covered by unit tests; negative samples rejected."
