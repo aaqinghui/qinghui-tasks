@@ -3,11 +3,16 @@ package com.qinghui.tasks
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,22 +23,30 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.qinghui.tasks.design.QhScrim
 import com.qinghui.tasks.interaction.QhInteractionRules
 
+/**
+ * Full-window bottom form host.
+ *
+ * The dialog window is always edge-to-edge and draws exactly one scrim, so the
+ * dim covers the status and navigation bar areas. The panel keeps its own
+ * entrance; the scrim fades independently over quickMs.
+ */
 @Composable
 internal fun QhBottomFormHost(
     onDismiss: () -> Unit,
     dismissOnBackdrop: Boolean,
     panelModifier: Modifier,
     shape: Shape,
-    backdrop: Color,
     color: Color,
     viewportModifier: Modifier = Modifier,
-    edgeToEdge: Boolean = false,
     entryOffset: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     content: @Composable () -> Unit,
@@ -41,13 +54,15 @@ internal fun QhBottomFormHost(
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
-            dismissOnClickOutside = dismissOnBackdrop,
+            dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = !edgeToEdge,
+            decorFitsSystemWindows = false,
         ),
     ) {
-        // The quick-input window owns the IME. Existing nested date forms keep the platform window.
-        if (edgeToEdge) QhInputSheetWindow()
+        // The window owns the IME and must not add the platform's default dim on
+        // top of our scrim. Status bar icons stay theme-driven at 32% black.
+        val dark = color.luminance() < 0.5f
+        QhInputSheetWindow(drawOwnScrim = true, lightStatus = !dark, lightNavigation = !dark)
         val offset = remember(entryOffset) { Animatable(entryOffset.value) }
         if (entryOffset > 0.dp) {
             LaunchedEffect(entryOffset) {
@@ -55,25 +70,34 @@ internal fun QhBottomFormHost(
             }
         }
         Box(Modifier.fillMaxSize()) {
-            val dismiss = if (dismissOnBackdrop) {
-                Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                )
-            } else Modifier
-            Box(Modifier.matchParentSize().background(backdrop).then(dismiss))
+            QhScrim(
+                alpha = QhInteractionRules.scrimAlpha("bottomSheet"),
+                onClick = if (dismissOnBackdrop) onDismiss else null,
+                onClickLabel = "关闭面板",
+            )
             Box(
-                Modifier.fillMaxSize().then(viewportModifier).clipToBounds(),
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .statusBarsPadding()
+                    .then(viewportModifier)
+                    .clipToBounds(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Surface(
-                    modifier = panelModifier.graphicsLayer { translationY = offset.value.dp.toPx() },
+                    modifier = panelModifier
+                        // A tap on empty panel space must not reach the scrim behind it.
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope { while (true) { awaitPointerEvent() } }
+                        }
+                        .graphicsLayer { translationY = offset.value.dp.toPx() },
                     shape = shape,
                     color = color,
                     shadowElevation = shadowElevation,
-                    content = content,
-                )
+                ) {
+                    // Keep the panel background continuous behind the navigation
+                    // bar; only its content avoids the gesture area.
+                    Box(Modifier.fillMaxWidth().navigationBarsPadding()) { content() }
+                }
             }
         }
     }

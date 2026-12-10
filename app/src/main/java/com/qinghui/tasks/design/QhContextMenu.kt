@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,11 +50,10 @@ internal fun QhContextMenu(
         dismissOnBackdrop = true,
         panelModifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = QhRadius.xl, topEnd = QhRadius.xl),
-        backdrop = Color.Black.copy(alpha = 0.3f),
         color = AppSurface,
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding()
+            Modifier.fillMaxWidth()
                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
                 .testTag("qh-context-menu"),
             verticalArrangement = Arrangement.spacedBy(2.dp),

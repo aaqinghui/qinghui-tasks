@@ -16,6 +16,7 @@ export class QhInteractionRules {
   static readonly sheetMillis: number = 280;
   static readonly standardMillis: number = 180;
   static readonly emphasizedMillis: number = 260;
+  static readonly scrimMillis: number = 140;
   static readonly shortFeedbackMillis: number = 4000;
   static readonly completionFeedbackMillis: number = 1500;
   static readonly completionHoldMillis: number = 420;
@@ -27,6 +28,7 @@ export class QhInteractionRules {
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;
   private static readonly taskDetailDraftCap: number = 0.95;
+  static readonly scrimOverlay: number = 0.32;
   static readonly pullRefreshIndicatorHeight: number = 32;
   static readonly pullRefreshTriggerDistance: number = 48;
   static readonly pullRefreshMaxDistance: number = 96;
@@ -143,6 +145,42 @@ export class QhInteractionRules {
   static taskDetailCompactCap(windowHeight: number, statusTop: number, canExpand: boolean): number {
     const ratio = canExpand ? QhInteractionRules.taskDetailReadingCap : QhInteractionRules.taskDetailDraftCap;
     return Math.min(windowHeight * ratio, Math.max(0, windowHeight - statusTop));
+  }
+
+  static scrimAlpha(surface: string): number {
+    switch (surface) {
+      case 'bottomSheet': return QhInteractionRules.scrimOverlay;
+      case 'dialog': return QhInteractionRules.scrimOverlay;
+      case 'taskDetail': return QhInteractionRules.taskDetailScrim;
+      case 'drawer': return QhInteractionRules.scrimOverlay;
+      case 'bottomMenu': return QhInteractionRules.scrimOverlay;
+      case 'systemDialog': return QhInteractionRules.scrimOverlay;
+      default: return QhInteractionRules.scrimOverlay;
+    }
+  }
+
+  static scrimTintsStatusBar(surface: string): boolean {
+    switch (surface) {
+      case 'bottomSheet': return true;
+      case 'dialog': return true;
+      case 'taskDetail': return true;
+      case 'drawer': return false;
+      case 'bottomMenu': return true;
+      case 'systemDialog': return true;
+      default: return true;
+    }
+  }
+
+  static scrimTintsNavigationBar(surface: string): boolean {
+    switch (surface) {
+      case 'bottomSheet': return false;
+      case 'dialog': return true;
+      case 'taskDetail': return false;
+      case 'drawer': return false;
+      case 'bottomMenu': return false;
+      case 'systemDialog': return true;
+      default: return true;
+    }
   }
 
   static settingsCompletedModeTitle(mode: string): string {

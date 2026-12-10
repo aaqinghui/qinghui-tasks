@@ -8,6 +8,7 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.*
 import com.qinghui.tasks.design.qhPageTween
+import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -81,7 +82,7 @@ internal fun DrawerNavigationHost(
                             val offset = state.currentOffset
                             if (drawerWidth > 0 && offset.isFinite()) {
                                 val progress = (1f + offset / drawerWidth).coerceIn(0f, 1f)
-                                drawRect(Color.Black.copy(alpha = 0.28f * progress))
+                                drawRect(Color.Black.copy(alpha = QhInteractionRules.scrimAlpha("drawer") * progress))
                             }
                         }.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "关闭侧栏") {
                             navigation.close()

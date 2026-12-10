@@ -5,6 +5,8 @@ import { QhIcon } from './QhIcon';
 import { QhIconButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { requestQhFocus } from './QhFocus';
+import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 export class AgentModelItemUi {
   id: string;
@@ -65,9 +67,27 @@ export struct QhAgentModelMenu {
   @Local open: boolean = false;
   @Local query: string = '';
   private focusOnOpen: boolean = false;
+  private sheetScrimId: number = 0;
 
   aboutToDisappear(): void {
+    this.releaseSheetScrim();
     this.open = false;
+  }
+
+  private registerSheetScrim(): void {
+    if (this.sheetScrimId === 0) {
+      this.sheetScrimId = QhSystemBarScrim.register(
+        QhInteractionRules.scrimAlpha('bottomMenu'),
+        QhInteractionRules.scrimTintsStatusBar('bottomMenu'),
+        QhInteractionRules.scrimTintsNavigationBar('bottomMenu'));
+    }
+  }
+
+  private releaseSheetScrim(): void {
+    if (this.sheetScrimId !== 0) {
+      QhSystemBarScrim.release(this.sheetScrimId);
+      this.sheetScrimId = 0;
+    }
   }
 
   private usesPopup(): boolean {
@@ -378,7 +398,11 @@ export struct QhAgentModelMenu {
       showClose: false,
       backgroundColor: qhColors(this.dark).surface,
       maskColor: qhColors(this.dark).scrim,
-      onDisappear: () => { this.closeMenu(); },
+      onAppear: () => { this.registerSheetScrim(); },
+      onDisappear: () => {
+        this.releaseSheetScrim();
+        this.closeMenu();
+      },
       onWillDismiss: (event: DismissSheetAction) => {
         this.closeMenu();
         event.dismiss();

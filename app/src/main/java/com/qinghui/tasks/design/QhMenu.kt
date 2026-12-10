@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
@@ -77,7 +78,9 @@ import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
 import com.qinghui.tasks.MutedStrong
+import com.qinghui.tasks.QhInputSheetWindow
 import com.qinghui.tasks.Surface
+import com.qinghui.tasks.interaction.QhInteractionRules
 
 internal data class QhMenuOption(
     val label: String,
@@ -226,12 +229,13 @@ internal fun QhMenu(
                     onDismissRequest = ::back,
                     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                 ) {
+                    val sheetDark = Surface.luminance() < 0.5f
+                    QhInputSheetWindow(drawOwnScrim = true, lightStatus = !sheetDark, lightNavigation = !sheetDark)
                     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                        Box(
-                            Modifier.matchParentSize().clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null, onClick = { close(restoreFocus = true) },
-                            ),
+                        QhScrim(
+                            alpha = QhInteractionRules.scrimAlpha("bottomMenu"),
+                            onClick = { close(restoreFocus = true) },
+                            onClickLabel = "关闭菜单",
                         )
                         QhSheetSurface(
                             Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.86f)
