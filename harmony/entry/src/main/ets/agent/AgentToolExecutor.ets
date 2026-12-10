@@ -5,6 +5,7 @@ import {
   AgentCandidate,
   AgentCategory,
   AgentChecklistItem,
+  AgentExternalMeta,
   AgentFilter,
   AgentMetadataSnapshot,
   AgentOperation,
@@ -435,12 +436,35 @@ export class AgentToolExecutor {
     result.tasks = page.tasks;
     result.revision = page.revision;
     result.truncated = page.truncated;
+    result.externalEvents = page.externalEvents;
+    const external = new AgentExternalMeta();
+    external.status = page.externalStatus;
+    external.from = page.externalFrom;
+    external.to = page.externalTo;
+    external.truncated = page.externalTruncated;
+    external.readOnly = true;
+    external.available = page.externalStatus === 'ok' || page.externalStatus === 'syncing';
+    external.reason = page.externalReason;
+    external.fetchedAt = page.externalFetchedAt;
+    external.coverageFrom = page.externalCoverageFrom;
+    external.coverageTo = page.externalCoverageTo;
+    result.external = external;
+    result.warnings = page.warnings;
     return result;
   }
 
   taskGet(input: TaskGetInput): AgentToolResult {
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
+    }
+    if (input.taskId.startsWith('external::')) {
+      const external = this.store.getExternalEvent(input.taskId);
+      if (external === undefined) {
+        throw notFound('外部日程不存在');
+      }
+      const result = new AgentToolResult(true);
+      result.externalEvent = external;
+      return result;
     }
     const task = this.store.getTask(input.taskId, input.includeDeleted === true);
     if (task === undefined) {
@@ -452,6 +476,7 @@ export class AgentToolExecutor {
   }
 
   taskCreate(input: TaskCreateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.parentId === null ? '' : input.parentId);
     this.requireApproval(approval, AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_create');
@@ -543,6 +568,8 @@ export class AgentToolExecutor {
   }
 
   taskUpdate(input: TaskUpdateInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.taskId);
+    this.rejectReadOnlyTaskId(input.patch.parentId === null ? '' : input.patch.parentId);
     this.requireApproval(approval, AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_update');
@@ -552,6 +579,7 @@ export class AgentToolExecutor {
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
+    this.rejectReadOnlyTaskId(input.taskId);
     validateVersion(input.expectedVersion);
     if (input.patch.present.length === 0) {
       throw invalid('patch 不能为空');
@@ -609,6 +637,7 @@ export class AgentToolExecutor {
   }
 
   taskComplete(input: TaskCompleteInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.taskId);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_complete');
@@ -618,6 +647,7 @@ export class AgentToolExecutor {
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
+    this.rejectReadOnlyTaskId(input.taskId);
     validateVersion(input.expectedVersion);
     const current = this.store.getTask(input.taskId, false);
     if (current === undefined) {
@@ -644,6 +674,7 @@ export class AgentToolExecutor {
   }
 
   taskMove(input: TaskMoveInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.taskId);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_move');
@@ -653,6 +684,7 @@ export class AgentToolExecutor {
     if (input.taskId.trim().length === 0 || input.projectId.trim().length === 0) {
       throw invalid('taskId 和 projectId 不能为空');
     }
+    this.rejectReadOnlyTaskId(input.taskId);
     validateVersion(input.expectedVersion);
     const metadata = this.store.metadata();
     this.validateProject(metadata, input.projectId);
@@ -678,6 +710,7 @@ export class AgentToolExecutor {
   }
 
   taskDelete(input: TaskDeleteInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.taskId);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_delete');
@@ -687,6 +720,7 @@ export class AgentToolExecutor {
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
+    this.rejectReadOnlyTaskId(input.taskId);
     validateVersion(input.expectedVersion);
     const current = this.store.getTask(input.taskId, true);
     if (current === undefined) {
@@ -717,6 +751,7 @@ export class AgentToolExecutor {
   }
 
   taskRestore(input: TaskRestoreInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.taskId);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_restore');
@@ -726,6 +761,7 @@ export class AgentToolExecutor {
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
+    this.rejectReadOnlyTaskId(input.taskId);
     validateVersion(input.expectedVersion);
     const current = this.store.getTask(input.taskId, true);
     if (current === undefined) {
@@ -747,6 +783,7 @@ export class AgentToolExecutor {
   }
 
   taskPurge(input: TaskPurgeInput, operationId: string, approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyTaskId(input.taskId);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_purge');
@@ -756,6 +793,7 @@ export class AgentToolExecutor {
     if (input.taskId.trim().length === 0) {
       throw invalid('taskId 不能为空');
     }
+    this.rejectReadOnlyTaskId(input.taskId);
     validateVersion(input.expectedVersion);
     const current = this.store.getTask(input.taskId, true);
     if (current === undefined) {
@@ -779,6 +817,7 @@ export class AgentToolExecutor {
 
   taskBatchReschedule(input: TaskBatchRescheduleInput, operationId: string,
     approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyBatchTargets(input.tasks);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_batch_reschedule');
@@ -821,6 +860,7 @@ export class AgentToolExecutor {
 
   taskBatchMove(input: TaskBatchMoveInput, operationId: string,
     approval: AgentApproval): AgentToolResult {
+    this.rejectReadOnlyBatchTargets(input.tasks);
     this.requireApproval(approval, AgentApproval.explicitConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, 'task_batch_move');
@@ -848,6 +888,7 @@ export class AgentToolExecutor {
       if (target.taskId.trim().length === 0) {
         throw invalid('taskId 不能为空');
       }
+      this.rejectReadOnlyTaskId(target.taskId);
       validateVersion(target.expectedVersion);
     });
   }
@@ -1592,6 +1633,7 @@ export class AgentToolExecutor {
     if (parentId === null) {
       return;
     }
+    this.rejectReadOnlyTaskId(parentId);
     if (parentId === taskId) {
       throw invalid('父任务不能是任务自身');
     }
@@ -1634,6 +1676,22 @@ export class AgentToolExecutor {
       throw invalid('operationId 不能为空');
     }
     return value;
+  }
+
+  /** External calendar entries are read-only projections; never route them into task writes. */
+  private rejectReadOnlyTaskId(taskId: string): void {
+    if (taskId.startsWith('external::')) {
+      throw new AgentToolFailure(
+        'READ_ONLY_EXTERNAL_EVENT',
+        '外部日程只读，不能修改、完成、删除或移动；可以新建一个任务来记录。'
+      );
+    }
+  }
+
+  private rejectReadOnlyBatchTargets(targets: AgentBatchTarget[]): void {
+    targets.forEach((target: AgentBatchTarget) => {
+      this.rejectReadOnlyTaskId(target.taskId);
+    });
   }
 }
 

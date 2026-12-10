@@ -121,6 +121,8 @@ function normalizedTask(task) {
     projectId: typeof task.projectId === "string" ? task.projectId : "",
     completed: task.completed === true,
     deleted: task.deleted === true,
+    readOnly: task.readOnly === true,
+    sourceName: typeof task.sourceName === "string" ? task.sourceName : "",
   };
 }
 

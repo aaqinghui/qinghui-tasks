@@ -96,6 +96,7 @@ internal fun parseToolResult(raw: JSONObject?): AgentToolResultView? {
         dueDate = task?.optString("dueDate").orEmpty(),
         dueTime = task?.optString("dueTime").orEmpty(),
         projectId = task?.optString("projectId").orEmpty(),
+        readOnly = task?.optBoolean("readOnly") == true,
         deleted = raw.optBoolean("deleted"),
         failed = raw.optBoolean("isError"),
     )

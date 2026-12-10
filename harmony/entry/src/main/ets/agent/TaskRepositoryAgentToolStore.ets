@@ -2,12 +2,15 @@ import { TaskRepository } from '../data/TaskRepository';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { AgentOperationRecord } from '../data/AgentOperationRecord';
 import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
-import { cloneTask } from '../data/TaskLogic';
+import { cloneTask, todayIso } from '../data/TaskLogic';
+import { addDaysIso } from '../data/RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, encodeChecklistItems } from '../data/TaskJson';
 import { SavedTaskFilter, decodeFilterCriteria } from '../data/TaskFilterLogic';
 import {
   AgentCategory,
   AgentChecklistItem,
+  AgentExternalEvent,
+  AgentExternalEventSnapshot,
   AgentFilter,
   AgentKanbanStatus,
   AgentMetadataSnapshot,
@@ -20,6 +23,7 @@ import {
   AgentTaskPage,
   AgentTaskQuery,
   AgentToolFailure,
+  matchesExternalEventSearch,
   matchesTaskSearch
 } from './AgentToolModels';
 import { AgentToolStore } from './AgentToolStore';
@@ -33,9 +37,19 @@ import { AgentToolStore } from './AgentToolStore';
  */
 export class TaskRepositoryAgentToolStore implements AgentToolStore {
   private repository: TaskRepository;
+  private externalSnapshotProvider: () => AgentExternalEventSnapshot;
 
-  constructor(repository: TaskRepository) {
+  constructor(
+    repository: TaskRepository,
+    externalSnapshotProvider: () => AgentExternalEventSnapshot =
+      (): AgentExternalEventSnapshot => new AgentExternalEventSnapshot()
+  ) {
     this.repository = repository;
+    this.externalSnapshotProvider = externalSnapshotProvider;
+  }
+
+  externalSnapshot(): AgentExternalEventSnapshot {
+    return this.externalSnapshotProvider();
   }
 
   metadata(): AgentMetadataSnapshot {
@@ -129,14 +143,72 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
     for (const task of filtered) {
       revision = Math.max(revision, task.updatedAt);
     }
+    const snapshot = this.externalSnapshot();
+    const includeExternal = query.status === 'all' &&
+      query.projectId === null && query.categoryId === null;
+    const today = todayIso();
+    const requestedFrom = query.from === null ? addDaysIso(today, -30) : query.from;
+    const requestedTo = query.to === null ? addDaysIso(today, 90) : query.to;
+    let status = includeExternal ? snapshot.status : 'not_included';
+    let reason = includeExternal ? snapshot.reason : '当前清单、分类或状态筛选不包含外部日程。';
+    let externalEvents: AgentExternalEvent[] = [];
+    let externalTruncated = false;
+    if (includeExternal) {
+      if ((snapshot.coverageFrom.length > 0 && requestedFrom < snapshot.coverageFrom) ||
+        (snapshot.coverageTo.length > 0 && requestedTo > snapshot.coverageTo)) {
+        status = 'cache_miss';
+        reason = '外部日历缓存未覆盖查询范围，结果可能不完整。';
+      }
+      const matched = snapshot.events
+        .filter((event: AgentExternalEvent) => event.startDate <= requestedTo && event.endDate >= requestedFrom)
+        .filter((event: AgentExternalEvent) => matchesExternalEventSearch(
+          event, query.query === null ? '' : query.query))
+        .sort((left: AgentExternalEvent, right: AgentExternalEvent): number => {
+          if (left.startDate !== right.startDate) {
+            return left.startDate < right.startDate ? -1 : 1;
+          }
+          const leftTime = left.allDay ? '00:00' : (left.startTime.length > 0 ? left.startTime : '99:99');
+          const rightTime = right.allDay ? '00:00' : (right.startTime.length > 0 ? right.startTime : '99:99');
+          if (leftTime !== rightTime) {
+            return leftTime < rightTime ? -1 : 1;
+          }
+          return left.title.localeCompare(right.title);
+        });
+      externalEvents = matched.slice(0, query.limit);
+      externalTruncated = matched.length > query.limit;
+    }
+    const warnings: string[] = [];
+    if (status === 'error' || status === 'cache_miss') {
+      warnings.push(reason);
+    }
     return new AgentTaskPage(
       limited,
       revision,
-      filtered.length > limited.length
+      filtered.length > limited.length,
+      externalEvents,
+      externalTruncated,
+      status,
+      requestedFrom,
+      requestedTo,
+      reason,
+      snapshot.fetchedAt,
+      snapshot.coverageFrom,
+      snapshot.coverageTo,
+      warnings
     );
   }
 
+  getExternalEvent(id: string): AgentExternalEvent | undefined {
+    if (!id.startsWith('external::')) {
+      return undefined;
+    }
+    return this.externalSnapshot().events.find((event: AgentExternalEvent) => event.id === id);
+  }
+
   getTask(id: string, includeDeleted: boolean): AgentTask | undefined {
+    if (id.startsWith('external::')) {
+      return undefined;
+    }
     const task = this.repository.getAgentTaskSync(id);
     if (task === undefined || (task.deleted && !includeDeleted)) {
       return undefined;

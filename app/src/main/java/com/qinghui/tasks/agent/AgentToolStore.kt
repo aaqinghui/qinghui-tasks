@@ -5,6 +5,8 @@ interface AgentToolStore {
 
     suspend fun listTasks(query: AgentTaskQuery): AgentTaskPage
 
+    suspend fun getExternalEvent(id: String): AgentExternalEvent?
+
     suspend fun getTask(id: String, includeDeleted: Boolean = false): AgentTask?
 
     suspend fun createTask(task: AgentTask): AgentMutation

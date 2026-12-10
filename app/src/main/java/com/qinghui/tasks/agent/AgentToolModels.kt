@@ -268,7 +268,66 @@ data class AgentTaskPage(
     val tasks: List<AgentTask>,
     val revision: Long,
     val truncated: Boolean,
+    val externalEvents: List<AgentExternalEvent> = emptyList(),
+    val externalTruncated: Boolean = false,
+    val externalStatus: String = "not_configured",
+    val externalFrom: String = "",
+    val externalTo: String = "",
+    val externalReason: String = "",
+    val externalFetchedAt: String = "",
+    val externalCoverageFrom: String = "",
+    val externalCoverageTo: String = "",
+    val warnings: List<String> = emptyList(),
 )
+
+/** Read-only external calendar event; returned beside tasks, never as a writable task. */
+data class AgentExternalEvent(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val location: String = "",
+    val startDate: String,
+    val endDate: String,
+    val startTime: String = "",
+    val endTime: String = "",
+    val allDay: Boolean = false,
+    val timezone: String = "",
+    val status: String = "confirmed",
+    val sourceName: String = "",
+    val calendarName: String = "",
+    val calendarColor: String = "#5479D4",
+    val recurring: Boolean = false,
+    val url: String = "",
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "id" to id,
+        "title" to title,
+        "description" to description,
+        "location" to location,
+        "startDate" to startDate,
+        "endDate" to endDate,
+        "startTime" to startTime,
+        "endTime" to endTime,
+        "allDay" to allDay,
+        "timezone" to timezone,
+        "status" to status,
+        "source" to "external_calendar",
+        "sourceName" to sourceName,
+        "calendarName" to calendarName,
+        "calendarColor" to calendarColor,
+        "recurring" to recurring,
+        "url" to url,
+        "readOnly" to true,
+    )
+}
+
+/** Keyword matching for external events: title, description, location, source and calendar. */
+fun AgentExternalEvent.matchesSearch(query: String): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    fun String?.hit(): Boolean = this?.contains(needle, ignoreCase = true) == true
+    return title.hit() || description.hit() || location.hit() || sourceName.hit() || calendarName.hit()
+}
 
 data class AgentMutation(
     val task: AgentTask,

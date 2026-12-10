@@ -76,6 +76,9 @@ assert.equal(invalidClock.date, invalidZone.date);
 const withTools = buildInstructions(shanghai, { tools: all, promptTemplate: "" });
 assert.match(withTools, /时区：Asia\/Shanghai/);
 assert.match(withTools, /先调用 current_time/);
+assert.match(withTools, /task_list 同时返回 tasks 和 externalEvents/);
+assert.match(withTools, /合并成一条时间线/);
+assert.match(withTools, /external\.status 不是 ok/);
 assert.doesNotMatch(withTools, /当前时间：/);
 assert.doesNotMatch(withTools, /2026-12-08 20:34/);
 assert.doesNotMatch(withTools, /本轮没有可用工具/);
@@ -87,6 +90,7 @@ const withoutTimeTool = buildInstructions(shanghai, {
 });
 assert.match(withoutTimeTool, /本轮没有 current_time 工具/);
 assert.doesNotMatch(withoutTimeTool, /先调用 current_time/);
+assert.match(withoutTimeTool, /task_list 同时返回 tasks 和 externalEvents/);
 
 const withoutTools = buildInstructions(shanghai, { tools: [], promptTemplate: "" });
 assert.match(withoutTools, /本轮没有可用工具/);

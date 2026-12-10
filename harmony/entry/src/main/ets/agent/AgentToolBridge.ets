@@ -4,6 +4,8 @@ import {
   AgentBatchTarget,
   AgentCategory,
   AgentChecklistItem,
+  AgentExternalEvent,
+  AgentExternalMeta,
   AgentFilter,
   AgentMetadataSnapshot,
   AgentProject,
@@ -320,6 +322,9 @@ class AgentTaskJson {
 class AgentToolData {
   task: AgentTaskJson | null = null;
   tasks: AgentTaskJson[] | null = null;
+  externalEvents: AgentExternalEvent[] | null = null;
+  externalEvent: AgentExternalEvent | null = null;
+  external: AgentExternalMeta | null = null;
   metadata: AgentMetadataSnapshot | null = null;
   project: AgentProject | null = null;
   category: AgentCategory | null = null;
@@ -731,6 +736,9 @@ function dataFromResult(result: AgentToolResult): AgentToolData {
     data.tasks = tasks;
   }
   data.metadata = result.metadata;
+  data.externalEvents = result.externalEvents;
+  data.externalEvent = result.externalEvent;
+  data.external = result.external;
   data.project = result.project;
   data.category = result.category;
   data.tag = result.tag;

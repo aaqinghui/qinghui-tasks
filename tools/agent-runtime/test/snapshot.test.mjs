@@ -204,7 +204,61 @@ assert.equal(
   summarizeToolResult("task_list", { tasks: [{}], truncated: true }, false),
   "共 1 条任务，结果已截断",
 );
-assert.equal(summarizeToolResult("task_list", { tasks: [] }, false), "没有匹配的任务");
+assert.equal(summarizeToolResult("task_list", { tasks: [] }, false), "没有匹配的任务或外部日程");
+assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [],
+    external: { status: "not_configured", reason: "尚未配置外部日历。" },
+  }, false),
+  "没有匹配的任务，外部日历不可用",
+);
+assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [{ title: "交周报" }],
+    externalEvents: [{ title: "飞书评审", readOnly: true }],
+  }, false),
+  "共 1 条任务、1 条外部日程",
+);
+assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [],
+    externalEvents: [{ title: "飞书评审", readOnly: true }],
+  }, false),
+  "共 1 条外部日程",
+);
+assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [{ title: "交周报" }],
+    externalEvents: [{ title: "飞书评审", readOnly: true }],
+    externalTruncated: true,
+  }, false),
+  "共 1 条任务、1 条外部日程，结果已截断",
+);
+assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [{ title: "交周报" }],
+    external: { status: "error", reason: "外部日历读取失败。" },
+  }, false),
+  "共 1 条任务，外部日历不可用",
+);
+assert.equal(
+  summarizeToolResult("task_list", {
+    tasks: [],
+    externalEvents: [{ title: "飞书评审", readOnly: true }],
+    external: { status: "syncing" },
+  }, false),
+  "共 1 条外部日程，外部日历同步中",
+);
+assert.equal(
+  summarizeToolResult("task_get", {
+    externalEvent: { id: "external::evt_1", title: "飞书评审", readOnly: true },
+  }, false),
+  "外部日程 · 只读",
+);
+assert.equal(
+  summarizeToolInput("task_list", { from: "2026-12-01", to: "2026-12-31" }),
+  "查询2026-12-01 至 2026-12-31",
+);
 assert.equal(
   summarizeToolResult("current_time", {
     datetime: "2026-12-08 20:34",

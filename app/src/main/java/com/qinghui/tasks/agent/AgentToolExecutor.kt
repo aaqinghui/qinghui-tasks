@@ -1,5 +1,6 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.data.EXTERNAL_CALENDAR_ID_PREFIX
 import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.syncRepeatAnchorMap
 import com.qinghui.tasks.validateLunarRepeat
@@ -82,18 +83,37 @@ class AgentToolExecutor(
                 "tasks" to page.tasks.map { it.toMap() },
                 "revision" to page.revision,
                 "truncated" to page.truncated,
+                "externalEvents" to page.externalEvents.map { it.toMap() },
+                "external" to mapOf(
+                    "status" to page.externalStatus,
+                    "from" to page.externalFrom,
+                    "to" to page.externalTo,
+                    "truncated" to page.externalTruncated,
+                    "readOnly" to true,
+                    "available" to (page.externalStatus == "ok" || page.externalStatus == "syncing"),
+                    "reason" to page.externalReason,
+                    "fetchedAt" to page.externalFetchedAt,
+                    "coverageFrom" to page.externalCoverageFrom,
+                    "coverageTo" to page.externalCoverageTo,
+                ),
+                "warnings" to page.warnings,
             ),
         )
     }
 
     private suspend fun taskGet(call: AgentToolCall): AgentToolResult {
         val taskId = call.arguments.requireString("taskId")
+        if (taskId.startsWith(EXTERNAL_CALENDAR_ID_PREFIX)) {
+            val event = store.getExternalEvent(taskId) ?: throw notFound("外部日程不存在")
+            return ok(mapOf("externalEvent" to event.toMap(), "readOnly" to true))
+        }
         val includeDeleted = call.arguments.optionalBoolean("includeDeleted") ?: false
         val task = store.getTask(taskId, includeDeleted) ?: throw notFound("任务不存在")
         return ok(task.toMap())
     }
 
     private suspend fun taskCreate(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("parentId").orEmpty())
         requireApproval(call, AgentApproval.PREVIEW_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_create")
@@ -183,6 +203,9 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskUpdate(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
+        val patchedParentId = call.arguments.mapValue("patch")?.get("parentId") as? String
+        rejectReadOnlyTaskId(patchedParentId.orEmpty())
         requireApproval(call, AgentApproval.PREVIEW_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_update")
@@ -190,6 +213,7 @@ class AgentToolExecutor(
             return ok(replayed(previous))
         }
         val taskId = call.arguments.requireString("taskId")
+        rejectReadOnlyTaskId(taskId)
         val expectedVersion = call.arguments.requireVersion()
         val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
         validatePatch(patch)
@@ -246,6 +270,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskComplete(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_complete")
@@ -253,6 +278,7 @@ class AgentToolExecutor(
             return ok(replayed(previous))
         }
         val taskId = call.arguments.requireString("taskId")
+        rejectReadOnlyTaskId(taskId)
         val expectedVersion = call.arguments.requireVersion()
         val completed = call.arguments.requireBoolean("completed")
         val current = store.getTask(taskId) ?: throw notFound("任务不存在")
@@ -279,6 +305,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskMove(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_move")
@@ -308,6 +335,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskDelete(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_delete")
@@ -315,6 +343,7 @@ class AgentToolExecutor(
             return ok(replayed(previous))
         }
         val taskId = call.arguments.requireString("taskId")
+        rejectReadOnlyTaskId(taskId)
         val expectedVersion = call.arguments.requireVersion()
         val current = store.getTask(taskId, includeDeleted = true) ?: throw notFound("任务不存在")
         savePending(previous, operationId, "task_delete", taskId, expectedVersion, call.arguments)
@@ -341,6 +370,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskRestore(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_restore")
@@ -348,6 +378,7 @@ class AgentToolExecutor(
             return ok(replayed(previous))
         }
         val taskId = call.arguments.requireString("taskId")
+        rejectReadOnlyTaskId(taskId)
         val expectedVersion = call.arguments.requireVersion()
         val current = store.getTask(taskId, includeDeleted = true) ?: throw notFound("任务不存在")
         savePending(previous, operationId, "task_restore", taskId, expectedVersion, call.arguments)
@@ -366,6 +397,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskPurge(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyTaskId(call.arguments.optionalString("taskId").orEmpty())
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_purge")
@@ -373,6 +405,7 @@ class AgentToolExecutor(
             return ok(replayed(previous))
         }
         val taskId = call.arguments.requireString("taskId")
+        rejectReadOnlyTaskId(taskId)
         val expectedVersion = call.arguments.requireVersion()
         val current = store.getTask(taskId, includeDeleted = true) ?: throw notFound("任务不存在")
         if (!current.deleted) {
@@ -394,6 +427,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskBatchReschedule(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyBatchTargets(call.arguments)
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_batch_reschedule")
@@ -416,6 +450,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun taskBatchMove(call: AgentToolCall): AgentToolResult {
+        rejectReadOnlyBatchTargets(call.arguments)
         requireApproval(call, AgentApproval.EXPLICIT_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, "task_batch_move")
@@ -472,6 +507,7 @@ class AgentToolExecutor(
             val values = item as? Map<*, *> ?: throw invalid("tasks 的每一项必须是对象")
             val taskId = (values["taskId"] as? String)?.trim().orEmpty()
             if (taskId.isEmpty()) throw invalid("taskId 不能为空")
+            rejectReadOnlyTaskId(taskId)
             val version = (values["expectedVersion"] as? Number)?.toLong()
                 ?: throw invalid("expectedVersion 必须是正整数")
             if (version < 1) throw invalid("expectedVersion 必须是正整数")
@@ -1055,6 +1091,7 @@ class AgentToolExecutor(
     /** A parent must exist, must not be the task itself, and its chain must not loop or exceed 32 hops. */
     private suspend fun validateParent(parentId: String?, taskId: String) {
         if (parentId == null) return
+        rejectReadOnlyTaskId(parentId)
         if (parentId == taskId) {
             throw invalid("父任务不能是任务自身")
         }
@@ -1104,6 +1141,24 @@ class AgentToolExecutor(
     private fun requireOperationId(call: AgentToolCall): String {
         return call.operationId?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw invalid("operationId 不能为空")
+    }
+
+    /** External calendar entries are read-only projections; never route them into task writes. */
+    private fun rejectReadOnlyTaskId(taskId: String) {
+        if (taskId.startsWith(EXTERNAL_CALENDAR_ID_PREFIX)) {
+            throw AgentToolFailure(
+                "READ_ONLY_EXTERNAL_EVENT",
+                "外部日程只读，不能修改、完成、删除或移动；可以新建一个任务来记录。",
+            )
+        }
+    }
+
+    private fun rejectReadOnlyBatchTargets(args: Map<String, Any?>) {
+        val raw = args["tasks"] as? List<*> ?: return
+        raw.forEach { item ->
+            val taskId = ((item as? Map<*, *>)?.get("taskId") as? String)?.trim().orEmpty()
+            if (taskId.isNotEmpty()) rejectReadOnlyTaskId(taskId)
+        }
     }
 
     private fun deterministicTaskId(operationId: String): String {

@@ -10,9 +10,13 @@ import org.json.JSONObject
 
 class ExternalCalendarStore(
     context: Context,
-    databaseName: String = "qinghui_external_calendars.db",
+    databaseName: String = DATABASE_NAME,
 ) {
     private val helper = ExternalCalendarDatabase(context.applicationContext, databaseName)
+
+    companion object {
+        const val DATABASE_NAME = "qinghui_external_calendars.db"
+    }
 
     fun subscriptions(): List<ExternalCalendarSubscription> {
         val rows = mutableListOf<ExternalCalendarSubscription>()
@@ -90,6 +94,21 @@ class ExternalCalendarStore(
         return rows
     }
 
+    fun event(id: String): ExternalEventOccurrence? {
+        if (id.isBlank()) return null
+        helper.readableDatabase.rawQuery(
+            """SELECT id, subscription_id, calendar_id, calendar_name, calendar_color, uid,
+                      recurrence_id, title, description, location, start_date, end_date,
+                      start_time, end_time, all_day, timezone, status, url, source_name, recurring
+               FROM external_events
+               WHERE id = ?
+               LIMIT 1""",
+            arrayOf(id),
+        ).use { cursor ->
+            return if (cursor.moveToNext()) cursor.toEvent() else null
+        }
+    }
+
     fun replaceEvents(events: List<ExternalEventOccurrence>) {
         helper.writableDatabase.beginTransaction()
         try {
@@ -106,21 +125,65 @@ class ExternalCalendarStore(
     }
 
     fun replaceEventsInRange(events: List<ExternalEventOccurrence>, from: String, to: String) {
-        helper.writableDatabase.beginTransaction()
+        val db = helper.writableDatabase
+        db.beginTransaction()
         try {
-            helper.writableDatabase.delete(
+            db.delete(
                 "external_events",
                 "start_date <= ? AND end_date >= ?",
                 arrayOf(to, from),
             )
             events.forEach { event ->
-                helper.writableDatabase.insertWithOnConflict(
+                db.insertWithOnConflict(
                     "external_events", null, event.toValues(), SQLiteDatabase.CONFLICT_REPLACE,
                 )
             }
-            helper.writableDatabase.setTransactionSuccessful()
+            recordCoverage(db, from, to)
+            db.setTransactionSuccessful()
         } finally {
-            helper.writableDatabase.endTransaction()
+            db.endTransaction()
+        }
+    }
+
+    /** Cached ranges are recorded only after a range replacement succeeds. */
+    fun coverage(): List<ExternalCalendarCoverage> {
+        val rows = mutableListOf<ExternalCalendarCoverage>()
+        helper.readableDatabase.rawQuery(
+            "SELECT from_date, to_date FROM external_sync_coverage",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                rows += ExternalCalendarCoverage(
+                    from = cursor.getString(0).orEmpty(),
+                    to = cursor.getString(1).orEmpty(),
+                )
+            }
+        }
+        return mergeExternalCalendarCoverage(rows)
+    }
+
+    private fun recordCoverage(db: SQLiteDatabase, from: String, to: String) {
+        val existing = mutableListOf<ExternalCalendarCoverage>()
+        db.rawQuery("SELECT from_date, to_date FROM external_sync_coverage", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                existing += ExternalCalendarCoverage(
+                    from = cursor.getString(0).orEmpty(),
+                    to = cursor.getString(1).orEmpty(),
+                )
+            }
+        }
+        existing += ExternalCalendarCoverage(from, to)
+        db.delete("external_sync_coverage", null, null)
+        mergeExternalCalendarCoverage(existing).forEach { interval ->
+            db.insertWithOnConflict(
+                "external_sync_coverage",
+                null,
+                ContentValues().apply {
+                    put("from_date", interval.from)
+                    put("to_date", interval.to)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
         }
     }
 
@@ -169,6 +232,7 @@ class ExternalCalendarStore(
         helper.writableDatabase.beginTransaction()
         try {
             helper.writableDatabase.delete("external_events", null, null)
+            helper.writableDatabase.delete("external_sync_coverage", null, null)
             helper.writableDatabase.delete("external_subscriptions", null, null)
             helper.writableDatabase.setTransactionSuccessful()
         } finally {
@@ -263,7 +327,7 @@ private fun ExternalEventOccurrence.toValues(): ContentValues = ContentValues().
 }
 
 private class ExternalCalendarDatabase(context: Context, databaseName: String) :
-    SQLiteOpenHelper(context, databaseName, null, 1) {
+    SQLiteOpenHelper(context, databaseName, null, DATABASE_VERSION) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE external_subscriptions (
@@ -306,7 +370,23 @@ private class ExternalCalendarDatabase(context: Context, databaseName: String) :
             )""".trimIndent(),
         )
         db.execSQL("CREATE INDEX external_events_range_idx ON external_events(start_date, end_date)")
+        createCoverageTable(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            createCoverageTable(db)
+        }
+    }
+
+    private fun createCoverageTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS external_sync_coverage (
+                from_date TEXT PRIMARY KEY NOT NULL,
+                to_date TEXT NOT NULL
+            )""".trimIndent(),
+        )
+    }
 }
+
+private const val DATABASE_VERSION = 2

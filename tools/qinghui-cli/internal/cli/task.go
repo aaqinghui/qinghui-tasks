@@ -188,7 +188,7 @@ func newTaskListCommand(app *App) *cobra.Command {
 	var limit int
 	command := &cobra.Command{
 		Use:   "list",
-		Short: "列出任务",
+		Short: "列出任务和外部只读日程",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if status != "" && status != "open" && status != "completed" && status != "all" && status != "deleted" {
@@ -201,13 +201,18 @@ func newTaskListCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			includeExternal := status == "all" && !completed && project == "" && category == ""
+			requestLimit := limit
+			if includeExternal && requestLimit < 1000 {
+				requestLimit = 1000
+			}
 			filters := url.Values{}
 			setIf(filters, "from", from)
 			setIf(filters, "to", to)
 			setIf(filters, "projectId", project)
 			setIf(filters, "categoryId", category)
 			setIf(filters, "q", query)
-			filters.Set("limit", fmt.Sprint(limit))
+			filters.Set("limit", fmt.Sprint(requestLimit))
 			if status == "deleted" {
 				filters.Set("deleted", "true")
 			} else if completed || status == "completed" {
@@ -219,14 +224,45 @@ func newTaskListCommand(app *App) *cobra.Command {
 			if err := client.Get(cmd.Context(), "/v1/tasks", filters, &response); err != nil {
 				return err
 			}
-			if len(response.Tasks) == limit {
-				app.Warn(fmt.Sprintf("结果已达到 limit=%d，可能还有未显示任务。", limit))
+			if includeExternal {
+				events, meta, externalErr := fetchExternalEvents(
+					cmd.Context(), client, from, to, query, limit)
+				response.ExternalEvents = events
+				response.External = meta
+				if externalErr != nil {
+					var apiErr *api.APIError
+					if errors.As(externalErr, &apiErr) &&
+						(apiErr.Status == 401 || apiErr.Status == 403) {
+						return externalErr
+					}
+					response.Warnings = append(response.Warnings, meta.Reason)
+					app.Warn(meta.Reason)
+				}
+			} else {
+				response.ExternalEvents = []api.ExternalEvent{}
+				response.External = api.ExternalMeta{
+					Status:   "not_included",
+					ReadOnly: true,
+					Reason:   "当前状态、清单或分类筛选不包含外部日程。",
+				}
+			}
+			if len(response.Tasks) > limit {
+				response.Tasks = response.Tasks[:limit]
+				response.Truncated = true
+			}
+			if response.Truncated {
+				app.Warn(fmt.Sprintf("任务结果已达到 limit=%d，可能还有未显示任务。", limit))
+			} else if len(response.Tasks) == requestLimit {
+				app.Warn(fmt.Sprintf("任务结果达到 %d 条，可能还有未显示任务。", requestLimit))
+			}
+			if response.External.Truncated {
+				app.Warn(fmt.Sprintf("外部日程结果已达到 limit=%d，可能还有未显示日程。", limit))
 			}
 			if app.JSONOutput() {
 				app.PrintJSON(response)
 				return nil
 			}
-			return printTaskTable(app, response.Tasks)
+			return printTaskAndExternalTable(app, response.Tasks, response.ExternalEvents)
 		},
 	}
 	command.Flags().StringVar(&from, "from", "", "开始日期 YYYY-MM-DD")
@@ -560,10 +596,19 @@ func hasStructuredAddFlags(cmd *cobra.Command) bool {
 	return false
 }
 
+// readOnlyExternalTaskError rejects task commands aimed at read-only external events.
+func readOnlyExternalTaskError() error {
+	return NewError("READ_ONLY_EXTERNAL_EVENT", 2, fmt.Errorf(
+		"外部日程只读，不能作为任务操作；请用 qinghui calendar events 查看"))
+}
+
 func resolveTask(ctx context.Context, client *api.Client, value string) (api.Task, error) {
 	id := strings.TrimSpace(value)
 	if id == "" {
 		return api.Task{}, NewUsageError("任务 ID 不能为空")
+	}
+	if strings.HasPrefix(id, "external::") {
+		return api.Task{}, readOnlyExternalTaskError()
 	}
 	if len(id) >= 16 {
 		var response api.TaskResponse

@@ -166,6 +166,7 @@ export function buildInstructions(config, options = {}) {
   const parts = timeParts(config);
   const tools = Array.isArray(options.tools) ? options.tools : [];
   const hasTimeTool = tools.includes("current_time");
+  const hasTaskList = tools.includes("task_list") || tools.includes("task_get");
   const lines = [
     "你是清辉清单的助手。",
     `时区：${parts.timezone}。`,
@@ -175,6 +176,14 @@ export function buildInstructions(config, options = {}) {
     lines.push("涉及相对日期时，按 current_time 返回的时区换算成 YYYY-MM-DD 和 HH:mm。");
   } else {
     lines.push("本轮没有 current_time 工具，无法确认当前日期和时间；用户询问时间或使用相对日期时，请如实说明无法确认。");
+  }
+  if (hasTaskList) {
+    lines.push(
+      "task_list 同时返回 tasks 和 externalEvents；externalEvents 是外部只读日程，带 readOnly 标识，不能修改、完成、删除或移动。",
+      "回答日程、会议或安排时，把 tasks 和 externalEvents 合并成一条时间线，并标出外部日程来源；外部日程不是待办任务，不要计入任务完成率。",
+      "查询整体日程时用 status=all（默认），不要传 projectId 或 categoryId；status=open 只返回任务，会漏掉外部日程。",
+      "如果 external.status 不是 ok，不要断言没有外部日程，要说明外部日历未配置、同步中、不可用或读取失败。",
+    );
   }
   lines.push(
     "用户要求创建、修改、完成、移动或删除任务时，直接调用对应工具；不要编造任务 ID。",

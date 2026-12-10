@@ -17,6 +17,7 @@ export class AgentToolResultView {
   dueDate: string;
   dueTime: string;
   projectId: string;
+  readOnly: boolean;
   deleted: boolean;
   failed: boolean;
 
@@ -26,6 +27,7 @@ export class AgentToolResultView {
     dueDate: string,
     dueTime: string,
     projectId: string,
+    readOnly: boolean,
     deleted: boolean,
     failed: boolean,
   ) {
@@ -34,6 +36,7 @@ export class AgentToolResultView {
     this.dueDate = dueDate;
     this.dueTime = dueTime;
     this.projectId = projectId;
+    this.readOnly = readOnly;
     this.deleted = deleted;
     this.failed = failed;
   }
@@ -364,12 +367,12 @@ struct AgentToolCallRow {
 
   private resultOrEmpty(): AgentToolResultView {
     return this.call.result === undefined
-      ? new AgentToolResultView('', '', '', '', '', false, false)
+      ? new AgentToolResultView('', '', '', '', '', false, false, false)
       : this.call.result;
   }
 
   private hasResultCard(): boolean {
-    if (this.call.result === undefined) {
+    if (this.call.result === undefined || this.call.result.readOnly) {
       return false;
     }
     return this.call.result.taskId.length > 0 || this.call.result.title.length > 0 ||

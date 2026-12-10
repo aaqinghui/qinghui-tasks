@@ -9,6 +9,7 @@ internal data class AgentToolResultView(
     val dueDate: String = "",
     val dueTime: String = "",
     val projectId: String = "",
+    val readOnly: Boolean = false,
     val deleted: Boolean = false,
     val failed: Boolean = false,
 )

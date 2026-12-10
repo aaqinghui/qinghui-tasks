@@ -14,6 +14,7 @@ class InMemoryAgentToolStore(
     tasks: Map<String, AgentTask> = emptyMap(),
     operations: Map<String, AgentOperation> = emptyMap(),
     initialRevision: Long = 1,
+    externalEvents: List<AgentExternalEvent> = emptyList(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AgentToolStore {
     private val projectItems = projects.toMutableList()
@@ -23,6 +24,7 @@ class InMemoryAgentToolStore(
 
     val tasks: MutableMap<String, AgentTask> = linkedMapOf<String, AgentTask>().apply { putAll(tasks) }
     val operations: MutableMap<String, AgentOperation> = linkedMapOf<String, AgentOperation>().apply { putAll(operations) }
+    val externalEvents: MutableList<AgentExternalEvent> = externalEvents.toMutableList()
     private val purgedTasks = mutableSetOf<String>()
 
     private var revision: Long = initialRevision
@@ -74,15 +76,36 @@ class InMemoryAgentToolStore(
             }
             .sortedWith(
                 compareBy<AgentTask> { it.dueDate ?: "9999-12-31" }
-                    .thenBy { it.dueTime ?: "99:99" }
+                    .thenBy { if (it.allDay) "00:00" else it.dueTime ?: "99:99" }
                     .thenBy { it.id },
             )
+        val includeExternal = query.status == "all" &&
+            query.categoryId == null && query.projectId == null
+        val external = if (includeExternal) {
+            externalEvents
+                .filter { event -> event.startDate <= (query.to ?: "9999-12-31") }
+                .filter { event -> event.endDate >= (query.from ?: "0000-01-01") }
+                .filter { event -> event.matchesSearch(query.query.orEmpty()) }
+        } else {
+            emptyList()
+        }
         val truncated = filtered.size > query.limit
+        val externalTruncated = external.size > query.limit
         return AgentTaskPage(
             tasks = filtered.take(query.limit),
             revision = revision,
             truncated = truncated,
+            externalEvents = external.take(query.limit),
+            externalTruncated = externalTruncated,
+            externalStatus = if (includeExternal) "ok" else "not_included",
+            externalFrom = query.from.orEmpty(),
+            externalTo = query.to.orEmpty(),
         )
+    }
+
+    override suspend fun getExternalEvent(id: String): AgentExternalEvent? {
+        if (!id.startsWith("external::")) return null
+        return externalEvents.firstOrNull { it.id == id }
     }
 
     override suspend fun getTask(id: String, includeDeleted: Boolean): AgentTask? {
