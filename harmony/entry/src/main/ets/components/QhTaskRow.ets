@@ -1,4 +1,5 @@
 import { url } from '@kit.ArkTS';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { accessibility } from '@kit.AccessibilityKit';
 import { QhMenu } from './QhMenu';
 import { common } from '@kit.AbilityKit';
@@ -356,7 +357,7 @@ export struct QhTaskRow {
           }
         })
         .gesture(
-          LongPressGesture({ repeat: false, duration: 500 })
+          LongPressGesture({ repeat: false, duration: QhControlPolicy.longPressMillis })
             .onAction(() => {
               if (this.completionPending) {
                 return;

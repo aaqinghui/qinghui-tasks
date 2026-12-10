@@ -372,6 +372,73 @@
         ],
         "projectName": null
       }
+    },
+    {
+      "id": "quick-add-adjacent-tag",
+      "input": "写周报#工作",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "写周报",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [
+          "工作"
+        ],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-adjacent-project",
+      "input": "联系@公司",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "联系",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": "公司"
+      }
+    },
+    {
+      "id": "quick-add-repeated-priority",
+      "input": "写报告 !高 !低",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "写报告",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "high",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-numeric-boundary-days",
+      "input": "1234天后",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "1234天后",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
+    },
+    {
+      "id": "quick-add-numeric-boundary-iso",
+      "input": "版本12026-12-01",
+      "baseDate": "2026-11-17",
+      "expected": {
+        "title": "版本12026-12-01",
+        "dueDate": null,
+        "reminderTime": null,
+        "priority": "none",
+        "tagNames": [],
+        "projectName": null
+      }
     }
   ],
   "repeat": [

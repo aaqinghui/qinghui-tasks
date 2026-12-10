@@ -5,6 +5,7 @@ import {
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
+  BACKGROUND_SYNC_IMMEDIATE_WORK_ID,
   BACKGROUND_SYNC_WORK_ID
 } from '../data/BackgroundSyncPolicy';
 import { SyncEngine } from '../data/SyncEngine';
@@ -23,7 +24,8 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
       'wake workId=%{public}d',
       work.workId
     );
-    if (work.workId !== BACKGROUND_SYNC_WORK_ID) {
+    if (work.workId !== BACKGROUND_SYNC_WORK_ID &&
+      work.workId !== BACKGROUND_SYNC_IMMEDIATE_WORK_ID) {
       hilog.warn(
         DOMAIN,
         'QinghuiWorkScheduler',
@@ -91,7 +93,7 @@ export default class BackgroundSyncAbility extends WorkSchedulerExtensionAbility
         message
       );
     } finally {
-      BackgroundSyncScheduler.shared().releaseCurrent();
+      BackgroundSyncScheduler.shared().releaseCurrent(work.workId);
     }
   }
 }

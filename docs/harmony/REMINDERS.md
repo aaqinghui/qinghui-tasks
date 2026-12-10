@@ -40,7 +40,7 @@ API 26 的普通应用按钮只有两种稳定动作类型：
 - `scheduleTime` 与 `remindersJson` 合并；
 - 相同时刻去重；
 - 非重复任务只保留晚于注入时钟的提醒；
-- 重复任务通过 `repeatOccurrences` 动态投影 30 天窗口；
+- 重复任务通过 `repeatOccurrences` 动态投影共享策略的 366 天窗口；
 - 最多 32 条/任务、128 条/全局；
 - `completed`、`excludeDates`、实例删除和实例完成状态不生成计划；
 - 实例改期后的 `scheduleDate`、时间和标题使用 override；

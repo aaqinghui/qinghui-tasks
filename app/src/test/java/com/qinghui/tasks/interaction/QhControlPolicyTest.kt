@@ -17,6 +17,8 @@ class QhControlPolicyTest {
         assertEquals("23:59", QhControlPolicy.normalizeReminderClock("23:59"))
         assertNull(QhControlPolicy.normalizeReminderClock("24:00"))
         assertNull(QhControlPolicy.normalizeReminderClock("9:60"))
+        assertNull(QhControlPolicy.normalizeReminderClock("+9:05"))
+        assertNull(QhControlPolicy.normalizeReminderClock("009:05"))
         assertNull(QhControlPolicy.normalizeReminderClock(""))
     }
 
@@ -30,7 +32,7 @@ class QhControlPolicyTest {
     @Test
     fun sharedFilterAndDefaults() {
         assertEquals("全部", QhControlPolicy.filterAllSentinel)
-        assertEquals("已过期", QhControlPolicy.overdueLabel)
+        assertEquals("已过期", QhControlPolicy.filterOverdueLabel)
         assertEquals(3, QhControlPolicy.defaultCategories.size)
         assertEquals("work", QhControlPolicy.defaultCategories.first().id)
         assertEquals("inbox", QhControlPolicy.defaultProjects.first().id)

@@ -274,7 +274,7 @@ export default function behaviorVectorsTest() {
     it('loadsStableSharedVectorInventory', 0, () => {
       expect(BEHAVIOR_SOURCE_PATH).assertEqual('design/parity/behavior-vectors.json');
       expect(ROOT.version).assertEqual(1);
-      expect(ROOT.quickAdd.length).assertEqual(28);
+      expect(ROOT.quickAdd.length).assertEqual(33);
       expect(ROOT.repeat.length).assertEqual(6);
       expect(ROOT.matrix.length).assertEqual(6);
       expect(ROOT.views.length).assertEqual(2);
@@ -287,8 +287,8 @@ export default function behaviorVectorsTest() {
       ROOT.views.map((item: ViewVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.dateLabels.map((item: DateLabelVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.filters.map((item: FilterVector) => item.id).forEach((id: string) => ids.push(id));
-      expect(ids.length).assertEqual(61);
-      expect(new Set<string>(ids).size).assertEqual(61);
+      expect(ids.length).assertEqual(66);
+      expect(new Set<string>(ids).size).assertEqual(66);
     });
 
     it('matchesQuickAddVectorsThroughProductionParser', 0, () => {

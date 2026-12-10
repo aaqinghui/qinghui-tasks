@@ -49,7 +49,6 @@ internal object QhControlPolicy {
     const val syncPushBatch = 200
     const val syncMaxRetries = 4
     const val syncHttpConfiguredExclusive = true
-    const val syncAcknowledgeOwnEcho = true
     const val syncSummaryTemplate = "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理"
     const val syncSummaryTemplateNoConflicts = "同步完成：服务器拉取 {pull}、推送 {push}"
     const val syncHttpSummaryTemplate = "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理"
@@ -87,7 +86,6 @@ internal object QhControlPolicy {
 
     const val stateRestoreMainSection = true
     val stateRestorableSections = setOf("tasks", "matrix", "calendar", "profile", "assistant")
-    val completionUndoFields = setOf("dueDate", "endDate", "projectId", "tagIds", "kanbanStatus", "repeatJson", "sortOrder")
     const val manualSortGap = 1024
 
     const val formEnterMillis = 280
@@ -115,9 +113,9 @@ internal object QhControlPolicy {
     const val calendarPagerSwipe = 54
     const val calendarPan = 12
     const val longPressMillis = 500
-    const val listEdge = 48
+    const val listEdge = 56
     const val listTickMillis = 32
-    const val listStep = 12
+    const val listStep = 16
     const val boardEdge = 34
     const val boardTickMillis = 48
     const val boardStep = 12
@@ -154,7 +152,6 @@ internal object QhControlPolicy {
     const val agentDefaultModel = "deepseek-v4.1-flash"
     const val agentDefaultThinking = "medium"
 
-    const val overdueLabel = "已过期"
 
     fun supportsRepeat(type: String): Boolean = type in repeatTypes
 
@@ -167,10 +164,13 @@ internal object QhControlPolicy {
         if (platform == "harmony") syncBackgroundFloorHarmonyMinutes else syncBackgroundFloorAndroidMinutes,
     )
 
-    /** Accepts H:mm and HH:mm, returns the H:mm form or null. */
+    /** Accepts H:mm and HH:mm, returns the HH:mm form or null. */
     fun normalizeReminderClock(value: String): String? {
         val parts = value.trim().split(":")
         if (parts.size != 2) return null
+        if (!Regex("^\\d{1,2}$").matches(parts[0]) ||
+            !Regex("^\\d{1,2}$").matches(parts[1])
+        ) return null
         val hour = parts[0].toIntOrNull() ?: return null
         val minute = parts[1].toIntOrNull() ?: return null
         if (hour !in 0..23 || minute !in 0..59) return null

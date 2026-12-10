@@ -31,7 +31,7 @@ internal fun projectWeeklyReview(
 ): List<WeeklyReviewGroup> {
     val end = start.plusDays(6)
     val nextStart = end.plusDays(1)
-    val nextEnd = nextStart.plusDays(6)
+    val nextEnd = nextStart.plusDays(QhControlPolicy.weeklyReviewNextWindowDays.toLong() - 1)
     val cutoff = nextStart.atStartOfDay(zone).toInstant().toEpochMilli()
     val firstInstant = start.atStartOfDay(zone).toInstant().toEpochMilli()
     val activeTasks = tasks.filterNot { it.deleted || isExternalCalendarTask(it) }

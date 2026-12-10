@@ -5,6 +5,7 @@ import com.qinghui.tasks.appearance.QhLayout
 import com.qinghui.tasks.appearance.QhRole
 import com.qinghui.tasks.appearance.qhLayout
 import com.qinghui.tasks.appearance.qhStyle
+import com.qinghui.tasks.interaction.QhControlPolicy
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -78,7 +79,6 @@ import com.qinghui.tasks.commands.scheduleClock
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
-import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface
@@ -120,7 +120,7 @@ internal fun QhCalendarAgenda(
     } else {
         selected
     }
-    val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
+    val swipeThreshold = with(LocalDensity.current) { QhControlPolicy.calendarSwipe.dp.toPx() }
     val haptic = LocalHapticFeedback.current
     val drag = remember { PlanningDrag() }
     val drop = remember(rangeStart, dayCount) { TimelineDropTarget() }
@@ -254,7 +254,7 @@ internal fun QhCalendarDateStrip(
     val selectedInk = qhAccentContentColor(Blue)
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
     val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
-    val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
+    val swipeThreshold = with(LocalDensity.current) { QhControlPolicy.calendarSwipe.dp.toPx() }
     val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth().background(Surface).padding(horizontal = QhSpacing.sm, vertical = QhSpacing.xxs)

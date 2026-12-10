@@ -38,6 +38,7 @@ const PRODUCTION_MODULES = [
   { dir: 'data', name: 'OrganizerModels' },
   { dir: 'data', name: 'DayPlanLogic' },
   { dir: 'data', name: 'TaskViewLogic' },
+  { dir: 'data', name: 'TaskJson' },
   { dir: 'data', name: 'TaskFilterLogic' },
   { dir: 'interaction', name: 'QhControlPolicy' },
   { dir: 'interaction', name: 'QhInteractionRules' }

@@ -531,7 +531,7 @@
       ],
       [
         "components/QhModalFrame.ets#QhModalFrame.scheduleReveal",
-        "QhInteractionRules.sheetMillis",
+        "QhControlPolicy.formEnterMillis",
         "QhInteractionRules.standardMillis"
       ],
       [

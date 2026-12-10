@@ -317,6 +317,63 @@
           ],
           "projectName": null
         }
+      },
+      {
+        "id": "quick-add-adjacent-tag",
+        "actual": {
+          "title": "写周报",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [
+            "工作"
+          ],
+          "projectName": null
+        }
+      },
+      {
+        "id": "quick-add-adjacent-project",
+        "actual": {
+          "title": "联系",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": "公司"
+        }
+      },
+      {
+        "id": "quick-add-repeated-priority",
+        "actual": {
+          "title": "写报告",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "high",
+          "tagNames": [],
+          "projectName": null
+        }
+      },
+      {
+        "id": "quick-add-numeric-boundary-days",
+        "actual": {
+          "title": "1234天后",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null
+        }
+      },
+      {
+        "id": "quick-add-numeric-boundary-iso",
+        "actual": {
+          "title": "版本12026-12-01",
+          "dueDate": null,
+          "reminderTime": null,
+          "priority": "none",
+          "tagNames": [],
+          "projectName": null
+        }
       }
     ],
     "repeat": [

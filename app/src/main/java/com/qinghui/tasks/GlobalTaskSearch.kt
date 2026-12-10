@@ -133,7 +133,8 @@ internal fun searchTasksAndOrganization(
     fun String.matchesTag() = tagKeyword.isNotEmpty() && contains(tagKeyword, ignoreCase = true)
     return GlobalTaskSearchResults(
         tasks = tasks.filter { task ->
-            !task.deleted && !isExternalCalendarTask(task) &&
+            !task.deleted &&
+                !(QhControlPolicy.searchExcludeExternalCalendar && isExternalCalendarTask(task)) &&
                 ((field("title") && task.title.matches()) ||
                     (field("note") && task.note.matches()) ||
                     (field("url") && task.url.matches()) ||
@@ -197,7 +198,7 @@ internal fun SearchInputAndScope(
     val preferInline = qhLayout(QhLayout.Search) == "inline"
     val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (preferInline && !largeFont && maxWidth >= 350.dp) {
+        if (preferInline && !largeFont && maxWidth >= QhControlPolicy.inlineSearchWidth.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,

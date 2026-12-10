@@ -12,7 +12,7 @@ import java.util.UUID
 enum class TaskFilterDateScope(val title: String) {
     All("全部日期"),
     Today("今天"),
-    Overdue("已过期"),
+    Overdue(QhControlPolicy.filterOverdueLabel),
     Next7Days("未来 7 天"),
     NoDate("无日期"),
 }
@@ -56,11 +56,18 @@ fun TaskFilterCriteria.occurrencesFor(task: Task, today: LocalDate): List<Task> 
             today.minusDays(QhControlPolicy.filterOverdueLookbackDays.toLong()) to today.minusDays(1)
         TaskFilterDateScope.Next7Days -> today to today.plusDays(6)
     }
-    return task.repeatOccurrences(
+    val occurrences = task.repeatOccurrences(
         range.first,
         range.second,
         maxInstances = QhControlPolicy.filterOverdueMaxInstances,
     )
+    return if (dateScope == TaskFilterDateScope.Overdue &&
+        QhControlPolicy.filterOverdueSelection == "latest"
+    ) {
+        occurrences.lastOrNull()?.let(::listOf) ?: emptyList()
+    } else {
+        occurrences
+    }
 }
 
 data class SavedTaskFilter(

@@ -7,7 +7,8 @@ import {
   backgroundSyncDecision,
   backgroundSyncWorkSpec,
   BackgroundSyncWorkSpec,
-  BACKGROUND_SYNC_NETWORK_ANY
+  BACKGROUND_SYNC_NETWORK_ANY,
+  BACKGROUND_SYNC_IMMEDIATE_WORK_ID
 } from '../data/BackgroundSyncPolicy';
 import { HttpSettingsStore } from '../data/HttpSettingsStore';
 import { S3Preferences } from '../data/S3Preferences';
@@ -92,7 +93,7 @@ export class BackgroundSyncScheduler {
     const spec = backgroundSyncWorkSpec();
     try {
       workScheduler.startWork({
-        workId: spec.workId + 1,
+        workId: BACKGROUND_SYNC_IMMEDIATE_WORK_ID,
         bundleName: spec.bundleName,
         abilityName: spec.abilityName,
         isPersisted: false,
@@ -102,7 +103,7 @@ export class BackgroundSyncScheduler {
           purpose: spec.purpose
         }
       });
-      hilog.info(DOMAIN, 'QinghuiWorkScheduler', 'immediate sync requested workId=%{public}d', spec.workId + 1);
+      hilog.info(DOMAIN, 'QinghuiWorkScheduler', 'immediate sync requested workId=%{public}d', BACKGROUND_SYNC_IMMEDIATE_WORK_ID);
     } catch (error) {
       const businessError = error as BusinessError;
       hilog.warn(
@@ -161,14 +162,16 @@ export class BackgroundSyncScheduler {
     }
   }
 
-  releaseCurrent(): void {
+  releaseCurrent(workId: number = backgroundSyncWorkSpec().workId): void {
     try {
-      workScheduler.stopWork(this.workInfo(), false);
+      const info = this.workInfo();
+      info.workId = workId;
+      workScheduler.stopWork(info, false);
       hilog.info(
         DOMAIN,
         'QinghuiWorkScheduler',
         'released current execution workId=%{public}d',
-        backgroundSyncWorkSpec().workId
+        workId
       );
     } catch (error) {
       const businessError = error as BusinessError;
@@ -176,7 +179,7 @@ export class BackgroundSyncScheduler {
         DOMAIN,
         'QinghuiWorkScheduler',
         'release current skipped workId=%{public}d code=%{public}d message=%{public}s',
-        backgroundSyncWorkSpec().workId,
+        workId,
         typeof businessError.code === 'number' ? businessError.code : -1,
         businessError.message
       );

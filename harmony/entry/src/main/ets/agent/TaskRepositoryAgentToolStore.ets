@@ -1,4 +1,5 @@
 import { TaskRepository } from '../data/TaskRepository';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { AgentOperationRecord } from '../data/AgentOperationRecord';
 import { Task, TaskCategory, TaskProject, TaskTag } from '../data/TaskModels';
 import { cloneTask } from '../data/TaskLogic';
@@ -160,7 +161,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       expectedVersion
     );
     if (saved === undefined) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '任务已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '任务已变化，请重新读取后再试');
     }
     return new AgentMutation(this.toAgentTask(saved, metadata), metadata.revision);
   }
@@ -190,11 +191,11 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('INVALID_ARGUMENT', '任务没有可恢复的标题');
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '任务版本已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '任务版本已变化，请重新读取后再试');
     }
     const restored = this.repository.restoreAgentTaskSync(taskId, expectedVersion);
     if (restored === undefined) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '任务版本已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '任务版本已变化，请重新读取后再试');
     }
     const nextMetadata = this.metadata();
     return new AgentMutation(this.toAgentTask(restored, nextMetadata), nextMetadata.revision);
@@ -213,11 +214,11 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       return new AgentMutation(this.toAgentTask(current, metadata), metadata.revision, true);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '任务版本已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '任务版本已变化，请重新读取后再试');
     }
     const purged = this.repository.purgeAgentTaskSync(taskId, expectedVersion);
     if (purged === undefined) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '任务版本已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '任务版本已变化，请重新读取后再试');
     }
     const nextMetadata = this.metadata();
     return new AgentMutation(this.toAgentTask(purged, nextMetadata), nextMetadata.revision);
@@ -239,7 +240,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('PROJECT_NOT_FOUND', `清单不存在：${project.id}`);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '清单已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '清单已变化，请重新读取后再试');
     }
     const updated = new TaskProject(
       project.id, project.name.trim(), project.archived, Date.now(), project.color);
@@ -268,7 +269,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${category.id}`);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '分类已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '分类已变化，请重新读取后再试');
     }
     const updated = new TaskCategory(
       category.id, category.name.trim(), category.color, category.icon, Date.now());
@@ -286,7 +287,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('CATEGORY_NOT_FOUND', `分类不存在：${categoryId}`);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '分类已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '分类已变化，请重新读取后再试');
     }
     const usage = this.repository.deleteAgentCategorySync(categoryId);
     if (usage > 0) {
@@ -314,7 +315,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('INVALID_ARGUMENT', '标签不能移到其他清单');
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '标签已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '标签已变化，请重新读取后再试');
     }
     this.repository.upsertAgentTagSync(new TaskTag(tag.id, tag.projectId, tag.name.trim(), tag.color));
     const saved = this.metadata().tags.find((item: AgentTag) => item.id === tag.id);
@@ -330,7 +331,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('TAG_NOT_FOUND', `标签不存在：${tagId}`);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '标签已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '标签已变化，请重新读取后再试');
     }
     this.repository.deleteAgentTagSync(tagId);
     return this.metadata().revision;
@@ -353,7 +354,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${filter.id}`);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '筛选器已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '筛选器已变化，请重新读取后再试');
     }
     const criteria = decodeFilterCriteria(JSON.stringify(filter.criteria ?? {}));
     const updated = new SavedTaskFilter(
@@ -372,7 +373,7 @@ export class TaskRepositoryAgentToolStore implements AgentToolStore {
       throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${filterId}`);
     }
     if (current.version !== expectedVersion) {
-      throw new AgentToolFailure('VERSION_CONFLICT', '筛选器已变化，请重新读取后再试');
+      throw new AgentToolFailure(QhControlPolicy.agentConflictCode, '筛选器已变化，请重新读取后再试');
     }
     if (!this.repository.deleteAgentFilterSync(filterId)) {
       throw new AgentToolFailure('FILTER_NOT_FOUND', `筛选器不存在：${filterId}`);

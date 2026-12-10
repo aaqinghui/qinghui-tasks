@@ -93,7 +93,7 @@ import { S3Config } from './RemoteStoreTransport';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
-const MAX_PULL_PAGES: number = 50;
+const MAX_PULL_PAGES: number = QhControlPolicy.syncPullMaxPages;
 const AUTO_SYNC_INTERVAL_MS: number = QhControlPolicy.syncForegroundThrottleSeconds * 1000;
 
 export type SyncStatusListener = (outcome: SyncOutcome) => void;

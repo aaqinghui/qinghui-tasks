@@ -67,7 +67,11 @@ internal fun shouldRunAutomaticSync(
     httpAutoSync: Boolean,
     s3Configured: Boolean,
     s3AutoSync: Boolean,
+    httpServerConfigured: Boolean = httpConfigured,
 ): Boolean {
+    if (QhControlPolicy.syncHttpConfiguredExclusive && httpServerConfigured) {
+        return httpConfigured && httpAutoSync
+    }
     if (hasBoundAccount || httpConfigured) return httpConfigured && httpAutoSync
     return s3Configured && s3AutoSync
 }

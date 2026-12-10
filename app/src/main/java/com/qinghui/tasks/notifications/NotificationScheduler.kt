@@ -121,14 +121,12 @@ object NotificationScheduler {
     internal fun notificationId(taskId: String, slot: Int): Int =
         if (slot == 0) taskId.hashCode() else "$taskId#$slot".hashCode()
 
-    private fun reminderTimes(task: Task): List<String> = buildList {
-        if (task.scheduleTime.isNotBlank()) add(task.scheduleTime)
-        addAll(parseReminderTimes(task.reminderTimesJson))
-    }.distinct().take(MAX_ALARMS_PER_TASK)
+    private fun reminderTimes(task: Task): List<String> =
+        normalizedReminderTimes(task.scheduleTime, task.reminderTimesJson)
 
     private fun triggerAt(date: String, time: String): Long? = runCatching {
         val localDate = LocalDate.parse(date)
-        val localTime = LocalTime.parse(time, DateTimeFormatter.ofPattern("H:mm"))
+        val localTime = LocalTime.parse(time, DateTimeFormatter.ofPattern(QhControlPolicy.reminderClockPattern))
         LocalDateTime.of(localDate, localTime).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }.getOrNull()
 
@@ -151,6 +149,16 @@ object NotificationScheduler {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     }
+
+    internal fun normalizedReminderTimes(
+        scheduleTime: String,
+        reminderTimesJson: String,
+    ): List<String> = buildList {
+        if (scheduleTime.isNotBlank()) add(scheduleTime)
+        addAll(parseReminderTimes(reminderTimesJson))
+    }.mapNotNull(QhControlPolicy::normalizeReminderClock)
+        .distinct()
+        .take(QhControlPolicy.reminderMaxPerTask)
 
     private fun parseReminderTimes(raw: String): List<String> = runCatching {
         val array = JSONArray(raw)

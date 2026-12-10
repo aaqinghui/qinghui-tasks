@@ -1412,10 +1412,10 @@ struct Index {
       hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
         'events fetch ok count=%{public}d window=%{public}s..%{public}s',
         remote.length, window.from, window.to);
-      this.externalMessage = remote.length >= 5000
-        ? '当前窗口外部日程较多，已显示前 5000 项；请缩小日历范围查看。'
+      this.externalMessage = remote.length >= QhControlPolicy.externalCalendarMaxEvents
+        ? `当前窗口外部日程较多，已显示前 ${QhControlPolicy.externalCalendarMaxEvents} 项；请缩小日历范围查看。`
         : '';
-      this.externalTone = remote.length >= 5000 ? 'warning' : 'muted';
+      this.externalTone = remote.length >= QhControlPolicy.externalCalendarMaxEvents ? 'warning' : 'muted';
     } catch (error) {
       if (generation !== TaskRepository.shared().accountGeneration || this.externalVisibleWindow !== window.key()) {
         return;

@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,7 +53,6 @@ import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.*
 import com.qinghui.tasks.interaction.QhInteractionRules
-import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.util.Locale
 
@@ -213,7 +213,7 @@ internal fun QuickAddDialog(
         dismissOnBackdrop = true,
         color = Surface,
         viewportModifier = Modifier.qhInputSheetViewport().testTag("quick-add-viewport"),
-        entryOffset = 24.dp,
+        entryOffset = QhControlPolicy.formEnterOffsetDp.dp,
         panelModifier = Modifier.fillMaxWidth().heightIn(max = if (largeFont) 740.dp else 560.dp)
             .testTag("quick-add-sheet"),
         shape = RoundedCornerShape(topStart = corner, topEnd = corner),

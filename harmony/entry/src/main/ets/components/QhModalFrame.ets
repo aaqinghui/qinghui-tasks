@@ -2,6 +2,7 @@ import { QhModalBackdrop } from './QhModalBackdrop';
 import { ChildNavigation } from './QhChildNavigation';
 import { QhProgressMotion } from './QhProgressMotion';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
 import { FrameCallback } from '@kit.ArkUI';
 
@@ -58,7 +59,7 @@ export struct QhModalFrame {
       this.enterQueued = false;
       if (!this.mounted || !this.ready || !this.measured || (this.bottom && this.panelHeight <= 0)) { return; }
       this.getUIContext().animateTo({
-        duration: this.bottom ? QhInteractionRules.sheetMillis : QhInteractionRules.standardMillis,
+        duration: this.bottom ? QhControlPolicy.formEnterMillis : QhInteractionRules.standardMillis,
         curve: Curve.EaseOut
       }, () => { this.shown = true; });
     }));
@@ -99,7 +100,7 @@ export struct QhModalFrame {
         .opacity(this.scrimProgress)
       if (this.bottom) {
         Column() { this.panel() }.id('qh-sheet-panel').width('100%')
-          .translate({ y: this.shown ? 0 : this.panelHeight })
+          .translate({ y: this.shown ? 0 : QhControlPolicy.formEnterOffsetDp })
           .opacity(this.panelHeight > 0 ? 1 : 0)
           .onSizeChange((_before, size) => {
             this.panelHeight = Number(size.height);

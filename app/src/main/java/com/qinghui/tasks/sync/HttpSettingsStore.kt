@@ -35,6 +35,8 @@ class HttpSettingsStore(context: Context) {
 
     fun hasBoundAccount(): Boolean = workspaceId().isNotBlank()
 
+    fun hasServerUrl(): Boolean = baseUrl().isNotBlank()
+
     fun sessionExpiresAt(): String = preferences.getString("session_expires_at", "") ?: ""
 
     fun autoSyncEnabled(): Boolean = preferences.getBoolean("auto_sync", true)

@@ -61,7 +61,6 @@ export class QhControlPolicy {
   static readonly syncPushBatch: number = 200;
   static readonly syncMaxRetries: number = 4;
   static readonly syncHttpConfiguredExclusive: boolean = true;
-  static readonly syncAcknowledgeOwnEcho: boolean = true;
   static readonly syncSummaryTemplate: string = "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理";
   static readonly syncSummaryTemplateNoConflicts: string = "同步完成：服务器拉取 {pull}、推送 {push}";
   static readonly syncHttpSummaryTemplate: string = "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理";
@@ -99,7 +98,6 @@ export class QhControlPolicy {
 
   static readonly stateRestoreMainSection: boolean = true;
   static readonly stateRestorableSections: string[] = ["tasks", "matrix", "calendar", "profile", "assistant"];
-  static readonly completionUndoFields: string[] = ["dueDate", "endDate", "projectId", "tagIds", "kanbanStatus", "repeatJson", "sortOrder"];
   static readonly manualSortGap: number = 1024;
 
   static readonly formEnterMillis: number = 280;
@@ -127,9 +125,9 @@ export class QhControlPolicy {
   static readonly calendarPagerSwipe: number = 54;
   static readonly calendarPan: number = 12;
   static readonly longPressMillis: number = 500;
-  static readonly listEdge: number = 48;
+  static readonly listEdge: number = 56;
   static readonly listTickMillis: number = 32;
-  static readonly listStep: number = 12;
+  static readonly listStep: number = 16;
   static readonly boardEdge: number = 34;
   static readonly boardTickMillis: number = 48;
   static readonly boardStep: number = 12;
@@ -166,7 +164,6 @@ export class QhControlPolicy {
   static readonly agentDefaultModel: string = "deepseek-v4.1-flash";
   static readonly agentDefaultThinking: string = "medium";
 
-  static readonly overdueLabel: string = "已过期";
 
   static supportsRepeat(type: string): boolean {
     return QhControlPolicy.repeatTypes.indexOf(type) >= 0;
@@ -184,7 +181,7 @@ export class QhControlPolicy {
     return Math.max(QhControlPolicy.syncBackgroundTargetMinutes, floor);
   }
 
-  /** Accepts H:mm and HH:mm, returns the H:mm form or an empty string. */
+  /** Accepts H:mm and HH:mm, returns the HH:mm form or an empty string. */
   static normalizeReminderClock(value: string): string {
     const parts = value.trim().split(':');
     if (parts.length !== 2) { return ''; }

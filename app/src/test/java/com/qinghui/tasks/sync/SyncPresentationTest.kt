@@ -106,6 +106,28 @@ class SyncPresentationTest {
                 s3AutoSync = true,
             ),
         )
+        assertEquals(
+            false,
+            shouldRunAutomaticSync(
+                hasBoundAccount = false,
+                httpConfigured = false,
+                httpAutoSync = false,
+                s3Configured = true,
+                s3AutoSync = true,
+                httpServerConfigured = true,
+            ),
+        )
+        assertEquals(
+            true,
+            shouldRunAutomaticSync(
+                hasBoundAccount = true,
+                httpConfigured = true,
+                httpAutoSync = true,
+                s3Configured = true,
+                s3AutoSync = true,
+                httpServerConfigured = true,
+            ),
+        )
     }
 
     @Test

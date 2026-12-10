@@ -44,13 +44,17 @@ internal class TaskUiStateStore(context: Context) {
         val taskTab = sequenceOf(legacyTab, lastTaskTab)
             .firstOrNull { it in taskTabNames }
             ?: "Today"
-        val section = preferences.getString(KEY_MAIN_SECTION, "").orEmpty()
-            .takeIf { it in mainSectionNames }
-            ?: when (legacyTab) {
-                "Matrix" -> "Matrix"
-                "Calendar" -> "Calendar"
-                else -> "Tasks"
-            }
+        val section = if (!QhControlPolicy.stateRestoreMainSection) {
+            "Tasks"
+        } else {
+            preferences.getString(KEY_MAIN_SECTION, "").orEmpty()
+                .takeIf { it in mainSectionNames }
+                ?: when (legacyTab) {
+                    "Matrix" -> "Matrix"
+                    "Calendar" -> "Calendar"
+                    else -> "Tasks"
+                }
+        }
         val savedFilter = preferences.getString(KEY_ACTIVE_FILTER, "").orEmpty()
         // Older releases could persist a named list filter alongside a return to Today.
         val staleNamedFilter = taskTab != TaskTab.Lists.name && savedFilter.isNotEmpty()

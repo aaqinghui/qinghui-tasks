@@ -24,9 +24,9 @@ import {
 } from './ExternalCalendarModels';
 
 export const EXTERNAL_CALENDAR_DEFAULT_COLOR: string = '#5479D4';
-export const EXTERNAL_CALENDAR_MAX_WINDOW_DAYS: number = 3660;
-export const EXTERNAL_CALENDAR_MAX_EVENTS: number = 5000;
-export const EXTERNAL_CALENDAR_MAX_CALENDARS: number = 200;
+export const EXTERNAL_CALENDAR_MAX_WINDOW_DAYS: number = QhControlPolicy.externalCalendarMaxWindowDays;
+export const EXTERNAL_CALENDAR_MAX_EVENTS: number = QhControlPolicy.externalCalendarMaxEvents;
+export const EXTERNAL_CALENDAR_MAX_CALENDARS: number = QhControlPolicy.externalCalendarMaxCalendars;
 export const EXTERNAL_CALENDAR_CACHE_TTL_MS: number = QhControlPolicy.externalCalendarTtlMinutes * 60 * 1000;
 
 export class ExternalSubscriptionStatus {

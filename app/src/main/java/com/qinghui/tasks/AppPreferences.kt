@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -35,10 +36,12 @@ internal enum class ThemePalette(val title: String) {
     Rose("暮云红"),
 }
 
-internal enum class AppTextSize(val title: String, val scale: Float) {
-    Compact("紧凑", 0.92f),
-    Standard("标准", 1f),
-    Large("大号", 1.12f),
+internal enum class AppTextSize(val title: String) {
+    Compact("紧凑"),
+    Standard("标准"),
+    Large("大号");
+
+    val scale: Float get() = QhControlPolicy.fontScaleMultipliers[ordinal]
 }
 
 internal enum class MainTabId(val title: String) {

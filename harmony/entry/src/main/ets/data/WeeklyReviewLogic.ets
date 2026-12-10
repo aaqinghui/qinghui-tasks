@@ -77,13 +77,15 @@ export function weeklyReviewGroups(
       for (const occurrence of repeatDeadlineOccurrences(task, week.start, week.nextEnd)) {
         if (within(occurrence.deadlineDate, week.start, week.end) && incompleteAt(occurrence, week.end)) {
           missed.set(occurrence.id, occurrence);
-        } else if (within(occurrence.deadlineDate, week.nextStart, week.nextEnd) && !occurrence.completed) {
+        } else if (within(occurrence.deadlineDate, week.nextStart, week.nextEnd) &&
+          incompleteAt(occurrence, week.end)) {
           upcoming.set(occurrence.id, occurrence);
         }
       }
     } else if (within(task.deadlineDate, week.start, week.end) && incompleteAt(task, week.end)) {
       missed.set(task.id, task);
-    } else if (within(task.deadlineDate, week.nextStart, week.nextEnd) && !task.completed) {
+    } else if (within(task.deadlineDate, week.nextStart, week.nextEnd) &&
+      incompleteAt(task, week.end)) {
       upcoming.set(task.id, task);
     }
   });
@@ -118,12 +120,24 @@ export function weeklyReviewGroups(
     list.completed.length + list.missed.length + list.nextDue.length > 0).map((list: ReviewList) => {
       list.completed.sort((left: Task, right: Task): number => right.completedAt - left.completedAt);
       list.missed.sort((left: Task, right: Task): number => {
-        const order = (left.deadlineDate || left.scheduleDate).localeCompare(right.deadlineDate || right.scheduleDate);
-        return order !== 0 || !QhControlPolicy.weeklyReviewSortUnfinishedByTitle ? order : left.title.localeCompare(right.title);
+        const leftKey = left.deadlineDate || left.scheduleDate;
+        const rightKey = right.deadlineDate || right.scheduleDate;
+        if (leftKey !== rightKey) {
+          return leftKey < rightKey ? -1 : 1;
+        }
+        if (!QhControlPolicy.weeklyReviewSortUnfinishedByTitle || left.title === right.title) {
+          return 0;
+        }
+        return left.title < right.title ? -1 : 1;
       });
       list.nextDue.sort((left: Task, right: Task): number => {
-        const order = left.deadlineDate.localeCompare(right.deadlineDate);
-        return order !== 0 || !QhControlPolicy.weeklyReviewSortUnfinishedByTitle ? order : left.title.localeCompare(right.title);
+        if (left.deadlineDate !== right.deadlineDate) {
+          return left.deadlineDate < right.deadlineDate ? -1 : 1;
+        }
+        if (!QhControlPolicy.weeklyReviewSortUnfinishedByTitle || left.title === right.title) {
+          return 0;
+        }
+        return left.title < right.title ? -1 : 1;
       });
       return list;
     });

@@ -4,7 +4,7 @@ import { QhSpacing, qhColors } from '../theme/QinghuiTheme';
 import { QhChip, QhTextField } from './QhPrimitives';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
-const WIDE_SEARCH_WIDTH: number = 350;
+const WIDE_SEARCH_WIDTH: number = QhControlPolicy.inlineSearchWidth;
 
 @ComponentV2
 export struct QhInlineSearchBar {

@@ -70,7 +70,6 @@ def validate(policy):
     require(0 < sync["pushBatch"] <= 1000, "推送批量应为 1–1000")
     require(0 <= sync["maxRetries"] <= 20, "同步重试次数应为 0–20")
     require(type(sync["httpConfiguredExclusive"]) is bool, "HTTP 独占开关必须是布尔值")
-    require(type(sync["acknowledgeOwnEcho"]) is bool, "本机回声确认必须是布尔值")
     require("{pull}" in sync["summaryTemplate"] and "{push}" in sync["summaryTemplate"] and
             "{conflicts}" in sync["summaryTemplate"], "同步摘要模板缺少占位符")
     require(isinstance(sync["summaryPrefix"], str) and sync["summaryPrefix"], "同步完成前缀不能为空")
@@ -79,6 +78,8 @@ def validate(policy):
             "{conflicts}" in sync["httpSummaryTemplate"], "HTTP 同步摘要模板缺少占位符")
     for key in ("httpSummaryTemplateNoConflicts", "summaryTemplateNoConflicts"):
         require("{pull}" in sync[key] and "{push}" in sync[key], f"{key} 缺少占位符")
+        require("{conflicts}" not in sync[key], f"{key} 不应包含冲突占位符")
+    require("{reason}" in sync["failureTemplate"], "同步失败模板缺少 {reason}")
 
     filters = policy["filter"]
     require(isinstance(filters["allSentinel"], str) and filters["allSentinel"], "筛选全部哨兵不能为空")
@@ -122,8 +123,6 @@ def validate(policy):
     require(type(state["restoreMainSection"]) is bool, "主分区恢复必须是布尔值")
     require(set(state["restorableSections"]) == {"tasks", "matrix", "calendar", "profile", "assistant"},
             "可恢复主分区须覆盖全部五个入口")
-    require(isinstance(state["completionUndoFields"], list) and state["completionUndoFields"],
-            "完成撤销字段不能为空")
     require(type(state["manualGap"]) is int and state["manualGap"] > 0, "手动排序间隔必须为正整数")
 
     presentation = policy["presentation"]
@@ -178,7 +177,6 @@ def generate_kotlin(policy):
     gestures = policy["gestures"]
     external = policy["externalCalendar"]
     agent = policy["agent"]
-    labels = policy["labels"]
 
     categories = "\n".join(
         f'        QhDefaultCategory({literal(item["id"])}, {literal(item["name"])}, '
@@ -192,7 +190,6 @@ def generate_kotlin(policy):
     )
     repeat_types = ", ".join(literal(value) for value in repeat["types"])
     ebbinghaus = ", ".join(str(value) for value in repeat["ebbinghausPattern"])
-    undo_fields = ", ".join(literal(value) for value in state["completionUndoFields"])
     sections = ", ".join(literal(value) for value in state["restorableSections"])
     weekdays = ", ".join(str(value) for value in presentation["weekdayOrder"])
     scales = ", ".join(kotlin_float(value) for value in layout["fontScaleMultipliers"])
@@ -248,7 +245,6 @@ internal object QhControlPolicy {{
     const val syncPushBatch = {sync["pushBatch"]}
     const val syncMaxRetries = {sync["maxRetries"]}
     const val syncHttpConfiguredExclusive = {str(sync["httpConfiguredExclusive"]).lower()}
-    const val syncAcknowledgeOwnEcho = {str(sync["acknowledgeOwnEcho"]).lower()}
     const val syncSummaryTemplate = {literal(sync["summaryTemplate"])}
     const val syncSummaryTemplateNoConflicts = {literal(sync["summaryTemplateNoConflicts"])}
     const val syncHttpSummaryTemplate = {literal(sync["httpSummaryTemplate"])}
@@ -286,7 +282,6 @@ internal object QhControlPolicy {{
 
     const val stateRestoreMainSection = {str(state["restoreMainSection"]).lower()}
     val stateRestorableSections = setOf({sections})
-    val completionUndoFields = setOf({undo_fields})
     const val manualSortGap = {state["manualGap"]}
 
     const val formEnterMillis = {presentation["formEnterMillis"]}
@@ -353,7 +348,6 @@ internal object QhControlPolicy {{
     const val agentDefaultModel = {literal(agent["defaultModel"])}
     const val agentDefaultThinking = {literal(agent["defaultThinking"])}
 
-    const val overdueLabel = {literal(labels["overdue"])}
 
     fun supportsRepeat(type: String): Boolean = type in repeatTypes
 
@@ -366,10 +360,13 @@ internal object QhControlPolicy {{
         if (platform == "harmony") syncBackgroundFloorHarmonyMinutes else syncBackgroundFloorAndroidMinutes,
     )
 
-    /** Accepts H:mm and HH:mm, returns the H:mm form or null. */
+    /** Accepts H:mm and HH:mm, returns the HH:mm form or null. */
     fun normalizeReminderClock(value: String): String? {{
         val parts = value.trim().split(":")
         if (parts.size != 2) return null
+        if (!Regex("^\\\\d{{1,2}}$").matches(parts[0]) ||
+            !Regex("^\\\\d{{1,2}}$").matches(parts[1])
+        ) return null
         val hour = parts[0].toIntOrNull() ?: return null
         val minute = parts[1].toIntOrNull() ?: return null
         if (hour !in 0..23 || minute !in 0..59) return null
@@ -396,7 +393,6 @@ def generate_harmony(policy):
     gestures = policy["gestures"]
     external = policy["externalCalendar"]
     agent = policy["agent"]
-    labels = policy["labels"]
 
     categories = "\n".join(
         f'    new QhDefaultCategory({literal(item["id"])}, {literal(item["name"])}, '
@@ -410,7 +406,6 @@ def generate_harmony(policy):
     )
     repeat_types = ", ".join(literal(value) for value in repeat["types"])
     ebbinghaus = ", ".join(str(value) for value in repeat["ebbinghausPattern"])
-    undo_fields = ", ".join(literal(value) for value in state["completionUndoFields"])
     sections = ", ".join(literal(value) for value in state["restorableSections"])
     weekdays = ", ".join(str(value) for value in presentation["weekdayOrder"])
     scales = ", ".join(str(float(value)) for value in layout["fontScaleMultipliers"])
@@ -478,7 +473,6 @@ export class QhControlPolicy {{
   static readonly syncPushBatch: number = {sync["pushBatch"]};
   static readonly syncMaxRetries: number = {sync["maxRetries"]};
   static readonly syncHttpConfiguredExclusive: boolean = {str(sync["httpConfiguredExclusive"]).lower()};
-  static readonly syncAcknowledgeOwnEcho: boolean = {str(sync["acknowledgeOwnEcho"]).lower()};
   static readonly syncSummaryTemplate: string = {literal(sync["summaryTemplate"])};
   static readonly syncSummaryTemplateNoConflicts: string = {literal(sync["summaryTemplateNoConflicts"])};
   static readonly syncHttpSummaryTemplate: string = {literal(sync["httpSummaryTemplate"])};
@@ -516,7 +510,6 @@ export class QhControlPolicy {{
 
   static readonly stateRestoreMainSection: boolean = {str(state["restoreMainSection"]).lower()};
   static readonly stateRestorableSections: string[] = [{sections}];
-  static readonly completionUndoFields: string[] = [{undo_fields}];
   static readonly manualSortGap: number = {state["manualGap"]};
 
   static readonly formEnterMillis: number = {presentation["formEnterMillis"]};
@@ -583,7 +576,6 @@ export class QhControlPolicy {{
   static readonly agentDefaultModel: string = {literal(agent["defaultModel"])};
   static readonly agentDefaultThinking: string = {literal(agent["defaultThinking"])};
 
-  static readonly overdueLabel: string = {literal(labels["overdue"])};
 
   static supportsRepeat(type: string): boolean {{
     return QhControlPolicy.repeatTypes.indexOf(type) >= 0;
@@ -601,7 +593,7 @@ export class QhControlPolicy {{
     return Math.max(QhControlPolicy.syncBackgroundTargetMinutes, floor);
   }}
 
-  /** Accepts H:mm and HH:mm, returns the H:mm form or an empty string. */
+  /** Accepts H:mm and HH:mm, returns the HH:mm form or an empty string. */
   static normalizeReminderClock(value: string): string {{
     const parts = value.trim().split(':');
     if (parts.length !== 2) {{ return ''; }}
@@ -641,6 +633,8 @@ class QhControlPolicyTest {{
         assertEquals("23:59", QhControlPolicy.normalizeReminderClock("23:59"))
         assertNull(QhControlPolicy.normalizeReminderClock("24:00"))
         assertNull(QhControlPolicy.normalizeReminderClock("9:60"))
+        assertNull(QhControlPolicy.normalizeReminderClock("+9:05"))
+        assertNull(QhControlPolicy.normalizeReminderClock("009:05"))
         assertNull(QhControlPolicy.normalizeReminderClock(""))
     }}
 
@@ -654,7 +648,7 @@ class QhControlPolicyTest {{
     @Test
     fun sharedFilterAndDefaults() {{
         assertEquals({literal(filters["allSentinel"])}, QhControlPolicy.filterAllSentinel)
-        assertEquals({literal(filters["overdueLabel"])}, QhControlPolicy.overdueLabel)
+        assertEquals({literal(filters["overdueLabel"])}, QhControlPolicy.filterOverdueLabel)
         assertEquals({len(metadata["categories"])}, QhControlPolicy.defaultCategories.size)
         assertEquals("work", QhControlPolicy.defaultCategories.first().id)
         assertEquals("inbox", QhControlPolicy.defaultProjects.first().id)
@@ -691,6 +685,8 @@ export default function controlPolicyTest() {{
       expect(QhControlPolicy.normalizeReminderClock('9:5')).assertEqual('09:05');
       expect(QhControlPolicy.normalizeReminderClock('24:00')).assertEqual('');
       expect(QhControlPolicy.normalizeReminderClock('9:60')).assertEqual('');
+      expect(QhControlPolicy.normalizeReminderClock('+9:05')).assertEqual('');
+      expect(QhControlPolicy.normalizeReminderClock('009:05')).assertEqual('');
     }});
 
     it('shares the repeat policy', 0, () => {{
@@ -701,7 +697,7 @@ export default function controlPolicyTest() {{
 
     it('shares filter and default metadata', 0, () => {{
       expect(QhControlPolicy.filterAllSentinel).assertEqual({literal(filters["allSentinel"])});
-      expect(QhControlPolicy.overdueLabel).assertEqual({literal(filters["overdueLabel"])});
+      expect(QhControlPolicy.filterOverdueLabel).assertEqual({literal(filters["overdueLabel"])});
       expect(QhControlPolicy.defaultCategories.length).assertEqual({len(metadata["categories"])});
       expect(QhControlPolicy.defaultCategories[0].id).assertEqual('work');
       expect(QhControlPolicy.defaultProjects[0].id).assertEqual('inbox');
@@ -732,13 +728,15 @@ def outputs(policy):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--root", default=".")
-    parser.add_argument("--design-root", default=".")
+    parser.add_argument("--root", default=str(Path(__file__).resolve().parents[1]))
+    parser.add_argument("--design-root")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if args.write and args.check:
+        parser.error("--write and --check cannot be combined")
     root = Path(args.root).resolve()
-    design_root = Path(args.design_root).resolve()
+    design_root = Path(args.design_root).resolve() if args.design_root else root
     policy = read(design_root / "design/parity/control-policy.json")
     validate(policy)
     generated = outputs(policy)
@@ -751,11 +749,14 @@ def main():
         if args.write:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-    if args.check and changed:
+    if changed:
         print("Control policy is stale: " + ", ".join(changed))
-        return 1
-    if not args.check:
+        if not args.write:
+            return 1
+    if args.write:
         print("Generated control policy: " + ", ".join(generated))
+    else:
+        print("Control policy is up to date")
     return 0
 
 

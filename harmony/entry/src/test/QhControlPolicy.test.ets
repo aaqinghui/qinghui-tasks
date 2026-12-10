@@ -12,6 +12,8 @@ export default function controlPolicyTest() {
       expect(QhControlPolicy.normalizeReminderClock('9:5')).assertEqual('09:05');
       expect(QhControlPolicy.normalizeReminderClock('24:00')).assertEqual('');
       expect(QhControlPolicy.normalizeReminderClock('9:60')).assertEqual('');
+      expect(QhControlPolicy.normalizeReminderClock('+9:05')).assertEqual('');
+      expect(QhControlPolicy.normalizeReminderClock('009:05')).assertEqual('');
     });
 
     it('shares the repeat policy', 0, () => {
@@ -22,7 +24,7 @@ export default function controlPolicyTest() {
 
     it('shares filter and default metadata', 0, () => {
       expect(QhControlPolicy.filterAllSentinel).assertEqual("全部");
-      expect(QhControlPolicy.overdueLabel).assertEqual("已过期");
+      expect(QhControlPolicy.filterOverdueLabel).assertEqual("已过期");
       expect(QhControlPolicy.defaultCategories.length).assertEqual(3);
       expect(QhControlPolicy.defaultCategories[0].id).assertEqual('work');
       expect(QhControlPolicy.defaultProjects[0].id).assertEqual('inbox');

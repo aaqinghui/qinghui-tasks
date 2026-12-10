@@ -147,7 +147,7 @@ chip 清除只抑制当前解析值，不改写用户原始输入。清除日期
 
 `remindersJson` 仍是提醒时刻的唯一业务字段。`ReminderPlan` 把
 `scheduleTime` 和 `remindersJson` 去重为最多 32 个槽位/任务，并通过
-`reminderAgentManager` 登记系统代理提醒。重复任务只登记 30 天窗口内实例，
+`reminderAgentManager` 登记系统代理提醒。重复任务只登记共享策略的 366 天窗口内实例，
 不写入数据库任务行。
 
 通知语义：

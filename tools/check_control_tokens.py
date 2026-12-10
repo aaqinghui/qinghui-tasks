@@ -59,6 +59,7 @@ def compare(label, actual, expected):
 
 def main():
     tokens = json.loads(TOKENS.read_text(encoding="utf-8"))
+    policy = json.loads((ROOT / "design/parity/control-policy.json").read_text(encoding="utf-8"))
     android = ANDROID.read_text(encoding="utf-8")
     harmony = HARMONY.read_text(encoding="utf-8")
     expected_control = {
@@ -108,6 +109,10 @@ def main():
          if key in expected_opacity},
         expected_opacity,
     )
+    if policy["presentation"]["formEnterMillis"] != tokens["motion"]["sheetMs"]:
+        errors.append(
+            "control-policy.presentation.formEnterMillis must match tokens.motion.sheetMs"
+        )
     if errors:
         print("\n".join(errors))
         return 1

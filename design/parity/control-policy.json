@@ -73,7 +73,6 @@
     "pushBatch": 200,
     "maxRetries": 4,
     "httpConfiguredExclusive": true,
-    "acknowledgeOwnEcho": true,
     "summaryTemplate": "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理",
     "failureTemplate": "同步失败：{reason}",
     "summaryPrefix": "同步完成：",
@@ -136,15 +135,6 @@
       "profile",
       "assistant"
     ],
-    "completionUndoFields": [
-      "dueDate",
-      "endDate",
-      "projectId",
-      "tagIds",
-      "kanbanStatus",
-      "repeatJson",
-      "sortOrder"
-    ],
     "manualGap": 1024
   },
   "presentation": {
@@ -187,9 +177,9 @@
     "calendarPagerSwipe": 54,
     "calendarPan": 12,
     "longPress": 500,
-    "listEdge": 48,
+    "listEdge": 56,
     "listTick": 32,
-    "listStep": 12,
+    "listStep": 16,
     "boardEdge": 34,
     "boardTick": 48,
     "boardStep": 12,
@@ -227,8 +217,5 @@
     "defaultBaseUrl": "https://opencode.ai/inference/go/openai/v1",
     "defaultModel": "deepseek-v4.1-flash",
     "defaultThinking": "medium"
-  },
-  "labels": {
-    "overdue": "已过期"
   }
 }

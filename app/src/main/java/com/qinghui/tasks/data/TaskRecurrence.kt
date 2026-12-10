@@ -219,7 +219,7 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
         }
         "ebbinghaus" -> {
             val pattern = config.intArray("ebbinghausPattern").ifEmpty { QhControlPolicy.repeatEbbinghausPattern.toList() }
-            days == 0 || days in pattern || (days > (pattern.maxOrNull() ?: 15) && (days - (pattern.maxOrNull() ?: QhControlPolicy.repeatEbbinghausIntervalDays)) % QhControlPolicy.repeatEbbinghausIntervalDays == 0)
+            days == 0 || days in pattern || (days > (pattern.maxOrNull() ?: QhControlPolicy.repeatEbbinghausIntervalDays) && (days - (pattern.maxOrNull() ?: QhControlPolicy.repeatEbbinghausIntervalDays)) % QhControlPolicy.repeatEbbinghausIntervalDays == 0)
         }
         else -> false
     }

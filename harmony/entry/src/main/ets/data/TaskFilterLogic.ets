@@ -56,7 +56,7 @@ export class TaskFilterDateScope {
       return '今天';
     }
     if (value === TaskFilterDateScope.overdue) {
-      return '已逾期';
+      return QhControlPolicy.filterOverdueLabel;
     }
     if (value === TaskFilterDateScope.next7Days) {
       return '未来 7 天';
@@ -699,6 +699,28 @@ function flattenViewData(data: TaskViewData): Task[] {
   return result;
 }
 
+function viewStatusLabel(task: Task): string {
+  if (task.kanbanStatus.length === 0) {
+    return '默认（进行中）';
+  }
+  if (task.kanbanStatus === 'doing') {
+    return '进行中';
+  }
+  if (task.kanbanStatus === 'short_term') {
+    return '短期';
+  }
+  if (task.kanbanStatus === 'long_term') {
+    return '长期';
+  }
+  if (task.kanbanStatus === 'completed') {
+    return '看板已完成';
+  }
+  if (task.kanbanStatus === 'abandoned') {
+    return '放弃';
+  }
+  return task.kanbanStatus;
+}
+
 export function searchTasksForView(
   tasks: Task[],
   view: TaskView,
@@ -721,6 +743,9 @@ export function searchTasksForView(
   const keyword = query.trim().toLocaleLowerCase();
   if (keyword.length > 0) {
     const searchField = (name: string): boolean => QhControlPolicy.searchViewFields.indexOf(name) >= 0;
+    const tagKeyword = QhControlPolicy.searchTagHashPrefix && keyword.startsWith('#')
+      ? keyword.substring(1)
+      : keyword;
     const tagNames = new Map<string, string>();
     tags.forEach((tag: TaskTag) => tagNames.set(tag.id, tag.name));
     scoped = scoped.filter((task: Task) =>
@@ -729,9 +754,9 @@ export function searchTasksForView(
       (searchField('url') && task.url.toLocaleLowerCase().includes(keyword)) ||
       (searchField('checklist') && decodeChecklistItems(task.checklistJson).some((item: ChecklistItem) =>
         item.title.toLocaleLowerCase().includes(keyword))) ||
-      (searchField('tag') && task.tagIds.some((id: string) =>
-        (tagNames.get(id) ?? '').toLocaleLowerCase().includes(keyword))) ||
-      (searchField('status') && task.kanbanStatus.toLocaleLowerCase().includes(keyword)));
+      (searchField('tag') && tagKeyword.length > 0 && task.tagIds.some((id: string) =>
+        (tagNames.get(id) ?? '').toLocaleLowerCase().includes(tagKeyword))) ||
+      (searchField('status') && viewStatusLabel(task).toLocaleLowerCase().includes(keyword)));
   }
   return sortTasks(scoped, false);
 }

@@ -39,7 +39,7 @@ export class AgentPromptSeedResult {
 
 /** Pure prompt-library rules; the Preferences wrapper lives in AgentPromptStore. */
 export class AgentPromptLibrary {
-  static readonly MAX_LABEL_LENGTH: number = 20;
+  static readonly MAX_LABEL_LENGTH: number = QhControlPolicy.agentPromptLabelMax;
   static readonly MAX_CONTENT_LENGTH: number = QhControlPolicy.agentPromptMaxLength;
 
   /** Universal starting prompts; the same four ship on every platform. */

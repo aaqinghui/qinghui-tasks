@@ -1,5 +1,7 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.interaction.QhControlPolicy
+
 import android.content.Context
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.AgentOperationRecord
@@ -127,7 +129,7 @@ class TaskDatabaseAgentToolStore(
         val metadata = metadata()
         val saved = tasks.updateAgentTask(task.id, expectedVersion) { current ->
             task.toDbTask(metadata, existing = current)
-        } ?: throw AgentToolFailure("VERSION_CONFLICT", "任务已变化，请重新读取后再试")
+        } ?: throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务已变化，请重新读取后再试")
         return AgentMutation(saved.toAgentTask(metadata), metadata.revision)
     }
 
@@ -153,7 +155,7 @@ class TaskDatabaseAgentToolStore(
             throw AgentToolFailure("INVALID_ARGUMENT", "任务没有可恢复的标题")
         }
         if (agentTask.version != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "任务版本已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务版本已变化，请重新读取后再试")
         }
         val project = projectStore.all().firstOrNull { it.id == current.projectId && !it.archived }
             ?: projectStore.all().first { it.id == "inbox" }
@@ -174,10 +176,10 @@ class TaskDatabaseAgentToolStore(
             return AgentMutation(agentTask, metadata.revision, replayed = true)
         }
         if (agentTask.version != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "任务版本已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务版本已变化，请重新读取后再试")
         }
         val purged = tasks.purgeFromTrash(listOf(taskId)).firstOrNull()
-            ?: throw AgentToolFailure("VERSION_CONFLICT", "任务版本已变化，请重新读取后再试")
+            ?: throw AgentToolFailure(QhControlPolicy.agentConflictCode, "任务版本已变化，请重新读取后再试")
         val nextMetadata = metadata()
         return AgentMutation(purged.toAgentTask(nextMetadata), nextMetadata.revision)
     }
@@ -199,7 +201,7 @@ class TaskDatabaseAgentToolStore(
         val current = projectStore.all().firstOrNull { it.id == project.id && it.id != "inbox" }
             ?: throw AgentToolFailure("PROJECT_NOT_FOUND", "清单不存在：${project.id}")
         if (current.modifiedAt.coerceAtLeast(1L) != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "清单已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "清单已变化，请重新读取后再试")
         }
         val updated = current.copy(
             name = project.name.trim(),
@@ -227,7 +229,7 @@ class TaskDatabaseAgentToolStore(
         val current = categoryStore.active().firstOrNull { it.id == category.id }
             ?: throw AgentToolFailure("CATEGORY_NOT_FOUND", "分类不存在：${category.id}")
         if (current.updatedAt.coerceAtLeast(1L) != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "分类已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "分类已变化，请重新读取后再试")
         }
         val updated = current.copy(
             name = category.name.trim(),
@@ -246,7 +248,7 @@ class TaskDatabaseAgentToolStore(
         val current = categoryStore.active().firstOrNull { it.id == categoryId }
             ?: throw AgentToolFailure("CATEGORY_NOT_FOUND", "分类不存在：$categoryId")
         if (current.updatedAt.coerceAtLeast(1L) != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "分类已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "分类已变化，请重新读取后再试")
         }
         val inUse = tasks.all().count { !it.deleted && it.categoryId == categoryId }
         if (inUse > 0) {
@@ -284,7 +286,7 @@ class TaskDatabaseAgentToolStore(
             throw AgentToolFailure("INVALID_ARGUMENT", "标签不能移到其他清单")
         }
         if (current.version != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "标签已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "标签已变化，请重新读取后再试")
         }
         OrganizerRepository(appContext).saveTags(
             TaskWorkspace.generation.value,
@@ -299,7 +301,7 @@ class TaskDatabaseAgentToolStore(
         val current = metadata().tags.firstOrNull { it.id == tagId }
             ?: throw AgentToolFailure("TAG_NOT_FOUND", "标签不存在：$tagId")
         if (current.version != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "标签已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "标签已变化，请重新读取后再试")
         }
         OrganizerRepository(appContext).hideTag(
             TaskWorkspace.generation.value,
@@ -330,13 +332,13 @@ class TaskDatabaseAgentToolStore(
         val current = filterStore.all().firstOrNull { it.id == filter.id }
             ?: throw AgentToolFailure("FILTER_NOT_FOUND", "筛选器不存在：${filter.id}")
         if (current.version.coerceAtLeast(1L) != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "筛选器已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "筛选器已变化，请重新读取后再试")
         }
         val updated = filterStore.storeDefinition(
             current,
             filter.name,
             filter.criteria.toFilterCriteria(),
-        ) ?: throw AgentToolFailure("VERSION_CONFLICT", "筛选器已变化，请重新读取后再试")
+        ) ?: throw AgentToolFailure(QhControlPolicy.agentConflictCode, "筛选器已变化，请重新读取后再试")
         return updated.toAgentFilter()
     }
 
@@ -344,7 +346,7 @@ class TaskDatabaseAgentToolStore(
         val current = filterStore.all().firstOrNull { it.id == filterId }
             ?: throw AgentToolFailure("FILTER_NOT_FOUND", "筛选器不存在：$filterId")
         if (current.version.coerceAtLeast(1L) != expectedVersion) {
-            throw AgentToolFailure("VERSION_CONFLICT", "筛选器已变化，请重新读取后再试")
+            throw AgentToolFailure(QhControlPolicy.agentConflictCode, "筛选器已变化，请重新读取后再试")
         }
         filterStore.delete(current)
         return metadata().revision

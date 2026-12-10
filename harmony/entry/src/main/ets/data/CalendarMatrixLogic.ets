@@ -247,7 +247,7 @@ function calendarOccurrences(task: Task, startDate: string, endDate: string): Ta
   if (!supportsRepeatExpansion(task)) {
     return [task];
   }
-  const expansionStart = addDaysIso(startDate, -Math.min(taskSpanDays(task), 3650));
+  const expansionStart = addDaysIso(startDate, -Math.min(taskSpanDays(task), QhControlPolicy.repeatMaxScannedDays));
   const maxInstances = Math.max(1, Math.min(QhControlPolicy.repeatCalendarLimit, daysBetweenIso(expansionStart, endDate) + 1));
   return repeatOccurrences(task, expansionStart, endDate, maxInstances);
 }

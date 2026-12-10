@@ -19,7 +19,7 @@ export class AgentToolInfo {
 export class AgentToolCatalog {
   /** Bump when adding a tool so existing explicit tool selections gain it once. */
   static version(): number {
-    return 2;
+    return QhControlPolicy.agentToolCatalogVersion;
   }
 
   static tools(): AgentToolInfo[] {

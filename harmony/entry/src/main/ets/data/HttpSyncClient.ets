@@ -3,6 +3,7 @@ import {
   ProjectOrganizerData, validOrganizerChange
 } from './OrganizerModels';
 import { http } from '@kit.NetworkKit';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import {
@@ -441,7 +442,7 @@ export class HttpSyncClient {
     const payload: PullRequestJson = {
       sinceRevision: Math.max(0, sinceRevision),
       deviceId: this.deviceId,
-      limit: 200
+      limit: QhControlPolicy.syncPullLimit
     };
     const response = await this.request(http.RequestMethod.POST, '/sync/pull', token, payload);
     this.ensureStatus(response, [200]);

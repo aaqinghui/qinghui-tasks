@@ -1,6 +1,7 @@
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export const BACKGROUND_SYNC_WORK_ID: number = 91001;
+export const BACKGROUND_SYNC_IMMEDIATE_WORK_ID: number = BACKGROUND_SYNC_WORK_ID + 1;
 export const BACKGROUND_SYNC_ABILITY_NAME: string = 'QinghuiBackgroundSyncAbility';
 export const BACKGROUND_SYNC_BUNDLE_NAME: string = 'com.qinghui.tasks';
 export const BACKGROUND_SYNC_MIN_CYCLE_MS: number = QhControlPolicy.syncBackgroundCycleMinutes('harmony') * 60 * 1000;

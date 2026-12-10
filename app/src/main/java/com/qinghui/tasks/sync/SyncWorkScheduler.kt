@@ -25,6 +25,7 @@ object SyncWorkScheduler {
             httpAutoSync = http.autoSyncEnabled(),
             s3Configured = s3.isConfigured(),
             s3AutoSync = s3.autoSyncEnabled(),
+            httpServerConfigured = http.hasServerUrl(),
         )
         val workManager = WorkManager.getInstance(appContext)
         if (!configured) {
@@ -53,6 +54,7 @@ object SyncWorkScheduler {
             httpAutoSync = http.autoSyncEnabled(),
             s3Configured = s3.isConfigured(),
             s3AutoSync = s3.autoSyncEnabled(),
+            httpServerConfigured = http.hasServerUrl(),
         )
         if (!configured) return
         val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()
