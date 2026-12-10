@@ -8,6 +8,7 @@ interface OrganizerRowJson {
   kind: string;
   id: string;
   data: Object;
+  updatedAt?: number;
 }
 
 export function stableJson(value: Object | null | undefined): string {
@@ -46,6 +47,7 @@ const TASK_FIELDS: string[] = ['title', 'note', 'projectId', 'categoryId', 'tagI
   'reminderTimesJson', 'repeatJson', 'kanbanStatus', 'sortOrder', 'deleted', 'deletedAt', 'purgedAt', 'updatedAt'];
 
 function identity(row: JsonRow, collection: string): string {
+  if (collection === 'organizer') { return JSON.stringify([row['kind'], row['id']]); }
   return collection === 'kanbanStatuses' ? JSON.stringify([row['projectId'], row['id']]) : String(row['id']);
 }
 
@@ -66,6 +68,8 @@ function mergeRows(local: JsonRow[], remote: JsonRow[], collection: string, push
       if (Number(l['updatedAt']) > Number(r['updatedAt'] ?? 0)) {
         copyFields(r, l, ['name', 'icon', 'parentId', 'sort', 'collapsed', 'updatedAt']);
       }
+    } else if (collection === 'organizer') {
+      if (Number(l['updatedAt'] ?? 0) > Number(r['updatedAt'] ?? 0)) { copyFields(r, l, ['data', 'updatedAt']); }
     } else if (collection === 'categories' || collection === 'taskFilters') {
       if (Number(l['updatedAt']) > Number(r['updatedAt'] ?? 0) && !r['deletedAt']) {
         copyFields(r, l, collection === 'categories' ? ['name', 'color', 'icon', 'updatedAt'] : ['name', 'criteria', 'deleted', 'updatedAt', 'version']);
@@ -75,13 +79,24 @@ function mergeRows(local: JsonRow[], remote: JsonRow[], collection: string, push
   return result;
 }
 
+function filterTagTombstones(output: JsonRow): void {
+  const deleted = new Set<string>();
+  for (const row of rows(output, 'organizer')) {
+    if (row['kind'] !== OrganizerKind.tag) { continue; }
+    const data = row['data'] as JsonRow;
+    if (data !== undefined && data['deleted'] === true) { deleted.add(String(row['id'])); }
+  }
+  if (deleted.size === 0) { return; }
+  output['tags'] = rows(output, 'tags').filter((tag: JsonRow) => !deleted.has(String(tag['id']))) as Object;
+}
+
 function rebuildOrganizer(output: JsonRow): void {
   const byKey = new Map<string, OrganizerRowJson>();
   for (const row of rows(output, 'organizer')) {
     const kind = typeof row['kind'] === 'string' ? row['kind'] as string : '';
     if (kind.length > 0 && typeof row['id'] === 'string' && row['data'] !== undefined) {
       const id = row['id'] as string;
-      const item: OrganizerRowJson = { kind: kind, id: id, data: row['data'] };
+      const item: OrganizerRowJson = { kind: kind, id: id, data: row['data'], updatedAt: typeof row['updatedAt'] === 'number' ? row['updatedAt'] as number : 0 };
       byKey.set(kind + '\n' + id, item);
     }
   }
@@ -127,11 +142,12 @@ export function planRemoteBackup(local: BackupSnapshot, remoteText: string): Rem
   const localDoc = JSON.parse(localText) as JsonRow;
   const output = JSON.parse(remoteText) as JsonRow;
   const old = stableJson(output);
-  for (const key of ['tasks', 'projects', 'categories', 'tags', 'taskFilters', 'projectFolders', 'dayPlans', 'listTemplates', 'boardColumns', 'kanbanStatuses']) {
+  for (const key of ['tasks', 'projects', 'categories', 'tags', 'taskFilters', 'projectFolders', 'dayPlans', 'listTemplates', 'boardColumns', 'kanbanStatuses', 'organizer']) {
     const ours = rows(localDoc, key);
     if (ours.length > 0) { output[key] = mergeRows(ours, rows(output, key), key, toPush); }
   }
   rebuildOrganizer(output);
+  filterTagTombstones(output);
   plan.writeRemote = old !== stableJson(output);
   if (plan.writeRemote) { output['exportedAt'] = localDoc['exportedAt']; }
   plan.text = JSON.stringify(output);

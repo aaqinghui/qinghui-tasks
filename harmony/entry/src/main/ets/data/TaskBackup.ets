@@ -75,6 +75,7 @@ export class BackupSnapshot {
   listTemplates: OrganizerBackupEntry[];
   boardColumns: OrganizerBackupEntry[];
   projectFolders: ProjectFolder[];
+  tagTombstones: OrganizerBackupEntry[];
 
   constructor(
     tasks: Task[],
@@ -85,7 +86,8 @@ export class BackupSnapshot {
     dayPlans: OrganizerBackupEntry[] = [],
     listTemplates: OrganizerBackupEntry[] = [],
     boardColumns: OrganizerBackupEntry[] = [],
-    projectFolders: ProjectFolder[] = []
+    projectFolders: ProjectFolder[] = [],
+    tagTombstones: OrganizerBackupEntry[] = []
   ) {
     this.tasks = tasks;
     this.categories = categories;
@@ -96,6 +98,7 @@ export class BackupSnapshot {
     this.listTemplates = listTemplates;
     this.boardColumns = boardColumns;
     this.projectFolders = projectFolders;
+    this.tagTombstones = tagTombstones;
   }
 }
 
@@ -110,6 +113,7 @@ export class BackupPayload {
   listTemplates: OrganizerBackupEntry[];
   boardColumns: OrganizerBackupEntry[];
   projectFolders: BackupFolderJson[];
+  tagTombstones: OrganizerBackupEntry[];
 
   constructor(
     exportedAt: string,
@@ -121,7 +125,8 @@ export class BackupPayload {
     dayPlans: OrganizerBackupEntry[] = [],
     listTemplates: OrganizerBackupEntry[] = [],
     boardColumns: OrganizerBackupEntry[] = [],
-    projectFolders: BackupFolderJson[] = []
+    projectFolders: BackupFolderJson[] = [],
+    tagTombstones: OrganizerBackupEntry[] = []
   ) {
     this.exportedAt = exportedAt;
     this.tasks = tasks;
@@ -133,6 +138,7 @@ export class BackupPayload {
     this.listTemplates = listTemplates;
     this.boardColumns = boardColumns;
     this.projectFolders = projectFolders;
+    this.tagTombstones = tagTombstones;
   }
 
   counts(): string {
@@ -424,13 +430,16 @@ class BackupRootJson {
     this.listTemplates = snapshot.listTemplates;
     this.organizer = [];
     for (const entry of snapshot.dayPlans) {
-      this.organizer.push(new BackupOrganizerJson(OrganizerKind.dayPlan, entry.id, entry.data));
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.dayPlan, entry.id, entry.data, entry.updatedAt ?? 0));
     }
     for (const entry of snapshot.listTemplates) {
-      this.organizer.push(new BackupOrganizerJson(OrganizerKind.listTemplate, entry.id, entry.data));
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.listTemplate, entry.id, entry.data, entry.updatedAt ?? 0));
     }
     for (const entry of snapshot.boardColumns) {
-      this.organizer.push(new BackupOrganizerJson(OrganizerKind.boardColumns, entry.id, entry.data));
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.boardColumns, entry.id, entry.data, entry.updatedAt ?? 0));
+    }
+    for (const entry of snapshot.tagTombstones) {
+      this.organizer.push(new BackupOrganizerJson(OrganizerKind.tag, entry.id, entry.data, entry.updatedAt ?? 0));
     }
     this.taskFilters = snapshot.taskFilters.map(
       (filter: SavedTaskFilter) => new BackupFilterJson(filter)
@@ -442,11 +451,13 @@ class BackupOrganizerJson {
   kind: string;
   id: string;
   data: Object;
+  updatedAt: number;
 
-  constructor(kind: string, id: string, data: Object) {
+  constructor(kind: string, id: string, data: Object, updatedAt: number = 0) {
     this.kind = kind;
     this.id = id;
     this.data = data;
+    this.updatedAt = updatedAt;
   }
 }
 
@@ -851,7 +862,7 @@ function decodeUnifiedOrganizer(root: Record<string, Object>, kind: string): Org
     if (data === undefined || data === null || !validOrganizerData(kind, id, data)) {
       throw new Error('备份中的统一组织数据不完整');
     }
-    entries.push({ id: id, data: data });
+    entries.push({ id: id, data: data, updatedAt: numberValue(row, 'updatedAt', 0, '统一组织数据') });
   });
   uniqueIds(entries.map((entry: OrganizerBackupEntry) => entry.id), '备份中存在重复的组织数据 ID');
   return entries;
@@ -1014,7 +1025,8 @@ export function decodeTaskBackup(text: string, byteLength: number = -1): BackupP
       decodeUnifiedOrganizer(root, OrganizerKind.boardColumns),
       decodeBackupBoards(root)
     ),
-    projectFolders
+    projectFolders,
+    decodeUnifiedOrganizer(root, OrganizerKind.tag)
   );
 }
 

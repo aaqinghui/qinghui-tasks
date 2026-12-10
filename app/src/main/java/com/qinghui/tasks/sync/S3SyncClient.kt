@@ -8,6 +8,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.BackupOrganizerEntry
+import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
@@ -15,6 +16,7 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.mergeSavedFilters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -73,13 +75,17 @@ class S3SyncClient(context: Context) {
                     task.copy(categoryId = "life", updatedAt = System.currentTimeMillis(), dirty = true)
                 } else task
             }
+            val mergedOrganizer = mergeOrganizer(localOrganizer, remote?.organizer.orEmpty())
+            val tagTombstones = mergedOrganizer
+                .filter { it.kind == OrganizerKind.Tag.wire && JSONObject(it.data).optBoolean("deleted") }
+                .mapTo(hashSetOf()) { it.id }
             val mergedProjects = mergeProjects(localProjects, remote?.projects.orEmpty(), projectStore.hasSaved())
+                .map { project -> project.copy(tags = project.tags.filterNot { it.id in tagTombstones }) }
             val mergedStatuses = mergeById(localStatuses, remote?.kanbanStatuses.orEmpty(), { it.projectId to it.id }, kanbanStatusStore.hasSaved())
                 .sortedWith(compareBy<TaskKanbanStatus> { it.projectId }.thenBy { it.sort }.thenBy { it.id })
             val mergedFolders = mergeById(localFolders, remote?.projectFolders.orEmpty(), { it.id }, projectFolderStore.hasSaved())
                 .sortedWith(compareBy<ProjectFolder> { it.parentId }.thenBy { it.sort }.thenBy { it.name })
             val mergedFilters = mergeSavedFilters(localFilters, remote?.taskFilters.orEmpty())
-            val mergedOrganizer = mergeOrganizer(localOrganizer, remote?.organizer.orEmpty())
 
             val unchanged = remote != null &&
                 sameById(mergedTasks, remote.tasks, { it.id }) &&
@@ -207,7 +213,9 @@ class S3SyncClient(context: Context) {
         local: List<BackupOrganizerEntry>,
         remote: List<BackupOrganizerEntry>,
     ): List<BackupOrganizerEntry> =
-        (local + remote).distinctBy { it.kind to it.id }.sortedWith(
+        (local + remote).groupBy { it.kind to it.id }.values.mapNotNull { rows ->
+            rows.maxByOrNull { it.updatedAt }
+        }.sortedWith(
             compareBy<BackupOrganizerEntry> { it.kind }.thenBy { it.id },
         )
 
