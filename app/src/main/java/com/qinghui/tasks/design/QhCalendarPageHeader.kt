@@ -20,6 +20,7 @@ import com.qinghui.tasks.CalendarMonthStyle
 import com.qinghui.tasks.CalendarViewMode
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -45,7 +46,7 @@ internal fun QhCalendarPageHeader(
     onToggleSearch: () -> Unit,
     searchContent: @Composable () -> Unit = {},
 ) {
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val title = if (largeFont) {
         compactCalendarPageTitle(selectedDate, calendarViewMode)
     } else {

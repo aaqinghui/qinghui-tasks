@@ -8,6 +8,7 @@ import {
   supportsRepeatExpansion
 } from './RepeatProjection';
 import { LunarCalendar, LunarDayAnnotation } from './LunarCalendar';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export class CalendarCellData {
   date: string;
@@ -247,7 +248,7 @@ function calendarOccurrences(task: Task, startDate: string, endDate: string): Ta
     return [task];
   }
   const expansionStart = addDaysIso(startDate, -Math.min(taskSpanDays(task), 3650));
-  const maxInstances = Math.max(1, Math.min(2000, daysBetweenIso(expansionStart, endDate) + 1));
+  const maxInstances = Math.max(1, Math.min(QhControlPolicy.repeatCalendarLimit, daysBetweenIso(expansionStart, endDate) + 1));
   return repeatOccurrences(task, expansionStart, endDate, maxInstances);
 }
 

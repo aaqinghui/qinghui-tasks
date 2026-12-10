@@ -596,4 +596,12 @@ export class AppPreferences {
       encodeTaskFilterState(activeFilterId, criteria)
     );
   }
+
+  async getActiveMainSection(): Promise<string> {
+    return this.getString('active_main_section', '');
+  }
+
+  async setActiveMainSection(section: string): Promise<void> {
+    await this.setString('active_main_section', section);
+  }
 }

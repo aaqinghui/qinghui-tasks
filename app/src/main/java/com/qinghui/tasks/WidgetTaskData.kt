@@ -3,6 +3,7 @@ package com.qinghui.tasks
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -19,7 +20,7 @@ internal fun widgetTaskSnapshot(allTasks: List<Task>, today: LocalDate): WidgetT
         }
         .distinctBy { it.id }
         .sortedWith(widgetTaskOrder())
-    val upcomingEnd = today.plusDays(7)
+    val upcomingEnd = today.plusDays(QhControlPolicy.widgetUpcomingDays.toLong())
     val upcoming = allTasks.flatMap { task ->
         if (task.supportsRepeatExpansion()) {
             task.repeatOccurrences(today.plusDays(1), upcomingEnd)

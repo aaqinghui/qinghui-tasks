@@ -8,6 +8,7 @@ import com.qinghui.tasks.data.remoteIsDeleted
 import com.qinghui.tasks.data.remoteIsPurged
 import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.tasksInParentOrder
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.toTaskInstant
 import org.json.JSONArray
 import org.json.JSONObject
@@ -52,7 +53,7 @@ internal class HttpTaskPush(
     }
 
     private fun send(entries: List<TaskOutboxEntry>) {
-        entries.chunked(200).forEach(::sendBatch)
+        entries.chunked(QhControlPolicy.syncPushBatch).forEach(::sendBatch)
     }
 
     private fun sendBatch(entries: List<TaskOutboxEntry>) {

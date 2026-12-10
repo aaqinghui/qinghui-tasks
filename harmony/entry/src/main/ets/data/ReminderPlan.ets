@@ -9,16 +9,17 @@ import {
 import { todayIso } from './TaskLogic';
 import { decodeReminderTimes } from './TaskJson';
 import { ReminderBinding } from './ReminderRegistry';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export class ReminderPlanOptions {
-  windowDays: number = 30;
-  maxPerTask: number = 32;
-  maxTotal: number = 128;
+  windowDays: number = QhControlPolicy.reminderWindowDays;
+  maxPerTask: number = QhControlPolicy.reminderMaxPerTask;
+  maxTotal: number = QhControlPolicy.reminderMaxTotal;
 
   constructor(
-    windowDays: number = 30,
-    maxPerTask: number = 32,
-    maxTotal: number = 128
+    windowDays: number = QhControlPolicy.reminderWindowDays,
+    maxPerTask: number = QhControlPolicy.reminderMaxPerTask,
+    maxTotal: number = QhControlPolicy.reminderMaxTotal
   ) {
     this.windowDays = Math.max(1, Math.floor(windowDays));
     this.maxPerTask = Math.max(1, Math.floor(maxPerTask));
@@ -62,22 +63,19 @@ function pad2(value: number): string {
 }
 
 function validClock(value: string): boolean {
-  if (!/^\d{2}:\d{2}$/.test(value)) {
-    return false;
-  }
-  const hour = Number(value.substring(0, 2));
-  const minute = Number(value.substring(3, 5));
-  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+  return QhControlPolicy.normalizeReminderClock(value).length > 0;
 }
 
 export function effectiveReminderTimes(task: Task): string[] {
   const times: string[] = [];
-  if (validClock(task.scheduleTime) && times.indexOf(task.scheduleTime) < 0) {
-    times.push(task.scheduleTime);
+  const scheduleClock = QhControlPolicy.normalizeReminderClock(task.scheduleTime);
+  if (scheduleClock.length > 0 && times.indexOf(scheduleClock) < 0) {
+    times.push(scheduleClock);
   }
   decodeReminderTimes(task.remindersJson).forEach((time: string) => {
-    if (validClock(time) && times.indexOf(time) < 0) {
-      times.push(time);
+    const normalized = QhControlPolicy.normalizeReminderClock(time);
+    if (normalized.length > 0 && times.indexOf(normalized) < 0) {
+      times.push(normalized);
     }
   });
   return times;

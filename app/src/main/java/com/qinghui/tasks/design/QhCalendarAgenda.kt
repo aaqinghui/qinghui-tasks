@@ -78,6 +78,7 @@ import com.qinghui.tasks.commands.scheduleClock
 import com.qinghui.tasks.Green
 import com.qinghui.tasks.HighRed
 import com.qinghui.tasks.Ink
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.Surface
@@ -252,7 +253,7 @@ internal fun QhCalendarDateStrip(
     }
     val selectedInk = qhAccentContentColor(Blue)
     val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val swipeThreshold = with(LocalDensity.current) { 46.dp.toPx() }
     val haptic = LocalHapticFeedback.current
     Row(
@@ -353,7 +354,7 @@ private fun QhCalendarTimeline(
             value = LocalTime.now()
         }
     }
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     var showFullDay by rememberSaveable(startDate.toString(), dayCount) {
         mutableStateOf(LocalTime.now().hour !in 7..20)
     }

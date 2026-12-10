@@ -52,6 +52,7 @@ import com.qinghui.tasks.design.qhReadableContentColor
 import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.data.*
 import com.qinghui.tasks.interaction.QhInteractionRules
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.util.Locale
 
@@ -88,7 +89,7 @@ internal fun QuickAddDialog(
     onQuickAdd: (QuickAddDraft) -> Unit,
     onMore: (QuickAddDraft) -> Unit,
 ) {
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     var note by rememberSaveable { mutableStateOf("") }
     var checklistItems by remember { mutableStateOf(emptyList<TaskChecklistItem>()) }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }

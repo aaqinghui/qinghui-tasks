@@ -8,6 +8,7 @@ import com.qinghui.tasks.data.taskTimestamp
 import com.qinghui.tasks.data.ProjectFolder
 import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskProject
@@ -69,7 +70,9 @@ class HttpSyncClient(context: Context) {
             val taskPush = HttpTaskPush(database, config.deviceId) { body ->
                 request(config, "POST", "/v1/sync/push", body.put("baseRevision", revision))
             }
-            while (true) {
+            var pulledPages = 0
+            while (pulledPages < QhControlPolicy.syncPullMaxPages) {
+                pulledPages++
                 val response = request(
                     config,
                     "POST",
@@ -77,7 +80,7 @@ class HttpSyncClient(context: Context) {
                     JSONObject()
                         .put("sinceRevision", revision)
                         .put("deviceId", config.deviceId)
-                        .put("limit", 500),
+                        .put("limit", QhControlPolicy.syncPullLimit),
                 )
                 val batch = applyPulledChanges(response.optJSONArray("changes") ?: JSONArray())
                 pulled += batch.first

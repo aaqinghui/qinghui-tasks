@@ -62,6 +62,7 @@ import com.qinghui.tasks.design.QhTextButton as TextButton
 import com.qinghui.tasks.design.QhSnackbarHost
 import com.qinghui.tasks.design.QhPullToRefresh
 import com.qinghui.tasks.design.showQhSnackbar
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.interaction.QhInteractionRules
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
@@ -1346,7 +1347,7 @@ private fun QinghuiApp(
             val corner = style.corner(24.dp)
             ModalDrawerSheet(
                 modifier = Modifier
-                    .width(328.dp)
+                    .width(QhControlPolicy.drawerWidth.dp)
                     .fillMaxHeight(),
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 drawerContainerColor = style.accent?.soft ?: Surface,

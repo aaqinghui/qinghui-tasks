@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -32,7 +33,7 @@ object SyncWorkScheduler {
             return
         }
 
-        val request = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(15, TimeUnit.MINUTES)
+        val request = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(QhControlPolicy.syncBackgroundCycleMinutes("android").toLong(), TimeUnit.MINUTES)
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)

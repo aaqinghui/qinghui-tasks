@@ -1,5 +1,7 @@
 import { DayPlanItem } from './OrganizerModels';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { addHandPickedTasks } from './DayPlanLogic';
+import { ChecklistItem, decodeChecklistItems } from './TaskJson';
 import {
   CompletedTasksMode,
   FutureTaskGroup,
@@ -24,9 +26,9 @@ import {
 export const TASK_FILTER_ALL: string = 'all';
 const FILTER_ALL_LEGACY: string = '全部';
 const FILTER_NAME_MAX_LENGTH: number = 40;
-const FILTER_OCCURRENCE_MAX: number = 500;
-const OVERDUE_RECENT_DAYS: number = 60;
-const OVERDUE_FALLBACK_DAYS: number = 400;
+const FILTER_OCCURRENCE_MAX: number = QhControlPolicy.filterOverdueMaxInstances;
+const OVERDUE_RECENT_DAYS: number = QhControlPolicy.filterOverdueRecentDays;
+const OVERDUE_FALLBACK_DAYS: number = QhControlPolicy.filterOverdueLookbackDays;
 
 export class TaskFilterDateScope {
   static readonly all: string = 'All';
@@ -438,6 +440,9 @@ export function matchesTaskFilter(
   if (task.deleted) {
     return false;
   }
+  if (QhControlPolicy.filterExcludeAbandoned && task.kanbanStatus === 'abandoned') {
+    return false;
+  }
   if (!criteria.includeCompleted && task.completed) {
     return false;
   }
@@ -462,7 +467,7 @@ function latestOverdueOccurrence(task: Task, today: string): Task | undefined {
     task,
     addDaysIso(today, -OVERDUE_RECENT_DAYS),
     endDate,
-    120
+    QhControlPolicy.filterOverdueRecentMaxInstances
   );
   let occurrences = recent;
   if (occurrences.length === 0) {
@@ -503,6 +508,14 @@ function expandForFilter(task: Task, criteria: TaskFilterCriteria, today: string
     return repeatOccurrences(task, today, addDaysIso(today, 6), FILTER_OCCURRENCE_MAX);
   }
   if (criteria.dateScope === TaskFilterDateScope.overdue) {
+    if (QhControlPolicy.filterOverdueSelection === 'all') {
+      return repeatOccurrences(
+        task,
+        addDaysIso(today, -QhControlPolicy.filterOverdueLookbackDays),
+        addDaysIso(today, -1),
+        QhControlPolicy.filterOverdueMaxInstances
+      );
+    }
     const latest = latestOverdueOccurrence(task, today);
     return latest === undefined ? [] : [latest];
   }
@@ -694,7 +707,8 @@ export function searchTasksForView(
   query: string,
   today: string,
   projects: TaskProject[] = [],
-  dayPlan: DayPlanItem[] = []
+  dayPlan: DayPlanItem[] = [],
+  tags: TaskTag[] = []
 ): Task[] {
   const data = buildFilteredTaskPageViewData(tasks, view, criteria, today);
   if (view.type === TaskView.today && criteria.isDefault()) {
@@ -706,9 +720,18 @@ export function searchTasksForView(
   }
   const keyword = query.trim().toLocaleLowerCase();
   if (keyword.length > 0) {
+    const searchField = (name: string): boolean => QhControlPolicy.searchViewFields.indexOf(name) >= 0;
+    const tagNames = new Map<string, string>();
+    tags.forEach((tag: TaskTag) => tagNames.set(tag.id, tag.name));
     scoped = scoped.filter((task: Task) =>
-      task.title.toLocaleLowerCase().includes(keyword) ||
-      task.note.toLocaleLowerCase().includes(keyword));
+      (searchField('title') && task.title.toLocaleLowerCase().includes(keyword)) ||
+      (searchField('note') && task.note.toLocaleLowerCase().includes(keyword)) ||
+      (searchField('url') && task.url.toLocaleLowerCase().includes(keyword)) ||
+      (searchField('checklist') && decodeChecklistItems(task.checklistJson).some((item: ChecklistItem) =>
+        item.title.toLocaleLowerCase().includes(keyword))) ||
+      (searchField('tag') && task.tagIds.some((id: string) =>
+        (tagNames.get(id) ?? '').toLocaleLowerCase().includes(keyword))) ||
+      (searchField('status') && task.kanbanStatus.toLocaleLowerCase().includes(keyword)));
   }
   return sortTasks(scoped, false);
 }

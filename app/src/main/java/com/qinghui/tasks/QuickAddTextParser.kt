@@ -43,6 +43,10 @@ internal object QuickAddTextParser {
     )
 
     fun parse(input: String, today: LocalDate = LocalDate.now()): ParsedQuickAddText {
+        val trimmed = input.trim()
+        if (Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE).matches(trimmed)) {
+            return ParsedQuickAddText(title = trimmed)
+        }
         val metadata = extractMetadata(input)
         val withoutMetadata = input.removeRanges(metadata.ranges)
         val date = findDate(withoutMetadata, today)
@@ -87,10 +91,10 @@ internal object QuickAddTextParser {
             ranges += match.range
             match.groupValues[1].trim()
         }.filter(String::isNotBlank).distinctBy { it.lowercase() }.toList()
-        val projectName = projectToken.find(input)?.let { match ->
-            ranges += match.range
-            match.groupValues[1].trim().takeIf(String::isNotBlank)
-        }
+        val projectMatches = projectToken.findAll(input).toList()
+        val projectName = projectMatches.firstOrNull()?.groupValues?.get(1)?.trim()
+            ?.takeIf(String::isNotBlank)
+        projectMatches.forEach { ranges += it.range }
         return MetadataMatch(priority, tagNames, projectName, ranges)
     }
 

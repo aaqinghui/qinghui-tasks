@@ -34,6 +34,7 @@ import { QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import {
   QhButton
 } from './QhPrimitives';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 @ComponentV2
 export struct TaskQuickAddSheet {
@@ -108,7 +109,7 @@ export struct TaskQuickAddSheet {
   aboutToAppear(): void {
     this.onBindBack(() => { this.back(); });
     try {
-      this.largeFont = uiAppearance.getFontScale() >= 1.5;
+      this.largeFont = uiAppearance.getFontScale() >= QhControlPolicy.largeFontScale;
     } catch (error) {
       this.largeFont = false;
     }

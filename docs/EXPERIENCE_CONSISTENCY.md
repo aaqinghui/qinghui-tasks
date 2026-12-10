@@ -104,8 +104,15 @@ Android 是未写明行为时的默认参照，但默认不是借口。
 - 交互阈值、手势距离、循环周期和共同文案进入
   `design/parity/interaction-rules.json`，由 `tools/generate_ui_interactions.py`
   生成两端代码。
-- 平台机制需要换算时（例如 Android 嵌套滚动的阻力），换算只留在平台宿主，
-  原始值和可见结果仍来自共享规则。
+- 看不见但用户能感知的控制决定（提醒窗口、重复容量、同步分页/重试、默认分类与清单、
+  筛选/搜索字段、周回顾分界、小组件条数、助手限制）进入
+  `design/parity/control-policy.json`，由 `tools/generate_control_policy.py`
+  生成两端 `QhControlPolicy`。
+- 跨语言算法（快速添加、重复展开、筛选匹配等）用
+  `design/parity/behavior-vectors.json` 的同一组输入和期望锁定，两端单测与
+  `tools/behavior_vectors_compare.py` 必须同时通过。
+- 平台机制需要换算时（例如 Android 嵌套滚动的阻力、WorkScheduler 下限），换算只留在
+  平台宿主；共享目标和不影响机制的结果仍来自共享规则。
 - 两端各写一个相同数字不算共享；它只会在下一次修改时变成新的体验差异。
 
 ## 任务派发句式

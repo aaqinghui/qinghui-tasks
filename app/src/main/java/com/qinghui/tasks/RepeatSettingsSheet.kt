@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.appearance.QhAppearanceScene
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.LunarCalendar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -226,7 +227,9 @@ internal fun RepeatSettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        listOf("日", "一", "二", "三", "四", "五", "六").forEachIndexed { day, label ->
+                        val weekdayLabels = listOf("日", "一", "二", "三", "四", "五", "六")
+                        QhControlPolicy.weekdayOrderMondayFirst.forEach { day ->
+                            val label = weekdayLabels[day]
                             CategoryChip("周$label", day in weekDays) {
                                 val days = weekDays.toMutableSet()
                                 if (day in days) {

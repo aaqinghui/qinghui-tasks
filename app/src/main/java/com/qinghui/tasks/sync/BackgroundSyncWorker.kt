@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.MainActivity
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.notifications.NotificationScheduler
@@ -29,7 +30,7 @@ class BackgroundSyncWorker(
             if (httpConfigured) {
                 try {
                     val result = HttpSyncClient(applicationContext).sync()
-                    summaries += "服务器拉取 ${result.pulled}、推送 ${result.pushed}、重复 ${result.duplicates}、冲突 ${result.conflicts}"
+                    summaries += httpSyncSummary(result.pulled, result.pushed, result.duplicates, result.conflicts)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -80,6 +81,6 @@ class BackgroundSyncWorker(
         applicationContext.sendBroadcast(
             Intent(MainActivity.ACTION_REMOTE_SYNC_COMPLETED).setPackage(applicationContext.packageName),
         )
-        return if (failures.isEmpty() || runAttemptCount >= 4) Result.success() else Result.retry()
+        return if (failures.isEmpty() || runAttemptCount >= QhControlPolicy.syncMaxRetries) Result.success() else Result.retry()
     }
 }

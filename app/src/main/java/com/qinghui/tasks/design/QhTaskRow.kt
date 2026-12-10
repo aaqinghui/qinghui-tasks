@@ -68,6 +68,7 @@ import com.qinghui.tasks.kanbanStatusColor
 import com.qinghui.tasks.kanbanStatusLabel
 import com.qinghui.tasks.reminderTimeLabels
 import com.qinghui.tasks.taskScheduleLabel
+import com.qinghui.tasks.interaction.QhControlPolicy
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -92,7 +93,7 @@ internal fun QhTaskRow(
     showCategory: Boolean = true,
 ) {
     val context = LocalContext.current
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val externalEvent = isExternalCalendarTask(task)
     val externalAccent = task.qhExternalAccent()
     val scheduleDate = task.scheduleDate

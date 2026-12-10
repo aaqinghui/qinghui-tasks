@@ -16,7 +16,7 @@ Android 是默认行为参照。需求方已经确认另一平台的表现更好
 
 | 层 | 代码与责任 | 新功能怎样接 |
 | --- | --- | --- |
-| 共享体验与可观察契约 | `design/tokens.json` 管视觉时长、尺寸和角色。`interaction-rules.json` 管纯交互决定及调用位置。`presentations.json`、`actions.json` 管场景和操作入口。`interaction-journeys.json` 管需要观察的阶段。 | 先从同一段用户体验确定两端共同结果，再决定事件、输入标识、接受条件和共享规则。不能先用两端当前实现反推契约。 |
+| 共享体验与可观察契约 | `design/tokens.json` 管视觉时长、尺寸和角色。`interaction-rules.json` 管纯交互决定及调用位置。`control-policy.json` 管提醒、重复、同步、筛选、搜索、周回顾、小组件和助手等非视觉控制决定。`presentations.json`、`actions.json` 管场景和操作入口。`interaction-journeys.json` 管需要观察的阶段。 | 先从同一段用户体验确定两端共同结果，再决定事件、输入标识、接受条件和共享规则。不能先用两端当前实现反推契约。 |
 | 应用与数据 | 应用宿主保管来源路由、页面状态和反馈会话。任务完成的目标包含根任务 ID 及可选实例原日期。实际写入由工作区绑定的 repository 在事务中执行。 | 业务动作把稳定标识、当前值和必要回调交给这一层。取消应用只丢弃局部草稿。写入、刷新、通知和同步继续使用各平台已有服务。 |
 | 原生宿主和组件 | Android 的 Compose Dialog、Insets、预测返回和动画；HarmonyOS 的 ArkUI `NavDestination`、`ChildNavigation`、模态层与帧回调。品牌组件继续使用各端 `Qh*`。 | 通过公共宿主按角色显示内容。宿主管固定遮罩、面板位移、键盘占用和最上层返回。系统触摸和键盘保持原生。 |
 | 页面组合 | 页面传业务数据、来源、内容槽及回调。草稿只在相应操作会话内存活。 | 复用现有 `Qh*`、业务组合和宿主，用页面测试证明上层没有绕开。新增临时表单复用同一角色，而新行为先列出共享决定与实际入口。 |
@@ -35,6 +35,14 @@ flowchart LR
 ```
 
 图中顺序不能反过来。先有同一段体验，才有共享规则和两端实现；不能两端写完后再决定体验是什么。
+
+## 共享控制层
+
+页面布局和组件可以各写各的，但用户看到的结果、顺序、默认值和数据行为只能有一份来源。时长、阈值、上限、默认元数据、同步与重试、提醒窗口、重复类型、筛选/搜索字段、周回顾分界、小组件条数和助手限制，统一写入 `design/parity/control-policy.json`，由 `tools/generate_control_policy.py` 生成两端 `QhControlPolicy`。平台机制差异写成“共享目标 + 平台下限/上限”，不能只在平台代码里换一个值。
+
+跨语言算法仍可能各写一份实现，但必须由 `design/parity/behavior-vectors.json` 的同一组输入和期望锁定。当前向量覆盖快速添加、重复展开、矩阵、视图计数、日期文案和筛选；两端单元测试与 `tools/behavior_vectors_compare.py` 必须同时通过。新增控制行为时先补共享向量，再改两端实现；只在单端通过的测试不算共享契约。
+
+构建会执行 `generate_control_policy.py --check` 和 `check_control_tokens.py`：生成文件漂移或 `QhMotion/QhControl/QhOpacity` 手写镜像与 `tokens.json` 不一致都会失败。
 
 ## 生产接入
 
@@ -71,6 +79,10 @@ python3 tools/generate_ui_interactions.py android --root . --design-root . --wri
 python3 tools/generate_ui_interactions.py harmony --root . --design-root . --write
 python3 tools/check_ui_presentations.py android --root . --design-root .
 python3 tools/check_ui_presentations.py harmony --root . --design-root .
+python3 tools/generate_control_policy.py --root . --design-root . --check
+python3 tools/check_control_tokens.py
+node harmony/scripts/export-behavior-vectors.mjs
+python3 tools/behavior_vectors_compare.py --actual docs/harmony/evidence/behavior-vectors.json
 python3 tools/ui_journeys.py calendar
 ```
 

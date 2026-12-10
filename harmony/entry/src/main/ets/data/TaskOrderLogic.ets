@@ -1,8 +1,9 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { Task, TaskPriority, TaskView, TaskViewData } from './TaskModels';
 import { cloneTask, withLocalTaskEdit } from './TaskLogic';
 import { TaskEditChange } from './TaskBatchLogic';
 
-const TASK_ORDER_GAP: number = 1024;
+const TASK_ORDER_GAP: number = QhControlPolicy.manualSortGap;
 
 export class TaskSortMode {
   static readonly date: string = 'date';

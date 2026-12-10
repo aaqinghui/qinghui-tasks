@@ -203,6 +203,7 @@ import {
   setThemePalette
 } from '../theme/QinghuiTheme';
 import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 const TASK_SORT_HEADING: string = 'qh-task-sort-heading';
@@ -211,7 +212,7 @@ const CONTEXT_FILTER_HEADING: string = 'qh-context-filter-heading';
 const MATRIX_FILTER_TRIGGER: string = 'qh-matrix-filter';
 
 // HarmonyOS API 26 caps the system font scale at 1.45; Android switches at 1.5.
-const LARGE_FONT_SCALE: number = 1.4;
+const LARGE_FONT_SCALE: number = QhControlPolicy.largeFontScale;
 
 interface CompletionUndo {
   readonly target: CompletionTarget;
@@ -749,7 +750,7 @@ struct Index {
     }
     const hostContext = this.getUIContext().getHostContext();
     if (hostContext === undefined) {
-      return systemScale >= 1.5;
+      return systemScale >= QhControlPolicy.largeFontScale;
     }
     const configScale = (hostContext as common.UIAbilityContext).config.fontSizeScale;
     const effectiveScale = typeof configScale === 'number'
@@ -886,6 +887,14 @@ struct Index {
       this.calendarMaxTasks = await AppPreferences.shared().getCalendarMaxTasks();
       this.calendarTitleChars = await AppPreferences.shared().getCalendarTitleChars();
       this.mainSections = await AppPreferences.shared().getMainSections();
+      if (QhControlPolicy.stateRestoreMainSection) {
+        const savedSection = await AppPreferences.shared().getActiveMainSection();
+        if (savedSection.length > 0 &&
+          QhControlPolicy.stateRestorableSections.indexOf(savedSection) >= 0 &&
+          this.mainSections.indexOf(savedSection) >= 0) {
+          this.activeSection = savedSection;
+        }
+      }
       if (this.mainSections.indexOf(this.activeSection) < 0) {
         this.activeSection = this.mainSections[0];
       }
@@ -1510,6 +1519,15 @@ struct Index {
     AppPreferences.shared().setTaskHome(this.homeWorkspace, this.homeKey()).catch(() => {
       this.showSnackbar('主页保存失败，请重新选择', '');
     });
+  }
+
+  @Monitor('activeSection')
+  saveActiveSection(): void {
+    if (QhControlPolicy.stateRestoreMainSection &&
+      QhControlPolicy.stateRestorableSections.indexOf(this.activeSection) >= 0 &&
+      this.mainSections.indexOf(this.activeSection) >= 0) {
+      AppPreferences.shared().setActiveMainSection(this.activeSection).catch(() => {});
+    }
   }
 
   private async selectView(view: TaskView): Promise<void> {
@@ -2448,7 +2466,7 @@ struct Index {
     const view = this.selectedView;
     const criteria = this.taskFilterCriteria.clone();
     return new CurrentTaskSearchScope((tasks: Task[], projects: TaskProject[], dayPlan: DayPlanItem[]): Task[] =>
-      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan));
+      searchTasksForView(tasks, view, criteria, completedMode, '', today, projects, dayPlan, this.tags));
   }
 
   private openTaskSearch(): void {

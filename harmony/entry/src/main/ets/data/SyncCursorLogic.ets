@@ -1,4 +1,5 @@
 import { PullChangeJson, SyncTaskStatus } from './HttpSyncModels';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { Task } from './TaskModels';
 
 export const MARK_TASK_SYNCED_SQL: string =
@@ -67,9 +68,13 @@ export function syncSummaryText(
   conflicts: number
 ): string {
   if (status === SyncTaskStatus.success || status === SyncTaskStatus.conflict) {
-    const core = conflicts > 0
-      ? `同步完成：服务器拉取 ${pulled}、推送 ${pushed}；${conflicts} 个冲突待处理`
-      : `同步完成：服务器拉取 ${pulled}、推送 ${pushed}`;
+    const template = conflicts > 0
+      ? QhControlPolicy.syncSummaryTemplate
+      : QhControlPolicy.syncSummaryTemplateNoConflicts;
+    const core = template
+      .replace('{pull}', `${pulled}`)
+      .replace('{push}', `${pushed}`)
+      .replace('{conflicts}', `${conflicts}`);
     return message.length > 0 && message.indexOf('同步') !== 0
       ? `${core}；${message.replace(/\.$/, '')}`
       : core;
@@ -77,7 +82,7 @@ export function syncSummaryText(
   if (message.indexOf('同步') === 0) {
     return message;
   }
-  return `同步失败：${message.length > 0 ? message : '请稍后重试'}`;
+  return `${QhControlPolicy.syncFailurePrefix}${message.length > 0 ? message : '请稍后重试'}`;
 }
 
 function stableHash(value: string): string {

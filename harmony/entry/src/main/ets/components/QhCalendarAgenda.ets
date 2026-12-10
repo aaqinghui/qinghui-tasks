@@ -1,3 +1,4 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { appearanceTimelineHourHeight, appearanceTimelineMinute } from '../theme/AppearanceLayouts';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhFormHost } from './QhFormHost';
@@ -546,7 +547,7 @@ export struct QhCalendarAgenda {
 
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
-    if (Math.abs(offset) >= 46) {
+    if (Math.abs(offset) >= QhControlPolicy.calendarSwipe) {
       this.onShiftPage(offset < 0 ? 1 : -1);
     }
   }

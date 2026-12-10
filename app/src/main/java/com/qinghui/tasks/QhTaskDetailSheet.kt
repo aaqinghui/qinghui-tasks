@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.interaction.QhInteractionRules
 
 import androidx.compose.animation.core.Animatable
@@ -85,8 +86,8 @@ private fun Modifier.dragDetail(
     onFull: () -> Unit,
 ): Modifier = pointerInput(enabled, travel, expansion, scope) {
     if (!enabled || travel <= 0f) return@pointerInput
-    val threshold = min(36.dp.toPx(), travel / 2)
-    val flingSpeed = 360.dp.toPx()
+    val threshold = min(QhControlPolicy.detailThresholdMin.dp.toPx(), travel / 2)
+    val flingSpeed = QhControlPolicy.detailFling.dp.toPx()
     val velocity = VelocityTracker()
     var displacement = 0f
     detectDragGestures(
@@ -226,9 +227,9 @@ internal fun QhTaskDetailSheet(
                     Column((if (fillDocument) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                         .padding(top = status * progress).navigationBarsPadding()) {
                         if (progress < 1f) {
-                            val handle = if (canExpand) Modifier.height(32.dp * (1f - progress))
+                            val handle = if (canExpand) Modifier.height(QhControlPolicy.detailHandle.dp * (1f - progress))
                                 .semantics { contentDescription = "全屏查看" }
-                                .clickable(role = Role.Button) { if (editing) expandNow = true else onExpand() } else Modifier.height(14.dp)
+                                .clickable(role = Role.Button) { if (editing) expandNow = true else onExpand() } else Modifier.height(QhControlPolicy.detailCompactHandle.dp)
                             Box(Modifier.fillMaxWidth().then(handle), contentAlignment = Alignment.Center) {
                                 Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(QhRadius.pill)).background(Line))
                             }

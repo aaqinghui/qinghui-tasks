@@ -30,6 +30,18 @@
 `native-visual-baseline.json`，只用于冻结旧实现。不得为了放行新代码修改基线；
 把调用迁移到 `Qh*` 后再删除对应计数。两端构建都会运行该检查。
 
+## 共享控制策略
+
+`control-policy.json` 管页面与组件之外的控制决定：提醒窗口和上限、重复类型与容量、
+默认分类/清单、同步分页/重试/摘要、筛选与搜索字段、周回顾分界、小组件条数、手势阈值、
+外部日历窗口和助手限制。`tools/generate_control_policy.py` 生成两端 `QhControlPolicy`；
+构建用 `--check` 拒绝漂移。页面布局和组件仍可各写各的，但不得在平台代码里另写一套数值。
+
+跨语言算法（快速添加、重复展开、矩阵、视图计数、日期文案、筛选匹配）由
+`behavior-vectors.json` 的同一组输入和期望锁定。改行为时先改向量，再让两端生产和
+`tools/behavior_vectors_compare.py` 同时通过。审计与剩余项见
+[共享控制层审计](../../docs/SHARED_CONTROL_AUDIT.md)。
+
 ## 参考视口
 
 共享运行规则由 `interaction-rules.json` 和 `tokens.json` 生成原生代码。独立期望在 `interaction-cases.json`。从 `interaction-journeys.json` 查询已认可安卓版本和实际观察阶段，方式见[双端界面基础](../../docs/UI_FOUNDATION.md)。

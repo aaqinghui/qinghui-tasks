@@ -11,6 +11,7 @@ import {
   todayDisplay
 } from '../main/ets/data/CalendarViewLogic';
 import { parseQuickAdd } from '../main/ets/data/QuickAddParser';
+import { TaskFilterCriteria, matchesTaskFilter } from '../main/ets/data/TaskFilterLogic';
 import {
   BEHAVIOR_FIXTURE_JSON,
   BEHAVIOR_SOURCE_PATH,
@@ -95,6 +96,35 @@ interface DateLabelVector {
   expected: string;
 }
 
+interface FilterTaskVector {
+  projectId?: string;
+  categoryId?: string;
+  tagIds?: string[];
+  priority?: string;
+  completed?: boolean;
+  deleted?: boolean;
+  scheduleDate?: string;
+  endDate?: string;
+  kanbanStatus?: string;
+}
+
+interface FilterCriteriaVector {
+  projectId?: string;
+  categoryId?: string;
+  tagId?: string;
+  priority?: string;
+  dateScope?: string;
+  includeCompleted?: boolean;
+}
+
+interface FilterVector {
+  id: string;
+  today: string;
+  task: FilterTaskVector;
+  criteria: FilterCriteriaVector;
+  expected: boolean;
+}
+
 interface BehaviorVectorsFile {
   version: number;
   baseDate: string;
@@ -103,6 +133,7 @@ interface BehaviorVectorsFile {
   matrix: MatrixVector[];
   views: ViewVector[];
   dateLabels: DateLabelVector[];
+  filters: FilterVector[];
 }
 
 interface FixtureTask {
@@ -243,19 +274,21 @@ export default function behaviorVectorsTest() {
     it('loadsStableSharedVectorInventory', 0, () => {
       expect(BEHAVIOR_SOURCE_PATH).assertEqual('design/parity/behavior-vectors.json');
       expect(ROOT.version).assertEqual(1);
-      expect(ROOT.quickAdd.length).assertEqual(5);
+      expect(ROOT.quickAdd.length).assertEqual(28);
       expect(ROOT.repeat.length).assertEqual(6);
       expect(ROOT.matrix.length).assertEqual(6);
       expect(ROOT.views.length).assertEqual(2);
       expect(ROOT.dateLabels.length).assertEqual(6);
+      expect(ROOT.filters.length).assertEqual(13);
       const ids: string[] = [];
       ROOT.quickAdd.map((item: QuickAddVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.repeat.map((item: RepeatVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.matrix.map((item: MatrixVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.views.map((item: ViewVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.dateLabels.map((item: DateLabelVector) => item.id).forEach((id: string) => ids.push(id));
-      expect(ids.length).assertEqual(25);
-      expect(new Set<string>(ids).size).assertEqual(25);
+      ROOT.filters.map((item: FilterVector) => item.id).forEach((id: string) => ids.push(id));
+      expect(ids.length).assertEqual(61);
+      expect(new Set<string>(ids).size).assertEqual(61);
     });
 
     it('matchesQuickAddVectorsThroughProductionParser', 0, () => {
@@ -362,6 +395,37 @@ export default function behaviorVectorsTest() {
           )
           : todayDisplay(vector.date);
         expect(label).assertEqual(vector.expected);
+      });
+    });
+
+    it('matchesFilterVectorsThroughProductionCriteria', 0, () => {
+      ROOT.filters.forEach((vector: FilterVector) => {
+        const item = vector.task;
+        const task = new Task(
+          vector.id,
+          vector.id,
+          '',
+          item.projectId === undefined ? 'inbox' : item.projectId,
+          item.categoryId === undefined ? 'life' : item.categoryId,
+          item.scheduleDate === undefined ? '' : item.scheduleDate,
+          '',
+          item.priority === undefined ? TaskPriority.none : item.priority
+        );
+        task.endDate = item.endDate === undefined ? '' : item.endDate;
+        task.tagIds = item.tagIds === undefined ? [] : item.tagIds;
+        task.completed = item.completed === true;
+        task.deleted = item.deleted === true;
+        task.kanbanStatus = item.kanbanStatus === undefined ? '' : item.kanbanStatus;
+        const criteriaJson = vector.criteria;
+        const criteria = new TaskFilterCriteria(
+          criteriaJson.projectId === undefined ? 'all' : criteriaJson.projectId,
+          criteriaJson.categoryId === undefined ? 'all' : criteriaJson.categoryId,
+          criteriaJson.tagId === undefined ? 'all' : criteriaJson.tagId,
+          criteriaJson.priority === undefined ? 'all' : criteriaJson.priority,
+          criteriaJson.dateScope === undefined ? 'All' : criteriaJson.dateScope,
+          criteriaJson.includeCompleted === true
+        );
+        expect(matchesTaskFilter(task, criteria, vector.today)).assertEqual(vector.expected);
       });
     });
 

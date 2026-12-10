@@ -129,7 +129,7 @@ function allMatches(pattern: RegExp, text: string, checkBoundary: boolean = fals
 }
 
 function removeRange(text: string, index: number, length: number): string {
-  return text.substring(0, index) + ' ' + text.substring(index + length);
+  return text.substring(0, index) + text.substring(index + length);
 }
 
 function removeRanges(text: string, start: number[], length: number[]): string {
@@ -220,7 +220,7 @@ function findDate(text: string, today: string): DateMatchData | undefined {
     let value = isoFromParts(explicitYear, Number(chinese[2]), Number(chinese[3]));
     if (value.length > 0 &&
       (chinese[1] === undefined || chinese[1].length === 0) &&
-      daysBetweenIso(value, today) < -31) {
+      daysBetweenIso(value, today) > 31) {
       value = `${explicitYear + 1}${value.substring(4)}`;
     }
     if (value.length > 0) {

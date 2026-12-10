@@ -5,6 +5,7 @@ import { DayPlanData, OrganizerEntity } from './OrganizerModels';
 import { addDaysIso, completedRepeatOccurrences, repeatDeadlineOccurrences, supportsRepeatExpansion } from './RepeatProjection';
 import { updatedDateIso } from './TaskLogic';
 import { Task, TaskProject } from './TaskModels';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export class ReviewWeek {
   readonly start: string;
@@ -15,8 +16,8 @@ export class ReviewWeek {
   constructor(anchor: string) {
     this.start = weekStart(anchor);
     this.end = addDaysIso(this.start, 6);
-    this.nextStart = addDaysIso(this.start, 7);
-    this.nextEnd = addDaysIso(this.start, 13);
+    this.nextStart = addDaysIso(this.start, QhControlPolicy.weeklyReviewNextWindowDays);
+    this.nextEnd = addDaysIso(this.start, QhControlPolicy.weeklyReviewNextWindowDays * 2 - 1);
   }
 }
 
@@ -38,6 +39,9 @@ function within(value: string, from: string, to: string): boolean {
 }
 
 function incompleteAt(task: Task, date: string): boolean {
+  if (QhControlPolicy.weeklyReviewExcludeAbandoned && task.kanbanStatus === 'abandoned') {
+    return false;
+  }
   return !task.completed || (task.completedAt > 0 && updatedDateIso(task.completedAt) > date);
 }
 
@@ -113,9 +117,14 @@ export function weeklyReviewGroups(
   return Array.from(lists.values()).filter((list: ReviewList) =>
     list.completed.length + list.missed.length + list.nextDue.length > 0).map((list: ReviewList) => {
       list.completed.sort((left: Task, right: Task): number => right.completedAt - left.completedAt);
-      list.missed.sort((left: Task, right: Task): number =>
-        (left.deadlineDate || left.scheduleDate).localeCompare(right.deadlineDate || right.scheduleDate));
-      list.nextDue.sort((left: Task, right: Task): number => left.deadlineDate.localeCompare(right.deadlineDate));
+      list.missed.sort((left: Task, right: Task): number => {
+        const order = (left.deadlineDate || left.scheduleDate).localeCompare(right.deadlineDate || right.scheduleDate);
+        return order !== 0 || !QhControlPolicy.weeklyReviewSortUnfinishedByTitle ? order : left.title.localeCompare(right.title);
+      });
+      list.nextDue.sort((left: Task, right: Task): number => {
+        const order = left.deadlineDate.localeCompare(right.deadlineDate);
+        return order !== 0 || !QhControlPolicy.weeklyReviewSortUnfinishedByTitle ? order : left.title.localeCompare(right.title);
+      });
       return list;
     });
 }

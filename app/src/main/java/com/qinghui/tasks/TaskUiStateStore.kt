@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
@@ -139,6 +140,8 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_TAG = "calendar_tag"
 
         val taskTabNames = setOf("Inbox", "Today", "Upcoming", "Lists")
-        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar", "Profile")
+        val mainSectionNames = QhControlPolicy.stateRestorableSections.mapNotNull { section ->
+            MainSection.entries.firstOrNull { it.name.equals(section, ignoreCase = true) }?.name
+        }.toSet()
     }
 }

@@ -78,6 +78,7 @@ import com.qinghui.tasks.design.QhSettingsSectionTitle as SettingsSectionTitle
 import com.qinghui.tasks.design.QhSettingsSurface as SettingsSurface
 import com.qinghui.tasks.design.QhSheetSurface
 import com.qinghui.tasks.design.QhSpacing
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhSwitch
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
@@ -403,7 +404,7 @@ private fun DraftMonth(scene: String) {
 
 @Composable
 private fun DraftTimeline() {
-    val height = qhTimelineHourHeight(LocalDensity.current.fontScale >= 1.5f)
+    val height = qhTimelineHourHeight(LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale)
     SettingsSurface {
         Column(Modifier.padding(QhSpacing.xs)) {
             for (hour in 8..11) {

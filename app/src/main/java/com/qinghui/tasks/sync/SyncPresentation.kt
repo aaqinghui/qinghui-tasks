@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import com.qinghui.tasks.data.TaskBackupPayload
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -80,11 +81,13 @@ internal data class SyncStatusReport(
     fun addFailure(failure: String): SyncStatusReport = copy(failures = failures + failure)
 
     fun status(): String {
-        if (failures.isEmpty()) return "同步完成：${summaries.joinToString("；")}"
+        if (failures.isEmpty()) {
+            return QhControlPolicy.syncSummaryPrefix + summaries.joinToString("；")
+        }
         val partial = summaries.takeIf { it.isNotEmpty() }
             ?.let { "；已完成：${it.joinToString("；")}" }
             .orEmpty()
-        return "同步失败：${failures.joinToString("；")}$partial"
+        return QhControlPolicy.syncFailurePrefix + failures.joinToString("；") + partial
     }
 }
 
@@ -93,7 +96,17 @@ internal fun httpSyncSummary(
     pushed: Int,
     duplicates: Int,
     conflicts: Int,
-): String = "服务器拉取 $pulled、推送 $pushed、重复 $duplicates、冲突 $conflicts"
+): String {
+    val template = if (conflicts > 0) {
+        QhControlPolicy.syncHttpSummaryTemplate
+    } else {
+        QhControlPolicy.syncHttpSummaryTemplateNoConflicts
+    }
+    return template
+        .replace("{pull}", pulled.toString())
+        .replace("{push}", pushed.toString())
+        .replace("{conflicts}", conflicts.toString())
+}
 
 internal fun externalCalendarSyncSummary(subscriptions: Int, events: Int): String =
     "外部日历 $subscriptions 个订阅、$events 条日程"
@@ -101,7 +114,10 @@ internal fun externalCalendarSyncSummary(subscriptions: Int, events: Int): Strin
 internal fun s3SyncSummary(pulled: Int, pushed: Int): String = "S3 拉取 $pulled、推送 $pushed"
 
 internal fun syncFailureMessage(error: Exception): String =
-    "同步失败：${error.message ?: "请检查网络和同步设置"}"
+    QhControlPolicy.syncFailureTemplate.replace(
+        "{reason}",
+        error.message ?: "请检查网络和同步设置",
+    )
 
 internal fun offlineAccountSyncFailure(action: OfflineAccountAction, detail: String?): String {
     val actionText = when (action) {

@@ -4,6 +4,7 @@ import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.interaction.QhInteractionRules
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -66,8 +67,10 @@ internal fun calendarTaskSpanDays(task: Task): Long {
 }
 
 internal fun calendarRepeatOccurrences(task: Task, start: LocalDate, end: LocalDate): List<Task> {
-    val expansionStart = start.minusDays(calendarTaskSpanDays(task).coerceAtMost(3650))
-    val expansionLimit = ChronoUnit.DAYS.between(expansionStart, end).plus(1).coerceIn(1, 5000).toInt()
+    val expansionStart = start.minusDays(
+        calendarTaskSpanDays(task).coerceAtMost(QhControlPolicy.repeatMaxScannedDays.toLong()),
+    )
+    val expansionLimit = ChronoUnit.DAYS.between(expansionStart, end).plus(1).coerceIn(1L, QhControlPolicy.repeatCalendarLimit.toLong()).toInt()
     return task.repeatOccurrences(expansionStart, end, maxInstances = expansionLimit)
 }
 

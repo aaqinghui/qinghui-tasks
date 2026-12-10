@@ -43,6 +43,7 @@ import com.qinghui.tasks.calendarTaskStart
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.monthGridDates
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -67,7 +68,7 @@ internal fun QhCalendarYearView(
         displayedYear.toIntOrNull() ?: selected.year
     }
     val projection = remember(year, tasks) { projectYear(year, tasks) }
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val dateStyle = qhStyle(QhRole.Date)
     val columns = qhYearColumns()
     val months = (1..12).toList()

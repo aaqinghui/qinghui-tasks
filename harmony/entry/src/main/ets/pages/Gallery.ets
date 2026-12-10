@@ -37,6 +37,7 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 @Entry
 @ComponentV2
@@ -74,7 +75,7 @@ struct Gallery {
 
   onPageShow(): void {
     try {
-      this.menuLargeFont = uiAppearance.getFontScale() >= 1.4;
+      this.menuLargeFont = uiAppearance.getFontScale() >= QhControlPolicy.largeFontScale;
     } catch (_) {
       this.menuLargeFont = false;
     }

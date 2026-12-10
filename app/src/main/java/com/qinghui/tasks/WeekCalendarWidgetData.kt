@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 
 internal data class WeekWidgetDay(
@@ -16,7 +17,7 @@ internal data class WeekWidgetSnapshot(
 internal fun weekWidgetSnapshot(allTasks: List<Task>, today: LocalDate): WeekWidgetSnapshot =
     WeekWidgetSnapshot(
         today = today,
-        days = (0L..4L).map { offset ->
+        days = (0L until QhControlPolicy.widgetWeekDays.toLong()).map { offset ->
             val date = today.plusDays(offset)
             val tasks = allTasks
                 .flatMap { taskOccurrencesCoveringDate(it, date) }
@@ -96,7 +97,10 @@ private fun clockMinutes(value: String): Int? {
 
 internal fun weekWidgetMoreLabel(hiddenCount: Int): String = "+$hiddenCount"
 
-internal fun weekWidgetCompactTitle(title: String, limit: Int = 5): String {
+internal fun weekWidgetCompactTitle(
+    title: String,
+    limit: Int = QhControlPolicy.widgetWeekCompactTitle,
+): String {
     val count = title.codePointCount(0, title.length)
     if (count <= limit) return title
     val end = title.offsetByCodePoints(0, limit - 1)

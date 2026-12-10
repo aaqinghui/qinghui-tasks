@@ -26,12 +26,21 @@ const ADAPTER_PATH = path.join(
   'entry/src/test/generated/BehaviorVectorsData.ets'
 );
 const PRODUCTION_MODULES = [
-  'TaskModels',
-  'TaskLogic',
-  'RepeatProjection',
-  'CalendarMatrixLogic',
-  'CalendarViewLogic',
-  'QuickAddParser'
+  { dir: 'data', name: 'TaskModels' },
+  { dir: 'data', name: 'TaskLogic' },
+  { dir: 'data', name: 'RepeatProjection' },
+  { dir: 'data', name: 'LunarCalendar' },
+  { dir: 'data', name: 'LunarCalendarData' },
+  { dir: 'data', name: 'ExternalCalendarModels' },
+  { dir: 'data', name: 'CalendarMatrixLogic' },
+  { dir: 'data', name: 'CalendarViewLogic' },
+  { dir: 'data', name: 'QuickAddParser' },
+  { dir: 'data', name: 'OrganizerModels' },
+  { dir: 'data', name: 'DayPlanLogic' },
+  { dir: 'data', name: 'TaskViewLogic' },
+  { dir: 'data', name: 'TaskFilterLogic' },
+  { dir: 'interaction', name: 'QhControlPolicy' },
+  { dir: 'interaction', name: 'QhInteractionRules' }
 ];
 
 function sha256(text) {
@@ -39,12 +48,23 @@ function sha256(text) {
 }
 
 function rewriteRelativeImports(filePath) {
-  const source = readFileSync(filePath, 'utf8');
-  const rewritten = source.replace(
+  let source = readFileSync(filePath, 'utf8');
+  source = source.replace(
+    /from '\.\.\/interaction\/([A-Za-z0-9_]+)'/g,
+    "from './$1.ts'"
+  );
+  source = source.replace(/\n  LunarFestivalData,\n  LunarYearScheduleData,/, '');
+  source = source.replace("import { DayPlanItem } from './OrganizerModels';", '');
+  source = source.replace(
     /from '\.\/([A-Za-z0-9_]+)'/g,
     "from './$1.ts'"
   );
-  writeFileSync(filePath, rewritten);
+  source = source.replace(
+    /export enum RepeatInstanceEditScope \{\s*all,\s*schedule,\s*timeSlot,\s*project\s*\}/,
+    "export const RepeatInstanceEditScope = { all: 0, schedule: 1, timeSlot: 2, project: 3 } as const;\n" +
+    "export type RepeatInstanceEditScope = number;"
+  );
+  writeFileSync(filePath, source);
 }
 
 function buildRunner(runnerPath) {
@@ -56,6 +76,7 @@ import { repeatOccurrences } from './data/RepeatProjection.ts';
 import { matrixQuadrant } from './data/CalendarMatrixLogic.ts';
 import { calendarAgendaDateLabel, todayDisplay } from './data/CalendarViewLogic.ts';
 import { parseQuickAdd } from './data/QuickAddParser.ts';
+import { TaskFilterCriteria, matchesTaskFilter } from './data/TaskFilterLogic.ts';
 
 const root = JSON.parse(readFileSync(process.env.QH_BEHAVIOR_VECTORS_PATH, 'utf8'));
 
@@ -204,6 +225,34 @@ const results = {
     }
     return { id: vector.id, actual };
   }),
+  filters: root.filters.map((vector) => {
+    const item = vector.task;
+    const task = new Task(
+      vector.id,
+      vector.id,
+      '',
+      item.projectId || 'inbox',
+      item.categoryId || 'life',
+      item.scheduleDate || '',
+      '',
+      item.priority || TaskPriority.none
+    );
+    task.endDate = item.endDate || '';
+    task.tagIds = item.tagIds || [];
+    task.completed = item.completed === true;
+    task.deleted = item.deleted === true;
+    task.kanbanStatus = item.kanbanStatus || '';
+    const criteriaJson = vector.criteria || {};
+    const criteria = new TaskFilterCriteria(
+      criteriaJson.projectId || 'all',
+      criteriaJson.categoryId || 'all',
+      criteriaJson.tagId || 'all',
+      criteriaJson.priority || 'all',
+      criteriaJson.dateScope || 'All',
+      criteriaJson.includeCompleted === true
+    );
+    return { id: vector.id, actual: { matches: matchesTaskFilter(task, criteria, vector.today) } };
+  }),
   dateLabels: root.dateLabels.map((vector) => {
     let label;
     if (vector.function === 'calendarAgendaDateLabel') {
@@ -241,9 +290,12 @@ const tempRoot = mkdtempSync(path.join(tmpdir(), 'qh-behavior-vectors-'));
 try {
   const tempData = path.join(tempRoot, 'data');
   mkdirSync(tempData);
-  for (const moduleName of PRODUCTION_MODULES) {
-    const target = path.join(tempData, `${moduleName}.ts`);
-    copyFileSync(path.join(DATA_DIR, `${moduleName}.ets`), target);
+  for (const module of PRODUCTION_MODULES) {
+    const target = path.join(tempData, `${module.name}.ts`);
+    const source = module.dir === 'data'
+      ? path.join(DATA_DIR, `${module.name}.ets`)
+      : path.join(HARMONY_ROOT, 'entry/src/main/ets/interaction', `${module.name}.ets`);
+    copyFileSync(source, target);
     rewriteRelativeImports(target);
   }
 

@@ -50,6 +50,7 @@ export class BackgroundSyncScheduler {
     }
     const autoSyncEnabled = await settings.getAutoSyncEnabled();
     const authenticated = await settings.isAuthenticated();
+    const httpConfigured = (await settings.getServerUrl()).trim().length > 0;
     const account = await settings.getAccount();
     let sessionAvailable = false;
     if (authenticated && account !== undefined) {
@@ -64,7 +65,8 @@ export class BackgroundSyncScheduler {
       account !== undefined,
       sessionAvailable,
       s3Configured,
-      s3AutoSyncEnabled
+      s3AutoSyncEnabled,
+      httpConfigured
     );
     if (decision.shouldRegister) {
       const registration = await this.registration();
@@ -84,6 +86,33 @@ export class BackgroundSyncScheduler {
       }
     }
     return decision;
+  }
+
+  requestImmediateSync(): void {
+    const spec = backgroundSyncWorkSpec();
+    try {
+      workScheduler.startWork({
+        workId: spec.workId + 1,
+        bundleName: spec.bundleName,
+        abilityName: spec.abilityName,
+        isPersisted: false,
+        networkType: workScheduler.NetworkType.NETWORK_TYPE_ANY,
+        isRepeat: false,
+        parameters: {
+          purpose: spec.purpose
+        }
+      });
+      hilog.info(DOMAIN, 'QinghuiWorkScheduler', 'immediate sync requested workId=%{public}d', spec.workId + 1);
+    } catch (error) {
+      const businessError = error as BusinessError;
+      hilog.warn(
+        DOMAIN,
+        'QinghuiWorkScheduler',
+        'immediate sync skipped code=%{public}d message=%{public}s',
+        typeof businessError.code === 'number' ? businessError.code : -1,
+        businessError.message
+      );
+    }
   }
 
   start(): void {

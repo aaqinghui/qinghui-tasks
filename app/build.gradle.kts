@@ -135,8 +135,22 @@ val checkQhVisualOwnership by tasks.registering(Exec::class) {
     commandLine(python, "tools/check_qh_visual_ownership.py")
 }
 
+val checkControlTokens by tasks.registering(Exec::class) {
+    description = "检查手写控件 token 与 design/tokens.json 一致"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/check_control_tokens.py")
+}
+
+val checkControlPolicy by tasks.registering(Exec::class) {
+    description = "检查生成的共享控制策略与 design/parity/control-policy.json 一致"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/generate_control_policy.py", "--root", ".", "--design-root", ".", "--check")
+}
+
 tasks.named("preBuild").configure {
-    dependsOn(checkUiPresentations, checkQhVisualOwnership)
+    dependsOn(checkUiPresentations, checkQhVisualOwnership, checkControlTokens, checkControlPolicy)
 }
 
 androidComponents.onVariants { variant ->

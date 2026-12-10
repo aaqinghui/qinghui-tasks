@@ -21,6 +21,7 @@ import { QhDateCalendarView, QhDatePickerDialog, QhTimePickerDialog } from './Qh
 import { RepeatSettingsSheet } from './RepeatSettingsSheet';
 import { QhIcon } from './QhIcon';
 import { QhChip, QhDivider, QhIconButton, QhSwitch, QhTextButton } from './QhPrimitives';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 @ComponentV2
 export struct QuickAddDateTimeSheet {
@@ -83,7 +84,7 @@ export struct QuickAddDateTimeSheet {
 
   aboutToAppear(): void {
     try {
-      this.largeFont = uiAppearance.getFontScale() >= 1.5;
+      this.largeFont = uiAppearance.getFontScale() >= QhControlPolicy.largeFontScale;
     } catch (_error) {
       this.largeFont = false;
     }

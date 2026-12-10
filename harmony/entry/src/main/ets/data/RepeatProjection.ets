@@ -1,11 +1,12 @@
 import { Task, TaskPriority } from './TaskModels';
 import { cloneTask } from './TaskLogic';
 import { LunarCalendar } from './LunarCalendar';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 const DAY_MS: number = 24 * 60 * 60 * 1000;
-const DEFAULT_MAX_SCANNED_DAYS: number = 3660;
-const COUNT_MAX_SCANNED_DAYS: number = 100000;
-const DEFAULT_MAX_INSTANCES: number = 2000;
+const DEFAULT_MAX_SCANNED_DAYS: number = QhControlPolicy.repeatMaxScannedDays;
+const COUNT_MAX_SCANNED_DAYS: number = QhControlPolicy.repeatCountMaxScannedDays;
+const DEFAULT_MAX_INSTANCES: number = QhControlPolicy.repeatMaxInstances;
 
 interface RepeatInstanceState {
   title?: string;
@@ -43,6 +44,7 @@ interface RepeatConfig {
   monthlyWeekRules?: MonthlyWeekRule[];
   monthlyWeekOrder?: number;
   monthlyWeekday?: number;
+  ebbinghausPattern?: number[];
   endType?: string;
   endDate?: string;
   endCount?: number;
@@ -253,8 +255,7 @@ export function buildRepeatConfig(
 }
 
 function isSupportedRepeatType(type: string): boolean {
-  return type === 'daily' || type === 'weekly' || type === 'monthly' ||
-    type === 'yearly' || type === 'yearly_lunar' || type === 'custom';
+  return QhControlPolicy.supportsRepeat(type);
 }
 
 function supportsRepeat(task: Task): boolean {
@@ -438,6 +439,13 @@ function matchesRepeatDate(
     return (weekDays.length === 0 || weekDays.indexOf(weekday) >= 0) &&
       (monthDays.length === 0 || monthDays.indexOf(dateParts[2]) >= 0) &&
       (months.length === 0 || months.indexOf(dateParts[1]) >= 0);
+  }
+  if (type === 'ebbinghaus') {
+    const configured = intArray(config.ebbinghausPattern);
+    const pattern = configured.length === 0 ? QhControlPolicy.repeatEbbinghausPattern : configured;
+    const last = pattern.length === 0 ? 0 : pattern[pattern.length - 1];
+    return days === 0 || pattern.indexOf(days) >= 0 ||
+      (last > 0 && days > last && (days - last) % QhControlPolicy.repeatEbbinghausIntervalDays === 0);
   }
   return false;
 }

@@ -225,6 +225,7 @@ export class QhControl {
   static readonly compactChipHeight: number = 40;
   static readonly bottomBarHeight: number = 64;
   static readonly taskRowMinHeight: number = 56;
+  static readonly calendarCellMinHeight: number = 78;
   static readonly taskScheduleToolMaxWidth: number = 132;
   static readonly boardColumnWidth: number = 205;
   static readonly boardModeWidth: number = 148;

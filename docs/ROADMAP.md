@@ -19,6 +19,7 @@
 - [x] S3 JSON、WorkManager、备份导入导出和冲突记录。
 - [x] HTML 交互原型与移动端日历/动效细化。
 - [x] `qinghui_visual_api36` 默认镜像可在 `emulator-5556` 截图验收。
+- [x] 共享控制层：提醒、重复、同步、筛选、搜索、周回顾、小组件和助手限制进入 `control-policy.json`，两端生成 `QhControlPolicy`；快速添加/重复/矩阵/视图/日期/筛选由 61 条共享行为向量锁定。
 
 ## P0：可交付质量
 

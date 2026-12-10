@@ -10,6 +10,7 @@ import com.qinghui.tasks.data.occurrencesFor
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.data.tasksInManualOrder
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 
 internal fun visibleTasksForPage(
@@ -128,8 +129,11 @@ internal fun Task.matchesTaskQuery(
 ): Boolean {
     if (query.isEmpty()) return true
     fun String.matches() = contains(query, ignoreCase = true)
-    return title.matches() || note.matches() || url.matches() ||
-        checklistItems.any { it.title.matches() } ||
-        projectsById[projectId]?.tags?.any { it.id in tagIds && it.name.matches() } == true ||
-        kanbanStatusLabel(kanbanStatus, statuses, projectId).matches()
+    fun field(name: String) = name in QhControlPolicy.searchViewFields
+    return (field("title") && title.matches()) ||
+        (field("note") && note.matches()) ||
+        (field("url") && url.matches()) ||
+        (field("checklist") && checklistItems.any { it.title.matches() }) ||
+        (field("tag") && projectsById[projectId]?.tags?.any { it.id in tagIds && it.name.matches() } == true) ||
+        (field("status") && kanbanStatusLabel(kanbanStatus, statuses, projectId).matches())
 }

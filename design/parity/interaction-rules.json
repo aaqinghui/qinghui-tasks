@@ -276,7 +276,7 @@
       ],
       [
         "QhBottomFormHost.kt#QhBottomFormHost",
-        "QhInteractionRules.standardMillis"
+        "QhControlPolicy.formEnterMillis"
       ],
       [
         "design/QhPullToRefresh.kt",

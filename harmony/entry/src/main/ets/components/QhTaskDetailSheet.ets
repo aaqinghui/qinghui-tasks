@@ -4,6 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { FrameCallback, window } from '@kit.ArkUI';
 import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { QhMotion, qhColors } from '../theme/QinghuiTheme';
 import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
 import { qhRole } from '../theme/AppearanceTheme';
@@ -188,7 +189,7 @@ export struct QhTaskDetailSheet {
   private dragging: boolean = false;
 
   private peekHandleHeight(): number {
-    return this.compactDraft ? 14 : 32;
+    return this.compactDraft ? QhControlPolicy.detailCompactHandle : QhControlPolicy.detailHandle;
   }
 
   private compactCap(canExpand: boolean): number {
@@ -275,14 +276,14 @@ export struct QhTaskDetailSheet {
       .clip(true).backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
         topRight: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius })
-      .parallelGesture(PanGesture({ direction: PanDirection.Vertical, distance: 4 })
+      .parallelGesture(PanGesture({ direction: PanDirection.Vertical, distance: QhControlPolicy.detailSlop })
         .onActionStart(() => { this.start(); })
         .onActionUpdate((event: GestureEvent) => { this.move(event.offsetY); })
         .onActionEnd((event: GestureEvent) => {
           if (this.dragging) {
             const travel = this.available - this.peek();
-            this.settle(Math.abs(event.velocityY) >= 360 ? event.velocityY < 0 :
-              this.fraction * travel >= Math.min(36, travel / 2));
+            this.settle(Math.abs(event.velocityY) >= QhControlPolicy.detailFling ? event.velocityY < 0 :
+              this.fraction * travel >= Math.min(QhControlPolicy.detailThresholdMin, travel / 2));
           }
         }).onActionCancel(() => { if (this.dragging) { this.settle(false); } }))
     }.width('100%').height('100%').clip(true)

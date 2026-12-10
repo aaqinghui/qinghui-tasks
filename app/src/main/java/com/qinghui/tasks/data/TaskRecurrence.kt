@@ -2,17 +2,18 @@ package com.qinghui.tasks.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private val supportedRepeatTypes = setOf("daily", "weekly", "monthly", "yearly", "yearly_lunar", "custom", "ebbinghaus")
+private val supportedRepeatTypes = QhControlPolicy.repeatTypes
 
 fun Task.supportsRepeatExpansion(): Boolean {
     val repeat = repeatConfiguration ?: return false
     return repeat.optBoolean("enabled", false) && repeat.optString("type") in supportedRepeatTypes && dueDate.isNotBlank()
 }
 
-fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstances: Int = 500): List<Task> {
+fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstances: Int = QhControlPolicy.repeatMaxInstances): List<Task> {
     val config = repeatConfiguration ?: return emptyList()
     if (!config.optBoolean("enabled", false) || config.optString("type") !in supportedRepeatTypes) return emptyList()
     val baseDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return emptyList()
@@ -28,7 +29,7 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
     val scansFromSeriesStart = endCount > 0
     var cursor = if (scansFromSeriesStart || !baseDate.isBefore(startDate)) baseDate else startDate
     var scannedDays = 0
-    val maxScannedDays = if (scansFromSeriesStart) 100_000 else 3_660
+    val maxScannedDays = if (scansFromSeriesStart) QhControlPolicy.repeatCountMaxScannedDays else QhControlPolicy.repeatMaxScannedDays
     val scannedOriginalDates = mutableSetOf<String>()
 
     while (!cursor.isAfter(endDate) && scannedDays < maxScannedDays && results.size < maxInstances) {
@@ -116,7 +117,7 @@ private fun isWithinRepeatCount(
     var cursor = baseDate
     var generatedCount = 0
     var scannedDays = 0
-    while (!cursor.isAfter(targetDate) && scannedDays < 100_000) {
+    while (!cursor.isAfter(targetDate) && scannedDays < QhControlPolicy.repeatCountMaxScannedDays) {
         val date = cursor.toString()
         if (date !in excludeDates && matchesRepeatDate(cursor, baseDate, config, interval)) {
             val state = instances.optJSONObject(date) ?: JSONObject()
@@ -217,8 +218,8 @@ private fun matchesRepeatDate(date: LocalDate, base: LocalDate, config: JSONObje
                 (months.isEmpty() || date.monthValue in months)
         }
         "ebbinghaus" -> {
-            val pattern = config.intArray("ebbinghausPattern").ifEmpty { listOf(1, 2, 4, 7, 15) }
-            days == 0 || days in pattern || (days > (pattern.maxOrNull() ?: 15) && (days - (pattern.maxOrNull() ?: 15)) % 15 == 0)
+            val pattern = config.intArray("ebbinghausPattern").ifEmpty { QhControlPolicy.repeatEbbinghausPattern.toList() }
+            days == 0 || days in pattern || (days > (pattern.maxOrNull() ?: 15) && (days - (pattern.maxOrNull() ?: QhControlPolicy.repeatEbbinghausIntervalDays)) % QhControlPolicy.repeatEbbinghausIntervalDays == 0)
         }
         else -> false
     }
