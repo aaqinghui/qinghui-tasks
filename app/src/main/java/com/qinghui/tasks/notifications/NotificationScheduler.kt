@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.interaction.QhControlPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -21,7 +22,7 @@ import java.time.format.DateTimeFormatter
 
 object NotificationScheduler {
     private const val CHANNEL_ID = "qinghui_task_reminders_v2"
-    private const val MAX_ALARMS_PER_TASK = 32
+    private const val MAX_ALARMS_PER_TASK = QhControlPolicy.reminderMaxPerTask
 
     fun schedule(context: Context, task: Task) {
         ensureChannel(context)
@@ -30,7 +31,7 @@ object NotificationScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (task.supportsRepeatExpansion()) {
             val today = LocalDate.now()
-            val occurrences = task.repeatOccurrences(today, today.plusDays(366))
+            val occurrences = task.repeatOccurrences(today, today.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
             val slotCount = occurrences.maxOfOrNull { reminderTimes(it).size }?.coerceAtMost(MAX_ALARMS_PER_TASK) ?: 0
             repeat(slotCount) { slot ->
                 for (occurrence in occurrences) {
@@ -54,7 +55,7 @@ object NotificationScheduler {
     internal fun scheduleNextRepeatSlot(context: Context, task: Task, slot: Int, afterOriginalDate: String) {
         if (!task.supportsRepeatExpansion() || task.completed || task.deleted || task.isAbandoned) return
         val start = runCatching { LocalDate.parse(afterOriginalDate).plusDays(1) }.getOrNull() ?: return
-        val occurrences = task.repeatOccurrences(start, start.plusDays(366))
+        val occurrences = task.repeatOccurrences(start, start.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (occurrence in occurrences) {
             if (occurrence.completed) continue
@@ -95,7 +96,7 @@ object NotificationScheduler {
     internal fun scheduleSnooze(context: Context, taskId: String, title: String, slot: Int, occurrenceDate: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pending = snoozePendingIntent(context, taskId, title, slot, occurrenceDate)
-        val triggerAt = System.currentTimeMillis() + 10 * 60 * 1000L
+        val triggerAt = System.currentTimeMillis() + QhControlPolicy.reminderSnoozeMinutes * 60 * 1000L
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
@@ -120,14 +121,12 @@ object NotificationScheduler {
     internal fun notificationId(taskId: String, slot: Int): Int =
         if (slot == 0) taskId.hashCode() else "$taskId#$slot".hashCode()
 
-    private fun reminderTimes(task: Task): List<String> = buildList {
-        if (task.scheduleTime.isNotBlank()) add(task.scheduleTime)
-        addAll(parseReminderTimes(task.reminderTimesJson))
-    }.distinct().take(MAX_ALARMS_PER_TASK)
+    private fun reminderTimes(task: Task): List<String> =
+        normalizedReminderTimes(task.scheduleTime, task.reminderTimesJson)
 
     private fun triggerAt(date: String, time: String): Long? = runCatching {
         val localDate = LocalDate.parse(date)
-        val localTime = LocalTime.parse(time, DateTimeFormatter.ofPattern("H:mm"))
+        val localTime = LocalTime.parse(time, DateTimeFormatter.ofPattern(QhControlPolicy.reminderClockPattern))
         LocalDateTime.of(localDate, localTime).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }.getOrNull()
 
@@ -150,6 +149,16 @@ object NotificationScheduler {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     }
+
+    internal fun normalizedReminderTimes(
+        scheduleTime: String,
+        reminderTimesJson: String,
+    ): List<String> = buildList {
+        if (scheduleTime.isNotBlank()) add(scheduleTime)
+        addAll(parseReminderTimes(reminderTimesJson))
+    }.mapNotNull(QhControlPolicy::normalizeReminderClock)
+        .distinct()
+        .take(QhControlPolicy.reminderMaxPerTask)
 
     private fun parseReminderTimes(raw: String): List<String> = runCatching {
         val array = JSONArray(raw)

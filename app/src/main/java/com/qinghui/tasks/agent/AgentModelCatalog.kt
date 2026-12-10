@@ -1,5 +1,7 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.interaction.QhControlPolicy
+
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -360,11 +362,11 @@ class AgentModelCatalog(
         const val API_MESSAGES = "anthropic-messages"
         const val API_GEMINI = "google-generative-ai"
 
-        const val DEFAULT_PROVIDER = PROVIDER_OPENCODE_GO
-        const val DEFAULT_API = API_COMPLETIONS
-        const val DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
-        const val DEFAULT_MODEL = "deepseek-v4.1-flash"
-        const val DEFAULT_THINKING_LEVEL = "medium"
+        const val DEFAULT_PROVIDER = QhControlPolicy.agentDefaultProvider
+        const val DEFAULT_API = QhControlPolicy.agentDefaultApi
+        const val DEFAULT_BASE_URL = QhControlPolicy.agentDefaultBaseUrl
+        const val DEFAULT_MODEL = QhControlPolicy.agentDefaultModel
+        const val DEFAULT_THINKING_LEVEL = QhControlPolicy.agentDefaultThinking
 
         val builtInProviderIds: List<String>
             get() = AgentProviderRegistry.builtIns.map { it.id }

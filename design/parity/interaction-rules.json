@@ -276,7 +276,7 @@
       ],
       [
         "QhBottomFormHost.kt#QhBottomFormHost",
-        "QhInteractionRules.standardMillis"
+        "QhControlPolicy.formEnterMillis"
       ],
       [
         "design/QhPullToRefresh.kt",
@@ -531,7 +531,7 @@
       ],
       [
         "components/QhModalFrame.ets#QhModalFrame.scheduleReveal",
-        "QhInteractionRules.sheetMillis",
+        "QhControlPolicy.formEnterMillis",
         "QhInteractionRules.standardMillis"
       ],
       [

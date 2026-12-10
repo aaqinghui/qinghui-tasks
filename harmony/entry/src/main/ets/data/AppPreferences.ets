@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { CompletedTasksMode, TaskPriority } from './TaskModels';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { TaskSortMode } from './TaskOrderLogic';
 import {
   decodeTaskFilterState,
@@ -71,13 +72,8 @@ export class AppTextSize {
   }
 
   static scale(value: string): number {
-    if (value === AppTextSize.compact) {
-      return 0.92;
-    }
-    if (value === AppTextSize.large) {
-      return 1.12;
-    }
-    return 1;
+    const index = AppTextSize.values().indexOf(value);
+    return index >= 0 ? QhControlPolicy.fontScaleMultipliers[index] : 1;
   }
 }
 
@@ -595,5 +591,13 @@ export class AppPreferences {
       TASK_FILTER_STATE_KEY,
       encodeTaskFilterState(activeFilterId, criteria)
     );
+  }
+
+  async getActiveMainSection(): Promise<string> {
+    return this.getString('active_main_section', '');
+  }
+
+  async setActiveMainSection(section: string): Promise<void> {
+    await this.setString('active_main_section', section);
   }
 }

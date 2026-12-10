@@ -61,6 +61,7 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.repeatOccurrences
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.ControlSurface
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.time.LocalDate
 
 @Composable
@@ -105,7 +106,7 @@ internal fun QhDrawer(
         } }
     }
     val systemRouteActive = taskRoutesActive && activeFilterId.isEmpty()
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val shortcutWidth = if (largeFont) 104.dp else 68.dp
     val shortcutHeight = if (largeFont) 92.dp else 72.dp
     val order = qhOrder("drawer", listOf("views", "lists", "prefs"))

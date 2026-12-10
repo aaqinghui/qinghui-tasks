@@ -1,3 +1,4 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { BoardColumn, BoardColumnsData, OrganizerBackupEntry, OrganizerKind, validOrganizerData } from './OrganizerModels';
 import { isValidIsoDate } from './RepeatProjection';
@@ -463,10 +464,10 @@ class BackupOrganizerJson {
 
 function androidFilterCriteria(criteria: TaskFilterCriteria): TaskFilterCriteria {
   return new TaskFilterCriteria(
-    criteria.projectId === 'all' ? '全部' : criteria.projectId,
-    criteria.categoryId === 'all' ? '全部' : criteria.categoryId,
-    criteria.tagId === 'all' ? '全部' : criteria.tagId,
-    criteria.priority === 'all' ? '全部' : criteria.priority,
+    QhControlPolicy.normalizeFilterSelection(criteria.projectId),
+    QhControlPolicy.normalizeFilterSelection(criteria.categoryId),
+    QhControlPolicy.normalizeFilterSelection(criteria.tagId),
+    QhControlPolicy.normalizeFilterSelection(criteria.priority),
     criteria.dateScope,
     criteria.includeCompleted
   );

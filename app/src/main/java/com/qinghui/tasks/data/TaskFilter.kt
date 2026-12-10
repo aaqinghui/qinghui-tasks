@@ -2,6 +2,7 @@ package com.qinghui.tasks.data
 
 import org.json.JSONObject
 import com.qinghui.tasks.calendarTaskOverlaps
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.calendarTaskCoversDate
 import com.qinghui.tasks.calendarTaskEnd
 import com.qinghui.tasks.calendarTaskStart
@@ -11,26 +12,26 @@ import java.util.UUID
 enum class TaskFilterDateScope(val title: String) {
     All("全部日期"),
     Today("今天"),
-    Overdue("已过期"),
+    Overdue(QhControlPolicy.filterOverdueLabel),
     Next7Days("未来 7 天"),
     NoDate("无日期"),
 }
 
 data class TaskFilterCriteria(
-    val projectId: String = "全部",
-    val categoryId: String = "全部",
-    val tagId: String = "全部",
-    val priority: String = "全部",
+    val projectId: String = QhControlPolicy.filterAllSentinel,
+    val categoryId: String = QhControlPolicy.filterAllSentinel,
+    val tagId: String = QhControlPolicy.filterAllSentinel,
+    val priority: String = QhControlPolicy.filterAllSentinel,
     val dateScope: TaskFilterDateScope = TaskFilterDateScope.All,
     val includeCompleted: Boolean = false,
 ) {
     fun matches(task: Task, today: LocalDate): Boolean {
-        if (task.deleted || task.isAbandoned) return false
+        if (task.deleted || (QhControlPolicy.filterExcludeAbandoned && task.isAbandoned)) return false
         if (!includeCompleted && task.completed) return false
-        if (projectId != "全部" && task.projectId != projectId) return false
-        if (categoryId != "全部" && task.categoryId != categoryId) return false
-        if (tagId != "全部" && tagId !in task.tagIds) return false
-        if (priority != "全部" && task.priority.wireValue != priority) return false
+        if (projectId != QhControlPolicy.filterAllSentinel && task.projectId != projectId) return false
+        if (categoryId != QhControlPolicy.filterAllSentinel && task.categoryId != categoryId) return false
+        if (tagId != QhControlPolicy.filterAllSentinel && tagId !in task.tagIds) return false
+        if (priority != QhControlPolicy.filterAllSentinel && task.priority.wireValue != priority) return false
         return dateScope.matches(task, today)
     }
 }
@@ -51,10 +52,22 @@ fun TaskFilterCriteria.occurrencesFor(task: Task, today: LocalDate): List<Task> 
     val range = when (dateScope) {
         TaskFilterDateScope.All, TaskFilterDateScope.NoDate -> return listOf(task)
         TaskFilterDateScope.Today -> today to today
-        TaskFilterDateScope.Overdue -> today.minusDays(400) to today.minusDays(1)
+        TaskFilterDateScope.Overdue ->
+            today.minusDays(QhControlPolicy.filterOverdueLookbackDays.toLong()) to today.minusDays(1)
         TaskFilterDateScope.Next7Days -> today to today.plusDays(6)
     }
-    return task.repeatOccurrences(range.first, range.second, maxInstances = 500)
+    val occurrences = task.repeatOccurrences(
+        range.first,
+        range.second,
+        maxInstances = QhControlPolicy.filterOverdueMaxInstances,
+    )
+    return if (dateScope == TaskFilterDateScope.Overdue &&
+        QhControlPolicy.filterOverdueSelection == "latest"
+    ) {
+        occurrences.lastOrNull()?.let(::listOf) ?: emptyList()
+    } else {
+        occurrences
+    }
 }
 
 data class SavedTaskFilter(
@@ -83,10 +96,18 @@ fun TaskFilterCriteria.toFilterJson(): JSONObject = JSONObject()
     .put("includeCompleted", includeCompleted)
 
 fun parseTaskFilterCriteria(raw: JSONObject): TaskFilterCriteria = TaskFilterCriteria(
-    projectId = raw.optString("projectId", "全部"),
-    categoryId = raw.optString("categoryId", "全部"),
-    tagId = raw.optString("tagId", "全部"),
-    priority = raw.optString("priority", "全部"),
+    projectId = QhControlPolicy.normalizeFilterSelection(
+        raw.optString("projectId", QhControlPolicy.filterAllSentinel),
+    ),
+    categoryId = QhControlPolicy.normalizeFilterSelection(
+        raw.optString("categoryId", QhControlPolicy.filterAllSentinel),
+    ),
+    tagId = QhControlPolicy.normalizeFilterSelection(
+        raw.optString("tagId", QhControlPolicy.filterAllSentinel),
+    ),
+    priority = QhControlPolicy.normalizeFilterSelection(
+        raw.optString("priority", QhControlPolicy.filterAllSentinel),
+    ),
     dateScope = TaskFilterDateScope.entries.firstOrNull {
         it.name == raw.optString("dateScope", "")
     } ?: TaskFilterDateScope.All,

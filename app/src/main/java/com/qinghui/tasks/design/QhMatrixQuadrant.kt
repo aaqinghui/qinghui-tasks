@@ -46,6 +46,7 @@ import com.qinghui.tasks.Surface as QinghuiSurface
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.taskScheduleLabel
+import com.qinghui.tasks.interaction.QhControlPolicy
 
 internal data class QhMatrixSection(
     val title: String,
@@ -100,7 +101,7 @@ internal fun QhMatrixQuadrant(
 @Composable
 internal fun QhMatrixSectionHeading(section: QhMatrixSection, count: Int) {
     val style = qhStyle(QhRole.Quadrant)
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     Row(
         Modifier.fillMaxWidth().padding(horizontal = QhSpacing.sm, vertical = style.space(QhSpacing.xs)),
         verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +128,7 @@ internal fun QhMatrixTaskCard(
     color: Color,
     onTaskClick: (Task) -> Unit,
 ) {
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val style = qhStyle(QhRole.Card)
     val shape = style.shape(QhRadius.md)
     val background = style.accent?.soft ?: QinghuiSurface

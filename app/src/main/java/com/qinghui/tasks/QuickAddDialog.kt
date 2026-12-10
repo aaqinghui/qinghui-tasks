@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,7 +89,7 @@ internal fun QuickAddDialog(
     onQuickAdd: (QuickAddDraft) -> Unit,
     onMore: (QuickAddDraft) -> Unit,
 ) {
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     var note by rememberSaveable { mutableStateOf("") }
     var checklistItems by remember { mutableStateOf(emptyList<TaskChecklistItem>()) }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
@@ -212,7 +213,7 @@ internal fun QuickAddDialog(
         dismissOnBackdrop = true,
         color = Surface,
         viewportModifier = Modifier.qhInputSheetViewport().testTag("quick-add-viewport"),
-        entryOffset = 24.dp,
+        entryOffset = QhControlPolicy.formEnterOffsetDp.dp,
         panelModifier = Modifier.fillMaxWidth().heightIn(max = if (largeFont) 740.dp else 560.dp)
             .testTag("quick-add-sheet"),
         shape = RoundedCornerShape(topStart = corner, topEnd = corner),

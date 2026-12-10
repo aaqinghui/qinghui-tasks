@@ -2,11 +2,12 @@ import { Task } from '../data/TaskModels';
 import { addDaysIso, isValidIsoDate } from '../data/RepeatProjection';
 import { buildCalendarTaskBuckets } from '../data/CalendarMatrixLogic';
 import { TaskFormAppearance, decodeTaskFormAppearance } from './TaskFormAppearance';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 export const WEEK_FORM_NAME: string = 'week_calendar';
 export const WEEK_FORM_DIMENSION_4X4: string = '4*4';
-export const WEEK_FORM_DAY_COUNT: number = 5;
-export const WEEK_FORM_VISIBLE_TASKS: number = 4;
+export const WEEK_FORM_DAY_COUNT: number = QhControlPolicy.widgetWeekDays;
+export const WEEK_FORM_VISIBLE_TASKS: number = QhControlPolicy.widgetWeekVisibleTasks;
 export const WEEK_FORM_ACTION_CALENDAR: string = 'calendar';
 export const WEEK_FORM_PARAM_DATE: string = 'qh_form_date';
 

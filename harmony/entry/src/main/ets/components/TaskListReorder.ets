@@ -1,4 +1,5 @@
 import { Task } from '../data/TaskModels';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { sameTaskOrderGroup } from '../data/TaskOrderLogic';
 
 export const TASK_LIST_VIEWPORT_ID: string = 'qh-task-list-viewport';
@@ -151,8 +152,8 @@ export class TaskListReorder {
     if (viewport === undefined || scroll === undefined) {
       return;
     }
-    const edge = 48;
-    const speed = 12;
+    const edge = QhControlPolicy.listEdge;
+    const speed = QhControlPolicy.listStep;
     if (this.pointerY < viewport.top + edge && (scroll.offset()?.yOffset ?? 0) > 0) {
       scroll.scrollBy(0, -speed);
     } else if (this.pointerY > viewport.top + viewport.height - edge && scroll.isAtEnd() === false) {

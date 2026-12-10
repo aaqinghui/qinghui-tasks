@@ -9,6 +9,7 @@ import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskRepository
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.markDeleted
@@ -85,7 +86,14 @@ internal class SyncController(
         val register: Boolean,
     )
 
+    private var lastAutoSyncAt: Long = 0L
+
     fun requestSync(manual: Boolean, pull: Boolean = false) {
+        if (!manual) {
+            val now = System.currentTimeMillis()
+            if (now - lastAutoSyncAt < QhControlPolicy.syncForegroundThrottleSeconds * 1000L) return
+            lastAutoSyncAt = now
+        }
         if (httpSettings.hasBoundAccount() && !httpSettings.isConfigured()) {
             if (pull) {
                 mutableEvents.tryEmit(SyncEvent.TaskPullNeedsAccount)

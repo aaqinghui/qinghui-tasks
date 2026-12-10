@@ -135,8 +135,35 @@ val checkQhVisualOwnership by tasks.registering(Exec::class) {
     commandLine(python, "tools/check_qh_visual_ownership.py")
 }
 
+val checkControlTokens by tasks.registering(Exec::class) {
+    description = "检查手写控件 token 与 design/tokens.json 一致"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/check_control_tokens.py")
+}
+
+val checkBehaviorVectors by tasks.registering(Exec::class) {
+    description = "检查鸿蒙行为向量适配器与 design/parity/behavior-vectors.json 一致"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/check_behavior_vectors.py")
+}
+
+val checkControlPolicy by tasks.registering(Exec::class) {
+    description = "检查生成的共享控制策略与 design/parity/control-policy.json 一致"
+    workingDir(rootProject.projectDir)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/generate_control_policy.py", "--root", ".", "--design-root", ".", "--check")
+}
+
 tasks.named("preBuild").configure {
-    dependsOn(checkUiPresentations, checkQhVisualOwnership)
+    dependsOn(
+        checkUiPresentations,
+        checkQhVisualOwnership,
+        checkControlTokens,
+        checkControlPolicy,
+        checkBehaviorVectors,
+    )
 }
 
 androidComponents.onVariants { variant ->
@@ -147,7 +174,8 @@ tasks.withType<Test>().configureEach {
     val catalog = rootProject.layout.projectDirectory.file("design/layout-v2.json").asFile
     val cases = rootProject.layout.projectDirectory.file("design/parity/layout-v2-cases.json").asFile
     val tokens = rootProject.layout.projectDirectory.file("design/tokens.json").asFile
-    inputs.files(catalog, cases, tokens).withPathSensitivity(PathSensitivity.RELATIVE)
+    val behaviorVectors = rootProject.layout.projectDirectory.file("design/parity/behavior-vectors.json").asFile
+    inputs.files(catalog, cases, tokens, behaviorVectors).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("qinghui.appearance.catalog", catalog.absolutePath)
     systemProperty("qinghui.appearance.cases", cases.absolutePath)
     systemProperty("qinghui.appearance.tokens", tokens.absolutePath)

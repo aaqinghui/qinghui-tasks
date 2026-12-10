@@ -1,6 +1,7 @@
 package com.qinghui.tasks.agent
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -162,7 +163,7 @@ class AgentPromptStore internal constructor(
     private data class PromptSeed(val id: String, val label: String, val content: String)
 
     companion object {
-        const val LABEL_MAX_LENGTH = 20
+        const val LABEL_MAX_LENGTH = QhControlPolicy.agentPromptLabelMax
         const val CONTENT_MAX_LENGTH = 2000
 
         private const val STORE_NAME = "agent_prompts"

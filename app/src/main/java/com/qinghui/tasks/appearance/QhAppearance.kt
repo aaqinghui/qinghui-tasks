@@ -21,6 +21,7 @@ import com.qinghui.tasks.QinghuiColors
 import com.qinghui.tasks.design.QhMinTextContrast
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.qhContrastRatio
+import com.qinghui.tasks.interaction.QhControlPolicy
 import java.util.Locale
 
 internal enum class QhRole {
@@ -206,18 +207,18 @@ internal fun qhMatrixUsesSections(): Boolean =
 
 @Composable
 internal fun qhYearColumns(): Int =
-    if (qhLayout(QhLayout.Month) == "left" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
+    if (qhLayout(QhLayout.Month) == "left" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale) 2 else 3
 
 @Composable
 internal fun qhBoardUsesSections(): Boolean = qhLayout(QhLayout.Board) == "sections"
 
 @Composable
 internal fun qhQuickUsesWideAction(): Boolean =
-    qhLayout(QhLayout.Quick) == "wide" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+    qhLayout(QhLayout.Quick) == "wide" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
 
 @Composable
 internal fun qhConfirmationUsesStack(): Boolean =
-    qhLayout(QhLayout.Dialog) == "stack" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+    qhLayout(QhLayout.Dialog) == "stack" || androidx.compose.ui.platform.LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
 
 @Composable
 internal fun qhMenuUsesBottom(): Boolean = qhLayout(QhLayout.Menupos) == "bottom"

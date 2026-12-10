@@ -72,6 +72,7 @@ import { ProjectFolder, TaskProject, TaskTag } from './TaskModels';
 import { TaskRepository } from './TaskRepository';
 import { SavedTaskFilter } from './TaskFilterLogic';
 import { publishTaskChanged } from './TaskChangeBus';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { ExternalCalendarCache } from './ExternalCalendarCache';
 import { publishExternalCalendarChanged } from './ExternalCalendarChangeBus';
 import {
@@ -92,8 +93,8 @@ import { S3Config } from './RemoteStoreTransport';
 
 const EXTERNAL_LOG_DOMAIN: number = 0x0000;
 
-const MAX_PULL_PAGES: number = 50;
-const AUTO_SYNC_INTERVAL_MS: number = 60000;
+const MAX_PULL_PAGES: number = QhControlPolicy.syncPullMaxPages;
+const AUTO_SYNC_INTERVAL_MS: number = QhControlPolicy.syncForegroundThrottleSeconds * 1000;
 
 export type SyncStatusListener = (outcome: SyncOutcome) => void;
 
@@ -822,6 +823,14 @@ export class SyncEngine {
     }
     const httpAutoSyncEnabled = await this.settings.getAutoSyncEnabled();
     const authenticated = await this.settings.isAuthenticated();
+    const httpConfigured = (await this.settings.getServerUrl()).trim().length > 0;
+    if (QhControlPolicy.syncHttpConfiguredExclusive && httpConfigured) {
+      if (!httpAutoSyncEnabled || !authenticated) {
+        return new SyncOutcome(SyncTaskStatus.idle, '');
+      }
+      this.lastAutoSyncAt = now;
+      return this.syncNow(true);
+    }
     if (httpAutoSyncEnabled && authenticated) {
       this.lastAutoSyncAt = now;
       return this.syncNow(true);
@@ -874,6 +883,7 @@ export class SyncEngine {
     const autoSyncEnabled = await this.settings.getAutoSyncEnabled();
     const authenticated = await this.settings.isAuthenticated();
     const account = await this.settings.getAccount();
+    const httpConfigured = (await this.settings.getServerUrl()).trim().length > 0;
     const revisionBefore = await this.settings.getLastRevision();
     let sessionAvailable = false;
     if (authenticated && account !== undefined) {
@@ -888,7 +898,8 @@ export class SyncEngine {
       account !== undefined,
       sessionAvailable,
       s3Config !== undefined,
-      s3AutoSyncEnabled
+      s3AutoSyncEnabled,
+      httpConfigured
     );
     if (target === AutoSyncTarget.none) {
       const decision: BackgroundWakeDecision = backgroundWakeDecision(
@@ -897,7 +908,8 @@ export class SyncEngine {
         account !== undefined,
         sessionAvailable,
         s3Config !== undefined,
-        s3AutoSyncEnabled
+        s3AutoSyncEnabled,
+        httpConfigured
       );
       if (decision.shouldCancelWork) {
         const s3AutoSyncEnabled = await this.s3Preferences.getAutoSyncEnabled();
@@ -1240,9 +1252,13 @@ export class SyncEngine {
     const conflictCount = Math.max(pushConflicts, conflicts.length) + organizerConflicts.length;
     pushed += categoryPushed;
     pulled += organizationPulled;
-    const message = conflictCount > 0
-      ? `同步完成：服务器拉取 ${pulled}、推送 ${pushed}；${conflictCount} 个冲突待处理`
-      : `同步完成：服务器拉取 ${pulled}、推送 ${pushed}`;
+    const template = conflictCount > 0
+      ? QhControlPolicy.syncSummaryTemplate
+      : QhControlPolicy.syncSummaryTemplateNoConflicts;
+    const message = template
+      .replace('{pull}', `${pulled}`)
+      .replace('{push}', `${pushed}`)
+      .replace('{conflicts}', `${conflictCount}`);
     const outcome = new SyncOutcome(
       conflictCount > 0 ? SyncTaskStatus.conflict : SyncTaskStatus.success,
       (remainingDirty > 0 || remainingOrganization.length > 0) && conflictCount === 0

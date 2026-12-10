@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.interaction.QhControlPolicy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -47,7 +48,7 @@ internal fun QhBottomFormHost(
     shape: Shape,
     color: Color,
     viewportModifier: Modifier = Modifier,
-    entryOffset: Dp = 0.dp,
+    entryOffset: Dp = QhControlPolicy.formEnterOffsetDp.dp,
     shadowElevation: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
@@ -66,7 +67,7 @@ internal fun QhBottomFormHost(
         val offset = remember(entryOffset) { Animatable(entryOffset.value) }
         if (entryOffset > 0.dp) {
             LaunchedEffect(entryOffset) {
-                offset.animateTo(0f, tween(QhInteractionRules.standardMillis, easing = FastOutSlowInEasing))
+                offset.animateTo(0f, tween(QhControlPolicy.formEnterMillis, easing = FastOutSlowInEasing))
             }
         }
         Box(Modifier.fillMaxSize()) {

@@ -61,6 +61,7 @@ import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.qhReadableContentColor
+import com.qinghui.tasks.interaction.QhControlPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -123,16 +124,28 @@ internal fun searchTasksAndOrganization(
         statusesForProject(statuses, id).associate { it.id to it.name }
     }
     fun String.matches() = contains(keyword, ignoreCase = true)
+    fun field(name: String) = name in QhControlPolicy.searchGlobalFields
+    val tagKeyword = if (QhControlPolicy.searchTagHashPrefix && keyword.startsWith("#")) {
+        keyword.drop(1)
+    } else {
+        keyword
+    }
+    fun String.matchesTag() = tagKeyword.isNotEmpty() && contains(tagKeyword, ignoreCase = true)
     return GlobalTaskSearchResults(
         tasks = tasks.filter { task ->
-            !task.deleted && !isExternalCalendarTask(task) &&
-                (task.title.matches() || task.note.matches() || task.url.matches() ||
-                    task.checklistItems.any { it.title.matches() } ||
-                    task.tagIds.any { tagNames[task.projectId]?.get(it)?.matches() == true } ||
-                    statusNames[task.projectId]?.get(task.kanbanStatus)?.matches() == true)
+            !task.deleted &&
+                !(QhControlPolicy.searchExcludeExternalCalendar && isExternalCalendarTask(task)) &&
+                ((field("title") && task.title.matches()) ||
+                    (field("note") && task.note.matches()) ||
+                    (field("url") && task.url.matches()) ||
+                    (field("checklist") && task.checklistItems.any { it.title.matches() }) ||
+                    (field("tag") && task.tagIds.any { tagNames[task.projectId]?.get(it)?.matchesTag() == true }) ||
+                    (field("status") && statusNames[task.projectId]?.get(task.kanbanStatus)?.matches() == true))
         }.sortedWith(compareBy<Task> { it.completed }.thenByDescending { it.updatedAt }),
         projects = projectsById.values.filter { projectDisplayName(it).matches() },
-        tags = projects.flatMap { project -> project.tags.filter { it.name.matches() }.map { project to it } },
+        tags = projects.flatMap { project ->
+            project.tags.filter { it.name.matchesTag() }.map { project to it }
+        },
     )
 }
 
@@ -183,9 +196,9 @@ internal fun SearchInputAndScope(
         return@QhAppearanceScene
     }
     val preferInline = qhLayout(QhLayout.Search) == "inline"
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (preferInline && !largeFont && maxWidth >= 350.dp) {
+        if (preferInline && !largeFont && maxWidth >= QhControlPolicy.inlineSearchWidth.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = QhSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,

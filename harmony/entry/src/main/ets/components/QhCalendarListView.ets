@@ -1,3 +1,4 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { qhOrder, qhRole } from '../theme/AppearanceTheme';
 import {
   QhBorder,
@@ -158,7 +159,7 @@ export struct QhCalendarListView {
   private finishSwipe(offset: number): void {
     this.swipeActive = false;
     this.swipeOffset = 0;
-    if (Math.abs(offset) >= 54) {
+    if (Math.abs(offset) >= QhControlPolicy.calendarPagerSwipe) {
       this.onShiftRange(offset < 0 ? 1 : -1);
     }
   }
@@ -391,7 +392,7 @@ export struct QhCalendarListView {
     .width('100%')
     .height('100%')
     .gesture(
-      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: 12 })
+      PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: QhControlPolicy.calendarPan })
         .onActionStart(() => {
           this.swipeActive = true;
         })

@@ -1,5 +1,6 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.interaction.QhControlPolicy
 import android.util.Base64
 import org.json.JSONObject
 import java.io.InputStream
@@ -35,8 +36,8 @@ class AgentHttpBridge(
         require(body == null || body.length <= 2 * 1024 * 1024) { "请求体过大" }
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method.ifBlank { "POST" }
-            connectTimeout = 30_000
-            readTimeout = 120_000
+            connectTimeout = QhControlPolicy.agentConnectTimeoutSeconds * 1000
+            readTimeout = QhControlPolicy.agentReadTimeoutSeconds * 1000
             setRequestProperty("Accept", "text/event-stream, application/json")
             val headers = JSONObject(headersJson)
             headers.keys().forEach { key ->

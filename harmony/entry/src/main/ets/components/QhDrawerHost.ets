@@ -1,5 +1,6 @@
 import { QhProgressMotion } from './QhProgressMotion';
 import { QhControl, QhMotion, qhColors } from '../theme/QinghuiTheme';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { DRAWER_CATEGORY_ITEMS, DRAWER_CATEGORY_STRIP } from './TaskDrawer';
 
 @ComponentV2
@@ -18,7 +19,7 @@ export struct QhDrawerHost {
   private dragStart: number = 0;
   private sign: number = 0;
 
-  private widthVp(): number { return Math.min(328, Math.max(1, this.viewport - QhControl.minTouch)); }
+  private widthVp(): number { return Math.min(QhControlPolicy.drawerWidth, Math.max(1, this.viewport - QhControl.minTouch)); }
 
   // The drawer panel covers both edges; the shared scrim table keeps the system
   // bars panel-coloured, so this host does not register a bar tint.
@@ -67,8 +68,8 @@ export struct QhDrawerHost {
     this.move(event.offsetX);
     this.dragging = false;
     const speed = this.sign * event.velocityX;
-    const threshold = Math.min(0.5, 72 / this.widthVp());
-    const target = Math.abs(speed) >= 350 ? speed > 0 :
+    const threshold = Math.min(QhControlPolicy.drawerMaxFraction, QhControlPolicy.drawerClose / this.widthVp());
+    const target = Math.abs(speed) >= QhControlPolicy.drawerFling ? speed > 0 :
       (this.open ? this.progress > 1 - threshold : this.progress >= threshold);
     if (target === this.open) { this.settle(); } else { this.onOpenChange(target); }
   }
@@ -93,7 +94,7 @@ export struct QhDrawerHost {
     }
     .width('100%').height('100%').clip(true).backgroundColor(qhColors(this.dark).canvas)
     .onSizeChange((_old, size) => { this.viewport = Number(size.width); })
-    .priorityGesture(PanGesture({ direction: PanDirection.Horizontal, distance: 8 }).tag('task-drawer-pan')
+    .priorityGesture(PanGesture({ direction: PanDirection.Horizontal, distance: QhControlPolicy.drawerSlop }).tag('task-drawer-pan')
       .onActionStart((event: GestureEvent) => {
         this.motion.cancel(); this.dragStart = this.progress; this.sign = 0; this.dragging = true; this.move(event.offsetX);
       })

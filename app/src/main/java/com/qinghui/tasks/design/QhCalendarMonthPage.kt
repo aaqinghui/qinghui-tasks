@@ -34,6 +34,7 @@ import com.qinghui.tasks.data.LunarCalendar
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.monthGridDates
+import com.qinghui.tasks.interaction.QhControlPolicy
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
@@ -86,9 +87,9 @@ internal fun QhCalendarMonthPage(
     )
     val density = LocalDensity.current
     val headingHeight = when {
-        annotationsVisible && density.fontScale >= 1.5f -> 56.dp
+        annotationsVisible && density.fontScale >= QhControlPolicy.largeFontScale -> 56.dp
         annotationsVisible -> 47.dp
-        density.fontScale >= 1.5f -> 44.dp
+        density.fontScale >= QhControlPolicy.largeFontScale -> 44.dp
         else -> 32.dp
     }
     Layout(

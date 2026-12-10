@@ -1,6 +1,7 @@
 package com.qinghui.tasks.sync
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.ExternalCalendarInfo
 import com.qinghui.tasks.data.ExternalCalendarStore
 import com.qinghui.tasks.data.ExternalCalendarSubscription
@@ -33,8 +34,8 @@ class ExternalCalendarSyncClient(context: Context) {
             subscriptions.forEach(store::recolorSubscriptionEvents)
             store.pruneEventsExcept(subscriptions.filter { it.enabled }.mapTo(hashSetOf()) { it.id })
             val today = LocalDate.now()
-            val from = today.minusYears(1)
-            val to = today.plusYears(1)
+            val from = today.minusYears(QhControlPolicy.externalCalendarSyncWindowYears.toLong())
+            val to = today.plusYears(QhControlPolicy.externalCalendarSyncWindowYears.toLong())
             val events = fetchEvents(config, from, to)
             store.replaceEventsInRange(events, from.toString(), to.toString())
             ExternalCalendarSyncResult(subscriptions.size, events.size)
@@ -211,8 +212,8 @@ class ExternalCalendarSyncClient(context: Context) {
         val connection = URI(config.baseUrl + path).toURL().openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = method
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 60_000
+            connection.connectTimeout = QhControlPolicy.externalCalendarConnectTimeoutSeconds * 1000
+            connection.readTimeout = QhControlPolicy.externalCalendarReadTimeoutSeconds * 1000
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer ${config.token}")
             connection.setRequestProperty("X-Device-Id", config.deviceId)

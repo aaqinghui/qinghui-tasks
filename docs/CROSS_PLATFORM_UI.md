@@ -4,6 +4,8 @@
 
 一致性不是功能清单相同，也不是组件同名；是同一个用户在 Android、HarmonyOS 和 iOS 经历同一件事。开工前先写[体验一致性](EXPERIENCE_CONSISTENCY.md)的共同体验契约，再拆平台实现。
 
+UI 可以各写各的，控制层不能。时限、阈值、默认值、排序和同步/提醒/重复/筛选/搜索语义统一放在 `design/parity/control-policy.json`，跨语言算法由 `design/parity/behavior-vectors.json` 锁定；规则与本次审计见[共享控制层](UI_FOUNDATION.md#共享控制层)和[共享控制层审计](SHARED_CONTROL_AUDIT.md)。
+
 设置、完成归档和日历本轮的根因复盘见[2026-11-28 跨端偏差复盘](archive/UI_PARITY_REVIEW_2026-11-28.md)。
 
 

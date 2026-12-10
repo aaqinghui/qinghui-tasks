@@ -1,5 +1,7 @@
 package com.qinghui.tasks.data
 
+import com.qinghui.tasks.interaction.QhControlPolicy
+
 data class TaskProject(
     val id: String,
     val name: String,
@@ -11,6 +13,8 @@ data class TaskProject(
     val archived: Boolean = false,
 ) {
     companion object {
-        val defaultProjects = listOf(TaskProject("inbox", "收集箱", "#4772FA", Int.MIN_VALUE))
+        val defaultProjects = QhControlPolicy.defaultProjects.map {
+            TaskProject(it.id, it.name, it.color, it.sort)
+        }
     }
 }

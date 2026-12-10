@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import android.content.Context
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
@@ -43,13 +44,17 @@ internal class TaskUiStateStore(context: Context) {
         val taskTab = sequenceOf(legacyTab, lastTaskTab)
             .firstOrNull { it in taskTabNames }
             ?: "Today"
-        val section = preferences.getString(KEY_MAIN_SECTION, "").orEmpty()
-            .takeIf { it in mainSectionNames }
-            ?: when (legacyTab) {
-                "Matrix" -> "Matrix"
-                "Calendar" -> "Calendar"
-                else -> "Tasks"
-            }
+        val section = if (!QhControlPolicy.stateRestoreMainSection) {
+            "Tasks"
+        } else {
+            preferences.getString(KEY_MAIN_SECTION, "").orEmpty()
+                .takeIf { it in mainSectionNames }
+                ?: when (legacyTab) {
+                    "Matrix" -> "Matrix"
+                    "Calendar" -> "Calendar"
+                    else -> "Tasks"
+                }
+        }
         val savedFilter = preferences.getString(KEY_ACTIVE_FILTER, "").orEmpty()
         // Older releases could persist a named list filter alongside a return to Today.
         val staleNamedFilter = taskTab != TaskTab.Lists.name && savedFilter.isNotEmpty()
@@ -139,6 +144,8 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_TAG = "calendar_tag"
 
         val taskTabNames = setOf("Inbox", "Today", "Upcoming", "Lists")
-        val mainSectionNames = setOf("Tasks", "Matrix", "Calendar", "Profile")
+        val mainSectionNames = QhControlPolicy.stateRestorableSections.mapNotNull { section ->
+            MainSection.entries.firstOrNull { it.name.equals(section, ignoreCase = true) }?.name
+        }.toSet()
     }
 }

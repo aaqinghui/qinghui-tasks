@@ -1,5 +1,7 @@
 package com.qinghui.tasks.data
 
+import com.qinghui.tasks.interaction.QhControlPolicy
+
 data class TaskCategory(
     val id: String,
     val name: String,
@@ -9,10 +11,8 @@ data class TaskCategory(
     val deletedAt: Long? = null,
 ) {
     companion object {
-        val defaultCategories = listOf(
-            TaskCategory("work", "工作", "#E74C3C", "🎯"),
-            TaskCategory("study", "学习", "#3498DB", "📖"),
-            TaskCategory("life", "生活", "#27AE60", "☘️"),
-        )
+        val defaultCategories = QhControlPolicy.defaultCategories.map {
+            TaskCategory(it.id, it.name, it.color, it.icon)
+        }
     }
 }

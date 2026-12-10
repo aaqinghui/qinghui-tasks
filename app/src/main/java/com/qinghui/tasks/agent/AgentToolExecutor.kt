@@ -1,5 +1,6 @@
 package com.qinghui.tasks.agent
 
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.syncRepeatAnchorMap
 import com.qinghui.tasks.validateLunarRepeat
 import java.security.MessageDigest
@@ -62,9 +63,9 @@ class AgentToolExecutor(
         if (status !in setOf("open", "completed", "all", "deleted")) {
             throw invalid("status 只能是 open、completed、all 或 deleted")
         }
-        val limit = args.optionalInt("limit") ?: 100
-        if (limit < 1 || limit > 1000) {
-            throw invalid("limit 必须在 1 到 1000 之间")
+        val limit = args.optionalInt("limit") ?: QhControlPolicy.agentMaxList
+        if (limit < 1 || limit > QhControlPolicy.agentMaxListTotal) {
+            throw invalid("limit 必须在 1 到 ${QhControlPolicy.agentMaxListTotal} 之间")
         }
         val query = AgentTaskQuery(
             from = args.optionalDate("from"),
@@ -1119,7 +1120,7 @@ class AgentToolExecutor(
     private fun notFound(message: String): AgentToolFailure = AgentToolFailure("NOT_FOUND", message)
 
     private fun conflict(message: String): AgentToolFailure =
-        AgentToolFailure("VERSION_CONFLICT", message)
+        AgentToolFailure(QhControlPolicy.agentConflictCode, message)
 
 }
 
@@ -1291,11 +1292,11 @@ private fun stableChecklistId(index: Int, title: String, completed: Boolean): St
     return "checklist_" + hash.toUInt().toString(16).padStart(8, '0')
 }
 
-private const val AGENT_MAX_CHECKLIST_ITEMS = 100
-private const val AGENT_MAX_CHECKLIST_TITLE = 500
-private const val AGENT_MAX_KANBAN_STATUS = 64
-private const val AGENT_MAX_PARENT_DEPTH = 32
-private const val AGENT_MAX_BATCH_TASKS = 200
+private const val AGENT_MAX_CHECKLIST_ITEMS = QhControlPolicy.agentMaxChecklistItems
+private const val AGENT_MAX_CHECKLIST_TITLE = QhControlPolicy.agentMaxChecklistTitle
+private const val AGENT_MAX_KANBAN_STATUS = QhControlPolicy.agentMaxKanbanStatus
+private const val AGENT_MAX_PARENT_DEPTH = QhControlPolicy.agentMaxParentDepth
+private const val AGENT_MAX_BATCH_TASKS = QhControlPolicy.agentMaxBatch
 
 private val AGENT_CLOCK = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 private val AGENT_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")

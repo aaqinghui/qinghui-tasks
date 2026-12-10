@@ -5,6 +5,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Task } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
+import { BackgroundSyncScheduler } from '../workscheduler/BackgroundSyncScheduler';
 import {
   buildReminderPlans,
   buildSnoozePlan,
@@ -24,15 +25,16 @@ import {
   supportsRepeatExpansion,
   withRepeatInstanceCompleted
 } from '../data/RepeatProjection';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'QinghuiReminder';
 const BUNDLE_NAME: string = 'com.qinghui.tasks';
 const ABILITY_NAME: string = 'EntryAbility';
-const SNOOZE_SECONDS: number = 10 * 60;
-const REMINDER_WINDOW_DAYS: number = 30;
-const MAX_REMINDERS_PER_TASK: number = 32;
-const MAX_REMINDERS_TOTAL: number = 128;
+const SNOOZE_SECONDS: number = QhControlPolicy.reminderSnoozeMinutes * 60;
+const REMINDER_WINDOW_DAYS: number = QhControlPolicy.reminderWindowDays;
+const MAX_REMINDERS_PER_TASK: number = QhControlPolicy.reminderMaxPerTask;
+const MAX_REMINDERS_TOTAL: number = QhControlPolicy.reminderMaxTotal;
 
 export class ReminderReconcileResult {
   ok: boolean;
@@ -486,6 +488,9 @@ export class ReminderService {
       await repository.setTaskCompleted(task.id, true);
     }
     await this.cancelBinding(binding);
+    if (QhControlPolicy.reminderSyncAfterComplete) {
+      BackgroundSyncScheduler.shared().requestImmediateSync();
+    }
     hilog.info(
       DOMAIN,
       TAG,
@@ -503,7 +508,7 @@ export class ReminderService {
       binding.title,
       binding.slot,
       Date.now(),
-      10
+      QhControlPolicy.reminderSnoozeMinutes
     );
     try {
       const snoozed = await this.publishPlan(plan);

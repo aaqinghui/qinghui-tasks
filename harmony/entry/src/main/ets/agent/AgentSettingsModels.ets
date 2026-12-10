@@ -1,3 +1,4 @@
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 export class AgentToolInfo {
   name: string;
   label: string;
@@ -18,7 +19,7 @@ export class AgentToolInfo {
 export class AgentToolCatalog {
   /** Bump when adding a tool so existing explicit tool selections gain it once. */
   static version(): number {
-    return 2;
+    return QhControlPolicy.agentToolCatalogVersion;
   }
 
   static tools(): AgentToolInfo[] {
@@ -189,7 +190,7 @@ export class AgentPromptVariable {
 
 /** Mirrors tools/agent-runtime/src/instructions.mjs; keep variables and messages in sync. */
 export class AgentPromptTemplate {
-  static readonly MAX_LENGTH: number = 2000;
+  static readonly MAX_LENGTH: number = QhControlPolicy.agentPromptMaxLength;
 
   static variables(): AgentPromptVariable[] {
     return [

@@ -68,6 +68,7 @@ import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhTaskRow
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.qhReadableContentColor
+import com.qinghui.tasks.interaction.QhControlPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -178,7 +179,7 @@ internal fun ProjectBoard(
     val columns = remember(project.id, tasks, statuses) { projectBoardColumns(project.id, statuses, tasks) }
     val byColumn = remember(tasks) { tasksInManualOrder(tasks).groupBy { it.boardColumn() } }
     val drag = remember(project.id) { PlanningDrag() }
-    val sections = qhBoardUsesSections() || LocalDensity.current.fontScale >= 1.5f
+    val sections = qhBoardUsesSections() || LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     val targets = remember(project.id, columns, sections) { mutableMapOf<Pair<String, String?>, Rect>() }
     val columnStyle = qhStyle(QhRole.Column)
     val cardStyle = qhStyle(QhRole.Card)

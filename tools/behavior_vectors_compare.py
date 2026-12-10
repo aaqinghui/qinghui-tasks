@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 
-CATEGORIES = ("quickAdd", "repeat", "matrix", "views", "dateLabels")
+CATEGORIES = ("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters")
 
 
 def expected_payload(category: str, vector: dict[str, Any]) -> dict[str, Any]:
@@ -20,6 +20,8 @@ def expected_payload(category: str, vector: dict[str, Any]) -> dict[str, Any]:
         return {"quadrant": vector["expectedQuadrant"]}
     if category == "dateLabels":
         return {"label": vector["expected"]}
+    if category == "filters":
+        return {"matches": vector["expected"]}
     raise ValueError(f"unknown category: {category}")
 
 

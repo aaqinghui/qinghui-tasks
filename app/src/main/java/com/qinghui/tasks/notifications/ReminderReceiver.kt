@@ -13,6 +13,7 @@ import com.qinghui.tasks.MainActivity
 import com.qinghui.tasks.R
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.sync.SyncWorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,7 +107,9 @@ class ReminderReceiver : BroadcastReceiver() {
                     if (!updated.completed) NotificationScheduler.schedule(context, updated)
                 }
                 context.sendBroadcast(Intent(MainActivity.ACTION_TASKS_CHANGED).setPackage(context.packageName))
-                SyncWorkScheduler.requestImmediateSync(context)
+                if (QhControlPolicy.reminderSyncAfterComplete) {
+                    SyncWorkScheduler.requestImmediateSync(context)
+                }
             } finally {
                 pending.finish()
             }
