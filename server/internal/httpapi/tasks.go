@@ -47,6 +47,28 @@ func parseClock(value *string) (*store.ClockString, error) {
 	return nil, fmt.Errorf("invalid time %q", raw)
 }
 
+func validTimezone(name string) bool {
+	if strings.TrimSpace(name) == "" {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// validateClockRange requires endTime >= dueTime when both clocks fall on the same day.
+func validateClockRange(dueDate *store.DateString, dueTime *store.ClockString, endDate *store.DateString, endTime *store.ClockString) error {
+	if dueTime == nil || endTime == nil {
+		return nil
+	}
+	if dueDate != nil && endDate != nil && string(*endDate) > string(*dueDate) {
+		return nil
+	}
+	if string(*endTime) < string(*dueTime) {
+		return fmt.Errorf("endTime must not be before dueTime on the same day")
+	}
+	return nil
+}
+
 func nullableString(value string) *string {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -161,6 +183,17 @@ func (s *Server) validateParent(tx *gorm.DB, workspaceID, taskID string, parentI
 }
 
 func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistInput, now time.Time) error {
+	seen := map[string]bool{}
+	for _, item := range items {
+		id := strings.TrimSpace(item.ID)
+		if id == "" {
+			continue
+		}
+		if seen[id] {
+			return fmt.Errorf("%w: duplicate checklist id", errInvariant)
+		}
+		seen[id] = true
+	}
 	if err := tx.Where("task_id = ?", taskID).Delete(&store.ChecklistItem{}).Error; err != nil {
 		return err
 	}
@@ -190,14 +223,24 @@ func (s *Server) replaceChecklist(tx *gorm.DB, taskID string, items []checklistI
 }
 
 func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times []string, timezone string, now time.Time) error {
+	seen := map[string]bool{}
+	for _, raw := range times {
+		clock, err := parseClock(&raw)
+		if err != nil {
+			return err
+		}
+		if clock != nil {
+			seen[string(*clock)] = true
+		}
+	}
 	if err := tx.Where("task_id = ?", taskID).Delete(&store.Reminder{}).Error; err != nil {
 		return err
 	}
-	seen := map[string]bool{}
+	seen = map[string]bool{}
 	rows := make([]store.Reminder, 0, len(times))
 	for _, raw := range times {
-		clock, err := parseClock(&raw)
-		if err != nil || clock == nil || seen[string(*clock)] {
+		clock, _ := parseClock(&raw)
+		if clock == nil || seen[string(*clock)] {
 			continue
 		}
 		seen[string(*clock)] = true
@@ -276,7 +319,13 @@ func (s *Server) createTaskTx(
 	if dueDate != nil && endDate != nil && string(*endDate) < string(*dueDate) {
 		return store.Task{}, fmt.Errorf("endDate must not be before dueDate")
 	}
-	allDay := dueTime == nil
+	if err := validateClockRange(dueDate, dueTime, endDate, endTime); err != nil {
+		return store.Task{}, err
+	}
+	if payload.SortOrder < 0 {
+		return store.Task{}, fmt.Errorf("sortOrder must not be negative")
+	}
+	allDay := dueTime == nil && endTime == nil
 	if payload.AllDay != nil {
 		allDay = *payload.AllDay
 	}
@@ -287,6 +336,14 @@ func (s *Server) createTaskTx(
 	timezone := strings.TrimSpace(payload.Timezone)
 	if timezone == "" {
 		timezone = s.Config.TimezoneName
+	} else if !validTimezone(timezone) {
+		return store.Task{}, fmt.Errorf("invalid timezone")
+	}
+	createdAt := now
+	if payload.CreatedAt != nil {
+		if parsed, parseErr := time.Parse(time.RFC3339, strings.TrimSpace(*payload.CreatedAt)); parseErr == nil {
+			createdAt = parsed.UTC()
+		}
 	}
 	var completedAt *time.Time
 	if status == "completed" {
@@ -309,7 +366,7 @@ func (s *Server) createTaskTx(
 		DueDate: dueDate, DueTime: dueTime, EndDate: endDate, EndTime: endTime, DeadlineDate: deadlineDate,
 		Timezone: timezone, AllDay: allDay, SortOrder: payload.SortOrder,
 		RepeatJSON: repeat, CompletedAt: completedAt,
-		CreatedAt: now, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
+		CreatedAt: createdAt, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
 	}
 	if err := tx.Create(&task).Error; err != nil {
 		return store.Task{}, err
@@ -456,7 +513,21 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	query := s.DB.Where("workspace_id = ? AND deleted_at IS NULL", workspace.ID)
+	showDeleted := false
+	if raw := strings.TrimSpace(r.URL.Query().Get("deleted")); raw != "" {
+		parsed, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid deleted filter")
+			return
+		}
+		showDeleted = parsed
+	}
+	query := s.DB.Where("workspace_id = ?", workspace.ID)
+	if showDeleted {
+		query = query.Where("deleted_at IS NOT NULL AND purged_at IS NULL")
+	} else {
+		query = query.Where("deleted_at IS NULL")
+	}
 	if value := strings.TrimSpace(r.URL.Query().Get("projectId")); value != "" {
 		query = query.Where("project_id = ?", value)
 	}
@@ -500,10 +571,15 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var tasks []store.Task
-	err = query.Preload("ChecklistItems").Preload("Reminders").
-		Preload("Tags", "deleted_at IS NULL").
-		Order("due_date IS NULL").Order("due_date").Order("due_time IS NULL").Order("due_time").
-		Order("created_at DESC").Limit(limit).Find(&tasks).Error
+	query = query.Preload("ChecklistItems").Preload("Reminders").
+		Preload("Tags", "deleted_at IS NULL")
+	if showDeleted {
+		query = query.Order("updated_at DESC")
+	} else {
+		query = query.Order("due_date IS NULL").Order("due_date").Order("due_time IS NULL").Order("due_time").
+			Order("created_at DESC")
+	}
+	err = query.Limit(limit).Find(&tasks).Error
 	if err != nil {
 		internalError(w, err)
 		return
@@ -526,7 +602,16 @@ func (s *Server) taskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION", err.Error())
 		return
 	}
-	task, err := s.loadTask(s.DB.Where("workspace_id = ?", workspace.ID), id, false)
+	includeDeleted := false
+	if raw := strings.TrimSpace(r.URL.Query().Get("includeDeleted")); raw != "" {
+		parsed, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid includeDeleted filter")
+			return
+		}
+		includeDeleted = parsed
+	}
+	task, err := s.loadTask(s.DB.Where("workspace_id = ?", workspace.ID), id, includeDeleted)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
@@ -699,7 +784,7 @@ func (s *Server) updateTaskTx(
 		}
 		task.DueTime = parsed
 		if !hasField(fields, "allDay") {
-			task.AllDay = parsed == nil
+			task.AllDay = parsed == nil && task.EndTime == nil
 		}
 	}
 	if hasField(fields, "endDate") {
@@ -715,14 +800,24 @@ func (s *Server) updateTaskTx(
 			return store.Task{}, fmt.Errorf("invalid endTime")
 		}
 		task.EndTime = parsed
+		if !hasField(fields, "allDay") {
+			task.AllDay = task.DueTime == nil && parsed == nil
+		}
 	}
 	if hasField(fields, "timezone") && payload.Timezone != nil && strings.TrimSpace(*payload.Timezone) != "" {
-		task.Timezone = strings.TrimSpace(*payload.Timezone)
+		timezone := strings.TrimSpace(*payload.Timezone)
+		if !validTimezone(timezone) {
+			return store.Task{}, fmt.Errorf("invalid timezone")
+		}
+		task.Timezone = timezone
 	}
 	if hasField(fields, "allDay") && payload.AllDay != nil {
 		task.AllDay = *payload.AllDay
 	}
 	if hasField(fields, "sortOrder") && payload.SortOrder != nil {
+		if *payload.SortOrder < 0 {
+			return store.Task{}, fmt.Errorf("sortOrder must not be negative")
+		}
 		task.SortOrder = *payload.SortOrder
 	}
 	if hasField(fields, "repeat") {
@@ -767,6 +862,9 @@ func (s *Server) updateTaskTx(
 	}
 	if task.DueDate != nil && task.EndDate != nil && string(*task.EndDate) < string(*task.DueDate) {
 		return store.Task{}, fmt.Errorf("endDate must not be before dueDate")
+	}
+	if err := validateClockRange(task.DueDate, task.DueTime, task.EndDate, task.EndTime); err != nil {
+		return store.Task{}, err
 	}
 	task.Version++
 	task.UpdatedAt = now
@@ -975,6 +1073,122 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 
 func newID(prefix string) string {
 	return prefix + "_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+}
+
+var (
+	errTaskPurged     = errors.New("task was permanently deleted")
+	errTaskNotDeleted = errors.New("task is not in recently deleted")
+)
+
+// restoreTask moves a tombstoned task back into the active list. Replaying a
+// successful restore returns the active task without changing its version.
+func (s *Server) restoreTask(w http.ResponseWriter, r *http.Request) {
+	var payload taskStateRequest
+	if !decodeOptionalJSON(w, r, &payload) {
+		return
+	}
+	id, _ := requiredID(r, "id")
+	workspace, err := requestWorkspace(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	var task store.Task
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
+		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, true)
+		if loadErr != nil {
+			return loadErr
+		}
+		if existing.DeletedAt == nil {
+			task = existing
+			return nil
+		}
+		if existing.PurgedAt != nil {
+			return errTaskPurged
+		}
+		if payload.Version > 0 && payload.Version != existing.Version {
+			return errVersionConflict
+		}
+		restored, restoreErr := s.restoreTaskTx(tx, &workspace, existing, "", deviceID(r))
+		task = restored
+		return restoreErr
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
+		case errors.Is(err, errTaskPurged):
+			writeError(w, http.StatusConflict, "TASK_PURGED", "Task was permanently deleted and cannot be restored")
+		case errors.Is(err, errVersionConflict):
+			writeError(w, http.StatusConflict, "CONFLICT", "Task version is stale")
+		default:
+			writeValidationOrInvariant(w, err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"task": taskMap(task), "revision": workspace.Revision})
+}
+
+// purgeTask hides a task from the recently deleted list. Replaying a purge is
+// idempotent; active tasks must be soft-deleted first.
+func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
+	var payload taskStateRequest
+	if !decodeOptionalJSON(w, r, &payload) {
+		return
+	}
+	id, _ := requiredID(r, "id")
+	workspace, err := requestWorkspace(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	var task store.Task
+	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
+		existing, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), id, true)
+		if loadErr != nil {
+			return loadErr
+		}
+		if existing.PurgedAt != nil {
+			task = existing
+			return nil
+		}
+		if existing.DeletedAt == nil {
+			return errTaskNotDeleted
+		}
+		if payload.Version > 0 && payload.Version != existing.Version {
+			return errVersionConflict
+		}
+		now := time.Now().UTC()
+		existing.PurgedAt = &now
+		existing.UpdatedAt = now
+		existing.UpdatedBy = deviceID(r)
+		existing.Version++
+		if updateErr := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
+			"purged_at": existing.PurgedAt, "updated_at": existing.UpdatedAt,
+			"updated_by": existing.UpdatedBy, "version": existing.Version,
+		}).Error; updateErr != nil {
+			return updateErr
+		}
+		if changeErr := s.recordTaskChange(tx, &workspace, existing, "delete", actorID(r), deviceID(r)); changeErr != nil {
+			return changeErr
+		}
+		task = existing
+		return nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
+		case errors.Is(err, errTaskNotDeleted):
+			writeError(w, http.StatusConflict, "TASK_NOT_DELETED", "Only recently deleted tasks can be permanently removed")
+		case errors.Is(err, errVersionConflict):
+			writeError(w, http.StatusConflict, "CONFLICT", "Task version is stale")
+		default:
+			writeValidationOrInvariant(w, err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"task": taskMap(task), "revision": workspace.Revision})
 }
 
 func idempotentTaskID(workspaceID, key string) string {

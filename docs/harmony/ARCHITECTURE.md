@@ -2,7 +2,7 @@
 
 ## 1. 当前范围
 
-`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，本次组件和导航实现见[鸿蒙 0.2 对照](UI_PARITY_0_2.md)，此前的安卓 1.7.7 走查见[历史对齐记录](ANDROID_PARITY_1_7_7.md)。当前实现包括：
+`harmony/` 使用 ArkTS、ArkUI、Stage 模型和状态管理 V2，本次组件和导航实现见[鸿蒙 0.2 对照](../archive/harmony/UI_PARITY_0_2.md)，此前的安卓 1.7.7 走查见[历史对齐记录](../archive/harmony/ANDROID_PARITY_1_7_7.md)。当前实现包括：
 
 - `RelationalStore` 任务、清单、分类和标签；
 - 今天、收集箱、未来 7 天、所有任务、清单、分类及命名筛选器均可作任务主页；
@@ -17,19 +17,20 @@
 - 日/三日/周 24 小时时间轴、当前时间线、自动滚动和空档新建；
 - 列表日期分组、年视图月卡片、跨日任务条和三类空态；
 - 重要/紧急四象限矩阵、分类筛选和象限独立滚动；
-- 任务、矩阵、日历、我的四个底栏分区，按已启用的顺序显示并保留页面状态；
+- 任务、矩阵、日历、我的、助手五个底栏分区，按已启用的顺序显示并保留页面状态；
 - 跟随系统、浅色、深色三档本地外观偏好。
 - `reminderAgentManager` 代理提醒计划、通知授权、完成/稍后动作回调和任务深链；
 - 清辉服务器账号登录/注册、Asset Store 安全会话和前台非阻塞同步；
 - metadata、任务 revision pull/push、稳定 mutationId、401 和 409 冲突处理；
 - 远端筛选器合并、tombstone 和账号切换前的同步保护。
-- WorkScheduler 后台增量同步、2 小时重复下限、跨进程同步互斥和自动同步开关；
+- WorkScheduler 后台增量同步、2 小时重复下限、跨进程同步互斥，以及 HTTP 与 S3 自动同步开关；
 - 服务器端 ICS / WebCal 与 CalDAV 外部日历订阅、独立 RelationalStore 缓存；
 - 月/周/三日/日和列表视图的只读外部事件、来源色、详情和窗口级去重；
 - 订阅页按安卓现行入口提供添加、刷新和删除，卡片显示来源、子日历状态和可操作的错误；
 - 退出、账号切换和 401 时的外部日历缓存清理。
 - 外部分享纯文本到快速录入、300 字标题边界、完整链接描述和独立启动队列；
-- S3 兼容对象存储支持 SigV4 和 ETag 条件写入；思源支持主动同步插件任务。两个来源的口令由 Asset Store 按账号与端点分开保存。
+- S3 兼容对象存储支持 SigV4 和 ETag 条件写入。存储口令由 Asset Store 按账号与端点分开保存；
+  未登录服务器时可开启自动同步，由同一后台调度按系统周期执行。
 - Android 兼容 JSON 备份导出、系统文档选择器、校验确认和事务合并恢复；
 - 导入只补缺失 ID、引用校正、dirty/outbox 标记和提醒重排。
 - Form Kit 今日任务卡片（2×2/4×4）、周历卡片（4×4 五列）、独立深链队列和本地刷新编排。
@@ -39,7 +40,7 @@
 Form Kit 约束见 `FORM_KIT.md`。
 
 设置、任务编辑器和快速录入的 M15 对齐结果见
-`M15_SETTINGS_EDITOR_QUICK_ADD.md`。
+`../archive/harmony/M15_SETTINGS_EDITOR_QUICK_ADD.md`。
 
 页面的具体调用点登记在[两端呈现目录](../../design/parity/presentations.json)。`Index` 保存任务或外部日程的稳定身份，列表和搜索共用一次详情呈现。系统导航管理整屏页面的返回，`QhModalFrame` 管居中弹层的遮罩和返回顺序，`QhSystemBarScrim` 把当前遮罩合成到系统状态栏/导航栏，`QhProgressMotion` 管取消与接续。月历自己决定选哪一天，抽屉自己决定停在哪一侧。新页面可按操作查[组件入口](COMPONENTS.md)和[ArkUI 接入实例](ARKUI_INTERACTIONS.md#dialog-ownership)。
 
@@ -101,7 +102,7 @@ Form Kit 约束见 `FORM_KIT.md`。
 
 `Index` 持有 `Navigation` 与 `NavPathStack`。新增入口时按用户从哪里打开、返回应落到哪里来选择宿主。
 
-- 底栏承载任务、矩阵、日历、我的。任务分区的当前主页由侧栏选择。`TaskHome` 恢复工作区对应的视图、清单、分类或命名筛选器；来源已删除、清单已归档或首次使用时回到今天。
+- 底栏承载任务、矩阵、日历、我的、助手。任务分区的当前主页由侧栏选择。`TaskHome` 恢复工作区对应的视图、清单、分类或命名筛选器；来源已删除、清单已归档或首次使用时回到今天。
 - `QhDrawerHost` 在一条水平容器里常驻侧栏和正文。拖动只修改这条容器的位移，遮罩与同一进度相连。任务首页允许从正文起拖，日历时间轴保留自己的横向翻页。进入、返回和手势取消的接线见[鸿蒙交互手册](ARKUI_INTERACTIONS.md)。
 - 侧栏关闭后，从任务主页按系统返回交还手机桌面。侧栏展开时，返回只收起侧栏。已完成、最近删除、管理和设置通过子页返回实际来源。
 - 设置首页和「我的」共用 `QhSettingsHome`。标准 `NavDestination` 用系统推入与返回转场，页面声明 `onBackPressed` 只处理正打开的本地浮层或未应用的草稿，普通子页返回沿用 `NavPathStack`。键盘和屏幕边缘提示交给系统处理。
@@ -279,9 +280,16 @@ M11 不修改数据库 schema。JSON 导入在单个事务内只插入缺失 ID�
 开关会登记 `QinghuiBackgroundSyncAbility`；关闭开关、退出、401 和工作区切换会
 取消工作。
 
-后台扩展不装载页面，直接初始化现有数据层并读取会话与 `lastRevision`，再调用
-`SyncEngine.shared().syncNow(false)`。`SyncRunCoordinator` 合并进程内并发请求，
-`SyncProcessLock` 用应用沙箱文件锁阻止前后台跨进程并发构造客户端或重复推送。
+自动同步只有一个 transport：HTTP 已登录且开关开启时优先走 HTTP；否则若 S3 已配置
+（Endpoint、Bucket、Access Key 和加密密钥齐全）且 S3 自动同步开启，则走 S3。
+两者都不满足时取消任务，S3 配置不完整不会登记。已登录但会话缺失时不回退 S3，
+而是按会话失效取消；避免账号绑定后混用本地 S3 范围。
+
+后台扩展不装载页面，直接初始化现有数据层并读取会话与 `lastRevision`。HTTP 路径调用
+`SyncEngine.shared().syncNow(false)`；S3 路径调用 `runS3Exclusive`，经 `exchangeS3`
+先拉取远端对象、合并本机与远端后再按 ETag 条件写回，不是只上传或只下载。
+`SyncRunCoordinator` 合并进程内并发请求，`SyncProcessLock` 用应用沙箱文件锁阻止前后台
+跨进程并发构造客户端或重复推送；手动 S3 同步也使用同一把锁。
 一次唤醒只尝试一次；失败保留 dirty/outbox，冲突留本机，401 清会话并取消工作。
 
 正常结束后以 `stopWork(work, false)` 释放执行槽，不删除周期任务。系统可能将扩展
@@ -331,7 +339,7 @@ Hypium 共 173 个用例，覆盖任务、重复、日历矩阵、六视图投�
 Form Kit 新增今日/周历投影、未来回退、空态、重复实例、尺寸、账号快照和深链参数测试。
 后台同步新增注册/取消决策、周期下限、联网条件、无会话退出、401、单次失败、
 进程内互斥和 dirty 落库绑定一致性测试。
-详细结果见 `PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
+详细结果见 `../archive/harmony/PARITY_FIX.md`、`TASKS.md`、`CALENDAR_MATRIX.md`。
 
 ## 12. 已知限制
 

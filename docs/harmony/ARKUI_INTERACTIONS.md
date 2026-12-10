@@ -111,7 +111,7 @@
 2026-11-27 在独立 HarmonyOS 7.0.0（API 26）模拟器复验 `0.2.0 (2)`。本次重建时
 `restool` 启动超时，设备验证采用此前经 `hvigorw` 构建、与 `c7942a7` 构建输入一致的
 归档包。按独立模拟器重新签名并验签，`hdc` 安装、启动成功，`hilog` 读到 `EntryAbility created`。
-[原构建记录](UI_PARITY_0_2.md#集中验证)
+[原构建记录](../archive/harmony/UI_PARITY_0_2.md#集中验证)
 
 打开任务首页，将 `QH_HDC_TARGET` 指向本批独立设备，在 `harmony/` 下运行 `python3 scripts/verify-drawer-drag.py`。
 打开和关闭时，手指按住横移 330px，正文在松手前各随动 330px，松手后分别停在全开和全关位置。

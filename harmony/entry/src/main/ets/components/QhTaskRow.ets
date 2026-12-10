@@ -13,6 +13,8 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { Task, TaskCategory, TaskPriority, TaskTag } from '../data/TaskModels';
+import { BoardColumn } from '../data/OrganizerModels';
+import { canonicalBoardColumn, visibleBoardColumns } from '../data/TaskBoardLogic';
 import { taskScheduleLabel } from '../data/TaskLogic';
 import { ChecklistItem, decodeChecklistItems } from '../data/TaskJson';
 import { QhIcon } from './QhIcon';
@@ -26,6 +28,7 @@ export struct QhTaskRow {
   @Param task: Task = new Task('', '');
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
+  @Param kanbanColumns: BoardColumn[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
@@ -147,6 +150,26 @@ export struct QhTaskRow {
     }
   }
 
+  private kanbanLabel(): string {
+    const status = this.task.kanbanStatus;
+    if (status.length === 0) {
+      return '';
+    }
+    const columns = visibleBoardColumns(this.kanbanColumns);
+    const column = columns.find((item: BoardColumn) => item.id === status) ??
+      columns.find((item: BoardColumn) => canonicalBoardColumn(item.id, this.task.projectId) === status);
+    return column?.name ?? status;
+  }
+
+  private kanbanColor(): string {
+    const status = this.task.kanbanStatus;
+    const columns = visibleBoardColumns(this.kanbanColumns);
+    const column = columns.find((item: BoardColumn) => item.id === status) ??
+      columns.find((item: BoardColumn) => canonicalBoardColumn(item.id, this.task.projectId) === status);
+    return column !== undefined && column.color.length > 0
+      ? column.color : qhRoleColors(this.dark, this.appearancePage, 'row').primary;
+  }
+
   @Builder
   metaText(label: string, color: string) {
     Text(label)
@@ -206,7 +229,7 @@ export struct QhTaskRow {
           })
             .margin({ top: 1 })
           Column({ space: 3 }) {
-            Text(this.task.title)
+            Text(this.depth > 0 ? `↳ ${this.task.title}` : this.task.title)
               .width('100%')
               .fontSize(QhType.bodyLargeSize)
               .lineHeight(QhType.bodyLargeLine)
@@ -255,6 +278,9 @@ export struct QhTaskRow {
                 if (this.task.repeatJson.length > 0 ||
                   this.task.repeatInstanceDate.length > 0) {
                   this.metaIcon('repeat', qhRoleColors(this.dark, this.appearancePage, 'row').primary, '重复任务')
+                }
+                if (this.kanbanLabel().length > 0) {
+                  this.metaText(this.kanbanLabel(), this.kanbanColor())
                 }
                 if (this.checklistText().length > 0) {
                   Row({ space: 2 }) {
@@ -318,7 +344,7 @@ export struct QhTaskRow {
         .layoutWeight(1)
         .constraintSize({ minHeight: QhControl.taskRowMinHeight })
         .padding({
-          left: this.dense ? 0 : QhSpacing.sm + Math.min(this.depth, 4) * QhSpacing.sm,
+          left: this.dense ? 0 : QhSpacing.lg * Math.min(this.depth, 4),
           right: this.dense ? 0 : (this.dragEnabled ? QhSpacing.xxs : QhSpacing.sm),
           top: this.dense ? 0 : qhRole(this.appearancePage, 'row').gap,
           bottom: this.dense ? 0 : qhRole(this.appearancePage, 'row').gap

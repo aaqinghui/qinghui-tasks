@@ -112,7 +112,6 @@ import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.design.QhDatePickerDialog
 import com.qinghui.tasks.notifications.NotificationScheduler
-import com.qinghui.tasks.sync.SiyuanSettingsStore
 import com.qinghui.tasks.sync.S3SettingsStore
 import com.qinghui.tasks.sync.HttpSettingsStore
 import com.qinghui.tasks.sync.SyncWorkScheduler
@@ -164,6 +163,9 @@ class MainActivity : ComponentActivity() {
         updatePendingTask(intent)
         val appPreferences = AppPreferences(applicationContext)
         setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                appPreferences.normalizeCalendarDisplayFlags()
+            }
             val loadedSettings = appPreferences.settings.collectAsStateWithLifecycle(initialValue = null)
             val appSettings = loadedSettings.value ?: return@setContent
             QinghuiTheme(
@@ -296,7 +298,6 @@ private fun QinghuiApp(
     var drawerHomeSelected by rememberSaveable(workspaceGeneration) { mutableStateOf(initialUiState.drawerHomeSelected) }
     val repository = remember { TaskRepository(context) }
     val taskCommands = remember(repository) { TaskCommandCoordinator(context, repository) }
-    val settings = remember { SiyuanSettingsStore(context) }
     val s3Settings = remember { S3SettingsStore(context) }
     val httpSettings = remember { HttpSettingsStore(context) }
     val categoryStore = remember { TaskCategoryStore(context) }
@@ -306,7 +307,6 @@ private fun QinghuiApp(
     val kanbanStatusStore = remember { TaskKanbanStatusStore(context) }
     val syncController = remember(
         repository,
-        settings,
         s3Settings,
         httpSettings,
         categoryStore,
@@ -318,7 +318,6 @@ private fun QinghuiApp(
         SyncController(
             context = context,
             repository = repository,
-            settings = settings,
             s3Settings = s3Settings,
             httpSettings = httpSettings,
             categoryStore = categoryStore,
@@ -399,6 +398,7 @@ private fun QinghuiApp(
     var managementStart by rememberSaveable(workspaceGeneration) { mutableStateOf(ManagementSection.Lists) }
     var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
+    var agentPageOpen by remember { mutableStateOf(false) }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -830,7 +830,7 @@ private fun QinghuiApp(
         val allCategories = categoryStore.all().map {
             if (it.id == category.id) it.copy(updatedAt = now, deletedAt = now) else it
         }
-        categoryStore.save(allCategories)
+        categoryStore.save(allCategories, markDirty = true)
         categories = categoryStore.active()
         if (selectedCategory == category.id) selectedCategory = "全部"
         requestSync(manual = false)
@@ -1408,14 +1408,13 @@ private fun QinghuiApp(
                 appPreferences = appPreferences,
                 syncController = syncController,
                 syncUi = syncUi,
-                siyuanSettings = settings,
                 s3Settings = s3Settings,
                 httpSettings = httpSettings,
                 conflictTasks = conflictTasks,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
                 onRefreshConflicts = {
-                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasAnySyncConflict }
+                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasHttpSyncConflict }
                 },
             )
 
@@ -1498,6 +1497,8 @@ private fun QinghuiApp(
         bottomBar = {
             if (organization.selecting) {
                 TaskOrganizationActions(organization)
+            } else if (agentPageOpen && mainSection == MainSection.Assistant) {
+                // Assistant child pages are real pages and own the full window.
             } else if (visibleMainSections.size > 1) {
                 QhAppearanceScene(sectionScene(mainSection)) { QhBottomBar(
                     items = visibleMainSections.map { section ->
@@ -1581,6 +1582,7 @@ private fun QinghuiApp(
                             }
                         },
                         onTaskChanged = { syncController.requestSync(manual = false) },
+                        onPageOpenChange = { agentPageOpen = it },
                         projectNames = projects.associate { it.id to it.name },
                     )
                     MainSection.Tasks -> {
@@ -2062,9 +2064,9 @@ private fun QinghuiApp(
                     icon = icon,
                     updatedAt = System.currentTimeMillis(),
                 )
-                val updatedCategories = categories + category
-                categories = updatedCategories
-                categoryStore.save(updatedCategories)
+                val updatedCategories = categoryStore.all() + category
+                categories = updatedCategories.filter { it.deletedAt == null }
+                categoryStore.save(updatedCategories, markDirty = true)
                 requestSync(manual = false)
                 showNewCategory = false
                 Toast.makeText(context, "已创建分类：${category.name}", Toast.LENGTH_SHORT).show()
@@ -2097,7 +2099,7 @@ private fun QinghuiApp(
             onSave = { name, color, icon ->
                 val updated = category.copy(name = name, color = color, icon = icon, updatedAt = System.currentTimeMillis())
                 val allCategories = categoryStore.all().map { if (it.id == category.id) updated else it }
-                categoryStore.save(allCategories)
+                categoryStore.save(allCategories, markDirty = true)
                 categories = categoryStore.active()
                 editingCategory = null
                 requestSync(manual = false)

@@ -1,7 +1,5 @@
 package com.qinghui.tasks
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.data.TaskFilterCriteria
@@ -17,18 +15,14 @@ class SavedFilterStoreTest {
     @Test
     fun renamingAndChangingRulesPreservesIdentityVisibilityAndNewerVersions() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
-        val file = "filter-test-${UUID.randomUUID()}"
-        val isolated = object : ContextWrapper(base) {
-            override fun getApplicationContext(): Context = this
-            override fun getSharedPreferences(name: String, mode: Int) = base.getSharedPreferences(file, mode)
-        }
+        val databaseName = "filter-test-${UUID.randomUUID()}"
         try {
-            val store = TaskFilterStore(isolated)
+            val store = TaskFilterStore(base, databaseName)
             val initial = requireNotNull(store.storeDefinition(null, "生活", TaskFilterCriteria(priority = "high")))
             val customKey = customTaskFilterKey(initial.id)
             store.setVisible(customKey, false)
             store.setVisible("system:today", false)
-            val other = TaskFilterStore(isolated)
+            val other = TaskFilterStore(base, databaseName)
             val edited = requireNotNull(other.storeDefinition(initial, "本周生活", initial.criteria.copy(priority = "low")))
             assertEquals(initial.id, edited.id)
             assertEquals(initial.version + 1, edited.version)
@@ -43,7 +37,7 @@ class SavedFilterStoreTest {
             assertTrue(store.all().isEmpty())
             assertTrue(store.all(includeDeleted = true).single().deleted)
         } finally {
-            base.deleteSharedPreferences(file)
+            base.deleteDatabase(databaseName)
         }
     }
 }

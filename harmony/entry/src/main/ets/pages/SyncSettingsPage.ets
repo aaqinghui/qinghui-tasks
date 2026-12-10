@@ -1,6 +1,7 @@
 import { QhFormHost } from '../components/QhFormHost';
 import { S3SettingsPage } from './S3SettingsPage';
-import { SiyuanConnection, SiyuanConnectionFields } from './SiyuanSettingsPage';
+import { S3Preferences } from '../data/S3Preferences';
+import { runS3Exclusive } from '../data/S3BackupService';
 import { QhAppearanceScope } from '../components/QhAppearanceScope';
 import { qhOrder, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { OrganizerKind } from '../data/OrganizerModels';
@@ -70,7 +71,6 @@ export struct SyncSettingsPage {
   @Local sessionLoadFailed: boolean = false;
   private mounted: boolean = false;
   private sessionRead: number = 0;
-  @Local siyuan: SiyuanConnection = new SiyuanConnection();
   @Event onClose: () => void = () => {};
   @Local account: SyncAccount | undefined = undefined;
   @Local serverUrl: string = '';
@@ -80,6 +80,7 @@ export struct SyncSettingsPage {
   @Local formMode: string = AuthFormMode.login;
   @Local formErrors: AuthFormErrors = new AuthFormErrors();
   @Local authenticated: boolean = false;
+  @Local s3Configured: boolean = false;
   @Local showAuthForm: boolean = true;
   @Local busy: boolean = false;
   @Local statusMessage: string = '';
@@ -106,7 +107,6 @@ export struct SyncSettingsPage {
   @Local autoSyncBusy: boolean = false;
   @Local backgroundSyncStatus: string = '';
   @Local syncHelpOpen: boolean = false;
-  @Local siyuanHelpOpen: boolean = false;
 
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (!this.mounted) { return; }
@@ -166,7 +166,6 @@ export struct SyncSettingsPage {
       this.lastSyncAt = await settings.getLastSyncAt();
       this.lastSyncStatus = await settings.getLastSyncStatus();
       this.sessionReady = true;
-      this.reloadSiyuan();
       this.loadLocalState();
 
       // The persisted session determines the first frame. Network refresh follows it.
@@ -242,6 +241,11 @@ export struct SyncSettingsPage {
       this.tags = await repository.getTags();
       this.lastSyncAt = await HttpSettingsStore.shared().getLastSyncAt();
       this.lastSyncStatus = await HttpSettingsStore.shared().getLastSyncStatus();
+      const hostContext = this.getUIContext().getHostContext();
+      if (hostContext !== undefined) {
+        await S3Preferences.shared().initialize(hostContext);
+      }
+      this.s3Configured = (await S3Preferences.shared().loadConfig()) !== undefined;
     } catch (error) {
       this.statusMessage = '本地同步状态读取失败，请重试。';
       this.statusTone = 'danger';
@@ -552,7 +556,6 @@ export struct SyncSettingsPage {
     this.statusMessage = result.outcome.message;
     this.statusTone = this.toneForStatus(result.outcome.status);
     this.refreshAccount();
-    this.reloadSiyuan();
     this.refreshBackgroundSyncStatus(true);
     this.loadLocalState();
   }
@@ -622,7 +625,6 @@ export struct SyncSettingsPage {
       this.conflicts = [];
       this.statusMessage = result.outcome.message;
       this.statusTone = 'success';
-      this.reloadSiyuan();
       this.refreshBackgroundSyncStatus(false);
     } catch (error) {
       this.showError(error);
@@ -650,7 +652,6 @@ export struct SyncSettingsPage {
       this.conflicts = [];
       this.statusMessage = result.outcome.message;
       this.statusTone = 'success';
-      this.reloadSiyuan();
       this.refreshBackgroundSyncStatus(false);
     } catch (error) {
       this.showError(error);
@@ -998,7 +999,7 @@ export struct SyncSettingsPage {
       QhDivider({ dark: this.dark })
       Text('本地 JSON 备份').width('100%').fontSize(QhType.titleSmallSize)
         .fontWeight(QhWeights.medium).fontColor(qhColors(this.dark).ink)
-      Text('备份任务、分类、项目及思源同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。')
+      Text('备份任务、分类、项目及同步状态，不包含服务器地址和 Token。恢复时只添加本机没有的数据。')
         .width('100%')
         .fontSize(QhType.bodySmallSize)
         .lineHeight(QhType.bodySmallLine)
@@ -1235,21 +1236,28 @@ export struct SyncSettingsPage {
     if (this.section === this.entry) { this.onClose(); } else { this.section = this.entry; }
   }
 
-  private reloadSiyuan(): void {
-    const context = this.getUIContext().getHostContext();
-    if (this.entry === 'sync' && context !== undefined) { this.siyuan.load(context as common.UIAbilityContext); }
-  }
-
   private async saveAndSync(): Promise<void> {
-    if (this.siyuan.address.trim()) {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      if (!await this.siyuan.run(context, this.authenticated ? 'save' : 'sync')) { return; }
-    }
     if (this.authenticated) {
       await this.manualSync();
-    } else if (!this.siyuan.address.trim()) {
+      return;
+    }
+    const hostContext = this.getUIContext().getHostContext();
+    const config = await S3Preferences.shared().loadConfig();
+    if (hostContext === undefined || config === undefined) {
       this.statusTone = 'warning';
-      this.statusMessage = '请配置清辉服务器或思源连接后再同步。';
+      this.statusMessage = '请配置清辉服务器或 S3 兼容存储后再同步。';
+      return;
+    }
+    this.busy = true;
+    try {
+      const message = await runS3Exclusive(hostContext as common.UIAbilityContext, config, false);
+      this.statusTone = 'success';
+      this.statusMessage = message;
+    } catch (error) {
+      this.statusTone = 'danger';
+      this.statusMessage = error instanceof Error ? error.message : 'S3 同步失败，请稍后重试。';
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -1281,45 +1289,22 @@ export struct SyncSettingsPage {
       }.width('100%')
     }
     QhDivider({ dark: this.dark })
-    SiyuanConnectionFields({
-      connection: this.siyuan,
-      dark: this.dark,
-      showHelpButton: true,
-      showTestButton: false,
-      onHelp: () => { this.siyuanHelpOpen = true; }
-    })
-    QhTextButton({
-      label: '配置 S3 兼容存储同步',
-      dark: this.dark,
-      onTap: () => { this.section = 's3'; }
-    })
-    Row({ space: QhSpacing.sm }) {
-      Column({ space: 2 }) {
-        Text('自动同步').fontSize(QhType.bodyMediumSize).fontWeight(QhWeights.semibold)
-          .fontColor(qhColors(this.dark).ink)
-        Text('应用启动和本机任务变更时同步').fontSize(QhType.labelMediumSize)
-          .fontColor(qhColors(this.dark).mutedStrong)
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      QhSwitch({
-        checked: this.siyuan.autoSyncEnabled,
-        dark: this.dark,
-        isEnabled: !this.siyuan.busy,
-        onCheckedChange: (enabled: boolean) => {
-          this.siyuan.setAutoSync(
-            this.getUIContext().getHostContext() as common.UIAbilityContext,
-            enabled
-          );
-        }
-      })
-    }.width('100%')
-    Row() {
+    Text('S3 兼容存储（可选）').width('100%').fontSize(QhType.titleSmallSize)
+      .fontWeight(QhWeights.semibold).fontColor(qhColors(this.dark).ink)
+    Text('未登录清辉服务器时，可按「自动同步」开关在后台同步，也可手动同步任务、清单和元数据。')
+      .width('100%')
+      .fontSize(QhType.bodySmallSize)
+      .lineHeight(QhType.bodySmallLine)
+      .fontColor(qhColors(this.dark).muted)
+    Row({ space: QhSpacing.xs }) {
+      Text(this.s3Configured ? 'S3 已配置' : '尚未配置 S3')
+        .layoutWeight(1)
+        .fontSize(QhType.bodyMediumSize)
+        .fontColor(this.s3Configured ? qhColors(this.dark).green : qhColors(this.dark).muted)
       QhTextButton({
-        label: '测试连接',
+        label: this.s3Configured ? '管理' : '配置',
         dark: this.dark,
-        isEnabled: !this.siyuan.busy && this.siyuan.address.trim().length > 0,
-        onTap: () => {
-          this.siyuan.run(this.getUIContext().getHostContext() as common.UIAbilityContext, 'check');
-        }
+        onTap: () => { this.section = 's3'; }
       })
     }.width('100%')
   }
@@ -1372,22 +1357,11 @@ export struct SyncSettingsPage {
         dark: this.dark,
         page: 'sync',
         title: '同步方式说明',
-        body: '登录清辉服务器后，同一账号的设备通过服务器同步。思源和 S3 仍可作备份。未配置清辉服务器时，可使用思源或 S3 同步。',
+        body: '登录清辉服务器后，同一账号的设备通过服务器同步。未登录时可用 S3 兼容存储同步任务和元数据。',
         confirmLabel: '知道了',
         cancelLabel: '',
         onCancel: () => { this.syncHelpOpen = false; },
         onConfirm: () => { this.syncHelpOpen = false; }
-      })
-    } else if (this.siyuanHelpOpen) {
-      QhDialog({
-        dark: this.dark,
-        page: 'sync',
-        title: '思源连接说明',
-        body: '通过 HTTPS 同步思源的提醒、清单和分类。API Token 在本机加密保存。',
-        confirmLabel: '知道了',
-        cancelLabel: '',
-        onCancel: () => { this.siyuanHelpOpen = false; },
-        onConfirm: () => { this.siyuanHelpOpen = false; }
       })
     } else if (this.firstLoginMergeOpen || this.switchConfirmOpen || this.logoutConfirmOpen ||
       this.offlineLogoutConfirmOpen || this.offlineSwitchConfirmOpen || this.backupConfirmOpen) {
@@ -1413,8 +1387,8 @@ export struct SyncSettingsPage {
         titleActionIcon: 'info', titleActionLabel: '同步方式说明',
         onTitleAction: () => { this.syncHelpOpen = true; },
         ready: this.sessionReady, secondaryLabel: '关闭',
-        primaryLabel: this.sessionLoadFailed ? '重试' : this.busy || this.siyuan.busy ? '同步中…' : '保存并同步',
-        primaryEnabled: this.sessionReady && (this.sessionLoadFailed || (!this.busy && !this.siyuan.busy)),
+        primaryLabel: this.sessionLoadFailed ? '重试' : this.busy ? '同步中…' : '立即同步',
+        primaryEnabled: this.sessionReady && (this.sessionLoadFailed || !this.busy),
         onPrimary: () => { if (this.sessionLoadFailed) { this.initialize(); } else { this.saveAndSync(); } },
         onDismiss: () => { this.closeSection(); }, body: () => { this.syncContent() } })
     }

@@ -5,7 +5,6 @@ import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 internal data class TaskScreenData(
     val tasks: List<Task>,
@@ -31,7 +30,7 @@ class TaskRepository(
         val organizer = database.organizer()
         TaskScreenData(
             tasks = rows.filterNot { it.deleted },
-            conflicts = rows.filter { it.hasAnySyncConflict },
+            conflicts = rows.filter { it.hasHttpSyncConflict },
             projects = organizer.projectOverlay(projects.legacy()),
             kanbanStatuses = organizer.boardColumnOverlay(statuses.legacy()),
         )
@@ -134,40 +133,6 @@ class TaskRepository(
 
     internal suspend fun restore(id: String, project: TaskProject): Task = withContext(Dispatchers.IO) {
         database.restore(id, project).also { TaskEvents.notifyChanged(appContext) }
-    }
-
-    suspend fun resolveConflict(task: Task, useSiyuanVersion: Boolean) = withContext(Dispatchers.IO) {
-        if (useSiyuanVersion) {
-            if (task.conflictRemoteDeleted) {
-                database.save(task.markDeleted(System.currentTimeMillis(), pending = false)
-                    .copy(conflictRemoteDeleted = false, conflictRemoteJson = "", baselineJson = ""))
-            } else {
-                val remote = JSONObject(task.conflictRemoteJson)
-                database.save(Task.fromSiYuan(task.id, remote, task))
-            }
-        } else if (task.conflictRemoteDeleted) {
-            database.save(
-                task.copy(
-                    baselineJson = "",
-                    remoteJson = task.remoteJson,
-                    dirty = true,
-                    conflictRemoteJson = "",
-                    conflictRemoteDeleted = false,
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-        } else {
-            database.save(
-                task.copy(
-                    remoteJson = task.conflictRemoteJson,
-                    baselineJson = task.conflictRemoteJson,
-                    dirty = true,
-                    conflictRemoteJson = "",
-                    conflictRemoteDeleted = false,
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-        }
     }
 
     suspend fun close() = withContext(Dispatchers.IO) { database.close() }

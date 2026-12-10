@@ -4,7 +4,7 @@
 
 一致性不是功能清单相同，也不是组件同名；是同一个用户在 Android、HarmonyOS 和 iOS 经历同一件事。开工前先写[体验一致性](EXPERIENCE_CONSISTENCY.md)的共同体验契约，再拆平台实现。
 
-设置、完成归档和日历本轮的根因复盘见[2026-11-28 跨端偏差复盘](UI_PARITY_REVIEW_2026-11-28.md)。
+设置、完成归档和日历本轮的根因复盘见[2026-11-28 跨端偏差复盘](archive/UI_PARITY_REVIEW_2026-11-28.md)。
 
 
 布局、按钮、卡片与弹窗的设计稿见[界面设计手册](../design/ui-guide.html)和[全局布局 v2 交互稿](../design/layout-preview-v2.html)。施工单引用同一版设计，新增页面登记到[页面与控件目录](../design/layout-v2.json)。
@@ -75,7 +75,7 @@ HarmonyOS 是新建端，正好从共享设计系统开始，不复制平台默�
 | HarmonyOS | ArkUI 已有 Gallery、业务控件、外观 v2、月历、任务编辑与设置。 | 新建与编辑共用排期面板；清单管理、同步设置、看板移列等表单按安卓的具体操作登记。查看[动作接线](../design/parity/actions.json)及本批设备记录。 |
 | iOS | SwiftUI 客户端已有任务和同步代码，主界面仍使用 `List`、`TabView` 和系统图标。 | 建立原生品牌组件后，先贯通任务列表、详情、排期与返回。 |
 
-具体分支、构建证据及尚待设备对照的项目见[界面与组件复盘](UI_REVIEW_2026-11-26.md)。
+具体分支、构建证据及尚待设备对照的项目见[界面与组件复盘](archive/UI_REVIEW_2026-11-26.md)。
 
 ## 4. 目录和单一事实源
 
@@ -121,7 +121,7 @@ docs/
 | `QhTopBar` | root/detail/search | 标题、返回、搜索、更多 |
 | `QhBottomBar` | 2–5 items | 自定义底栏，不使用系统默认 Tab 皮肤 |
 | `QhDrawer` | closed/open | 侧栏、分类卡、管理入口 |
-| `QhCalendarMonthGrid` | normal/selected/today/overflow | 7 列日期格和任务条 |
+| `QhCalendarMonthGrid` | normal/selected/today/overflow/lunar/holiday | 7 列日期格、农历/节气/节日文字、休班标记和任务条 |
 | `QhCalendarAgenda` | day/week/3-day | 时间轴和空白时段新建 |
 | `QhMatrixQuadrant` | high/medium/low/none | 四象限独立滚动 |
 | `QhTaskEditor` | create/edit/dirty/saving | 清单、优先级、日期、标签、待办 |

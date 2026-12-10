@@ -92,7 +92,7 @@ func Migrate(db *gorm.DB) error {
 		&AdminSession{}, &AuditEvent{}, &DeviceAuthRequest{},
 		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},
-		&SyncChange{}, &MutationReceipt{}, &ProjectWriteReceipt{}, &OrganizerDocument{}, &OrganizerReceipt{}, &SchemaMigration{},
+		&SyncChange{}, &MutationReceipt{}, &FilterSyncReceipt{}, &ProjectWriteReceipt{}, &OrganizerDocument{}, &OrganizerReceipt{}, &SchemaMigration{},
 		&ExternalSubscription{}, &ExternalCalendar{}, &ExternalEvent{},
 	); err != nil {
 		return err

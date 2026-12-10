@@ -16,7 +16,7 @@ import {
 } from '../theme/QinghuiTheme';
 import { calendarAgendaDateLabel } from '../data/CalendarViewLogic';
 import { todayIso } from '../data/TaskLogic';
-import { addDaysIso, decodeRepeatRule, isValidIsoDate } from '../data/RepeatProjection';
+import { addDaysIso, decodeRepeatRule, isValidIsoDate, repeatRuleLabel, syncRepeatDateAnchor } from '../data/RepeatProjection';
 import { QhDateCalendarView, QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
 import { RepeatSettingsSheet } from './RepeatSettingsSheet';
 import { QhIcon } from './QhIcon';
@@ -154,7 +154,7 @@ export struct QuickAddDateTimeSheet {
       end,
       range && !this.allDay ? this.endTime : '',
       this.reminder,
-      this.repeatJson,
+      syncRepeatDateAnchor(this.repeatJson, this.date),
       range && this.allDay
     );
   }
@@ -171,9 +171,12 @@ export struct QuickAddDateTimeSheet {
   get repeatLabel(): string {
     const rule = decodeRepeatRule(this.repeatJson);
     if (!rule.enabled) { return ''; }
-    const units = new Map<string, string>([['daily', '天'], ['weekly', '周'], ['monthly', '月'], ['yearly', '年']]);
+    const units = new Map<string, string>([
+      ['daily', '天'], ['weekly', '周'], ['monthly', '月'], ['yearly', '年'], ['yearly_lunar', '年']
+    ]);
     const unit = units.get(rule.type);
     if (!unit) { return '重复'; }
+    if (rule.type === 'yearly_lunar') { return repeatRuleLabel(this.repeatJson); }
     return rule.interval === 1 ? `每${unit}` : `每${rule.interval}${unit}`;
   }
 

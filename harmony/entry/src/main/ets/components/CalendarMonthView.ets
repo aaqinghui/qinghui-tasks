@@ -66,6 +66,10 @@ export struct CalendarMonthView {
   @Param expandedDate: string = '';
   @Param pendingCount: number = 0;
   @Param styleMode: string = CalendarMonthStyle.schedule;
+  @Param showLunar: boolean = false;
+  @Param showHolidays: boolean = false;
+  @Param showObservances: boolean = false;
+  @Param largeFont: boolean = false;
   @Param maxTasksPerDay: number = QhInteractionRules.calendarTaskLimitDefault;
   @Param maxTitleChars: number = QhInteractionRules.calendarTitleCharsLong;
   @Param today: string = '';
@@ -91,7 +95,8 @@ export struct CalendarMonthView {
 
   private pageData(slot: number): CalendarMonthData {
     return this.monthCache.get(this.tasks, calendarMonthForPage(slot), this.today,
-      this.completedMode === CompletedTasksMode.hide, this.revision);
+      this.completedMode === CompletedTasksMode.hide, this.revision,
+      this.showLunar, this.showHolidays, this.showObservances);
   }
 
   @Computed
@@ -112,7 +117,7 @@ export struct CalendarMonthView {
   @Monitor('selectedDate', 'completedMode')
   resetSimpleCompleted(): void { this.simpleCompletedExpanded = false; }
 
-  @Monitor('tasks', 'revision', 'monthCache')
+  @Monitor('tasks', 'revision', 'monthCache', 'showLunar', 'showHolidays', 'showObservances')
   refreshMonthProjection(): void {
     this.monthCache.clear();
     this.monthPages.notifyReload();
@@ -124,6 +129,10 @@ export struct CalendarMonthView {
 
   private showSimpleCompleted(): boolean {
     return this.completedMode === CompletedTasksMode.show || this.simpleCompletedExpanded;
+  }
+
+  private annotationsEnabled(): boolean {
+    return this.showLunar || this.showHolidays;
   }
 
   @Computed
@@ -257,6 +266,9 @@ export struct CalendarMonthView {
               categories: this.categories,
               selectedDate: this.selectedDate,
               dark: this.dark,
+              showLunar: this.showLunar,
+              showHolidays: this.showHolidays,
+              largeFont: this.largeFont,
               onSelectDate: (date: string) => {
                 this.onAnchorDateChange(date);
               }
@@ -275,6 +287,9 @@ export struct CalendarMonthView {
               expandedDate: slot === calendarMonthPageIndex(this.month) ? this.expandedDate : '',
               maxTasksPerDay: this.maxTasksPerDay,
               maxTitleChars: this.maxTitleChars,
+              showLunar: this.showLunar,
+              showHolidays: this.showHolidays,
+              largeFont: this.largeFont,
               onSelectDate: (date: string) => {
                 this.onSelectDate(date);
               },
@@ -324,7 +339,7 @@ export struct CalendarMonthView {
         this.monthPager(true)
       }
       .width('100%')
-      .height(320)
+      .height(this.annotationsEnabled() ? (this.largeFont ? 460 : 400) : 320)
       Column() {
         this.simpleSelectedDay()
       }

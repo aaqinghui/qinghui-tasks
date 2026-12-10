@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Create and validate isolated task worktrees for agent development."""
+"""Create and validate isolated task worktrees for agent development.
+
+Check accepts standard `../worktree/<repo>/<slug>` worktrees and host-managed
+(Orca) worktrees that share the same git common dir and stay off main.
+"""
 
 from __future__ import annotations
 
@@ -119,22 +123,30 @@ def check_worktree(repo: Path, allow_dirty: bool = False) -> None:
         raise WorktreeError("refusing to edit from the main checkout")
 
     branch = current_branch(repo)
-    validate_branch(branch)
+    if branch in {"main", "master"}:
+        raise WorktreeError("task branches cannot be main or master")
+    if branch.startswith("codex/"):
+        raise WorktreeError("do not use the codex/ branch prefix")
+
     main = main_checkout(repo)
     expected_root = worktree_root(main).resolve()
-    if os.path.commonpath([repo.resolve(), expected_root]) != str(expected_root):
-        raise WorktreeError(
-            f"task worktree must live under {relative_to_repo(main, expected_root)}"
-        )
+    external = os.path.commonpath([repo.resolve(), expected_root]) != str(expected_root)
+    # Orca and other host-managed worktrees are acceptable when they are a real
+    # linked worktree of this repository and still isolated from main.
+    if not external:
+        validate_branch(branch)
+    elif git_path(repo, "--git-common-dir") != git_path(main, "--git-common-dir"):
+        raise WorktreeError("external worktree does not share this repository")
 
     status = git(repo, "status", "--porcelain")
     if status and not allow_dirty:
         raise WorktreeError("worktree is dirty; commit or stash before starting a new step")
 
     state = "dirty" if status else "clean"
+    scope = "external" if external else "standard"
     print(
         f"OK: worktree={relative_to_repo(main, repo)} "
-        f"branch={branch} status={state}"
+        f"branch={branch} scope={scope} status={state}"
     )
 
 
@@ -145,7 +157,7 @@ def parser() -> argparse.ArgumentParser:
     start = commands.add_parser("start", help="create an isolated task worktree from main")
     start.add_argument("branch", help="branch name, for example feat(both)/my-task")
 
-    check = commands.add_parser("check", help="verify the current worktree is isolated")
+    check = commands.add_parser("check", help="verify the current worktree is isolated (standard or host-managed)")
     check.add_argument(
         "--allow-dirty",
         action="store_true",

@@ -102,6 +102,7 @@ export function instantiateListTemplate(
     task.parentId = item.parentKey === undefined ? '' : ids.get(item.parentKey) ?? '';
     task.endDate = offsetDate(base, item.endOffsetDays);
     task.endTime = item.endTime ?? '';
+    task.allDay = task.scheduleTime.length === 0 && task.endTime.length === 0;
     task.deadlineDate = offsetDate(base, item.deadlineOffsetDays);
     task.remindersJson = encodeReminderTimes(item.reminderTimes ?? []);
     task.checklistJson = encodeChecklistItems((item.checklist ?? []).map((title: string) =>

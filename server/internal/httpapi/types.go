@@ -40,6 +40,7 @@ type taskCreate struct {
 	Timezone       string           `json:"timezone"`
 	AllDay         *bool            `json:"allDay"`
 	SortOrder      int              `json:"sortOrder"`
+	CreatedAt      *string          `json:"createdAt"`
 	CompletedAt    *string          `json:"completedAt"`
 	ChecklistItems []checklistInput `json:"checklistItems"`
 	ReminderTimes  []string         `json:"reminderTimes"`
@@ -87,18 +88,23 @@ type completeRequest struct {
 	Version   int64 `json:"version"`
 }
 
+type taskStateRequest struct {
+	Version int64 `json:"version"`
+}
+
 type moveRequest struct {
 	ProjectID string `json:"projectId"`
 	Version   int64  `json:"version"`
 }
 
 type savedFilterInput struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Criteria  json.RawMessage `json:"criteria"`
-	UpdatedAt int64           `json:"updatedAt"`
-	Version   int64           `json:"version"`
-	Deleted   bool            `json:"deleted"`
+	ID         string          `json:"id"`
+	MutationID string          `json:"mutationId,omitempty"`
+	Name       string          `json:"name"`
+	Criteria   json.RawMessage `json:"criteria"`
+	UpdatedAt  int64           `json:"updatedAt"`
+	Version    int64           `json:"version"`
+	Deleted    bool            `json:"deleted"`
 }
 
 type filterSyncRequest struct {

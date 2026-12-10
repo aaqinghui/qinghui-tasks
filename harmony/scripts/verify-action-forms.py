@@ -234,7 +234,7 @@ def settings(w):
     w.tap('配置清辉服务器', '管理清辉服务器')
     w.dialog('sync-account', '清辉服务器')
     w.back()
-    w.checkpoint('account-return', '思源兼容同步（可选）')
+    w.checkpoint('account-return', 'S3 兼容存储（可选）')
     w.press(w.scroll_to('S3 兼容存储'))
     w.dialog('sync-s3', 'S3 兼容存储同步')
     w.back()

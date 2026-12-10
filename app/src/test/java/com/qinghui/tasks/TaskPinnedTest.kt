@@ -48,7 +48,7 @@ class TaskPinnedTest {
     }
 
     @Test
-    fun `pinned survives backup and SiYuan serialization`() {
+    fun `pinned survives backup serialization`() {
         val task = Task(
             id = "backup-pin",
             title = "置顶备份",
@@ -65,10 +65,8 @@ class TaskPinnedTest {
             projectFolders = emptyList(),
         )
         val decodedBackup = TaskBackup.decode(backup).tasks.single()
-        val decodedSiYuan = Task.fromSiYuan(task.id, task.asSiYuanJson())
 
         assertTrue(decodedBackup.pinned)
-        assertTrue(decodedSiYuan.pinned)
         assertFalse(task.withPinned(false).pinned)
         assertTrue(task.withPinned(false).dirty)
     }

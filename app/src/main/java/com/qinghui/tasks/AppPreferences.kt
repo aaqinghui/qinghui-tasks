@@ -74,12 +74,18 @@ internal data class AppSettings(
     val trashRetentionDays: Int = QhInteractionRules.trashRetentionDefaultDays,
     val calendarMaxTasksPerDay: Int = QhInteractionRules.calendarTaskLimitDefault,
     val calendarTitleChars: Int = QhInteractionRules.calendarTitleCharsLong,
+    val calendarShowLunar: Boolean = false,
+    val calendarShowHolidays: Boolean = false,
+    val calendarShowObservances: Boolean = false,
     val appearance: AppearanceConfig = AppearanceConfig(),
 ) {
     val calendarDisplay: CalendarDisplaySettings
         get() = CalendarDisplaySettings(
             maxTasksPerDay = normalizeCalendarTaskLimit(calendarMaxTasksPerDay),
             maxTitleChars = normalizeCalendarTitleChars(calendarTitleChars),
+            showLunar = calendarShowLunar,
+            showHolidays = calendarShowHolidays,
+            showObservances = calendarShowHolidays && calendarShowObservances,
         )
 }
 
@@ -215,6 +221,9 @@ internal class AppPreferences(context: Context) {
                     preferences[Keys.CALENDAR_TITLE_CHARS]
                         ?: QhInteractionRules.calendarTitleCharsLong,
                 ),
+                calendarShowLunar = preferences[Keys.CALENDAR_SHOW_LUNAR] ?: false,
+                calendarShowHolidays = preferences[Keys.CALENDAR_SHOW_HOLIDAYS] ?: false,
+                calendarShowObservances = preferences[Keys.CALENDAR_SHOW_OBSERVANCES] ?: false,
             ))
         }
     }.flowOn(Dispatchers.IO)
@@ -268,6 +277,27 @@ internal class AppPreferences(context: Context) {
         store.edit { it[Keys.CALENDAR_TITLE_CHARS] = normalizeCalendarTitleChars(value) }
     }
 
+    suspend fun setCalendarShowLunar(value: Boolean) {
+        store.edit { it[Keys.CALENDAR_SHOW_LUNAR] = value }
+    }
+
+    suspend fun setCalendarShowHolidays(value: Boolean) {
+        store.edit { it[Keys.CALENDAR_SHOW_HOLIDAYS] = value }
+    }
+
+    suspend fun setCalendarShowObservances(value: Boolean) {
+        store.edit { it[Keys.CALENDAR_SHOW_OBSERVANCES] = value }
+    }
+
+    /** Drop a stale observance flag left by builds that allowed it without holidays. */
+    suspend fun normalizeCalendarDisplayFlags() {
+        store.edit { preferences ->
+            if (preferences[Keys.CALENDAR_SHOW_HOLIDAYS] != true) {
+                preferences[Keys.CALENDAR_SHOW_OBSERVANCES] = false
+            }
+        }
+    }
+
 }
 
 private object Keys {
@@ -281,4 +311,7 @@ private object Keys {
     val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
     val CALENDAR_MAX_TASKS_PER_DAY = intPreferencesKey("calendar_max_tasks_per_day")
     val CALENDAR_TITLE_CHARS = intPreferencesKey("calendar_title_chars")
+    val CALENDAR_SHOW_LUNAR = booleanPreferencesKey("calendar_show_lunar")
+    val CALENDAR_SHOW_HOLIDAYS = booleanPreferencesKey("calendar_show_holidays")
+    val CALENDAR_SHOW_OBSERVANCES = booleanPreferencesKey("calendar_show_observances")
 }

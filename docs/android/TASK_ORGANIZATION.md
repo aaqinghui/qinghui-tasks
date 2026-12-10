@@ -31,9 +31,9 @@
 决定。非零值升序，相同值和零按 UTF-16 任务 ID 升序，零置于末尾。例如
 `a=2048, b=0, c=1024` 显示为 `c, a, b`。
 
-SQLite v13 增加 `tasks.sort_order`，缺少旧顺序的行默认 0。迁移读取历史 HTTP 或思源
+SQLite v13 增加 `tasks.sort_order`，缺少旧顺序的行默认 0。迁移读取历史 HTTP 或旧同步
 快照中已有的有效顺序，保护旧客户端上尚未同步的编辑。单项编辑及批量移动至另一清单
-将排序值重置为 0。旧备份读入 `sort`，跨端备份及 S3 写出 `sortOrder`，思源以
+将排序值重置为 0。旧备份读入 `sort`，跨端备份及 S3 写出 `sortOrder`，旧同步快照以
 `sort` 读写。HTTP upsert 实体始终发送 `sortOrder` 与 `sortOrderExplicit: true`，
 push 回执、pull 及冲突的 DTO 从 `sortOrder` 读取。HTTP 已接受的回执只更新期间有
 新本地编辑的任务的基础版本，后续编辑继续保留为 dirty。

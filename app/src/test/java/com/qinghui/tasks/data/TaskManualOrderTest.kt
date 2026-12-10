@@ -63,7 +63,7 @@ class TaskManualOrderTest {
     }
 
     @Test
-    fun keepsOrderInBackupSiyuanAndHttpIncludingExplicitZero() {
+    fun keepsOrderInBackupAndHttpIncludingExplicitZero() {
         val task = row("sync", 9_007_199_254_740_991L).copy(serverVersion = 4)
         val bytes = TaskBackup.encode(listOf(task), emptyList(), TaskProject.defaultProjects, emptyList(), emptyList())
         val backup = JSONObject(String(bytes))
@@ -77,9 +77,6 @@ class TaskManualOrderTest {
         entity.remove("sort")
         assertEquals(0L, TaskBackup.decode(backup.toString().toByteArray()).tasks.single().sortOrder)
 
-        val siyuan = task.asSiYuanJson()
-        assertEquals(task.sortOrder, siyuan.getLong("sort"))
-        assertEquals(task.sortOrder, Task.fromSiYuan(task.id, siyuan).sortOrder)
         for (order in listOf(task.sortOrder, 0L)) {
             val push = task.copy(sortOrder = order).toHttpJson(null)
             assertEquals(order, push.getLong("sortOrder"))

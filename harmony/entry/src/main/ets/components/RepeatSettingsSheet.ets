@@ -10,6 +10,7 @@ import {
   qhColors
 } from '../theme/QinghuiTheme';
 import { todayIso } from '../data/TaskLogic';
+import { LunarCalendar } from '../data/LunarCalendar';
 import { repeatEndAllowed } from '../data/TaskScheduleDraft';
 import {
   buildRepeatConfig,
@@ -59,6 +60,14 @@ export struct RepeatSettingsSheet {
       return Number(this.baseDate.substring(8, 10));
     }
     return 1;
+  }
+
+  private yearlyLunarLabel(): string {
+    const lunar = LunarCalendar.fromSolar(this.baseDate);
+    if (lunar === null) {
+      return '每年按农历月日重复；修改任务日期可同步调整。';
+    }
+    return `每年${LunarCalendar.repeatLabel(lunar.month, lunar.day, lunar.isLeapMonth)}；修改任务日期可同步调整。`;
   }
 
   private baseWeekday(): number {
@@ -242,7 +251,8 @@ export struct RepeatSettingsSheet {
               ['daily', '每天'],
               ['weekly', '每周'],
               ['monthly', '每月'],
-              ['yearly', '每年']
+              ['yearly', '每年'],
+              ['yearly_lunar', '每年农历']
             ], (option: string[]) => {
               QhChip({
                 label: option[1],
@@ -323,6 +333,12 @@ export struct RepeatSettingsSheet {
             }
             if (this.ruleType === 'yearly') {
               Text(`每年 ${Number(this.baseDate.substring(5, 7))}月${Number(this.baseDate.substring(8, 10))}日`)
+                .width('100%')
+                .fontSize(QhType.bodyMediumSize)
+                .fontColor(qhColors(this.dark).ink)
+            }
+            if (this.ruleType === 'yearly_lunar') {
+              Text(this.yearlyLunarLabel())
                 .width('100%')
                 .fontSize(QhType.bodyMediumSize)
                 .fontColor(qhColors(this.dark).ink)

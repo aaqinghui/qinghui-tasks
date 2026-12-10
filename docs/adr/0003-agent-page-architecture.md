@@ -51,6 +51,7 @@
 - 底栏偏好迁移：旧默认用户追加 Assistant；已有隐藏/重排的用户不强制覆盖，可在「底栏页面」里打开。
 - 侧栏入口、返回根分区、隐藏 FAB、IME/键盘、主分区状态保留，与其他主分区共用同一套壳层规则。
 - 新增 Qh 组件：`QhAgentMessageList`、`QhAgentBubble`、`QhAgentComposer`、`QhAgentToolCard`、`QhAgentApprovalCard`、`QhAgentTaskCard`、`QhAgentSettings`。
+- 实现备注（2026-12-10）：最终未 vendor AI Elements 的 `ChatModels.kt`/`MessageReducer.kt`，实际采用自研 `AgentMessageModels.kt`/`AgentUiModels.kt` 与 Qh 原生渲染；组件语义名以本 ADR 为准，源码符号以 `docs/AGENT_PAGE_UX.md` 的映射为准。
 - 复用 Qh 组件：`QhButton`、`QhIconButton`、`QhOutlinedTextField`、`QhSpinner`、`QhSnackbar`、`QhTopAppBar`、`QhSettings*`、`QhEmptyState`。
 - 角色复用 `card`、`row`、`feedback`、`input`、`button`、`empty`、`progress`；新增组件登记到 `design/parity/components.json`、`design/layout-v2.json`、`design/parity/presentations.json`、`design/parity/actions.json`。
 - 两端可见结构由共同契约决定，不由 AI Elements/ArkGenie 的默认值决定。至少固定：用户气泡右对齐、assistant 整宽、工具卡/审批卡/业务卡同槽位、错误/取消/重试文案一致、200% 字体与读屏逐项验证。

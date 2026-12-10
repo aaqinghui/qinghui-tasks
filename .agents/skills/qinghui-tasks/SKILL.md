@@ -1,6 +1,6 @@
 ---
 name: qinghui-tasks
-description: "Create, inspect, complete, or move Qinghui Tasks schedules through an installed qinghui CLI when the user asks an agent to add an event, review their schedule, or manage their personal Qinghui account. Do not use to install the CLI or this skill."
+description: "Create, inspect, complete, move, restore, purge, batch-reschedule, or batch-move Qinghui Tasks schedules, and manage lists/categories/tags/filters through an installed qinghui CLI. Use when an agent is asked to add an event, review a schedule, manage a personal Qinghui account, or clean up recently deleted tasks. Do not use to install the CLI or this skill."
 ---
 
 # 清辉日程
@@ -86,6 +86,30 @@ qinghui --json task add \
 类别约定：公司/工作使用 `work`，学校/学习使用 `study`，个人/生活使用 `life`。
 项目 ID 不确定时先运行 `qinghui metadata projects`。
 
+需要清单项、父子任务、看板状态、手动排序、任务级时区或全天时：
+
+```bash
+qinghui --json task add \
+  --title "发布检查" \
+  --checklist-item "跑单测" \
+  --checklist-item "打标签" \
+  --parent <parent-task-id> \
+  --kanban-status doing \
+  --sort-order 1024 \
+  --task-timezone Asia/Shanghai \
+  --all-day
+```
+
+农历重复使用 `--repeat-lunar MM-DD`：
+
+```bash
+qinghui --json task add --title "奶奶生日" --date 2026-12-10 --repeat-lunar 11-02
+```
+
+`--checklist-item` 可重复，也可用 `--checklist-json '[{"title":"跑单测","completed":true}]'`
+一次性给出状态，两者不能同时使用。`--task-timezone` 是任务级时区，不要和全局
+`--timezone` 混用。
+
 自然语言和结构化参数不能混用。日期或时间含糊时先 dry-run：
 
 ```bash
@@ -122,6 +146,57 @@ qinghui --json task delete <task-id> --yes
 ```
 
 不要根据“清理一下”推断删除。
+
+`edit` 清除扩展字段：
+
+```bash
+qinghui --json task edit <task-id> --clear-parent
+qinghui --json task edit <task-id> --clear-kanban-status
+qinghui --json task edit <task-id> --clear-all-day
+```
+
+### 最近删除
+
+```bash
+qinghui --json task list --status deleted
+qinghui --json task restore <task-id>
+qinghui --json task purge <task-id> --yes
+```
+
+`restore` 只恢复最近删除的任务。`purge` 是彻底删除，不可恢复，必须得到用户明确指令并
+带 `--yes`；不要自行推断。
+
+### 批量改期和移动
+
+```bash
+qinghui --json task batch-reschedule --id <task-id> --id <task-id> \
+  --date 2026-12-10 --time 09:00
+qinghui --json task batch-move --id <task-id> --id <task-id> --project <project-id>
+```
+
+批量命令逐条处理，部分失败不会中断其余任务。结果同时包含 `updated` 和 `failed`；
+有失败时退出码非 0，必须逐条报告失败原因，不能只说“全部成功”。
+
+### 清单、分类、标签和筛选器
+
+```bash
+qinghui --json project create --name "读书" --color "#123456"
+qinghui --json project update <project-id> --name "阅读计划" --archive
+qinghui --json category create --name "工作" --color "#4772FA" --icon "💼"
+qinghui --json category update <category-id> --icon "📚"
+qinghui --json category delete <category-id> --yes
+qinghui --json tag create --project <project-id> --name "发票" --color "#123456"
+qinghui --json tag update <tag-id> --name "报销"
+qinghui --json tag delete <tag-id> --yes
+qinghui --json filter create --name "高优先级" --criteria-json '{"priority":"high"}'
+qinghui --json filter update <filter-id> --name "本周高优先级"
+qinghui --json filter delete <filter-id> --yes
+```
+
+`project/category/tag/filter create` 都支持 `--idempotency-key`；超时或断线重试时复用同一个键，会得到同一对象 ID 和 mutation，不会重复创建。
+
+写入类元数据命令先读取当前版本再提交；409 表示版本冲突，不要静默覆盖。删除类命令必须
+带 `--yes`。分类仍有任务使用时服务端返回 `CATEGORY_IN_USE`，需要先移动或清理任务。
 
 ## 6. 幂等和失败处理
 

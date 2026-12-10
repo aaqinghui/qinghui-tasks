@@ -196,51 +196,41 @@ internal fun openExternalLink(context: Context, url: String) {
 internal fun QhMarkdownMessage(
     blocks: List<MarkdownBlock>,
     fallback: String,
-    rawText: String,
-    showActions: Boolean = true,
     truncated: Boolean = false,
+    selectable: Boolean = false,
     modifier: Modifier = Modifier,
     onOpenLink: (String) -> Unit,
 ) {
-    if (blocks.isEmpty()) {
-        Text(
-            fallback,
-            style = MaterialTheme.typography.bodyLarge,
-            color = Ink,
-            modifier = modifier,
-        )
-        return
-    }
-    SelectionContainer {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
-        ) {
-            blocks.forEach { block ->
-                QhMarkdownBlockView(block, onOpenLink)
-            }
-            if (truncated) {
-                Text(
-                    "内容过长，仅显示前一部分",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Muted,
-                )
-            }
-            if (showActions) {
-                val clipboard = LocalClipboardManager.current
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    QhTextButton(onClick = {
-                        clipboard.setText(AnnotatedString(markdownPlainText(blocks)))
-                    }) { Text("复制") }
-                    QhTextButton(onClick = {
-                        clipboard.setText(AnnotatedString(rawText))
-                    }) { Text("复制 Markdown") }
+    val body: @Composable () -> Unit = {
+        if (blocks.isEmpty()) {
+            Text(
+                fallback,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Ink,
+                modifier = modifier,
+            )
+        } else {
+            Column(
+                modifier = modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(QhSpacing.xs),
+            ) {
+                blocks.forEach { block ->
+                    QhMarkdownBlockView(block, onOpenLink)
+                }
+                if (truncated) {
+                    Text(
+                        "内容过长，仅显示前一部分",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                    )
                 }
             }
         }
+    }
+    if (selectable) {
+        SelectionContainer { body() }
+    } else {
+        body()
     }
 }
 

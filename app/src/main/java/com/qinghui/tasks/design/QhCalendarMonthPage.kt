@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.CalendarDisplaySettings
 import com.qinghui.tasks.QinghuiMotion
 import com.qinghui.tasks.Surface
+import com.qinghui.tasks.data.LunarCalendar
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.monthGridDates
@@ -53,6 +54,20 @@ internal fun QhCalendarMonthPage(
 ) {
     val dates = remember(month) { monthGridDates(month) }
     val weeks = remember(dates) { dates.chunked(7) }
+    val annotations = remember(
+        month,
+        display.showLunar,
+        display.showHolidays,
+        display.showObservances,
+    ) {
+        LunarCalendar.annotations(
+            dates,
+            display.showLunar,
+            display.showHolidays,
+            display.showObservances,
+        )
+    }
+    val annotationsVisible = display.showLunar || display.showHolidays
     var panelDate by remember(month) { mutableStateOf<LocalDate?>(null) }
     val date = expandedDate?.let { LocalDate.parse(it) }
     SideEffect { if (date != null) panelDate = date }
@@ -70,7 +85,12 @@ internal fun QhCalendarMonthPage(
         label = "month-expansion",
     )
     val density = LocalDensity.current
-    val headingHeight = if (density.fontScale >= 1.5f) 44.dp else 32.dp
+    val headingHeight = when {
+        annotationsVisible && density.fontScale >= 1.5f -> 56.dp
+        annotationsVisible -> 47.dp
+        density.fontScale >= 1.5f -> 44.dp
+        else -> 32.dp
+    }
     Layout(
         modifier = Modifier.fillMaxSize().background(Surface).clipToBounds().testTag("month-grid"),
         content = {
@@ -84,6 +104,8 @@ internal fun QhCalendarMonthPage(
                     categories = categories,
                     schedule = schedule,
                     display = display,
+                    annotations = annotations,
+                    annotatedHeading = annotationsVisible,
                     expansion = progress,
                     headingHeight = headingHeight,
                     onDateSelect = onDateSelect,

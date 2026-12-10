@@ -23,6 +23,9 @@ const MATRIX_TAG_KEY: string = 'matrix_tag';
 const MATRIX_PRIORITY_KEY: string = 'matrix_priority';
 const CALENDAR_MONTH_STYLE_KEY: string = 'calendar_month_style';
 const CALENDAR_WEEK_GRID_KEY: string = 'calendar_week_grid';
+const CALENDAR_SHOW_LUNAR_KEY: string = 'calendar_show_lunar';
+const CALENDAR_SHOW_HOLIDAYS_KEY: string = 'calendar_show_holidays';
+const CALENDAR_SHOW_OBSERVANCES_KEY: string = 'calendar_show_observances';
 const COMPLETED_TASKS_MODE_KEY: string = 'completed_tasks_mode';
 const TRASH_RETENTION_DAYS_KEY: string = 'trash_retention_days';
 const TASK_FILTER_STATE_KEY: string = 'task_filter_state';
@@ -323,6 +326,54 @@ export class AppPreferences {
       return;
     }
     await this.store.put(CALENDAR_WEEK_GRID_KEY, value);
+    await this.store.flush();
+  }
+
+  async getCalendarShowLunar(): Promise<boolean> {
+    if (this.store === undefined) {
+      return false;
+    }
+    const value = await this.store.get(CALENDAR_SHOW_LUNAR_KEY, false);
+    return value === true;
+  }
+
+  async setCalendarShowLunar(value: boolean): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(CALENDAR_SHOW_LUNAR_KEY, value);
+    await this.store.flush();
+  }
+
+  async getCalendarShowHolidays(): Promise<boolean> {
+    if (this.store === undefined) {
+      return false;
+    }
+    const value = await this.store.get(CALENDAR_SHOW_HOLIDAYS_KEY, false);
+    return value === true;
+  }
+
+  async setCalendarShowHolidays(value: boolean): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(CALENDAR_SHOW_HOLIDAYS_KEY, value);
+    await this.store.flush();
+  }
+
+  async getCalendarShowObservances(): Promise<boolean> {
+    if (this.store === undefined) {
+      return false;
+    }
+    const value = await this.store.get(CALENDAR_SHOW_OBSERVANCES_KEY, false);
+    return value === true;
+  }
+
+  async setCalendarShowObservances(value: boolean): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    await this.store.put(CALENDAR_SHOW_OBSERVANCES_KEY, value);
     await this.store.flush();
   }
 

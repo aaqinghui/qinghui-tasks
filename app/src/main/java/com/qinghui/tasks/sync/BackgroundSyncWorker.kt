@@ -14,15 +14,14 @@ class BackgroundSyncWorker(
     parameters: WorkerParameters,
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val siyuanSettings = SiyuanSettingsStore(applicationContext)
         val httpSettings = HttpSettingsStore(applicationContext)
+        val s3Settings = S3SettingsStore(applicationContext)
         val httpConfigured = httpSettings.isConfigured()
         if (!httpConfigured && httpSettings.hasBoundAccount()) return Result.success()
-        if (!httpConfigured && !siyuanSettings.autoSyncEnabled()) return Result.success()
+        if (!httpConfigured && !s3Settings.autoSyncEnabled()) return Result.success()
         if (httpConfigured && !httpSettings.autoSyncEnabled()) return Result.success()
-        val siyuanConfigured = siyuanSettings.baseUrl().isNotBlank() && siyuanSettings.token().isNotBlank()
-        val s3Configured = S3SettingsStore(applicationContext).isConfigured()
-        if (!httpConfigured && !siyuanConfigured && !s3Configured) return Result.success()
+        val s3Configured = s3Settings.isConfigured()
+        if (!httpConfigured && !s3Configured) return Result.success()
 
         val summaries = mutableListOf<String>()
         val failures = mutableListOf<String>()
@@ -44,30 +43,14 @@ class BackgroundSyncWorker(
                 } catch (error: Exception) {
                     failures += "外部日历：${error.message ?: "同步失败"}"
                 }
-            } else {
-                if (siyuanConfigured) {
-                    try {
-                        val result = SiyuanSyncClient(applicationContext).sync()
-                        result.categories?.let { TaskCategoryStore(applicationContext).save(it) }
-                        result.projects?.let { TaskProjectStore(applicationContext).save(it) }
-                        result.projectFolders?.let { ProjectFolderStore(applicationContext).save(it) }
-                        result.kanbanStatuses?.let { TaskKanbanStatusStore(applicationContext).save(it) }
-                        summaries += "思源拉取 ${result.pulled}、推送 ${result.pushed}、删除 ${result.deleted}、冲突 ${result.conflicts}"
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        failures += "思源：${error.message ?: "同步失败"}"
-                    }
-                }
-                if (s3Configured) {
-                    try {
-                        val result = S3SyncClient(applicationContext).sync()
-                        summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        failures += "S3：${error.message ?: "同步失败"}"
-                    }
+            } else if (s3Configured) {
+                try {
+                    val result = S3SyncClient(applicationContext).sync()
+                    summaries += "S3 拉取 ${result.pulled}、推送 ${result.pushed}"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    failures += "S3：${error.message ?: "同步失败"}"
                 }
             }
         }
@@ -91,8 +74,8 @@ class BackgroundSyncWorker(
         if (httpConfigured) {
             httpSettings.recordSyncStatus(status)
         } else {
-            siyuanSettings.recordSyncCompleted(System.currentTimeMillis())
-            siyuanSettings.recordSyncStatus(status)
+            s3Settings.recordSyncCompleted(System.currentTimeMillis())
+            s3Settings.recordSyncStatus(status)
         }
         applicationContext.sendBroadcast(
             Intent(MainActivity.ACTION_REMOTE_SYNC_COMPLETED).setPackage(applicationContext.packageName),

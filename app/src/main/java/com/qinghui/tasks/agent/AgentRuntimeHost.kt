@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap
 data class AgentHostState(
     val ready: Boolean = false,
     val agentReady: Boolean = false,
+    val awaitingReply: Boolean = false,
     val origin: String = "",
     val indexedDb: Boolean = false,
     val webViewGeneration: Int = 0,
@@ -50,6 +51,12 @@ class AgentRuntimeHost private constructor(context: Context) {
     private val approvedOperations = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var lastSnapshotJson: String? = null
+    @Volatile
+    private var lastModelsJson: String? = null
+    @Volatile
+    private var lastApprovalJson: String? = null
+    @Volatile
+    private var currentConversationId: String = ""
     private val markdownMessages = ConcurrentHashMap<String, JSONObject>()
     @Volatile
     private var markdownStreaming: JSONObject? = null
@@ -98,6 +105,14 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun lastSnapshot(): String? = lastSnapshotJson
 
+    fun lastModels(): String? = lastModelsJson
+
+    fun lastApproval(): String? = lastApprovalJson
+
+    fun requestModels() {
+        evaluate("window.QhAgent && window.QhAgent.models()")
+    }
+
     fun lastMarkdown(): JSONObject? {
         if (markdownMessages.isEmpty() && markdownStreaming == null) {
             return null
@@ -112,14 +127,19 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun send(text: String) {
         if (text.isBlank()) return
+        if (!_state.value.ready || !_state.value.agentReady) return
+        _state.update { it.copy(awaitingReply = true) }
         evaluate("window.QhAgent && window.QhAgent.send(${JSONObject.quote(text)})")
     }
 
     fun stopGeneration() {
+        _state.update { it.copy(awaitingReply = false) }
         evaluate("window.QhAgent && window.QhAgent.stop()")
     }
 
     fun newConversation() {
+        _state.update { it.copy(awaitingReply = false) }
+        currentConversationId = ""
         evaluate("window.QhAgent && window.QhAgent.newConversation()")
     }
 
@@ -129,6 +149,8 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     fun openConversation(id: String) {
         if (id.isBlank()) return
+        _state.update { it.copy(awaitingReply = false) }
+        currentConversationId = id
         evaluate("window.QhAgent && window.QhAgent.openConversation(${JSONObject.quote(id)})")
     }
 
@@ -157,7 +179,15 @@ class AgentRuntimeHost private constructor(context: Context) {
         container?.removeAllViews()
         webView?.destroy()
         webView = null
-        _state.update { it.copy(ready = false, error = "") }
+        currentConversationId = ""
+        lastSnapshotJson = null
+        lastModelsJson = null
+        lastApprovalJson = null
+        markdownMessages.clear()
+        markdownStreaming = null
+        markdownConversationId = ""
+        approvedOperations.clear()
+        _state.update { it.copy(ready = false, agentReady = false, awaitingReply = false, error = "") }
         ensureWebView()
     }
 
@@ -219,6 +249,14 @@ class AgentRuntimeHost private constructor(context: Context) {
     inner class HostBridge {
         @JavascriptInterface
         fun callTool(name: String, argsJson: String, operationId: String): String {
+            if (name !in configStore.loadDraft().enabledTools) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("code", "TOOL_DISABLED")
+                    .put("message", "该工具已在助手设置中关闭")
+                    .put("data", JSONObject.NULL)
+                    .toString()
+            }
             val write = name in WRITE_TOOLS
             val approved = !write || approvedOperations.remove(operationId)
             return AgentToolBridge.call(toolExecutor, name, argsJson, operationId, approved)
@@ -259,7 +297,15 @@ class AgentRuntimeHost private constructor(context: Context) {
         fun postMessage(json: String) {
             runCatching {
                 val event = JSONObject(json)
-                when (event.optString("type")) {
+                val type = event.optString("type")
+                val eventConversationId = event.optString("conversationId")
+                if (type == "agentRun" && eventConversationId.isNotBlank() &&
+                    currentConversationId.isNotBlank() &&
+                    eventConversationId != currentConversationId
+                ) {
+                    return@runCatching
+                }
+                when (type) {
                     "ready" -> _state.update {
                         it.copy(
                             ready = true,
@@ -269,13 +315,61 @@ class AgentRuntimeHost private constructor(context: Context) {
                     }
 
                     "agentSnapshot" -> {
+                        if (eventConversationId.isNotBlank()) {
+                            currentConversationId = eventConversationId
+                        }
                         lastSnapshotJson = json
-                        _state.update { it.copy(agentReady = true) }
+                        val streaming = event.optString("streamingText")
+                        val status = event.optString("status")
+                        if (status == "idle") lastApprovalJson = null
+                        _state.update {
+                            it.copy(
+                                agentReady = true,
+                                awaitingReply = when {
+                                    streaming.isNotBlank() -> false
+                                    status == "streaming" || status == "tool" -> true
+                                    else -> it.awaitingReply
+                                },
+                            )
+                        }
                     }
 
-                    "agentReady" -> _state.update { it.copy(agentReady = true) }
+                    "agentRun" -> {
+                        val phase = event.optString("phase")
+                        if (phase == "settled" || phase == "stopped" || phase == "failed") {
+                            lastApprovalJson = null
+                        }
+                        _state.update {
+                            it.copy(
+                                awaitingReply = when (phase) {
+                                    "submitted" -> true
+                                    "settled", "stopped", "failed" -> false
+                                    else -> it.awaitingReply
+                                },
+                            )
+                        }
+                    }
 
-                    "agentConfigMissing" -> _state.update { it.copy(agentReady = false) }
+                    "agentModels" -> lastModelsJson = json
+
+                    "agentApproval" -> lastApprovalJson = json
+
+                    "agentApprovalResolved" -> lastApprovalJson = null
+
+                    "agentError" -> _state.update {
+                        it.copy(awaitingReply = false)
+                    }
+
+                    "agentReady" -> {
+                        if (eventConversationId.isNotBlank()) {
+                            currentConversationId = eventConversationId
+                        }
+                        _state.update { it.copy(agentReady = true, awaitingReply = false) }
+                    }
+
+                    "agentConfigMissing" -> _state.update {
+                        it.copy(agentReady = false, awaitingReply = false)
+                    }
 
                     "agentMarkdown" -> {
                         val conversationId = event.optString("conversationId")
@@ -311,6 +405,11 @@ class AgentRuntimeHost private constructor(context: Context) {
         private const val RUNTIME_URL = "https://appassets.androidplatform.net/assets/agent/index.html"
         private val WRITE_TOOLS = setOf(
             "task_create", "task_update", "task_complete", "task_move", "task_delete",
+            "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
+            "project_create", "project_update",
+            "category_create", "category_update", "category_delete",
+            "tag_create", "tag_update", "tag_delete",
+            "filter_create", "filter_update", "filter_delete",
         )
 
         @Volatile

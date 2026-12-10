@@ -30,9 +30,11 @@ export default function calendarScheduleLogicTest() {
       expect(scheduleDuration(timed)).assertEqual(30);
       const allDay = new Task('span', '仅起止日期', '', 'inbox', 'life', '2026-11-23');
       allDay.endDate = '2026-11-24';
+      expect(allDay.allDay).assertTrue();
       const moved = withCalendarSchedule(allDay, new ScheduleSlot('2026-11-25', '09:00', scheduleDuration(allDay)));
       expect(moved.endDate).assertEqual('2026-11-26');
       expect(moved.endTime).assertEqual('09:30');
+      expect(moved.allDay).assertFalse();
     });
 
     it('treats intervals as half-open and names read-only conflicts', 0, () => {

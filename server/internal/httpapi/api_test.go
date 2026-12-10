@@ -170,6 +170,38 @@ func TestHealthAuthenticationAndTaskLifecycle(t *testing.T) {
 	}
 }
 
+func TestTaskCreateKeepsValidClientCreatedAtAndFallsBackWhenInvalid(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks", map[string]any{
+		"title": "客户端创建时间", "projectId": "inbox", "createdAt": "2026-12-01T08:15:00Z",
+	}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create = %d %s", status, raw)
+	}
+	task := body["task"].(map[string]any)
+	if task["createdAt"] != "2026-12-01T08:15:00Z" {
+		t.Fatalf("createdAt = %v, want client value", task["createdAt"])
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/tasks", map[string]any{
+		"title": "非法创建时间", "projectId": "inbox", "createdAt": "not-a-timestamp",
+	}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create with invalid createdAt = %d %s", status, raw)
+	}
+	task = body["task"].(map[string]any)
+	created, err := time.Parse(time.RFC3339, task["createdAt"].(string))
+	if err != nil {
+		t.Fatalf("fallback createdAt is not RFC3339: %v", task["createdAt"])
+	}
+	if time.Since(created) > time.Minute {
+		t.Fatalf("fallback createdAt should be server now: %v", task["createdAt"])
+	}
+}
+
 func TestRegistrationLoginAndWorkspaceIsolation(t *testing.T) {
 	server, cleanup := newTestAPI(t)
 	defer cleanup()
@@ -701,6 +733,15 @@ func TestFilterSyncPreservesUpdatedAtAndTombstone(t *testing.T) {
 	}
 
 	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
+		filterPayload("更新筛选", updatedAt, 2, false), nil)
+	if status != http.StatusOK {
+		t.Fatalf("replay filter = %d %s", status, raw)
+	}
+	if got := filterAt(body); got["version"] != float64(2) || got["updatedAt"] != float64(updatedAt) {
+		t.Fatalf("identical replay changed filter: %#v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync",
 		filterPayload("过期写入", staleAt, 99, false), nil)
 	if status != http.StatusOK {
 		t.Fatalf("stale update = %d %s", status, raw)
@@ -926,4 +967,38 @@ func mustLocation(name string) *time.Location {
 		panic(err)
 	}
 	return loc
+}
+
+func TestFilterSyncMutationReceipt(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+	at := time.Now().UTC().Add(-time.Minute).UnixMilli()
+	payload := func(name string) map[string]any {
+		return map[string]any{"filters": []any{map[string]any{
+			"id": "filter_receipt_test", "mutationId": "filter-create-receipt",
+			"name": name, "criteria": map[string]any{"categoryId": "work"},
+			"updatedAt": at, "version": 1, "deleted": false,
+		}}}
+	}
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync", payload("初始"), nil)
+	if status != http.StatusOK {
+		t.Fatalf("create filter = %d %s", status, raw)
+	}
+	if got := body["filters"].([]any)[0].(map[string]any)["version"]; got != float64(1) {
+		t.Fatalf("created version = %v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync", payload("初始"), nil)
+	if status != http.StatusOK {
+		t.Fatalf("replay filter = %d %s", status, raw)
+	}
+	if got := body["filters"].([]any)[0].(map[string]any)["version"]; got != float64(1) {
+		t.Fatalf("replay changed version: %v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync", payload("换内容"), nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "MUTATION_REUSED" {
+		t.Fatalf("reused mutation = %d %s", status, raw)
+	}
 }

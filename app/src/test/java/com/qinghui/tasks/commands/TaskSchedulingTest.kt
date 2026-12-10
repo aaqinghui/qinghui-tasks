@@ -27,6 +27,25 @@ class TaskSchedulingTest {
     }
 
     @Test
+    fun applyingAndUndoingScheduleKeepsAllDayInSync() {
+        val allDay = Task(id = "all-day", title = "全天任务", dueDate = "2026-11-26")
+        assertTrue(allDay.allDay)
+        val timed = allDay.applySchedule(
+            allDay.selectionId(),
+            ScheduleFields.of(proposedSchedule(allDay, LocalDateTime.parse("2026-11-26T09:00"))),
+        )
+        assertFalse(timed.allDay)
+        assertEquals("09:00", timed.dueTime)
+
+        val undone = TaskRowEdit(allDay, timed).undoSchedule(timed.selectionId(), timed)
+        assertTrue(undone.allDay)
+        assertEquals("", undone.dueTime)
+
+        val cleared = timed.applySchedule(timed.selectionId(), ScheduleFields("2026-11-27", "", "", ""))
+        assertTrue(cleared.allDay)
+    }
+
+    @Test
     fun undoRevertsOnlyTheOriginalOccurrenceSchedule() {
         val date = LocalDate.parse("2026-11-26")
         val series = Task(

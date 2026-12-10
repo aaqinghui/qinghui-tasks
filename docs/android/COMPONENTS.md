@@ -12,11 +12,20 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 ## 助手消息与 Markdown
 
-助手页复用 `AgentPage.kt` 的 `QhAgentMessage` 气泡；assistant 正文由 `QhMarkdown.kt` 按块渲染隐藏 Runtime 生成的 `v:1` AST。块级组件为标题、段落、列表、引用、代码块、表格和分隔线；行内用 `AnnotatedString` 承接粗体、斜体、删除线、行内代码和链接。
+助手页复用 `AgentPage.kt` 的消息容器；assistant 正文由 `QhMarkdown.kt` 按块渲染隐藏 Runtime 生成的 `v:1` AST。块级组件为标题、段落、列表、引用、代码块、表格和分隔线；行内用 `AnnotatedString` 承接粗体、斜体、删除线、行内代码和链接。
 
 - 代码块和表格放在各自的横向滚动容器内，列宽固定，长内容不挤压气泡。
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
-- 消息底部提供“复制”和“复制 Markdown”；正文在 `SelectionContainer` 内支持原生选择。
+- 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡打开窗口级 `QhContextMenu` 底部操作表，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才进入 `SelectionContainer`，再次长按文字选择；代码块保留自己的复制按钮。
+- 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
+- 输入区使用 `AgentComposer`：思考程度入口为 `QhAgentThinkingChip` 紧凑胶囊，发送为 40dp、停止为 36dp 的紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
+- 顶栏模型名由 `QhAgentModelMenu` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；窄屏走底部面板，宽屏走锚定菜单。顶栏和菜单内的模型名单行、字号固定，不随系统字体缩放，避免截断或换行。
+- 助手消息内使用 `AgentThinkingRow` 显示思考过程（默认折叠）和 `AgentToolCallRow` 显示工具状态、输入/结果摘要与详情；工具结果带任务时内嵌业务卡。`current_time` 等只读工具由共享 Runtime 在调用时刻执行，不进入原生审批；读取结果按同一工具行显示摘要。
+- 任务工具通过 `AgentToolExecutor`/`TaskDatabaseAgentToolStore` 读写清单项、父任务、看板状态和手动排序；`task_list` 关键词同时匹配 URL、清单项标题、标签名、清单名、分类名和看板状态值。校验失败返回稳定中文 code，不在 `AgentToolCallRow` 另写规则。
+- 写工具由 `AgentApprovalSheet` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。
+- 空态提示词使用 `QhAgentPromptChip`；点击把内容填入或追加到输入框。
+- 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别是覆盖底栏的真实整屏页，共用 `design/QhAssistantPage.kt` 作为页根，不使用 Dialog 或蒙层：`AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentProviderSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
+- 滚动跟随由页面状态维护：发送和流式增长时贴底，用户上滑打断并在消息区右下角显示紧凑圆形“回到最新”浮出按钮，不占独立布局行；回到底部或点按恢复；子页返回保留原位置。
 - 流式解析由 Runtime 每 120ms 合批，页面只替换变化的 Markdown 状态；生成结束后 Runtime 再做完整解析。
 
 ## 任务详情、今天页与开关
@@ -27,7 +36,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 
 已有任务从把手或正文起拖时，`QhTaskDetailSheet` 用实测的半屏高度和当前可用全屏高度作为两个端点。越过系统的触摸识别距离后，每次纵向位移直接改变面板高度。手指停住时保持位置，反向拖动时沿原路返回。松手后只补完剩余距离，系统取消手势则退回半屏。全屏阅读时由正文接管纵向滚动，点文字才进入编辑。
 
-回归用例 `detailSheetTracksTheHeldPointerAndReversesBeforeRelease` 在同一次按下期间依次检查上移、停住、回拖，再检查取消和短拉松手。签名包还从正常入口分别验证短任务把手和长任务正文。详见[安卓设备记录](DEVICE_ACCEPTANCE.md#detail-sheet-drag-34)。
+回归用例 `detailSheetTracksTheHeldPointerAndReversesBeforeRelease` 在同一次按下期间依次检查上移、停住、回拖，再检查取消和短拉松手。签名包还从正常入口分别验证短任务把手和长任务正文。详见[安卓设备记录](../archive/android/DEVICE_ACCEPTANCE.md#detail-sheet-drag-34)。
 
 ## 编辑中的光标与可见正文
 
@@ -129,7 +138,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhTaskRow` | `QhTaskRow.kt` | normal、selected、overdue、completed、child、external、completing；完成停留期保持行、顶部待办数和分区计数，禁止详情/快捷操作，随后收纳并显示撤销；无按压闪烁和长按震动 |
 | `QhSectionHeader` | `QhTaskRow.kt` | normal、completed、expanded、collapsed、action |
 | `QhMatrixQuadrant` | `QhMatrixQuadrant.kt` | 四象限卡片、独立滚动、左对齐任务卡和整卡详情入口。常态卡片用表面与色条分隔 |
-| `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、日期点击和展开回调 |
+| `QhCalendarMonthGrid` | `QhCalendarMonthGrid.kt` | 7 列日期格、分类圆点、任务标题条、`+N`、农历/节日与休班标记、日期点击和展开回调 |
 | `QhCalendarAgenda` | `QhCalendarAgenda.kt` | 日/3 日/周时间轴、日期条、当前时间线和自动滚动、跨日任务、按起止时间占格的定时任务、空档创建和单次翻页 |
 | `QhCalendarListView` | `QhCalendarList.kt` | 列表视图使用日期卡，日期与计数同组，包含只读外部日程，跨日任务按覆盖日期显示 |
 | `CalendarFilterSheet` | `CalendarFilterSheet.kt` | 日历/矩阵共用底部筛选面板；内容自适应高度，大字号或长列表内部滚动；来源/分类、清单、标签、清除和应用由页面状态驱动 |
@@ -139,9 +148,9 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 | `QhCalendarPageHeader` | `QhCalendarPageHeader.kt` | 抽屉、月份标题/副标题、前后月、搜索槽位和溢出菜单 |
 | `QhCalendarOverflowMenu` | `QhCalendarOverflowMenu.kt` | 一级日期、搜索、筛选与当前视图，二级六种视图及适用的月历、周显示选项 |
 | `QhCalendarSelectedDayTasks` | `QhCalendarSelectedDayTasks.kt` | 选中日标题、计数、添加/关闭、活动/已完成任务、空态和重复实例菜单 |
-| `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、思源兼容同步、S3 入口、自动同步、备份和冲突入口 |
+| `QhSyncSettings` | `QhSyncSettings.kt` | 清辉服务器入口、S3 入口、服务器自动同步、备份和冲突入口 |
 | `QhSyncServerSettings` | `QhSyncSettings.kt` | 服务器地址、登录/注册、显示名称、密码显隐、会话状态、自动同步、错误和加载 |
-| `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、测试、保存和清除确认 |
+| `QhS3Settings` | `QhSyncSettings.kt` | Endpoint、Bucket、对象路径、Region、Access Key、Secret 显隐、S3 自动同步、测试、保存和清除确认 |
 | `QhSyncConflictDialog` | `QhSyncSettings.kt` | 手机/服务器冲突列表，保留本机、采用远端和取消 |
 | `QhBackupMergeDialog` | `QhBackupMergeDialog.kt` | 导出时间、任务/分类/清单/看板/筛选器摘要，合并恢复和取消 |
 | `QhManagementDialogs` | `QhManagementDialogs.kt` | 新建/编辑清单、新建/编辑分类、标签新建/重命名和通用确认弹窗 |
@@ -181,7 +190,7 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 
 矩阵四象限已收口到 `QhMatrixQuadrant`，`MatrixBoard` 只负责分组和编排。
 日程/简约月历的日期头、7 列日期格、任务条和 `+N` 已收口到
-`QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` /
+`QhCalendarMonthGrid` / `QhCalendarWeekRow` / `QhCalendarDayCell` / `LunarCalendar` /
 `QhCalendarTaskMarks`。
 月份 Pager、月页展开布局、筛选 Sheet 和年视图已分别收口到
 `QhCalendarMonthPager`、`QhCalendarMonthPage`、`CalendarFilterSheet` 和
@@ -206,8 +215,8 @@ adb -s emulator-5556 shell am start -W -n com.qinghui.tasks/.QhGalleryActivity
 搜索状态只传给当前显示的页头，月份 Pager 继续使用原有手势启用状态。
 
 同步设置与冲突处理 UI 位于 `QhSyncSettings.kt`，本地备份摘要弹窗位于
-`QhBackupMergeDialog.kt`。页面只传服务器、思源、S3 的初始值、
-`syncing`/`syncStatus` 和回调；登录/退出、清辉/思源/S3 同步、连接测试、
+`QhBackupMergeDialog.kt`。页面只传服务器、S3 的初始值、
+`syncing`/`syncStatus` 和回调；登录/退出、清辉/S3 同步、连接测试、
 冲突解决、JSON 导入导出与合并写入由 `sync/SyncController.kt` 协调。
 `sync/SyncPresentation.kt` 只保存同步 UI 状态、请求决策、错误映射和最终摘要，
 不依赖 Android 或 Compose。
@@ -308,7 +317,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   `ExternalCalendarController.kt` / `ExternalCalendarPageHost.kt` 管理；
   订阅和事件仍使用独立 SQLite 缓存，不写入任务表，也不进入今天/矩阵统计。
 - 控制器内部按职责分段：同步请求与重入排队、账号登录/退出与会话失效清理、
-  思源/S3 测试与设置、备份导入导出、冲突解决、持久状态刷新。纯规则和文案由
+  S3 测试与设置、备份导入导出、冲突解决、持久状态刷新。纯规则和文案由
   `SyncPresentation.kt` 承担，并由 `SyncPresentationTest` 覆盖。
 - 清单/分类/标签编辑和归档、删除确认统一使用 `QhManagementDialogs.kt`；
   保留原有字段校验、颜色/图标选择和危险色语义。
@@ -322,7 +331,7 @@ HarmonyOS 对齐时不要求复制 Compose 结构，但必须保留：当前时�
   仍未完成。
 
 设备命令、截图、自动化结果和性能观察见
-`docs/android/DEVICE_ACCEPTANCE.md`。
+`docs/archive/android/DEVICE_ACCEPTANCE.md`。
 
 图标清单命令：
 
@@ -368,7 +377,7 @@ tools/android_main_activity_audit.sh
 | 网络/账号/备份副作用 | `sync/SyncController.kt` | 复用现有 Store/Repository；同一时间只跑一个同步，保留排队语义 |
 | 一次性反馈与刷新 | `SyncEvent` + `SharedFlow` | 页面只消费提示、数据刷新、备份摘要、提醒授权和子页恢复事件 |
 | 文件选择与权限 | `SettingsShellHost.kt` | `CreateDocument`/`OpenDocument` 留在页面级 host；不把 launcher 塞进控制器 |
-| Keystore 与配置 | 现有 `HttpSettingsStore` / `SiyuanSettingsStore` / `S3SettingsStore` | 协议、字段和加密方式未改 |
+| Keystore 与配置 | 现有 `HttpSettingsStore` / `S3SettingsStore` | 协议、字段和加密方式未改 |
 | 通知与后台同步 | `NotificationScheduler` / `SyncWorkScheduler` | 由控制器保持原有调度时点和取消语义 |
 
 控制器约 737 行，低于单文件 800 行建议上限，但仍是本轮最大的平台协调文件。
@@ -389,7 +398,7 @@ tools/android_main_activity_audit.sh
 
 `tools/qh_parity_goldens.sh` 会生成 Gallery、今天、快速录入、任务编辑器、
 空态和图标覆盖的 390 宽并排图及热图到 `docs/android/evidence/parity/`。
-逐项 P0/P1/P2 结论、证据和修复建议见 `docs/android/PARITY_DIFF.md`。
+逐项 P0/P1/P2 结论、证据和修复建议见 `docs/android/../archive/android/PARITY_DIFF.md`。
 
 本轮并排前先修 Android 自身三处偏离：空态统一到 `QhEmptyState`、按钮统一
 `labelLarge` 且 loading 保持宽度、任务行 `AccessTime/Repeat/Checklist`
@@ -416,7 +425,7 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 
 检查从应用清单中的 Activity 与三个小组件开始，沿 `MainActivity`、`SettingsShellHost`、
 `PlanningScreensHost` 和各个二级页检查 Surface、绘制背景、Material 容器及 XML
-背景资源。设备覆盖和待验证项记录在 [Android 设备验收](DEVICE_ACCEPTANCE.md)。
+背景资源。设备覆盖和待验证项记录在 [Android 设备验收](../archive/android/DEVICE_ACCEPTANCE.md)。
 
 桌面卡片入口与真实调用点：
 
@@ -437,4 +446,4 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 
 任务详情、范围切换、排期、拖动与完成继续调用原来的状态及回调。全局搜索的触控热区
 随结果卡增高，页内结果仍随各主分区的内容样式。试用包和本轮离线验证见
-[Android 设备验收](DEVICE_ACCEPTANCE.md#android-132-23-矩阵搜索与控件边界)。
+[Android 设备验收](../archive/android/DEVICE_ACCEPTANCE.md#android-132-23-矩阵搜索与控件边界)。

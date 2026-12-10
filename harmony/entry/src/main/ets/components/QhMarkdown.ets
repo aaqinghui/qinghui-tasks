@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhTextButton } from './QhPrimitives';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
-import { MarkdownBlock, MarkdownInline, MarkdownListItem, markdownPlainText } from '../agent/AgentMarkdownModels';
+import { MarkdownBlock, MarkdownInline, MarkdownListItem } from '../agent/AgentMarkdownModels';
 
 const MARKDOWN_TABLE_CELL_WIDTH: number = 120;
 const MARKDOWN_LIST_MARKER_WIDTH: number = 20;
@@ -94,6 +94,7 @@ export struct QhMarkdownInlineText {
   @Param fontWeight: FontWeight = QhWeights.regular;
   @Param color: string = '';
   @Param textAlign: TextAlign = TextAlign.Start;
+  @Param selectable: boolean = false;
   @Event onOpenLink: (url: string) => void = () => {};
 
   private segments(): InlineSegment[] {
@@ -148,7 +149,7 @@ export struct QhMarkdownInlineText {
     .width('100%')
     .lineHeight(this.lineHeight)
     .textAlign(this.textAlign)
-    .copyOption(CopyOptions.LocalDevice)
+    .copyOption(this.selectable ? CopyOptions.LocalDevice : CopyOptions.None)
   }
 }
 
@@ -206,6 +207,7 @@ struct QhMarkdownCodeBlock {
 struct QhMarkdownTableBlock {
   @Param block: MarkdownBlock = { kind: 'table' };
   @Param dark: boolean = false;
+  @Param selectable: boolean = false;
   @Event onOpenLink: (url: string) => void = () => {};
 
   private openLink(url: string): void {
@@ -224,6 +226,7 @@ struct QhMarkdownTableBlock {
             lineHeight: QhType.bodyMediumLine,
             fontWeight: header ? QhWeights.semibold : QhWeights.regular,
             textAlign: tableAlign(align, index),
+            selectable: this.selectable,
             onOpenLink: (url: string) => { this.openLink(url); }
           })
         }
@@ -262,9 +265,8 @@ struct QhMarkdownTableBlock {
 export struct QhMarkdownMessage {
   @Param blocks: MarkdownBlock[] = [];
   @Param fallback: string = '';
-  @Param rawText: string = '';
-  @Param showActions: boolean = true;
   @Param truncated: boolean = false;
+  @Param selectable: boolean = false;
   @Param dark: boolean = false;
   @Event onOpenLink: (url: string) => void = () => {};
 
@@ -288,6 +290,7 @@ export struct QhMarkdownMessage {
           : (block.level ?? 1) === 3 ? QhType.titleMediumLine : QhType.bodyLargeLine,
       fontWeight: (block.level ?? 1) <= 1 || (block.level ?? 1) >= 4
         ? QhWeights.bold : QhWeights.semibold,
+      selectable: this.selectable,
       onOpenLink: (url: string) => { this.openLink(url); }
     })
   }
@@ -300,6 +303,7 @@ export struct QhMarkdownMessage {
       QhMarkdownInlineText({
         inlines: block.inlines ?? [],
         dark: this.dark,
+        selectable: this.selectable,
         onOpenLink: (url: string) => { this.openLink(url); }
       })
     } else if (block.kind === 'list') {
@@ -323,6 +327,7 @@ export struct QhMarkdownMessage {
       QhMarkdownTableBlock({
         block: block,
         dark: this.dark,
+        selectable: this.selectable,
         onOpenLink: (url: string) => { this.openLink(url); }
       })
     } else if (block.kind === 'hr') {
@@ -365,6 +370,7 @@ export struct QhMarkdownMessage {
         .width('100%')
         .fontSize(QhType.bodyLargeSize)
         .fontColor(qhColors(this.dark).ink)
+        .copyOption(this.selectable ? CopyOptions.LocalDevice : CopyOptions.None)
     } else {
       Column({ space: QhSpacing.xs }) {
         ForEach(this.blocks, (block: MarkdownBlock, index: number) => {
@@ -375,28 +381,6 @@ export struct QhMarkdownMessage {
             .width('100%')
             .fontSize(QhType.labelMediumSize)
             .fontColor(qhColors(this.dark).muted)
-        }
-        if (this.showActions) {
-          Row({ space: QhSpacing.xs }) {
-            Blank()
-            QhTextButton({
-              label: '复制',
-              dark: this.dark,
-              onTap: () => {
-                const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, markdownPlainText(this.blocks));
-                pasteboard.getSystemPasteboard().setData(data).catch(() => {});
-              }
-            })
-            QhTextButton({
-              label: '复制 Markdown',
-              dark: this.dark,
-              onTap: () => {
-                const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.rawText);
-                pasteboard.getSystemPasteboard().setData(data).catch(() => {});
-              }
-            })
-          }
-          .width('100%')
         }
       }
       .width('100%')

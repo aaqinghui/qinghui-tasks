@@ -35,6 +35,15 @@ export function normalizeTaskSortOrder(value: number | undefined): number {
   return value !== undefined && Number.isSafeInteger(value) ? value : 0;
 }
 
+export function deviceTimeZone(): string {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone !== undefined && zone.length > 0 ? zone : 'Asia/Shanghai';
+  } catch (_) {
+    return 'Asia/Shanghai';
+  }
+}
+
 export class Task {
   id: string;
   title: string;
@@ -47,6 +56,8 @@ export class Task {
   endDate: string = '';
   endTime: string = '';
   deadlineDate: string = '';
+  timezone: string = deviceTimeZone();
+  allDay: boolean = true;
   url: string = '';
   priority: string = TaskPriority.none;
   completed: boolean = false;
@@ -92,6 +103,7 @@ export class Task {
     this.scheduleDate = scheduleDate;
     this.scheduleTime = scheduleTime;
     this.priority = priority;
+    this.allDay = scheduleTime.length === 0;
   }
 }
 
@@ -107,13 +119,38 @@ export class TaskProject {
   name: string;
   archived: boolean = false;
   updatedAt: number = 0;
+  sort: number = 0;
+  folderId: string = '';
 
   constructor(id: string, name: string, archived: boolean = false, updatedAt: number = 0,
-    color: string = DEFAULT_PROJECT_COLOR) {
+    color: string = DEFAULT_PROJECT_COLOR, sort: number = 0, folderId: string = '') {
     this.color = validProjectColor(color) ? color : DEFAULT_PROJECT_COLOR;
     this.id = id;
     this.name = name;
     this.archived = archived;
+    this.updatedAt = updatedAt;
+    this.sort = normalizeTaskSortOrder(sort);
+    this.folderId = folderId;
+  }
+}
+
+export class ProjectFolder {
+  id: string;
+  name: string;
+  icon: string = '📂';
+  parentId: string = '';
+  sort: number = 0;
+  collapsed: boolean = false;
+  updatedAt: number = 0;
+
+  constructor(id: string, name: string, icon: string = '📂', parentId: string = '', sort: number = 0,
+    collapsed: boolean = false, updatedAt: number = 0) {
+    this.id = id;
+    this.name = name;
+    this.icon = icon.length > 0 ? icon : '📂';
+    this.parentId = parentId;
+    this.sort = normalizeTaskSortOrder(sort);
+    this.collapsed = collapsed;
     this.updatedAt = updatedAt;
   }
 }

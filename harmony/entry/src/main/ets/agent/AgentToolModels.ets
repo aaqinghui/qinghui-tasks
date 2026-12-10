@@ -64,25 +64,56 @@ export class AgentFilter {
   }
 }
 
+export class AgentKanbanStatus {
+  id: string;
+  name: string;
+  projectId: string;
+  color: string;
+  sort: number;
+
+  constructor(id: string, name: string, projectId: string = '', color: string = '', sort: number = 0) {
+    this.id = id;
+    this.name = name;
+    this.projectId = projectId;
+    this.color = color;
+    this.sort = sort;
+  }
+}
+
 export class AgentMetadataSnapshot {
   revision: number;
   projects: AgentProject[];
   categories: AgentCategory[];
   tags: AgentTag[];
   filters: AgentFilter[];
+  kanbanStatuses: AgentKanbanStatus[];
 
   constructor(
     revision: number,
     projects: AgentProject[],
     categories: AgentCategory[],
     tags: AgentTag[] = [],
-    filters: AgentFilter[] = []
+    filters: AgentFilter[] = [],
+    kanbanStatuses: AgentKanbanStatus[] = []
   ) {
     this.revision = revision;
     this.projects = projects;
     this.categories = categories;
     this.tags = tags;
     this.filters = filters;
+    this.kanbanStatuses = kanbanStatuses;
+  }
+}
+
+export class AgentChecklistItem {
+  id: string;
+  title: string;
+  completed: boolean;
+
+  constructor(id: string, title: string, completed: boolean = false) {
+    this.id = id;
+    this.title = title;
+    this.completed = completed;
   }
 }
 
@@ -102,6 +133,12 @@ export class AgentTask {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  timezone: string = '';
+  allDay: boolean = false;
+  parentId: string | null = null;
+  checklistItems: AgentChecklistItem[] = [];
+  kanbanStatus: string = '';
+  sortOrder: number = 0;
   tagNames: string[] = [];
   reminderTimes: string[] = [];
   repeat: Object | null = null;
@@ -116,6 +153,40 @@ export class AgentTask {
     this.id = id;
     this.title = title;
   }
+}
+
+/** Shared keyword matching for task_list: title, note, URL, checklist titles, tags, project,
+ * category and the raw kanban status value. Missing kanban column names are not invented. */
+export function matchesTaskSearch(
+  task: AgentTask,
+  query: string,
+  projects: AgentProject[] = [],
+  categories: AgentCategory[] = []
+): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return true;
+  }
+  const hit = (value: string | null): boolean =>
+    value !== null && value.toLowerCase().includes(needle);
+  if (hit(task.title) || hit(task.note) || hit(task.url)) {
+    return true;
+  }
+  if (task.checklistItems.some((item: AgentChecklistItem) => hit(item.title))) {
+    return true;
+  }
+  if (task.tagNames.some((name: string) => hit(name))) {
+    return true;
+  }
+  const project = projects.find((candidate: AgentProject) => candidate.id === task.projectId);
+  if (project !== undefined && hit(project.name)) {
+    return true;
+  }
+  const category = categories.find((candidate: AgentCategory) => candidate.id === task.categoryId);
+  if (category !== undefined && hit(category.name)) {
+    return true;
+  }
+  return hit(task.kanbanStatus);
 }
 
 export class AgentTaskQuery {
@@ -195,8 +266,14 @@ export class TaskPatch {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  timezone: string | null = null;
+  allDay: boolean | null = null;
   projectId: string | null = null;
   categoryId: string | null = null;
+  parentId: string | null = null;
+  checklistItems: AgentChecklistItem[] | null = null;
+  kanbanStatus: string | null = null;
+  sortOrder: number | null = null;
   tagNames: string[] | null = null;
   reminderTimes: string[] | null = null;
   repeat: Object | null = null;
@@ -248,6 +325,7 @@ export class MetadataListInput {
 
 export class TaskGetInput {
   taskId: string = '';
+  includeDeleted: boolean = false;
 }
 
 export class TaskListInput {
@@ -273,6 +351,12 @@ export class TaskCreateInput {
   endDate: string | null = null;
   endTime: string | null = null;
   deadlineDate: string | null = null;
+  timezone: string = '';
+  allDay: boolean | null = null;
+  parentId: string | null = null;
+  checklistItems: AgentChecklistItem[] = [];
+  kanbanStatus: string = '';
+  sortOrder: number = 0;
   tagNames: string[] = [];
   reminderTimes: string[] | null = null;
   repeat: Object | null = null;
@@ -301,6 +385,156 @@ export class TaskDeleteInput {
   expectedVersion: number = 0;
 }
 
+export class TaskRestoreInput {
+  taskId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class TaskPurgeInput {
+  taskId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class AgentBatchTarget {
+  taskId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class TaskBatchRescheduleInput {
+  tasks: AgentBatchTarget[] = [];
+  dueDate: string = '';
+  dueTime: string | null = null;
+  hasDueTime: boolean = false;
+  endDate: string | null = null;
+  hasEndDate: boolean = false;
+  endTime: string | null = null;
+  hasEndTime: boolean = false;
+  timezone: string | null = null;
+  hasTimezone: boolean = false;
+}
+
+export class TaskBatchMoveInput {
+  tasks: AgentBatchTarget[] = [];
+  projectId: string = '';
+}
+
+export class ProjectCreateInput {
+  name: string = '';
+  color: string | null = null;
+  icon: string | null = null;
+}
+
+export class ProjectPatch {
+  present: string[] = [];
+  name: string | null = null;
+  color: string | null = null;
+  icon: string | null = null;
+  archived: boolean | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class ProjectUpdateInput {
+  projectId: string = '';
+  expectedVersion: number = 0;
+  patch: ProjectPatch = new ProjectPatch();
+}
+
+export class CategoryCreateInput {
+  name: string = '';
+  color: string | null = null;
+  icon: string | null = null;
+}
+
+export class CategoryPatch {
+  present: string[] = [];
+  name: string | null = null;
+  color: string | null = null;
+  icon: string | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class CategoryUpdateInput {
+  categoryId: string = '';
+  expectedVersion: number = 0;
+  patch: CategoryPatch = new CategoryPatch();
+}
+
+export class CategoryDeleteInput {
+  categoryId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class TagCreateInput {
+  projectId: string = '';
+  name: string = '';
+  color: string | null = null;
+}
+
+export class TagPatch {
+  present: string[] = [];
+  name: string | null = null;
+  color: string | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class TagUpdateInput {
+  tagId: string = '';
+  expectedVersion: number = 0;
+  patch: TagPatch = new TagPatch();
+}
+
+export class TagDeleteInput {
+  tagId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class FilterCreateInput {
+  name: string = '';
+  criteria: Object | null = null;
+}
+
+export class FilterPatch {
+  present: string[] = [];
+  name: string | null = null;
+  criteria: Object | null = null;
+
+  has(key: string): boolean {
+    return this.present.indexOf(key) >= 0;
+  }
+}
+
+export class FilterUpdateInput {
+  filterId: string = '';
+  expectedVersion: number = 0;
+  patch: FilterPatch = new FilterPatch();
+}
+
+export class FilterDeleteInput {
+  filterId: string = '';
+  expectedVersion: number = 0;
+}
+
+export class AgentBatchFailure {
+  taskId: string;
+  code: string;
+  message: string;
+
+  constructor(taskId: string, code: string, message: string) {
+    this.taskId = taskId;
+    this.code = code;
+    this.message = message;
+  }
+}
+
 export class AgentCandidate {
   id: string;
   name: string;
@@ -323,11 +557,21 @@ export class AgentToolResult {
   task: AgentTask | null = null;
   tasks: AgentTask[] | null = null;
   metadata: AgentMetadataSnapshot | null = null;
+  project: AgentProject | null = null;
+  category: AgentCategory | null = null;
+  tag: AgentTag | null = null;
+  filter: AgentFilter | null = null;
+  updated: AgentTask[] = [];
+  failed: AgentBatchFailure[] = [];
+  deleted: boolean = false;
+  purged: boolean = false;
+  alreadyDeleted: boolean = false;
+  alreadyPurged: boolean = false;
+  affectedTasks: number = 0;
   revision: number = 0;
   truncated: boolean = false;
   replayed: boolean = false;
   reconciled: boolean = false;
-  alreadyDeleted: boolean = false;
   warnings: string[] = [];
   details: AgentToolDetails | null = null;
 

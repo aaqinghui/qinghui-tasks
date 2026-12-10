@@ -10,6 +10,9 @@
 安装说明属于 README 和 Release；Skill 只负责安装后的任务操作。不要重新把安装或编译
 步骤写回 `.agents/skills/qinghui-tasks/SKILL.md`。
 
+> 发布冻结：没有用户当轮明确的“推送/打 tag/发布”指令，不 push、不打 tag、不创建 Release；
+> 只准备候选包并把发布记录写成“未发布/候选”。用户验收后再执行本文的 tag 流程。
+
 ## 1. 先判断改动范围
 
 | 改动 | 服务端 | CLI | Skill | 发布顺序 |

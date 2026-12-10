@@ -5,7 +5,7 @@ import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-internal const val DEFAULT_SYNCING_MESSAGE = "正在同步思源任务…"
+internal const val DEFAULT_SYNCING_MESSAGE = "正在同步任务…"
 
 internal data class SyncUiState(
     val syncing: Boolean = false,
@@ -33,9 +33,8 @@ internal data class FirstLoginMergePrompt(
 internal data class SyncConfiguration(
     val httpConfigured: Boolean,
     val httpAutoSync: Boolean,
-    val siyuanConfigured: Boolean,
-    val siyuanAutoSync: Boolean,
     val s3Configured: Boolean,
+    val s3AutoSync: Boolean,
 )
 
 internal enum class SyncRequestDecision {
@@ -46,7 +45,7 @@ internal enum class SyncRequestDecision {
 
 internal fun SyncConfiguration.decideSyncRequest(manual: Boolean): SyncRequestDecision {
     if (manual) {
-        return if (httpConfigured || siyuanConfigured || s3Configured) {
+        return if (httpConfigured || s3Configured) {
             SyncRequestDecision.Run
         } else {
             SyncRequestDecision.ShowConfigurationHint
@@ -55,8 +54,21 @@ internal fun SyncConfiguration.decideSyncRequest(manual: Boolean): SyncRequestDe
     if (httpConfigured) {
         return if (httpAutoSync) SyncRequestDecision.Run else SyncRequestDecision.Ignore
     }
-    if (!siyuanAutoSync) return SyncRequestDecision.Ignore
-    return if (siyuanConfigured || s3Configured) SyncRequestDecision.Run else SyncRequestDecision.Ignore
+    return if (s3AutoSync && s3Configured) SyncRequestDecision.Run else SyncRequestDecision.Ignore
+}
+
+/**
+ * Background work follows the active account first; S3 auto sync only applies when no account is bound.
+ */
+internal fun shouldRunAutomaticSync(
+    hasBoundAccount: Boolean,
+    httpConfigured: Boolean,
+    httpAutoSync: Boolean,
+    s3Configured: Boolean,
+    s3AutoSync: Boolean,
+): Boolean {
+    if (hasBoundAccount || httpConfigured) return httpConfigured && httpAutoSync
+    return s3Configured && s3AutoSync
 }
 
 internal data class SyncStatusReport(
@@ -86,13 +98,6 @@ internal fun httpSyncSummary(
 internal fun externalCalendarSyncSummary(subscriptions: Int, events: Int): String =
     "外部日历 $subscriptions 个订阅、$events 条日程"
 
-internal fun siyuanSyncSummary(
-    pulled: Int,
-    pushed: Int,
-    deleted: Int,
-    conflicts: Int,
-): String = "思源拉取 $pulled、推送 $pushed、删除 $deleted、冲突 $conflicts"
-
 internal fun s3SyncSummary(pulled: Int, pushed: Int): String = "S3 拉取 $pulled、推送 $pushed"
 
 internal fun syncFailureMessage(error: Exception): String =
@@ -108,21 +113,6 @@ internal fun offlineAccountSyncFailure(action: OfflineAccountAction, detail: Str
 
 internal fun s3ConnectionFailure(error: Exception): String =
     "S3 连接失败：${error.message ?: "请检查网络和设置"}"
-
-internal fun siyuanConnectionFailure(error: Exception): String =
-    "连接失败：${error.message ?: "请检查网络和思源设置"}"
-
-internal fun siyuanConnectionStatus(
-    taskCount: Int,
-    projectCount: Int,
-    categoryCount: Int,
-    kanbanStatusCount: Int,
-    reminderFileMissing: Boolean,
-): String = if (reminderFileMissing) {
-    "连接成功：reminder.json 尚不存在；清单 $projectCount，分类 $categoryCount，看板状态 $kanbanStatusCount"
-} else {
-    "连接成功：任务 $taskCount，清单 $projectCount，分类 $categoryCount，看板状态 $kanbanStatusCount"
-}
 
 internal fun authenticationSuccessStatus(register: Boolean, email: String): String =
     if (register) "账号已创建：$email" else "已登录：$email"

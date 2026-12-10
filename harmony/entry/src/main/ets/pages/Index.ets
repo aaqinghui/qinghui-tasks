@@ -128,7 +128,6 @@ import {
   unsubscribeFormLaunch,
   unsubscribeTaskChanged
 } from '../data/TaskChangeBus';
-import { SiyuanAutoSync } from '../data/SiyuanAutoSync';
 import { ReminderLaunchIntents } from '../data/ReminderLaunchIntents';
 import { ShareLaunchIntents } from '../data/ShareLaunchIntents';
 import {
@@ -271,9 +270,6 @@ struct Index {
         this.reload().catch(() => {
           this.showSnackbar('任务列表刷新失败，请重试。', '');
         });
-        if (event.reason !== 'sync-pull' && event.reason !== 'sync-adopt-remote') {
-          this.scheduleSiyuanAutoSync();
-        }
       }
     };
   private readonly noticeListener = (message: string): void => {
@@ -293,8 +289,24 @@ struct Index {
   private readonly formLaunchListener = (): void => {
     this.consumePendingLaunches();
   };
+  private keyboardLifecycleSupported: boolean = false;
   private readonly keyboardHeightListener = (height: number): void => {
-    this.keyboardVisible = height > 0;
+    if (height > 0) {
+      this.keyboardVisible = true;
+    } else if (!this.keyboardLifecycleSupported) {
+      this.keyboardVisible = false;
+      this.getUIContext().getFocusController().clearFocus();
+    }
+  };
+  private readonly keyboardWillShowListener = (_info: window.KeyboardInfo): void => {
+    this.keyboardVisible = true;
+  };
+  private readonly keyboardWillHideListener = (_info: window.KeyboardInfo): void => {
+    this.getUIContext().getFocusController().clearFocus();
+  };
+  private readonly keyboardDidHideListener = (_info: window.KeyboardInfo): void => {
+    this.keyboardVisible = false;
+    this.getUIContext().getFocusController().clearFocus();
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
@@ -368,6 +380,8 @@ struct Index {
   @Local upcomingCount: number = 0;
   @Local completedCount: number = 0;
   @Local activeSection: string = MainSection.tasks;
+  @Local agentPageOpen: boolean = false;
+  @Local agentBackSignal: number = 0;
   @Local keyboardVisible: boolean = false;
   private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
@@ -429,6 +443,9 @@ struct Index {
   @Local calendarViewMode: string = CalendarViewMode.month;
   @Local calendarMonthStyle: string = CalendarMonthStyle.schedule;
   @Local calendarWeekGrid: boolean = true;
+  @Local calendarShowLunar: boolean = false;
+  @Local calendarShowHolidays: boolean = false;
+  @Local calendarShowObservances: boolean = false;
   @Local calendarCategoryIds: string[] = [];
   @Local calendarProjectId: string = 'all';
   @Local calendarTagId: string = 'all';
@@ -489,10 +506,6 @@ struct Index {
     subscribeFormLaunch(this.formLaunchListener);
     SyncEngine.shared().subscribe(this.syncListener);
     this.host.subscribeTaskChanged(this.agentTaskListener);
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext !== undefined) {
-      SiyuanAutoSync.shared().initialize(hostContext);
-    }
     subscribeExternalCalendarChanged(this.externalCalendarListener);
     this.initialize();
   }
@@ -500,6 +513,9 @@ struct Index {
   aboutToDisappear(): void {
     this.dismissSnackbar();
     this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
+    this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
+    this.shellWindow?.off('keyboardWillHide', this.keyboardWillHideListener);
+    this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
     this.shellWindow = undefined;
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
@@ -534,7 +550,6 @@ struct Index {
       SyncEngine.shared().autoSync().catch(() => {
       });
     }
-    this.scheduleSiyuanAutoSync();
   }
 
   onBackPress(): boolean {
@@ -591,6 +606,10 @@ struct Index {
       if (this.quickAddBack) { this.quickAddBack(); } else { this.setQuickAddOpen(false); }
       return true;
     }
+    if (this.activeSection === MainSection.assistant && this.agentPageOpen) {
+      this.agentBackSignal += 1;
+      return true;
+    }
     if (this.pathStack.size() === 0 && !this.drawerOpen && !this.searchOpen && this.activeSection === MainSection.calendar && this.calendarExpandedDate.length > 0) {
       this.updateCalendarExpanded('');
       return true;
@@ -630,8 +649,22 @@ struct Index {
     window.getLastWindow(hostContext as common.UIAbilityContext).then((windowClass: window.Window) => {
       if (this.shellWindow !== windowClass) {
         this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
+        this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
+        this.shellWindow?.off('keyboardWillHide', this.keyboardWillHideListener);
+        this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
         this.shellWindow = windowClass;
         windowClass.on('keyboardHeightChange', this.keyboardHeightListener);
+        try {
+          windowClass.on('keyboardWillShow', this.keyboardWillShowListener);
+          windowClass.on('keyboardWillHide', this.keyboardWillHideListener);
+          windowClass.on('keyboardDidHide', this.keyboardDidHideListener);
+          this.keyboardLifecycleSupported = true;
+        } catch (_) {
+          windowClass.off('keyboardWillShow', this.keyboardWillShowListener);
+          windowClass.off('keyboardWillHide', this.keyboardWillHideListener);
+          windowClass.off('keyboardDidHide', this.keyboardDidHideListener);
+          this.keyboardLifecycleSupported = false;
+        }
       }
       this.applyCutoutInsets(windowClass);
       // The controller owns system bar colors so an active modal scrim and the
@@ -867,6 +900,9 @@ struct Index {
       const savedProject = await AppPreferences.shared().getCalendarProject();
       const savedTag = await AppPreferences.shared().getCalendarTag();
       const savedWeekGrid = await AppPreferences.shared().getCalendarWeekGrid();
+      const savedShowLunar = await AppPreferences.shared().getCalendarShowLunar();
+      const savedShowHolidays = await AppPreferences.shared().getCalendarShowHolidays();
+      const savedShowObservances = await AppPreferences.shared().getCalendarShowObservances();
       this.calendarViewMode = isCalendarViewMode(savedView) ? savedView : CalendarViewMode.month;
       this.calendarSelectedDate = isValidIsoDate(savedDate) ? savedDate : todayIso();
       this.calendarMonth = this.calendarSelectedDate.substring(0, 7);
@@ -874,6 +910,16 @@ struct Index {
         ? savedStyle
         : CalendarMonthStyle.schedule;
       this.calendarWeekGrid = savedWeekGrid;
+      this.calendarShowLunar = savedShowLunar;
+      this.calendarShowHolidays = savedShowHolidays;
+      if (!savedShowHolidays && savedShowObservances) {
+        this.calendarShowObservances = false;
+        AppPreferences.shared().setCalendarShowObservances(false).catch(() => {
+          console.error('QH calendar observance normalization failed');
+        });
+      } else {
+        this.calendarShowObservances = savedShowObservances;
+      }
       this.calendarCategoryIds = savedCategories;
       this.calendarProjectId = savedProject.length > 0 ? savedProject : 'all';
       this.calendarTagId = savedTag.length > 0 ? savedTag : 'all';
@@ -892,14 +938,6 @@ struct Index {
         SyncEngine.shared().autoSync().catch(() => {
         });
       }
-      this.scheduleSiyuanAutoSync();
-    }
-  }
-
-  private scheduleSiyuanAutoSync(): void {
-    const hostContext = this.getUIContext().getHostContext();
-    if (hostContext !== undefined) {
-      SiyuanAutoSync.shared().schedule(hostContext);
     }
   }
 
@@ -2112,7 +2150,8 @@ struct Index {
   get calendarPendingCount(): number {
     if (this.calendarViewMode === CalendarViewMode.month) {
       const projection = this.calendarMonthCache.get(this.calendarVisibleTasks, this.calendarMonth, todayIso(),
-        this.completedMode === CompletedTasksMode.hide, this.listRevision);
+        this.completedMode === CompletedTasksMode.hide, this.listRevision,
+        this.calendarShowLunar, this.calendarShowHolidays, this.calendarShowObservances);
       const taskCount = calendarMonthTasksOnDate(
         projection,
         this.calendarSelectedDate
@@ -2644,6 +2683,7 @@ struct Index {
         scroller: this.taskViewScroller,
         categories: this.categories,
         tags: this.tags,
+        kanbanColumns: this.visibleBoardColumns(),
         today: todayIso(),
         dark: this.dark,
         largeFont: this.largeFont,
@@ -2773,6 +2813,9 @@ struct Index {
         month: this.calendarMonth,
         monthStyle: this.calendarMonthStyle,
         weekGrid: this.calendarWeekGrid,
+        showLunar: this.calendarShowLunar,
+        showHolidays: this.calendarShowHolidays,
+        showObservances: this.calendarShowObservances,
         maxTasksPerDay: this.calendarMaxTasks,
         maxTitleChars: this.calendarTitleChars,
         expandedDate: this.calendarExpandedDate,
@@ -2882,7 +2925,7 @@ struct Index {
     Row() {
       QhDialog({ page: 'settings', dark: this.dark, notice: true, windowHosted: true,
         title: QhInteractionRules.settingsHomeLabel('about'), confirmLabel: '知道了',
-        body: `版本 ${bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName}\n\n本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置思源、S3 备份。\n\n数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用系统安全存储加密保存。`,
+        body: `版本 ${bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName}\n\n本地优先的多用户任务与日程应用。任务默认保存在本机 SQLite，可在设置中登录自己的清辉服务器，或配置 S3 兼容存储备份。\n\n数据与凭据不会写入源码或调试日志；服务器 Token 和对象存储密钥使用系统安全存储加密保存。`,
         onConfirm: () => { this.closeAbout(); }, onCancel: () => { this.closeAbout(); } })
     }.justifyContent(FlexAlign.Center).width('100%')
   }
@@ -2999,9 +3042,12 @@ struct Index {
           AgentPage({
             dark: this.dark,
             page: this.activeAppearancePage(),
+            active: this.activeSection === MainSection.assistant,
+            backSignal: this.agentBackSignal,
             host: this.host,
             projectNames: this.agentProjectNames(),
-            onOpenTask: (taskId: string) => { this.openEditorById(taskId); }
+            onOpenTask: (taskId: string) => { this.openEditorById(taskId); },
+            onPageOpenChange: (open: boolean) => { this.agentPageOpen = open; }
           })
         }
         .width('100%')
@@ -3196,7 +3242,8 @@ struct Index {
             this.openBatchAction(TaskBatchAction.move);
           }
         })
-      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant)) {
+      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
+        !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
         QhBottomBar({
           page: this.activeAppearancePage(),
           largeFont: this.largeFont,
@@ -3664,6 +3711,9 @@ struct Index {
         trashRetentionDays: this.trashRetentionDays,
         calendarMaxTasks: this.calendarMaxTasks,
         calendarTitleChars: this.calendarTitleChars,
+        showLunar: this.calendarShowLunar,
+        showHolidays: this.calendarShowHolidays,
+        showObservances: this.calendarShowObservances,
         mainSections: this.mainSections,
         onClose: () => {
           this.popChildPage();
@@ -3684,6 +3734,24 @@ struct Index {
           this.calendarTitleChars = value;
           AppPreferences.shared().setCalendarTitleChars(value).catch(() => {
             console.error('QH calendar title length save failed');
+          });
+        },
+        onCalendarShowLunarChange: (value: boolean) => {
+          this.calendarShowLunar = value;
+          AppPreferences.shared().setCalendarShowLunar(value).catch(() => {
+            console.error('QH calendar lunar display save failed');
+          });
+        },
+        onCalendarShowHolidaysChange: (value: boolean) => {
+          this.calendarShowHolidays = value;
+          AppPreferences.shared().setCalendarShowHolidays(value).catch(() => {
+            console.error('QH calendar holiday display save failed');
+          });
+        },
+        onCalendarShowObservancesChange: (value: boolean) => {
+          this.calendarShowObservances = value;
+          AppPreferences.shared().setCalendarShowObservances(value).catch(() => {
+            console.error('QH calendar observance display save failed');
           });
         },
         onMainSectionsChange: (sections: string[]) => {

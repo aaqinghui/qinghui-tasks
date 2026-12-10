@@ -8,7 +8,7 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 
 ## 安卓正式包
 
-正式包从 `release/x.y.z` 分支打出的 `vX.Y.Z` tag 构建，GitHub Actions 输出
+候选验收包只在本地构建和归档，不代表对外发布；用户完成验收并当轮明确说“可以发布”后，才进入 tag 和 Release。正式包从 `release/x.y.z` 分支打出的 `vX.Y.Z` tag 构建，GitHub Actions 输出
 `qinghui-android-X.Y.Z-<versionCode>.apk` 和同名 `.sha256`，并同时附带最新 CLI tag 的
 CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qinghui.tasks.trial`
 只保留给本地调试。
@@ -22,6 +22,22 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 证据一同归档，后续内容有变动就递增版本码。
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
+
+## 任务、同步与助手完整版 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
+
+功能分支：`feat(both)/lunar-calendar-holidays`、`feat(both)/agent-capability-expansion`、`feat(both)/sync-audit-gaps` 及后续审查分支；发布分支：`release/1.11.0`；tag：`v1.11.0`。
+
+| 平台 | 可安装文件 | SHA-256 |
+| --- | --- | --- |
+| Android 1.11.0（59），`com.qinghui.tasks` 正式 release 签名包 | GitHub Release [`qinghui-android-1.11.0-59.apk`](https://github.com/aaqinghui/qinghui-tasks/releases/download/v1.11.0/qinghui-android-1.11.0-59.apk)；本地 release 构建 `app/build/outputs/apk/release/app-release.apk` | Release `18375a8189ce779ed11634d23bf5ce58e0c655e4292ccdefb975c191d9231235`；本地 `1096b532ec484f3ff04c3089cf1f0627e1a3a151b561b03a71b85146d400a674` |
+| HarmonyOS 1.11.0（27）unsigned Debug HAP | 本地归档 `<artifact-root>/harmonyos/artifacts/qinghui/1.11.0-27/entry-default-unsigned.hap`（工作树构建路径 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`） | `5a33fe46f48caa95687aab944419bcaf3ea93f7194bea526d2e9c67b0529340f` |
+
+- 正式 GitHub Release：[`v1.11.0`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/v1.11.0)，更新日志见 [`docs/releases/v1.11.0.md`](releases/v1.11.0.md)。Release 同时附带 [`qinghui-cli-v0.3.3`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.3) 的 CLI/Skill。已下载并核对 Release APK：SHA-256 与同名 `.sha256` 一致，包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`；CLI 资产校验和、`qinghui version` 输出 `0.3.3` 和 Skill 包内容已核对。
+- 功能范围：月视图农历/节气/节假日与农历每年重复；助手 24 个工具、当前时间工具、看板列、批量/回收站/元数据工具和整屏设置；Android 元数据迁移到 SQLite；移除思源同步，保留 HTTP + S3；S3 自动同步、标签墓碑和写后回读；任务行/子任务/看板双端对齐。
+- 数据：Android SQLite v21（新增 metadata 表并回填，新增 `agent_operations`）；HarmonyOS RelationalStore v15；CLI 0.3.3 新增元数据写入、批量任务、恢复/彻底删除和农历重复；共享农历数据覆盖 1900–2100、24 节气、40 个节日和 2024–2027 放假安排。
+- 门禁：Android JVM 336/336、Lint 0 error、Debug/Release 构建和 AndroidTest 编译通过；Release 包名 `com.qinghui.tasks`、版本 1.11.0（59）、证书 SHA-256 `75c88e8318de8e841e358c8c7449cad978e9f3b7dbee292e258057f967ed0e46`。HarmonyOS Hypium 532/532、Debug HAP 构建通过。服务端 `go test ./...`、`go vet ./...` 通过；CLI `go test ./...`、`go vet ./...` 通过；Agent Runtime `npm test`、`npm run build` 通过；管理后台 typecheck、测试和构建通过；lunar/page catalog/UI 接线/Qh 视觉归属检查通过。
+- 设备验收：HarmonyOS `127.0.0.1:5555` 对助手输入框聚焦、键盘收起和底栏恢复做了逐帧检查，修复后底栏不再在键盘动画中露出；Android 发布包未做真机验收，其他页面未做全量设备走查。
+- 已知：GitHub Release 不分发 HarmonyOS HAP；iOS 仍不可交付；外部日历真实第三方服务需按部署环境核对；真实模型 E2E 未在本次发布门禁中重跑。
 
 ## 助手页面 · Android 1.10.0（58）与 HarmonyOS 1.10.0（26）
 

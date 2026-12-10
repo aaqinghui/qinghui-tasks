@@ -32,6 +32,24 @@ class S3SettingsStore(context: Context) {
     fun hasSecret(): Boolean = preferences.getString("secret_access_key", null).isNullOrBlank().not()
     fun isConfigured(): Boolean = config() != null
 
+    fun autoSyncEnabled(): Boolean = preferences.getBoolean("auto_sync", true)
+
+    fun setAutoSyncEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean("auto_sync", enabled).apply()
+    }
+
+    fun lastSyncAt(): Long = preferences.getLong("last_sync_at", 0L)
+
+    fun lastSyncStatus(): String = preferences.getString("last_sync_status", "") ?: ""
+
+    fun recordSyncCompleted(at: Long) {
+        preferences.edit().putLong("last_sync_at", at).apply()
+    }
+
+    fun recordSyncStatus(status: String) {
+        preferences.edit().putString("last_sync_status", status).apply()
+    }
+
     fun config(): S3ConnectionConfig? {
         val secret = preferences.getString("secret_access_key", null)?.let(::decrypt).orEmpty()
         val endpointValue = endpoint().trim().trimEnd('/')

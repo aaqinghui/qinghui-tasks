@@ -1,7 +1,7 @@
 # 清辉清单管理后台与 CLI 可观测性
 
 本文是已实现版本的使用、开发和接手说明。完整调研和边界分析见
-[`ADMIN_CONSOLE_PLAN.md`](ADMIN_CONSOLE_PLAN.md)。
+[`archive/ADMIN_CONSOLE_PLAN.md`](archive/ADMIN_CONSOLE_PLAN.md)。
 
 ## 1. 交付形态
 

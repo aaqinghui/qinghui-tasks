@@ -4,12 +4,21 @@
 
 ## 助手消息与 Markdown
 
-助手页复用 `AgentPage.ets` 的消息气泡；assistant 正文由 `components/QhMarkdown.ets` 按块渲染共享 Runtime 生成的 `v:1` AST。块级使用原生 `Column`/`Row`/`Text` 组合，行内用 `Span`；不引入 `StyledString` 或 WebView 渲染正文。
+助手页复用 `AgentPage.ets` 的消息容器；assistant 正文由 `components/QhMarkdown.ets` 按块渲染共享 Runtime 生成的 `v:1` AST。块级使用原生 `Column`/`Row`/`Text` 组合，行内用 `Span`；不引入 `StyledString` 或 WebView 渲染正文。
 
 - 代码块和表格使用横向 `Scroll` 与固定列宽；`height('auto')` 让长代码和全部表格行完整展开，不设固定高度。
 - 图片只显示 alt，不加载网络图片；HTML 作为文本；链接只打开 `http`/`https`/`mailto`，点击前再次校验。
-- 消息底部提供“复制”和“复制 Markdown”；正文通过 `copyOption(CopyOptions.LocalDevice)` 支持选择复制。
-- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息，新消息或开始流式时自动滚到底部。
+- 消息底部不再提供常驻复制按钮；长按用户或 assistant 气泡，由 `QhDialogWindow` 以窗口级底部操作表打开 `QhContextMenu`，提供复制文本、复制 Markdown（仅 assistant）和选择文本。选择文本后正文才启用 `copyOption(CopyOptions.LocalDevice)`，再次长按文字选择；代码块保留自己的复制按钮。
+- 等待首包时在消息列表尾部显示 `QhAgentTypingIndicator`：发送后延迟 150ms 出现，三点循环，减少动态效果时静止。
+- 输入区使用 `AgentPage.ets` 的 `composer()`：思考程度入口为 `QhAgentThinkingChip.ets` 紧凑胶囊，发送为 40vp、停止为 36vp 的紧凑控件，辅助控件字号固定；200% 下不撑高输入区。
+- 顶栏模型名由 `QhAgentModelMenu.ets` 承担：搜索、提供商分组、当前勾选和“助手设置”入口；锚定用 `bindPopup`，底部布局用 `bindSheet`。顶栏和菜单内的模型名单行、字号固定，不随系统字体缩放，避免截断或换行。
+- 助手消息内使用 `AgentMessageContent.ets` 的思考行（默认折叠）和工具行（状态、输入/结果摘要、详情）；工具结果带任务时内嵌业务卡。`current_time` 等只读工具由共享 Runtime 在调用时刻执行，不进入原生审批；读取结果按同一工具行显示摘要。
+- 任务工具通过 `AgentToolExecutor.ets`/`TaskRepositoryAgentToolStore.ets` 读写清单项、父任务、看板状态和手动排序；`task_list` 关键词同时匹配 URL、清单项标题、标签名、清单名、分类名和看板状态值。农历重复校验直接使用 `LunarCalendar.fromSolar`，与 Android `validateLunarRepeat` 返回同一组中文错误。
+- 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。
+- 空态提示词使用 `QhAgentPromptChip` 的等价组合；点击把内容填入或追加到输入框。
+- 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别由 `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentProviderSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets` 打开；根组件统一为 `QhAssistantPage`，在助手主分区内替换会话并隐藏底栏，不使用 `QhDialogWindow` 或遮罩。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
+- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息；发送和流式增长时贴底，用户上滑打断并在消息区右下角显示紧凑圆形“回到最新”浮出按钮，不占独立布局行；回到底部或点按恢复。
+
 
 ## 1. 验收基线
 
@@ -17,7 +26,7 @@
 `design/tokens.json` 为准。业务截图数据来自 `design/parity/fixtures.json`。
 页面只使用项目自有 `Qh*` 组件，ArkUI 平台组件承担滚动、手势、输入和导航底层。
 
-新增页面时先选宿主，再选输入或操作组件。下表可直接用于页面设计与代码评审。对照安卓入口和设备证据见[本轮逐项记录](ANDROID_PARITY_1_7_7.md)。
+新增页面时先选宿主，再选输入或操作组件。下表可直接用于页面设计与代码评审。对照安卓入口和设备证据见[本轮逐项记录](../archive/harmony/ANDROID_PARITY_1_7_7.md)。
 
 开发手势、导航、浮层、输入或布局时，先查 [ArkUI 交互 API](ARKUI_INTERACTIONS.md) 的华为文档、
 SDK 声明和生产入口，并按对应动作验收。
@@ -38,7 +47,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 正文侧滑开关清单导航 | `QhDrawerHost` + `TaskDrawer` | 宿主持有手势、位移与吸附，页面提供侧栏和目标内容。 |
 | 短菜单、选择面板、破坏性确认 | `QhMenu` / `QhBottomSheet` / `QhConfirmDialog` | 明确触发控件、当前选项、确认动作和关闭后的焦点；确认与取消使用文字动作。 |
 
-见[从安卓生产入口移植](UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
+见[从安卓生产入口移植](../archive/harmony/UI_PARITY_0_2.md)中的组件选择、平台参考与同批验证。
 
 ### 安卓动作对应的公共表单
 
@@ -67,7 +76,7 @@ SDK 声明和生产入口，并按对应动作验收。
 | 输入 | `QhTextField` | 单行、多行、内嵌标签、错误、禁用；密码字段由平台安全输入提供眼睛显隐 |
 | 导航 | `QhTopBar` | 21/27 标题、13/18 或 11/15 mutedStrong 副标题 |
 | 导航 | `QhMenu` | 锚定短菜单、当前值、单选、禁用、一级与二级 |
-| 导航 | `QhBottomBar` | 任务、矩阵、日历、我的，按底栏偏好显示 |
+| 导航 | `QhBottomBar` | 任务、矩阵、日历、我的、助手，按底栏偏好显示 |
 | 导航 | `QhSegmented` | 列表/日/月底层分段 |
 | 反馈 | `QhDialog` / `QhConfirmDialog` / `QhSnackbar` | 说明、破坏性确认、撤销和错误提示 |
 | 反馈 | `QhSpinner` | Canvas + Animator 自绘；直径、描边、扫过角度和周期读取共享交互规则；不得直接使用平台 `LoadingProgress` |
@@ -84,8 +93,8 @@ SDK 声明和生产入口，并按对应动作验收。
 | 任务 | `TaskQuickAddSheet` | 分享文字快速捕获、自然语言解析、可编辑/清除 chips、净标题 |
 | 任务 | `TaskEditorPage` | 新建与编辑共用创建/编辑布局；按内容展开阅读、跟手拖动、就地编辑、更多属性及未保存确认 |
 | 任务 | `RepeatSettingsSheet` | 日/周/月/年、间隔、星期、月日、结束 |
-| 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N` |
-| 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、选中日期下方任务列表 |
+| 日历 | `QhCalendarMonthGrid` | 7 列、今天/选中/非本月、圆点、标题条、`+N`、农历/节日与休班标记 |
+| 日历 | `QhCalendarSimpleMonthGrid` | 简约月历、分类圆点、农历/节日与休班标记、选中日期下方任务列表 |
 | 日历 | `CalendarMonthView` | 日程/简约样式、月份标题、前后月、日期展开、FAB |
 | 日历 | `QhCalendarAgenda` | 日/三日/周、24 小时轴、当前时间线、空档和跨日条 |
 | 日历 | `QhCalendarListView` | 按月日期分组、任务状态、跨日和月横滑 |
@@ -121,12 +130,11 @@ SDK 声明和生产入口，并按对应动作验收。
 - `QhSettingsHome` 只映射内部路由，分区标题和页面名称从共享规则读取。两组入口各为 3 列，四项的“偏好设置”排成 3+1，不随宽度或字号在本端自行改成 2 列。
 - `SettingsPlaceholderPage`、`AppearancePage`、外观草稿预览及依赖设置行样式的管理页面共用 `QhSettingsSectionTitle`、`QhSettingsSurface`、`QhSettingsIconTile` 和 `QhSettingsActionRow`。
 - 设置卡外才放分区标题。卡片中不添加 Android 没有的副标题、说明段或额外帮助卡；字段解释由标题旁信息按钮打开。
-- “月视图显示”只有每天最多任务和标题最多字数两组，任务标题字号由月格宽高自动适配。“已完成任务”的三个模式标题和说明只能来自共享生成规则。
+- “月视图显示”包含农历与节气、节假日、纪念日三个开关，以及每天最多任务和标题最多字数两组；农历、节气、节日和休/班来自 `LunarCalendar.ets` 与共享 `lunar-calendar.json`。任务标题字号由月格宽高自动适配。“已完成任务”的三个模式标题和说明只能来自共享生成规则。
 - 显示模式、字体大小、品牌配色和月历选项统一使用 `QhSettingsChoiceGrid`。品牌色样通过 `leadingColors` 传给 `QhChip`，页面不再自画选项背景、色样或勾选。
 - 设置、账号和备份字段使用 `QhTextField(labelInside: true)`；无次动作的信息弹窗省略空按钮。
 - 设置、同步与备份、S3、外部日历以及它们打开的滚动正文均隐藏可见滚动条。`QhContentDialog` 固定标题和操作区，只让正文滚动。
 - “导出备份”和“导入备份”都使用 `QhTextButton`。同步与备份的底部主动作使用填充按钮，关闭与取消使用文字按钮。
-- 思源自动同步开关写入当前工作区偏好。`data/SiyuanAutoSync.ets` 在应用恢复和本机任务变更后合并为一次延迟执行，运行中不再次排队，读取当前工作区安全存储里的 Token，并以思源文件原有冲突校验保护两端数据。
 - 已登录账号页依次显示账号身份卡、左侧账号动作、服务器与自动同步卡、同步摘要。成功摘要持久化“同步完成：服务器拉取 N、推送 N”，重开页面不靠 revision 或临时状态重建。
 
 `a016a73` 使用 HarmonyOS 7.0.0 API 26 隔离模拟器 `qinghui_search_theme_390`
@@ -466,7 +474,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 | `templates` | 侧栏管理或普通清单三点菜单。`ListTemplatesPage` 调整模板库与套用表单。选择后可保留库和目标表单，上移/下移保存或创建操作沿用原校验。 | 入口与排布接线 |
 | `archive`, `trash` | 「已完成」从侧栏或设置进入，按本周和更早分组。长按与任务主页共用 `Index.quickActions`；点行进详情，关闭回原归档。「最近删除」恢复原清单、直接删除或撤销；页头可进入多选，行或复选框切换选中，页头提供全选/取消全选，底部批量删除并给出撤销。保留时间在设置中选择。 | 入口、回调、分组源码接线 |
 | `appearance`, `settings`, `drawer` | 「我的」与侧栏设置复用 `QhSettingsHome`。点外观直接进入 `AppearancePage`，显示模式、配色、字号当页生效。「页面与控件」与「主题规则」各自展开，草稿预览占满窗口，返回继续改同一份草稿。 | 真实路由与草稿接线 |
-| `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，思源地址与 Token 在同步表单内填写。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
+| `sync`, `account`, `backup`, `conflict` | 从「我的」或侧栏设置点账号、同步与备份，`Index` 将表单叠在发起页上。`SyncSettingsPage` 使用 `QhFormHost` 的居中表单，清辉账号和 S3 入口在同步表单内。清辉账号、S3 和冲突从同步打开后返回该表单。导入、退出和清除 S3 会在最上层确认。 | 最终宿主和返回接线 |
 | `external` | 设置 → 外部日历订阅，以及日历/搜索打开的只读详情。`ExternalCalendarPage` 排列状态和订阅列表，月历和搜索把日程交给 `Index` 的 `QhExternalEventDialog`。添加订阅使用 `QhFormHost`，详情使用 `QhContentDialog`。 | 订阅与只读详情接线 |
 | `controls`, `widget`, `weekWidget` | 控件状态由外观预览与各生产场景共同覆盖。`TodayTasksCard` 与 `WeekTasksCard` 读取 Form Kit 绑定；日期、任务、加号、主题颜色、圆角和间距由应用绘制。今日加号固定右上；周历加号固定右下。桌面外框和卡片宿主交互由系统提供。 | 控件接线、旧卡片绑定单测 |
 

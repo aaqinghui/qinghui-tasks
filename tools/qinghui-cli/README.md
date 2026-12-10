@@ -9,25 +9,25 @@
 ## 安装发布版
 
 CLI 和 Codex Skill 是两个独立交付物。发布资产位于
-[`qinghui-cli-v0.3.2`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.2)。
+[`qinghui-cli-v0.3.3`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.3)。
 
 仓库公开后可直接下载。若 `gh` 尚未登录或遇到 GitHub API 限流，可先执行 `gh auth login`，
 或设置具有公开仓库读取权限的 `GH_TOKEN`。下面的命令同时安装 CLI 和 Skill：
 
 ```bash
 TMP_DIR="$(mktemp -d)"
-gh release download qinghui-cli-v0.3.2 \
+gh release download qinghui-cli-v0.3.3 \
   --repo aaqinghui/qinghui-tasks \
   --dir "$TMP_DIR" \
-  --pattern 'qinghui-0.3.2-linux-amd64.tar.gz' \
-  --pattern 'qinghui-tasks-skill-0.3.2.tar.gz' \
-  --pattern 'qinghui-0.3.2-SHA256SUMS.txt'
+  --pattern 'qinghui-0.3.3-linux-amd64.tar.gz' \
+  --pattern 'qinghui-tasks-skill-0.3.3.tar.gz' \
+  --pattern 'qinghui-0.3.3-SHA256SUMS.txt'
 
 (
   cd "$TMP_DIR"
   grep -E \
     'qinghui-0\.3\.2-linux-amd64\.tar\.gz|qinghui-tasks-skill-0\.3\.2\.tar\.gz' \
-    qinghui-0.3.2-SHA256SUMS.txt > downloaded-SHA256SUMS.txt
+    qinghui-0.3.3-SHA256SUMS.txt > downloaded-SHA256SUMS.txt
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum -c downloaded-SHA256SUMS.txt
   else
@@ -36,11 +36,11 @@ gh release download qinghui-cli-v0.3.2 \
 )
 
 mkdir -p "$HOME/.local/bin"
-tar -xzf "$TMP_DIR/qinghui-0.3.2-linux-amd64.tar.gz" -C "$TMP_DIR"
+tar -xzf "$TMP_DIR/qinghui-0.3.3-linux-amd64.tar.gz" -C "$TMP_DIR"
 install -m 755 "$TMP_DIR/qinghui" "$HOME/.local/bin/qinghui"
 
 mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
-tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.2.tar.gz" \
+tar -xzf "$TMP_DIR/qinghui-tasks-skill-0.3.3.tar.gz" \
   -C "${CODEX_HOME:-$HOME/.codex}/skills"
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -50,9 +50,9 @@ test -f "$TMP_DIR/THIRD_PARTY_NOTICES.md" &&
 test -f "${CODEX_HOME:-$HOME/.codex}/skills/qinghui-tasks/SKILL.md"
 ```
 
-macOS 使用 `qinghui-0.3.2-darwin-arm64.tar.gz` 或
-`qinghui-0.3.2-darwin-amd64.tar.gz`，其余步骤相同。Linux ARM64 使用
-`qinghui-0.3.2-linux-arm64.tar.gz`。
+macOS 使用 `qinghui-0.3.3-darwin-arm64.tar.gz` 或
+`qinghui-0.3.3-darwin-amd64.tar.gz`，其余步骤相同。Linux ARM64 使用
+`qinghui-0.3.3-linux-arm64.tar.gz`。
 
 如果 Skill 使用项目级目录，也可以把压缩包解压到 `<project>/.agents/skills/`。
 `~/.local/bin` 需要在该 Agent 后续会话的 `PATH` 中；可在 shell 配置里保留对应的
@@ -73,7 +73,7 @@ qinghui version 与 SKILL.md 都已存在。不要拉取源码编译。
 ```bash
 cd tools/qinghui-cli
 go test ./...
-go build -trimpath -ldflags="-s -w -X main.version=0.3.2" -o bin/qinghui ./cmd/qinghui
+go build -trimpath -ldflags="-s -w -X main.version=0.3.3" -o bin/qinghui ./cmd/qinghui
 ```
 
 也可以直接安装到 `$GOBIN`：
@@ -164,6 +164,28 @@ qinghui task done a1b2c3d4 --json
 qinghui task done a1b2c3d4 --undo --json
 qinghui task move a1b2c3d4 inbox --json
 qinghui task delete a1b2c3d4 --yes --json
+qinghui task list --status deleted --json
+qinghui task restore a1b2c3d4 --json
+qinghui task purge a1b2c3d4 --yes --json
+
+qinghui task batch-reschedule --id a1b2c3d4 --id e5f6a7b8 \
+  --date 2026-12-10 --time 09:00 --json
+qinghui task batch-move --id a1b2c3d4 --id e5f6a7b8 --project work --json
+
+qinghui project create --name "读书" --color "#123456" --json
+qinghui project update list_123 --name "阅读计划" --archive --json
+qinghui category create --name "工作" --color "#4772FA" --icon "💼" --json
+qinghui category update cat_123 --icon "📚" --json
+qinghui category delete cat_123 --yes --json
+qinghui tag create --project inbox --name "发票" --color "#123456" --json
+qinghui tag update tag_123 --name "报销" --json
+qinghui tag delete tag_123 --yes --json
+qinghui filter create --name "高优先级" --criteria-json '{"priority":"high"}' --json
+qinghui filter update filter_123 --name "本周高优先级" --json
+qinghui filter delete filter_123 --yes --json
+
+# create 支持 --idempotency-key；网络超时后复用同一个键会得到同一对象 ID，不重复创建
+qinghui project create --name "读书" --idempotency-key "novel-2026" --json
 
 qinghui metadata projects
 qinghui metadata categories
@@ -176,6 +198,45 @@ qinghui doctor --json
 
 自然语言任务只能使用文本模式；结构化参数必须使用 `--title`，两种模式不能混用。
 结构化 `--dry-run` 只在客户端生成请求预览，不会写入服务端。
+
+### 任务字段
+
+结构化 `task add` / `task edit` 支持服务端已有的扩展字段：
+
+```bash
+qinghui task add --title "发布检查" \
+  --checklist-item "跑单测" --checklist-item "打标签" \
+  --parent task_parent_123456 \
+  --kanban-status doing \
+  --sort-order 1024 \
+  --task-timezone Asia/Shanghai \
+  --all-day --json
+```
+
+- `--checklist-item` 可重复，所有项初始为未完成；`--checklist-json` 接受
+  `[{"id":"...","title":"...","completed":true}]`，两者互斥。`edit` 传入空数组可清空清单项。
+- `--parent` 设置父任务；`edit --clear-parent` 清除。
+- `--kanban-status` 写入看板列值；`edit --clear-kanban-status` 清除。
+- `--sort-order` 为非负整数；非法值在本地报用法错误。
+- `--task-timezone` 是任务级 IANA 时区，与全局 `--timezone` 不同；非法时区在本地报错。
+- `--all-day` 设置全天；`edit --clear-all-day` 取消全天。
+
+### 最近删除与批量
+
+- `task list --status deleted` 返回最近删除任务；`task restore <id>` 恢复；
+  `task purge <id> --yes` 彻底删除，缺少 `--yes` 直接报用法错误。
+- `task batch-reschedule` 和 `task batch-move` 逐条读取当前版本再写入。单条失败不中断其余
+  任务，JSON 输出同时包含 `updated` 和 `failed`；有失败时退出码非 0（版本冲突为 5）。
+- 批量命令不新增服务端批量端点，复用现有单任务接口。
+
+### 元数据写入
+
+`project`、`category`、`tag`、`filter` 命令组写入服务端元数据。更新和删除先读取当前版本，
+并在请求中带 `baseVersion`/`version`；服务端返回 409 时退出码为 5。删除类命令必须带
+`--yes`。分类仍有未删除任务引用时，服务端返回 `CATEGORY_IN_USE`。
+
+`project update` 不带 `--name` 时沿用当前名称；`--archive` 与 `--unarchive` 互斥。
+`filter` 的 `--criteria-json` 必须是 JSON 对象。
 
 ## Agent 使用约定
 

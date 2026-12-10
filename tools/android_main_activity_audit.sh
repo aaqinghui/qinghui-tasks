@@ -49,7 +49,6 @@ forbidden=(
   "private val taskTabs"
   "private enum class MainSection"
   "S3SyncClient("
-  "SiyuanSyncClient("
   "HttpSyncClient("
   "SyncCoordinator.withLock"
   "TaskBackup.encode("

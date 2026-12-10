@@ -10,16 +10,16 @@ import { withRepeatBoardChange } from './RepeatProjection';
 import { util } from '@kit.ArkTS';
 import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic';
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
-import { repeatOccurrence, RepeatInstanceEditScope, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
+import { repeatOccurrence, RepeatInstanceEditScope, addDaysIso, daysBetweenIso, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
 import {
-  BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
+  BoardColumn, BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
 } from './OrganizerModels';
 import { OrganizerStore } from './OrganizerStore';
 import { AgentOperationRecord, agentOperationValues } from './AgentOperationRecord';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
+import { normalizeTaskSortOrder, ProjectFolder, Task, TaskCategory, TaskProject, TaskTag, TaskView, TaskViewData } from './TaskModels';
 import {
   cloneTask, withCompleted, withDeleted, withLocalTaskEdit, withTrashPurged, withoutTrashPurge
 } from './TaskLogic';
@@ -32,7 +32,8 @@ import {
   isValidFilterName,
   mergeSavedFilters,
   normalizeFilterName,
-  SavedTaskFilter
+  SavedTaskFilter,
+  TaskFilterCriteria
 } from './TaskFilterLogic';
 import {
   categoryUsageCount,
@@ -60,7 +61,7 @@ import {
 import { planTaskReorder, sameTaskOrderGroup } from './TaskOrderLogic';
 
 const DATABASE_NAME: string = 'qinghui_tasks.db';
-const DATABASE_VERSION: number = 14;
+const DATABASE_VERSION: number = 15;
 const DEFAULT_PROJECT_ID: string = 'inbox';
 const DEFAULT_CATEGORY_ID: string = 'life';
 
@@ -76,6 +77,8 @@ const TASK_COLUMNS: string[] = [
   'end_date',
   'end_time',
   'deadline_date',
+  'timezone',
+  'all_day',
   'url',
   'priority',
   'completed',
@@ -158,7 +161,20 @@ export class TaskRepository {
         archived INTEGER NOT NULL DEFAULT 0,
         color TEXT NOT NULL DEFAULT '#5479D4',
         color_custom INTEGER NOT NULL DEFAULT 0,
+        sort INTEGER NOT NULL DEFAULT 0,
+        folder_id TEXT NOT NULL DEFAULT '',
         updated_at INTEGER NOT NULL
+      )`
+    );
+    await store.executeSql(
+      `CREATE TABLE IF NOT EXISTS project_folders (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT '📂',
+        parent_id TEXT NOT NULL DEFAULT '',
+        sort INTEGER NOT NULL DEFAULT 0,
+        collapsed INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0
       )`
     );
     await store.executeSql(
@@ -194,6 +210,8 @@ export class TaskRepository {
         end_date TEXT NOT NULL DEFAULT '',
         end_time TEXT NOT NULL DEFAULT '',
         deadline_date TEXT NOT NULL DEFAULT '',
+        timezone TEXT NOT NULL DEFAULT '',
+        all_day INTEGER NOT NULL DEFAULT -1,
         url TEXT NOT NULL DEFAULT '',
         priority TEXT NOT NULL DEFAULT 'none',
         completed INTEGER NOT NULL DEFAULT 0,
@@ -335,6 +353,29 @@ export class TaskRepository {
     if (store.version < 14) {
       await this.createAgentOperations(store);
     }
+    if (store.version < 15) {
+      await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+        await this.addColumn(transaction, 'tasks', 'timezone',
+          "ALTER TABLE tasks ADD COLUMN timezone TEXT NOT NULL DEFAULT ''");
+        await this.addColumn(transaction, 'tasks', 'all_day',
+          'ALTER TABLE tasks ADD COLUMN all_day INTEGER NOT NULL DEFAULT -1');
+        await this.addColumn(transaction, 'projects', 'sort',
+          'ALTER TABLE projects ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+        await this.addColumn(transaction, 'projects', 'folder_id',
+          "ALTER TABLE projects ADD COLUMN folder_id TEXT NOT NULL DEFAULT ''");
+      }, store);
+      await store.executeSql(
+        `CREATE TABLE IF NOT EXISTS project_folders (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          icon TEXT NOT NULL DEFAULT '📂',
+          parent_id TEXT NOT NULL DEFAULT '',
+          sort INTEGER NOT NULL DEFAULT 0,
+          collapsed INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        )`
+      );
+    }
   }
 
   private async createAgentOperations(store: relationalStore.RdbStore): Promise<void> {
@@ -422,6 +463,8 @@ export class TaskRepository {
       end_date: task.endDate,
       end_time: task.endTime,
       deadline_date: task.deadlineDate,
+      timezone: task.timezone,
+      all_day: task.allDay ? 1 : 0,
       url: task.url,
       priority: task.priority,
       completed: task.completed ? 1 : 0,
@@ -470,6 +513,10 @@ export class TaskRepository {
     task.endDate = result.getString(result.getColumnIndex('end_date'));
     task.endTime = result.getString(result.getColumnIndex('end_time'));
     task.deadlineDate = result.getString(result.getColumnIndex('deadline_date'));
+    task.timezone = result.getString(result.getColumnIndex('timezone'));
+    const allDayRaw = result.getLong(result.getColumnIndex('all_day'));
+    task.allDay = allDayRaw >= 0 ? allDayRaw === 1
+      : task.scheduleTime.length === 0 && task.endTime.length === 0;
     task.url = result.getString(result.getColumnIndex('url'));
     task.completed = result.getLong(result.getColumnIndex('completed')) === 1;
     task.completedAt = result.getLong(result.getColumnIndex('completed_at'));
@@ -730,6 +777,7 @@ export class TaskRepository {
         next.scheduleTime = edit.before.scheduleTime;
         next.endDate = edit.before.endDate;
         next.endTime = edit.before.endTime;
+        next.allDay = edit.before.allDay;
       }
       const saved = withLocalTaskEdit(next, stored, now);
       await this.writeTaskChanges(transaction, [new TaskEditChange(stored, saved)]);
@@ -1006,6 +1054,15 @@ export class TaskRepository {
     publishTaskChanged(taskId, 'restore-destination-unavailable', false);
   }
 
+  async confirmRestorePurged(taskId: string, intent: TaskRestoreIntent): Promise<void> {
+    const now = Date.now();
+    await this.requireStore().executeSql(
+      `UPDATE tasks SET deleted = 1, deleted_at = COALESCE(deleted_at, ?), purged_at = ?,
+       dirty = 0, restore_json = '' WHERE id = ? AND restore_json = ?`,
+      [intent.deletedAt || now, now, taskId, JSON.stringify(intent)]);
+    publishTaskChanged(taskId, 'restore-purged', false);
+  }
+
   async applyRemoteTask(task: Task): Promise<void> {
     const values = this.toValues(task);
     const predicates = new relationalStore.RdbPredicates('tasks');
@@ -1090,6 +1147,8 @@ export class TaskRepository {
       if (!pending) {
         await transaction.execute('UPDATE projects SET archived = ? WHERE id = ? AND ? <> ?',
           [project.archived ? 1 : 0, project.id, project.id, DEFAULT_PROJECT_ID]);
+        await transaction.execute('UPDATE projects SET sort = ?, folder_id = ? WHERE id = ? AND ? <> ?',
+          [project.sort, project.folderId, project.id, project.id, DEFAULT_PROJECT_ID]);
       }
     });
   }
@@ -1201,7 +1260,9 @@ export class TaskRepository {
 
   async organizerBackup(kind: string): Promise<OrganizerBackupEntry[]> {
     const entities = await OrganizerStore.read(this.requireStore(), kind);
-    return entities.map((entity: OrganizerEntity): OrganizerBackupEntry => ({ id: entity.id, data: entity.data }));
+    return entities.map((entity: OrganizerEntity): OrganizerBackupEntry => ({
+      id: entity.id, data: entity.data, updatedAt: entity.modifiedAt
+    }));
   }
 
   async organizationCursor(): Promise<number> {
@@ -1265,7 +1326,9 @@ export class TaskRepository {
       if (requireSynced) {
         const pending = await transaction.querySql(
           `SELECT 1 WHERE EXISTS (SELECT 1 FROM tasks WHERE dirty = 1 OR conflict_json <> '')
-           OR EXISTS (SELECT 1 FROM organizer_entities WHERE mutation_id <> '')`
+           OR EXISTS (SELECT 1 FROM organizer_entities WHERE mutation_id <> '')
+           OR EXISTS (SELECT 1 FROM categories WHERE dirty = 1)
+           OR EXISTS (SELECT 1 FROM task_filters WHERE dirty = 1)`
         );
         try {
           if (pending.goToNextRow()) { return false; }
@@ -1276,11 +1339,13 @@ export class TaskRepository {
       this.generation += 1;
       await transaction.execute('DELETE FROM organizer_entities');
       await transaction.execute('DELETE FROM organizer_cursor');
+      await transaction.execute('DELETE FROM agent_operations');
       await transaction.execute('DELETE FROM task_filters');
       await transaction.execute('DELETE FROM tasks');
       await transaction.execute('DELETE FROM tags');
       await transaction.execute('DELETE FROM categories');
       await transaction.execute('DELETE FROM projects');
+      await transaction.execute('DELETE FROM project_folders');
       await transaction.execute(
         `INSERT INTO projects (id, name, archived, updated_at)
          VALUES (?, ?, 0, ?)`,
@@ -1301,7 +1366,12 @@ export class TaskRepository {
     const generation = this.generation;
     const snapshot = new BackupSnapshot(await this.getAllTasks(true), await this.getCategories(), await this.getProjects(),
       await this.getTags(), await this.getTaskFilters(true), await this.organizerBackup(OrganizerKind.dayPlan),
-      await this.organizerBackup(OrganizerKind.listTemplate), await this.organizerBackup(OrganizerKind.boardColumns));
+      await this.organizerBackup(OrganizerKind.listTemplate), await this.organizerBackup(OrganizerKind.boardColumns),
+      await this.getProjectFolders(),
+      (await this.organizerBackup(OrganizerKind.tag)).filter((entry: OrganizerBackupEntry): boolean => {
+        const data = entry.data as TagOrganizerData;
+        return data.deleted === true;
+      }));
     this.requireAccount(generation);
     return snapshot;
   }
@@ -1319,16 +1389,19 @@ export class TaskRepository {
     const storedProjects = await this.getProjects();
     const storedTags = await this.getTags();
     const storedFilters = await this.getTaskFilters(true);
+    const storedFolders = await this.getProjectFolders();
     const plan = buildBackupMergePlan(
       payload,
       allTasks.map((task: Task) => task.id),
       storedCategories.map((category: TaskCategory) => category.id),
       storedProjects.map((project: TaskProject) => project.id),
       storedTags.map((tag: TaskTag) => tag.id),
-      storedFilters.map((filter: SavedTaskFilter) => filter.id)
+      storedFilters.map((filter: SavedTaskFilter) => filter.id),
+      storedFolders.map((folder: ProjectFolder) => folder.id)
     );
     const importProjects = plan.projects.map((project) =>
-      new TaskProject(project.id, project.name, project.archived, project.updatedAt, project.color));
+      new TaskProject(project.id, project.name, project.archived, project.updatedAt, project.color,
+        project.sort, project.folderId));
     const availableProjects = storedProjects.concat(importProjects);
     const availableCategories = storedCategories.concat(plan.categories);
     const availableTags = storedTags.concat(plan.tags);
@@ -1337,18 +1410,39 @@ export class TaskRepository {
     const now = Date.now();
     await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
       this.requireAccount(generation);
+      for (let index = 0; index < plan.projectFolders.length; index += 1) {
+        const folder = plan.projectFolders[index];
+        await transaction.execute(
+          `INSERT OR IGNORE INTO project_folders (id, name, icon, parent_id, sort, collapsed, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [folder.id, folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt]
+        );
+      }
+      for (const folder of payload.projectFolders) {
+        const local = storedFolders.find((item: ProjectFolder) => item.id === folder.id);
+        if (local !== undefined && folder.updatedAt > local.updatedAt) {
+          await transaction.execute(
+            `UPDATE project_folders SET name = ?, icon = ?, parent_id = ?, sort = ?, collapsed = ?, updated_at = ?
+             WHERE id = ? AND updated_at < ?`,
+            [folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0, folder.updatedAt,
+              folder.id, folder.updatedAt]
+          );
+        }
+      }
       for (let index = 0; index < plan.projects.length; index += 1) {
         const project = plan.projects[index];
         await transaction.execute(
-          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at, color, color_custom)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR IGNORE INTO projects (id, name, archived, updated_at, color, color_custom, sort, folder_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             project.id,
             project.name,
             project.archived ? 1 : 0,
             project.updatedAt > 0 ? project.updatedAt : now,
             validProjectColor(project.color) ? project.color : DEFAULT_PROJECT_COLOR,
-            validProjectColor(project.color) ? 1 : 0
+            validProjectColor(project.color) ? 1 : 0,
+            project.sort,
+            project.folderId
           ]
         );
         const data: ProjectOrganizerData = {
@@ -1359,6 +1453,27 @@ export class TaskRepository {
         if (project.id !== DEFAULT_PROJECT_ID && validOrganizerData(OrganizerKind.project, project.id, data)) {
           await OrganizerStore.queue(transaction, OrganizerKind.project, project.id, data, undefined, true);
         }
+      }
+      for (const project of payload.projects) {
+        const local = storedProjects.find((item: TaskProject) => item.id === project.id);
+        if (local === undefined || project.id === DEFAULT_PROJECT_ID || project.updatedAt <= local.updatedAt) {
+          continue;
+        }
+        await transaction.execute(
+          `UPDATE projects SET name = ?, archived = ?, updated_at = ?, color = ?, color_custom = ?, sort = ?, folder_id = ?
+           WHERE id = ? AND updated_at < ?`,
+          [
+            project.name,
+            project.archived ? 1 : 0,
+            project.updatedAt,
+            validProjectColor(project.color) ? project.color : DEFAULT_PROJECT_COLOR,
+            validProjectColor(project.color) ? 1 : 0,
+            project.sort,
+            project.folderId,
+            project.id,
+            project.updatedAt
+          ]
+        );
       }
       for (let index = 0; index < plan.categories.length; index += 1) {
         const category = plan.categories[index];
@@ -1385,6 +1500,16 @@ export class TaskRepository {
         if (availableProjects.some((project: TaskProject) => project.id === tag.projectId) &&
           validOrganizerData(OrganizerKind.tag, tag.id, data)) {
           await OrganizerStore.queue(transaction, OrganizerKind.tag, tag.id, data, undefined, true);
+        }
+      }
+      for (const tombstone of payload.tagTombstones) {
+        const data = tombstone.data as TagOrganizerData;
+        if (data.deleted !== true) {
+          continue;
+        }
+        await transaction.execute('DELETE FROM tags WHERE id = ?', [tombstone.id]);
+        if (validOrganizerData(OrganizerKind.tag, tombstone.id, data)) {
+          await OrganizerStore.queue(transaction, OrganizerKind.tag, tombstone.id, data, undefined, true);
         }
       }
       for (let index = 0; index < plan.taskFilters.length; index += 1) {
@@ -1671,9 +1796,30 @@ export class TaskRepository {
     return updated;
   }
 
+  getBoardColumnsSync(): Map<string, BoardColumn[]> {
+    const result = this.requireStore().querySqlSync(
+      'SELECT id, data_json FROM organizer_entities WHERE kind = ?', [OrganizerKind.boardColumns]);
+    const columns = new Map<string, BoardColumn[]>();
+    try {
+      while (result.goToNextRow()) {
+        const id = result.getString(0);
+        const data = JSON.parse(result.getString(1)) as BoardColumnsData;
+        columns.set(id, data.columns ?? []);
+      }
+    } finally {
+      result.close();
+    }
+    return columns;
+  }
+
   getAgentTasksSync(includeDeleted: boolean): Task[] {
     const sql = `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks` +
-      (includeDeleted ? '' : ' WHERE deleted = 0');
+      (includeDeleted ? '' : ' WHERE deleted = 0') +
+      ` ORDER BY completed ASC, pinned DESC,
+        CASE WHEN schedule_date = '' AND end_date = '' THEN 1 ELSE 0 END,
+        CASE WHEN schedule_date = '' THEN end_date ELSE schedule_date END ASC,
+        CASE WHEN schedule_time = '' THEN end_time ELSE schedule_time END ASC,
+        created_at DESC`;
     return this.readTasks(this.requireStore().querySqlSync(sql));
   }
 
@@ -1731,7 +1877,7 @@ export class TaskRepository {
 
   getAgentTagsSync(): TaskTag[] {
     const result = this.requireStore().querySqlSync(
-      'SELECT id, project_id, name, color FROM tags ORDER BY name ASC'
+      'SELECT id, project_id, name, color, updated_at FROM tags ORDER BY name ASC'
     );
     const items: TaskTag[] = [];
     try {
@@ -1747,6 +1893,360 @@ export class TaskRepository {
       result.close();
     }
     return items;
+  }
+
+  getAgentTagVersionsSync(): Map<string, number> {
+    const versions = new Map<string, number>();
+    const result = this.requireStore().querySqlSync('SELECT id, updated_at FROM tags');
+    try {
+      while (result.goToNextRow()) {
+        versions.set(result.getString(0), Math.max(1, result.getLong(1)));
+      }
+    } finally {
+      result.close();
+    }
+    return versions;
+  }
+
+  getAgentFiltersSync(): SavedTaskFilter[] {
+    const result = this.requireStore().querySqlSync(
+      `SELECT id, name, criteria_json, version, updated_at, deleted
+       FROM task_filters WHERE deleted = 0
+       ORDER BY name COLLATE NOCASE ASC, id ASC`
+    );
+    const filters: SavedTaskFilter[] = [];
+    try {
+      while (result.goToNextRow()) {
+        filters.push(this.fromFilterResultSet(result));
+      }
+    } finally {
+      result.close();
+    }
+    return filters;
+  }
+
+  /** Local metadata writes from the Agent tool bridge (synchronous, same tables as the UI). */
+  upsertAgentProjectSync(project: TaskProject): void {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const existing = store.querySqlSync(
+        'SELECT version FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.project, project.id]
+      );
+      let version = 0;
+      try {
+        if (existing.goToNextRow()) {
+          version = existing.getLong(0);
+        }
+      } finally {
+        existing.close();
+      }
+      const now = Date.now();
+      const data: ProjectOrganizerData = {
+        name: project.name,
+        color: validProjectColor(project.color) ? project.color : undefined,
+        archived: project.archived
+      };
+      store.insertSync('organizer_entities', {
+        kind: OrganizerKind.project,
+        id: project.id,
+        data_json: JSON.stringify(data),
+        version: version,
+        modified_at: now,
+        mutation_id: util.generateRandomUUID(),
+        flight_json: '',
+        remote_json: '',
+        error_text: ''
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      const row = store.querySqlSync(
+        'SELECT color, color_custom, sort, folder_id, updated_at FROM projects WHERE id = ?', [project.id]);
+      let exists = false;
+      let currentColor = '';
+      let custom = 0;
+      let sort = 0;
+      let folderId = '';
+      let currentUpdatedAt = 0;
+      try {
+        if (row.goToNextRow()) {
+          exists = true;
+          currentColor = row.getString(0);
+          custom = row.getLong(1);
+          sort = row.getLong(2);
+          folderId = row.getString(3);
+          currentUpdatedAt = row.getLong(4);
+        }
+      } finally {
+        row.close();
+      }
+      const projectNow = exists ? Math.max(now, currentUpdatedAt + 1) : now;
+      if (!exists) {
+        const maxSort = store.querySqlSync('SELECT MAX(sort) AS sort FROM projects');
+        try {
+          if (maxSort.goToNextRow()) {
+            sort = maxSort.getLong(maxSort.getColumnIndex('sort')) + 10;
+          }
+        } finally {
+          maxSort.close();
+        }
+      }
+      const nextColor = validProjectColor(project.color) ? project.color : currentColor;
+      const colorChanged = exists && nextColor.length > 0 && nextColor !== currentColor;
+      if (exists) {
+        const predicates = new relationalStore.RdbPredicates('projects');
+        predicates.equalTo('id', project.id);
+        store.updateSync({
+          name: project.name,
+          archived: project.archived ? 1 : 0,
+          color: nextColor.length > 0 ? nextColor : DEFAULT_PROJECT_COLOR,
+          color_custom: colorChanged ? 1 : custom,
+          updated_at: projectNow
+        }, predicates);
+      } else {
+        store.insertSync('projects', {
+          id: project.id,
+          name: project.name,
+          archived: project.archived ? 1 : 0,
+          color: nextColor.length > 0 ? nextColor : DEFAULT_PROJECT_COLOR,
+          color_custom: 1,
+          sort: sort,
+          folder_id: folderId,
+          updated_at: projectNow
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+    publishTaskChanged('', 'project-edit', false);
+  }
+
+  upsertAgentCategorySync(category: TaskCategory): void {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const existing = store.querySqlSync('SELECT updated_at FROM categories WHERE id = ?', [category.id]);
+      let currentUpdatedAt = 0;
+      try {
+        if (existing.goToNextRow()) {
+          currentUpdatedAt = existing.getLong(0);
+        }
+      } finally {
+        existing.close();
+      }
+      store.insertSync('categories', {
+        id: category.id,
+        name: category.name,
+        color: category.color,
+        icon: category.icon,
+        updated_at: Math.max(category.updatedAt > 0 ? category.updatedAt : Date.now(), currentUpdatedAt + 1),
+        deleted_at: 0,
+        dirty: 1
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+    publishTaskChanged('', 'category-edit', false);
+  }
+
+  deleteAgentCategorySync(categoryId: string): number {
+    const usage = categoryUsageCount(this.getAgentTasksSync(false), categoryId);
+    if (usage > 0) {
+      return usage;
+    }
+    const now = Date.now();
+    const store = this.requireStore();
+    const predicates = new relationalStore.RdbPredicates('categories');
+    predicates.equalTo('id', categoryId);
+    store.updateSync({ deleted_at: now, updated_at: now, dirty: 1 }, predicates);
+    publishTaskChanged('', 'category-delete', false);
+    return 0;
+  }
+
+  upsertAgentTagSync(tag: TaskTag): void {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const current = store.querySqlSync('SELECT project_id FROM tags WHERE id = ?', [tag.id]);
+      let exists = false;
+      let projectId = '';
+      try {
+        if (current.goToNextRow()) {
+          exists = true;
+          projectId = current.getString(0);
+        }
+      } finally {
+        current.close();
+      }
+      if (exists && projectId !== tag.projectId) {
+        throw new Error('无法更改标签所属清单');
+      }
+      const versionRow = store.querySqlSync(
+        'SELECT version FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.tag, tag.id]
+      );
+      let version = 0;
+      try {
+        if (versionRow.goToNextRow()) {
+          version = versionRow.getLong(0);
+        }
+      } finally {
+        versionRow.close();
+      }
+      const now = Date.now();
+      const data: TagOrganizerData = {
+        projectId: tag.projectId,
+        name: tag.name,
+        color: tag.color.length > 0 ? tag.color : undefined
+      };
+      store.insertSync('organizer_entities', {
+        kind: OrganizerKind.tag,
+        id: tag.id,
+        data_json: JSON.stringify(data),
+        version: version,
+        modified_at: now,
+        mutation_id: util.generateRandomUUID(),
+        flight_json: '',
+        remote_json: '',
+        error_text: ''
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      const tagRow = store.querySqlSync('SELECT updated_at FROM tags WHERE id = ?', [tag.id]);
+      let currentUpdatedAt = 0;
+      try {
+        if (tagRow.goToNextRow()) {
+          currentUpdatedAt = tagRow.getLong(0);
+        }
+      } finally {
+        tagRow.close();
+      }
+      const tagNow = Math.max(now, currentUpdatedAt + 1);
+      if (exists) {
+        const predicates = new relationalStore.RdbPredicates('tags');
+        predicates.equalTo('id', tag.id);
+        store.updateSync({ name: tag.name, color: tag.color, updated_at: tagNow }, predicates);
+      } else {
+        store.insertSync('tags', {
+          id: tag.id,
+          project_id: tag.projectId,
+          name: tag.name,
+          color: tag.color,
+          updated_at: tagNow
+        }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+    publishTaskChanged('', 'tag-edit', false);
+  }
+
+  deleteAgentTagSync(tagId: string): number {
+    const store = this.requireStore();
+    const tasks = this.getAgentTasksSync(false);
+    const changed: Task[] = [];
+    const now = Date.now();
+    tasks.forEach((task: Task) => {
+      const result = removeTagFromTask(task, tagId, now);
+      if (result.changed) {
+        changed.push(result.task);
+      }
+    });
+    store.beginTransaction();
+    try {
+      const tagResult = store.querySqlSync(
+        'SELECT project_id, name, color FROM tags WHERE id = ?', [tagId]);
+      let tagData: TagOrganizerData | undefined = undefined;
+      try {
+        if (tagResult.goToNextRow()) {
+          tagData = {
+            projectId: tagResult.getString(0),
+            name: tagResult.getString(1),
+            color: tagResult.getString(2) || undefined,
+            deleted: true
+          };
+        }
+      } finally {
+        tagResult.close();
+      }
+      if (tagData === undefined) {
+        throw new Error('标签已不存在');
+      }
+      const versionRow = store.querySqlSync(
+        'SELECT version FROM organizer_entities WHERE kind = ? AND id = ?',
+        [OrganizerKind.tag, tagId]
+      );
+      let version = 0;
+      try {
+        if (versionRow.goToNextRow()) {
+          version = versionRow.getLong(0);
+        }
+      } finally {
+        versionRow.close();
+      }
+      store.insertSync('organizer_entities', {
+        kind: OrganizerKind.tag,
+        id: tagId,
+        data_json: JSON.stringify(tagData),
+        version: version,
+        modified_at: now,
+        mutation_id: util.generateRandomUUID(),
+        flight_json: '',
+        remote_json: '',
+        error_text: ''
+      }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      const tagPredicates = new relationalStore.RdbPredicates('tags');
+      tagPredicates.equalTo('id', tagId);
+      store.deleteSync(tagPredicates);
+      changed.forEach((task: Task) => {
+        const predicates = new relationalStore.RdbPredicates('tasks');
+        predicates.equalTo('id', task.id);
+        store.updateSync(this.toValues(task), predicates);
+      });
+      store.commit();
+    } catch (error) {
+      store.rollBack();
+      throw new Error('Failed to delete tag and clean task references');
+    }
+    changed.forEach((task: Task) => {
+      this.notifyChanged(task, 'tag-delete');
+    });
+    publishTaskChanged('', 'tag-edit', false);
+    return changed.length;
+  }
+
+  upsertAgentFilterSync(filter: SavedTaskFilter): void {
+    const name = normalizeFilterName(filter.name);
+    if (!isValidFilterName(name)) {
+      throw new Error('Invalid task filter name');
+    }
+    this.requireStore().insertSync('task_filters', {
+      id: filter.id,
+      name: name,
+      criteria_json: encodeFilterCriteria(filter.criteria),
+      version: Math.max(1, filter.version),
+      updated_at: filter.updatedAt > 0 ? filter.updatedAt : Date.now(),
+      dirty: 1,
+      deleted: filter.deleted ? 1 : 0
+    }, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+    publishTaskChanged('', 'filter-edit', false);
+  }
+
+  deleteAgentFilterSync(filterId: string): boolean {
+    const filters = this.getAgentFiltersSync();
+    const current = filters.find((filter: SavedTaskFilter) => filter.id === filterId);
+    if (current === undefined) {
+      return false;
+    }
+    const tombstone = current.clone();
+    tombstone.deleted = true;
+    tombstone.version = current.version + 1;
+    tombstone.updatedAt = Date.now();
+    this.upsertAgentFilterSync(tombstone);
+    return true;
   }
 
   getAgentOperationSync(operationId: string): AgentOperationRecord | undefined {
@@ -1844,6 +2344,89 @@ export class TaskRepository {
     }
   }
 
+  restoreAgentTaskSync(taskId: string, expectedVersion: number): Task | undefined {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const task = this.getAgentTaskSync(taskId);
+      if (task === undefined || !task.deleted || task.purgedAt > 0 || task.title.trim().length === 0) {
+        store.rollBack();
+        return undefined;
+      }
+      if (task.version !== expectedVersion) {
+        store.rollBack();
+        return undefined;
+      }
+      const projects = this.getAgentProjectsSync();
+      const projectId = projects.some((project: TaskProject) =>
+        project.id === task.projectId && !project.archived) ? task.projectId : 'inbox';
+      const allowedTags = new Set<string>();
+      this.getAgentTagsSync().forEach((tag: TaskTag) => {
+        if (tag.projectId === projectId) {
+          allowedTags.add(tag.id);
+        }
+      });
+      const active = withTaskProject(task, projectId, allowedTags);
+      const next = withLocalTaskEdit(active, task);
+      next.deleted = false;
+      next.deletedAt = 0;
+      next.purgedAt = 0;
+      const snapshot = parseStoredConflict(task.conflictJson);
+      if (snapshot !== undefined && typeof snapshot.serverEntity.deletedAt === 'string' &&
+        snapshot.serverEntity.deletedAt.length > 0 && (snapshot.serverEntity.version ?? 0) > 0) {
+        next.serverDeleted = true;
+        next.serverVersion = snapshot.serverEntity.version ?? 0;
+        next.serverRevision = Math.max(next.serverRevision, snapshot.revision);
+        next.conflictJson = '';
+      }
+      if (next.serverVersion > 0 && readRestoreIntent(task.restoreJson) === undefined) {
+        const intent: TaskRestoreIntent = {
+          mutationId: util.generateRandomUUID(), projectId: projectId, baseVersion: 0, deletedAt: task.deletedAt,
+          localVersion: task.serverDeleted && !task.dirty && task.conflictJson.length === 0 ? next.version : undefined
+        };
+        next.restoreJson = JSON.stringify(intent);
+      }
+      const predicates = new relationalStore.RdbPredicates('tasks');
+      predicates.equalTo('id', taskId);
+      if (store.updateSync(this.toValues(next), predicates) !== 1) {
+        store.rollBack();
+        return undefined;
+      }
+      store.commit();
+      this.notifyChanged(next, 'agent-restore');
+      return next;
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
+  purgeAgentTaskSync(taskId: string, expectedVersion: number): Task | undefined {
+    const store = this.requireStore();
+    store.beginTransaction();
+    try {
+      const current = this.getAgentTaskSync(taskId);
+      if (current === undefined || !current.deleted || current.purgedAt > 0 ||
+        current.version !== expectedVersion) {
+        store.rollBack();
+        return undefined;
+      }
+      const next = withTrashPurged(current, Date.now());
+      const predicates = new relationalStore.RdbPredicates('tasks');
+      predicates.equalTo('id', taskId);
+      if (store.updateSync(this.toValues(next), predicates) !== 1) {
+        store.rollBack();
+        return undefined;
+      }
+      store.commit();
+      this.notifyChanged(next, 'agent-purge');
+      return next;
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
   async saveTask(task: Task, isNew: boolean): Promise<Task> {    if (isNew) {
       const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);
@@ -1900,9 +2483,20 @@ export class TaskRepository {
     if (task === undefined) {
       return false;
     }
+    if (task.scheduleDate === scheduleDate) {
+      return true;
+    }
     const updated = cloneTask(task);
+    const shift = task.scheduleDate.length > 0 && scheduleDate.length > 0
+      ? daysBetweenIso(task.scheduleDate, scheduleDate)
+      : 0;
     updated.scheduleDate = scheduleDate;
-    updated.scheduleTime = '';
+    if (updated.endDate.length > 0 && shift !== 0) {
+      updated.endDate = addDaysIso(updated.endDate, shift);
+    }
+    if (updated.endDate.length > 0 && updated.endDate < scheduleDate) {
+      updated.endDate = scheduleDate;
+    }
     updated.updatedAt = Date.now();
     updated.version = task.version + 1;
     updated.dirty = true;
@@ -2075,7 +2669,7 @@ export class TaskRepository {
 
   async getProjects(): Promise<TaskProject[]> {
     const result = await this.requireStore().querySql(
-      'SELECT id, name, archived, updated_at, color FROM projects ORDER BY archived ASC, name ASC'
+      'SELECT id, name, archived, updated_at, color, sort, folder_id FROM projects ORDER BY archived ASC, sort ASC, name ASC'
     );
     const items: TaskProject[] = [];
     try {
@@ -2085,13 +2679,81 @@ export class TaskRepository {
           result.getString(result.getColumnIndex('name')),
           result.getLong(result.getColumnIndex('archived')) === 1,
           result.getLong(result.getColumnIndex('updated_at')),
-          result.getString(result.getColumnIndex('color'))
+          result.getString(result.getColumnIndex('color')),
+          result.getLong(result.getColumnIndex('sort')),
+          result.getString(result.getColumnIndex('folder_id'))
         ));
       }
     } finally {
       result.close();
     }
     return items;
+  }
+
+  async upsertSyncFolders(folders: ProjectFolder[]): Promise<void> {
+    if (folders.length === 0) {
+      return;
+    }
+    const generation = this.generation;
+    await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+      this.requireAccount(generation);
+      for (let index = 0; index < folders.length; index += 1) {
+        const folder = folders[index];
+        await transaction.execute(
+          `INSERT INTO project_folders (id, name, icon, parent_id, sort, collapsed, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon,
+           parent_id = excluded.parent_id, sort = excluded.sort, collapsed = excluded.collapsed,
+           updated_at = excluded.updated_at`,
+          [folder.id, folder.name, folder.icon, folder.parentId, folder.sort, folder.collapsed ? 1 : 0,
+            folder.updatedAt]);
+      }
+    });
+  }
+
+  async getProjectFolders(): Promise<ProjectFolder[]> {
+    const result = await this.requireStore().querySql(
+      'SELECT id, name, icon, parent_id, sort, collapsed, updated_at FROM project_folders ORDER BY sort ASC, name ASC'
+    );
+    const items: ProjectFolder[] = [];
+    try {
+      while (result.goToNextRow()) {
+        items.push(new ProjectFolder(
+          result.getString(result.getColumnIndex('id')),
+          result.getString(result.getColumnIndex('name')),
+          result.getString(result.getColumnIndex('icon')),
+          result.getString(result.getColumnIndex('parent_id')),
+          result.getLong(result.getColumnIndex('sort')),
+          result.getLong(result.getColumnIndex('collapsed')) === 1,
+          result.getLong(result.getColumnIndex('updated_at'))
+        ));
+      }
+    } finally {
+      result.close();
+    }
+    return items;
+  }
+
+  async dirtyCategoryCount(): Promise<number> {
+    const result = await this.requireStore().querySql(
+      'SELECT COUNT(*) AS count FROM categories WHERE dirty = 1'
+    );
+    try {
+      return result.goToNextRow() ? result.getLong(result.getColumnIndex('count')) : 0;
+    } finally {
+      result.close();
+    }
+  }
+
+  async dirtyTaskFilterCount(): Promise<number> {
+    const result = await this.requireStore().querySql(
+      'SELECT COUNT(*) AS count FROM task_filters WHERE dirty = 1'
+    );
+    try {
+      return result.goToNextRow() ? result.getLong(result.getColumnIndex('count')) : 0;
+    } finally {
+      result.close();
+    }
   }
 
   async upsertProject(project: TaskProject): Promise<void> {

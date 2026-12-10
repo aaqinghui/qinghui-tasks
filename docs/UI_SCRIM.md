@@ -88,6 +88,9 @@ HarmonyOS 宿主读取，Android 因为整窗绘制天然覆盖两条系统栏�
 | `CalendarFilterSheet.kt` | 日历/矩阵筛选 |
 | `TaskQuickActionsSheet.kt` | 任务行快捷操作 |
 | `RepeatSettingsSheet.kt` | 日期时间面板内的重复设置 |
+| `design/QhContextMenu.kt` | 长按任务/对象的底部操作菜单 |
+| `AgentApprovalSheet.kt` | Agent 工具执行审批 |
+| `AgentProviderSettingsPage.kt` | Agent 提供商设置 |
 
 - 修复前：`decorFitsSystemWindows` 由调用点决定，5 个宿主遮罩停在系统栏内；所有宿主都保留
   平台 dim，和自绘遮罩叠成约 0.71–0.74；非 edge-to-edge 宿主还带平台窗口动画。
@@ -165,16 +168,19 @@ HarmonyOS 宿主读取，Android 因为整窗绘制天然覆盖两条系统栏�
 
 ### 4.4 底部操作菜单
 
-- 宿主：`harmony/entry/src/main/ets/components/QhMenu.ets` 的 `bindSheet` 分支。
+- 宿主：`harmony/entry/src/main/ets/components/QhMenu.ets` 和
+  `QhAgentModelMenu.ets` 的 `bindSheet` 分支。
 - 修复前：系统 mask 使用 0.64/0.72，状态栏不参与。
 - 现在：mask 使用 0.32 token；打开期间注册系统栏遮罩，只压暗状态栏，导航栏保留面板底色。
 
 ### 4.5 系统自定义对话框
 
 - 宿主：`harmony/entry/src/main/ets/components/QhDialogWindow.ets`，`promptAction.openCustomDialog`。
-- 入口：设置/“我的”的“关于清辉清单”。
+- 入口：设置/“我的”的“关于清辉清单”，以及 Agent 的审批、删除、上下文和思考等系统窗口；
+  支持居中、全屏和底部三种模式。
 - 修复前：系统 mask 0.64/0.72，系统栏不参与。
-- 现在：mask 0.32；打开期间注册上下两条系统栏，关闭时释放。
+- 现在：mask 0.32；居中/全屏模式注册上下两条系统栏，底部模式按底部菜单只压暗状态栏，
+  关闭时释放。
 
 ### 4.6 未使用遮罩的层
 

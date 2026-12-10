@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.data.LunarCalendar
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -57,6 +58,14 @@ internal fun repeatRuleLabel(raw: String): String {
                 "每年 ${months.optInt(0)}月${days.optInt(0)}日"
             } else if (interval == 1) "每年" else "每 $interval 年"
         }
+        "yearly_lunar" -> {
+            val prefix = if (interval == 1) "每年" else "每 $interval 年"
+            prefix + LunarCalendar.repeatLabel(
+                config.optInt("lunarMonth", 0),
+                config.optInt("lunarDay", 0),
+                config.optBoolean("lunarLeap", false),
+            )
+        }
         else -> "其他重复规则"
     }
     val ending = when (config.optString("endType", "never")) {
@@ -77,7 +86,8 @@ internal fun simpleRepeatConfig(type: String, date: String, previousJson: String
         .put("endType", "never")
     listOf(
         "weekDays", "monthDays", "months", "monthlyRepeatMode", "monthlyWeekRules",
-        "monthlyWeekOrder", "monthlyWeekday", "endDate", "endCount", "ebbinghausPattern", "lunarDay", "lunarMonth",
+        "monthlyWeekOrder", "monthlyWeekday", "endDate", "endCount", "ebbinghausPattern",
+        "lunarDay", "lunarMonth", "lunarLeap",
     ).forEach { key -> config.remove(key) }
     when (type) {
         "weekly" -> config.put("weekDays", JSONArray().put(baseDate.dayOfWeek.value % 7))
@@ -86,8 +96,80 @@ internal fun simpleRepeatConfig(type: String, date: String, previousJson: String
             config.put("months", JSONArray().put(baseDate.monthValue))
             config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
         }
+        "yearly_lunar" -> {
+            val lunar = LunarCalendar.fromSolar(baseDate)
+            if (lunar != null) {
+                config.put("lunarMonth", lunar.month)
+                config.put("lunarDay", lunar.day)
+                config.put("lunarLeap", lunar.isLeapMonth)
+            } else {
+                // Outside the 1900-2100 lunar table, keep the rule usable as a solar yearly one.
+                config.put("type", "yearly")
+                config.put("months", JSONArray().put(baseDate.monthValue))
+                config.put("monthDays", JSONArray().put(baseDate.dayOfMonth))
+            }
+        }
     }
     return config.toString()
+}
+
+/** Keep map-based agent repeat anchors aligned with a changed task date. */
+internal fun syncRepeatAnchorMap(repeat: Map<String, Any?>?, dueDate: String): Map<String, Any?>? {
+    if (repeat == null || repeat["enabled"] != true) return repeat
+    val date = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return repeat
+    return when (repeat["type"]) {
+        "yearly" -> repeat + mapOf(
+            "months" to listOf(date.monthValue),
+            "monthDays" to listOf(date.dayOfMonth),
+        )
+        "yearly_lunar" -> {
+            val lunar = LunarCalendar.fromSolar(date) ?: return repeat
+            repeat + mapOf(
+                "lunarMonth" to lunar.month,
+                "lunarDay" to lunar.day,
+                "lunarLeap" to lunar.isLeapMonth,
+            )
+        }
+        else -> repeat
+    }
+}
+
+/** Validate an agent-supplied lunar repeat against the task date. */
+internal fun validateLunarRepeat(repeat: Map<String, Any?>?, dueDate: String): String? {
+    if (repeat == null || repeat["enabled"] != true || repeat["type"] != "yearly_lunar") return null
+    val month = (repeat["lunarMonth"] as? Number)?.toInt() ?: return "农历重复缺少月份"
+    val day = (repeat["lunarDay"] as? Number)?.toInt() ?: return "农历重复缺少日期"
+    if (month !in 1..12 || day !in 1..30) return "农历月份需在 1–12，日期需在 1–30"
+    val leap = repeat["lunarLeap"] == true
+    val base = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return "农历重复需要任务日期"
+    val lunar = LunarCalendar.fromSolar(base) ?: return "任务日期超出农历支持范围"
+    if (lunar.month != month || lunar.day != day || lunar.isLeapMonth != leap) {
+        return "任务日期与农历重复不一致"
+    }
+    return null
+}
+
+/** Keep yearly repeat anchors in step when the task date changes before saving. */
+internal fun syncRepeatDateAnchor(raw: String, date: String): String {
+    if (raw.isBlank()) return raw
+    val config = runCatching { JSONObject(raw) }.getOrNull() ?: return raw
+    if (!config.optBoolean("enabled", false)) return raw
+    val baseDate = runCatching { LocalDate.parse(date) }.getOrNull() ?: return raw
+    return when (config.optString("type")) {
+        "yearly" -> config
+            .put("months", JSONArray().put(baseDate.monthValue))
+            .put("monthDays", JSONArray().put(baseDate.dayOfMonth))
+            .toString()
+        "yearly_lunar" -> {
+            val lunar = LunarCalendar.fromSolar(baseDate) ?: return raw
+            config
+                .put("lunarMonth", lunar.month)
+                .put("lunarDay", lunar.day)
+                .put("lunarLeap", lunar.isLeapMonth)
+                .toString()
+        }
+        else -> raw
+    }
 }
 
 internal fun appendReminderTime(raw: String, time: String): String {

@@ -5,6 +5,7 @@ import (
 	"net/http/cookiejar"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAdminSessionAuditAndDeviceLogin(t *testing.T) {
@@ -42,8 +43,12 @@ func TestAdminSessionAuditAndDeviceLogin(t *testing.T) {
 		t.Fatalf("unexpected me: %#v", me)
 	}
 
+	from := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	to := time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02")
+	rangeQuery := "?from=" + from + "&to=" + to
+
 	status, overview, raw := requestJSON(t, client, http.MethodGet,
-		server.URL+"/admin/api/v1/overview?from=2026-11-01&to=2026-11-29", nil, nil)
+		server.URL+"/admin/api/v1/overview"+rangeQuery, nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("overview = %d %s", status, raw)
 	}
@@ -53,7 +58,7 @@ func TestAdminSessionAuditAndDeviceLogin(t *testing.T) {
 	}
 
 	status, invocations, raw := requestJSON(t, client, http.MethodGet,
-		server.URL+"/admin/api/v1/cli-invocations?from=2026-11-01&to=2026-11-29", nil, nil)
+		server.URL+"/admin/api/v1/cli-invocations"+rangeQuery, nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("cli invocations = %d %s", status, raw)
 	}

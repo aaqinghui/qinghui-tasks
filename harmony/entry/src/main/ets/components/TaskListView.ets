@@ -12,6 +12,7 @@ import {
   TaskTag,
   TaskViewData
 } from '../data/TaskModels';
+import { BoardColumn } from '../data/OrganizerModels';
 import { QhEmptyState, QhSectionHeader } from './QhBusiness';
 import { QhTaskRow } from './QhTaskRow';
 import { TASK_LIST_VIEWPORT_ID, TaskDragRect, TaskListReorder } from './TaskListReorder';
@@ -47,6 +48,7 @@ export struct TaskListView {
   @Param data: TaskViewData = new TaskViewData();
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
+  @Param kanbanColumns: BoardColumn[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
@@ -427,6 +429,7 @@ export struct TaskListView {
                   group: group,
                   categories: this.categories,
                   tags: this.tags,
+                  kanbanColumns: this.kanbanColumns,
                   today: this.today,
                   dark: this.dark,
                   largeFont: this.largeFont,
@@ -470,6 +473,7 @@ export struct TaskListView {
               tasks: this.visibleData.overdue,
               categories: this.categories,
               tags: this.tags,
+            kanbanColumns: this.kanbanColumns,
               today: this.today,
               dark: this.dark,
               largeFont: this.largeFont,
@@ -548,6 +552,7 @@ struct TaskSectionCard {
   @Param tasks: Task[] = [];
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
+  @Param kanbanColumns: BoardColumn[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
@@ -622,6 +627,7 @@ struct TaskSectionCard {
             },
             categories: this.categories,
             tags: this.tags,
+            kanbanColumns: this.kanbanColumns,
             today: this.today,
             dark: this.dark,
             largeFont: this.largeFont,
@@ -651,6 +657,7 @@ struct FutureGroupCard {
   @Param group: FutureTaskGroup = new FutureTaskGroup('', '');
   @Param categories: TaskCategory[] = [];
   @Param tags: TaskTag[] = [];
+  @Param kanbanColumns: BoardColumn[] = [];
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;

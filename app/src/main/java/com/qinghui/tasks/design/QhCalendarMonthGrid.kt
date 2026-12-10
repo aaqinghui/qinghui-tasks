@@ -9,13 +9,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -50,11 +54,14 @@ import androidx.compose.ui.unit.sp
 import com.qinghui.tasks.Blue
 import com.qinghui.tasks.CalendarDisplaySettings
 import com.qinghui.tasks.Green
+import com.qinghui.tasks.HolidayRed
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.calendarMonthCellSlotHeight
 import com.qinghui.tasks.calendarTaskDisplayTitle
+import com.qinghui.tasks.data.LunarDayAnnotation
+import com.qinghui.tasks.data.LunarDayBadge
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.isExternalCalendarTask
@@ -76,6 +83,8 @@ internal fun QhCalendarMonthGrid(
     rowHeight: Dp,
     onDateSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    annotations: Map<LocalDate, LunarDayAnnotation> = emptyMap(),
+    annotatedHeading: Boolean = false,
     showWeekDivider: Boolean = false,
 ) {
     val dates = remember(month) { monthGridDates(month) }
@@ -90,6 +99,8 @@ internal fun QhCalendarMonthGrid(
                 categories = categories,
                 schedule = schedule,
                 display = display,
+                annotations = annotations,
+                annotatedHeading = annotatedHeading,
                 expansion = expansion,
                 headingHeight = headingHeight,
                 onDateSelect = onDateSelect,
@@ -113,6 +124,8 @@ internal fun QhCalendarWeekRow(
     headingHeight: Dp,
     onDateSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    annotations: Map<LocalDate, LunarDayAnnotation> = emptyMap(),
+    annotatedHeading: Boolean = false,
     showTopDivider: Boolean = true,
 ) {
     val weeklyRule = (qhStyle(QhRole.Line).accent?.emphasis ?: com.qinghui.tasks.Line).copy(alpha = 0.65f)
@@ -131,6 +144,8 @@ internal fun QhCalendarWeekRow(
                 categories = categories,
                 schedule = schedule,
                 display = display,
+                annotation = annotations[day],
+                annotatedHeading = annotatedHeading,
                 expansion = expansion,
                 headingHeight = headingHeight,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -165,6 +180,8 @@ internal fun QhCalendarDayCell(
     headingHeight: Dp,
     modifier: Modifier,
     onSelect: (String) -> Unit,
+    annotation: LunarDayAnnotation? = null,
+    annotatedHeading: Boolean = false,
 ) {
     val dateStyle = qhStyle(QhRole.Date)
     val left = qhMonthDatesStartAligned()
@@ -175,11 +192,39 @@ internal fun QhCalendarDayCell(
         inMonth -> Ink
         else -> Muted
     }
+    val secondary = annotation?.secondary.orEmpty()
+    val badge = annotation?.badge
+    val badgeLabel = when (badge) {
+        LunarDayBadge.Rest -> "休"
+        LunarDayBadge.Work -> "班"
+        null -> ""
+    }
+    // Keep the secondary line subordinate to the date and cap its growth so 3-5 character
+    // holiday names still fit in a 7-column month cell at large system font sizes.
+    val fontScale = LocalDensity.current.fontScale
+    val secondaryScale = minOf(fontScale, 1.25f)
+    val secondaryFontSize = (10f * secondaryScale / fontScale).sp
+    val secondaryLineHeight = (13f * secondaryScale / fontScale).sp
+    val badgeScale = minOf(fontScale, 1f)
+    val badgeFontSize = (9f * badgeScale / fontScale).sp
+    val badgeLineHeight = (11f * badgeScale / fontScale).sp
+    // Annotated days trade a slightly smaller circle for the secondary line below it.
+    val dateCircle = when {
+        annotatedHeading && headingHeight >= 48.dp -> 36.dp
+        annotatedHeading -> 30.dp
+        headingHeight > 40.dp -> 40.dp
+        else -> 30.dp
+    }
     Column(
         modifier.testTag("month-day-$date").semantics(mergeDescendants = true) {
             this.selected = selected
-            contentDescription = "$date，${tasks.size}项日程" +
-                tasks.take(6).joinToString(prefix = "，") { it.title }
+            contentDescription = buildString {
+                append(date)
+                if (secondary.isNotEmpty()) append("，").append(secondary)
+                if (badgeLabel.isNotEmpty()) append("，").append(badgeLabel)
+                append("，").append(tasks.size).append("项日程")
+                tasks.take(6).forEach { append("，").append(it.title) }
+            }
         }.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -192,21 +237,67 @@ internal fun QhCalendarDayCell(
             Modifier.fillMaxWidth().height(headingHeight).padding(start = if (left) QhSpacing.xxs else 0.dp),
             contentAlignment = if (left) Alignment.CenterStart else Alignment.Center,
         ) {
-            Box(
-                Modifier.size(dateStyle.space(if (headingHeight > 40.dp) 40.dp else 30.dp))
-                    .clip(pill)
-                    .then(when {
-                        selected -> Modifier.background(primary)
-                        today -> Modifier.border(1.25.dp, dateStyle.accent?.emphasis ?: Blue, pill)
-                        else -> Modifier
-                    }),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = if (left) Alignment.Start else Alignment.CenterHorizontally,
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (left) Arrangement.Start else Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(dateStyle.space(dateCircle))
+                            .clip(pill)
+                            .then(when {
+                                selected -> Modifier.background(primary)
+                                today -> Modifier.border(1.25.dp, dateStyle.accent?.emphasis ?: Blue, pill)
+                                else -> Modifier
+                            }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            date.dayOfMonth.toString(),
+                            color = foreground,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+                if (secondary.isNotEmpty()) {
+                    Text(
+                        secondary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp),
+                        color = when {
+                            !inMonth -> Muted
+                            annotation?.statutoryHoliday == true -> HolidayRed
+                            !annotation?.holidayName.isNullOrEmpty() -> Ink
+                            else -> MutedStrong
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = secondaryFontSize,
+                            lineHeight = secondaryLineHeight,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = if (left) TextAlign.Start else TextAlign.Center,
+                    )
+                } else if (annotatedHeading) {
+                    // Keep every date circle on the same baseline when only some cells carry text.
+                    Spacer(Modifier.height(with(LocalDensity.current) { secondaryLineHeight.toDp() }))
+                }
+            }
+            if (badgeLabel.isNotEmpty()) {
                 Text(
-                    date.dayOfMonth.toString(),
-                    color = foreground,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected || today) FontWeight.SemiBold else FontWeight.Normal,
+                    badgeLabel,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 1.dp),
+                    color = if (badge == LunarDayBadge.Rest) HolidayRed else MutedStrong,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = badgeFontSize,
+                        lineHeight = badgeLineHeight,
+                    ),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
                 )
             }
         }
@@ -316,7 +407,8 @@ internal fun QhCalendarTaskMarks(
         onDrawBehind {
             val fraction = if (schedule) expansion.value else 1f
             val expanded = schedule && fraction >= 1f
-            val showTaskBars = QhInteractionRules.calendarMonthShowsTaskBars(expanded)
+            val showTaskBars = QhInteractionRules.calendarMonthShowsTaskBars(expanded) &&
+                slotHeight >= 8.dp.toPx()
             val dot = QhInteractionRules.calendarTaskDotSize.dp.toPx()
             val dotCount = minOf(QhInteractionRules.calendarTaskMaxDots, tasks.size)
             val slots = if (showTaskBars) maxOf(slotCount, dotCount) else dotCount

@@ -10,7 +10,9 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 19) {
+) : SQLiteOpenHelper(context, databaseName, null, 21) {
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE tasks (
@@ -24,6 +26,8 @@ class TaskDatabase(
                 due_time TEXT NOT NULL DEFAULT '',
                 end_date TEXT NOT NULL DEFAULT '',
                 end_time TEXT NOT NULL DEFAULT '',
+                timezone TEXT NOT NULL DEFAULT '',
+                all_day INTEGER NOT NULL DEFAULT -1,
                 url TEXT NOT NULL DEFAULT '',
                 reminder_times_json TEXT NOT NULL DEFAULT '',
                 repeat_json TEXT NOT NULL DEFAULT '',
@@ -59,6 +63,8 @@ class TaskDatabase(
         OrganizerStore.createTables(db)
         createTaskOutbox(db)
         createAgentOperations(db)
+        SqliteMetadataDao.createTables(db)
+        MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -244,9 +250,27 @@ class TaskDatabase(
         if (oldVersion < 19) {
             createAgentOperations(db)
         }
+        if (oldVersion < 20) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN all_day INTEGER NOT NULL DEFAULT -1")
+        }
+        if (oldVersion < 21) {
+            SqliteMetadataDao.createTables(db)
+            MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
+
+    /**
+     * Metadata DAO backed by this database. The first access also finishes the legacy
+     * SharedPreferences backfill if it did not run during create/upgrade.
+     */
+    internal fun metadata(): MetadataDao {
+        val dao = SqliteMetadataDao(writableDatabase)
+        MetadataBootstrap.initialize(dao) { AndroidMetadataPreferences.read(appContext) }
+        return dao
+    }
 
     private fun restoreKnownCompletionTimes(db: SQLiteDatabase) {
         val known = buildList {
@@ -512,6 +536,22 @@ class TaskDatabase(
         }
     }
 
+    /** The server confirmed the task was permanently deleted, so a queued restore can never succeed. */
+    internal fun purgeAfterServerRejection(entry: TaskOutboxEntry, now: Long) = transaction { db ->
+        if (outboxEntry(db, entry.taskId) == entry) {
+            db.delete("task_http_outbox", "task_id = ?", arrayOf(entry.taskId))
+        }
+        findById(db, entry.taskId)?.takeIf { it.deleted }?.let { current ->
+            putTask(db, current.copy(
+                purgedAt = now,
+                restorePending = false,
+                dirty = false,
+                httpConflictRemoteJson = "",
+                httpConflictRemoteDeleted = true,
+            ))
+        }
+    }
+
     private fun outboxEntry(db: SQLiteDatabase, id: String): TaskOutboxEntry? =
         db.query("task_http_outbox", null, "task_id = ?", arrayOf(id), null, null, null).use { cursor ->
             if (cursor.moveToFirst()) TaskOutboxEntry(id, cursor.getLong(1), cursor.getString(2)) else null
@@ -676,6 +716,8 @@ class TaskDatabase(
         put("due_time", dueTime)
         put("end_date", endDate)
         put("end_time", endTime)
+        put("timezone", timezone)
+        put("all_day", if (allDay) 1 else 0)
         put("url", url)
         put("reminder_times_json", reminderTimesJson)
         put("repeat_json", repeatJson)
@@ -717,6 +759,8 @@ class TaskDatabase(
         dueTime = getString(getColumnIndexOrThrow("due_time")),
         endDate = getString(getColumnIndexOrThrow("end_date")),
         endTime = getString(getColumnIndexOrThrow("end_time")),
+        timezone = getString(getColumnIndexOrThrow("timezone")),
+        allDay = readAllDay(getColumnIndexOrThrow("all_day")),
         url = getString(getColumnIndexOrThrow("url")),
         reminderTimesJson = getString(getColumnIndexOrThrow("reminder_times_json")),
         repeatJson = getString(getColumnIndexOrThrow("repeat_json")),
@@ -746,6 +790,13 @@ class TaskDatabase(
         httpConflictRemoteJson = getString(getColumnIndexOrThrow("http_conflict_remote_json")),
         httpConflictRemoteDeleted = getInt(getColumnIndexOrThrow("http_conflict_remote_deleted")) != 0,
     )
+
+    private fun Cursor.readAllDay(index: Int): Boolean {
+        val stored = getInt(index)
+        if (stored >= 0) return stored != 0
+        return getString(getColumnIndexOrThrow("due_time")).isBlank() &&
+            getString(getColumnIndexOrThrow("end_time")).isBlank()
+    }
 
     private fun findById(db: SQLiteDatabase, id: String): Task? = db.query(
         "tasks", null, "id = ?", arrayOf(id), null, null, null,

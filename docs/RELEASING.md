@@ -4,6 +4,13 @@
 顺序。更新日志格式见[模板](releases/TEMPLATE.md)；CLI/Skill 的独立发布细节见
 [Agent 发布 Runbook](AGENT_RELEASE_RUNBOOK.md)。
 
+## 0. 用户验收门禁
+
+- “准备版本”“看发布流程”“打个候选包”只输出候选构建和发布方案，不等于发布。
+- 没有用户当轮明确的“推送 / 打 tag / 发布 / 可以发”指令，不得 push、打 tag、创建 GitHub Release，也不得在 `docs/releases/<tag>.md` 写“发布日期”。
+- 用户未完成验收时，release 记录状态写“候选/未发布”，`versionCode` 和更新日志可以准备，但不得对外分发。
+- 发布前确认：用户验收结论、最终树门禁、版本码唯一、签名/哈希、更新日志模块齐全、CLI/Skill 是否需要先发。
+
 ## 1. 分支模型
 
 `main` 仍然是唯一主干和集成来源。功能先合入 `main`，发版时再切一个短生命周期的
@@ -27,10 +34,10 @@ main ──●──●──●──●──●──●──●
    - `docs/DELIVERY.md` 交付记录；
    - 发版阻塞的修复。
 4. release 分支不再合入新功能。需要新功能时，先合入 `main`，再决定是否进入下一版。
-5. 在 release 分支完成测试和构建后打 `vX.Y.Z` tag，由 GitHub Actions 发布。
+5. 在 release 分支完成测试和构建，并取得用户当轮明确的发布指令后打 `vX.Y.Z` tag，由 GitHub Actions 发布。
 6. 发版完成后把 release 分支合回 `main`，再删除 release 分支。
-7. 不需要冻结/集中验收时，可以直接在 `main` 上打 tag，但仍要先完成同样的测试和
-   更新日志。
+7. 不需要冻结/集中验收时，可以直接在 `main` 上打 tag，但仍要先完成同样的测试、
+   更新日志和用户验收门禁。
 
 ## 2. 版本规则
 

@@ -5,6 +5,12 @@ export const BACKGROUND_SYNC_MIN_CYCLE_MS: number = 2 * 60 * 60 * 1000;
 export const BACKGROUND_SYNC_REPEAT_CYCLE_MS: number = BACKGROUND_SYNC_MIN_CYCLE_MS;
 export const BACKGROUND_SYNC_NETWORK_ANY: string = 'any';
 
+export class AutoSyncTarget {
+  static readonly none: string = 'none';
+  static readonly http: string = 'http';
+  static readonly s3: string = 's3';
+}
+
 export class BackgroundSyncWorkSpec {
   workId: number;
   bundleName: string;
@@ -40,15 +46,18 @@ export class BackgroundSyncDecision {
   shouldRegister: boolean;
   shouldCancel: boolean;
   reason: string;
+  target: string;
 
   constructor(
     shouldRegister: boolean = false,
     shouldCancel: boolean = true,
-    reason: string = ''
+    reason: string = '',
+    target: string = AutoSyncTarget.none
   ) {
     this.shouldRegister = shouldRegister;
     this.shouldCancel = shouldCancel;
     this.reason = reason;
+    this.target = target;
   }
 }
 
@@ -56,15 +65,18 @@ export class BackgroundWakeDecision {
   shouldSync: boolean;
   shouldCancelWork: boolean;
   reason: string;
+  target: string;
 
   constructor(
     shouldSync: boolean = false,
     shouldCancelWork: boolean = false,
-    reason: string = ''
+    reason: string = '',
+    target: string = AutoSyncTarget.none
   ) {
     this.shouldSync = shouldSync;
     this.shouldCancelWork = shouldCancelWork;
     this.reason = reason;
+    this.target = target;
   }
 }
 
@@ -74,40 +86,119 @@ export class BackgroundPostRunAction {
   static readonly cancelWork: string = 'cancel_work';
 }
 
+/**
+ * HTTP owns automatic sync whenever it is logged in and enabled. S3 only takes over
+ * when HTTP does not claim the run, so the two transports never fire for one wake-up.
+ * A logged-in HTTP account with a missing session cancels instead of falling back to
+ * S3: the account-scoped S3 scope is not the active data path.
+ */
+export function resolveAutoSyncTarget(
+  httpAutoSyncEnabled: boolean,
+  authenticated: boolean,
+  accountAvailable: boolean,
+  sessionAvailable: boolean,
+  s3Configured: boolean,
+  s3AutoSyncEnabled: boolean
+): string {
+  if (httpAutoSyncEnabled && authenticated && accountAvailable) {
+    return sessionAvailable ? AutoSyncTarget.http : AutoSyncTarget.none;
+  }
+  if (s3Configured && s3AutoSyncEnabled) {
+    return AutoSyncTarget.s3;
+  }
+  return AutoSyncTarget.none;
+}
+
+export function autoSyncPreference(value: boolean | undefined): boolean {
+  return typeof value === 'boolean' ? value : true;
+}
+
+function noTargetReason(
+  httpAutoSyncEnabled: boolean,
+  authenticated: boolean,
+  accountAvailable: boolean,
+  sessionAvailable: boolean,
+  s3AutoSyncEnabled: boolean,
+  wake: boolean
+): string {
+  if (httpAutoSyncEnabled && authenticated && accountAvailable && !sessionAvailable) {
+    return 'session-unavailable';
+  }
+  if (!httpAutoSyncEnabled && !s3AutoSyncEnabled) {
+    return 'auto-sync-disabled';
+  }
+  if (!authenticated || !accountAvailable) {
+    return wake ? 'no-session' : 'logged-out';
+  }
+  return 'no-target';
+}
+
 export function backgroundSyncDecision(
   autoSyncEnabled: boolean,
   authenticated: boolean,
   accountAvailable: boolean,
-  sessionAvailable: boolean
+  sessionAvailable: boolean,
+  s3Configured: boolean = false,
+  s3AutoSyncEnabled: boolean = false
 ): BackgroundSyncDecision {
-  if (!autoSyncEnabled) {
-    return new BackgroundSyncDecision(false, true, 'auto-sync-disabled');
+  const target = resolveAutoSyncTarget(
+    autoSyncEnabled,
+    authenticated,
+    accountAvailable,
+    sessionAvailable,
+    s3Configured,
+    s3AutoSyncEnabled
+  );
+  if (target !== AutoSyncTarget.none) {
+    return new BackgroundSyncDecision(true, false, target, target);
   }
-  if (!authenticated || !accountAvailable) {
-    return new BackgroundSyncDecision(false, true, 'logged-out');
-  }
-  if (!sessionAvailable) {
-    return new BackgroundSyncDecision(false, true, 'session-unavailable');
-  }
-  return new BackgroundSyncDecision(true, false, 'eligible');
+  return new BackgroundSyncDecision(
+    false,
+    true,
+    noTargetReason(
+      autoSyncEnabled,
+      authenticated,
+      accountAvailable,
+      sessionAvailable,
+      s3AutoSyncEnabled,
+      false
+    ),
+    AutoSyncTarget.none
+  );
 }
 
 export function backgroundWakeDecision(
   autoSyncEnabled: boolean,
   authenticated: boolean,
   accountAvailable: boolean,
-  sessionAvailable: boolean
+  sessionAvailable: boolean,
+  s3Configured: boolean = false,
+  s3AutoSyncEnabled: boolean = false
 ): BackgroundWakeDecision {
-  if (!autoSyncEnabled) {
-    return new BackgroundWakeDecision(false, true, 'auto-sync-disabled');
+  const target = resolveAutoSyncTarget(
+    autoSyncEnabled,
+    authenticated,
+    accountAvailable,
+    sessionAvailable,
+    s3Configured,
+    s3AutoSyncEnabled
+  );
+  if (target !== AutoSyncTarget.none) {
+    return new BackgroundWakeDecision(true, false, target, target);
   }
-  if (!authenticated || !accountAvailable) {
-    return new BackgroundWakeDecision(false, true, 'no-session');
-  }
-  if (!sessionAvailable) {
-    return new BackgroundWakeDecision(false, true, 'session-unavailable');
-  }
-  return new BackgroundWakeDecision(true, false, 'ready');
+  return new BackgroundWakeDecision(
+    false,
+    true,
+    noTargetReason(
+      autoSyncEnabled,
+      authenticated,
+      accountAvailable,
+      sessionAvailable,
+      s3AutoSyncEnabled,
+      true
+    ),
+    AutoSyncTarget.none
+  );
 }
 
 export function backgroundPostRunAction(status: string): string {

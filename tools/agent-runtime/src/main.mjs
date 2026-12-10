@@ -1,6 +1,4 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { createModels, InMemoryCredentialStore } from "@earendil-works/pi-ai";
-import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 import {
   Harness,
   createRegistry,
@@ -10,19 +8,48 @@ import {
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import { MemoryStorage } from "@earendil-works/pi-durable/storage/memory";
 import { arr, bool, num, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import {
+  activeModel,
+  buildCatalog,
+  createRuntimeModels,
+  resolveThinkingLevel,
+} from "./catalog.mjs";
+import { normalizeConfig } from "./config.mjs";
+import { createCurrentTimeTool } from "./current-time-tool.mjs";
+import { buildInstructions, normalizeEnabledTools } from "./instructions.mjs";
 import { markdownToAst } from "./markdown.mjs";
+import {
+  applyLiveToolStatuses,
+  buildSnapshotMessages,
+  buildStreamingMessage,
+  toolResultData,
+  toolResultsFromEntries,
+} from "./snapshot.mjs";
+import { buildApprovalPreview, previewApproval, projectsOf } from "./tools.mjs";
+import { fetchRemoteModels } from "./remote-models.mjs";
 
 const context = BACKGROUND_CONTEXT;
-const DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
-const DEFAULT_MODEL = "deepseek-v4.1-flash";
 const DATABASE_NAME = "qh-agent-v1";
 const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
 const MARKDOWN_INTERVAL_MS = 120;
 
+/** Every native tool that writes business data should request a background sync. */
+const SYNC_TRIGGER_TOOLS = [
+  "task_create", "task_update", "task_complete", "task_move", "task_delete",
+  "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
+  "project_create", "project_update",
+  "category_create", "category_update", "category_delete",
+  "tag_create", "tag_update", "tag_delete",
+  "filter_create", "filter_update", "filter_delete",
+];
+
 let state = null;
 let starting = null;
 let requestSequence = 0;
+let activeRequestId = "";
+const stoppedRequests = new Set();
 let httpSequence = 0;
+let previewSequence = 0;
 let lastFailureSignature = "";
 let taskResultsInitialized = false;
 const announcedTaskChanges = new Set();
@@ -171,120 +198,71 @@ if (typeof globalThis.addEventListener === "function") {
 }
 
 function readConfig() {
+  let raw = {};
   if (globalThis.__QH_AGENT_CONFIG__) {
-    return globalThis.__QH_AGENT_CONFIG__;
-  }
-  if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
+    raw = typeof globalThis.__QH_AGENT_CONFIG__ === "string"
+      ? JSON.parse(globalThis.__QH_AGENT_CONFIG__)
+      : globalThis.__QH_AGENT_CONFIG__;
+  } else if (typeof globalThis.QhHost !== "undefined" && globalThis.QhHost &&
       typeof globalThis.QhHost.getConfig === "function") {
-    const raw = globalThis.QhHost.getConfig();
-    if (typeof raw === "string" && raw.length > 0) {
-      return JSON.parse(raw);
+    const value = globalThis.QhHost.getConfig();
+    if (typeof value === "string" && value.length > 0) {
+      raw = JSON.parse(value);
+    } else if (value && typeof value === "object") {
+      raw = value;
     }
   }
-  return {};
+  return normalizeConfig(raw);
 }
 
-function timezone(config) {
-  return config.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
-}
+let runtimeModels = null;
+const metadataProjects = new Map();
+const approvalPreviews = new Map();
 
-function today(config) {
-  const now = config.now ? new Date(config.now) : new Date();
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone(config),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-
-function instructions(config) {
-  return [
-    "你是清辉清单的助手。",
-    `当前时间：${config.now || new Date().toISOString()}，时区：${timezone(config)}，今天：${today(config)}。`,
-    "用户要求创建、修改、完成、移动或删除任务时，直接调用对应工具；不要编造任务 ID。",
-    "涉及相对日期（今天、明天、下周）时，按上面的时区换算成 YYYY-MM-DD 和 HH:mm。",
-    "写操作会由宿主逐次审批；用户拒绝后会收到错误结果，请如实说明，不要重试。",
-    "回答使用简洁中文；创建或修改任务后，用业务卡字段复述标题、日期时间和清单。",
-  ].join("\n");
-}
-
-function textOf(message) {
-  if (!message || !Array.isArray(message.content)) {
-    return "";
-  }
-  return message.content
-    .filter((block) => block && block.type === "text" && typeof block.text === "string")
-    .map((block) => block.text)
-    .join("");
-}
-
-function messagesFromEntries(entries) {
-  const messages = [];
+function rememberMetadata(entries) {
   for (const entry of entries) {
-    if (!entry || !Array.isArray(entry.model) || entry.model.length === 0) {
+    if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) ||
+        entry.model.length === 0) {
       continue;
     }
     const message = entry.model[0];
-    if (entry.kind === "pi.user" && typeof message.content === "string") {
-      messages.push({ id: String(entry.id), role: "user", text: message.content });
-    } else if (entry.kind === "pi.assistant") {
-      const toolNames = Array.isArray(message.content)
-        ? message.content.filter((block) => block.type === "toolCall").map((block) => block.name)
-        : [];
-      messages.push({
-        id: String(entry.id),
-        role: "assistant",
-        text: textOf(message),
-        toolNames,
-      });
-    }
-  }
-  return messages.slice(-100);
-}
-
-function resultsFromEntries(entries) {
-  const results = [];
-  for (const entry of entries) {
-    if (!entry || entry.kind !== "pi.tool-result" || !Array.isArray(entry.model) || entry.model.length === 0) {
+    if (!message || message.toolName !== "metadata_list") {
       continue;
     }
-    const message = entry.model[0];
-    let data = message.details && typeof message.details === "object" ? message.details : {};
-    if (!data.task && Array.isArray(message.content)) {
-      const text = message.content.find((block) => block.type === "text" && typeof block.text === "string");
-      if (text) {
-        try {
-          const parsed = JSON.parse(text.text);
-          if (parsed && typeof parsed === "object") {
-            data = parsed;
-          }
-        } catch (_) {
-          // Non-JSON tool output has no business card.
-        }
+    const projects = projectsOf(toolResultData(message));
+    if (!projects) {
+      continue;
+    }
+    for (const project of projects) {
+      if (project && typeof project.id === "string" && typeof project.name === "string" &&
+          project.name.length > 0) {
+        metadataProjects.set(project.id, project.name);
       }
     }
-    const task = data.task && typeof data.task === "object" ? data.task : null;
-    if (!task && data.deleted !== true) {
-      continue;
-    }
-    results.push({
-      callId: message.toolCallId || "",
-      toolName: message.toolName || "",
-      isError: message.isError === true,
-      deleted: data.deleted === true,
-      task: task ? {
-        id: task.id || "",
-        title: task.title || "",
-        dueDate: task.dueDate || "",
-        dueTime: task.dueTime || "",
-        projectId: task.projectId || "",
-        completed: task.completed === true,
-        deleted: task.deleted === true,
-      } : null,
-    });
   }
-  return results.slice(-20);
+}
+
+function projectNameForId(id) {
+  const key = typeof id === "string" ? id : "";
+  if (key.length === 0) {
+    return "";
+  }
+  const cached = metadataProjects.get(key);
+  if (cached) {
+    return cached;
+  }
+  return key === "inbox" ? "收集箱" : "";
+}
+
+function cacheApprovalPreview(callId, preview) {
+  if (typeof callId !== "string" || callId.length === 0) {
+    return;
+  }
+  approvalPreviews.set(callId, preview);
+  while (approvalPreviews.size > 50) {
+    const oldest = approvalPreviews.keys().next().value;
+    approvalPreviews.delete(oldest);
+  }
 }
 
 function announceTaskChanges(results) {
@@ -302,8 +280,7 @@ function announceTaskChanges(results) {
       continue;
     }
     announcedTaskChanges.add(result.callId);
-    if (result.isError || result.deleted ||
-        !["task_create", "task_update", "task_complete", "task_move", "task_delete"].includes(result.toolName)) {
+    if (result.isError || !SYNC_TRIGGER_TOOLS.includes(result.toolName)) {
       continue;
     }
     post({
@@ -408,8 +385,9 @@ function publishSnapshot(view) {
   const failure = live.runFailure
     ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
     : null;
-  const results = resultsFromEntries(view.entries);
-  announceTaskChanges(results);
+  rememberMetadata(view.entries);
+  const { byCallId, results, syncCandidates } = toolResultsFromEntries(view.entries);
+  announceTaskChanges(syncCandidates);
   if (failure) {
     const signature = `${failure.reason}:${failure.detail}`;
     if (signature !== lastFailureSignature) {
@@ -423,19 +401,65 @@ function publishSnapshot(view) {
   } else {
     lastFailureSignature = "";
   }
-  const messages = messagesFromEntries(view.entries);
-  const streamingText = textOf(generation);
+  const messages = buildSnapshotMessages(view.entries, {
+    byCallId,
+    projectName: projectNameForId,
+    previews: approvalPreviews,
+  });
+  const streaming = buildStreamingMessage(generation, {
+    projectName: projectNameForId,
+    previews: approvalPreviews,
+  });
+  applyLiveToolStatuses(messages, streaming, live.tools);
+  const streamingText = streaming ? streaming.text : "";
   post({
     type: "agentSnapshot",
+    v: 2,
     conversationId: String(state.conversation.id),
     status: live.run ? (generation ? "streaming" : "tool") : "idle",
     messages,
-    results,
+    streaming,
     streamingText,
+    streamingThinking: streaming ? streaming.thinking : "",
+    results,
     tools,
     failure,
   });
   publishMarkdown(messages, streamingText, Boolean(live.run));
+}
+
+const METADATA_KINDS = {
+  projects: "projects",
+  categories: "categories",
+  tags: "tags",
+  filters: "filters",
+};
+
+/** Normalize native read results so the model sees one envelope on both platforms. */
+function normalizeNativeToolData(name, args, data) {
+  const value = data && typeof data === "object" ? data : {};
+  if (name === "metadata_list") {
+    const metadata = value.metadata && typeof value.metadata === "object" ? value.metadata : value;
+    const kind = typeof args?.kind === "string" ? args.kind : "all";
+    if (kind !== "all") {
+      const key = METADATA_KINDS[kind];
+      if (!key) {
+        return metadata;
+      }
+      const filtered = { revision: metadata.revision };
+      for (const collection of ["projects", "categories", "tags", "filters"]) {
+        filtered[collection] = collection === key && Array.isArray(metadata[collection])
+          ? metadata[collection]
+          : [];
+      }
+      return { metadata: filtered };
+    }
+    return { metadata };
+  }
+  if (name === "task_get" && !value.task && typeof value.id === "string" && typeof value.title === "string") {
+    return { task: value };
+  }
+  return value;
 }
 
 function nativeTool(name, description, parameters) {
@@ -444,6 +468,9 @@ function nativeTool(name, description, parameters) {
     description,
     parameters,
     replay: "safe",
+    // A round with any Qh tool runs one call at a time so multiple write approvals
+    // cannot overwrite each other in the native single-approval surface.
+    executionMode: "sequential",
     execute: async (args, api) => {
       if (typeof globalThis.QhHost === "undefined" || !globalThis.QhHost ||
           typeof globalThis.QhHost.callTool !== "function") {
@@ -452,7 +479,7 @@ function nativeTool(name, description, parameters) {
       const operationId = `${String(api.conversationId)}:${String(api.callId)}`;
       let result = JSON.parse(globalThis.QhHost.callTool(name, JSON.stringify(args), operationId));
       if (!result.ok && result.code === "APPROVAL_REQUIRED") {
-        const approved = await requestApproval(operationId, name, args);
+        const approved = await requestApproval(operationId, name, args, String(api.callId));
         if (!approved) {
           return {
             output: [{ type: "text", text: JSON.stringify({ ok: false, code: "USER_REJECTED", message: "用户拒绝执行" }) }],
@@ -467,18 +494,50 @@ function nativeTool(name, description, parameters) {
       if (!result.ok) {
         throw new Error(`${result.code || "TOOL_ERROR"}: ${result.message || "工具执行失败"}`);
       }
+      const data = normalizeNativeToolData(name, args, result.data);
       return {
-        output: [{ type: "text", text: JSON.stringify(result.data || {}) }],
-        details: result.data || {},
+        output: [{ type: "text", text: JSON.stringify(data) }],
+        details: data,
       };
     },
   });
 }
 
-function requestApproval(operationId, name, args) {
+function readToolData(name, args) {
+  if (typeof globalThis.QhHost === "undefined" || !globalThis.QhHost ||
+      typeof globalThis.QhHost.callTool !== "function") {
+    return null;
+  }
+  try {
+    const operationId = `preview:${name}:${Date.now()}:${++previewSequence}`;
+    const raw = globalThis.QhHost.callTool(name, JSON.stringify(args || {}), operationId);
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.ok !== true) {
+      return null;
+    }
+    return parsed.data && typeof parsed.data === "object" ? parsed.data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function requestApproval(operationId, name, args, callId) {
+  let preview;
+  try {
+    preview = await previewApproval(name, args, readToolData);
+  } catch (_) {
+    preview = buildApprovalPreview(name, args, {});
+  }
+  cacheApprovalPreview(callId, preview);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingApprovals.delete(operationId);
+      post({
+        type: "agentApprovalResolved",
+        operationId,
+        approved: false,
+        reason: "timeout",
+      });
       resolve(false);
     }, APPROVAL_TIMEOUT_MS);
     pendingApprovals.set(operationId, (allow) => {
@@ -488,88 +547,249 @@ function requestApproval(operationId, name, args) {
     });
     post({
       type: "agentApproval",
+      v: 1,
       operationId,
       name,
+      label: preview.label,
+      title: preview.title,
+      summary: preview.summary,
+      fields: preview.fields,
+      warning: preview.warning,
+      details: preview.details,
       arguments: args,
     });
   });
 }
 
+/**
+ * Read-only clock tool. It runs inside the shared runtime so Android and HarmonyOS return the
+ * same shape; the instant is read per call, not per session.
+ */
+const currentTimeTool = createCurrentTimeTool({
+  readConfig: () => (state && state.config ? state.config : readConfig()),
+});
+
+const QINGHUI_TOOLS = [
+  currentTimeTool,
+  nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
+    kind: opt(str()),
+  })),
+  nativeTool("task_list", "查询任务；结果可能被 limit 截断。", obj({
+    from: opt(str()),
+    to: opt(str()),
+    projectId: opt(str()),
+    categoryId: opt(str()),
+    status: opt(str()),
+    query: opt(str()),
+    limit: opt(num()),
+  })),
+  nativeTool("task_get", "按完整 ID 读取任务；includeDeleted 可读取最近删除中的任务。", obj({
+    taskId: str(),
+    includeDeleted: opt(bool()),
+  })),
+  nativeTool("task_create", "创建任务；需要宿主预览确认。repeat 可传 {enabled:true,type:'yearly_lunar',lunarMonth:11,lunarDay:5,lunarLeap:false,interval:1,endType:'never'} 表示每年农历重复。checklistItems 最多 100 项，title 非空且不超过 500 字；parentId 必须是未删除任务且不能形成循环。", obj({
+    title: str(),
+    note: opt(str()),
+    url: opt(str()),
+    projectId: opt(str()),
+    categoryId: opt(str()),
+    priority: opt(str()),
+    pinned: opt(bool()),
+    dueDate: opt(str({ description: "YYYY-MM-DD" })),
+    dueTime: opt(str({ description: "HH:mm" })),
+    endDate: opt(str({ description: "YYYY-MM-DD" })),
+    endTime: opt(str({ description: "HH:mm" })),
+    deadlineDate: opt(str({ description: "YYYY-MM-DD" })),
+    timezone: opt(str({ description: "IANA 时区；省略时使用设备时区" })),
+    allDay: opt(bool({ description: "是否全天；省略时按是否有时间推导" })),
+    parentId: opt(str({ description: "父任务完整 ID；必须存在且不能形成循环" })),
+    checklistItems: opt(arr(obj({
+      id: opt(str({ description: "省略时生成稳定 ID" })),
+      title: str({ description: "清单项标题，1-500 字" }),
+      completed: opt(bool()),
+    }), { description: "清单项列表，最多 100 项" })),
+    kanbanStatus: opt(str({ description: "看板状态值；空字符串表示无，不创建新列" })),
+    sortOrder: opt(num({ description: "手动排序，非负整数" })),
+    tagNames: opt(arr(str(), { description: "标签名" })),
+    reminderTimes: opt(arr(str({ description: "HH:mm" }), {
+      description: "HH:mm 格式的提醒时间列表；省略时按 dueTime 提醒",
+    })),
+    repeat: opt(unknown()),
+  })),
+  nativeTool("task_update", "更新任务；需要宿主展示 diff。patch 支持 title、note、url、priority、pinned、dueDate、dueTime、endDate、endTime、deadlineDate、timezone、allDay、projectId、categoryId、tagNames、reminderTimes、repeat、parentId、checklistItems、kanbanStatus、sortOrder；checklistItems 传完整数组，空数组清空。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+    patch: unknown(),
+  })),
+  nativeTool("task_complete", "完成或恢复任务；需要宿主显式确认。", obj({
+    taskId: str(),
+    completed: bool(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_move", "移动到已存在的清单；需要宿主显式确认。", obj({
+    taskId: str(),
+    projectId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_delete", "软删除任务；需要宿主二次确认。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_restore", "从最近删除恢复任务；需要宿主确认。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_purge", "彻底删除最近删除中的任务，不可恢复；需要宿主二次确认。", obj({
+    taskId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("task_batch_reschedule", "把多个任务改到同一日期；一次审批，允许部分成功。tasks 每项包含 taskId 和 expectedVersion。", obj({
+    tasks: arr(obj({
+      taskId: str(),
+      expectedVersion: num(),
+    }), { description: "待改期任务，1-200 项" }),
+    dueDate: str({ description: "YYYY-MM-DD" }),
+    dueTime: opt(str({ description: "HH:mm；省略时保留原时间" })),
+    endDate: opt(str({ description: "YYYY-MM-DD；省略时保留原结束日期" })),
+    endTime: opt(str({ description: "HH:mm；省略时保留原结束时间" })),
+    timezone: opt(str({ description: "IANA 时区；省略时保留原时区" })),
+  })),
+  nativeTool("task_batch_move", "把多个任务移到同一清单；一次审批，允许部分成功。tasks 每项包含 taskId 和 expectedVersion。", obj({
+    tasks: arr(obj({
+      taskId: str(),
+      expectedVersion: num(),
+    }), { description: "待移动任务，1-200 项" }),
+    projectId: str(),
+  })),
+  nativeTool("project_create", "新建清单；需要宿主确认。清单图标暂不支持。", obj({
+    name: str(),
+    color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+    icon: opt(str({ description: "暂不支持，传入非空值会返回 UNSUPPORTED_FIELD" })),
+  })),
+  nativeTool("project_update", "修改清单名称、颜色或归档状态；需要宿主确认。", obj({
+    projectId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+      icon: opt(str({ description: "暂不支持，传入非空值会返回 UNSUPPORTED_FIELD" })),
+      archived: opt(bool()),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("category_create", "新建分类；需要宿主确认。", obj({
+    name: str(),
+    color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+    icon: opt(str({ description: "分类图标，最多 16 个字符" })),
+  })),
+  nativeTool("category_update", "修改分类名称、颜色或图标；需要宿主确认。", obj({
+    categoryId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+      icon: opt(str()),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("category_delete", "删除未使用的分类；仍有任务使用时会被拒绝；需要宿主二次确认。", obj({
+    categoryId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("tag_create", "在清单下新建标签；需要宿主确认。", obj({
+    projectId: str(),
+    name: str(),
+    color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+  })),
+  nativeTool("tag_update", "修改标签名称或颜色；需要宿主确认。", obj({
+    tagId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      color: opt(str({ description: "#RRGGBB 或 #AARRGGBB" })),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("tag_delete", "删除标签并移除任务上的引用；需要宿主二次确认。", obj({
+    tagId: str(),
+    expectedVersion: num(),
+  })),
+  nativeTool("filter_create", "保存一个筛选器；需要宿主确认。", obj({
+    name: str(),
+    criteria: obj({
+      projectId: opt(str({ description: "清单 ID 或 全部" })),
+      categoryId: opt(str({ description: "分类 ID 或 全部" })),
+      tagId: opt(str({ description: "标签 ID 或 全部" })),
+      priority: opt(str({ description: "全部、none、low、medium 或 high" })),
+      dateScope: opt(str({ description: "All、Today、Overdue、Next7Days 或 NoDate" })),
+      includeCompleted: opt(bool()),
+    }),
+  })),
+  nativeTool("filter_update", "修改筛选器名称或条件；需要宿主确认。", obj({
+    filterId: str(),
+    expectedVersion: num(),
+    patch: obj({
+      name: opt(str()),
+      criteria: opt(obj({
+        projectId: opt(str()),
+        categoryId: opt(str()),
+        tagId: opt(str()),
+        priority: opt(str()),
+        dateScope: opt(str()),
+        includeCompleted: opt(bool()),
+      })),
+    }, { description: "至少一个字段" }),
+  })),
+  nativeTool("filter_delete", "删除保存的筛选器；需要宿主二次确认。", obj({
+    filterId: str(),
+    expectedVersion: num(),
+  })),
+];
+const QINGHUI_TOOL_NAMES = QINGHUI_TOOLS.map((tool) => tool.name);
+
 function buildRegistry() {
   const registry = createRegistry();
   registry.install(defineExtension({
     name: "qinghui-tools",
-    tools: [
-      nativeTool("metadata_list", "读取清单、分类、标签和筛选器。", obj({
-        kind: opt(str()),
-      })),
-      nativeTool("task_list", "查询任务；结果可能被 limit 截断。", obj({
-        from: opt(str()),
-        to: opt(str()),
-        projectId: opt(str()),
-        categoryId: opt(str()),
-        status: opt(str()),
-        query: opt(str()),
-        limit: opt(num()),
-      })),
-      nativeTool("task_get", "按完整 ID 读取任务。", obj({
-        taskId: str(),
-      })),
-      nativeTool("task_create", "创建任务；需要宿主预览确认。", obj({
-        title: str(),
-        note: opt(str()),
-        url: opt(str()),
-        projectId: opt(str()),
-        categoryId: opt(str()),
-        priority: opt(str()),
-        pinned: opt(bool()),
-        dueDate: opt(str()),
-        dueTime: opt(str()),
-        endDate: opt(str()),
-        endTime: opt(str()),
-        deadlineDate: opt(str()),
-        tagNames: opt(arr(str())),
-        reminderTimes: opt(arr(str())),
-        repeat: opt(unknown()),
-      })),
-      nativeTool("task_update", "更新任务；需要宿主展示 diff。", obj({
-        taskId: str(),
-        expectedVersion: num(),
-        patch: unknown(),
-      })),
-      nativeTool("task_complete", "完成或恢复任务；需要宿主显式确认。", obj({
-        taskId: str(),
-        completed: bool(),
-        expectedVersion: num(),
-      })),
-      nativeTool("task_move", "移动到已存在的清单；需要宿主显式确认。", obj({
-        taskId: str(),
-        projectId: str(),
-        expectedVersion: num(),
-      })),
-      nativeTool("task_delete", "软删除任务；需要宿主二次确认。", obj({
-        taskId: str(),
-        expectedVersion: num(),
-      })),
-    ],
+    tools: QINGHUI_TOOLS,
   }));
   return registry;
 }
 
-async function openModels(config) {
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify("opencode-go", async () => ({
-    type: "api_key",
-    key: config.apiKey,
-  }));
-  const models = createModels({ credentials });
-  const provider = opencodeGoProvider();
-  const baseUrl = config.baseUrl || DEFAULT_BASE_URL;
-  models.setProvider({
-    ...provider,
-    baseUrl,
-    getModels: () => provider.getModels().map((model) => ({ ...model, baseUrl })),
-  });
+function enabledToolNames(config) {
+  return normalizeEnabledTools(config && config.enabledTools, QINGHUI_TOOL_NAMES);
+}
+
+function enabledTools(config) {
+  const names = new Set(enabledToolNames(config));
+  return QINGHUI_TOOLS.filter((tool) => names.has(tool.name));
+}
+
+/** A conversation-level change; the runtime re-applies it before every user message. */
+function agentChange(config, models) {
+  const names = enabledToolNames(config);
+  const model = activeModel(config, models);
+  return {
+    model: { provider: config.provider, modelId: config.model },
+    thinkingLevel: resolveThinkingLevel(config, model),
+    instructions: buildInstructions(config, {
+      tools: names,
+      promptTemplate: typeof config.promptTemplate === "string" ? config.promptTemplate : "",
+    }),
+    // null clears an older filter so "all" keeps following the registry.
+    tools: names.length === QINGHUI_TOOL_NAMES.length ? null : enabledTools(config),
+  };
+}
+
+async function applyAgentConfig(conversation, config, models) {
+  await conversation.configure(agentChange(config, models), context);
+}
+
+/** Rebuild the provider/catalog for the latest native configuration. */
+async function applyRuntimeModels(config) {
+  const models = await createRuntimeModels(config);
+  runtimeModels = models;
+  if (state) {
+    state.models = models;
+    state.config = config;
+  }
   return models;
 }
 
@@ -577,13 +797,10 @@ async function openRuntime(config) {
   const storage = config.memoryStorage
     ? new MemoryStorage()
     : await IndexedDbStorage.open(config.databaseName || DATABASE_NAME);
-  const models = await openModels(config);
+  const models = await applyRuntimeModels(config);
   const registry = buildRegistry();
-  const harness = await Harness.open(storage, { models, registry }, context);
-  const agent = {
-    model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
-    instructions: instructions(config),
-  };
+  const harness = await Harness.open(storage, { models: () => runtimeModels, registry }, context);
+  const agent = agentChange(config, models);
   const root = await harness.root(context, { agent });
   let conversation = root;
   const preferred = readCurrentId();
@@ -607,6 +824,8 @@ async function openRuntime(config) {
       agent,
     }, context);
   }
+  // A restored transcript keeps its old instructions; refresh timezone, tool rules and filters.
+  await applyAgentConfig(conversation, config, models);
   const watch = await conversation.watch(context, { min: 50, max: 100 });
   watch.start(async (call) => {
     if (call.kind === "value") {
@@ -615,8 +834,9 @@ async function openRuntime(config) {
   });
   taskResultsInitialized = false;
   announcedTaskChanges.clear();
+  approvalPreviews.clear();
   resetMarkdown();
-  return { harness, conversation, watch, config };
+  return { harness, conversation, watch, config, models };
 }
 
 async function start() {
@@ -657,6 +877,28 @@ async function start() {
   return starting;
 }
 
+function postAgentRun(phase, id, conversationId) {
+  post({
+    type: "agentRun",
+    v: 1,
+    phase,
+    requestId: id || "",
+    conversationId: conversationId || (state ? String(state.conversation.id) : ""),
+  });
+}
+
+async function abortActiveRun() {
+  if (!state || !activeRequestId) {
+    return;
+  }
+  stoppedRequests.add(activeRequestId);
+  try {
+    await state.conversation.abort(context);
+  } catch (_) {
+    // The run may already have settled; switching conversations can continue.
+  }
+}
+
 async function send(text, requestId) {
   const content = String(text || "").trim();
   if (content.length === 0) {
@@ -676,31 +918,53 @@ async function send(text, requestId) {
     postError(new Error("网络不可用，请检查连接后重试"), "OFFLINE");
     return;
   }
+  const config = readConfig();
+  state.config = config;
+  const conversation = state.conversation;
+  const conversationId = String(conversation.id);
   const id = requestId || `qh-${Date.now()}-${++requestSequence}`;
-  writeCurrentId(state.conversation.id);
-  upsertConversation(state.conversation.id, content, Date.now());
+  activeRequestId = id;
+  writeCurrentId(conversationId);
+  upsertConversation(conversationId, content, Date.now());
+  postAgentRun("submitted", id, conversationId);
   try {
-    const submission = await state.conversation.submit({
+    const models = await applyRuntimeModels(config);
+    // Refresh instructions (timezone and tool rules) and apply the enabled-tool filter.
+    await applyAgentConfig(conversation, config, models);
+    const submission = await conversation.submit({
       type: "input",
       content,
       requestId: id,
     }, context);
     const settled = await submission.wait(context);
-    if (settled.status !== "done") {
+    const stopped = stoppedRequests.delete(id);
+    if (settled.status !== "done" && !stopped) {
       post({
         type: "agentError",
         code: "RUN_UNANSWERED",
         message: friendlyError(settled.detail || settled.reason || "本轮没有回答"),
       });
+      postAgentRun("failed", id, conversationId);
+    } else {
+      postAgentRun(stopped ? "stopped" : "settled", id, conversationId);
     }
   } catch (error) {
+    stoppedRequests.delete(id);
     postError(error, "RUN_FAILED");
+    postAgentRun("failed", id, conversationId);
+  } finally {
+    if (activeRequestId === id) {
+      activeRequestId = "";
+    }
   }
 }
 
 async function stop() {
   if (!state) {
     return;
+  }
+  if (activeRequestId) {
+    stoppedRequests.add(activeRequestId);
   }
   try {
     await state.conversation.abort(context);
@@ -714,14 +978,13 @@ async function newConversation() {
     return;
   }
   try {
+    await abortActiveRun();
     await state.watch.stop();
-    const config = state.config;
+    const config = readConfig();
+    const models = await applyRuntimeModels(config);
     const conversation = await state.harness.createConversation({
       ownership: { kind: "ownerless" },
-      agent: {
-        model: { provider: "opencode-go", modelId: config.model || DEFAULT_MODEL },
-        instructions: instructions(config),
-      },
+      agent: agentChange(config, models),
     }, context);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {
@@ -733,6 +996,7 @@ async function newConversation() {
     state.watch = watch;
     taskResultsInitialized = false;
     announcedTaskChanges.clear();
+    approvalPreviews.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     resetMarkdown();
@@ -839,13 +1103,13 @@ async function history() {
   const conversations = readIndex()
     .filter((item) => item.deleted !== true)
     .slice()
-    .sort((left, right) => right.updatedAt - left.updatedAt);
+    .sort((left, right) => (Number(right.updatedAt) || 0) - (Number(left.updatedAt) || 0));
   post({
     type: "agentHistory",
     conversations: conversations.map((item) => ({
       id: String(item.id),
-      title: item.title.length > 0 ? item.title : "新会话",
-      updatedAt: item.updatedAt,
+      title: typeof item.title === "string" && item.title.length > 0 ? item.title : "新会话",
+      updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : 0,
       current: String(item.id) === String(state.conversation.id),
     })),
   });
@@ -922,7 +1186,12 @@ async function openConversation(id) {
       postError(new Error("会话不存在"), "CONVERSATION_NOT_FOUND");
       return;
     }
+    await abortActiveRun();
     await state.watch.stop();
+    const config = readConfig();
+    const models = await applyRuntimeModels(config);
+    // Restored conversations keep their old instructions; refresh timezone, tool rules and filters.
+    await applyAgentConfig(conversation, config, models);
     const watch = await conversation.watch(context, { min: 50, max: 100 });
     watch.start(async (call) => {
       if (call.kind === "value") {
@@ -933,6 +1202,7 @@ async function openConversation(id) {
     state.watch = watch;
     taskResultsInitialized = false;
     announcedTaskChanges.clear();
+    approvalPreviews.clear();
     writeCurrentId(conversation.id);
     upsertConversation(conversation.id, "", Date.now());
     resetMarkdown();
@@ -943,9 +1213,25 @@ async function openConversation(id) {
   }
 }
 
+async function models() {
+  const config = readConfig();
+  try {
+    const remoteModels = await fetchRemoteModels(config);
+    post(buildCatalog(config, remoteModels));
+  } catch (error) {
+    postError(error, "MODELS_FAILED");
+  }
+}
+
 function approve(operationId, allow) {
   const resolver = pendingApprovals.get(operationId);
   if (resolver) {
+    post({
+      type: "agentApprovalResolved",
+      operationId,
+      approved: Boolean(allow),
+      reason: "user",
+    });
     resolver(Boolean(allow));
   }
 }
@@ -957,6 +1243,7 @@ globalThis.QhAgent = {
   stop,
   newConversation,
   history,
+  models,
   openConversation,
   renameConversation,
   deleteConversation,

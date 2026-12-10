@@ -5,6 +5,9 @@ import com.qinghui.tasks.interaction.QhInteractionRules
 internal data class CalendarDisplaySettings(
     val maxTasksPerDay: Int = QhInteractionRules.calendarTaskLimitDefault,
     val maxTitleChars: Int = QhInteractionRules.calendarTitleCharsLong,
+    val showLunar: Boolean = false,
+    val showHolidays: Boolean = false,
+    val showObservances: Boolean = false,
 )
 
 internal val calendarTaskLimitRange =

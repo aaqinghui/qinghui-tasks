@@ -100,7 +100,10 @@ private val occurrenceScheduleKeys = listOf("date", "time", "endDate", "endTime"
 
 internal fun Task.applySchedule(key: TaskSelectionId, fields: ScheduleFields): Task =
     key.occurrenceDate?.let { withRepeatOverride(it, fields::putInto) }
-        ?: copy(dueDate = fields.date, dueTime = fields.time, endDate = fields.endDate, endTime = fields.endTime)
+        ?: copy(
+            dueDate = fields.date, dueTime = fields.time, endDate = fields.endDate, endTime = fields.endTime,
+            allDay = fields.time.isBlank() && fields.endTime.isBlank(),
+        )
 
 internal fun TaskRowEdit.undoSchedule(key: TaskSelectionId, current: Task): Task {
     val latest = checkNotNull(current.resolveSchedulingTarget(key)) { "任务已不可用" }

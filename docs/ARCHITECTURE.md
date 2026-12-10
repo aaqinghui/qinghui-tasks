@@ -20,7 +20,7 @@
 - 领域模型不依赖 Compose、S3 SDK 或具体 HTTP 框架。
 - 传输 DTO、数据库行和 UI model 分离，允许各自演进。
 - 所有跨设备写入采用 revision/version + tombstone；不以整文件覆盖为主路径。
-- 现有思源/S3 协议保持兼容，新 HTTP 协议独立版本化。
+- 现有 S3 协议保持兼容，新 HTTP 协议独立版本化。
 
 ## 2. 当前 Android 分层
 
@@ -34,14 +34,14 @@ MainActivity / MainShellState / Compose UI
         v
 TaskRepository + Metadata stores
         |
+        +---- AgentRuntimeHost (Pi runtime / 24 tools)
         +---- SQLite TaskDatabase
-        +---- SharedPreferences metadata (temporary debt)
+        +---- SQLite metadata tables (v21)
         +---- Keystore credential stores
         |
         v
 SyncCoordinator
         |
-        +---- SiyuanSyncClient (plugin JSON)
         +---- S3SyncClient (object JSON)
         +---- ExternalCalendarSyncClient (server subscription feed)
         +---- WorkManager background sync
@@ -53,12 +53,12 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 页面怎样复用界面行为
 
-共享目录提供主题角色和交互约定。各端的原生基础控件负责按压、焦点和触控区域。排期、阅读转编辑、搜索、导航返回等业务操作再组合这些控件，管理本次草稿和来源位置。页面传入任务及当前值，确认后仍通过现有任务命令或数据层写入。安卓可从 `QuickAddDialog` 和 `QhTaskEditor` 对 `QuickDateTimeSheet` 的两个调用入手，鸿蒙和 iOS 的对应进度见[跨端复盘](UI_REVIEW_2026-11-26.md)。新入口的验收例子见[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。
+共享目录提供主题角色和交互约定。各端的原生基础控件负责按压、焦点和触控区域。排期、阅读转编辑、搜索、导航返回等业务操作再组合这些控件，管理本次草稿和来源位置。页面传入任务及当前值，确认后仍通过现有任务命令或数据层写入。安卓可从 `QuickAddDialog` 和 `QhTaskEditor` 对 `QuickDateTimeSheet` 的两个调用入手，鸿蒙和 iOS 的对应进度见[跨端复盘](archive/UI_REVIEW_2026-11-26.md)。新入口的验收例子见[组件组合与交互](../design/parity/ANATOMY.md#shared-flows)。
 
 ### 现有优点
 
 - 核心字段已覆盖任务、检查项、标签、重复、冲突和 tombstone。
-- 思源与 S3 同步已有远端快照、条件写入和失败状态。
+- S3 同步已有远端快照、条件写入和失败状态。
 - Go 后端、revision 同步、Go/Cobra CLI、Agent Skill、实例管理员、CLI 审计和 React
   管理后台已落地；管理后台构建产物嵌入同一个 Go 服务。
 - 外观、字号、底栏和已完成策略已通过 DataStore 持久化，主题与正文一起重组。
@@ -68,10 +68,9 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 ### 当前需要偿还的债
 
 - `MainActivity.kt` 已降至 1994 行，并建立 2000 行结构门禁；账号、同步、
-  思源/S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
+  S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
   设置导航、文件 launcher 与外部日历页面也已拆出。剩余主要结构债是任务编辑器
   草稿状态和最终数据刷新接线。
-- 项目/分类/文件夹/标签/看板列在 `SharedPreferences`，无法和任务原子写入。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
 - Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。
@@ -93,7 +92,7 @@ app/
     query/        # TodayQuery、CalendarQuery、SearchQuery
   data/
     local/        # SQLite/Room、DAO、迁移
-    remote/       # Siyuan、S3、HTTP transports
+    remote/       # S3、HTTP transports
     sync/         # outbox、merge、revision
   platform/       # 通知、文件、凭据、小组件
 
@@ -122,7 +121,6 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 
 ### 现有
 
-- 思源：插件 JSON，兼容 `reminder.json`、项目/分类/文件夹/状态文件。
 - S3：单对象 JSON + ETag 条件写。
 - 外部日历：服务器持有 ICS/CalDAV 凭据；客户端只拉取标准化、只读的展开日程。
 
@@ -164,7 +162,7 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 ## 9. HarmonyOS 客户端现状
 
 鸿蒙端是独立 ArkTS/ArkUI 客户端，不复用 Kotlin/SwiftUI 源码，但复用 HTTP API、
-数据模型、备份 JSON 和重复任务语义。当前已接入 Stage 工程、由同一个选中值驱动的四个主分区、
+数据模型、备份 JSON 和重复任务语义。当前已接入 Stage 工程、由同一个选中值驱动的五个主分区、
 `RelationalStore` 任务闭环、快速录入、任务编辑、重复投影、未来 7 天、
 已完成策略与归档、清单/分类/标签管理、组合筛选、自定义筛选器、范围搜索、
 六种日历视图、四象限矩阵、Qh 组件和共享行为向量，以及账号、安全会话、HTTP

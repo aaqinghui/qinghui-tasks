@@ -2,10 +2,11 @@ import { cloneTask } from './TaskLogic';
 import { canonicalBoardColumn } from './TaskBoardLogic';
 import { isValidIsoDate } from './RepeatProjection';
 import { ChecklistItem, decodeChecklistItems, decodeReminderTimes, encodeChecklistItems, encodeReminderTimes } from './TaskJson';
-import { DEFAULT_PROJECT_COLOR, normalizeTaskSortOrder, Task, TaskCategory, TaskProject, TaskTag } from './TaskModels';
+import { DEFAULT_PROJECT_COLOR, deviceTimeZone, normalizeTaskSortOrder, ProjectFolder, Task, TaskCategory, TaskProject, TaskTag } from './TaskModels';
 import {
   ChecklistApiJson,
   MetadataCategoryJson,
+  MetadataFolderJson,
   MetadataProjectJson,
   MetadataTagJson,
   SavedFilterJson,
@@ -131,7 +132,7 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     url: task.url.length > 0 ? task.url : null,
     priority: normalizedPriority(task.priority),
     pinned: task.pinned,
-    status: task.completed ? 'completed' : 'open',
+    status: task.completed ? 'completed' : (task.kanbanStatus === 'abandoned' ? 'cancelled' : 'open'),
     completed: task.completed,
     completedAt: task.completed && task.completedAt > 0 ? isoFromMillis(task.completedAt) : undefined,
     dueDate: task.scheduleDate.length > 0 ? task.scheduleDate : null,
@@ -139,7 +140,8 @@ export function taskToApiJson(task: Task, tags: TaskTag[], deviceId: string): Ta
     endDate: task.endDate.length > 0 ? task.endDate : null,
     endTime: task.endTime.length > 0 ? task.endTime : null,
     deadlineDate: task.deadlineDate.length > 0 ? task.deadlineDate : null,
-    allDay: task.scheduleTime.length === 0,
+    timezone: task.timezone.length > 0 ? task.timezone : deviceTimeZone(),
+    allDay: task.allDay,
     sortOrder: normalizeTaskSortOrder(task.sortOrder),
     sortOrderExplicit: true,
     createdAt: task.createdAt > 0 ? new Date(task.createdAt).toISOString() : undefined,
@@ -204,6 +206,11 @@ export function taskFromApiJson(
   task.tagIds = normalizedTagIds(dto, tags);
   task.endDate = cleanString(dto.endDate, '');
   task.endTime = cleanString(dto.endTime, '');
+  const incomingZone = cleanString(dto.timezone, '');
+  task.timezone = incomingZone.length > 0 ? incomingZone : (existing?.timezone ?? '');
+  task.allDay = typeof dto.allDay === 'boolean'
+    ? dto.allDay
+    : task.scheduleTime.length === 0 && task.endTime.length === 0;
   const deadline = dto.deadlineDate;
   task.deadlineDate = deadline === null ? '' :
     (typeof deadline === 'string' && isValidIsoDate(deadline) ? deadline : existing?.deadlineDate ?? '');
@@ -228,7 +235,8 @@ export function taskFromApiJson(
       .filter((time: string) => typeof time === 'string' && /^\d{2}:\d{2}$/.test(time))
       .slice(0, 32));
   task.repeatJson = dto.repeat === undefined || dto.repeat === null ? '' : JSON.stringify(dto.repeat);
-  task.kanbanStatus = canonicalBoardColumn(cleanString(dto.kanbanColumnId, ''), task.projectId);
+  const cancelled = dto.status === 'cancelled' && !task.completed;
+  task.kanbanStatus = cancelled ? 'abandoned' : canonicalBoardColumn(cleanString(dto.kanbanColumnId, ''), task.projectId);
   const retainedOrder = existing?.projectId === task.projectId ? existing.sortOrder : 0;
   task.sortOrder = normalizeTaskSortOrder(dto.sortOrder ?? retainedOrder);
   task.version = Math.max(1, cleanNumber(dto.version, 1));
@@ -310,7 +318,26 @@ export function remoteProject(row: MetadataProjectJson): TaskProject | undefined
     name,
     row.archived === true,
     cleanNumber(row.modifiedAt, 0),
-    cleanString(row.color, DEFAULT_PROJECT_COLOR)
+    cleanString(row.color, DEFAULT_PROJECT_COLOR),
+    cleanNumber(row.sort, 0),
+    cleanString(row.folderId, '')
+  );
+}
+
+export function remoteFolder(row: MetadataFolderJson): ProjectFolder | undefined {
+  const id = cleanString(row.id, '').trim();
+  const name = cleanString(row.name, '').trim();
+  if (id.length === 0 || name.length === 0) {
+    return undefined;
+  }
+  return new ProjectFolder(
+    id,
+    name,
+    cleanString(row.icon, '📂'),
+    cleanString(row.parentId, ''),
+    cleanNumber(row.sort, 0),
+    row.collapsed === true,
+    0
   );
 }
 

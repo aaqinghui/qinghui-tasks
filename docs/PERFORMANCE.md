@@ -160,7 +160,7 @@ P50/P95/最大，取运行中位数并保留每轮原始日志。
 
 ## 5. 需求方发起性能专项后的流程
 
-1. 先阅读本文件、`AGENTS.md` 和 `docs/INTERACTION_REDESIGN.md`。
+1. 先阅读本文件、`AGENTS.md` 和 `docs/archive/INTERACTION_REDESIGN.md`。
 2. 写清楚改动影响的是组合、测量、布局、绘制、数据处理还是 IME。
 3. 先定位重复工作和每帧工作，再改动画参数。
 4. 先做 Release 基线，再改实现。

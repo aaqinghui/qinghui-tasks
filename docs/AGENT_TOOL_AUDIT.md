@@ -1,7 +1,7 @@
-# Agent 工具能力审计（第一版）
+# Agent 工具能力审计
 
-- 状态：第一版决策已确认；`docs/agent-tools.schema.json` 与 CLI 契约测试已产出；工具清单仍为 draft
-- 日期：2026-12-07
+- 状态（2026-12-10）：当前运行时 24 个工具，CLI 已补齐任务字段、restore/purge、批量与清单/分类/标签/筛选器写入；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS` 为准。
+- 日期：2026-12-07（历史决策）；2026-12-10 更新当前状态
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
 - 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
 
@@ -79,7 +79,7 @@ CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是
 - 日计划、清单模板、备份导入导出；
 - 提醒、重复规则、完成时间、dirty/conflict/serverVersion/serverRevision 同步状态。
 
-注意：本地模型不保存任务级时区，HTTP 映射使用设备时区；`allDay` 由 `scheduleTime` 是否为空推导，不是独立字段。服务端支持任务级 `timezone`/`allDay`，因此这是服务端、CLI、本地模型三层需要对齐的差异。
+注意：本地模型不保存任务级时区，HTTP 映射使用设备时区；`allDay` 由 `scheduleTime` 是否为空推导，不是独立字段。服务端支持任务级 `timezone`/`allDay`，因此这是服务端、CLI、本地模型三层需要对齐的差异。（2026-12-09 已补齐本地字段与同步映射，见 9.3。）
 
 这些不等于都要变成 Agent 工具。审计结论是：Agent 页面第一版不需要把本地 Repository 的全部能力开放给模型；但工具契约不能假设“CLI 没有 = 产品没有”。
 
@@ -108,7 +108,7 @@ CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是
 | `checklistItems` | ✓ | ✓ | — | — | ✓ |
 | `reminderTimes` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `tagIds` / `tagNames` | ✓ | ✓ | ✓（仅名称） | ✓（仅名称） | ✓ |
-| `repeat` | ✓ | ✓ | — | `--repeat-json` | ✓ |
+| `repeat` | ✓ | ✓ | — | `--repeat-json` / `--repeat-lunar` | ✓ |
 | `version` | — | ✓（必填） | — | ✓（自动取当前） | ✓ |
 
 关键差异：
@@ -208,9 +208,11 @@ Text, Timezone, DryRun, IdempotencyKey
 
 `task list` 的 `limit` 最大 1000；服务端返回 `revision`（工作区 revision，不是查询游标），没有 `hasMore`/`nextCursor`。CLI 只在 `len(tasks)==limit` 时向 stderr 打警告。工具层必须自己返回 `truncated`，并提示用更精确的日期范围；不能声称“已列出全部”。
 
-### 6.7 CLI 与本地 Repository 能力不对等
+### 6.7 CLI 与本地 Repository 能力不对等（2026-12-07 历史，已被 2026-12-09 的补齐取代）
 
-CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。
+> 本节记录当时的 CLI 缺口。2026-12-09 起 CLI 已支持清单项、父子、看板列、排序、时区/全天、restore/purge、批量改期/移动和清单/分类/标签/筛选器 CRUD；当前能力以 `tools/qinghui-cli/README.md` 和第 9.4 节为准。
+
+CLI 当时没有清单项、父子任务、看板列、批量操作、最近删除恢复、清单/分类/标签 CRUD、日计划、模板、备份。Android/Harmony 本地 Repository 有这些能力。服务端支持 `allDay`、任务级时区和 `cancelled` 状态，但 CLI 未暴露；本地模型又只用设备时区、由 `scheduleTime` 推导 `allDay`、用 `kanbanStatus=abandoned` 表达放弃。这是服务端、CLI、本地模型三层的不一致，不能假设“CLI 有 = 本地有”。（2026-12-09：本地字段、cancelled 映射和 Agent 工具已补齐，见 9.2/9.3；CLI 仍未暴露这些字段。）
 
 影响：Agent 页面如果承诺“管理任务”但只接 CLI 能力，用户会遇到“为什么手机上能做的，助手不能做”。第一版必须明确范围；不要把 CLI 当成产品能力全集。
 
@@ -279,14 +281,66 @@ CLI 没有清单项、父子任务、看板列、批量操作、最近删除恢�
 6. **第一版不新增 `source` 字段**。Agent 操作审计使用 `operationId`、`X-Device-Id` 和 `X-Qinghui-Client`；如果后续任务历史需要区分 Agent，再加服务端字段。
 7. **移动端工具执行走本地 Repository + 同步**；CLI 只作为桌面 Skill 的执行器和语义参照，不在 Android/Harmony 上启动 CLI 进程。
 
-## 10. 下一步
+## 9.1 工具开关与提示词（2026-12-08）
 
-1. 写 `docs/agent-tools.schema.json`（草案）和共享 fixtures，字段与审批按第 9 节冻结。
-2. 给 CLI 增加契约测试：JSON 成功/错误 envelope、退出码、幂等重放、版本冲突、删除 `--yes`。
-3. 修正 `docs/API.md` 的 `/agent/commands` 结构化字段描述。
-4. 在 AgentRuntimeHost 中实现工具执行器：本地 Repository 优先，服务端同步，`operationId` 持久化与对账。
-5. schema 和测试稳定后再接 Qh Agent UI；不在契约未定时先做页面。
+- 助手设置按工具名开关；未开启的工具不进入 Pi 的会话级 `tools` allowlist，模型的工具列表不再出现该工具。
+- native 任务工具由宿主 `callTool` 在执行前再次校验开关，关闭时返回稳定错误 `TOOL_DISABLED`，防止绕过 UI 或提示词；`current_time` 在共享运行时执行，关闭后由 Pi 会话 allowlist 移除。
+- 缺失 `enabledTools` 视为全部开启；显式空数组表示全部关闭，两者不能合并。
+- 自定义指令只追加在固定的时间、安全、审批和工具规则之后，不能替换核心提示；支持 `{{time}}`、`{{date}}`、`{{datetime}}`、`{{timezone}}`、`{{weekday}}`，未知变量在保存时拒绝。
+- 2026-12-08 版本每次发送前重新渲染系统提示，时间精确到分钟并带 IANA 时区和星期；2026-12-09 起改为固定提示只保留时区，具体时间按需调用 `current_time`（见 9.2）。
 
-执行记录（2026-12-07）：已产出 [`agent-tools.schema.json`](agent-tools.schema.json) 和
-[`contract_test.go`](../tools/qinghui-cli/internal/cli/contract_test.go)；`go test ./...` 通过。
-schema 的 8 个工具、审批、幂等和默认提醒策略已由测试校验，下一步是 AgentRuntimeHost 的真实工具执行器。
+### 9.2 只读时间工具（2026-12-09）
+
+- 新增 `current_time` 只读工具，返回调用时刻的日期、时间、星期、IANA 时区、ISO 时刻和 epoch 毫秒。
+- 工具在共享 Pi 运行时内执行，不经过业务 Repository、不写任务表、不需要审批，也不属于 `docs/agent-tools.schema.json` 的 8 个任务工具契约。
+- 固定系统提示只保留稳定时区（用户自定义指令中的 `{{time}}` 等变量仍按发送时渲染）；具体日期、时间和星期由模型按需调用 `current_time`，避免长会话继续使用首次注入的时刻。关闭该工具后提示词明确说明无法确认当前时间。
+- 两端工具管理按同一工具名开关；旧版本已启用部分工具的选择在升级后一次性补入 `current_time`，显式全部关闭保持关闭，用户之后关闭也会稳定保留。
+
+### 9.3 任务字段扩展（2026-12-09）
+
+第一版冻结后，`task_get`/`task_list`/`task_create`/`task_update` 补齐了本地 Repository 已有、但先前只返回空值的任务字段。两端工具执行器和共享运行时 schema 同步：
+
+- `checklistItems`：`{id?, title, completed?}`。读取返回本地真实清单项；写入整体替换，`[]` 清空。最多 100 项，标题去空格后非空且不超过 500 字，重复 `id` 拒绝，缺省 `id` 生成稳定值。
+- `parentId`：父任务完整 ID。父任务必须存在且未删除，不能指向自身；沿父链最多 32 层并拒绝循环。
+- `kanbanStatus`：本地看板状态值。非空时 trim 且不超过 64 字，空字符串清除；只保存已有值，不创建看板列。读取结果同时以 `kanbanColumnId` 输出同一值，空值输出 `null`，与服务端 HTTP 任务字段一致。
+- `sortOrder`：非负整数，映射本地手动排序。
+- `timezone`：IANA 时区；空字符串回退设备时区，非法时区拒绝。新建默认设备时区，编辑保留原时区。
+- `allDay`：是否全天；新建省略时按是否有时间推导，更新 `dueTime`/`endTime` 且未显式传 `allDay` 时自动重算。
+- `task_list.query` 的匹配范围扩展到 URL、清单项标题、标签名、清单名、分类名和看板状态值；标题和备注保持原有行为。
+
+这四项仍以本地 Repository 为事实源，不改变服务端协议；工具行摘要和审批面板只展示用户可理解的字段，不暴露 `taskId`、`operationId` 或内部 JSON。
+
+### 9.4 剩余 AI 可操作能力（2026-12-09）
+
+在 9.3 的任务字段扩展之后，补充审计确认的剩余能力，移动端工具目录共 24 个。共享运行时 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、鸿蒙 `AgentToolSettingsModels` 使用同一组名称与中文说明；写工具逐次审批，工具管理页按现有目录自动展示。
+
+- 最近删除与批量：`task_list.status` 增加 `deleted`，`task_get.includeDeleted` 读取最近删除；`task_restore`、`task_purge` 只处理软删除任务，彻底删除后不可恢复。`task_batch_reschedule`、`task_batch_move` 接受 `tasks: [{taskId, expectedVersion}]`，一次审批逐项执行，返回 `updated` 和 `failed`，允许部分成功。
+- 元数据写入：`project_create/update`、`category_create/update/delete`、`tag_create/update/delete`、`filter_create/update/delete`。项目写入复用 organizer 项目路径；分类和筛选器复用各自 Store 的脏标记；标签删除同时清理任务上的引用。分类仍有任务使用时返回 `CATEGORY_IN_USE`，保持端上现有删除语义。
+- 版本语义：项目和分类以 `modifiedAt`/`updatedAt` 作为不透明版本；标签在 Android 使用 organizer 行的 `editedAt`/同步版本，在鸿蒙使用 `tags.updated_at`；筛选器使用自身 `version`。版本不一致返回 `VERSION_CONFLICT`，不静默覆盖。
+- 幂等：所有写工具沿用 `operationId` + `AgentOperation`；单任务工具按当前状态对账，批量工具对已符合目标状态的任务记入 `updated` 而不重复写入。
+- 协议限制：`project_create/update` 的 `icon` 参数会返回 `UNSUPPORTED_FIELD`。本地 `TaskProject`、organizer 项目和 `/v1/projects` 都不保存项目图标；不新增服务端字段。
+- 共享运行时的工具行、审批字段和结果摘要同步更新；批量结果摘要为“已更新 N 个，失败 M 个”，彻底删除审批明确标注“不可恢复”。
+
+## 10. 当前状态与剩余缺口（2026-12-10）
+
+已完成：
+
+1. `docs/agent-tools.schema.json` 保留第一版 8 工具历史契约；当前 24 工具目录以运行时 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels` 为准。
+2. CLI 契约测试覆盖 JSON envelope、退出码、幂等重放、版本冲突和删除 `--yes`。
+3. `docs/API.md` 已明确 `/agent/commands` 只接受自然语言；结构化创建走 `POST /v1/tasks`。
+4. Android/Harmony `AgentRuntimeHost` 已接真实工具执行器，使用本地 Repository + 同步、`operationId` 持久化和状态对账。
+5. Qh Agent UI、工具管理、审批和 Markdown 已接入两端。
+
+剩余缺口：
+
+- 运行时/Android/Harmony/schema 仍缺少一条自动测试同时校验 24 个工具的名称、数量和审批等级。
+- 元数据 update/delete 在“写入成功、DONE 未落盘”后的崩溃重放仍靠版本冲突，不全是状态对账。
+- 日计划、清单模板、周回顾、外部日历和看板列管理尚未开放为 Agent 工具；是否开放需要产品确认。
+
+## 11. 新增或修改工具的工作流
+
+1. 先盘生产能力：CLI 命令/flag、服务端 API、Android/Harmony 本地 Repository、UI 动作；分类只读/写入/破坏性、审批、幂等和版本来源。
+2. 明确开放/不开放及理由；不把“本地 Repository 有”自动当成产品范围，日计划、模板、周回顾、外部日历需要产品确认后再开放。
+3. 同一提交修改：`tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels`、两端执行器/Store、工具管理说明和审批摘要。
+4. 增加契约测试：四层名称/数量一致；读工具不进审批；写工具不能绕过审批；关闭后 allowlist 和 `TOOL_DISABLED` 都生效；`operationId` 重放和版本冲突。
+5. 重新构建运行时并同步 `app/src/main/assets/agent/index.html` 与 `harmony/entry/src/main/resources/rawfile/agent/index.html`；漏同步资源视为未交付。

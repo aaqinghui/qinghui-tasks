@@ -74,6 +74,7 @@ export function withCalendarSchedule(task: Task, slot: ScheduleSlot): Task {
   updated.scheduleTime = slot.time;
   updated.endDate = endDate === slot.date ? '' : endDate;
   updated.endTime = clockFromMinutes(end % DAY_MINUTES);
+  updated.allDay = updated.scheduleTime.length === 0 && updated.endTime.length === 0;
   return updated;
 }
 

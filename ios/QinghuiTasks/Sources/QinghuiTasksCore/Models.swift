@@ -146,9 +146,9 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
         }
         let remote = Self.decodeObject(object["remoteJson"] as? String ?? "")
         let baseline = Self.decodeObject(object["baselineJson"] as? String ?? "")
-        func legacyArray(_ backupKey: String, siYuanKey: String) -> String {
+        func legacyArray(_ backupKey: String, remoteKey: String) -> String {
             if let direct = object[backupKey] as? String { return direct }
-            if let array = remote[siYuanKey] ?? baseline[siYuanKey], JSONSerialization.isValidJSONObject(array),
+            if let array = remote[remoteKey] ?? baseline[remoteKey], JSONSerialization.isValidJSONObject(array),
                let data = try? JSONSerialization.data(withJSONObject: array) { return String(decoding: data, as: UTF8.self) }
             return ""
         }
@@ -156,8 +156,8 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
             id: id,
             title: title,
             note: object["note"] as? String ?? "",
-            checklistItemsJson: legacyArray("checklistItemsJson", siYuanKey: "checklistItems"),
-            tagIdsJson: legacyArray("tagIdsJson", siYuanKey: "tagIds"),
+            checklistItemsJson: legacyArray("checklistItemsJson", remoteKey: "checklistItems"),
+            tagIdsJson: legacyArray("tagIdsJson", remoteKey: "tagIds"),
             dueDate: object["dueDate"] as? String ?? "",
             dueTime: object["dueTime"] as? String ?? "",
             endDate: object["endDate"] as? String ?? remote["endDate"] as? String ?? baseline["endDate"] as? String ?? "",
@@ -180,74 +180,6 @@ public struct QinghuiTask: Codable, Equatable, Identifiable, Sendable {
             conflictRemoteDeleted: object["conflictRemoteDeleted"] as? Bool ?? false,
             remoteJson: object["remoteJson"] as? String ?? "",
             baselineJson: object["baselineJson"] as? String ?? ""
-        )
-    }
-
-    public func siYuanObject() -> [String: Any] {
-        var object = Self.decodeObject(remoteJson)
-        object["id"] = id
-        object["title"] = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        object["date"] = dueDate
-        object["completed"] = completed
-        if pinned { object["pinned"] = true } else { object.removeValue(forKey: "pinned") }
-        object["createdAt"] = createdAt
-        object["priority"] = priority
-        object["categoryId"] = categoryId
-        object["projectId"] = projectId.isEmpty ? "inbox" : projectId
-        if let parentId, !parentId.isEmpty { object["parentId"] = parentId } else { object.removeValue(forKey: "parentId") }
-        putOrRemove("note", note, in: &object)
-        putOrRemove("time", dueTime, in: &object)
-        putOrRemove("endDate", endDate, in: &object)
-        putOrRemove("endTime", endTime, in: &object)
-        putOrRemove("url", url, in: &object)
-        putOrRemove("kanbanStatus", kanbanStatus, in: &object)
-        let reminders = Self.decodeAnyArray(reminderTimesJson)
-        if reminders.isEmpty { object.removeValue(forKey: "reminderTimes") } else { object["reminderTimes"] = reminders }
-        let items = Self.decodeChecklist(checklistItemsJson)
-        if items.isEmpty { object.removeValue(forKey: "checklistItems") }
-        else { object["checklistItems"] = items.map { ["id": $0.id, "title": $0.title, "completed": $0.completed] } }
-        let tags = Self.decodeStringArray(tagIdsJson)
-        if tags.isEmpty { object.removeValue(forKey: "tagIds") } else { object["tagIds"] = tags }
-        if !repeatJson.isEmpty, let data = repeatJson.data(using: .utf8), let repeatObject = try? JSONSerialization.jsonObject(with: data) {
-            object["repeat"] = repeatObject
-        } else { object.removeValue(forKey: "repeat") }
-        if completed { object["completedTime"] = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(updatedAt) / 1000)) }
-        else { object.removeValue(forKey: "completedTime") }
-        return object
-    }
-
-    public static func fromSiYuan(id: String, object: [String: Any]) throws -> QinghuiTask {
-        let remoteData = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        let remote = String(decoding: remoteData, as: UTF8.self)
-        let reminders = object["reminderTimes"]
-        let repeatObject = object["repeat"]
-        let checklistItems = object["checklistItems"]
-        let tagIds = object["tagIds"]
-        return QinghuiTask(
-            id: object["id"] as? String ?? id,
-            title: object["title"] as? String ?? "未命名任务",
-            note: object["note"] as? String ?? "",
-            checklistItemsJson: Self.jsonString(checklistItems),
-            tagIdsJson: Self.jsonString(tagIds),
-            dueDate: object["date"] as? String ?? "",
-            dueTime: object["time"] as? String ?? "",
-            endDate: object["endDate"] as? String ?? "",
-            endTime: object["endTime"] as? String ?? "",
-            url: object["url"] as? String ?? "",
-            reminderTimesJson: Self.jsonString(reminders),
-            repeatJson: Self.jsonString(repeatObject),
-            priority: object["priority"] as? String ?? "none",
-            kanbanStatus: object["kanbanStatus"] as? String ?? "",
-            categoryId: object["categoryId"] as? String ?? "life",
-            projectId: object["projectId"] as? String ?? "inbox",
-            parentId: object["parentId"] as? String,
-            completed: object["completed"] as? Bool ?? false,
-            pinned: object["pinned"] as? Bool ?? false,
-            createdAt: object["createdAt"] as? String ?? ISO8601DateFormatter().string(from: Date()),
-            updatedAt: 0,
-            dirty: false,
-            remoteJson: remote,
-            baselineJson: remote
         )
     }
 
