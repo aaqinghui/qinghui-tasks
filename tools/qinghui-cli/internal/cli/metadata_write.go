@@ -33,12 +33,13 @@ type tagWriteData struct {
 }
 
 type filterSyncItem struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Criteria  json.RawMessage `json:"criteria"`
-	UpdatedAt int64           `json:"updatedAt"`
-	Version   int64           `json:"version"`
-	Deleted   bool            `json:"deleted"`
+	ID         string          `json:"id"`
+	MutationID string          `json:"mutationId,omitempty"`
+	Name       string          `json:"name"`
+	Criteria   json.RawMessage `json:"criteria"`
+	UpdatedAt  int64           `json:"updatedAt"`
+	Version    int64           `json:"version"`
+	Deleted    bool            `json:"deleted"`
 }
 
 var metadataColorPattern = regexp.MustCompile("^(#[a-fA-F0-9]{6}|#[a-fA-F0-9]{8})$")
@@ -529,9 +530,9 @@ func newFilterCreateCommand(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id, _ := metadataCreateIdentity("filter", filterIdentityKey(app, idempotencyKey))
+			id, mutationID := metadataCreateIdentity("filter", filterIdentityKey(app, idempotencyKey))
 			response, err := postFilterSync(cmd.Context(), client, filterSyncItem{
-				ID: id, Name: normalized, Criteria: rawCriteria,
+				ID: id, MutationID: mutationID, Name: normalized, Criteria: rawCriteria,
 				UpdatedAt: time.Now().UnixMilli(), Version: 1,
 			})
 			if err != nil {

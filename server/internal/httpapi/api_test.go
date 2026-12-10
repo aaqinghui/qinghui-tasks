@@ -968,3 +968,37 @@ func mustLocation(name string) *time.Location {
 	}
 	return loc
 }
+
+func TestFilterSyncMutationReceipt(t *testing.T) {
+	server, cleanup := newTestAPI(t)
+	defer cleanup()
+	client := server.Client()
+	at := time.Now().UTC().Add(-time.Minute).UnixMilli()
+	payload := func(name string) map[string]any {
+		return map[string]any{"filters": []any{map[string]any{
+			"id": "filter_receipt_test", "mutationId": "filter-create-receipt",
+			"name": name, "criteria": map[string]any{"categoryId": "work"},
+			"updatedAt": at, "version": 1, "deleted": false,
+		}}}
+	}
+	status, body, raw := requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync", payload("初始"), nil)
+	if status != http.StatusOK {
+		t.Fatalf("create filter = %d %s", status, raw)
+	}
+	if got := body["filters"].([]any)[0].(map[string]any)["version"]; got != float64(1) {
+		t.Fatalf("created version = %v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync", payload("初始"), nil)
+	if status != http.StatusOK {
+		t.Fatalf("replay filter = %d %s", status, raw)
+	}
+	if got := body["filters"].([]any)[0].(map[string]any)["version"]; got != float64(1) {
+		t.Fatalf("replay changed version: %v", got)
+	}
+
+	status, body, raw = requestJSON(t, client, http.MethodPost, server.URL+"/v1/filters/sync", payload("换内容"), nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "MUTATION_REUSED" {
+		t.Fatalf("reused mutation = %d %s", status, raw)
+	}
+}

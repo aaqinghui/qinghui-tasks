@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -116,6 +117,14 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 	}, nil
 }
 
+func sameJSONBytes(left, right []byte) bool {
+	var leftBuffer, rightBuffer bytes.Buffer
+	if json.Compact(&leftBuffer, left) != nil || json.Compact(&rightBuffer, right) != nil {
+		return false
+	}
+	return leftBuffer.String() == rightBuffer.String()
+}
+
 func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 	var payload filterSyncRequest
 	if !decodeJSON(w, r, &payload) {
@@ -161,6 +170,22 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 			if item.Deleted {
 				deletedAt = &incoming
 			}
+			mutationKey := ""
+			if strings.TrimSpace(item.MutationID) != "" {
+				mutationKey = digestKey([]byte(workspace.ID + "\x00" + item.MutationID))
+				var receipt store.FilterSyncReceipt
+				receiptErr := tx.Take(&receipt, "workspace_id = ? AND mutation_key = ?", workspace.ID, mutationKey).Error
+				if receiptErr == nil {
+					if receipt.FilterID != item.ID || receipt.Name != item.Name ||
+						receipt.Deleted != item.Deleted || !sameJSONBytes(receipt.CriteriaJSON, criteria) {
+						return errProjectMutationReused
+					}
+					continue
+				}
+				if !errors.Is(receiptErr, gorm.ErrRecordNotFound) {
+					return receiptErr
+				}
+			}
 			rowIndex, exists := byID[item.ID]
 			if !exists {
 				var foreign int64
@@ -183,6 +208,15 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 				rows = append(rows, created)
 				byID[created.ID] = len(rows) - 1
 				changed = true
+				if mutationKey != "" {
+					if err := tx.Create(&store.FilterSyncReceipt{
+						WorkspaceID: workspace.ID, MutationKey: mutationKey, FilterID: created.ID,
+						Name: created.Name, CriteriaJSON: created.CriteriaJSON, Deleted: created.DeletedAt != nil,
+						CreatedAt: time.Now().UTC(),
+					}).Error; err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			row := &rows[rowIndex]
@@ -213,6 +247,15 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			changed = true
+			if mutationKey != "" {
+				if err := tx.Create(&store.FilterSyncReceipt{
+					WorkspaceID: workspace.ID, MutationKey: mutationKey, FilterID: row.ID,
+					Name: row.Name, CriteriaJSON: row.CriteriaJSON, Deleted: row.DeletedAt != nil,
+					CreatedAt: time.Now().UTC(),
+				}).Error; err != nil {
+					return err
+				}
+			}
 		}
 		if changed {
 			return advanceWorkspaceRevision(tx, &workspace)
@@ -222,6 +265,10 @@ func (s *Server) syncFilters(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, errFilterIDConflict) {
 			writeError(w, http.StatusConflict, "FILTER_ID_CONFLICT", "Filter id belongs to another workspace")
+			return
+		}
+		if errors.Is(err, errProjectMutationReused) {
+			writeError(w, http.StatusConflict, "MUTATION_REUSED", "Use a new mutationId for a different edit")
 			return
 		}
 		internalError(w, err)
