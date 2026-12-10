@@ -386,8 +386,8 @@ function publishSnapshot(view) {
     ? { reason: live.runFailure.reason, detail: live.runFailure.detail || "" }
     : null;
   rememberMetadata(view.entries);
-  const { byCallId, results } = toolResultsFromEntries(view.entries);
-  announceTaskChanges(results);
+  const { byCallId, results, syncCandidates } = toolResultsFromEntries(view.entries);
+  announceTaskChanges(syncCandidates);
   if (failure) {
     const signature = `${failure.reason}:${failure.detail}`;
     if (signature !== lastFailureSignature) {
