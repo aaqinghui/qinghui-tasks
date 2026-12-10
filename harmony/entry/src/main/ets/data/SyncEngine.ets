@@ -900,7 +900,8 @@ export class SyncEngine {
         s3AutoSyncEnabled
       );
       if (decision.shouldCancelWork) {
-        if (!await this.s3Preferences.hasStoredConfig()) {
+        const s3AutoSyncEnabled = await this.s3Preferences.getAutoSyncEnabled();
+        if (!s3AutoSyncEnabled || !await this.s3Preferences.hasStoredConfig()) {
           this.backgroundScheduler.cancel();
         }
       }
@@ -1017,6 +1018,10 @@ export class SyncEngine {
       response = await client.push(token, { baseRevision: revision, deviceId: deviceId, mutations: [mutation] });
     } catch (error) {
       const failure = asHttpError(error as Object);
+      if (failure?.status === 409 && failure?.code === 'TASK_PURGED') {
+        await this.repository.confirmRestorePurged(taskId, intent);
+        return new RestorePushResult(revision, false, false);
+      }
       if (failure?.status === 404 || failure?.status === 422 || failure?.status === 400) {
         await this.repository.rejectRestoreDestination(taskId, intent);
         throw new HttpSyncError(HttpErrorKind.validation, 'Restore destination refused', failure.status, failure.code,
