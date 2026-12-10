@@ -10,7 +10,7 @@ import org.json.JSONObject
 class TaskDatabase(
     context: Context,
     databaseName: String = "qinghui_tasks.db",
-) : SQLiteOpenHelper(context, databaseName, null, 21) {
+) : SQLiteOpenHelper(context, databaseName, null, 22) {
     private val appContext = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -53,6 +53,8 @@ class TaskDatabase(
                 baseline_json TEXT NOT NULL DEFAULT '',
                 server_version INTEGER NOT NULL DEFAULT 0,
                 server_revision INTEGER NOT NULL DEFAULT 0,
+                updated_by TEXT NOT NULL DEFAULT '',
+                local_version INTEGER NOT NULL DEFAULT 0,
                 http_remote_json TEXT NOT NULL DEFAULT '',
                 http_conflict_remote_json TEXT NOT NULL DEFAULT '',
                 http_conflict_remote_deleted INTEGER NOT NULL DEFAULT 0
@@ -258,6 +260,11 @@ class TaskDatabase(
             SqliteMetadataDao.createTables(db)
             MetadataBootstrap.initialize(SqliteMetadataDao(db)) { AndroidMetadataPreferences.read(appContext) }
         }
+        if (oldVersion < 22) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN updated_by TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN local_version INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE tasks SET local_version = server_version WHERE local_version = 0")
+        }
     }
 
     internal fun organizer(): OrganizerStore = OrganizerStore(writableDatabase)
@@ -396,17 +403,19 @@ class TaskDatabase(
         updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
     )
 
-    fun save(task: Task) = transaction { db ->
+    fun save(task: Task): Task = transaction { db ->
         val current = findById(db, task.id)
         val row = if (current == null || !task.dirty) task else {
             val version = if (current.serverVersion > task.serverVersion) current else null
             task.copy(
                 updatedAt = maxOf(task.updatedAt, current.updatedAt + 1),
+                localVersion = current.localVersion + 1,
                 httpConflictRemoteJson = version?.httpRemoteJson ?: task.httpConflictRemoteJson,
                 httpConflictRemoteDeleted = version?.remoteIsDeleted() ?: task.httpConflictRemoteDeleted,
             )
         }
         putTask(db, row)
+        row
     }
 
     internal fun recentlyDeleted(): List<Task> =
@@ -618,7 +627,11 @@ class TaskDatabase(
             val batch = plan(load(db))
             val now = System.currentTimeMillis()
             val edits = batch.edits.map { (before, after) ->
-                val updated = after.copy(updatedAt = maxOf(now, before.updatedAt + 1), dirty = true)
+                val updated = after.copy(
+                    updatedAt = maxOf(now, before.updatedAt + 1),
+                    localVersion = before.localVersion + 1,
+                    dirty = true,
+                )
                 check(db.update("tasks", updated.toValues(), "id = ?", arrayOf(updated.id)) == 1) {
                     "保存任务失败，请重试"
                 }
@@ -743,6 +756,8 @@ class TaskDatabase(
         put("baseline_json", baselineJson)
         put("server_version", serverVersion)
         put("server_revision", serverRevision)
+        put("updated_by", updatedBy)
+        put("local_version", localVersion)
         put("http_remote_json", httpRemoteJson)
         put("http_conflict_remote_json", httpConflictRemoteJson)
         put("http_conflict_remote_deleted", if (httpConflictRemoteDeleted) 1 else 0)
@@ -786,6 +801,8 @@ class TaskDatabase(
         baselineJson = getString(getColumnIndexOrThrow("baseline_json")),
         serverVersion = getLong(getColumnIndexOrThrow("server_version")),
         serverRevision = getLong(getColumnIndexOrThrow("server_revision")),
+        updatedBy = getString(getColumnIndexOrThrow("updated_by")),
+        localVersion = getLong(getColumnIndexOrThrow("local_version")),
         httpRemoteJson = getString(getColumnIndexOrThrow("http_remote_json")),
         httpConflictRemoteJson = getString(getColumnIndexOrThrow("http_conflict_remote_json")),
         httpConflictRemoteDeleted = getInt(getColumnIndexOrThrow("http_conflict_remote_deleted")) != 0,

@@ -1,4 +1,5 @@
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
+import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { BoardColumn } from '../data/OrganizerModels';
 import { BOARD_COMPLETED, BoardEdit, BoardGroup, boardColumnId, buildBoardGroups, visibleBoardColumns } from '../data/TaskBoardLogic';
 import { isBatchSeries } from '../data/TaskBatchLogic';
@@ -123,7 +124,7 @@ export struct TaskBoardView {
     }
     this.dragged = task;
     this.drag(event);
-    this.scrollTimer = setInterval(() => { this.scrollEdge(); }, 48);
+    this.scrollTimer = setInterval(() => { this.scrollEdge(); }, QhControlPolicy.boardTickMillis);
   }
 
   private drag(event: GestureEvent): void {
@@ -167,7 +168,9 @@ export struct TaskBoardView {
     const position = vertical ? this.pointerY - ui.px2vp(area.windowOffset.y) :
       this.pointerX - ui.px2vp(area.windowOffset.x);
     const extent = ui.px2vp(vertical ? area.size.height : area.size.width);
-    const delta = position >= 0 && position < 34 ? -12 : (position < extent && position > extent - 34 ? 12 : 0);
+    const edge = QhControlPolicy.boardEdge;
+    const step = QhControlPolicy.boardStep;
+    const delta = position >= 0 && position < edge ? -step : (position < extent && position > extent - edge ? step : 0);
     if (delta !== 0) {
       const offset = this.scroller.offset();
       const next = Math.max(0, (vertical ? offset?.yOffset ?? 0 : offset?.xOffset ?? 0) + delta);

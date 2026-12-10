@@ -161,11 +161,14 @@ internal class TaskCommandCoordinator(
     suspend fun toggleCompletion(task: Task, allTasks: List<Task>): TaskCommandOutcome {
         val plan = planTaskCompletion(task, allTasks)
         plan.cancelTaskId?.let { NotificationScheduler.cancel(appContext, it) }
-        repository.save(plan.updatedTask)
+        val saved = repository.save(plan.updatedTask)
         plan.reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
         return TaskCommandOutcome(
             reminderAccessTasks = listOfNotNull(plan.reminderTask),
-            undoTask = plan.undoTask,
+            undoTask = plan.undoTask?.copy(
+                updatedAt = saved.updatedAt,
+                localVersion = saved.localVersion,
+            ),
         )
     }
 

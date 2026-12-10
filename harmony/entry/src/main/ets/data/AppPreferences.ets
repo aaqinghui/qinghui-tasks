@@ -593,6 +593,29 @@ export class AppPreferences {
     );
   }
 
+  async clearTaskScopedState(): Promise<void> {
+    if (this.store === undefined) {
+      return;
+    }
+    const keys: string[] = [
+      TASK_FILTER_STATE_KEY,
+      CALENDAR_VIEW_KEY,
+      CALENDAR_SELECTED_DATE_KEY,
+      CALENDAR_CATEGORY_KEY,
+      CALENDAR_PROJECT_KEY,
+      CALENDAR_TAG_KEY,
+      MATRIX_CATEGORIES_KEY,
+      MATRIX_PROJECT_KEY,
+      MATRIX_TAG_KEY,
+      MATRIX_PRIORITY_KEY,
+      'active_main_section'
+    ];
+    for (const key of keys) {
+      await this.store.delete(key);
+    }
+    await this.store.flush();
+  }
+
   async getActiveMainSection(): Promise<string> {
     return this.getString('active_main_section', '');
   }

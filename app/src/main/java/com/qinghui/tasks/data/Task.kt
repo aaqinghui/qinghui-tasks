@@ -48,6 +48,10 @@ data class Task(
     val baselineJson: String = "",
     val serverVersion: Long = 0L,
     val serverRevision: Long = 0L,
+    /** Device that produced the last server-side write; used to recognize our own echo. */
+    val updatedBy: String = "",
+    /** Monotonic local edit counter, compared with the server version when acknowledging echoes. */
+    val localVersion: Long = 0L,
     val httpRemoteJson: String = "",
     val httpConflictRemoteJson: String = "",
     val httpConflictRemoteDeleted: Boolean = false,

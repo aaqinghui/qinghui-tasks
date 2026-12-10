@@ -36,7 +36,7 @@ TaskRepository + Metadata stores
         |
         +---- AgentRuntimeHost (Pi runtime / 24 tools)
         +---- SQLite TaskDatabase
-        +---- SQLite metadata tables (v21)
+        +---- SQLite metadata tables (v22)
         +---- Keystore credential stores
         |
         v

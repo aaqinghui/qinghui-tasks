@@ -82,7 +82,7 @@ class HttpSyncClient(context: Context) {
                         .put("deviceId", config.deviceId)
                         .put("limit", QhControlPolicy.syncPullLimit),
                 )
-                val batch = applyPulledChanges(response.optJSONArray("changes") ?: JSONArray())
+                val batch = applyPulledChanges(response.optJSONArray("changes") ?: JSONArray(), config.deviceId)
                 pulled += batch.first
                 conflicts += batch.second
                 revision = response.optLong("revision", revision)
@@ -116,7 +116,7 @@ class HttpSyncClient(context: Context) {
     fun decodeRemoteTask(json: String, revision: Long, previous: Task? = null): Task =
         taskFromHttp(JSONObject(json), revision, previous)
 
-    private suspend fun applyPulledChanges(changes: JSONArray): Pair<Int, Int> {
+    private suspend fun applyPulledChanges(changes: JSONArray, deviceId: String): Pair<Int, Int> {
         if (changes.length() == 0) return 0 to 0
         val rows = linkedMapOf<String, Task>()
         val observed = linkedMapOf<String, Task?>()
@@ -141,14 +141,31 @@ class HttpSyncClient(context: Context) {
             } ?: 0
             if (remoteVersion < knownConflict) continue
 
-            if (current != null && current.dirty && remoteVersion > current.serverVersion &&
-                (!remoteDeleted || !current.deleted)
-            ) {
-                if (remoteVersion > knownConflict) {
-                    rows[id] = current.copy(httpConflictRemoteJson = entity.toString(), httpConflictRemoteDeleted = remoteDeleted)
-                    conflicts++
+            if (current != null) {
+                val decision = QhControlPolicy.syncPullDecision(
+                    localDirty = current.dirty,
+                    localServerVersion = current.serverVersion,
+                    localServerRevision = current.serverRevision,
+                    localConflictVersion = knownConflict,
+                    remoteVersion = remoteVersion,
+                    changeRevision = revision,
+                    remoteUpdatedBy = entity.optString("updatedBy", "")
+                        .takeUnless { it == "null" }
+                        .orEmpty(),
+                    deviceId = deviceId,
+                    localVersion = current.localVersion,
+                )
+                if (decision == "ignore") continue
+                if (decision == "conflict") {
+                    if (remoteVersion > knownConflict) {
+                        rows[id] = current.copy(
+                            httpConflictRemoteJson = entity.toString(),
+                            httpConflictRemoteDeleted = remoteDeleted,
+                        )
+                        conflicts++
+                    }
+                    continue
                 }
-                continue
             }
             if (remoteDeleted) {
                 val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()

@@ -39,6 +39,7 @@ const PRODUCTION_MODULES = [
   { dir: 'data', name: 'DayPlanLogic' },
   { dir: 'data', name: 'TaskViewLogic' },
   { dir: 'data', name: 'TaskJson' },
+  { dir: 'data', name: 'TaskBoardLogic' },
   { dir: 'data', name: 'TaskFilterLogic' },
   { dir: 'interaction', name: 'QhControlPolicy' },
   { dir: 'interaction', name: 'QhInteractionRules' }
@@ -56,6 +57,11 @@ function rewriteRelativeImports(filePath) {
   );
   source = source.replace(/\n  LunarFestivalData,\n  LunarYearScheduleData,/, '');
   source = source.replace("import { DayPlanItem } from './OrganizerModels';", '');
+  source = source.replace("import { BoardColumn } from './OrganizerModels';", '');
+  source = source.replace(
+    "import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from './OrganizerModels';",
+    "import { OrganizerKind } from './OrganizerModels';"
+  );
   source = source.replace(
     /from '\.\/([A-Za-z0-9_]+)'/g,
     "from './$1.ts'"

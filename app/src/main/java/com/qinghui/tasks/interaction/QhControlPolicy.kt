@@ -49,6 +49,10 @@ internal object QhControlPolicy {
     const val syncPushBatch = 200
     const val syncMaxRetries = 4
     const val syncHttpConfiguredExclusive = true
+    const val syncAcknowledgeOwnEcho = true
+    const val syncIgnoreStaleRevision = true
+    const val syncConflictWhenDirtyNewer = true
+    val syncConflictFields = listOf("title", "note", "dueDate", "deadlineDate", "priority", "sortOrder", "completed", "checklist", "reminders", "tags")
     const val syncSummaryTemplate = "同步完成：服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理"
     const val syncSummaryTemplateNoConflicts = "同步完成：服务器拉取 {pull}、推送 {push}"
     const val syncHttpSummaryTemplate = "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理"
@@ -85,6 +89,9 @@ internal object QhControlPolicy {
     const val widgetWeekCompactTitle = 5
 
     const val stateRestoreMainSection = true
+    const val stateClearTaskScopedPreferences = true
+    const val stateReseedDefaultsAfterClear = true
+    const val stateCancelNotificationsAfterClear = true
     val stateRestorableSections = setOf("tasks", "matrix", "calendar", "profile", "assistant")
     const val manualSortGap = 1024
 
@@ -154,6 +161,34 @@ internal object QhControlPolicy {
 
 
     fun supportsRepeat(type: String): Boolean = type in repeatTypes
+
+    /** Pure pull decision shared by both clients. */
+    fun syncPullDecision(
+        localDirty: Boolean,
+        localServerVersion: Long,
+        localServerRevision: Long,
+        localConflictVersion: Long,
+        remoteVersion: Long,
+        changeRevision: Long,
+        remoteUpdatedBy: String,
+        deviceId: String,
+        localVersion: Long,
+    ): String {
+        if (syncIgnoreStaleRevision && changeRevision > 0 && changeRevision <= localServerRevision) {
+            return "ignore"
+        }
+        if (syncAcknowledgeOwnEcho && localDirty && remoteUpdatedBy.isNotEmpty() &&
+            remoteUpdatedBy == deviceId && remoteVersion <= localVersion
+        ) {
+            return "acknowledge"
+        }
+        if (syncConflictWhenDirtyNewer && (localDirty || localConflictVersion > 0) &&
+            remoteVersion > localServerVersion
+        ) {
+            return "conflict"
+        }
+        return "apply"
+    }
 
     /** Accepts the legacy HarmonyOS "all" value and returns the persisted sentinel. */
     fun normalizeFilterSelection(value: String): String =

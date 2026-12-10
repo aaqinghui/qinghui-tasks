@@ -79,7 +79,22 @@
     "httpSummaryTemplate": "服务器拉取 {pull}、推送 {push}；{conflicts} 个冲突待处理",
     "failurePrefix": "同步失败：",
     "httpSummaryTemplateNoConflicts": "服务器拉取 {pull}、推送 {push}",
-    "summaryTemplateNoConflicts": "同步完成：服务器拉取 {pull}、推送 {push}"
+    "summaryTemplateNoConflicts": "同步完成：服务器拉取 {pull}、推送 {push}",
+    "acknowledgeOwnEcho": true,
+    "ignoreStaleRevision": true,
+    "conflictWhenDirtyNewer": true,
+    "conflictFields": [
+      "title",
+      "note",
+      "dueDate",
+      "deadlineDate",
+      "priority",
+      "sortOrder",
+      "completed",
+      "checklist",
+      "reminders",
+      "tags"
+    ]
   },
   "filter": {
     "allSentinel": "全部",
@@ -135,7 +150,10 @@
       "profile",
       "assistant"
     ],
-    "manualGap": 1024
+    "manualGap": 1024,
+    "clearTaskScopedPreferences": true,
+    "reseedDefaultsAfterClear": true,
+    "cancelNotificationsAfterClear": true
   },
   "presentation": {
     "formEnterMillis": 280,

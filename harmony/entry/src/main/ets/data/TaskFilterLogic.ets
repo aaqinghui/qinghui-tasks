@@ -2,6 +2,8 @@ import { DayPlanItem } from './OrganizerModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { addHandPickedTasks } from './DayPlanLogic';
 import { ChecklistItem, decodeChecklistItems } from './TaskJson';
+import { BoardColumn, BoardColumnsData, OrganizerEntity, OrganizerKind } from './OrganizerModels';
+import { canonicalBoardColumn, visibleBoardColumns } from './TaskBoardLogic';
 import {
   CompletedTasksMode,
   FutureTaskGroup,
@@ -699,9 +701,30 @@ function flattenViewData(data: TaskViewData): Task[] {
   return result;
 }
 
-function viewStatusLabel(task: Task): string {
+function viewStatusLabel(task: Task, boardLayouts: OrganizerEntity[]): string {
+  const columns = new Map<string, string>();
+  visibleBoardColumns([]).forEach((column: BoardColumn) => {
+    if (column.id.length > 0) {
+      columns.set(column.id, column.name);
+    }
+  });
+  boardLayouts.forEach((layout: OrganizerEntity) => {
+    if (layout.kind !== OrganizerKind.boardColumns) {
+      return;
+    }
+    const data = layout.data as BoardColumnsData;
+    data.columns.forEach((column: BoardColumn) => {
+      if (column.id.length > 0) {
+        columns.set(canonicalBoardColumn(column.id, layout.id), column.name);
+      }
+    });
+  });
   if (task.kanbanStatus.length === 0) {
-    return '默认（进行中）';
+    return `默认（${columns.get('doing') ?? '进行中'}）`;
+  }
+  const resolved = columns.get(canonicalBoardColumn(task.kanbanStatus, task.projectId));
+  if (resolved !== undefined) {
+    return resolved;
   }
   if (task.kanbanStatus === 'doing') {
     return '进行中';
@@ -730,7 +753,8 @@ export function searchTasksForView(
   today: string,
   projects: TaskProject[] = [],
   dayPlan: DayPlanItem[] = [],
-  tags: TaskTag[] = []
+  tags: TaskTag[] = [],
+  boardLayouts: OrganizerEntity[] = []
 ): Task[] {
   const data = buildFilteredTaskPageViewData(tasks, view, criteria, today);
   if (view.type === TaskView.today && criteria.isDefault()) {
@@ -756,7 +780,7 @@ export function searchTasksForView(
         item.title.toLocaleLowerCase().includes(keyword))) ||
       (searchField('tag') && tagKeyword.length > 0 && task.tagIds.some((id: string) =>
         (tagNames.get(id) ?? '').toLocaleLowerCase().includes(tagKeyword))) ||
-      (searchField('status') && viewStatusLabel(task).toLocaleLowerCase().includes(keyword)));
+      (searchField('status') && viewStatusLabel(task, boardLayouts).toLocaleLowerCase().includes(keyword)));
   }
   return sortTasks(scoped, false);
 }

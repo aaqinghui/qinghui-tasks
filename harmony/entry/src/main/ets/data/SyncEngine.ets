@@ -252,6 +252,17 @@ export class SyncEngine {
     listeners.forEach((listener: SyncStatusListener) => listener(outcome));
   }
 
+  private async clearLocalAccountData(requireSynced: boolean): Promise<boolean> {
+    const cleared = await this.repository.clearAllLocalAccountData(requireSynced);
+    if (cleared && QhControlPolicy.stateCancelNotificationsAfterClear) {
+      if (this.context !== undefined) {
+        await ReminderService.shared().initializeBackground(this.context);
+      }
+      await ReminderService.shared().cancelAll();
+    }
+    return cleared;
+  }
+
   private async persistSyncSummary(outcome: SyncOutcome): Promise<void> {
     if ([SyncTaskStatus.success, SyncTaskStatus.conflict, SyncTaskStatus.offline,
       SyncTaskStatus.failed].indexOf(outcome.status) < 0) {
@@ -538,7 +549,7 @@ export class SyncEngine {
 
     try {
       await this.writeSession(async () => {
-        if (changesAccount && !await this.repository.clearAllLocalAccountData(true)) {
+        if (changesAccount && !await this.clearLocalAccountData(true)) {
           throw new HttpSyncError(HttpErrorKind.network, 'Local changes after account sync', 0, '',
             '旧账号刚有新改动，请同步后再切换。');
         }
@@ -589,7 +600,7 @@ export class SyncEngine {
         await this.secure.save(pending.session.token);
         await this.settings.setServerUrl(pending.serverUrl);
         await this.settings.setAccount(pending.session.account, true);
-        if (!mergeLocal && !await this.repository.clearAllLocalAccountData(false)) {
+        if (!mergeLocal && !await this.clearLocalAccountData(false)) {
           throw new HttpSyncError(HttpErrorKind.network, 'Local data could not be cleared', 0, '',
             '无法清理本机任务，登录已取消，本机数据未改变。');
         }
@@ -629,7 +640,7 @@ export class SyncEngine {
     if (account === undefined) {
       await this.writeSession(async () => {
         this.backgroundScheduler.cancel();
-        await this.repository.clearAllLocalAccountData();
+        await this.clearLocalAccountData(false);
         await this.reconcileRemindersAfterAccountClear();
         await this.externalCache.clearAll();
         hilog.info(EXTERNAL_LOG_DOMAIN, 'QinghuiExternal',
@@ -716,7 +727,7 @@ export class SyncEngine {
     const oldToken = oldSecure.found ? oldSecure.token : '';
     await this.writeSession(async () => {
       this.backgroundScheduler.cancel();
-      if (!await this.repository.clearAllLocalAccountData(false)) {
+      if (!await this.clearLocalAccountData(false)) {
         throw new HttpSyncError(
           HttpErrorKind.network,
           'Local data could not be cleared',
@@ -760,7 +771,7 @@ export class SyncEngine {
     const client = new HttpSyncClient(pending.serverUrl, await this.settings.getDeviceId());
     try {
       await this.writeSession(async () => {
-        if (!await this.repository.clearAllLocalAccountData(false)) {
+        if (!await this.clearLocalAccountData(false)) {
           throw new HttpSyncError(
             HttpErrorKind.network,
             'Local data could not be cleared',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { Task, TaskPriority, TaskView } from '../main/ets/data/TaskModels';
+import { Task, TaskPriority, TaskView, TaskViewData } from '../main/ets/data/TaskModels';
 import { buildTaskViewData } from '../main/ets/data/TaskLogic';
 import {
   addDaysIso,
@@ -12,6 +12,7 @@ import {
 } from '../main/ets/data/CalendarViewLogic';
 import { parseQuickAdd } from '../main/ets/data/QuickAddParser';
 import { TaskFilterCriteria, matchesTaskFilter } from '../main/ets/data/TaskFilterLogic';
+import { applyTaskListSort, TaskSortMode } from '../main/ets/data/TaskOrderLogic';
 import {
   BEHAVIOR_FIXTURE_JSON,
   BEHAVIOR_SOURCE_PATH,
@@ -125,6 +126,23 @@ interface FilterVector {
   expected: boolean;
 }
 
+interface SortingTaskVector {
+  id: string;
+  title: string;
+  dueDate?: string;
+  dueTime?: string;
+  priority?: string;
+  pinned?: boolean;
+  completed?: boolean;
+}
+
+interface SortingVector {
+  id: string;
+  mode: string;
+  tasks: SortingTaskVector[];
+  expectedIds: string[];
+}
+
 interface BehaviorVectorsFile {
   version: number;
   baseDate: string;
@@ -134,6 +152,7 @@ interface BehaviorVectorsFile {
   views: ViewVector[];
   dateLabels: DateLabelVector[];
   filters: FilterVector[];
+  sorting: SortingVector[];
 }
 
 interface FixtureTask {
@@ -280,6 +299,7 @@ export default function behaviorVectorsTest() {
       expect(ROOT.views.length).assertEqual(2);
       expect(ROOT.dateLabels.length).assertEqual(6);
       expect(ROOT.filters.length).assertEqual(13);
+      expect(ROOT.sorting.length).assertEqual(5);
       const ids: string[] = [];
       ROOT.quickAdd.map((item: QuickAddVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.repeat.map((item: RepeatVector) => item.id).forEach((id: string) => ids.push(id));
@@ -287,8 +307,9 @@ export default function behaviorVectorsTest() {
       ROOT.views.map((item: ViewVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.dateLabels.map((item: DateLabelVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.filters.map((item: FilterVector) => item.id).forEach((id: string) => ids.push(id));
-      expect(ids.length).assertEqual(66);
-      expect(new Set<string>(ids).size).assertEqual(66);
+      ROOT.sorting.map((item: SortingVector) => item.id).forEach((id: string) => ids.push(id));
+      expect(ids.length).assertEqual(71);
+      expect(new Set<string>(ids).size).assertEqual(71);
     });
 
     it('matchesQuickAddVectorsThroughProductionParser', 0, () => {
@@ -426,6 +447,34 @@ export default function behaviorVectorsTest() {
           criteriaJson.includeCompleted === true
         );
         expect(matchesTaskFilter(task, criteria, vector.today)).assertEqual(vector.expected);
+      });
+    });
+
+    it('matchesSortingVectorsThroughProductionOrdering', 0, () => {
+      ROOT.sorting.forEach((vector: SortingVector) => {
+        const tasks = vector.tasks.map((item: SortingTaskVector): Task => {
+          const task = new Task(
+            item.id,
+            item.title,
+            '',
+            'inbox',
+            'life',
+            item.dueDate === undefined ? '' : item.dueDate,
+            item.dueTime === undefined ? '' : item.dueTime,
+            item.priority === undefined ? TaskPriority.none : item.priority
+          );
+          task.pinned = item.pinned === true;
+          task.completed = item.completed === true;
+          return task;
+        });
+        const data = new TaskViewData();
+        data.current = tasks;
+        const mode = vector.mode === 'Priority'
+          ? TaskSortMode.priority
+          : (vector.mode === 'Title' ? TaskSortMode.title : TaskSortMode.date);
+        applyTaskListSort(data, mode, tasks);
+        expect(data.current.map((task: Task) => task.id).join('\u0001'))
+          .assertEqual(vector.expectedIds.join('\u0001'));
       });
     });
 

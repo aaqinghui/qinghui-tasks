@@ -161,7 +161,23 @@ HarmonyOS 的前台启动、回到前台和任务变更复用同一判定；手�
 - 验证 `GET /v1/metadata` 返回 `categoryWrites: true`、清单状态字段和分类 tombstone。
 - 用同一账号完成 Android 新建分类、HarmonyOS 拉取，以及反向修改。
 
-## 6. 边界
+## 6. 共享冲突判定
+
+两端拉取任务时都调用 `QhControlPolicy.syncPullDecision`，按以下顺序得到
+`ignore`、`acknowledge`、`conflict` 或 `apply`：
+
+1. 变更 revision 不新于本机已应用 revision：忽略。
+2. 本机有未推送编辑，但远端 `updatedBy` 是本机设备且远端版本不超过本地编辑计数：
+   视为本机回声，直接采用远端版本并清除脏标记。
+3. 本机有未推送编辑或已有冲突快照，且远端版本更新：保留冲突快照。
+4. 其余情况采用远端。
+
+Android SQLite v22 增加 `tasks.updated_by` 和 `tasks.local_version`，升级时用
+`server_version` 回填本地版本；HarmonyOS 已有同义字段。冲突界面按
+`control-policy.json` 的 `syncConflictFields` 显示标题、备注、日期、截止日、
+优先级、手动顺序、完成状态、检查项、提醒和标签的字段级差异，两端都不静默覆盖。
+
+## 7. 边界
 
 本批不增加项目文件夹的手机端管理入口，不把外部日历写入任务表，不把设备外观偏好上传。
 旧版思源同步已移除，不再读写插件文件；任务、清单、分类、标签和看板数据以 HTTP

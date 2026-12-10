@@ -41,10 +41,11 @@ import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Muted
 import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.sync.syncConflictRows
 import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.sync.FirstLoginMergePrompt
 import com.qinghui.tasks.sync.OfflineAccountAction
-import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -89,10 +90,10 @@ internal fun QhFirstLoginMergeDialog(
 @Composable
 internal fun QhSyncConflictDialog(
     tasks: List<Task>,
+    projects: List<TaskProject>,
     onDismiss: () -> Unit,
     onResolve: (Task, Boolean) -> Unit,
 ) = QhAppearanceScene("conflict") {
-    val order = qhOrder("conflict", listOf("device", "cloud"))
     QhAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("同步冲突（${tasks.size}）") },
@@ -107,14 +108,6 @@ internal fun QhSyncConflictDialog(
                 ) {
                     tasks.forEach { task ->
                         val remoteDeleted = task.httpConflictRemoteDeleted
-                        val remoteJson = task.httpConflictRemoteJson
-                        val remoteTitle = if (remoteDeleted) {
-                            "服务器已删除这项任务"
-                        } else {
-                            runCatching {
-                                JSONObject(remoteJson).optString("title", "服务器版本")
-                            }.getOrDefault("服务器版本")
-                        }
                         Column(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
@@ -123,13 +116,17 @@ internal fun QhSyncConflictDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                            for (slot in order) {
-                                if (slot == "device") {
+                            val rows = syncConflictRows(task, projects)
+                            if (rows.isEmpty()) {
+                                Text("仅版本信息不同，内容没有差异。", color = Muted, fontSize = 12.sp)
+                            } else {
+                                rows.forEach { row ->
                                     Text(
-                                        if (task.deleted) "手机：准备删除" else "手机：${task.title}",
-                                        color = Muted, fontSize = 12.sp,
+                                        "${row.label}：手机 ${row.local} / 服务器 ${row.remote}",
+                                        color = Muted,
+                                        fontSize = 12.sp,
                                     )
-                                } else Text("服务器：$remoteTitle", color = Muted, fontSize = 12.sp)
+                                }
                             }
                             Row(
                                 Modifier.fillMaxWidth(),

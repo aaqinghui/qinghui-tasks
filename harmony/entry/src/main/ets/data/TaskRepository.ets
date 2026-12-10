@@ -1,6 +1,7 @@
 import { CompletionTarget } from '../interaction/QhInteractionRules';
 import { DEFAULT_PROJECT_COLOR, validProjectColor } from './TaskModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
+import { AppPreferences } from './AppPreferences';
 import { parseStoredConflict } from './SyncConflictLogic';
 import { withTaskProject } from './TaskEditorLogic';
 import { readRestoreIntent, settleRestoredTask, TaskRestoreIntent } from './TaskRestoreLogic';
@@ -1350,22 +1351,29 @@ export class TaskRepository {
       await transaction.execute('DELETE FROM categories');
       await transaction.execute('DELETE FROM projects');
       await transaction.execute('DELETE FROM project_folders');
-      const defaultProject = QhControlPolicy.defaultProjects[0];
-      await transaction.execute(
-        `INSERT INTO projects (id, name, archived, color, sort, updated_at)
-         VALUES (?, ?, 0, ?, ?, ?)`,
-        [DEFAULT_PROJECT_ID, defaultProject.name, defaultProject.color, defaultProject.sort, now]
-      );
-      for (const category of QhControlPolicy.defaultCategories) {
+      if (QhControlPolicy.stateReseedDefaultsAfterClear) {
+        const defaultProject = QhControlPolicy.defaultProjects[0];
         await transaction.execute(
-          `INSERT INTO categories (id, name, color, icon, updated_at)
-           VALUES (?, ?, ?, ?, ?)`,
-          [category.id, category.name, category.color, category.icon, 0]
+          `INSERT INTO projects (id, name, archived, color, sort, updated_at)
+           VALUES (?, ?, 0, ?, ?, ?)`,
+          [DEFAULT_PROJECT_ID, defaultProject.name, defaultProject.color, defaultProject.sort, now]
         );
+        for (const category of QhControlPolicy.defaultCategories) {
+          await transaction.execute(
+            `INSERT INTO categories (id, name, color, icon, updated_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            [category.id, category.name, category.color, category.icon, 0]
+          );
+        }
       }
       return true;
     });
-    if (cleared) { publishTaskChanged('', 'account-data-cleared', false); }
+    if (cleared) {
+      if (QhControlPolicy.stateClearTaskScopedPreferences) {
+        await AppPreferences.shared().clearTaskScopedState();
+      }
+      publishTaskChanged('', 'account-data-cleared', false);
+    }
     return cleared;
   }
 

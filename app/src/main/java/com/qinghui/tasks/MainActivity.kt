@@ -1085,7 +1085,17 @@ private fun QinghuiApp(
             }
             completedTaskForUndo?.let { completedTask ->
                 completionFeedback.show(snackbarHostState, completedTask, deferCompletionFeedback) {
-                    toggleTaskCompletion(completedTask)
+                    scope.launch {
+                        val current = runCatching { repository.byId(completedTask.id) }.getOrNull()
+                        if (current == null ||
+                            current.updatedAt != completedTask.updatedAt ||
+                            current.localVersion != completedTask.localVersion
+                        ) {
+                            snackbarHostState.showQhSnackbar("任务已更新，无法撤销。")
+                        } else {
+                            toggleTaskCompletion(completedTask)
+                        }
+                    }
                 }
             }
         }
@@ -1412,6 +1422,7 @@ private fun QinghuiApp(
                 s3Settings = s3Settings,
                 httpSettings = httpSettings,
                 conflictTasks = conflictTasks,
+                projects = projects,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
                 onRefreshConflicts = {
