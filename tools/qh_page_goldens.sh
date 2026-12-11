@@ -3,8 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-ADB=(adb -s emulator-5556)
+ADB=(adb -s "${QH_ANDROID_SERIAL:-emulator-5556}")
 OUT="docs/android/evidence/pages"
+VISUAL_BASELINE="test-baselines/android/pages"
+VISUAL_FAILURES=0
 GALLERY_OUT="docs/android/evidence"
 UI_XML="/tmp/qh-page-ui.xml"
 
@@ -99,12 +101,22 @@ tap_node() {
 capture() {
   "${ADB[@]}" exec-out screencap -p > "$OUT/$1"
   printf 'captured %s\n' "$OUT/$1"
+  local baseline="$VISUAL_BASELINE/$1.json"
+  if [ "${QH_VISUAL_UPDATE:-0}" = "1" ]; then
+    python3 tools/visual_signature.py update "$OUT/$1" --baseline "$baseline" \
+      --mask-top-px 450 --mask-bottom-px 80
+  elif [ -f "$baseline" ]; then
+    python3 tools/visual_signature.py check "$OUT/$1" --baseline "$baseline" \
+      --mask-top-px 450 --mask-bottom-px 80 || VISUAL_FAILURES=1
+  else
+    printf 'no visual baseline for %s (run QH_VISUAL_UPDATE=1 to record)\n' "$1"
+  fi
 }
 
 open_settings() {
   tap_node desc "打开清单导航"
   sleep 1
-  tap_node desc "设置"
+  tap_node text "设置"
   sleep 2
 }
 
@@ -239,3 +251,7 @@ capture task-editor-font200.png
 "${ADB[@]}" shell settings put system font_scale 1.0
 seed today
 printf 'logical viewport: 390 x 844, physical: 1170 x 2532, density: 480\n'
+if [ "$VISUAL_FAILURES" != "0" ]; then
+  printf 'visual checks failed; inspect docs/android/evidence/pages and build/reports\n' >&2
+  exit 1
+fi

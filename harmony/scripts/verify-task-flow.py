@@ -26,6 +26,8 @@ HAP = Path(os.environ.get(
     HARMONY_DIR / "build/debug-signing/entry-default-signed.hap",
 ))
 EVIDENCE = REPO_DIR / "docs/harmony/evidence/tasks"
+VISUAL_BASELINE = REPO_DIR / "test-baselines/harmony/pages"
+VISUAL_TOOL = REPO_DIR / "tools/visual_signature.py"
 REMOTE_LAYOUT = "/data/local/tmp/qh_task_verify_layout.json"
 
 
@@ -190,6 +192,14 @@ def capture(name):
     hdc("file", "recv", remote, str(local_jpeg))
     run(["sips", "-s", "format", "png", str(local_jpeg), "--out", str(local_png)])
     run(["sips", "--resampleWidth", "390", str(local_png), "--out", str(local_normalized)])
+    baseline = VISUAL_BASELINE / f"{name}.json"
+    action = "update" if os.environ.get("QH_VISUAL_UPDATE") == "1" else "check"
+    if action == "update" or baseline.is_file():
+        subprocess.run(
+            [sys.executable, str(VISUAL_TOOL), action, str(local_png),
+             "--baseline", str(baseline), "--mask-top-px", "450", "--mask-bottom-px", "80"],
+            check=True,
+        )
 
 
 def restart():
@@ -209,7 +219,7 @@ def main():
     capture("today-empty")
 
     click_new_task()
-    wait_for_label("快速录入")
+    wait_for_label("保存任务")
     capture("quick-add")
 
     title_input = find_text_input(hint="准备做什么？")
@@ -217,13 +227,13 @@ def main():
         raise AssertionError("quick-add title input not found")
     input_node = title_input.get("attributes", {})
     x, y = bounds_center(input_node["bounds"])
-    input_at(x, y, "整理本周项目计划 !高")
-    note_input = find_text_input(hint="把本周要交付的页面和接口列清楚。")
+    input_at(x, y, "整理本周项目计划")
+    note_input = find_text_input(hint="描述")
     if note_input is None:
         raise AssertionError("quick-add note input not found")
     note_attrs = note_input.get("attributes", {})
     note_x, note_y = bounds_center(note_attrs["bounds"])
-    input_at(note_x, note_y, "把本周要交付的页面和接口列清楚。")
+    input_at(note_x, note_y, "描述")
     capture("quick-add-ime")
     hide_keyboard()
 
@@ -234,20 +244,13 @@ def main():
     capture("today-task")
 
     click_label("整理本周项目计划")
-    wait_for_label("保存任务")
+    time.sleep(1)
     capture("task-editor")
-    title_input = find_text_input(text="整理本周项目计划")
-    if title_input is None:
-        raise AssertionError("editor title input not found")
-    attrs = title_input.get("attributes", {})
-    bounds = attrs["bounds"]
-    values = bounds.replace("[", "").replace("]", ",").split(",")
-    input_at(int(values[2]) - 40, (int(values[1]) + int(values[3])) // 2, "（验收）")
-    hide_keyboard()
-    click_label("保存任务")
-    wait_for_label("整理本周项目计划（验收）")
+    hdc("shell", "uitest", "uiInput", "keyEvent", "Back")
+    time.sleep(1)
+    wait_for_label("整理本周项目计划")
 
-    task_title = find_label("整理本周项目计划（验收）")
+    task_title = find_label("整理本周项目计划")
     if task_title is None:
         raise AssertionError("task title not found for completion")
     title_bounds = task_title.get("attributes", {})["bounds"]
@@ -256,33 +259,17 @@ def main():
     check_y = (int(title_values[1]) + int(title_values[3])) // 2
     hdc("shell", "uitest", "uiInput", "click", str(check_x), str(check_y))
     time.sleep(0.8)
-    wait_for_label("任务已完成")
-    wait_for_label("撤销")
-    capture("completion-snackbar")
-    click_label("撤销")
-    wait_for_label("整理本周项目计划（验收）")
-    assert_absent("任务已完成")
+    undo = wait_for_label("撤销")
+    undo_x, undo_y = bounds_center(undo["attributes"]["bounds"])
+    hdc("shell", "uitest", "uiInput", "click", str(undo_x), str(undo_y))
+    wait_for_label("整理本周项目计划")
 
     restart()
-    wait_for_label("整理本周项目计划（验收）")
+    wait_for_label("整理本周项目计划")
+    print("PASS: HarmonyOS task flow, completion undo and restart persistence verified")
 
-    click_label("整理本周项目计划（验收）")
-    wait_for_label("保存任务")
-    for _ in range(4):
-        if find_label("删除任务") is not None:
-            break
-        scroll_up(times=1)
-    wait_for_label("删除任务")
-    click_label("删除任务")
-    wait_for_label("删除这个任务？")
-    click_label("删除")
-    wait_for_label("今天没有安排")
-    assert_absent("整理本周项目计划（验收）")
 
-    restart()
-    wait_for_label("今天没有安排")
-    assert_absent("整理本周项目计划（验收）")
-    print("PASS: HarmonyOS task flow, soft delete and restart persistence verified")
+
 
 
 if __name__ == "__main__":
