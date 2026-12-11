@@ -1,7 +1,9 @@
 // Full-screen task editor. Fields are copied out of the Task into draft locals so
 // closing without save discards them; baselineSignature decides whether Back must ask
-// first. QhTaskDetailSheet owns keyboard reveal and sheet travel. Android mirror:
-// QhTaskEditor.kt; shared limits come from QhControlPolicy.
+// first. Editor forms register Back within this page so the source destination keeps
+// its own layers. QhTaskDetailSheet owns keyboard reveal and sheet travel. Android
+// mirror: QhTaskEditor.kt; shared interaction contract: docs/UI_FOUNDATION.md.
+import { ChildNavigation } from '../components/QhChildNavigation';
 import { QhFormHost } from '../components/QhFormHost';
 import { QhProjectTagsDialog } from '../components/QhProjectTagsDialog';
 import { replacingFirstReminder, scheduleToolLabel } from '../data/TaskScheduleDraft';
@@ -67,6 +69,7 @@ import {
 @ComponentV2
 export struct TaskEditorPage {
   private scheduleBack: (() => void) | undefined = undefined;
+  @Provider('qhChildNavigation') editorNavigation: ChildNavigation = new ChildNavigation();
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param taskId: string = '';
   @Param draftTask: Task | undefined = undefined;
@@ -146,7 +149,11 @@ export struct TaskEditorPage {
   @Local newDraft: boolean = false;
 
   aboutToAppear(): void {
-    this.onBindBack(() => { this.back(); });
+    this.onBindBack(() => {
+      if (this.saving || this.closing) { return; }
+      // Mounted forms handle their own save guards and nested pickers before the draft.
+      if (!this.editorNavigation.dismissLayer(this.editorNavigation.route)) { this.back(); }
+    });
     if (this.draftTask !== undefined) {
       this.newDraft = true;
       this.loadDraft(this.draftTask);

@@ -313,7 +313,7 @@ header 和任务体放在同一张 Surface 内，区段间距离为 12vp。
   独立详情路由，也不得复制遮罩或键盘逻辑。
 - `Index.onBackPress` 和 `NavDestination.onBackPressed` 都先调用同一个编辑器返回处理。
   从已完成归档打开任务时，系统返回先处理编辑器当前层。任务详情关闭后回到原列表位置，
-  再次返回才离开归档页。
+  再次返回才离开归档页。`TaskEditorPage` 为内部表单提供自己的 `ChildNavigation`，沿用弹层的关闭回调。
 
 ### RepeatSettingsSheet
 

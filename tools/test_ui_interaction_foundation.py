@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check_ui_actions import block, function_body, locations
+from check_ui_actions import block, function_body, locations, tokens
 from generate_ui_interactions import verify, outputs
 from ui_journeys import compare, load, scene_brief
 
@@ -124,6 +124,18 @@ class InteractionFoundationTest(unittest.TestCase):
 
         root_back = function_body(index, "Index.onBackPress")
         self.assertEqual(locations(root_back, "if (this.handleEditorBack()) { return true; }"), [0])
+
+    def test_harmony_editor_returns_through_its_own_mounted_modal_layers(self):
+        editor = ROOT / "harmony/entry/src/main/ets/pages/TaskEditorPage.ets"
+        self.assertTrue(locations(
+            tokens(editor.read_text()),
+            "@Provider('qhChildNavigation') editorNavigation: ChildNavigation = new ChildNavigation();",
+        ))
+        system_back = block(function_body(editor, "TaskEditorPage.aboutToAppear"), "this.onBindBack(() => {")
+        self.assertEqual(locations(system_back, "if (this.saving || this.closing) { return; }"), [0])
+        self.assertTrue(locations(
+            system_back, "if (!this.editorNavigation.dismissLayer(this.editorNavigation.route)) { this.back(); }",
+        ))
 
     def test_month_display_settings_keep_only_supported_choices(self):
         sources = (
