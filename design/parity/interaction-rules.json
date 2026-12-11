@@ -343,6 +343,30 @@
         "QhInteractionRules.agentFollowLatest("
       ],
       [
+        "pages/Index.ets#Index.updateKeyboardAvoidMode",
+        "KeyboardAvoidMode.NONE"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.chatPage",
+        ".padding({ bottom: this.subPage.length === 0 ? this.keyboardInset : 0 })"
+      ],
+      [
+        "pages/Index.ets#Index.onBackPress",
+        "this.agentComposerActive"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.composer",
+        "stopBackPress: false"
+      ],
+      [
+        "pages/Index.ets",
+        "this.keyboardVisible || this.agentComposerActive"
+      ],
+      [
+        "pages/Index.ets#Index.requestKeyboardHide",
+        "this.scheduleKeyboardFinishFallback()"
+      ],
+      [
         "components/QhNavigation.ets#QhBottomBar.item",
         "QhBottomSelection("
       ],

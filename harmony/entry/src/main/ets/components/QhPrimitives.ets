@@ -675,9 +675,11 @@ export struct QhTextField {
   @Param autoGrow: boolean = false;
   @Param submitOnEnter: boolean = false;
   @Param filled: boolean = false;
+  @Param stopBackPress: boolean = true;
   @Event onValueChange: (value: string) => void = (value: string) => {};
   @Event onSubmit: () => void = () => {};
   @Event onFocusEntered: () => void = () => {};
+  @Event onFocusExited: () => void = () => {};
   @Local focused: boolean = false;
 
   private labelFloats(): boolean {
@@ -743,6 +745,7 @@ export struct QhTextField {
             .border({ width: 0 })
             .padding({ top: QhSpacing.md, bottom: QhSpacing.md })
             .enabled(this.isEnabled)
+            .stopBackPress(this.stopBackPress)
             .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.NEW_LINE)
             .onSubmit((_enterKey: EnterKeyType) => {
               if (this.submitOnEnter) {
@@ -755,6 +758,7 @@ export struct QhTextField {
             })
             .onBlur(() => {
               this.focused = false;
+              this.onFocusExited();
             })
             .onChange((value: string) => {
               this.onValueChange(value);
@@ -775,6 +779,7 @@ export struct QhTextField {
             .border({ width: 0 })
             .padding(0)
             .enabled(this.isEnabled)
+            .stopBackPress(this.stopBackPress)
             .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.NEW_LINE)
             .onSubmit((_enterKey: EnterKeyType) => {
               if (this.submitOnEnter) {
@@ -787,6 +792,7 @@ export struct QhTextField {
             })
             .onBlur(() => {
               this.focused = false;
+              this.onFocusExited();
             })
             .onChange((value: string) => {
               this.onValueChange(value);
@@ -811,6 +817,7 @@ export struct QhTextField {
             .border({ width: 0 })
             .padding(0)
             .enabled(this.isEnabled)
+            .stopBackPress(this.stopBackPress)
             .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.Done)
             .onSubmit((_enterKey: EnterKeyType) => {
               if (this.submitOnEnter) {
@@ -823,6 +830,7 @@ export struct QhTextField {
             })
             .onBlur(() => {
               this.focused = false;
+              this.onFocusExited();
             })
             .onChange((value: string) => {
               this.onValueChange(value);

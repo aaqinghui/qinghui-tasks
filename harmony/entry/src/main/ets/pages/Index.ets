@@ -15,6 +15,7 @@ import { SyncSettingsPage } from './SyncSettingsPage';
 import { QhSettingsHome } from '../components/QhSettingsHome';
 import { AgentPage } from '../components/AgentPage';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
+import { AgentKeyboardSession } from '../agent/AgentKeyboardSession';
 import { AppearancePage } from './AppearancePage';
 import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
 import { persistAppearanceProfile, readAppearanceProfile } from '../theme/AppearancePreferences';
@@ -298,27 +299,44 @@ struct Index {
     this.consumePendingLaunches();
   };
   private keyboardLifecycleSupported: boolean = false;
-  private assistantKeyboardSession: boolean = false;
-  private keyboardSessionId: number = 0;
-  private keyboardHiding: boolean = false;
+  private keyboardSession: AgentKeyboardSession = new AgentKeyboardSession();
+  private keyboardHideFallbackTimer: number = -1;
   private readonly keyboardHeightListener = (height: number): void => {
+    const started = this.keyboardSession.onHeightChanged(
+      height, this.isAssistantConversation(), this.agentComposerActive);
+    if (started) {
+      this.onKeyboardSessionStarted();
+    }
     if (height > 0) {
-      if (!this.keyboardVisible) { this.beginKeyboardSession(); }
+      this.applyKeyboardInset();
     } else if (!this.keyboardLifecycleSupported) {
+      this.keyboardInset = 0;
       this.finishKeyboardSession();
+    } else {
+      // Keep ownership until didHide. Clearing on blur would make the shell expand
+      // while the IME is still moving down.
+      this.scheduleKeyboardFinishFallback();
     }
   };
   private readonly keyboardWillShowListener = (_info: window.KeyboardInfo): void => {
-    this.beginKeyboardSession();
+    if (this.keyboardSession.onWillShow(
+      this.isAssistantConversation(), this.agentComposerActive)) {
+      this.onKeyboardSessionStarted();
+    } else {
+      this.applyKeyboardInset();
+    }
   };
   private readonly keyboardWillHideListener = (_info: window.KeyboardInfo): void => {
-    this.keyboardHiding = true;
-    if (!this.assistantKeyboardSession) {
+    this.keyboardSession.onWillHide();
+    this.scheduleKeyboardFinishFallback();
+    if (!this.keyboardSession.assistantOwned()) {
       this.getUIContext().getFocusController().clearFocus();
     }
   };
   private readonly keyboardDidHideListener = (_info: window.KeyboardInfo): void => {
-    this.finishKeyboardSession();
+    if (this.keyboardSession.consumeDidHide()) {
+      this.clearKeyboardSessionUi();
+    }
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
@@ -393,8 +411,10 @@ struct Index {
   @Local completedCount: number = 0;
   @Local activeSection: string = MainSection.tasks;
   @Local agentPageOpen: boolean = false;
+  @Local agentComposerActive: boolean = false;
   @Local agentBackSignal: number = 0;
   @Local keyboardVisible: boolean = false;
+  @Local keyboardInset: number = 0;
   private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local mainSections: string[] = MainSection.defaults();
@@ -528,6 +548,9 @@ struct Index {
     this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
     this.shellWindow?.off('keyboardWillHide', this.keyboardWillHideListener);
     this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
+    this.keyboardInset = 0;
+    this.keyboardSession.forceDidHide();
+    this.clearKeyboardFinishFallback();
     this.shellWindow = undefined;
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
@@ -571,45 +594,92 @@ struct Index {
 
   @Monitor('activeSection', 'agentPageOpen', 'editorOpen', 'settingsForm', 'childNavigation.route')
   updateKeyboardAvoidMode(): void {
-    // The assistant composer sits at the window edge. A single resize is sufficient
-    // and keeps the title fixed even when the caret moves (docs/AGENT_PAGE_UX.md).
+    // The shell owns the assistant inset below. Letting Navigation resize the page
+    // too would move the title and outer background during the IME transition.
+    const closingAssistantIme = this.activeSection === MainSection.assistant &&
+      this.keyboardSession.assistantOwned();
     this.getUIContext().setKeyboardAvoidMode(
-      this.isAssistantConversation() ? KeyboardAvoidMode.RESIZE : KeyboardAvoidMode.RESIZE_WITH_CARET);
+      this.isAssistantConversation() || closingAssistantIme
+        ? KeyboardAvoidMode.NONE : KeyboardAvoidMode.RESIZE_WITH_CARET);
   }
 
-  private beginKeyboardSession(): void {
-    this.keyboardSessionId += 1;
-    this.assistantKeyboardSession = this.isAssistantConversation();
-    this.keyboardHiding = false;
+  private onKeyboardSessionStarted(): void {
+    this.clearKeyboardFinishFallback();
+    this.applyKeyboardInset();
     this.keyboardVisible = true;
+    this.updateKeyboardAvoidMode();
   }
 
-  private finishKeyboardSession(): void {
-    if (!this.keyboardVisible) { return; }
-    // Clear focus after the IME animation. Transferring it during the animation can
-    // trigger a second avoidance pass, or steal focus from a newly opened subpage.
-    const clearFocus = !this.assistantKeyboardSession || this.isAssistantConversation();
-    this.keyboardVisible = false;
-    this.keyboardHiding = false;
-    this.assistantKeyboardSession = false;
-    if (clearFocus) {
-      this.getUIContext().getFocusController().clearFocus();
+  private applyKeyboardInset(): void {
+    this.keyboardInset = this.keyboardSession.composerOwned() && this.keyboardSession.heightPx() > 0
+      ? this.getUIContext().px2vp(this.keyboardSession.heightPx()) : 0;
+  }
+
+  @Monitor('agentComposerActive')
+  onAgentComposerActiveChanged(): void {
+    // Focus can be delivered just after keyboardWillShow. Claim the active keyboard
+    // for the composer without waiting for another height event.
+    if (this.agentComposerActive &&
+      this.keyboardSession.claimComposer(this.isAssistantConversation(), true)) {
+      this.applyKeyboardInset();
     }
   }
 
+  private finishKeyboardSession(): void {
+    if (!this.keyboardSession.visible()) { return; }
+    this.keyboardSession.forceDidHide();
+    this.clearKeyboardSessionUi();
+  }
+
+  private clearKeyboardSessionUi(): void {
+    if (!this.keyboardSession.visible() && !this.keyboardVisible) {
+      this.keyboardInset = 0;
+      this.clearKeyboardFinishFallback();
+      return;
+    }
+    // Clear focus after the IME animation. Transferring it during the animation can
+    // trigger a second avoidance pass, or steal focus from a newly opened subpage.
+    const clearFocus = !this.keyboardSession.assistantOwned() || this.isAssistantConversation();
+    this.keyboardVisible = false;
+    this.keyboardInset = 0;
+    this.clearKeyboardFinishFallback();
+    if (clearFocus) {
+      this.getUIContext().getFocusController().clearFocus();
+    }
+    this.updateKeyboardAvoidMode();
+  }
+
+  private scheduleKeyboardFinishFallback(): void {
+    if (!this.keyboardSession.visible()) { return; }
+    this.clearKeyboardFinishFallback();
+    const sessionId = this.keyboardSession.sessionId();
+    this.keyboardHideFallbackTimer = setTimeout(() => {
+      this.keyboardHideFallbackTimer = -1;
+      if (this.keyboardSession.visible() && this.keyboardSession.sessionId() === sessionId) {
+        this.finishKeyboardSession();
+      }
+    }, QhMotion.emphasizedMs * 2);
+  }
+
+  private clearKeyboardFinishFallback(): void {
+    if (this.keyboardHideFallbackTimer < 0) { return; }
+    clearTimeout(this.keyboardHideFallbackTimer);
+    this.keyboardHideFallbackTimer = -1;
+  }
+
   private async requestKeyboardHide(): Promise<void> {
-    const sessionId = this.keyboardSessionId;
-    this.keyboardHiding = true;
+    const sessionId = this.keyboardSession.sessionId();
+    this.keyboardSession.onWillHide();
     try {
       await inputMethod.getController().hideTextInput();
+      if (this.keyboardSession.visible() && this.keyboardSession.sessionId() === sessionId) {
+        this.scheduleKeyboardFinishFallback();
+      }
     } catch (_) {
       // A detached input client may reject without dispatching didHide. Allow
       // another Back to retry, but leave a newer keyboard session alone.
-      if (this.keyboardVisible && this.keyboardSessionId === sessionId) {
-        this.keyboardHiding = false;
-        if (this.activeSection === MainSection.assistant) {
-          this.getUIContext().getFocusController().clearFocus();
-        }
+      if (this.keyboardSession.visible() && this.keyboardSession.sessionId() === sessionId) {
+        this.finishKeyboardSession();
       }
     }
   }
@@ -667,11 +737,12 @@ struct Index {
       if (this.quickAddBack) { this.quickAddBack(); } else { this.setQuickAddOpen(false); }
       return true;
     }
-    if (this.activeSection === MainSection.assistant && this.keyboardVisible &&
+    if (this.activeSection === MainSection.assistant &&
+      (this.agentComposerActive || this.keyboardVisible) &&
       this.settingsForm.length === 0 && this.childNavigation.route.length === 0) {
       // A Back delivered to the page during IME dismissal still belongs to that
       // keyboard session. Consume it before closing a subpage or backgrounding.
-      if (!this.keyboardHiding) {
+      if (!this.keyboardSession.hiding()) {
         this.requestKeyboardHide();
       }
       return true;
@@ -3160,10 +3231,12 @@ struct Index {
             page: this.activeAppearancePage(),
             active: this.activeSection === MainSection.assistant,
             backSignal: this.agentBackSignal,
+            keyboardInset: this.keyboardInset,
             host: this.host,
             projectNames: this.agentProjectNames(),
             onOpenTask: (taskId: string) => { this.openEditorById(taskId); },
-            onPageOpenChange: (open: boolean) => { this.agentPageOpen = open; }
+            onPageOpenChange: (open: boolean) => { this.agentPageOpen = open; },
+            onComposerActiveChange: (active: boolean) => { this.agentComposerActive = active; }
           })
         }
         .width('100%')
@@ -3358,7 +3431,8 @@ struct Index {
             this.openBatchAction(TaskBatchAction.move);
           }
         })
-      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
+      } else if (!((this.keyboardVisible || this.agentComposerActive) &&
+        this.activeSection === MainSection.assistant) &&
         !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
         // Assistant subpages cover the bottom bar. During IME motion keep it out of
         // the resized layout until the keyboard has fully closed.

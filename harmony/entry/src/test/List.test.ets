@@ -16,6 +16,7 @@ import agentToolBridgeTest from './AgentToolBridge.test';
 import agentMarkdownModelsTest from './AgentMarkdownModels.test';
 import agentSettingsModelsTest from './AgentSettingsModels.test';
 import agentSessionTimeTest from './AgentSessionTime.test';
+import agentKeyboardSessionTest from './AgentKeyboardSession.test';
 import agentModelConfigTest from './AgentModelConfig.test';
 import agentPromptStoreTest from './AgentPromptStore.test';
 import agentModelCatalogTest from './AgentModelCatalog.test';
@@ -71,6 +72,7 @@ export default function testsuite() {
   agentMarkdownModelsTest();
   agentSettingsModelsTest();
   agentSessionTimeTest();
+  agentKeyboardSessionTest();
   agentModelConfigTest();
   agentPromptStoreTest();
   agentModelCatalogTest();
