@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -177,6 +177,7 @@ internal fun AgentComposer(
     thinkingLabel: String?,
     onThinkingClick: () -> Unit,
     focusRequester: FocusRequester,
+    onFocusChange: (Boolean) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -186,7 +187,6 @@ internal fun AgentComposer(
     Column(
         Modifier
             .fillMaxWidth()
-            .imePadding()
             .navigationBarsPadding()
             .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xxs),
     ) {
@@ -203,7 +203,9 @@ internal fun AgentComposer(
                 QhOutlinedTextField(
                     value = draft,
                     onValueChange = onDraftChange,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    modifier = Modifier.fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { onFocusChange(it.isFocused) },
                     enabled = enabled,
                     placeholder = { Text(if (configured) "输入任务或问题" else "配置模型后开始") },
                     minLines = 1,

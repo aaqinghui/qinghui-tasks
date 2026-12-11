@@ -25,7 +25,7 @@ Android 快速录入、排期、检查项、快捷操作、任务筛选、日历
 - 写工具由 `AgentApprovalSheet` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。
 - 空态提示词使用 `QhAgentPromptChip`；点击把内容填入或追加到输入框。
 - 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别是覆盖底栏的真实整屏页，共用 `design/QhAssistantPage.kt` 作为页根，不使用 Dialog 或蒙层：`AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentProviderSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `HostBridge.callTool` 返回 `TOOL_DISABLED`。
-- 滚动跟随由页面状态维护：发送和流式增长时贴底，用户上滑打断并在消息区右下角显示紧凑圆形“回到最新”浮出按钮，不占独立布局行；回到底部或点按恢复；子页返回保留原位置。
+- `AgentConversationViewport.kt` 保留会话列表。会话根布局消费 IME inset，列表根据实际可见高度贴底或保留历史阅读位置。子页返回复用列表实例、滚动位置及草稿。跟随状态读取 [助手共同契约](../AGENT_PAGE_UX.md#34-输入区)。
 - 流式解析由 Runtime 每 120ms 合批，页面只替换变化的 Markdown 状态；生成结束后 Runtime 再做完整解析。
 
 ## 任务详情、今天页与开关

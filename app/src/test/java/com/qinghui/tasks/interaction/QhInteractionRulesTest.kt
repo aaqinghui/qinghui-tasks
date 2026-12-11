@@ -7,6 +7,11 @@ import org.junit.Test
 class QhInteractionRulesTest {
     @Test
     fun androidReferenceCases() {
+        assertEquals("keyboard shrink preserves following", true, QhInteractionRules.agentFollowLatest(true, false, 256.0f))
+        assertEquals("keyboard expansion preserves history reading", false, QhInteractionRules.agentFollowLatest(false, false, 0.0f))
+        assertEquals("user scroll stops outside the tail threshold", false, QhInteractionRules.agentFollowLatest(true, true, 9.0f))
+        assertEquals("user scroll returns within the tail threshold", true, QhInteractionRules.agentFollowLatest(false, true, 8.0f))
+        assertEquals("user scroll returns to the end", true, QhInteractionRules.agentFollowLatest(false, true, 0.0f))
         assertEquals("same-day moves backwards", "2026-11-25", QhInteractionRules.scheduleEndAfterStart("2026-11-26", "2026-11-26", "2026-11-25"))
         assertEquals("same-day moves forwards", "2026-11-30", QhInteractionRules.scheduleEndAfterStart("2026-11-26", "2026-11-26", "2026-11-30"))
         assertEquals("multi-day end stays fixed", "2026-11-29", QhInteractionRules.scheduleEndAfterStart("2026-11-26", "2026-11-29", "2026-11-25"))
@@ -150,6 +155,7 @@ class QhInteractionRulesTest {
         assertEquals("agentWaitDelayMillis", 150, QhInteractionRules.agentWaitDelayMillis)
         assertEquals("agentWaitCycleMillis", 900, QhInteractionRules.agentWaitCycleMillis)
         assertEquals("agentWaitStepMillis", 300, QhInteractionRules.agentWaitStepMillis)
+        assertEquals("agentScrollFollowThresholdDp", 8, QhInteractionRules.agentScrollFollowThresholdDp)
         assertEquals("scrimOverlay", 0.32f, QhInteractionRules.scrimOverlay, 0.0001f)
         assertEquals("pullRefreshIndicatorHeight", 32, QhInteractionRules.pullRefreshIndicatorHeight)
         assertEquals("pullRefreshTriggerDistance", 48, QhInteractionRules.pullRefreshTriggerDistance)

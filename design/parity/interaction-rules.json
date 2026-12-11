@@ -194,6 +194,10 @@
   "consumers": {
     "android": [
       [
+        "AgentConversationViewport.kt#observeViewport",
+        "QhInteractionRules.agentFollowLatest("
+      ],
+      [
         "QhTaskDetailSheet.kt#QhTaskDetailSheet",
         "QhInteractionRules.taskDetailCompactCap(",
         "QhInteractionRules.taskDetailScrimAlpha(scrimReveal.value, progress)"
@@ -334,6 +338,10 @@
       ]
     ],
     "harmony": [
+      [
+        "components/AgentPage.ets#AgentPage.messageList",
+        "QhInteractionRules.agentFollowLatest("
+      ],
       [
         "components/QhNavigation.ets#QhBottomBar.item",
         "QhBottomSelection("

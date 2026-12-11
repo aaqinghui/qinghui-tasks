@@ -677,6 +677,7 @@ export struct QhTextField {
   @Param filled: boolean = false;
   @Event onValueChange: (value: string) => void = (value: string) => {};
   @Event onSubmit: () => void = () => {};
+  @Event onFocusEntered: () => void = () => {};
   @Local focused: boolean = false;
 
   private labelFloats(): boolean {
@@ -750,6 +751,7 @@ export struct QhTextField {
             })
             .onFocus(() => {
               this.focused = true;
+              this.onFocusEntered();
             })
             .onBlur(() => {
               this.focused = false;
@@ -781,6 +783,7 @@ export struct QhTextField {
             })
             .onFocus(() => {
               this.focused = true;
+              this.onFocusEntered();
             })
             .onBlur(() => {
               this.focused = false;
@@ -816,6 +819,7 @@ export struct QhTextField {
             })
             .onFocus(() => {
               this.focused = true;
+              this.onFocusEntered();
             })
             .onBlur(() => {
               this.focused = false;

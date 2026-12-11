@@ -4,6 +4,21 @@ import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
 
 export default function interactionRulesTest() {
   describe('InteractionRules', () => {
+    it("keyboard shrink preserves following", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(true, false, 256)).assertEqual(true);
+    });
+    it("keyboard expansion preserves history reading", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(false, false, 0)).assertEqual(false);
+    });
+    it("user scroll stops outside the tail threshold", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(true, true, 9)).assertEqual(false);
+    });
+    it("user scroll returns within the tail threshold", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(false, true, 8)).assertEqual(true);
+    });
+    it("user scroll returns to the end", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(false, true, 0)).assertEqual(true);
+    });
     it("same-day moves backwards", 0, () => {
       expect(QhInteractionRules.scheduleEndAfterStart("2026-11-26", "2026-11-26", "2026-11-25")).assertEqual("2026-11-25");
     });
@@ -401,6 +416,7 @@ export default function interactionRulesTest() {
       expect(QhInteractionRules.agentWaitDelayMillis).assertEqual(150);
       expect(QhInteractionRules.agentWaitCycleMillis).assertEqual(900);
       expect(QhInteractionRules.agentWaitStepMillis).assertEqual(300);
+      expect(QhInteractionRules.agentScrollFollowThresholdDp).assertEqual(8);
       expect(Math.abs(QhInteractionRules.scrimOverlay - 0.32) < 0.0001).assertTrue();
       expect(QhInteractionRules.pullRefreshIndicatorHeight).assertEqual(32);
       expect(QhInteractionRules.pullRefreshTriggerDistance).assertEqual(48);
