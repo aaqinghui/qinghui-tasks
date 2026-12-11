@@ -155,7 +155,7 @@ background → canvas → surface → controlSurface → elevated → scrim → 
 
 - 每层支持：颜色/渐变、alpha、backdropBlur、border（宽度/颜色/线型）、shadow token、texture（内置纹理或纹理资源）。
 - `elevated` 专用于菜单、底部面板、对话框；`scrim` 统一由 `surfaces.scrim` 定义。
-- 阴影在顶层 `shadows` 定义（颜色/模糊/偏移/扩散），组件只引用 token 名，不能逐调用点写魔法值。
+- 阴影在顶层 `shadows` 定义（颜色/模糊/偏移），组件只引用 token 名，不能逐调用点写魔法值。
 - 组件通过角色引用表面层，不逐调用点传颜色；组件可单独声明 `backdropBlur`，但按模糊能力矩阵降级。
 
 ### 4.5 组件皮肤
@@ -163,6 +163,7 @@ background → canvas → surface → controlSurface → elevated → scrim → 
 28 角色，每角色支持：
 
 - `skin`：solid / soft / outline / ghost / elevated / plain（基础填充策略，避免与背景 `texture` 混淆）。
+  - `skin` 是所引用 surface 的填充策略：surface 提供底色/alpha/border/shadow/texture；solid 直接用 surface 色，soft 加低 alpha overlay，outline 用透明填充+边框，ghost 无填充无边框，elevated 用 elevated 层+阴影，plain 不绘制表面。显式 `fill/border/shadow/backdropBlur` 再覆盖。
 - `surface`：canvas / surface / controlSurface / elevated / scrim / none；引用表面层，默认由角色决定。
 - `fill`、`content`、`accent`、`border`、`radius`、`shadow`、`padding`、`minHeight`、`text`、`opacity`、`density`。
 - `states`：pressed / focused / disabled / selected；error/loading 仅对有该语义的角色开放。
@@ -178,7 +179,7 @@ background → canvas → surface → controlSurface → elevated → scrim → 
 
 ### 4.6 形状、密度、动效
 
-- 形状：全局 `shape.base`（dp）提供基础圆角，`shape.scale` 缩放 base；显式角色圆角是绝对值；支持逐角、pill、circle（仅方形控件）。v2 `radius` 映射到 `shape.base`，`compactRadiusReduction` 由 density 派生。
+- 形状：全局 `shape.base`（dp）是显式全局圆角覆盖；省略时逐角色取 catalog 默认。`shape.scale` 缩放生效值；显式角色圆角是绝对值；支持逐角、pill、circle（仅方形控件）。v2 `radius` 映射到 `shape.base`，`compactRadiusReduction` 由 catalog 的 `shape.compactReduction`（默认 4dp，来自 tokens）定义：`basePreset=compact` 且未显式设 `shape.base` 时，角色圆角先减该值；显式 `shape.base`/`shape.roles` 是绝对值，不再减。
 - 密度：`compact/regular/roomy` + 自定义 0.85–1.15；角色基础盒子 × 系数；minHeight 交互控件 ≥48，任务行 ≥48。
 - 角色基础盒子（padX/padY/gap/minHeight）由 W0 的 catalog 统一定义，Android 与鸿蒙先取同一基线再乘系数；不能继续用“default + gap - regularGap”或平台各自 padding。
 - v2 的 `rhythm` 确定性映射到 v3 `density.mode`：compact→compact、regular→regular、roomy→roomy；显式 v2 radius 继续是绝对值。
@@ -203,7 +204,8 @@ background → canvas → surface → controlSurface → elevated → scrim → 
 v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并在两端构建时校验：
 
 - `design/theme-v3.schema.json`：完整 JSON Schema。定义每个字段的类型、枚举、数值区间、颜色/资源引用格式、必填/可选、对象合并语义。包含顶层 `meta/compatibility/basePreset/layout/orders` 以及 `palettes / typography / background / surfaces / shadows / components / density / shape / icons / motion / pages / resources` 的完整键表。
-- `design/theme-v3-catalog.json`：角色能力矩阵。每个角色列出允许的字段（surface/skin/fill/content/accent/border/radius/shadow/padding/opacity/text/backdropBlur/parts）、允许的状态（pressed/focused/disabled/selected/error/loading）、允许的 parts、图标尺寸能力、语义推荐值；同时列出 `themeablePages`/`registeredPages`（含 `themeable`/`safeAppearance` 标记）、场景、布局、字体槽、资源类型和所有 clamp。
+- `design/theme-v3-catalog.json`：角色能力矩阵。每个角色列出允许的字段（surface/skin/fill/content/accent/border/radius/shadow/padding/opacity/text/backdropBlur/parts）、允许的状态（pressed/focused/disabled/selected/error/loading）、允许的 parts、图标尺寸能力、语义推荐值；同时列出 `themeablePages`/`registeredPages`（含 `themeable`/`safeAppearance` 标记）、`capabilities` 枚举、场景、布局、字体槽、资源类型和所有 clamp。
+- `requiredCapabilities` 的合法能力名由 catalog 固定：`wallpaper`、`gradient`、`backdropBlur`、`customFont`、`localFont`、`texture`、`pageOverrides`、`widgetProjection`、`notificationColor`。W0 校验未知能力名直接拒绝；客户端只按自己的实现返回支持/不支持。
 - `design/theme-v3.schema.json` 与 `design/theme-v3-catalog.json` 必须由同一源生成（推荐 catalog 生成 schema），构建时 `--check`；禁止两份手写字段表漂移。
 - `design/parity/theme-cases.json`：共享解析/迁移/拒绝用例，两端 codec 必须对同一输入产生同一解析值；包含重复键、未知键、未知版本、缺失资源、compact 迁移、页面/角色 accent 迁移。
 - `design/themes/<id>/theme.json`：8 套方向的完整可执行样例（纸张/暗夜 OLED/玻璃/极简/杂志/终端/手帐/阅读友好），每套附 `expected-resolved.json`；W0 只验证解析/静态校验，渲染金标在 W3/W5/W6，双端金标在 W10。任何字段如果无法让 8 套样例中的至少一套通过解析，W0 不通过。
@@ -238,13 +240,13 @@ v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并�
 | | `base` | family、lineHeight 1–2.2、letterSpacing -0.05–0.2em、paragraphSpacing 0–2em、maxWidth 0–120ch、textAlign start/center/end |
 | | `roles` 14 个 | size 9–96、weight 100–900、lineHeight、letterSpacing、paragraphSpacing、italic、features[]、textAlign、family、maxWidth |
 | 背景 | 每个 light/dark 变体 | type none/solid/gradient/image；color/angle/center/radius/stops 2–16；asset；fit；focal；zoom 1–3；opacity；blur 0–40；overlay；texture；textureStrength；noise 0–0.15 |
-| 表面 | `canvas/surface/controlSurface/elevated/scrim` | 每个变体 color/gradient、alpha 0–1、backdropBlur 档位 none/8/16/24/40、border、shadow token、texture、textureStrength |
+| 表面 | `canvas/surface/controlSurface/elevated/scrim` | 每个变体 color/gradient、alpha 0–1、backdropBlur 字符串档位 none/8/16/24/40、border、shadow token、texture、textureStrength |
 | 阴影 | `shadows.<token>` | color、blur 0–64、x/y -32–32；不提供 spread |
 | 组件 | 28 角色 | skin 枚举、surface、fill/content/accent/border/radius/shadow/padding/minHeight/text/opacity/density/backdropBlur/states/parts |
 | | `border` | width 0–8、color、style solid/dashed/dotted/stitched |
 | | `states` | fill/content/accent/border/shadow/scale/overlay/ring/ringColor/alpha/duration |
 | 密度 | `mode/scale` | compact/regular/roomy；0.85–1.15 |
-| 形状 | `base/scale/roles` | 0–32dp；0.5–1.5；绝对圆角 0–32dp 或 pill/circle |
+| 形状 | `base/scale/roles` | base 可省略（逐角色目录默认）或 0–32dp（显式全局覆盖）；scale 0.5–1.5；绝对圆角 0–32dp 或 pill/circle；catalog `shape.compactReduction` 默认 4dp |
 | 图标 | `size` | 20–28；颜色由角色 `content`/`accent` 或页面 palette 决定，不支持运行时描边/变体 |
 | 动效 | `scale/reduce/roles` | 0.5–2；system/always/never；duration 0–600、curve 名称或 [x1,y1,x2,y2] |
 | 页面 | 25 个页面 id | palette/typography/background/surfaces/shadows/components/icons/density/shape/motion/layout/orders |
@@ -296,7 +298,7 @@ v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并�
 - `mode`：`system/light/dark`；省略则跟随设备。显式固定时，应用前摘要必须说明“将切换显示模式”。
 - `compatibility`：平台中立兼容块。各端只读取自己的 `minClient.<platform>`，缺省视为 0；`requiredCapabilities` 使用 catalog 中的能力名（如 `wallpaper`、`backdropBlur`、`customFont`），客户端不支持必需能力时拒绝并提示升级，可选能力按能力矩阵降级。不得再用 Android `versionCode` 作为跨端唯一判据。
 - `brand`：v2 兼容字段；v3 调色板存在时以 `palettes` 为准，`brand` 只用于 v2 迁移/投影。
-- `basePreset`：v2 `preset` 的兼容字段（calm/compact），由 catalog 展开为 13 个布局默认值和场景顺序；`layout`/`orders` 是全局覆盖，页面级同名对象再覆盖。v3 新主题可以只写 `basePreset` 或完全显式写 `layout/orders`。
+- `basePreset`：v2 `preset` 的兼容字段（calm/compact），由 catalog 展开为 13 个布局默认值和场景顺序；`compact` 同时把 `density.mode` 设为 compact，并应用 catalog 的 compact 圆角减量。`layout`/`orders` 是全局覆盖，页面级同名对象再覆盖；显式 `density`/`shape` 覆盖 `basePreset` 的默认值。v3 新主题可以只写 `basePreset` 或完全显式写 `layout/orders`。
 - v2 `mode` 直接迁移到 v3 `mode`；v2 `brand` 迁移时投影为 v3 `brand`，并在首次保存 v3 时生成对应 `palettes`，之后以 `palettes` 为准。
 - 动态取色优先级：主题显式提供 `palettes`（或 v2 `brand`/`mode`）时，动态取色忽略并在应用时关闭；只有内置默认主题、主题未提供 palette 且用户开启动态取色时，才由系统色板生成。主题首页必须显示“完整主题与动态取色互斥”。
 
@@ -402,7 +404,7 @@ v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并�
   "canvas": { "light": { "color": "palette.canvas", "alpha": 0.78, "texture": "none" }, "dark": { "color": "palette.canvas", "alpha": 0.12, "texture": "none" } },
   "surface": { "light": { "color": "palette.surface", "alpha": 0.86, "border": { "width": 1, "color": "palette.line", "style": "solid" }, "shadow": "low" }, "dark": { "…": "…" } },
   "controlSurface": { "light": { "color": "palette.controlSurface" }, "dark": { "color": "palette.controlSurface" } },
-  "elevated": { "light": { "color": "palette.elevated", "alpha": 0.94, "backdropBlur": 16, "shadow": "mid", "border": { "width": 1, "color": "palette.line", "style": "solid" } }, "dark": { "…": "…" } },
+  "elevated": { "light": { "color": "palette.elevated", "alpha": 0.94, "backdropBlur": "16", "shadow": "mid", "border": { "width": 1, "color": "palette.line", "style": "solid" } }, "dark": { "…": "…" } },
   "scrim": { "light": { "color": "#000000", "alpha": 0.32 }, "dark": { "color": "#000000", "alpha": 0.48 } }
 },
 "shadows": {
@@ -415,10 +417,10 @@ v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并�
 - 背景类型：`none/solid/gradient/image`；渐变支持 linear（`angle`）和 radial（`center`、`radius`），`stops` 为 2–16 个 `[offset, color]`，offset 0–1 且必须递增；页面级同样接受 `light/dark` 两个变体。
 - 图片字段：`asset` 必须引用 `resource:<id>`；`fit` 为 cover/contain/tile；`focal` 为 0–1 归一化坐标；`opacity` 0–1；`blur` 0–40（导入时可烘焙）；`overlay` 为颜色+alpha；`noise` 0–0.15；`texture` 为 none/paper/grain/dots/scanline 或 `resource:<id>`，`textureStrength` 0–1。
 - 边框：`width` 0–8、`color`、`style` 为 solid/dashed/dotted/stitched；stitched 是两端共享的视觉枚举（虚线 + 内缩），不是平台原生边框样式。
-- 阴影：顶层 `shadows` 定义 token，字段为 `color/blur/x/y`；Compose、ArkUI、SwiftUI 都没有 spread，v3 不提供 `spread`，需要扩散时由共享形状近似（W3 定义，不进入 v1）。组件只引用 token 名；明暗差异通过 `palette.shadow*` 解析。
+- 阴影：顶层 `shadows` 定义 token，字段为 `color/blur/x/y`；Compose、ArkUI、SwiftUI 都没有 spread，v3 不提供 `spread`，也不定义扩散近似，避免三端不一致。组件只引用 token 名；明暗差异通过 `palette.shadow*` 解析。
 - `backdropBlur` 是档位能力（`none/8/16/24/40`），不是任意半径：各端映射到最近档，按 §8.3 的窗口/API 矩阵降级；基线始终提供足够 alpha 的半透明表面，保证 4.5:1 正文对比度。背景图的 `blur` 是导入时烘焙的位图模糊，可连续 0–40，不受此档位限制。
 - `texture` 与 `noise` 只作用于背景/表面绘制，不改变文字颜色，也不参与对比度豁免。
-- `canvas` 默认透明度：背景为 image/gradient 时默认 0–0.2，保证壁纸可见；背景为纯色时默认 1。任何取值都必须通过正文 4.5:1 校验，编辑器同时显示“背景可见度”和“文字对比度”。
+- `canvas` 默认透明度由 catalog 固定：background `none/solid` → 1.0，`gradient` → 0.20，`image` → 0.12；主题可显式覆盖，但必须通过正文 4.5:1 校验。编辑器同时显示“背景可见度”和“文字对比度”，`expected-resolved.json` 锁定三种默认。
 
 ### 5.5 组件
 
@@ -454,7 +456,7 @@ v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并�
 ```
 
 - 角色允许的字段/状态由共享 catalog 声明；编辑器只展示合法组合。
-- `skin` 枚举：solid/soft/outline/ghost/elevated/plain；只决定基础填充策略，仍可叠加 `fill/border/shadow`。
+- `skin` 枚举：solid/soft/outline/ghost/elevated/plain；它是所引用 surface 的填充策略（surface 提供底色/alpha/border/shadow/texture，skin 决定如何合成），显式 `fill/border/shadow/backdropBlur` 再覆盖。
 - `surface` 引用表面层；组件显式 `fill/border/shadow/backdropBlur` 覆盖表面层，页面 `surfaces` 只覆盖全局同名层。优先级：状态 > 页面组件 > 全局组件 > 引用的表面层 > 角色默认。
 - `accent` 是调色板引用，用于 v2 角色/页面强调色迁移和局部强调；`density` 为 compact/regular/roomy，用于 v2 角色 rhythm 迁移。
 - 状态字段是完整子集：`fill/content/accent/border/shadow/scale/overlay/ring/ringColor/alpha/duration`；未写字段继承角色值，不允许状态引入角色未声明的字段。
@@ -477,8 +479,8 @@ v3 不是“示例 JSON”，必须在 W0 产出以下机器可读契约，并�
 }
 ```
 
-- `density`：`mode` 为 compact/regular/roomy，`scale` 0.85–1.15；角色基础盒子（padX/padY/gap/minHeight）由 catalog 提供，先取同一基线再乘 scale，不允许平台各自加 delta。
-- `shape`：`base` 0–32dp、`scale` 0.5–1.5；`roles.<role>` 为绝对圆角（0–32dp，或 pill/circle）；`compactRadiusReduction` 由 density 派生。
+- `density`：`mode` 为 compact/regular/roomy，`scale` 0.85–1.15；`basePreset=compact` 默认 `mode=compact`，显式 `density.mode` 覆盖。角色基础盒子（padX/padY/gap/minHeight）由 catalog 提供，先取同一基线再乘 scale，不允许平台各自加 delta。
+- `shape`：`base` 可省略（逐角色继承目录默认）或 0–32dp；显式 `base` 是全局角色圆角覆盖。`scale` 0.5–1.5；`roles.<role>` 为绝对圆角（0–32dp，或 pill/circle）。catalog 的 `shape.compactReduction`（默认 4dp）只在 `basePreset=compact` 且未显式设 `shape.base` 时生效；显式值为绝对值。
 - `curve` 接受共享曲线名（standard/decelerate/accelerate/spring）或 cubic-bezier 数组 `[x1,y1,x2,y2]`，x 必须在 0–1，y 限制在 -2–3；两端用同一求解器，向量写入 `behavior-vectors.json`。
 - `duration` 0–600ms；`scale` 0.5–2；页面/弹层/按压/完成/展开可分别覆盖，但跟手拖动、系统返回、IME、滚动惯性和进度反馈的存在性不可改。
 - `reduce` 为 system/always/never；`system` 时读取设备减少动态效果并覆盖主题，`always` 只允许更少动效，不允许更多。
@@ -568,7 +570,7 @@ v2 投影映射：
 
 | v2 字段 | v3 投影 | 丢失/说明 |
 |---|---|---|
-| `preset` | `basePreset` | calm/compact 的 13 项布局和场景顺序由 catalog 展开；页面/全局显式 layout/orders 继续覆盖 |
+| `preset` | `basePreset`；`compact` 同时设 `density.mode=compact` 并应用 catalog `shape.compactReduction` | calm 对应 regular/无减量；显式 `style.rhythm`/`style.radius` 仍覆盖；13 项布局和场景顺序由 catalog 展开 |
 | `mode` | `mode` | 无 |
 | `brand` | `brand`，并派生 `palettes.light/dark.accent` | v3 保存后以 palettes 为准 |
 | 全局 `style.radius` | `shape.base` | 角色圆角继续取 catalog 默认 |
@@ -585,7 +587,7 @@ v2 投影映射：
 | 页面 `layout/orders` | `pages.<page>.layout/orders` | 无 |
 | v3 typography/background/surfaces/shadows/states/parts/motion | 无 v2 对应 | 导出时列明 |
 
-迁移必须补两类向量：`compact` 用户升级后布局/顺序不变；带页面或角色 accent 的主题升级后强调色不变。向量写入 `theme-cases.json`，两端 codec 必须给出同一结果。
+迁移必须补三类向量：`compact` 用户升级后布局/顺序、默认间距和默认角色圆角（`roleRadius - 4`）不变；带页面或角色 accent 的主题升级后强调色不变；显式 `style.radius`/`style.rhythm` 覆盖 preset 默认值。向量写入 `theme-cases.json`，两端 codec 必须给出同一结果。
 
 ## 6. 主题包与资产
 
