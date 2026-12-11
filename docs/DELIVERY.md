@@ -51,6 +51,15 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 - HarmonyOS `hvigorw test` 569/569 通过，Debug HAP 构建通过。产物为 unsigned HAP，SHA-256 为 `b5a30b8ad57b89a74803004c2093f72354b419a34b6d10cd8957426188888e79`。
 - 共享 UI 回归 40 项、页面目录、双端生产接线和 `Qh*` 视觉归属检查通过。未做设备验收。候选未打 tag，未发布。
 
+### 鸿蒙输入框抬升与返回叠层二次修复
+
+- 复测指出上一批只关闭了子页返回和滚动跟随问题，助手主输入框聚焦时仍由整页系统避让驱动。修复分支 `fix(harmony)/assistant-ime-return-stack`，提交 `3a8f27b9`。
+- 助手会话将页面级键盘避让设为 `NONE`，由 `Index` 读取 `keyboardHeightChange` 的 px 高度并换算为 vp，只给 `AgentPage` 会话内容增加底部 inset。顶栏和 `Navigation` 不参与键盘平移，消息区和输入区在页内收缩。
+- 主对话 `TextArea` 设置 `stopBackPress(false)`，返回统一交给 `Index.onBackPress()`。第一次返回只收起键盘并消费返回事件，`keyboardDidHide` 或有限时兜底完成后才清焦点。后续返回才关闭子页或退出主分区。
+- `AgentKeyboardSession` 区分主对话和其他输入框，处理关闭中重开、最后正高度保留、迟到 `didHide`、焦点转移和隐藏失败。两位只读审查者分别检查 UI/输入与跨端契约，提出的 P1 均已关闭，最终没有剩余 P0/P1。
+- 鸿蒙 `hvigorw test` 578/578 通过，其中新增 8 项键盘状态机回归，覆盖输入所有权、关闭中重开、最后高度保留、旧 `didHide` 迟到、子页键盘替换和失焦不认领。Debug HAP 构建通过，产物为 unsigned HAP，SHA-256 为 `836c8390b69833238eaec9c1d011a12feb7f296460a1206b94a8cc3a0ac4f64c`。
+- 共享 UI 回归 40 项、页面目录、双端生产接线和 `Qh*` 视觉归属检查通过。剩余 P2 为系统在同一可见键盘内切换焦点却不发新 `keyboardWillShow` 时，覆盖层输入可能短暂保留主会话 inset。主要产品路径和状态机回归已覆盖，未做设备验收。候选未打 tag，未发布。
+
 ## 任务、同步与助手完整版 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
 
 功能分支：`feat(both)/lunar-calendar-holidays`、`feat(both)/agent-capability-expansion`、`feat(both)/sync-audit-gaps` 及后续审查分支；发布分支：`release/1.11.0`；tag：`v1.11.0`。
