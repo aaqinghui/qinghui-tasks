@@ -178,10 +178,12 @@ export struct AgentPage {
   @Param page: string = '';
   @Param active: boolean = true;
   @Param backSignal: number = 0;
+  @Param keyboardInset: number = 0;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Event onPageOpenChange: (open: boolean) => void = (_open: boolean) => {};
+  @Event onComposerActiveChange: (active: boolean) => void = (_active: boolean) => {};
   @Local draft: string = '';
   @Local snapshotView: AgentSnapshotView = new AgentSnapshotView();
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
@@ -196,6 +198,7 @@ export struct AgentPage {
   @Local contextMessageText: string = '';
   @Local contextPlain: string = '';
   @Local followLatest: boolean = true;
+  @Local composerActive: boolean = false;
   @Local backPressed: boolean = false;
   @Local thinkingExpanded: string[] = [];
   @Local toolExpanded: string[] = [];
@@ -250,6 +253,7 @@ export struct AgentPage {
 
   aboutToDisappear(): void {
     this.mounted = false;
+    this.setComposerActive(false);
     const ui = this.getUIContext();
     this.approvalWindow.close(ui);
     this.deleteWindow.close(ui);
@@ -274,7 +278,16 @@ export struct AgentPage {
   }
 
   private clearFocusAndKeyboard(): void {
+    this.setComposerActive(false);
     this.getUIContext().getFocusController().clearFocus();
+  }
+
+  private setComposerActive(active: boolean): void {
+    if (this.composerActive === active) {
+      return;
+    }
+    this.composerActive = active;
+    this.onComposerActiveChange(active);
   }
 
   @Monitor('host.snapshotJson')
@@ -287,6 +300,13 @@ export struct AgentPage {
   onMarkdownChanged(): void {
     this.applyMarkdownJson(this.host.markdownLatestJson);
     this.snapshotView = this.parseSnapshot();
+    this.scheduleFollow();
+  }
+
+  @Monitor('keyboardInset')
+  onKeyboardInsetChanged(): void {
+    // The inset is applied inside the assistant host. Queue the list adjustment
+    // after that layout so a bottom-following conversation keeps its tail visible.
     this.scheduleFollow();
   }
 
@@ -325,6 +345,7 @@ export struct AgentPage {
   onActiveChanged(): void {
     if (!this.active) {
       this.userScrolling = false;
+      this.setComposerActive(false);
     }
     if (!this.active && this.subPage.length > 0) {
       this.subPage = '';
@@ -1521,9 +1542,7 @@ export struct AgentPage {
         const height = Number(area.height);
         if (height > 0 && height !== this.listViewportHeight) {
           this.listViewportHeight = height;
-          if (!this.agentScroller.isAtEnd()) {
-            this.scheduleFollow();
-          }
+          this.scheduleFollow();
         }
       })
       .onClick(() => { this.clearFocusAndKeyboard(); })
@@ -1549,12 +1568,15 @@ export struct AgentPage {
           submitOnEnter: true,
           filled: true,
           isEnabled: this.canCompose(),
+          stopBackPress: false,
           onFocusEntered: () => {
+            this.setComposerActive(true);
             // Closing the IME may have exposed the tail since the last user scroll.
             if (!this.isEmpty() && this.agentScroller.isAtEnd()) {
               this.followLatest = true;
             }
           },
+          onFocusExited: () => { this.setComposerActive(false); },
           onValueChange: (value: string) => { this.draft = value; },
           onSubmit: () => { this.send(); }
         })
@@ -1977,6 +1999,7 @@ export struct AgentPage {
     }
     .width('100%')
     .height('100%')
+    .padding({ bottom: this.subPage.length === 0 ? this.keyboardInset : 0 })
     .backgroundColor(qhColors(this.dark).canvas)
   }
 
