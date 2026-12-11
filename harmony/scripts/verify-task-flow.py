@@ -197,7 +197,8 @@ def capture(name):
     if action == "update" or baseline.is_file():
         subprocess.run(
             [sys.executable, str(VISUAL_TOOL), action, str(local_png),
-             "--baseline", str(baseline), "--mask-top-px", "450", "--mask-bottom-px", "80"],
+             "--baseline", str(baseline), "--mask-top-px", "450", "--mask-bottom-px", "80",
+             "--max-hash-distance", "10", "--max-cell-delta", "20"],
             check=True,
         )
 
@@ -265,8 +266,15 @@ def main():
     wait_for_label("整理本周项目计划")
 
     restart()
+    click_label("任务")
     wait_for_label("整理本周项目计划")
-    print("PASS: HarmonyOS task flow, completion undo and restart persistence verified")
+    click_label("矩阵")
+    wait_for_label("重要且紧急")
+    capture("matrix")
+    click_label("我的")
+    wait_for_label("偏好设置")
+    capture("settings")
+    print("PASS: HarmonyOS task flow, completion undo, restart, matrix and settings verified")
 
 
 

@@ -1,19 +1,26 @@
 package com.qinghui.tasks.visual
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.qinghui.tasks.AppTextSize
+import com.qinghui.tasks.CalendarDisplaySettings
 import com.qinghui.tasks.CompletedTasksMode
 import com.qinghui.tasks.MatrixBoard
 import com.qinghui.tasks.QinghuiTheme
@@ -26,12 +33,16 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
+import com.qinghui.tasks.design.QhCalendarMonthGrid
+import com.qinghui.tasks.design.QhScrim
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -208,6 +219,46 @@ class VisualRegressionTest {
             }
         }
         capture("task-page-long-text")
+    }
+
+    @Test
+    fun calendarMonthLight() {
+        val month = YearMonth.of(2026, 12)
+        val tasksByDate = mapOf(
+            LocalDate.of(2026, 12, 11) to tasks.take(2),
+            LocalDate.of(2026, 12, 18) to tasks.drop(2),
+        )
+        compose.setContent {
+            VisualTheme(dark = false) {
+                QhCalendarMonthGrid(
+                    month = month,
+                    selectedDate = "2026-12-11",
+                    tasksByDate = tasksByDate,
+                    categories = TaskCategory.defaultCategories,
+                    schedule = true,
+                    display = CalendarDisplaySettings(),
+                    expansion = remember { mutableFloatStateOf(1f) },
+                    headingHeight = 44.dp,
+                    rowHeight = 96.dp,
+                    onDateSelect = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        capture("calendar-month-light")
+    }
+
+    @Test
+    fun scrimLight() {
+        compose.setContent {
+            VisualTheme(dark = false) {
+                Box(Modifier.fillMaxSize().background(Color.White)) {
+                    QhScrim(alpha = 0.32f, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        capture("scrim-light")
     }
 
     private fun semantics(scene: String) {

@@ -22,7 +22,7 @@ L2 的视觉基线不保存截图到 Git。仓库只提交很小的 JSON 签名�
 
 - `VisualRegressionTest.kt`：Roborazzi 在 JVM 渲染 Compose 场景，不启动模拟器。
 - `VisualSignature.kt`：计算 dHash、颜色网格和区域颜色，与 `app/src/test/resources/visual/*.json` 比较；同时支持语义树快照（`*.semantics.txt`）。
-- 当前场景：任务页浅色/深色/200% 字体/长文本、矩阵浅色/深色。任务页场景覆盖已完成分组、标签、置顶和拖动把手。
+- 当前场景：任务页浅色/深色/200% 字体/长文本、矩阵浅色/深色、日历月视图、遮罩层。任务页场景覆盖已完成分组、标签、置顶和拖动把手。
 
 命令：
 
@@ -43,7 +43,7 @@ QH_VISUAL_UPDATE=1 ./gradlew :app:testDebugUnitTest --tests '*VisualRegressionTe
 
 ### 2.2 设备截图基线
 
-`tools/qh_page_goldens.sh` 通过 `QhGoldenSeedActivity` 生成固定场景，现有 26 张页面截图（浅色、深色、200% 字体），并在每张截图后调用 `tools/visual_signature.py`：
+`tools/qh_page_goldens.sh` 通过 `QhGoldenSeedActivity` 生成固定场景，现有 26 张页面截图（浅色、深色、200% 字体）。稳定场景自动调用 `tools/visual_signature.py` 比较；当前自动判定集合是快速录入和设置页的浅色/深色共 5 张。`today-*`/`inbox-*`/`matrix-*` 依赖种子任务，`calendar-*` 会受种子状态影响，`agenda-*` 有当前时间线，`task-editor-*` 有光标闪烁，`*-font200` 有字体切换重排，这些只保留基线供人工复核；任务页、矩阵和日历的视觉回归由 JVM 场景承担。
 
 ```bash
 # 指定本批独立设备
@@ -51,7 +51,7 @@ QH_ANDROID_SERIAL=emulator-5556 QH_VISUAL_UPDATE=1 bash tools/qh_page_goldens.sh
 QH_ANDROID_SERIAL=emulator-5556 bash tools/qh_page_goldens.sh
 ```
 
-基线在 `test-baselines/android/pages/*.json`；未录制基线的场景会跳过并提示。设备截图覆盖真实状态栏、导航栏和弹层遮罩，这部分是 JVM 截图无法验证的。
+基线在 `test-baselines/android/pages/*.json`；自动判定场景在 `qh_page_goldens.sh` 的 `VISUAL_CHECK_SCENES` 白名单中。未录制基线的场景会跳过并提示。设备截图覆盖真实状态栏、导航栏和弹层遮罩，这部分是 JVM 截图无法验证的。
 
 ### 2.3 设备测试入口
 
@@ -78,7 +78,7 @@ hvigorw test --mode module -p product=default -p module=entry@default --no-daemo
 
 ### 3.2 设备 UI 与视觉基线
 
-`harmony/scripts/verify-task-flow.py` 已在真实模拟器上覆盖：空态、快速录入、保存、任务详情、完成、撤销、重启持久化；每个关键画面同时调用 `tools/visual_signature.py` 与 `test-baselines/harmony/pages/*.json` 比较。页面顶部 450px（状态栏、标题和日期）被掩码，避免日期/时钟每天变化造成假失败；状态栏颜色仍参与区域比较。
+`harmony/scripts/verify-task-flow.py` 已在真实模拟器上覆盖：空态、快速录入、保存、任务详情、完成、撤销、重启持久化；每个关键画面（空态、快速录入、键盘、任务列表、详情、矩阵、设置）同时调用 `tools/visual_signature.py` 与 `test-baselines/harmony/pages/*.json` 比较。页面顶部 450px（状态栏、标题和日期）被掩码，避免日期/时钟每天变化造成假失败；状态栏颜色仍参与区域比较。
 
 `harmony/scripts/run-device-tests.sh` 是统一入口：
 

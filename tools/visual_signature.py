@@ -143,11 +143,11 @@ def main() -> int:
     actual = signature(args.image, args.mask_top_px, args.mask_bottom_px)
     if args.actual_out is not None:
         args.actual_out.parent.mkdir(parents=True, exist_ok=True)
-        args.actual_out.write_text(json.dumps(actual, ensure_ascii=False, indent=2) + "\n")
+        args.actual_out.write_text(json.dumps(actual, ensure_ascii=False, separators=(",", ":")) + "\n")
 
     if args.action == "update":
         args.baseline.parent.mkdir(parents=True, exist_ok=True)
-        args.baseline.write_text(json.dumps(actual, ensure_ascii=False, indent=2) + "\n")
+        args.baseline.write_text(json.dumps(actual, ensure_ascii=False, separators=(",", ":")) + "\n")
         print(f"updated {args.baseline}")
         return 0
 
