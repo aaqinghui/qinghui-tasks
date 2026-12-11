@@ -20,6 +20,9 @@ private val LocalPageLeaving = compositionLocalOf { false }
 internal fun Modifier.qhShellPageParent(page: QhChildPageMotion<*>? = null): Modifier {
     val layers = LocalPageLayers.current ?: return this
     val index = if (page == null) -1 else layers.pages.indexOf(page)
+    // The overlay registers after composition. Inheriting the first child's shift
+    // before registration can cancel the new overlay's own off-screen offset.
+    if (page != null && index == -1) return this
     val above = layers.pages.getOrNull(index + 1)?.takeUnless { it === page } ?: return this
     return qhChildPageParent(above, active = true)
 }
