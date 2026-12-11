@@ -23,6 +23,16 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
+## 已完成任务详情返回修复 · 鸿蒙本地候选
+
+- 从「我的 → 已完成任务 → 查看已完成任务」或侧栏打开归档中的任务。系统返回先处理编辑器最上层，关闭详情后回到原列表位置。有未保存修改时显示放弃确认。[双端界面基础](UI_FOUNDATION.md)
+- 鸿蒙子页和根页都先将系统返回交给编辑器。标签保存期间由标签表单拦截返回，重复设置的结束日期选择器关闭后仍保留排期。安卓参照由独立任务详情弹窗处理返回。
+- `fix(harmony)/completed-editor-back` 的修复提交为 `e60ff993` 和 `54e6db58`。三位只读审查者检查 `b31b89b4..54e6db58`，首轮一项 P1 由 `54e6db58` 关闭，复审未发现遗留项。
+- `test_ui_*` 共 30 项通过，涵盖上述两处鸿蒙返回接线的回归。页面目录、双端生产接线和 `Qh*` 视觉归属检查通过。此处的回归证据来自源码检查。
+- 鸿蒙在 `54e6db58` 执行 `hvigorw test` 和 `assembleHap`，564 项 Hypium 通过。Debug HAP 1.11.0（27）通过结构校验，未签名。构建产物位于本工作树 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`，SHA-256 为 `28cbe031bdb0e06594abfe25f751ae18badca671d3489d4629623ac1cfb29e72`。
+- 安卓在集成转场修复后的 `a9077c03` 执行 `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`，372 项 JVM 测试通过，Lint 0 错误，Debug APK 验签通过。同步整屏子页首帧回归后的最终树 `df35f51a` 再执行 `testDebugUnitTest`，374 项通过。
+- 未做设备验收。候选未打 tag，未发布。
+
 ## 已完成归档转场修复 · Android 本地候选
 
 - 从「我的 → 已完成任务 → 查看已完成任务」进入时，归档在屏外开始推入，与设置来源页同步移动。侧栏直达归档也通过同一 Android 宿主。共同转场见[页面关系与转场](DESIGN.md#navigation-motion)，鸿蒙的设置与侧栏入口由 `NavPathStack` 和 `NavDestination` 驱动。

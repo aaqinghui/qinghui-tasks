@@ -1,5 +1,5 @@
 // Root page of the HarmonyOS app: owns activeSection, the bottom bar, the side drawer,
-// the child NavPathStack and the single Back priority chain in onBackPress().
+// the child NavPathStack and the task editor mounted above that stack.
 // activeSection is the only truth for bar selection, drawer highlight and visible main
 // section; do not introduce a second page flag. Android counterpart is MainActivity.kt
 // plus RetainedPageHost.kt; cross-end rules live in docs/DESIGN.md#navigation-motion
@@ -559,14 +559,10 @@ struct Index {
     }
   }
 
-  // Back is a single priority chain, not independent handlers: editing surfaces win
-  // over navigation so a discard prompt cannot lose the draft, and returning false
-  // only when every layer is closed lets the system background the app.
+  // Unwind one active layer at a time. Returning false after every layer is closed
+  // lets the system background the app.
   onBackPress(): boolean {
-    if (this.editorOpen) {
-      if (this.editorBack) { this.editorBack(); } else { this.closeEditor(); }
-      return true;
-    }
+    if (this.handleEditorBack()) { return true; }
     if (this.childNavigation.dismissLayer(this.childNavigation.route)) { return true; }
     if (this.externalDetail) { this.externalDetail = undefined; return true; }
     if (this.boardOverlayOpen && this.activeSection === MainSection.tasks) {
@@ -2077,6 +2073,17 @@ struct Index {
 
   private openCalendarSlotEditor(date: string, time: string): void {
     this.openEditorDraft(makeNewTask('', '', 'inbox', 'life', date, time, TaskPriority.none), false);
+  }
+
+  private handleEditorBack(): boolean {
+    if (!this.editorOpen) { return false; }
+    if (this.editorBack) {
+      this.editorBack();
+    } else {
+      this.closeEditor();
+    }
+    // Keep the source route while the editor is saving or animating out.
+    return true;
   }
 
   private closeEditor(): void {
@@ -3743,8 +3750,8 @@ struct Index {
         .hideTitleBar(true).mode(NavDestinationMode.STANDARD).backgroundColor(qhColors(this.dark).canvas)
         .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
         .onBackPressed(() => {
-          if (this.childNavigation.dismissLayer(name) || this.appearanceSaving) { return true; }
-          return false;
+          // ArkUI dispatches Back to this destination even with the root editor above it.
+          return this.handleEditorBack() || this.childNavigation.dismissLayer(name) || this.appearanceSaving;
         })
   }
 

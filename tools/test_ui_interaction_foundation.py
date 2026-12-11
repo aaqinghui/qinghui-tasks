@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from check_ui_actions import block, function_body, locations, tokens
 from generate_ui_interactions import verify, outputs
 from ui_journeys import compare, load, scene_brief
 
@@ -115,6 +116,26 @@ class InteractionFoundationTest(unittest.TestCase):
         self.assertIn("this.childNavigation.drawerAvailable()", index)
         self.assertIn("this.childNavigation.closeCurrent(pathNames)", index)
         self.assertIn("this.childNavigation.clearRoute();", index)
+
+    def test_harmony_back_routes_to_task_editor_before_popping_a_child_page(self):
+        index = ROOT / "harmony/entry/src/main/ets/pages/Index.ets"
+        destination_back = block(function_body(index, "Index.pageMap"), ".onBackPressed(() => {")
+        self.assertEqual(locations(destination_back, "return this.handleEditorBack() ||"), [0])
+
+        root_back = function_body(index, "Index.onBackPress")
+        self.assertEqual(locations(root_back, "if (this.handleEditorBack()) { return true; }"), [0])
+
+    def test_harmony_editor_returns_through_its_own_mounted_modal_layers(self):
+        editor = ROOT / "harmony/entry/src/main/ets/pages/TaskEditorPage.ets"
+        self.assertTrue(locations(
+            tokens(editor.read_text()),
+            "@Provider('qhChildNavigation') editorNavigation: ChildNavigation = new ChildNavigation();",
+        ))
+        system_back = block(function_body(editor, "TaskEditorPage.aboutToAppear"), "this.onBindBack(() => {")
+        self.assertEqual(locations(system_back, "if (this.saving || this.closing) { return; }"), [0])
+        self.assertTrue(locations(
+            system_back, "if (!this.editorNavigation.dismissLayer(this.editorNavigation.route)) { this.back(); }",
+        ))
 
     def test_month_display_settings_keep_only_supported_choices(self):
         sources = (
