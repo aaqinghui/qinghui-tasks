@@ -47,9 +47,9 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 - 系统返回先收起助手输入法，键盘动画结束后再清理焦点。鸿蒙顶栏保持固定，返回不再叠加会话页向下关闭。历史、设置、提示词和工具管理等子页保留原会话列表、滚动位置和草稿。
 - 惯性滚动中进入子页会先停下列表并保留可见锚点。阅读历史时点「回到最新」会优先于尚未结束的滚动，直接定位末尾。
 - 复审前功能提交为 `e4b4798d`，复审修复为 `98de91b2`。两位只读审查者检查 `b31b89b4..e4b4798d`，提出两项 P1：键盘收起后再次聚焦的实际尾部判断，以及惯性滚动与子页、回到最新的交接。两项均已关闭并补自动测试；同步最新 `main` 后，等价提交为 `20dff420` 和 `def35fbb`。后续只读复审因 Agent 使用额度中断，未取得新一轮 Agent 结论；负责人完成源码复核。
-- Android `AgentConversationViewportTest` 5/5 通过，覆盖长回复贴底、历史位置保持、再次打开键盘、子页返回和惯性滚动交接。`testDebugUnitTest` 374/374、`lintDebug` 0 error、`assembleDebug` 和 `assembleRelease` 通过。本地签名候选为 `com.qinghui.tasks` 1.11.0（59），Debug SHA-256 为 `94f95a5b0921463bf3d3bcaef0183561eb9b6ee1f1d9e896833f0d61280793df`，Release SHA-256 为 `dd9bfe35e2f0cc14661bb8f506b3cd04f1d4d9362e7e6226545558903f4c08eb`。
-- HarmonyOS `hvigorw test` 569/569 通过，Debug HAP 构建通过。产物为 unsigned HAP，SHA-256 为 `9221b38184170673b98db48710d6dd212097c2a5567768b3f2cfa8d58cec3e40`。
-- 共享 UI 回归 28 项、页面目录、双端生产接线和 `Qh*` 视觉归属检查通过。未做设备验收。候选未打 tag，未发布。
+- Android `AgentConversationViewportTest` 5/5 通过，覆盖长回复贴底、历史位置保持、再次打开键盘、子页返回和惯性滚动交接。`testDebugUnitTest` 379/379、`lintDebug` 0 error、`assembleDebug` 和 `assembleRelease` 通过。本地签名候选为 `com.qinghui.tasks` 1.11.0（59），Debug SHA-256 为 `d91759d9daf6e544c70cd8664760efa424278c515f10d01eb75493efe4704558`，Release SHA-256 为 `acae21359eb01bbc73d4202b7dc3617065a28ad7d2aa19cdb1ee29b18c6d2287`。
+- HarmonyOS `hvigorw test` 569/569 通过，Debug HAP 构建通过。产物为 unsigned HAP，SHA-256 为 `b5a30b8ad57b89a74803004c2093f72354b419a34b6d10cd8957426188888e79`。
+- 共享 UI 回归 40 项、页面目录、双端生产接线和 `Qh*` 视觉归属检查通过。未做设备验收。候选未打 tag，未发布。
 
 ## 任务、同步与助手完整版 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
 
