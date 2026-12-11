@@ -232,6 +232,14 @@ jobs:
           (startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.available != 'true')
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
+      - name: 保存视觉回归差异
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-visual-diff
+          path: app/build/reports/visual
+          if-no-files-found: ignore
+
       - name: 构建正式 APK
         id: production
         if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.available == 'true'
