@@ -4,7 +4,7 @@
 // sheet only relays allow/reject and a dismissal rejects. Android counterpart:
 // AgentPage.kt; shared agent UX: docs/AGENT_PAGE_UX.md.
 import { common } from '@kit.AbilityKit';
-import { window } from '@kit.ArkUI';
+import { FrameCallback, window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
@@ -47,6 +47,7 @@ import {
 } from '../agent/AgentProviderProfiles';
 import { QhAgentPromptChip } from './QhAgentPromptChip';
 import { requestQhInputFocus } from './QhFocus';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 const SUB_HISTORY: string = 'history';
 const SUB_SETTINGS: string = 'settings';
@@ -144,6 +145,18 @@ class AgentSnapshotView {
   status: string = 'idle';
 }
 
+class AgentFollowFrame extends FrameCallback {
+  private readonly follow: () => void;
+
+  constructor(follow: () => void) {
+    super();
+    this.follow = follow;
+  }
+
+  onFrame(_time: number): void { this.follow(); }
+  onIdle(_remaining: number): void {}
+}
+
 function defaultAgentSettings(): AgentSettingsDraft {
   return new AgentSettingsDraft(
     AgentConfigDefaults.PROVIDER,
@@ -215,11 +228,13 @@ export struct AgentPage {
   private thinkingWindow: QhDialogWindow = new QhDialogWindow();
   private approvalWindowOpen: boolean = false;
   private approvalRejectOnClose: boolean = false;
+  private mounted: boolean = false;
   private userScrolling: boolean = false;
-  private autoScrolling: boolean = false;
-  private followTimer: number = -1;
+  private followFrameQueued: boolean = false;
+  private listViewportHeight: number = 0;
 
   aboutToAppear(): void {
+    this.mounted = true;
     this.updateWindowInsets();
     this.reloadProfiles();
     this.host.refreshExternalCalendar();
@@ -234,10 +249,7 @@ export struct AgentPage {
   }
 
   aboutToDisappear(): void {
-    if (this.followTimer >= 0) {
-      clearTimeout(this.followTimer);
-      this.followTimer = -1;
-    }
+    this.mounted = false;
     const ui = this.getUIContext();
     this.approvalWindow.close(ui);
     this.deleteWindow.close(ui);
@@ -311,6 +323,9 @@ export struct AgentPage {
 
   @Monitor('active')
   onActiveChanged(): void {
+    if (!this.active) {
+      this.userScrolling = false;
+    }
     if (!this.active && this.subPage.length > 0) {
       this.subPage = '';
       this.onPageOpenChange(false);
@@ -318,6 +333,7 @@ export struct AgentPage {
     if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
       this.openApprovalWindow();
     }
+    this.scheduleFollow();
   }
 
   @Monitor('backSignal')
@@ -643,24 +659,39 @@ export struct AgentPage {
     }
   }
 
-  // Streaming updates arrive faster than frames. Debounce one bottom scroll and skip it
-  // while the user is reading history, otherwise each token would yank the viewport.
-  // followLatest is re-armed only when scrolling reaches the end again.
+  private shouldFollow(): boolean {
+    return this.mounted && this.active && this.subPage.length === 0 &&
+      this.followLatest && !this.userScrolling && !this.isEmpty();
+  }
+
+  // Coalesce incoming chat content and viewport resize into one native layout request
+  // per frame. A timer can lag behind an IME animation or fire against a covered list.
   private scheduleFollow(): void {
-    if (!this.followLatest || this.userScrolling) {
+    if (!this.shouldFollow() || this.followFrameQueued) {
       return;
     }
-    if (this.followTimer >= 0) {
-      clearTimeout(this.followTimer);
-    }
-    this.followTimer = setTimeout(() => {
-      this.followTimer = -1;
-      if (this.followLatest && !this.userScrolling) {
-        this.autoScrolling = true;
+    this.followFrameQueued = true;
+    this.getUIContext().postFrameCallback(new AgentFollowFrame(() => {
+      this.followFrameQueued = false;
+      if (this.shouldFollow()) {
         this.agentScroller.scrollEdge(Edge.Bottom);
-        setTimeout(() => { this.autoScrolling = false; }, 80);
       }
-    }, 30);
+    }));
+  }
+
+  private distanceToEnd(): number {
+    if (this.agentScroller.isAtEnd()) {
+      return 0;
+    }
+    const lastIndex = this.snapshotView.messages.length +
+      (this.hasStreaming() ? 1 : 0) + (this.typing() ? 1 : 0) - 1;
+    if (lastIndex < 0) {
+      return Number.POSITIVE_INFINITY;
+    }
+    const last = this.agentScroller.getItemRect(lastIndex);
+    return last.height > 0
+      ? Math.max(0, last.y + last.height + QhSpacing.sm - this.listViewportHeight)
+      : Number.POSITIVE_INFINITY;
   }
 
   private busy(): boolean {
@@ -1088,6 +1119,7 @@ export struct AgentPage {
   // to hide the bottom bar while a subpage is open.
   private openSubPage(name: string): void {
     this.clearFocusAndKeyboard();
+    this.userScrolling = false;
     this.subPage = name;
     this.onPageOpenChange(true);
     if (name === SUB_HISTORY) {
@@ -1108,6 +1140,9 @@ export struct AgentPage {
   private closeSubPage(): void {
     this.subPage = '';
     this.onPageOpenChange(false);
+    if (this.followLatest && !this.isEmpty() && !this.agentScroller.isAtEnd()) {
+      this.scheduleFollow();
+    }
     if (this.active && this.hasApproval && !this.approvalWindowOpen) {
       this.openApprovalWindow();
     }
@@ -1371,6 +1406,7 @@ export struct AgentPage {
     })
     .onClick(() => {
       this.backPressed = false;
+      this.userScrolling = false;
       this.followLatest = true;
       this.agentScroller.scrollEdge(Edge.Bottom);
     })
@@ -1456,16 +1492,33 @@ export struct AgentPage {
       .height('100%')
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
       .scrollBar(BarState.Off)
-      .onScrollStart(() => { this.userScrolling = !this.autoScrolling; })
+      .onWillScroll((_offset: number, _state: ScrollState, source: ScrollSource) => {
+        // Only user input owns the reading position. ArkUI also reports scroll stops
+        // for viewport corrections and calls to Scroller, especially during IME resize.
+        if (source === ScrollSource.DRAG || source === ScrollSource.FLING ||
+          source === ScrollSource.OTHER_USER_INPUT) {
+          this.userScrolling = true;
+        }
+      })
       .onScrollStop(() => {
-        this.userScrolling = false;
-        if (this.autoScrolling) {
+        if (!this.userScrolling) {
           return;
         }
-        this.followLatest = this.agentScroller.isAtEnd();
+        this.userScrolling = false;
+        this.followLatest = QhInteractionRules.agentFollowLatest(this.followLatest, true, this.distanceToEnd());
+        if (!this.agentScroller.isAtEnd()) {
+          this.scheduleFollow();
+        }
       })
-      .onReachEnd(() => { this.followLatest = true; })
-      .onAreaChange(() => { this.scheduleFollow(); })
+      .onAreaChange((_oldArea: Area, area: Area) => {
+        const height = Number(area.height);
+        if (height > 0 && height !== this.listViewportHeight) {
+          this.listViewportHeight = height;
+          if (!this.agentScroller.isAtEnd()) {
+            this.scheduleFollow();
+          }
+        }
+      })
       .onClick(() => { this.clearFocusAndKeyboard(); })
       if (!this.followLatest && this.snapshotView.messages.length > 0) {
         this.backToLatestButton()
@@ -1915,10 +1968,18 @@ export struct AgentPage {
   }
 
   build() {
-    if (this.subPage.length > 0) {
-      this.subPageHost()
-    } else {
-      this.chatPage()
+    Stack({ alignContent: Alignment.TopStart }) {
+      // Visibility.None keeps the original list attached while skipping its layout and hit tests.
+      Column() { this.chatPage() }
+        .width('100%')
+        .height('100%')
+        .visibility(this.subPage.length === 0 ? Visibility.Visible : Visibility.None)
+        .accessibilityLevel(this.subPage.length === 0 ? 'auto' : 'no-hide-descendants')
+      if (this.subPage.length > 0) {
+        this.subPageHost()
+      }
     }
+    .width('100%')
+    .height('100%')
   }
 }

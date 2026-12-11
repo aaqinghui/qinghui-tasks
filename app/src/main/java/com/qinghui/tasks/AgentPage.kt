@@ -34,15 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
@@ -95,8 +91,6 @@ import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -137,7 +131,6 @@ internal fun AgentPage(
     val host = remember(context) { AgentRuntimeHost.shared(context) }
     val configStore = remember(context) { AgentModelConfigStore(context) }
     val promptStore = remember(context) { AgentPromptStore(context) }
-    val scope = rememberCoroutineScope()
 
     // Page state mirrored from the host; the host remains the source of truth for messages.
     var profiles by remember { mutableStateOf(configStore.profiles()) }
@@ -166,8 +159,8 @@ internal fun AgentPage(
     var selectionMessageId by remember { mutableStateOf<String?>(null) }
     var thinkingExpanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     var toolExpanded by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var followLatest by remember { mutableStateOf(true) }
-    var contentRevision by remember { mutableIntStateOf(0) }
+    val followLatestState = remember { mutableStateOf(true) }
+    var followLatest by followLatestState
     var historyLoading by remember { mutableStateOf(false) }
     var historyError by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf<List<AgentConversationView>>(emptyList()) }
@@ -183,8 +176,10 @@ internal fun AgentPage(
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     val composerFocus = remember { FocusRequester() }
+    var composerFocused by remember { mutableStateOf(false) }
     var imeWasVisible by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
+    val conversationActive = pageActive && subPage == null
 
     fun reloadPrompts() {
         promptItems = promptStore.list().map { AgentPromptItem(it.id, it.label, it.content) }
@@ -284,7 +279,6 @@ internal fun AgentPage(
                 runStatus = event.optString("status", "idle")
                 messages = parseSnapshotMessages(event.optJSONArray("messages"))
                 streaming = parseStreaming(event)
-                contentRevision++
                 val failure = event.optJSONObject("failure")
                 if (failure != null && error.isBlank()) {
                     error = failure.optString("detail").ifBlank { failure.optString("reason") }
@@ -314,7 +308,6 @@ internal fun AgentPage(
                 val streamingObject = event.optJSONObject("streaming")
                 streamingMarkdown = streamingObject?.let { parseMarkdownBlocks(it.optJSONArray("blocks")) }
                 streamingTruncated = streamingObject?.optBoolean("truncated") == true
-                contentRevision++
             }
             "agentApproval" -> {
                 approval = parseApproval(event)
@@ -384,31 +377,12 @@ internal fun AgentPage(
         host.events.collectLatest { event -> applyEvent(event) }
     }
 
-    LaunchedEffect(imeVisible) {
+    LaunchedEffect(imeVisible, conversationActive) {
         // Losing the IME must clear Compose focus too, or the caret stays active without a keyboard.
-        if (imeWasVisible && !imeVisible) {
+        if (conversationActive && composerFocused && imeWasVisible && !imeVisible) {
             focusManager.clearFocus(force = true)
         }
-        imeWasVisible = imeVisible
-    }
-
-    // Follow the latest message only while the user has not scrolled away; contentRevision covers
-    // markdown blocks that change without changing the snapshot text length.
-    val bottomThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
-    val atBottom by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()
-            last == null || (
-                last.index >= info.totalItemsCount - 1 &&
-                    last.offset + last.size <= info.viewportEndOffset + bottomThreshold
-                )
-        }
-    }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling) followLatest = atBottom
-        }
+        imeWasVisible = conversationActive && imeVisible
     }
 
     val hasActiveTool = messages.any { message ->
@@ -420,32 +394,6 @@ internal fun AgentPage(
     val typing = hostState.awaitingReply && streaming == null && approval == null &&
         error.isBlank() && !hasActiveTool
     val pendingApprovalCallId = approval?.operationId?.substringAfterLast(':').orEmpty()
-    val itemCount = messages.size + (if (streaming != null) 1 else 0) + (if (typing) 1 else 0)
-    val scrollInProgress = listState.isScrollInProgress
-    LaunchedEffect(
-        messages.size,
-        streaming?.text?.length,
-        streaming?.thinking?.length,
-        streaming?.toolCalls?.size,
-        typing,
-        contentRevision,
-        followLatest,
-        scrollInProgress,
-        imeVisible,
-    ) {
-        if (followLatest && !scrollInProgress && itemCount > 0) {
-            listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
-        }
-    }
-    LaunchedEffect(listState, followLatest, itemCount, imeVisible) {
-        snapshotFlow { listState.layoutInfo.viewportEndOffset }
-            .distinctUntilChanged()
-            .collect {
-                if (followLatest && !listState.isScrollInProgress && itemCount > 0) {
-                    listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
-                }
-            }
-    }
 
     val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
         ?: profiles.firstOrNull { it.enabled }
@@ -531,8 +479,14 @@ internal fun AgentPage(
         }
     }
 
-    if (subPage == null) {
-        Column(modifier.fillMaxSize()) {
+    AgentConversationViewport(
+        visible = subPage == null,
+        active = pageActive,
+        listState = listState,
+        followLatest = followLatestState,
+        modifier = modifier,
+    ) {
+        Column(Modifier.fillMaxSize().imePadding()) {
             QhTopAppBar(
             modifier = Modifier.clearFocusOnTap(focusManager, keyboardController),
             title = {
@@ -708,12 +662,7 @@ internal fun AgentPage(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = QhSpacing.xs, bottom = QhSpacing.sm),
-                        onClick = {
-                            followLatest = true
-                            scope.launch {
-                                if (itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE)
-                            }
-                        },
+                        onClick = { followLatest = true },
                     )
                 }
             }
@@ -782,6 +731,7 @@ internal fun AgentPage(
             thinkingLabel = "思考·${AgentThinkingLevels.label(effectiveThinking)}",
             onThinkingClick = { thinkingMenuOpen = true },
             focusRequester = composerFocus,
+            onFocusChange = { composerFocused = it },
             onSend = {
                 error = ""
                 selectionMessageId = null
@@ -797,8 +747,7 @@ internal fun AgentPage(
         }
     }
 
-    // Sub-pages are full-window and replace the main page in composition; the page state is
-    // hoisted in AgentPage, so returning restores the conversation unchanged.
+    // Subpages occupy the full window while AgentConversationViewport retains the chat.
     if (subPage == AgentSubPage.History) {
         AgentHistoryPage(
             conversations = conversations,

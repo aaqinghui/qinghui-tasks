@@ -28,6 +28,7 @@ export class QhInteractionRules {
   private static readonly taskDetailScrim: number = 0.28;
   private static readonly taskDetailReadingCap: number = 0.78;
   private static readonly taskDetailDraftCap: number = 0.95;
+  static readonly agentScrollFollowThresholdDp: number = 8;
   static readonly scrimOverlay: number = 0.32;
   static readonly pullRefreshIndicatorHeight: number = 32;
   static readonly pullRefreshTriggerDistance: number = 48;
@@ -181,6 +182,10 @@ export class QhInteractionRules {
       case 'systemDialog': return true;
       default: return true;
     }
+  }
+
+  static agentFollowLatest(following: boolean, userScrollFinished: boolean, distanceToEndVp: number): boolean {
+    return userScrollFinished ? distanceToEndVp <= QhInteractionRules.agentScrollFollowThresholdDp : following;
   }
 
   static settingsCompletedModeTitle(mode: string): string {

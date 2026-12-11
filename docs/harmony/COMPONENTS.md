@@ -17,7 +17,7 @@
 - 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。
 - 空态提示词使用 `QhAgentPromptChip` 的等价组合；点击把内容填入或追加到输入框。
 - 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别由 `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentProviderSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets` 打开；根组件统一为 `QhAssistantPage`，在助手主分区内替换会话并隐藏底栏，不使用 `QhDialogWindow` 或遮罩。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
-- 消息列表按 `id:markdownRevision` 复用；流式期间只更新变化消息；发送和流式增长时贴底，用户上滑打断并在消息区右下角显示紧凑圆形“回到最新”浮出按钮，不占独立布局行；回到底部或点按恢复。
+- 消息列表按 `id:markdownRevision` 复用。流式变化与 IME 改变视口时按 [助手共同契约](../AGENT_PAGE_UX.md#34-输入区) 贴底或保留历史阅读位置。助手子页期间保留原列表，返回时恢复其滚动位置和草稿。输入法收起由 `Index.ets` 处理焦点和返回优先级。
 
 
 ## 1. 验收基线

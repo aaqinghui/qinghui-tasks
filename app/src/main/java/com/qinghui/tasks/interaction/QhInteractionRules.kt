@@ -22,6 +22,7 @@ internal object QhInteractionRules {
     private const val taskDetailScrim = 0.28f
     private const val taskDetailReadingCap = 0.78f
     private const val taskDetailDraftCap = 0.95f
+    const val agentScrollFollowThresholdDp = 8
     const val scrimOverlay = 0.32f
     const val pullRefreshIndicatorHeight = 32
     const val pullRefreshTriggerDistance = 48
@@ -131,6 +132,9 @@ internal object QhInteractionRules {
     const val accountLogoutProgress = "正在退出账号…"
     const val accountForcedLogoutProgress = "正在清理本机旧账号数据…"
     const val accountForcedSwitchProgress = "正在清理本机旧账号数据并切换…"
+
+    fun agentFollowLatest(following: Boolean, userScrollFinished: Boolean, distanceToEndDp: Float): Boolean =
+        if (userScrollFinished) distanceToEndDp <= agentScrollFollowThresholdDp else following
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)

@@ -32,6 +32,7 @@ def definitions(design):
     pull_refresh = rules["pullRefresh"]
     spinner = rules["spinner"]
     agent_wait = rules["agentWait"]
+    follow_threshold = rules["agentScroll"]["followThresholdDp"]
     detail_ratios = {
         "taskDetailReadingCap": rules["taskDetail"]["readingCap"],
         "taskDetailDraftCap": rules["taskDetail"]["draftCap"],
@@ -91,6 +92,8 @@ def definitions(design):
         raise ValueError("助手等待时长应为 1–30000 毫秒")
     if agent_wait["stepMillis"] * 3 != agent_wait["cycleMillis"]:
         raise ValueError("助手等待三点步进之和应等于周期")
+    if type(follow_threshold) is not int or follow_threshold < 0:
+        raise ValueError("助手列表跟随阈值须为非负整数")
     if not (
         0 < spinner["diameter"] <= 128
         and 0 < spinner["strokeWidth"] < spinner["diameter"] / 2
@@ -228,6 +231,7 @@ def definitions(design):
         raise ValueError("月视图圆点数量应为 1–9 的整数")
     detail_constants = {"taskDetailScrim": task_detail_scrim, **detail_ratios}
     visual_constants = {
+        "agentScrollFollowThresholdDp": follow_threshold,
         "scrimOverlay": float(scrim_overlay),
         "pullRefreshIndicatorHeight": pull_refresh["indicatorHeight"],
         "pullRefreshTriggerDistance": pull_refresh["triggerDistance"],
@@ -421,6 +425,9 @@ internal data class CompletionTarget(val id: String, val occurrenceDate: String)
 
 internal object QhInteractionRules {
 {constants}
+
+    fun agentFollowLatest(following: Boolean, userScrollFinished: Boolean, distanceToEndDp: Float): Boolean =
+        if (userScrollFinished) distanceToEndDp <= agentScrollFollowThresholdDp else following
 
     fun taskDetailScrimAlpha(reveal: Float, expansion: Float): Float =
         taskDetailScrim * reveal * (1f - expansion)
@@ -641,6 +648,10 @@ export class QhInteractionRules {
     }
   }
 
+  static agentFollowLatest(following: boolean, userScrollFinished: boolean, distanceToEndVp: number): boolean {
+    return userScrollFinished ? distanceToEndVp <= QhInteractionRules.agentScrollFollowThresholdDp : following;
+  }
+
   static settingsCompletedModeTitle(mode: string): string {
     return mode === 'show' ? QhInteractionRules.settingsCompletedShowTitle
       : mode === 'hide' ? QhInteractionRules.settingsCompletedHideTitle
@@ -859,7 +870,7 @@ def outputs(platform, design):
         "calendarMonthTitleFontSize", "calendarMonthEntrySortKey",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",
         "trashRestoreSuccess", "accountIdentityChanges", "accountSyncRequiresRiskConfirmation",
-        "accountOfflineWarning", "accountOfflineMessage",
+        "accountOfflineWarning", "accountOfflineMessage", "agentFollowLatest",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")
@@ -875,6 +886,7 @@ def outputs(platform, design):
                 "calendarMonthCellSlotHeight", "calendarMonthTitleFontSize",
             }
             float_args = {
+                "agentFollowLatest": {2},
                 "taskDetailScrimAlpha": {0, 1},
                 "taskDetailCompactCap": {0, 1},
                 "calendarMonthCellSlotHeight": {0, 2},

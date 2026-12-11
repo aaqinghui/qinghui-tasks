@@ -79,7 +79,7 @@ qinghui auth login begin --server https://tasks.example.com --json
 | 备份 | 本地 JSON、S3 兼容存储和 HTTP 增量同步 |
 | 外部日历 | ICS / WebCal 与 CalDAV 只读订阅；外部日程不写入任务表，也不进入任务统计；助手和 CLI 可只读查询 |
 | 桌面与通知 | Android 今日、周历、快速添加入口；通知完成和延后动作 |
-| 清辉助手 | Android/HarmonyOS 内置 Pi 运行时；24 个工具、逐次审批、Markdown 渲染、会话历史、模型与工具管理 |
+| 清辉助手 | Android/HarmonyOS 内置 Pi 运行时，支持 24 个工具、逐次审批、Markdown 渲染、会话历史、模型与工具管理。[对话与输入体验](docs/AGENT_PAGE_UX.md#34-输入区) |
 
 ## 本地优先，不等于拒绝同步
 

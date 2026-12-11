@@ -41,6 +41,7 @@ import { addHandPickedTasks } from '../data/DayPlanLogic';
 import { common, ConfigurationConstant, systemConfiguration } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
+import { inputMethod } from '@kit.IMEKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
 import {
@@ -297,23 +298,26 @@ struct Index {
     this.consumePendingLaunches();
   };
   private keyboardLifecycleSupported: boolean = false;
+  private assistantKeyboardSession: boolean = false;
+  private keyboardHiding: boolean = false;
   private readonly keyboardHeightListener = (height: number): void => {
     if (height > 0) {
-      this.keyboardVisible = true;
+      if (!this.keyboardVisible) { this.beginKeyboardSession(); }
     } else if (!this.keyboardLifecycleSupported) {
-      this.keyboardVisible = false;
-      this.getUIContext().getFocusController().clearFocus();
+      this.finishKeyboardSession();
     }
   };
   private readonly keyboardWillShowListener = (_info: window.KeyboardInfo): void => {
-    this.keyboardVisible = true;
+    this.beginKeyboardSession();
   };
   private readonly keyboardWillHideListener = (_info: window.KeyboardInfo): void => {
-    this.getUIContext().getFocusController().clearFocus();
+    this.keyboardHiding = true;
+    if (!this.assistantKeyboardSession) {
+      this.getUIContext().getFocusController().clearFocus();
+    }
   };
   private readonly keyboardDidHideListener = (_info: window.KeyboardInfo): void => {
-    this.keyboardVisible = false;
-    this.getUIContext().getFocusController().clearFocus();
+    this.finishKeyboardSession();
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
     if (outcome.status === SyncTaskStatus.success ||
@@ -501,7 +505,7 @@ struct Index {
         this.pathStack.size()
       );
     } });
-    this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
+    this.updateKeyboardAvoidMode();
     this.largeFont = this.detectLargeFont();
     this.observeSystemAppearance();
     this.dark = this.resolveDark(this.themeMode);
@@ -559,6 +563,38 @@ struct Index {
     }
   }
 
+  private isAssistantConversation(): boolean {
+    return this.activeSection === MainSection.assistant && !this.agentPageOpen &&
+      !this.editorOpen && this.settingsForm.length === 0 && this.childNavigation.route.length === 0;
+  }
+
+  @Monitor('activeSection', 'agentPageOpen', 'editorOpen', 'settingsForm', 'childNavigation.route')
+  updateKeyboardAvoidMode(): void {
+    // The assistant composer sits at the window edge. A single resize is sufficient
+    // and keeps the title fixed even when the caret moves (docs/AGENT_PAGE_UX.md).
+    this.getUIContext().setKeyboardAvoidMode(
+      this.isAssistantConversation() ? KeyboardAvoidMode.RESIZE : KeyboardAvoidMode.RESIZE_WITH_CARET);
+  }
+
+  private beginKeyboardSession(): void {
+    this.assistantKeyboardSession = this.isAssistantConversation();
+    this.keyboardHiding = false;
+    this.keyboardVisible = true;
+  }
+
+  private finishKeyboardSession(): void {
+    if (!this.keyboardVisible) { return; }
+    // Clear focus after the IME animation. Transferring it during the animation can
+    // trigger a second avoidance pass, or steal focus from a newly opened subpage.
+    const clearFocus = !this.assistantKeyboardSession || this.isAssistantConversation();
+    this.keyboardVisible = false;
+    this.keyboardHiding = false;
+    this.assistantKeyboardSession = false;
+    if (clearFocus) {
+      this.getUIContext().getFocusController().clearFocus();
+    }
+  }
+
   // Unwind one active layer at a time. Returning false after every layer is closed
   // lets the system background the app.
   onBackPress(): boolean {
@@ -610,6 +646,20 @@ struct Index {
     }
     if (this.quickAddOpen) {
       if (this.quickAddBack) { this.quickAddBack(); } else { this.setQuickAddOpen(false); }
+      return true;
+    }
+    if (this.activeSection === MainSection.assistant && this.keyboardVisible &&
+      this.settingsForm.length === 0 && this.childNavigation.route.length === 0) {
+      // A Back delivered to the page during IME dismissal still belongs to that
+      // keyboard session. Consume it before closing a subpage or backgrounding.
+      if (!this.keyboardHiding) {
+        this.keyboardHiding = true;
+        inputMethod.getController().hideTextInput().catch(() => {
+          if (this.keyboardVisible && this.keyboardHiding) {
+            this.getUIContext().getFocusController().clearFocus();
+          }
+        });
+      }
       return true;
     }
     if (this.activeSection === MainSection.assistant && this.agentPageOpen) {
@@ -3296,8 +3346,8 @@ struct Index {
         })
       } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
         !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
-        // The assistant conversation is a full-screen subpage: hide the bar while the IME
-        // is up or a conversation is open, but keep it on the assistant landing page.
+        // Assistant subpages cover the bottom bar. During IME motion keep it out of
+        // the resized layout until the keyboard has fully closed.
         QhBottomBar({
           page: this.activeAppearancePage(),
           largeFont: this.largeFont,

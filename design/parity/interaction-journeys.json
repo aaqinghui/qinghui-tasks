@@ -143,6 +143,16 @@
         "取消保留父草稿"
       ]
     },
+    "assistant": {
+      "scene": "assistant",
+      "actions": ["agent.history", "agent.settings", "agent.prompts", "agent.systemPrompt", "agent.tools"],
+      "observations": [
+        "列表在尾部时点输入，键盘升起途中和停稳后均可见长回复末尾",
+        "向上阅读历史时点输入，键盘升起和收起保持阅读位置",
+        "系统返回收起键盘期间标题栏固定，收起后仍在当前会话且草稿保留",
+        "从历史记录和助手设置返回，首帧恢复会话、滚动位置和输入草稿"
+      ]
+    },
     "calendar": {
       "scene": "calendar",
       "actions": [],
