@@ -37,7 +37,7 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 - 从「我的 → 已完成任务 → 查看已完成任务」进入时，归档在屏外开始推入，与设置来源页同步移动。侧栏直达归档也通过同一 Android 宿主。共同转场见[页面关系与转场](DESIGN.md#navigation-motion)，鸿蒙的设置与侧栏入口由 `NavPathStack` 和 `NavDestination` 驱动。
 - `fix(android)/completed-archive-push` 的修复提交为 `bdabbcf7`。只读审查范围为 `b31b89b4..bdabbcf7`，两位审查者核对了双端入口、图层位移、返回和任务数据链路，P0、P1、P2 均为 0。
-- `ShellPageMotionTest` 在 390 像素宽的窗口复现旧实现首帧位于 x=0 的问题。修复后首帧在 x=390。`testDebugUnitTest` 372 项通过，`lintDebug` 0 error，`assembleDebug`、`assembleDebugAndroidTest`、`assembleRelease` 通过。Instrumentation 已编译，未执行。
+- `ShellPageMotionTest` 在 390 像素宽的窗口复现旧实现首帧位于 x=0 的问题。修复后首帧在 x=390。同类审计确认设置子页、管理、归档、最近删除、安排今天、周回顾和模板浏览共用 `PageTransition`；回归直接使用生产组件核对 LTR/RTL 第二个页面的屏外首帧。`testDebugUnitTest` 374 项通过，`lintDebug` 0 error，`assembleDebug`、`assembleDebugAndroidTest`、`assembleRelease` 通过。Instrumentation 已编译，未执行。
 - 鸿蒙 `hvigorw test` 564 项通过，`assembleHap` 生成 unsigned Debug HAP。共享界面基础和 `test_ui_*` 共 36 项测试、页面目录及双端生产接线核对通过。
 - Android 本地签名候选为 `com.qinghui.tasks` 1.11.0（59），工作树内归档于 `app/build/outputs/candidates/completed-archive-push/qinghui-android-1.11.0-59-archive-push.apk`。APK v2 验签通过，SHA-256 为 `aec1fa5f5cc56e33b983f1c55cd84a839cb00a71d912fc274dfe67f4e247ec3f`。候选未发布，未打 tag，未做设备验收。
 
