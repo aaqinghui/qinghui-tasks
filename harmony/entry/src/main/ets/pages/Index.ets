@@ -299,6 +299,7 @@ struct Index {
   };
   private keyboardLifecycleSupported: boolean = false;
   private assistantKeyboardSession: boolean = false;
+  private keyboardSessionId: number = 0;
   private keyboardHiding: boolean = false;
   private readonly keyboardHeightListener = (height: number): void => {
     if (height > 0) {
@@ -577,6 +578,7 @@ struct Index {
   }
 
   private beginKeyboardSession(): void {
+    this.keyboardSessionId += 1;
     this.assistantKeyboardSession = this.isAssistantConversation();
     this.keyboardHiding = false;
     this.keyboardVisible = true;
@@ -592,6 +594,23 @@ struct Index {
     this.assistantKeyboardSession = false;
     if (clearFocus) {
       this.getUIContext().getFocusController().clearFocus();
+    }
+  }
+
+  private async requestKeyboardHide(): Promise<void> {
+    const sessionId = this.keyboardSessionId;
+    this.keyboardHiding = true;
+    try {
+      await inputMethod.getController().hideTextInput();
+    } catch (_) {
+      // A detached input client may reject without dispatching didHide. Allow
+      // another Back to retry, but leave a newer keyboard session alone.
+      if (this.keyboardVisible && this.keyboardSessionId === sessionId) {
+        this.keyboardHiding = false;
+        if (this.activeSection === MainSection.assistant) {
+          this.getUIContext().getFocusController().clearFocus();
+        }
+      }
     }
   }
 
@@ -653,12 +672,7 @@ struct Index {
       // A Back delivered to the page during IME dismissal still belongs to that
       // keyboard session. Consume it before closing a subpage or backgrounding.
       if (!this.keyboardHiding) {
-        this.keyboardHiding = true;
-        inputMethod.getController().hideTextInput().catch(() => {
-          if (this.keyboardVisible && this.keyboardHiding) {
-            this.getUIContext().getFocusController().clearFocus();
-          }
-        });
+        this.requestKeyboardHide();
       }
       return true;
     }

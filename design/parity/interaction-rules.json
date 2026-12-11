@@ -194,7 +194,7 @@
   "consumers": {
     "android": [
       [
-        "AgentConversationViewport.kt#AgentConversationViewport",
+        "AgentConversationViewport.kt#observeViewport",
         "QhInteractionRules.agentFollowLatest("
       ],
       [

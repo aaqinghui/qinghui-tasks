@@ -159,8 +159,6 @@ internal fun AgentPage(
     var selectionMessageId by remember { mutableStateOf<String?>(null) }
     var thinkingExpanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     var toolExpanded by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val followLatestState = remember { mutableStateOf(true) }
-    var followLatest by followLatestState
     var historyLoading by remember { mutableStateOf(false) }
     var historyError by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf<List<AgentConversationView>>(emptyList()) }
@@ -175,6 +173,7 @@ internal fun AgentPage(
     val pageActive = LocalMainPageActive.current
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
+    val conversationScroll = remember(listState) { AgentConversationScroll(listState) }
     val composerFocus = remember { FocusRequester() }
     var composerFocused by remember { mutableStateOf(false) }
     var imeWasVisible by remember { mutableStateOf(false) }
@@ -207,6 +206,7 @@ internal fun AgentPage(
     }
 
     fun openPage(page: AgentSubPage) {
+        if (subPage == null) conversationScroll.beforeOpenSubpage()
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
         if (page == AgentSubPage.History) {
@@ -482,8 +482,7 @@ internal fun AgentPage(
     AgentConversationViewport(
         visible = subPage == null,
         active = pageActive,
-        listState = listState,
-        followLatest = followLatestState,
+        scroll = conversationScroll,
         modifier = modifier,
     ) {
         Column(Modifier.fillMaxSize().imePadding()) {
@@ -509,7 +508,7 @@ internal fun AgentPage(
                     onClick = {
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
-                        followLatest = true
+                        conversationScroll.followLatest()
                         host.newConversation()
                     },
                     enabled = configured && !connecting,
@@ -657,12 +656,12 @@ internal fun AgentPage(
                         }
                     }
                 }
-                if (!followLatest && messages.isNotEmpty()) {
+                if (!conversationScroll.following && listState.canScrollForward && messages.isNotEmpty()) {
                     BackToLatestButton(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = QhSpacing.xs, bottom = QhSpacing.sm),
-                        onClick = { followLatest = true },
+                        onClick = conversationScroll::followLatest,
                     )
                 }
             }
@@ -707,7 +706,7 @@ internal fun AgentPage(
                         val lastUser = messages.lastOrNull { it.user }?.text.orEmpty()
                         if (lastUser.isNotBlank()) {
                             error = ""
-                            followLatest = true
+                            conversationScroll.followLatest()
                             host.send(lastUser)
                         }
                     },
@@ -731,11 +730,14 @@ internal fun AgentPage(
             thinkingLabel = "思考·${AgentThinkingLevels.label(effectiveThinking)}",
             onThinkingClick = { thinkingMenuOpen = true },
             focusRequester = composerFocus,
-            onFocusChange = { composerFocused = it },
+            onFocusChange = { focused ->
+                composerFocused = focused
+                if (focused && conversationActive) conversationScroll.onInputFocused()
+            },
             onSend = {
                 error = ""
                 selectionMessageId = null
-                followLatest = true
+                conversationScroll.followLatest()
                 host.send(draft)
                 draft = ""
             },
@@ -762,7 +764,7 @@ internal fun AgentPage(
             },
             onOpen = { conversation ->
                 host.openConversation(conversation.id)
-                followLatest = true
+                conversationScroll.followLatest()
                 closePage()
             },
             onRename = { conversation, title ->

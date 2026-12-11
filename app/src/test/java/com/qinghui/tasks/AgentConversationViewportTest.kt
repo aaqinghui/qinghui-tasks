@@ -37,9 +37,11 @@ class AgentConversationViewportTest {
     val compose = createComposeRule()
 
     private val list = LazyListState()
+    private val scroll = AgentConversationScroll(list)
     private val viewportHeight = mutableStateOf(420.dp)
     private val chatVisible = mutableStateOf(true)
-    private val following = mutableStateOf(true)
+    private var messageCount = 25
+    private var latestMessageHeight = 480.dp
     private var disposedConversations = 0
 
     @Test
@@ -64,11 +66,38 @@ class AgentConversationViewportTest {
     }
 
     @Test
+    fun focusingAfterExpansionReexposesTheTailWhenTheViewportShrinksAgain() {
+        messageCount = 6
+        latestMessageHeight = 52.dp
+        viewportHeight.value = 220.dp
+        mountConversation()
+        scrollIntoHistory()
+
+        compose.runOnIdle { viewportHeight.value = 420.dp }
+        compose.runOnIdle {
+            assertFalse(scroll.following)
+            assertFalse(list.canScrollForward)
+            scroll.onInputFocused()
+            viewportHeight.value = 220.dp
+        }
+        assertPinned()
+    }
+
+    @Test
+    fun backToLatestTakesPriorityOverAnUnfinishedFling() {
+        mountConversation()
+        scrollIntoHistory()
+        whileFlinging { scroll.followLatest() }
+        assertPinned()
+    }
+
+    @Test
     fun returningFromHistoryReusesTheConversationAndItsAnchor() {
         mountConversation()
-        val anchor = scrollIntoHistory()
-
-        compose.runOnIdle {
+        var anchor = 0 to 0
+        whileFlinging {
+            anchor = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+            scroll.beforeOpenSubpage()
             chatVisible.value = false
             viewportHeight.value = 480.dp
         }
@@ -90,16 +119,17 @@ class AgentConversationViewportTest {
                 AgentConversationViewport(
                     visible = chatVisible.value,
                     active = chatVisible.value,
-                    listState = list,
-                    followLatest = following,
+                    scroll = scroll,
                 ) {
                     DisposableEffect(Unit) {
                         onDispose { disposedConversations++ }
                     }
                     Column(Modifier.fillMaxSize()) {
                         LazyColumn(Modifier.weight(1f).testTag("conversation"), state = list) {
-                            items(25, key = { it }) { index ->
-                                Box(Modifier.fillMaxWidth().height(if (index == 24) 480.dp else 52.dp)) {
+                            items(messageCount, key = { it }) { index ->
+                                Box(Modifier.fillMaxWidth().height(
+                                    if (index == messageCount - 1) latestMessageHeight else 52.dp,
+                                )) {
                                     Text("消息 ${index + 1}")
                                 }
                             }
@@ -116,23 +146,37 @@ class AgentConversationViewportTest {
     private fun scrollIntoHistory(): Pair<Int, Int> {
         compose.onNodeWithTag("conversation").performTouchInput { swipeDown(durationMillis = 400) }
         return compose.runOnIdle {
-            assertFalse(following.value)
+            assertFalse(scroll.following)
             assertTrue(list.canScrollForward)
             list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
         }
     }
 
+    private fun whileFlinging(action: () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("conversation").performTouchInput { swipeDown(durationMillis = 100) }
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle {
+                assertTrue(list.isScrollInProgress)
+                action()
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     private fun assertPinned() {
         compose.runOnIdle {
-            assertTrue(following.value)
+            assertTrue(scroll.following)
             assertFalse(list.canScrollForward)
-            assertEquals(24, list.layoutInfo.visibleItemsInfo.last().index)
+            assertEquals(messageCount - 1, list.layoutInfo.visibleItemsInfo.last().index)
         }
     }
 
     private fun assertReading(anchor: Pair<Int, Int>) {
         compose.runOnIdle {
-            assertFalse(following.value)
+            assertFalse(scroll.following)
             assertEquals(anchor, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
         }
     }

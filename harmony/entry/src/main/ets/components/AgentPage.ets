@@ -1119,7 +1119,14 @@ export struct AgentPage {
   // to hide the bottom bar while a subpage is open.
   private openSubPage(name: string): void {
     this.clearFocusAndKeyboard();
-    this.userScrolling = false;
+    if (this.userScrolling) {
+      // A fling can still be running when the user opens the menu. Stop at the
+      // current viewport before hiding it so returning cannot move to the tail.
+      this.userScrolling = false;
+      this.followLatest = this.agentScroller.isAtEnd();
+      const offset = this.agentScroller.currentOffset();
+      this.agentScroller.scrollTo({ xOffset: offset.xOffset, yOffset: offset.yOffset, animation: false });
+    }
     this.subPage = name;
     this.onPageOpenChange(true);
     if (name === SUB_HISTORY) {
@@ -1542,6 +1549,12 @@ export struct AgentPage {
           submitOnEnter: true,
           filled: true,
           isEnabled: this.canCompose(),
+          onFocusEntered: () => {
+            // Closing the IME may have exposed the tail since the last user scroll.
+            if (!this.isEmpty() && this.agentScroller.isAtEnd()) {
+              this.followLatest = true;
+            }
+          },
           onValueChange: (value: string) => { this.draft = value; },
           onSubmit: () => { this.send(); }
         })
