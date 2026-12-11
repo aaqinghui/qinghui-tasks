@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Small, Git-friendly visual baseline: a perceptual hash plus a coarse colour
@@ -15,9 +16,9 @@ import kotlin.math.abs
 internal object VisualSignature {
     private const val GRID = 16
     private const val HASH_SIDE = 8
-    private const val MAX_HASH_DISTANCE = 8
-    private const val MAX_CELL_DELTA = 12
-    private const val MAX_REGION_DELTA = 8
+    private const val MAX_HASH_DISTANCE = 20
+    private const val MAX_CELL_DELTA = 40
+    private const val MAX_REGION_DELTA = 20
 
     fun check(scene: String, screenshot: File) {
         val actual = signature(scene, screenshot)
@@ -80,6 +81,12 @@ internal object VisualSignature {
     private fun normalizeSemantics(tree: String): String = tree
         .replace(Regex("@[0-9a-fA-F]{4,}"), "@id")
         .replace(Regex("Node #\\d+"), "Node #node")
+        .replace(Regex("l=([0-9.]+), t=([0-9.]+), r=([0-9.]+), b=([0-9.]+)")) { match ->
+            val values = (1..4).map { index ->
+                (match.groupValues[index].toDouble() / 4.0).roundToInt() * 4
+            }
+            "l=${values[0]}, t=${values[1]}, r=${values[2]}, b=${values[3]}"
+        }
 
     private fun signature(scene: String, screenshot: File): JSONObject {
         val image = BitmapFactory.decodeFile(screenshot.path) ?: error("无法读取截图 ${screenshot.path}")

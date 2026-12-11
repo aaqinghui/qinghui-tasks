@@ -39,7 +39,7 @@ QH_VISUAL_UPDATE=1 ./gradlew :app:testDebugUnitTest --tests '*VisualRegressionTe
 - 差异原因写在测试输出（哈希距离、颜色网格坐标、区域颜色、语义树行号）。
 - 实际截图和语义树在 `build/reports/visual/<scene>.png`、`<scene>.semantics.txt`。
 
-阈值在 `VisualSignature.kt`：dHash 距离 ≤ 8，颜色网格单通道差 ≤ 12，区域颜色差 ≤ 8。JVM 截图必须与录制环境同 OS/CPU；CI 固定 Linux x86_64，避免 macOS 与 Linux 字体渲染差异。
+阈值：JVM 版 `VisualSignature.kt` 用 dHash ≤ 20、颜色网格单通道 ≤ 40、区域颜色 ≤ 20，容忍不同 OS 的字体/抗锯齿差异；设备版 `tools/visual_signature.py` 默认 dHash ≤ 8、网格 ≤ 12、区域 ≤ 8，在固定模拟器上更严格。基线在 macOS arm64 录制；JVM 阈值已放宽以容忍 Linux/macOS 字体与抗锯齿差异。若 CI 仍出现跨 OS 误报，应把视觉任务迁到与基线相同的 macOS runner，而不是继续放宽阈值。
 
 ### 2.2 设备截图基线
 
@@ -113,7 +113,7 @@ QH_VISUAL_UPDATE=1 QH_HAP=<signed.hap> QH_HDC_TARGET=127.0.0.1:5555 \
 - 签名内容：dHash（64 位）、16×16 RGB 网格、状态/内容/导航三个区域的平均色。
 - 阈值：哈希距离 8、网格单通道 12、区域 8。跨端不比较像素；只比较同端基线。
 
-Android JVM 版 `VisualSignature.kt` 使用同一组阈值和字段，便于两端共用“什么算变化”的口径。
+Android JVM 版 `VisualSignature.kt` 使用相同字段、更宽阈值；设备版和鸿蒙版在固定设备上使用严格阈值。
 
 ## 5. 新增场景
 
