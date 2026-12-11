@@ -23,6 +23,14 @@ CLI/Skill。包名为 `com.qinghui.tasks`，使用 release keystore；`com.qingh
 
 > 迁移前历史记录中的 `android`、`harmony` 分支名保留原样，只表示当时的构建来源。当前开发、构建和交付统一从 `main` 上对应提交完成，旧分支不再接收新功能。
 
+## 已完成归档转场修复 · Android 本地候选
+
+- 从「我的 → 已完成任务 → 查看已完成任务」进入时，归档在屏外开始推入，与设置来源页同步移动。侧栏直达归档也通过同一 Android 宿主。共同转场见[页面关系与转场](DESIGN.md#navigation-motion)，鸿蒙的设置与侧栏入口由 `NavPathStack` 和 `NavDestination` 驱动。
+- `fix(android)/completed-archive-push` 的修复提交为 `bdabbcf7`。只读审查范围为 `b31b89b4..bdabbcf7`，两位审查者核对了双端入口、图层位移、返回和任务数据链路，P0、P1、P2 均为 0。
+- `ShellPageMotionTest` 在 390 像素宽的窗口复现旧实现首帧位于 x=0 的问题。修复后首帧在 x=390。`testDebugUnitTest` 372 项通过，`lintDebug` 0 error，`assembleDebug`、`assembleDebugAndroidTest`、`assembleRelease` 通过。Instrumentation 已编译，未执行。
+- 鸿蒙 `hvigorw test` 564 项通过，`assembleHap` 生成 unsigned Debug HAP。共享界面基础和 `test_ui_*` 共 36 项测试、页面目录及双端生产接线核对通过。
+- Android 本地签名候选为 `com.qinghui.tasks` 1.11.0（59），工作树内归档于 `app/build/outputs/candidates/completed-archive-push/qinghui-android-1.11.0-59-archive-push.apk`。APK v2 验签通过，SHA-256 为 `aec1fa5f5cc56e33b983f1c55cd84a839cb00a71d912fc274dfe67f4e247ec3f`。候选未发布，未打 tag，未做设备验收。
+
 ## 任务、同步与助手完整版 · Android 1.11.0（59）与 HarmonyOS 1.11.0（27）
 
 功能分支：`feat(both)/lunar-calendar-holidays`、`feat(both)/agent-capability-expansion`、`feat(both)/sync-audit-gaps` 及后续审查分支；发布分支：`release/1.11.0`；tag：`v1.11.0`。
