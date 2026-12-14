@@ -582,6 +582,7 @@ struct TaskSectionCard {
         accentTone: this.accent,
         expanded: !this.collapsed,
         collapsible: this.collapsible,
+        inlineDisclosure: this.collapsible,
         onToggle: this.onToggle,
         actionLabel: this.actionLabel,
         onAction: this.onAction,
@@ -725,6 +726,7 @@ struct FutureGroupCard {
           accentTone: 'green',
           expanded: this.completedExpanded,
           collapsible: this.completedMode === CompletedTasksMode.collapse,
+          inlineDisclosure: true,
           dark: this.dark,
           onToggle: () => {
             if (this.completedMode === CompletedTasksMode.collapse) {

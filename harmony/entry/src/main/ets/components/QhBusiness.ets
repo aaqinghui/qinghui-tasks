@@ -218,6 +218,7 @@ export struct QhSectionHeader {
   @Param accentTone: string = 'green';
   @Param expanded: boolean = true;
   @Param collapsible: boolean = true;
+  @Param inlineDisclosure: boolean = false;
   @Param actionLabel: string = '';
   @Param dark: boolean = false;
   @Event onToggle: () => void = () => {};
@@ -245,7 +246,7 @@ export struct QhSectionHeader {
           .fontSize(QhType.labelLargeSize)
           .fontColor(qhColors(this.dark).mutedStrong)
       }
-      Blank()
+      if (!this.inlineDisclosure || this.actionLabel.length > 0) { Blank() }
       if (this.actionLabel.length > 0) {
         Text(this.actionLabel)
           .height(QhControl.minTouch)
