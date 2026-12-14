@@ -2,22 +2,19 @@ import { describe, expect, it } from '@ohos/hypium';
 import { AgentKeyboardSession } from '../main/ets/agent/AgentKeyboardSession';
 
 // Wires the production keyboard state machine into the same host values Index owns:
-// composer ownership, page inset, focus clearing and keyboard visibility. The harness has
+// composer ownership, session height, focus clearing and keyboard visibility. The harness has
 // no timers; every transition is driven by an IME event. Draft and scroll anchors live in
-// AgentPage composition state, so they are device-checked rather than faked here.
+// AgentPage composition state, so their verification requires a device.
 class AgentKeyboardHostHarness {
   session: AgentKeyboardSession = new AgentKeyboardSession();
   keyboardVisible: boolean = false;
-  keyboardInset: number = 0;
   composerActive: boolean = false;
   assistantConversation: boolean = true;
   clearedFocus: number = 0;
 
   focusComposer(): void {
     this.composerActive = true;
-    if (this.session.claimComposer(this.assistantConversation, true)) {
-      this.applyInset();
-    }
+    this.session.claimComposer(this.assistantConversation, true);
   }
 
   heightChanged(height: number): void {
@@ -26,14 +23,12 @@ class AgentKeyboardHostHarness {
     if (started) {
       this.keyboardVisible = true;
     }
-    this.applyInset();
   }
 
   willShow(): void {
     if (this.session.onWillShow(this.assistantConversation, this.composerActive)) {
       this.keyboardVisible = true;
     }
-    this.applyInset();
   }
 
   willHide(): void {
@@ -46,7 +41,6 @@ class AgentKeyboardHostHarness {
   didHide(): void {
     if (this.session.consumeDidHide()) {
       this.keyboardVisible = false;
-      this.keyboardInset = 0;
       this.clearedFocus += 1;
     }
   }
@@ -60,10 +54,7 @@ class AgentKeyboardHostHarness {
     this.assistantConversation = true;
   }
 
-  private applyInset(): void {
-    this.keyboardInset = this.session.composerOwned() && this.session.heightPx() > 0
-      ? this.session.heightPx() : 0;
-  }
+
 }
 
 export default function agentKeyboardHostTest() {
@@ -73,19 +64,18 @@ export default function agentKeyboardHostTest() {
       host.focusComposer();
       host.heightChanged(800);
       const firstSession = host.session.sessionId();
+      expect(host.session.composerOwned()).assertTrue();
       expect(host.keyboardVisible).assertTrue();
-      expect(host.keyboardInset).assertEqual(800);
 
       host.willHide();
       host.heightChanged(700);
       expect(host.session.sessionId() > firstSession).assertTrue();
+      expect(host.session.heightPx()).assertEqual(700);
       expect(host.keyboardVisible).assertTrue();
-      expect(host.keyboardInset).assertEqual(700);
 
       // The first session's didHide arrives after the composer already reopened.
       host.didHide();
       expect(host.keyboardVisible).assertTrue();
-      expect(host.keyboardInset).assertEqual(700);
       expect(host.session.assistantOwned()).assertTrue();
       expect(host.session.composerOwned()).assertTrue();
       expect(host.clearedFocus).assertEqual(0);
@@ -93,7 +83,6 @@ export default function agentKeyboardHostTest() {
       host.willHide();
       host.didHide();
       expect(host.keyboardVisible).assertFalse();
-      expect(host.keyboardInset).assertEqual(0);
       expect(host.clearedFocus).assertEqual(1);
     });
 
@@ -108,7 +97,6 @@ export default function agentKeyboardHostTest() {
       host.heightChanged(820);
       expect(host.session.assistantOwned()).assertFalse();
       expect(host.session.composerOwned()).assertFalse();
-      expect(host.keyboardInset).assertEqual(0);
 
       host.willHide();
       expect(host.clearedFocus).assertEqual(1);
@@ -120,7 +108,6 @@ export default function agentKeyboardHostTest() {
       host.heightChanged(760);
       expect(host.session.assistantOwned()).assertTrue();
       expect(host.session.composerOwned()).assertTrue();
-      expect(host.keyboardInset).assertEqual(760);
     });
 
     it('lateOldHideDoesNotClearTheSubpageKeyboard', 0, () => {
@@ -134,7 +121,6 @@ export default function agentKeyboardHostTest() {
       host.heightChanged(640);
       const subpageSession = host.session.sessionId();
       expect(host.keyboardVisible).assertTrue();
-      expect(host.keyboardInset).assertEqual(0);
 
       // The replaced assistant session reports didHide after the subpage owns the IME.
       host.didHide();

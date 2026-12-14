@@ -1,6 +1,6 @@
 // Pure IME ownership state for the assistant shell. The negative height emitted at
 // the start of dismissal does not end a session; didHide or the shell fallback does.
-// Android's adjustResize + imePadding contract is implemented by the caller from this state.
+// Android consumes imePadding, ArkUI RESIZE owns geometry. Height here is session evidence only.
 export class AgentKeyboardSession {
   private id: number = 0;
   private isVisible: boolean = false;

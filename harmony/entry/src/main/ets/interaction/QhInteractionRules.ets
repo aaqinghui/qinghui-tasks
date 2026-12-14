@@ -165,7 +165,7 @@ export class QhInteractionRules {
       case 'bottomSheet': return true;
       case 'dialog': return true;
       case 'taskDetail': return true;
-      case 'drawer': return false;
+      case 'drawer': return true;
       case 'bottomMenu': return true;
       case 'systemDialog': return true;
       default: return true;
@@ -177,7 +177,7 @@ export class QhInteractionRules {
       case 'bottomSheet': return false;
       case 'dialog': return true;
       case 'taskDetail': return false;
-      case 'drawer': return false;
+      case 'drawer': return true;
       case 'bottomMenu': return false;
       case 'systemDialog': return true;
       default: return true;

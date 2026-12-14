@@ -178,7 +178,6 @@ export struct AgentPage {
   @Param page: string = '';
   @Param active: boolean = true;
   @Param backSignal: number = 0;
-  @Param keyboardInset: number = 0;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
@@ -300,13 +299,6 @@ export struct AgentPage {
   onMarkdownChanged(): void {
     this.applyMarkdownJson(this.host.markdownLatestJson);
     this.snapshotView = this.parseSnapshot();
-    this.scheduleFollow();
-  }
-
-  @Monitor('keyboardInset')
-  onKeyboardInsetChanged(): void {
-    // The inset is applied inside the assistant host. Queue the list adjustment
-    // after that layout so a bottom-following conversation keeps its tail visible.
     this.scheduleFollow();
   }
 
@@ -1999,7 +1991,6 @@ export struct AgentPage {
     }
     .width('100%')
     .height('100%')
-    .padding({ bottom: this.subPage.length === 0 ? this.keyboardInset : 0 })
     .backgroundColor(qhColors(this.dark).canvas)
   }
 

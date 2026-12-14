@@ -157,7 +157,7 @@ internal object QhInteractionRules {
         "bottomSheet" -> true
         "dialog" -> true
         "taskDetail" -> true
-        "drawer" -> false
+        "drawer" -> true
         "bottomMenu" -> true
         "systemDialog" -> true
         else -> true
@@ -167,7 +167,7 @@ internal object QhInteractionRules {
         "bottomSheet" -> false
         "dialog" -> true
         "taskDetail" -> false
-        "drawer" -> false
+        "drawer" -> true
         "bottomMenu" -> false
         "systemDialog" -> true
         else -> true
