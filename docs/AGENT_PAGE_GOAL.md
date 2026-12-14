@@ -1,5 +1,7 @@
 # Goal：清辉清单 Agent 页面生产化
 
+助手的键盘、工具状态与长按规则以[助手体验](AGENT_PAGE_UX.md)为准。真机反馈修正与未验证项见[交付记录](DELIVERY.md)。
+
 - 旧候选冻结状态已被[版本交付记录](DELIVERY.md)取代。工具目录与审批以[工具审计](AGENT_TOOL_AUDIT.md)和共享控制策略为准。
 - 开始：2026-12-07
 - 分支：`feat(both)/agent-production`

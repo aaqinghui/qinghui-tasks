@@ -1,5 +1,7 @@
 # Agent 工具能力审计
 
+助手的键盘、工具状态与长按规则以[助手体验](AGENT_PAGE_UX.md)为准。真机反馈修正与未验证项见[交付记录](DELIVERY.md)。
+
 - 状态（2026-12-10）：当前运行时 24 个工具；`task_list`/`task_get` 合并读取外部只读日程，CLI 已补齐任务字段、restore/purge、批量、清单/分类/标签/筛选器写入和外部日程合并查询；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/main.mjs` 的 `QINGHUI_TOOLS` 为准。
 - 日期：2026-12-07（历史决策）；2026-12-10 更新当前状态
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
