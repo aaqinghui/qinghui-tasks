@@ -89,3 +89,9 @@ export function withoutCompletionSnapshots(
   snapshots.forEach((snapshot: TaskCompletionSnapshot) => pendingIds.add(snapshot.task.id));
   return tasks.filter((task: Task) => !pendingIds.has(task.id));
 }
+
+// A snackbar receipt may only undo the version it was created for. Replaying the same
+// receipt after the row changed (undo, edit or sync echo) must be rejected.
+export function completionVersionMatches(expectedVersion: number, currentVersion: number): boolean {
+  return expectedVersion === currentVersion;
+}

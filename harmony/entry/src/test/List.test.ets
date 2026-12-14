@@ -2,6 +2,7 @@ import taskScreenRefreshTest from './TaskScreenRefresh.test';
 import sessionOwnerTest from './SessionOwner.test';
 import interactionRulesTest from './QhInteractionRules.test';
 import taskCompletionTransitionTest from './TaskCompletionTransition.test';
+import taskCompletionUndoFlowTest from './TaskCompletionUndoFlow.test';
 import remoteBackupMergeTest from './RemoteBackupMerge.test';
 import androidParityTest from './AndroidParity.test';
 import localUnitTest from './LocalUnit.test';
@@ -61,6 +62,7 @@ export default function testsuite() {
   localUnitTest();
   interactionRulesTest();
   taskCompletionTransitionTest();
+  taskCompletionUndoFlowTest();
   repeatProjectionTest();
   calendarMatrixTest();
   lunarCalendarTest();
