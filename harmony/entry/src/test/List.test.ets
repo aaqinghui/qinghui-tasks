@@ -5,6 +5,7 @@ import taskCompletionTransitionTest from './TaskCompletionTransition.test';
 import taskCompletionUndoFlowTest from './TaskCompletionUndoFlow.test';
 import remoteBackupMergeTest from './RemoteBackupMerge.test';
 import androidParityTest from './AndroidParity.test';
+import returnStackTest from './ReturnStack.test';
 import localUnitTest from './LocalUnit.test';
 import repeatProjectionTest from './RepeatProjection.test';
 import calendarMatrixTest from './CalendarMatrix.test';
@@ -59,6 +60,7 @@ import appearanceRulesTests from './AppearanceRules.test';
 
 export default function testsuite() {
   androidParityTest();
+  returnStackTest();
   appearanceRulesTests();
   localUnitTest();
   interactionRulesTest();

@@ -137,6 +137,30 @@ class InteractionFoundationTest(unittest.TestCase):
             system_back, "if (!this.editorNavigation.dismissLayer(this.editorNavigation.route)) { this.back(); }",
         ))
 
+    def test_archive_editor_top_and_system_back_share_one_layer(self):
+        index = ROOT / "harmony/entry/src/main/ets/pages/Index.ets"
+        source = index.read_text()
+        self.assertIn("onOpenTask: (task: Task) => { this.openEditor(task); }", source)
+        self.assertIn(
+            "onBindBack: (handler: () => void) => { this.editorBack = handler; }",
+            source,
+        )
+        destination_back = block(function_body(index, "Index.pageMap"), ".onBackPressed(() => {")
+        self.assertEqual(locations(destination_back, "return this.handleEditorBack() ||"), [0])
+
+        editor = ROOT / "harmony/entry/src/main/ets/pages/TaskEditorPage.ets"
+        editor_source = editor.read_text()
+        header = function_body(editor, "TaskEditorPage.editorHeader")
+        self.assertEqual(len(locations(header, "this.back();")), 1)
+        back = function_body(editor, "TaskEditorPage.back")
+        self.assertEqual(len(locations(back, "if (this.advancedOpen) { this.toggleAdvanced(false); return; }")), 1)
+        self.assertEqual(len(locations(back, "this.requestDismiss();")), 1)
+
+        archive = ROOT / "harmony/entry/src/main/ets/pages/CompletedArchivePage.ets"
+        archive_source = archive.read_text()
+        self.assertIn("onOpenTask: (task: Task) => void", archive_source)
+        self.assertIn("onTap: () => { this.onOpenTask(task); }", archive_source)
+
     def test_month_display_settings_keep_only_supported_choices(self):
         sources = (
             ROOT / "app/src/main/java/com/qinghui/tasks/AppSettingsScreen.kt",
