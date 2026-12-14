@@ -16,8 +16,11 @@ class TaskCategoryStore(context: Context) {
     /** True when a local create, edit or delete has not been confirmed by any sync channel yet. */
     fun hasPendingEdits(): Boolean = TaskDatabase(appContext).use { it.metadata().categoriesPending() }
 
-    /** Called after a sync channel has accepted or imported every category row. */
-    fun markSynced() {
+    /** Confirm only the snapshot sent over HTTP or S3. A concurrent edit keeps the pending bit. */
+    internal fun acknowledge(expected: List<TaskCategory>, merged: List<TaskCategory>? = null) = synchronized(lock) {
+        // HTTP receipts may reorder categories when assigning server timestamps.
+        check(all().associateBy { it.id } == expected.associateBy { it.id }) { "分类已更新，请重新同步。" }
+        if (merged != null) save(merged)
         TaskDatabase(appContext).use { it.metadata().markCategoriesSynced() }
     }
 

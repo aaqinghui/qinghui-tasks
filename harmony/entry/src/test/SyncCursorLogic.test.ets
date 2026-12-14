@@ -2,16 +2,28 @@ import { describe, expect, it } from '@ohos/hypium';
 import { Task } from '../main/ets/data/TaskModels';
 import {
   pullAdvance,
-  pullChangeKey,
+  applyPullPage,
+  validTaskPullPage,
   MARK_TASK_SYNCED_SQL,
   markTaskSyncedBindings,
   pushMutationCanSettle,
-  shouldApplyPullChange,
   shouldPushTask,
   stableMutationId,
   syncSummaryText
 } from '../main/ets/data/SyncCursorLogic';
-import { PullChangeJson, SyncTaskStatus } from '../main/ets/data/HttpSyncModels';
+import { PullChangeJson, PullResponseJson, SyncTaskStatus } from '../main/ets/data/HttpSyncModels';
+
+import { BEHAVIOR_VECTORS_JSON } from './generated/BehaviorVectorsData';
+
+interface PullCase {
+  since: number;
+  page: PullResponseJson;
+  expected: boolean;
+}
+
+interface PullCases {
+  syncPull: PullCase[];
+}
 
 export default function syncCursorLogicTest() {
   describe('SyncCursorLogic', () => {
@@ -32,16 +44,29 @@ export default function syncCursorLogicTest() {
       expect(capped.continuePulling).assertFalse();
     });
 
-    it('deduplicatesChangesByRevisionTypeAndId', 0, () => {
-      const change: PullChangeJson = {
-        revision: 42,
-        entityType: 'task',
-        entityId: 'task-1'
-      };
-      expect(pullChangeKey(change)).assertEqual('42|task|task-1');
-      expect(shouldApplyPullChange(41, 42)).assertTrue();
-      expect(shouldApplyPullChange(42, 42)).assertFalse();
-      expect(shouldApplyPullChange(42, 41)).assertFalse();
+    const cases = (JSON.parse(BEHAVIOR_VECTORS_JSON) as PullCases).syncPull;
+    it('validatesTheSameTaskPagesAsAndroid', 0, () => {
+      cases.forEach((item: PullCase) => {
+        expect(validTaskPullPage(item.page, item.since)).assertEqual(item.expected);
+      });
+    });
+
+    it('doesNotCheckpointWhenTheSecondWriteFailsAndReplaysThePage', 0, async () => {
+      const sample = cases[0];
+      let cursor = sample.since;
+      const save = async (value: number): Promise<void> => { cursor = value; };
+      let failed = false;
+      try {
+        await applyPullPage(sample.page, cursor, async (_row: PullChangeJson, revision: number): Promise<number> => {
+          if (revision === 44) { throw new Error('local edit'); }
+          return 1;
+        }, save);
+      } catch (_) { failed = true; }
+      expect(failed).assertTrue();
+      expect(cursor).assertEqual(41);
+      const applied = await applyPullPage(sample.page, cursor, async (): Promise<number> => { return 1; }, save);
+      expect(applied).assertEqual(2);
+      expect(cursor).assertEqual(44);
     });
 
     it('pushesOnlyDirtyUnconflictedTasks', 0, () => {

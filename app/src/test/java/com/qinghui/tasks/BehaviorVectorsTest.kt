@@ -22,11 +22,19 @@ class BehaviorVectorsTest {
 
     @Test
     fun vectorIdsAreUniqueAcrossCategories() {
-        val ids = listOf("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters", "sorting").flatMap { category ->
+        val ids = listOf("quickAdd", "repeat", "matrix", "views", "dateLabels", "filters", "sorting", "syncPull").flatMap { category ->
             root.getJSONArray(category).objects().map { it.getString("id") }
         }
 
         assertEquals("vector ids must be unique", ids.size, ids.toSet().size)
+    }
+
+    @Test
+    fun syncPullPagesValidateBeforeCheckpoint() {
+        root.getJSONArray("syncPull").objects().forEach { vector ->
+            assertEquals(vector.getString("id"), vector.getBoolean("expected"),
+                com.qinghui.tasks.sync.validTaskPullPage(vector.getJSONObject("page"), vector.getLong("since")))
+        }
     }
 
     @Test

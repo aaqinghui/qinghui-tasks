@@ -24,8 +24,16 @@ internal class TaskFilterStore(
     /** True when a local create, edit or delete has not been confirmed by any sync channel yet. */
     fun hasPendingEdits(): Boolean = withDatabase { it.metadata().filtersPending() }
 
-    /** Called after a sync channel has accepted or imported every saved filter row. */
-    fun markSynced() = withDatabase { it.metadata().markFiltersSynced() }
+    // One pending bit covers all filters. Never clear an edit made during HTTP or S3 IO.
+    fun acknowledge(sent: List<SavedTaskFilter>, remote: List<SavedTaskFilter>) = synchronized(lock) {
+        check(all(includeDeleted = true) == sent) { "筛选器已更新，请重新同步。" }
+        val received = remote.associateBy { it.id }
+        check(sent.all { row -> (received[row.id]?.updatedAt ?: Long.MIN_VALUE) >= row.updatedAt }) {
+            "筛选器同步回执不完整，请重新同步。"
+        }
+        write(mergeSavedFilters(sent, remote), markDirty = false)
+        withDatabase { it.metadata().markFiltersSynced() }
+    }
 
     fun hiddenKeys(): Set<String> = withDatabase { it.metadata().hiddenFilterKeys() }
 

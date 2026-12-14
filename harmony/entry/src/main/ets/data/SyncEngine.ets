@@ -67,9 +67,8 @@ import {
 } from './SyncConflictLogic';
 import {
   pullAdvance,
-  pullChangeKey,
+  applyPullPage,
   pushMutationCanSettle,
-  shouldApplyPullChange,
   shouldPushTask,
   stableMutationId,
   syncSummaryText
@@ -1140,28 +1139,12 @@ export class SyncEngine {
       restoreConflicts += outcome.conflict ? 1 : 0;
     }
     let pulled = 0;
-    const seenChanges: string[] = [];
     for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
       const previousRevision = revision;
       const response = await client.pull(token, revision);
-      const changes = Array.isArray(response.changes) ? response.changes : [];
-      for (let index = 0; index < changes.length; index += 1) {
-        const change = changes[index];
-        const changeRevision = finiteRevision(change.revision);
-        const key = pullChangeKey(change);
-        if (seenChanges.indexOf(key) >= 0) {
-          continue;
-        }
-        seenChanges.push(key);
-        if (!shouldApplyPullChange(revision, changeRevision)) {
-          continue;
-        }
-        try {
-          pulled += await this.applyPullChange(change, changeRevision);
-        } catch (error) {
-          // One malformed entity must not abort the remaining pull page.
-        }
-      }
+      pulled += await applyPullPage(response, revision,
+        (change: PullChangeJson, rowRevision: number) => this.applyPullChange(change, rowRevision),
+        (next: number) => this.settings.setLastRevision(next));
       const advance = pullAdvance(
         previousRevision,
         finiteRevision(response.revision),
@@ -1169,10 +1152,7 @@ export class SyncEngine {
         page,
         MAX_PULL_PAGES
       );
-      if (advance.revision > revision) {
-        revision = advance.revision;
-        await this.settings.setLastRevision(revision);
-      }
+      revision = advance.revision;
       if (!advance.continuePulling) {
         break;
       }
@@ -1361,14 +1341,9 @@ export class SyncEngine {
   }
 
   private async applyPullChange(change: PullChangeJson, changeRevision: number): Promise<number> {
-    if (change.entityType !== 'task' || typeof change.entityId !== 'string' ||
-      change.entityId.length === 0 || changeRevision <= 0) {
-      return 0;
-    }
-    if (change.entity === undefined) {
-      return 0;
-    }
+    if (!change.entity || !change.entityId) { throw new Error('任务数据不完整'); }
     const entity = change.entity;
+    if (entity.id === undefined) { entity.id = change.entityId; }
     if (change.operation === 'delete' && !taskDtoDeleted(entity)) {
       // Older servers send delete changes without a tombstone timestamp; synthesize one so the
       // local row is ordered correctly in the trash.
@@ -1413,7 +1388,9 @@ export class SyncEngine {
       }
       const mapped = taskFromApiJson(entity, tags, changeRevision, existing, Date.now());
       if (mapped === undefined) {
-        return 0;
+        // An unseen legacy tombstone has no title from which to build a local row.
+        if (existing === undefined && change.operation === 'delete') { return 0; }
+        throw new Error('任务数据不完整');
       }
       if (await this.repository.applyPulledTask(mapped, existing)) {
         return 1;

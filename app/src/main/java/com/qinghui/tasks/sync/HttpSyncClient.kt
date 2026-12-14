@@ -90,12 +90,13 @@ class HttpSyncClient(context: Context) {
                         .put("deviceId", config.deviceId)
                         .put("limit", QhControlPolicy.syncPullLimit),
                 )
-                val batch = applyPulledChanges(response.optJSONArray("changes") ?: JSONArray(), config.deviceId)
+                if (!validTaskPullPage(response, revision)) throw IOException("同步响应不完整，请检查服务器后重试。")
+                val batch = applyPulledChanges(response.getJSONArray("changes"), config.deviceId)
                 pulled += batch.first
                 conflicts += batch.second
-                revision = response.optLong("revision", revision)
+                revision = response.getLong("revision")
                 settings.recordRevision(revision)
-                if (!response.optBoolean("hasMore", false)) break
+                if (!response.getBoolean("hasMore")) break
             }
             // Resume queued writes only after the pull so imported/zero-version tasks
             // either gain a server version or become conflicts instead of overwriting.
@@ -131,11 +132,10 @@ class HttpSyncClient(context: Context) {
         var conflicts = 0
 
         for (index in 0 until changes.length()) {
-            val change = changes.optJSONObject(index) ?: continue
-            if (change.optString("entityType") != "task") continue
-            val entity = change.optJSONObject("entity") ?: continue
-            val id = change.optString("entityId", entity.optString("id", ""))
-            if (id.isBlank()) continue
+            val change = changes.getJSONObject(index)
+            val entity = change.getJSONObject("entity")
+            val id = change.getString("entityId")
+            if (!entity.has("id")) entity.put("id", id)
             val initial = if (observed.containsKey(id)) observed[id] else database.byId(id).also { observed[id] = it }
             val current = rows[id] ?: initial
             val remoteVersion = entity.optLong("version", 0L)
@@ -204,7 +204,6 @@ class HttpSyncClient(context: Context) {
                 // separately because older servers do not send purgedAt at all.
                 val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()
                 val snapshot = if (entity.optString("title").takeUnless { it == "null" }?.isNotBlank() == true) {
-                    if (!entity.has("id")) entity.put("id", id)
                     taskFromHttp(entity, revision, current)
                 } else current
                 if (snapshot != null) {
@@ -243,7 +242,7 @@ class HttpSyncClient(context: Context) {
         mergeProjects(root.optJSONArray("projects") ?: JSONArray())
         mergeFolders(root.optJSONArray("folders") ?: JSONArray())
         mergeStatuses(root.optJSONArray("kanbanStatuses") ?: JSONArray())
-        mergeFilters(root.optJSONArray("filters") ?: JSONArray())
+        filterStore.merge(decodeFilters(root.optJSONArray("filters") ?: JSONArray()))
     }
 
     private fun syncFilters(config: HttpConnectionConfig) {
@@ -253,18 +252,15 @@ class HttpSyncClient(context: Context) {
             JSONArray().apply { local.forEach { put(it.toFilterJson()) } },
         )
         val response = request(config, "POST", "/v1/filters/sync", requestBody)
-        mergeFilters(response.optJSONArray("filters") ?: JSONArray())
-        filterStore.markSynced()
+        filterStore.acknowledge(local, decodeFilters(response.getJSONArray("filters")))
     }
 
-    private fun mergeFilters(array: JSONArray) {
-        val remote = buildList {
-            for (index in 0 until array.length()) {
-                val raw = array.optJSONObject(index) ?: continue
-                parseSavedTaskFilter(raw)?.let(::add)
-            }
+    private fun decodeFilters(array: JSONArray) = buildList {
+        for (index in 0 until array.length()) {
+            val raw = array.getJSONObject(index)
+            check(raw.getString("id").isNotBlank() && raw.getLong("updatedAt") > 0) { "筛选器数据不完整，请重新同步。" }
+            add(checkNotNull(parseSavedTaskFilter(raw)) { "筛选器数据不完整，请重新同步。" })
         }
-        filterStore.merge(remote)
     }
 
     private fun mergeProjects(array: JSONArray) {

@@ -14,7 +14,8 @@ internal class HttpCategorySync(
     fun push(metadata: JSONObject): Int {
         val remote = metadataRows(metadata).associateBy { it.first.id }
         var pushed = 0
-        for (local in store.all()) {
+        val expected = store.all().associateByTo(linkedMapOf()) { it.id }
+        for (local in expected.values) {
             val (server, version) = remote[local.id] ?: (null to 0L)
             // Skip rows that were never edited (updatedAt 0) or are already the same/newer remotely.
             if (local.updatedAt <= 0L || (server != null && (sameContent(local, server) || local.updatedAt <= server.updatedAt))) continue
@@ -33,10 +34,12 @@ internal class HttpCategorySync(
             if (entity.getString("kind") != "category" || entity.getString("id") != local.id || modified <= 0 || entity.getLong("version") < 1) {
                 throw IOException("分类写入回执不完整，请重新同步")
             }
-            store.mergeRemote(local.copy(updatedAt = modified, deletedAt = local.deletedAt?.let { modified }), local)
+            val receipt = local.copy(updatedAt = modified, deletedAt = local.deletedAt?.let { modified })
+            store.mergeRemote(receipt, local)
+            expected[local.id] = receipt
             pushed++
         }
-        store.markSynced()
+        store.acknowledge(expected.values.toList())
         return pushed
     }
 

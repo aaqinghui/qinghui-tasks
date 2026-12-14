@@ -69,6 +69,7 @@
     },
     "foregroundThrottleSeconds": 60,
     "pullLimit": 200,
+    "pullCheckpoint": "completePage",
     "pullMaxPages": 50,
     "pushBatch": 200,
     "maxRetries": 4,

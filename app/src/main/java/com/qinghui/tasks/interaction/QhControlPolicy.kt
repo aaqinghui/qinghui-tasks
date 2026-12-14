@@ -162,6 +162,11 @@ internal object QhControlPolicy {
 
     fun supportsRepeat(type: String): Boolean = type in repeatTypes
 
+    /** Only a complete ordered page can be checkpointed. Gaps may belong to other entities. */
+    fun validPullPage(since: Long, end: Long, hasMore: Boolean, revisions: List<Long>): Boolean =
+        end >= since && (!hasMore || revisions.isNotEmpty()) && revisions.size <= syncPullLimit &&
+            revisions.indices.all { i -> revisions[i] > (revisions.getOrNull(i - 1) ?: since) && revisions[i] <= end }
+
     /** Pure pull decision shared by both clients. */
     fun syncPullDecision(
         localDirty: Boolean,

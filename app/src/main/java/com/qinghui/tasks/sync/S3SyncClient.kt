@@ -130,13 +130,11 @@ class S3SyncClient(context: Context) {
             val existingLocalIds = localTasks.mapTo(mutableSetOf()) { it.id }
             val rowsForDatabase = mergedTasks
             database.applySyncResult(rowsForDatabase, localTasks, emptySet())
-            categoryStore.save(mergedCategories)
-            categoryStore.markSynced()
+            categoryStore.acknowledge(localCategories, mergedCategories)
             projectStore.save(mergedProjects)
             kanbanStatusStore.save(mergedStatuses)
             projectFolderStore.save(mergedFolders)
-            filterStore.merge(mergedFilters)
-            filterStore.markSynced()
+            filterStore.acknowledge(localFilters, mergedFilters)
             organizerRepository.mergeBackup(mergedOrganizer)
             val remoteIds = remote?.tasks?.mapTo(mutableSetOf()) { it.id }.orEmpty()
             val pulled = rowsForDatabase.count { it.id !in existingLocalIds && !it.deleted }

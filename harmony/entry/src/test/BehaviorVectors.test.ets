@@ -149,6 +149,10 @@ interface SortingVector {
   expectedIds: string[];
 }
 
+interface PullVectorId {
+  id: string;
+}
+
 interface BehaviorVectorsFile {
   version: number;
   baseDate: string;
@@ -159,6 +163,7 @@ interface BehaviorVectorsFile {
   dateLabels: DateLabelVector[];
   filters: FilterVector[];
   sorting: SortingVector[];
+  syncPull: PullVectorId[];
 }
 
 interface FixtureTask {
@@ -316,8 +321,9 @@ export default function behaviorVectorsTest() {
       ROOT.dateLabels.map((item: DateLabelVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.filters.map((item: FilterVector) => item.id).forEach((id: string) => ids.push(id));
       ROOT.sorting.map((item: SortingVector) => item.id).forEach((id: string) => ids.push(id));
-      expect(ids.length).assertEqual(74);
-      expect(new Set<string>(ids).size).assertEqual(74);
+      ROOT.syncPull.forEach((item: PullVectorId) => { ids.push(item.id); });
+      expect(ids.length).assertEqual(86);
+      expect(new Set<string>(ids).size).assertEqual(86);
     });
 
     it('matchesQuickAddVectorsThroughProductionParser', 0, () => {

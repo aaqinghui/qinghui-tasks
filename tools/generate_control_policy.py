@@ -65,6 +65,7 @@ def validate(policy):
     require(all(type(value) is int and value > 0 for value in sync["backgroundFloorMinutes"].values()),
             "后台同步下限必须为正整数")
     require(0 < sync["foregroundThrottleSeconds"] <= 3600, "前台同步节流应为 1–3600 秒")
+    require(sync["pullCheckpoint"] == "completePage", "任务拉取必须整页成功后保存进度")
     require(0 < sync["pullLimit"] <= 1000, "拉取分页应为 1–1000")
     require(0 < sync["pullMaxPages"] <= 1000, "拉取页数上限应为 1–1000")
     require(0 < sync["pushBatch"] <= 1000, "推送批量应为 1–1000")
@@ -372,6 +373,11 @@ internal object QhControlPolicy {{
 
     fun supportsRepeat(type: String): Boolean = type in repeatTypes
 
+    /** Only a complete ordered page can be checkpointed. Gaps may belong to other entities. */
+    fun validPullPage(since: Long, end: Long, hasMore: Boolean, revisions: List<Long>): Boolean =
+        end >= since && (!hasMore || revisions.isNotEmpty()) && revisions.size <= syncPullLimit &&
+            revisions.indices.all {{ i -> revisions[i] > (revisions.getOrNull(i - 1) ?: since) && revisions[i] <= end }}
+
     /** Pure pull decision shared by both clients. */
     fun syncPullDecision(
         localDirty: Boolean,
@@ -641,6 +647,14 @@ export class QhControlPolicy {{
 
   static supportsRepeat(type: string): boolean {{
     return QhControlPolicy.repeatTypes.indexOf(type) >= 0;
+  }}
+
+  /** Only a complete ordered page can be checkpointed. Gaps may belong to other entities. */
+  static validPullPage(since: number, end: number, hasMore: boolean, revisions: number[]): boolean {{
+    return Number.isSafeInteger(end) && end >= since && (!hasMore || revisions.length > 0) &&
+      revisions.length <= QhControlPolicy.syncPullLimit &&
+      revisions.every((value: number, i: number) => Number.isSafeInteger(value) &&
+        value > (i === 0 ? since : revisions[i - 1]) && value <= end);
   }}
 
   /** Pure pull decision shared by both clients. */

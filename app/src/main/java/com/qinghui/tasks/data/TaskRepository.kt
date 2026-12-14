@@ -111,12 +111,13 @@ class TaskRepository(
         database.insertMissing(tasks).also { if (it > 0) TaskEvents.notifyChanged(appContext) }
     }
 
-    suspend fun applySyncResult(
+    /** Publish an HTTP pull page only if every observed row still matches, or throw before checkpointing. */
+    internal suspend fun applySyncResult(
         rows: List<Task>,
         observedLocal: List<Task>,
         deleteIds: Set<String>,
     ) = withContext(Dispatchers.IO) {
-        database.applySyncResult(rows, observedLocal, deleteIds)
+        database.applySyncResult(rows, observedLocal, deleteIds, requireCompletePage = true)
         if (rows.isNotEmpty() || deleteIds.isNotEmpty()) TaskEvents.notifyChanged(appContext)
     }
 

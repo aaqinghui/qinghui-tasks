@@ -176,6 +176,14 @@ export class QhControlPolicy {
     return QhControlPolicy.repeatTypes.indexOf(type) >= 0;
   }
 
+  /** Only a complete ordered page can be checkpointed. Gaps may belong to other entities. */
+  static validPullPage(since: number, end: number, hasMore: boolean, revisions: number[]): boolean {
+    return Number.isSafeInteger(end) && end >= since && (!hasMore || revisions.length > 0) &&
+      revisions.length <= QhControlPolicy.syncPullLimit &&
+      revisions.every((value: number, i: number) => Number.isSafeInteger(value) &&
+        value > (i === 0 ? since : revisions[i - 1]) && value <= end);
+  }
+
   /** Pure pull decision shared by both clients. */
   static syncPullDecision(
     localDirty: boolean,

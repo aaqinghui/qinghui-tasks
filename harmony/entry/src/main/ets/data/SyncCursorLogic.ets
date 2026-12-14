@@ -3,7 +3,7 @@
 // Keep the SQL aligned with Android's data/TaskDatabase.kt (acknowledgeHttpMutation) and
 // data/OrganizerStore.kt so both clients acknowledge the same server receipt. Mutation ids are
 // derived from the task identity/version so a retried push is idempotent server-side.
-import { PullChangeJson, SyncTaskStatus } from './HttpSyncModels';
+import { PullChangeJson, PullResponseJson, SyncTaskStatus } from './HttpSyncModels';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { Task } from './TaskModels';
 
@@ -27,15 +27,44 @@ export class PullAdvance {
   }
 }
 
-export function shouldApplyPullChange(lastRevision: number, changeRevision: number): boolean {
-  return changeRevision > 0 && changeRevision > lastRevision;
+// Mirrors Android HttpPullPage.kt. Validate the entire default task stream before
+// applying anything. Sparse delete snapshots are valid for older servers.
+export function validTaskPullPage(page: PullResponseJson, since: number): boolean {
+  if (typeof page.revision !== 'number' || typeof page.hasMore !== 'boolean' || !Array.isArray(page.changes)) {
+    return false;
+  }
+  const revisions: number[] = [];
+  for (const change of page.changes) {
+    if (!change || change.entityType !== 'task' || typeof change.revision !== 'number' ||
+      typeof change.entityId !== 'string' || change.entityId.trim().length === 0 || !change.entity) {
+      return false;
+    }
+    const entity = change.entity;
+    const deleted = change.operation === 'delete';
+    if ((!deleted && change.operation !== 'upsert') ||
+      ((!deleted || entity.id !== undefined) && entity.id !== change.entityId) ||
+      (!deleted && (typeof entity.title !== 'string' || entity.title.trim().length === 0)) ||
+      typeof entity.version !== 'number' || !Number.isSafeInteger(entity.version) || entity.version <= 0) {
+      return false;
+    }
+    revisions.push(change.revision);
+  }
+  return QhControlPolicy.validPullPage(since, page.revision, page.hasMore, revisions);
 }
 
-export function pullChangeKey(change: PullChangeJson): string {
-  const revision = typeof change.revision === 'number' ? change.revision : 0;
-  const type = typeof change.entityType === 'string' ? change.entityType : '';
-  const id = typeof change.entityId === 'string' ? change.entityId : '';
-  return `${revision}|${type}|${id}`;
+// Persist only after every row succeeds. A retry replays prior rows safely by version.
+export async function applyPullPage(page: PullResponseJson, since: number,
+  apply: (change: PullChangeJson, revision: number) => Promise<number>,
+  checkpoint: (revision: number) => Promise<void>): Promise<number> {
+  if (!validTaskPullPage(page, since) || page.changes === undefined || page.revision === undefined) {
+    throw new Error('同步响应不完整，请检查服务器后重试。');
+  }
+  let count = 0;
+  for (const change of page.changes) {
+    count += await apply(change, change.revision as number);
+  }
+  if (page.revision > since) { await checkpoint(page.revision); }
+  return count;
 }
 
 export function pullAdvance(

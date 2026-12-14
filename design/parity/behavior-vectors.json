@@ -1205,5 +1205,243 @@
         "old"
       ]
     }
+  ],
+  "syncPull": [
+    {
+      "id": "pull-gap",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": true,
+        "changes": [
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 1
+            }
+          },
+          {
+            "revision": 44,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 1
+            }
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "pull-empty",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": []
+      },
+      "expected": true
+    },
+    {
+      "id": "pull-tombstone",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "delete",
+            "entity": {
+              "version": 2
+            }
+          }
+        ]
+      },
+      "expected": true
+    },
+    {
+      "id": "pull-missing",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-stalled",
+      "since": 41,
+      "page": {
+        "revision": 41,
+        "hasMore": true,
+        "changes": []
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-backward",
+      "since": 41,
+      "page": {
+        "revision": 40,
+        "hasMore": false,
+        "changes": []
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-beyond",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 45,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 1
+            }
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-unordered",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 43,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 1
+            }
+          },
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 1
+            }
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-identity",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "b",
+              "title": "A",
+              "version": 1
+            }
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-title",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": " ",
+              "version": 1
+            }
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-version",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": false
+    },
+    {
+      "id": "pull-broken",
+      "since": 41,
+      "page": {
+        "revision": 44,
+        "hasMore": false,
+        "changes": [
+          {
+            "revision": 42,
+            "entityType": "task",
+            "entityId": "a",
+            "operation": "upsert",
+            "entity": {
+              "id": "a",
+              "title": "A",
+              "version": 1
+            }
+          },
+          null
+        ]
+      },
+      "expected": false
+    }
   ]
 }

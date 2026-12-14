@@ -761,6 +761,7 @@ class TaskDatabase(
         rows: List<Task>,
         observedLocal: List<Task>,
         deleteIds: Set<String>,
+        requireCompletePage: Boolean = false,
     ) {
         val observedById = observedLocal.associateBy { it.id }
         writableDatabase.beginTransaction()
@@ -768,8 +769,13 @@ class TaskDatabase(
             rows.forEach { row ->
                 val observed = observedById[row.id]
                 val current = findById(writableDatabase, row.id)
-                if (current != observed) return@forEach
-                writableDatabase.insertWithOnConflict("tasks", null, row.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
+                if (current != observed) {
+                    // HTTP advances one cursor for the entire page. Roll back on a lost CAS
+                    // so replay can resolve the edit. S3 still merges independent rows.
+                    check(!requireCompletePage) { "任务正在更新，请稍后同步。" }
+                    return@forEach
+                }
+                putTask(writableDatabase, row)
             }
             deleteIds.forEach { id ->
                 val observed = observedById[id] ?: return@forEach

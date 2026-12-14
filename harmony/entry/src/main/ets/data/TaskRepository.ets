@@ -1681,6 +1681,8 @@ export class TaskRepository {
       filter.updatedAt > 0 ? filter.updatedAt : Date.now(),
       filter.deleted
     );
+    // A local edit can land after mergeTaskFilters reads the row. Recheck the
+    // winner inside SQLite before replacing content or clearing its dirty bit.
     await this.requireStore().executeSql(
       `INSERT INTO task_filters (
          id, name, criteria_json, version, updated_at, dirty, deleted
@@ -1692,7 +1694,9 @@ export class TaskRepository {
        version = excluded.version,
        updated_at = excluded.updated_at,
        dirty = excluded.dirty,
-       deleted = excluded.deleted`,
+       deleted = excluded.deleted
+       WHERE excluded.dirty = 1 OR excluded.updated_at > task_filters.updated_at
+          OR (excluded.updated_at = task_filters.updated_at AND excluded.version >= task_filters.version)`,
       [
         stored.id,
         stored.name,
