@@ -849,7 +849,7 @@ private fun QinghuiApp(
         scope.launch {
             var completedTaskForUndo: Task? = null
             try {
-                val outcome = taskCommands.toggleCompletion(task, tasks, toggleGeneration)
+                val outcome = taskCommands.toggleCompletion(task, toggleGeneration)
                 requestReminderAccess(outcome.reminderAccessTasks)
                 completedTaskForUndo = outcome.undoTask
                 refresh()

@@ -13,28 +13,53 @@ import java.time.LocalDate
 
 class TaskCommandPlannerTest {
     @Test
-    fun completingReminderTaskCancelsReminderAndCanUndo() {
+    fun completingTaskBuildsAnEditFromTheCurrentRow() {
         val task = Task(title = "提醒任务", dueDate = "2026-11-17", dueTime = "09:00")
 
-        val plan = planTaskCompletion(task, listOf(task))
+        val batch = planTaskCompletion(task, listOf(task))
 
-        assertEquals(task.id, plan.cancelTaskId)
-        assertTrue(plan.updatedTask.completed)
-        assertEquals(plan.updatedTask, plan.undoTask)
-        assertNull(plan.reminderTask)
+        assertEquals(1, batch.count)
+        assertTrue(batch.edits.single().after.completed)
     }
 
     @Test
-    fun completingRepeatOccurrenceUpdatesSeriesAndKeepsFutureReminders() {
+    fun completingRepeatOccurrenceUpdatesTheCurrentSeries() {
         val series = repeatSeries()
         val occurrence = requireNotNull(series.repeatOccurrence(LocalDate.parse("2026-11-18")))
 
-        val plan = planTaskCompletion(occurrence, listOf(series))
+        val batch = planTaskCompletion(occurrence, listOf(series))
 
-        assertEquals(series.id, plan.updatedTask.id)
-        assertNull(plan.cancelTaskId)
-        assertEquals(series.id, plan.reminderTask?.id)
-        assertEquals("2026-11-18", plan.undoTask?.repeatInstanceDate)
+        assertEquals(1, batch.count)
+        val updated = batch.edits.single().after
+        assertEquals(series.id, updated.id)
+        assertTrue(requireNotNull(updated.repeatOccurrence(LocalDate.parse("2026-11-18"))).completed)
+    }
+
+    @Test
+    fun completionKeepsNewerFieldsFromTheDatabaseRow() {
+        val snapshot = Task(id = "a", title = "旧标题", note = "旧备注")
+        val current = snapshot.copy(
+            title = "同步后的标题",
+            note = "同步后的备注",
+            updatedAt = snapshot.updatedAt + 10,
+        )
+
+        val after = planTaskCompletion(snapshot, listOf(current)).edits.single().after
+
+        assertEquals("同步后的标题", after.title)
+        assertEquals("同步后的备注", after.note)
+        assertTrue(after.completed)
+    }
+
+    @Test
+    fun completionDoesNotReverseOrTouchAnAlreadyReachedTargetState() {
+        val snapshot = Task(id = "a", title = "A", completed = false)
+        assertEquals(0, planTaskCompletion(snapshot, listOf(snapshot.copy(completed = true))).count)
+        assertEquals(
+            0,
+            planTaskCompletion(snapshot.copy(completed = true), listOf(snapshot.copy(completed = false))).count,
+        )
+        assertEquals(0, planTaskCompletion(snapshot, listOf(snapshot.copy(deleted = true))).count)
     }
 
     @Test

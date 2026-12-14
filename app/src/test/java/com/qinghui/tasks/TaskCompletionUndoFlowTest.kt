@@ -1,5 +1,6 @@
 package com.qinghui.tasks
 
+import android.app.AlarmManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.qinghui.tasks.commands.TaskCommandCoordinator
@@ -20,7 +21,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 /**
  * Runs the real page-state read gate against a pausable local store. The undo itself goes
@@ -60,7 +63,7 @@ class TaskCompletionUndoFlowTest {
         val staleRead = launch { screen.reload { pausedRead() } }
         started.await()
 
-        val completed = commands.toggleCompletion(task, screen.tasks, generation)
+        val completed = commands.toggleCompletion(task, generation)
         val receipt = requireNotNull(completed.undoTask)
         val notifications = List(2) { launch { screen.reload { repository.loadScreenData(projects, statuses) } } }
         var rejected = 0
@@ -87,13 +90,60 @@ class TaskCompletionUndoFlowTest {
     }
 
     @Test
+    fun completionUsesTheCurrentRowInsteadOfTheStalePageSnapshot() = runBlocking {
+        val repository = TaskRepository(context, "completion-snapshot-${System.nanoTime()}.db")
+        val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
+        val pageSnapshot = Task(id = "a", title = "页面旧标题", note = "页面旧备注", projectId = "inbox")
+        repository.save(pageSnapshot)
+
+        // A sync or another edit lands after the page rendered its snapshot.
+        repository.save(
+            pageSnapshot.copy(
+                title = "同步后的标题",
+                note = "同步后的备注",
+                updatedAt = pageSnapshot.updatedAt + 10,
+            ),
+        )
+
+        val outcome = commands.toggleCompletion(pageSnapshot, generation)
+
+        val current = repository.byId("a")!!
+        assertEquals("同步后的标题", current.title)
+        assertEquals("同步后的备注", current.note)
+        assertTrue(current.completed)
+        assertEquals("同步后的标题", outcome.undoTask?.title)
+    }
+
+    @Test
+    fun completionDoesNotReverseAStateThatAlreadyMatchesTheTarget() = runBlocking {
+        val repository = TaskRepository(context, "completion-target-${System.nanoTime()}.db")
+        val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
+        val pageSnapshot = Task(id = "a", title = "任务 A", projectId = "inbox")
+        repository.save(pageSnapshot)
+        repository.save(
+            pageSnapshot.copy(
+                completed = true,
+                completedAt = System.currentTimeMillis(),
+                updatedAt = pageSnapshot.updatedAt + 10,
+            ),
+        )
+
+        val outcome = commands.toggleCompletion(pageSnapshot, generation)
+
+        assertFalse(outcome.applied)
+        assertTrue(repository.byId("a")!!.completed)
+    }
+
+    @Test
     fun localEditAfterTheReceiptBlocksTheUndoAndKeepsTheNewFields() = runBlocking {
         val repository = TaskRepository(context, "completion-race-${System.nanoTime()}.db")
         val commands = TaskCommandCoordinator(context, repository)
         val generation = TaskWorkspace.generation.value
         val task = Task(id = "a", title = "任务 A", projectId = "inbox")
         repository.save(task)
-        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+        val receipt = requireNotNull(commands.toggleCompletion(task, generation).undoTask)
 
         val edited = repository.byId("a")!!.copy(
             title = "并发编辑后的标题",
@@ -121,7 +171,7 @@ class TaskCompletionUndoFlowTest {
         val generation = TaskWorkspace.generation.value
         val task = Task(id = "a", title = "任务 A", projectId = "inbox")
         repository.save(task)
-        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+        val receipt = requireNotNull(commands.toggleCompletion(task, generation).undoTask)
 
         val observed = repository.byId("a")!!
         val echo = observed.copy(
@@ -147,18 +197,20 @@ class TaskCompletionUndoFlowTest {
         val task = Task(
             id = "reminder",
             title = "提醒任务",
-            dueDate = "2026-12-15",
+            dueDate = LocalDate.now().plusDays(1).toString(),
             dueTime = "09:00",
             reminderTimesJson = "[\"09:00\"]",
         )
         repository.save(task)
-        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+        val receipt = requireNotNull(commands.toggleCompletion(task, generation).undoTask)
 
         var rejected = 0
         val undo = undoCompletedTask(commands, receipt, generation) { rejected += 1 }
         assertEquals(0, rejected)
         assertEquals(listOf("reminder"), undo?.reminderAccessTasks?.map { it.id })
         assertFalse(repository.byId("reminder")!!.completed)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        assertTrue(shadowOf(alarmManager).scheduledAlarms.isNotEmpty())
     }
 
     @Test
@@ -168,7 +220,7 @@ class TaskCompletionUndoFlowTest {
         val generation = TaskWorkspace.generation.value
         val task = Task(id = "a", title = "任务 A", projectId = "inbox")
         repository.save(task)
-        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+        val receipt = requireNotNull(commands.toggleCompletion(task, generation).undoTask)
 
         TaskWorkspace.clear { }
         var rejected = 0

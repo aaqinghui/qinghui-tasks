@@ -8,33 +8,31 @@ import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
 
-internal data class TaskCompletionPlan(
-    val updatedTask: Task,
-    val cancelTaskId: String?,
-    val reminderTask: Task?,
-    val undoTask: Task?,
-)
-
-internal fun planTaskCompletion(task: Task, allTasks: List<Task>): TaskCompletionPlan {
-    val target = QhInteractionRules.completionTarget(task.id, task.repeatSeriesId.orEmpty(), task.repeatInstanceDate.orEmpty())
-    val series = allTasks.firstOrNull { target.occurrenceDate.isNotEmpty() && it.id == target.id }
-    if (series != null) {
-        val updated = series.withRepeatInstanceCompletion(target.occurrenceDate, !task.completed)
-        return TaskCompletionPlan(
-            updatedTask = updated,
-            cancelTaskId = null,
-            reminderTask = updated.takeIf { it.hasReminderTimeConfiguration },
-            undoTask = task.copy(completed = true).takeIf { !task.completed },
-        )
-    }
-
-    val updated = task.withCompletion(!task.completed)
-    return TaskCompletionPlan(
-        updatedTask = updated,
-        cancelTaskId = task.id.takeIf { updated.completed },
-        reminderTask = updated.takeIf { !updated.completed && it.hasReminderTimeConfiguration },
-        undoTask = updated.takeIf { it.completed },
+/**
+ * Builds completion from the row read inside the database transaction. The page snapshot only
+ * supplies the target id and the requested direction; titles, notes and every other field come
+ * from the current row, so a sync echo can never be replaced by stale page data.
+ */
+internal fun planTaskCompletion(task: Task, rows: List<Task>): TaskEditBatch {
+    val target = QhInteractionRules.completionTarget(
+        task.id,
+        task.repeatSeriesId.orEmpty(),
+        task.repeatInstanceDate.orEmpty(),
     )
+    val root = rows.singleOrNull()?.takeUnless { it.deleted } ?: return TaskEditBatch(0, emptyList())
+    if (root.id != target.id) return TaskEditBatch(0, emptyList())
+    val desiredCompleted = !task.completed
+    val updated = if (target.occurrenceDate.isNotEmpty()) {
+        val date = runCatching { LocalDate.parse(target.occurrenceDate) }.getOrNull()
+            ?: return TaskEditBatch(0, emptyList())
+        val occurrence = root.repeatOccurrence(date) ?: return TaskEditBatch(0, emptyList())
+        if (occurrence.completed == desiredCompleted) return TaskEditBatch(0, emptyList())
+        root.withRepeatInstanceCompletion(target.occurrenceDate, desiredCompleted)
+    } else {
+        if (root.completed == desiredCompleted) return TaskEditBatch(0, emptyList())
+        root.withCompletion(desiredCompleted)
+    }
+    return TaskEditBatch(1, listOf(TaskRowEdit(root, updated)))
 }
 
 /**
