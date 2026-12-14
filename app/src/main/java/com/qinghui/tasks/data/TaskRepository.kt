@@ -13,6 +13,10 @@ import kotlinx.coroutines.withContext
 internal data class TaskScreenData(
     val tasks: List<Task>,
     val conflicts: List<Task>,
+    val categories: List<TaskCategory>,
+    val folders: List<ProjectFolder>,
+    val filters: List<SavedTaskFilter>,
+    val hiddenKeys: Set<String>,
     val projects: List<TaskProject>,
     val kanbanStatuses: List<TaskKanbanStatus>,
 )
@@ -31,10 +35,16 @@ class TaskRepository(
         statuses: TaskKanbanStatusStore,
     ): TaskScreenData = withContext(Dispatchers.IO) {
         val rows = database.all(includeDeleted = true)
+        val metadata = database.metadata()
         val organizer = database.organizer()
         // Organizer rows are the newer truth for projects, tags and board columns; the legacy
         // metadata tables still supply rows that predate the organizer store.
         TaskScreenData(
+            // Keep all four metadata queries off the UI thread, using the same database.
+            categories = metadata.categories().filter { it.deletedAt == null },
+            folders = metadata.folders(),
+            filters = metadata.savedFilters().filterNot { it.deleted },
+            hiddenKeys = metadata.hiddenFilterKeys(),
             tasks = rows.filterNot { it.deleted },
             conflicts = rows.filter { it.hasHttpSyncConflict },
             projects = organizer.projectOverlay(projects.legacy()),

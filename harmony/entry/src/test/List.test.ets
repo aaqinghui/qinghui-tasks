@@ -1,3 +1,4 @@
+import taskScreenRefreshTest from './TaskScreenRefresh.test';
 import sessionOwnerTest from './SessionOwner.test';
 import interactionRulesTest from './QhInteractionRules.test';
 import taskCompletionTransitionTest from './TaskCompletionTransition.test';
@@ -100,6 +101,7 @@ export default function testsuite() {
   backgroundSyncPolicyTest();
   s3AutoSyncPreferenceTest();
   syncRunCoordinatorTest();
+  taskScreenRefreshTest();
   sessionOwnerTest();
   timeWheelLogicTest();
   dayPlanLogicTest();

@@ -51,12 +51,15 @@ class VisualRegressionTest {
     @get:Rule
     val compose = createComposeRule()
 
+    // Task rows and matrix cards label dates relative to the device clock.
+    // The golden asserts "today", while the separate month grid uses a fixed date.
+    private val today = Task.today()
     private val tasks = listOf(
         Task(
             id = "visual-a",
             title = "整理本周项目计划",
             note = "把项目拆成三步",
-            dueDate = "2026-12-11",
+            dueDate = today,
             priority = TaskPriority.HIGH,
             projectId = "inbox",
             updatedAt = 30L,
@@ -86,7 +89,7 @@ class VisualRegressionTest {
                     currentTab = TaskTab.Inbox,
                     currentTasks = tasks,
                     overdueTasks = emptyList(),
-                    selectedDate = "2026-12-11",
+                    selectedDate = today,
                     categories = TaskCategory.defaultCategories,
                     projects = TaskProject.defaultProjects,
                     kanbanStatuses = TaskKanbanStatus.defaultStatuses,
@@ -114,7 +117,7 @@ class VisualRegressionTest {
                     currentTab = TaskTab.Inbox,
                     currentTasks = tasks,
                     overdueTasks = emptyList(),
-                    selectedDate = "2026-12-11",
+                    selectedDate = today,
                     categories = TaskCategory.defaultCategories,
                     projects = TaskProject.defaultProjects,
                     kanbanStatuses = TaskKanbanStatus.defaultStatuses,
@@ -162,7 +165,7 @@ class VisualRegressionTest {
                     currentTab = TaskTab.Inbox,
                     currentTasks = tasks,
                     overdueTasks = emptyList(),
-                    selectedDate = "2026-12-11",
+                    selectedDate = today,
                     categories = TaskCategory.defaultCategories,
                     projects = TaskProject.defaultProjects,
                     kanbanStatuses = TaskKanbanStatus.defaultStatuses,
@@ -189,7 +192,7 @@ class VisualRegressionTest {
                 id = "visual-long",
                 title = "把本周所有项目的设计评审、开发排期和发布检查整理成一份可以逐项勾选的清单",
                 note = "这是一段很长的描述，用来检查窄屏下标题和描述是否会挤压标签、复选框和拖动区域",
-                dueDate = "2026-12-11",
+                dueDate = today,
                 priority = TaskPriority.HIGH,
                 projectId = "inbox",
                 updatedAt = 30L,
@@ -202,7 +205,7 @@ class VisualRegressionTest {
                     currentTab = TaskTab.Inbox,
                     currentTasks = longTasks,
                     overdueTasks = emptyList(),
-                    selectedDate = "2026-12-11",
+                    selectedDate = today,
                     categories = TaskCategory.defaultCategories,
                     projects = TaskProject.defaultProjects,
                     kanbanStatuses = TaskKanbanStatus.defaultStatuses,

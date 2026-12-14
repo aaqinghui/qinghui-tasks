@@ -4,6 +4,7 @@
 // section; do not introduce a second page flag. Android counterpart is MainActivity.kt
 // plus RetainedPageHost.kt; cross-end rules live in docs/DESIGN.md#navigation-motion
 // and design/parity/presentations.json.
+import { TaskScreenRefresh } from '../data/TaskScreenRefresh';
 import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhDialogWindow } from '../components/QhDialogWindow';
 import { bundleManager } from '@kit.AbilityKit';
@@ -243,6 +244,7 @@ struct Index {
   private editorBack: (() => void) | undefined = undefined;
   @Local hiddenFilters: string[] = [];
   private homeWorkspace: string = '';
+  private readonly screenRefresh = new TaskScreenRefresh();
   private homeGeneration: number = -1;
   @Local homeCategory: string = '';
   private drawerScrollY: number = 0;
@@ -253,6 +255,27 @@ struct Index {
   private readonly taskChangeListener: TaskChangeListener =
     (event: TaskChangeEvent): void => {
       if (event.reason === 'account-data-cleared') {
+        // A failed reload may retain a previous snapshot only within the same account.
+        this.tasks = [];
+        this.projects = [];
+        this.categories = [];
+        this.tags = [];
+        this.todayPlan = [];
+        this.boardLayouts = [];
+        this.savedFilters = [];
+        this.calendarPlanningTasks = [];
+        this.calendarMonthCache.clear();
+        this.viewData = new TaskViewData();
+        this.selectedView = TaskView.todayView();
+        this.hiddenFilters = [];
+        this.accountLabel = '';
+        this.workspaceLabel = '';
+        this.homeGeneration = -1;
+        this.inboxCount = 0;
+        this.todayCount = 0;
+        this.upcomingCount = 0;
+        this.completedCount = 0;
+        this.listRevision += 1;
         this.quickActionTask = undefined;
         this.resetTaskSelection();
         this.managerOrigin = undefined;
@@ -1178,36 +1201,48 @@ struct Index {
     }
   }
 
-  private async reload(): Promise<void> {
+  private reload(): Promise<void> {
+    return this.screenRefresh.refresh(() => TaskRepository.shared().accountGeneration,
+      (valid: () => boolean) => this.readTaskScreen(valid));
+  }
+
+  private async readTaskScreen(valid: () => boolean): Promise<void> {
     const repository = TaskRepository.shared();
-    const today = todayIso();
-    this.tasks = await repository.getAllTasks();
-    this.calendarMonthCache.clear();
-    this.projects = await repository.getProjects();
-    this.categories = await repository.getCategories();
-    this.tags = await repository.getTags();
-    this.todayPlan = await repository.dayPlan(today);
-    this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
-    this.todayPlanDate = today;
-    const activeProjects = new Set<string>(this.projects.filter((project: TaskProject) => !project.archived)
-      .map((project: TaskProject) => project.id));
-    this.calendarPlanningTasks = this.tasks.filter((task: Task) => activeProjects.has(task.projectId));
-    this.savedFilters = sanitizeSavedFilters(
-      await repository.getTaskFilters(),
-      this.projects,
-      this.categories,
-      this.tags
-    );
     const generation = repository.accountGeneration;
+    const today = todayIso();
+    const tasks = await repository.getAllTasks();
+    if (!valid()) { return; }
+    const projects = await repository.getProjects();
+    const categories = await repository.getCategories();
+    const tags = await repository.getTags();
+    const plan = await repository.dayPlan(today);
+    const boards = await repository.organizerEntities(OrganizerKind.boardColumns);
+    const filters = await repository.getTaskFilters();
+    if (!valid()) { return; }
     const account = await HttpSettingsStore.shared().getAccount();
-    if (generation !== repository.accountGeneration) { return; }
     const workspace = account?.workspaceId ?? '';
+    const restore = generation !== this.homeGeneration || workspace !== this.homeWorkspace;
+    const home = restore ? await AppPreferences.shared().taskHome(workspace) : '';
+    const hidden: string[] = restore ? await AppPreferences.shared().hiddenDrawerFilters(workspace) : [];
+    if (!valid()) { return; }
+
+    // Publish source rows and their derived view in one turn, without intervening awaits.
+    const sanitized = sanitizeSavedFilters(filters, projects, categories, tags);
+    const activeProjects = new Set<string>(projects.filter((project: TaskProject) => !project.archived)
+      .map((project: TaskProject) => project.id));
+    this.tasks = tasks;
+    this.calendarMonthCache.clear();
+    this.projects = projects;
+    this.categories = categories;
+    this.tags = tags;
+    this.todayPlan = plan;
+    this.boardLayouts = boards;
+    this.todayPlanDate = today;
+    this.calendarPlanningTasks = tasks.filter((task: Task) => activeProjects.has(task.projectId));
+    this.savedFilters = sanitized;
     this.accountLabel = account?.displayName || account?.email || '';
     this.workspaceLabel = account?.workspaceName ?? '';
-    if (generation !== this.homeGeneration || workspace !== this.homeWorkspace) {
-      const home = await AppPreferences.shared().taskHome(workspace);
-      const hidden = await AppPreferences.shared().hiddenDrawerFilters(workspace);
-      if (generation !== repository.accountGeneration) { return; }
+    if (restore) {
       this.homeGeneration = generation;
       this.homeWorkspace = workspace;
       this.hiddenFilters = hidden;
@@ -1231,7 +1266,6 @@ struct Index {
       !this.tags.some((tag: TaskTag) => tag.id === this.calendarTagId)) {
       this.calendarTagId = 'all';
     }
-    await this.loadTaskSortMode(repository.accountGeneration);
     this.projectCurrentTaskView(today);
     this.inboxCount = countActiveTasks(
       this.tasks.filter((task: Task) => task.projectId === 'inbox')
@@ -1252,6 +1286,9 @@ struct Index {
     if (this.matrixTagId !== 'all' &&
       !this.tags.some((tag: TaskTag) => tag.id === this.matrixTagId)) {
       this.matrixTagId = 'all';
+    }
+    if (await this.loadTaskSortMode(generation) && valid()) {
+      this.projectCurrentTaskView(today);
     }
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +

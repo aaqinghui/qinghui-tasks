@@ -1,3 +1,6 @@
+// Android application shell. TaskScreenRefresh coordinates local reads with direct
+// metadata edits under docs/USER_SYSTEM.md §3. Keep account changes aligned with
+// the task-change listener in HarmonyOS pages/Index.ets.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.design.qhFabShape
@@ -57,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
-import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.matches
 import com.qinghui.tasks.data.ProjectTag
@@ -311,16 +313,17 @@ private fun QinghuiApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val completionFeedback = remember(context) { TaskCompletionFeedbackState(qhCompletionHoldMillis(context)) }
-    var tasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var categories by remember { mutableStateOf(categoryStore.active()) }
-    var projects by remember(workspaceGeneration) { mutableStateOf(TaskProject.defaultProjects) }
-    var projectsLoaded by remember(workspaceGeneration) { mutableStateOf(false) }
+    val screen = remember(workspaceGeneration) { TaskScreenState(workspaceGeneration) }
+    val tasks by screen::tasks
+    val categories by screen::categories
+    val projects by screen::projects
+    val projectsLoaded by screen::loaded
     var organizerRefresh by remember { mutableStateOf(0) }
-    var projectFolders by remember { mutableStateOf(projectFolderStore.all()) }
-    var savedFilters by remember(workspaceGeneration) { mutableStateOf(taskFilterStore.all()) }
-    var hiddenFilterKeys by remember(workspaceGeneration) { mutableStateOf(taskFilterStore.hiddenKeys()) }
-    var kanbanStatuses by remember { mutableStateOf(TaskKanbanStatus.defaultStatuses) }
-    var conflictTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
+    val projectFolders by screen::folders
+    val savedFilters by screen::filters
+    val hiddenFilterKeys by screen::hiddenKeys
+    val kanbanStatuses by screen::statuses
+    val conflictTasks by screen::conflicts
     var taskTab by rememberSaveable(workspaceGeneration) {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
@@ -401,20 +404,16 @@ private fun QinghuiApp(
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
     suspend fun refresh() {
-        val generation = TaskWorkspace.generation.value
-        val data = repository.loadScreenData(projectStore, kanbanStatusStore)
-        // A workspace switch during the async load must not publish the previous workspace's rows.
-        if (TaskWorkspace.generation.value != generation) return
-        tasks = data.tasks
-        conflictTasks = data.conflicts
-        categories = categoryStore.active()
-        projects = data.projects
-        projectsLoaded = true
-        kanbanStatuses = data.kanbanStatuses
-        projectFolders = projectFolderStore.all()
-        savedFilters = taskFilterStore.all()
-        hiddenFilterKeys = taskFilterStore.hiddenKeys()
-        externalCalendarController.refresh()
+        val published = try {
+            screen.reload { repository.loadScreenData(projectStore, kanbanStatusStore) }
+        } catch (_: android.database.sqlite.SQLiteException) {
+            // A committed edit still needs sync and undo even when its follow-up read fails.
+            if (workspaceGeneration == TaskWorkspace.generation.value) {
+                Toast.makeText(context, "任务列表刷新失败，请重试。", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        if (published) externalCalendarController.refresh()
     }
     val templates = remember(workspaceGeneration) { TemplateNavigation() }
     var boards by rememberSaveable(workspaceGeneration) { mutableStateOf(arrayListOf<String>()) }
@@ -633,7 +632,7 @@ private fun QinghuiApp(
             if (it.id == category.id) it.copy(updatedAt = now, deletedAt = now) else it
         }
         categoryStore.save(allCategories, markDirty = true)
-        categories = categoryStore.active()
+        screen.updateCategories(categoryStore.active())
         if (selectedCategory == category.id) selectedCategory = "全部"
         requestSync(manual = false)
         Toast.makeText(context, "分类已移除", Toast.LENGTH_SHORT).show()
@@ -1004,7 +1003,8 @@ private fun QinghuiApp(
         select()
     }
 
-    LaunchedEffect(activeFilterId, savedFilters) {
+    LaunchedEffect(activeFilterId, savedFilters, projectsLoaded) {
+        if (!projectsLoaded) return@LaunchedEffect
         if (activeFilterId.isNotEmpty() && savedFilters.none { it.id == activeFilterId }) {
             selectCriteria(TaskFilterCriteria())
             activeFilterId = ""
@@ -1031,8 +1031,7 @@ private fun QinghuiApp(
 
     fun deleteFilter(filter: SavedTaskFilter) {
         taskFilterStore.delete(filter)
-        savedFilters = taskFilterStore.all()
-        hiddenFilterKeys = taskFilterStore.hiddenKeys()
+        screen.updateFilters(taskFilterStore.all(), taskFilterStore.hiddenKeys())
         if (activeFilterId == filter.id) openList("全部")
         requestSync(manual = false)
     }
@@ -1184,9 +1183,7 @@ private fun QinghuiApp(
                 kanbanStatuses = kanbanStatuses,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
-                onRefreshConflicts = {
-                    conflictTasks = repository.all(includeDeleted = true).filter { it.hasHttpSyncConflict }
-                },
+                onRefreshConflicts = { refresh() },
             )
 
             PlanningScreensHost(
@@ -1218,7 +1215,9 @@ private fun QinghuiApp(
                         managedResult = true
                     },
                     hiddenFilterKeys = hiddenFilterKeys,
-                    onFilterVisibility = { key, visible -> hiddenFilterKeys = taskFilterStore.setVisible(key, visible) },
+                    onFilterVisibility = { key, visible ->
+                        screen.updateFilters(hidden = taskFilterStore.setVisible(key, visible))
+                    },
                     onCreateCategory = { showNewCategory = true },
                     onEditCategory = { editingCategory = it },
                     onDeleteCategory = ::deleteCategory,
@@ -1730,7 +1729,7 @@ private fun QinghuiApp(
             },
             onSave = { name, criteria ->
                 val updated = taskFilterStore.storeDefinition(original, name, criteria)
-                savedFilters = taskFilterStore.all()
+                screen.updateFilters(taskFilterStore.all())
                 if (updated == null) {
                     Toast.makeText(context, "筛选器已变更，请重新打开后编辑。", Toast.LENGTH_LONG).show()
                 } else {
@@ -1799,8 +1798,8 @@ private fun QinghuiApp(
                     updatedAt = System.currentTimeMillis(),
                 )
                 val updatedCategories = categoryStore.all() + category
-                categories = updatedCategories.filter { it.deletedAt == null }
                 categoryStore.save(updatedCategories, markDirty = true)
+                screen.updateCategories(updatedCategories.filter { it.deletedAt == null })
                 requestSync(manual = false)
                 showNewCategory = false
                 Toast.makeText(context, "已创建分类：${category.name}", Toast.LENGTH_SHORT).show()
@@ -1834,7 +1833,7 @@ private fun QinghuiApp(
                 val updated = category.copy(name = name, color = color, icon = icon, updatedAt = System.currentTimeMillis())
                 val allCategories = categoryStore.all().map { if (it.id == category.id) updated else it }
                 categoryStore.save(allCategories, markDirty = true)
-                categories = categoryStore.active()
+                screen.updateCategories(categoryStore.active())
                 editingCategory = null
                 requestSync(manual = false)
                 Toast.makeText(context, "分类已更新", Toast.LENGTH_SHORT).show()
