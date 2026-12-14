@@ -7,6 +7,8 @@ import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.data.TaskReorder
 import com.qinghui.tasks.data.TaskRowEdit
 import com.qinghui.tasks.data.TaskWorkspace
+import com.qinghui.tasks.data.repeatOccurrence
+import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.statusesForProject
 import com.qinghui.tasks.notifications.NotificationScheduler
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
@@ -158,19 +160,74 @@ internal class TaskCommandCoordinator(
         return updated
     }
 
-    suspend fun toggleCompletion(task: Task, allTasks: List<Task>): TaskCommandOutcome {
-        val plan = planTaskCompletion(task, allTasks)
-        plan.cancelTaskId?.let { NotificationScheduler.cancel(appContext, it) }
-        val saved = repository.save(plan.updatedTask)
-        plan.reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
-        return TaskCommandOutcome(
-            reminderAccessTasks = listOfNotNull(plan.reminderTask),
-            undoTask = plan.undoTask?.copy(
-                updatedAt = saved.updatedAt,
-                localVersion = saved.localVersion,
-            ),
-        )
-    }
+    /**
+     * Completion reads the current row inside the same workspace-guarded transaction as the
+     * write. The page snapshot only decides the requested direction: if the row already reached
+     * that completion state (for example after a sync echo), the command is a no-op instead of
+     * flipping it back or writing stale title/note fields.
+     */
+    suspend fun toggleCompletion(task: Task, generation: Long): TaskCommandOutcome =
+        TaskWorkspace.edit(generation) {
+            val target = QhInteractionRules.completionTarget(
+                task.id,
+                task.repeatSeriesId.orEmpty(),
+                task.repeatInstanceDate.orEmpty(),
+            )
+            val batch = repository.editTaskRows(setOf(target.id)) { rows ->
+                planTaskCompletion(task, rows)
+            }
+            val saved = batch.edits.singleOrNull()?.after
+                ?: return@edit TaskCommandOutcome(applied = false)
+            val repeating = target.occurrenceDate.isNotEmpty()
+            val savedOccurrence = if (repeating) {
+                runCatching { java.time.LocalDate.parse(target.occurrenceDate) }.getOrNull()
+                    ?.let { saved.repeatOccurrence(it) }
+            } else {
+                saved
+            }
+            val completedNow = !task.completed
+            if (!repeating && completedNow) NotificationScheduler.cancel(appContext, saved.id)
+            val reminderTask = saved.takeIf {
+                if (repeating) it.hasReminderTimeConfiguration
+                else !completedNow && it.hasReminderTimeConfiguration
+            }
+            reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
+            val undoTask = if (completedNow) {
+                (savedOccurrence ?: task).copy(
+                    completed = true,
+                    updatedAt = saved.updatedAt,
+                    localVersion = saved.localVersion,
+                )
+            } else {
+                null
+            }
+            TaskCommandOutcome(
+                reminderAccessTasks = listOfNotNull(reminderTask),
+                undoTask = undoTask,
+            )
+        }
+
+    /**
+     * Undo runs as one workspace-guarded database transaction: the receipt version is checked
+     * against the row the transaction just read, and only the completion field changes. A stale
+     * snackbar cannot overwrite a newer edit, sync echo or another workspace.
+     */
+    suspend fun undoCompletion(completedTask: Task, generation: Long): TaskCommandOutcome =
+        TaskWorkspace.edit(generation) {
+            val target = QhInteractionRules.completionTarget(
+                completedTask.id,
+                completedTask.repeatSeriesId.orEmpty(),
+                completedTask.repeatInstanceDate.orEmpty(),
+            )
+            val batch = repository.editTaskRows(setOf(target.id)) { rows ->
+                planCompletionUndo(completedTask, rows)
+            }
+            val updated = batch.edits.singleOrNull()?.after
+                ?: return@edit TaskCommandOutcome(applied = false)
+            val reminderTask = updated.takeIf { !it.completed && it.hasReminderTimeConfiguration }
+            reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
+            TaskCommandOutcome(reminderAccessTasks = listOfNotNull(reminderTask))
+        }
 
     suspend fun skipRepeatOccurrence(task: Task, allTasks: List<Task>): TaskCommandOutcome {
         val plan = planSkipRepeatOccurrence(task, allTasks)

@@ -6,6 +6,32 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 
 只重新构建并签名当前已有提交时，按纯构建处理：不运行单测、Hypium、Lint 或设备用例。只有源码、资源或行为有改动，或需求方明确要求测试时，才进入 `AGENTS.md` 第 5 节的测试门禁。默认不运行真机或模拟器；设备检查只在需求方当轮明确要求时执行。
 
+## DeepSeek Flash 执行队列 F01/F02/F06 · 本地候选
+
+在独立 worktree `aaqinghui/feat-both-completion-assistant`（基线 `1434f474`）依次完成 F01、F02、F06。技术负责人审查 `1434f474..99e0afdd` 后要求补一轮修正；下表记录首轮提交和后续修正提交。未新增产品功能，不改同步协议、数据模型或共享参数。未推送、未打 tag、未发布。
+
+合并复核范围为 `1434f474..39344dd0`。两名只读审查者检查数据、交互和测试证据，未发现 P0/P1。3 项 P2 中，`3630c2cf` 修正两项测试，归档入口限定在 CompletedArchivePage 内，切号先断言旧结果不会回填空列表，再读取账号 B 的独立任务。内存中移除归档回调后检查按预期失败。复跑共享 UI 测试 31 项、鸿蒙 Hypium 591 项通过。第 3 项为 F02 证据边界，Android 测试自行提供输入文案，鸿蒙只驱动键盘状态机，均未验证真实助手页的草稿恢复；实际焦点和历史位置仍待设备观察。Android instrumentation 已编译，未执行。
+
+| 任务 | 提交 | 改动与自动结果 |
+| --- | --- | --- |
+| F01 任务完成与撤销 | `4655236c`、`6644c4f7`、`0bc5ca9c` | 首轮补了旧读取、两次通知、撤销和重放回执的页面状态回归。审查发现撤销是「先读版本、再调回调、再写入」，检查与写入之间可被本地编辑或同步回执插入；`6644c4f7` 改为同一工作区事务内校验并写入。随后复审又确认普通勾选完成仍用页面旧快照写入，`0bc5ca9c` 让 `toggleCompletion` 与撤销一样在 `TaskWorkspace` 代次保护内用 `editTaskRows` 读取当前行，页面快照只决定目标与完成方向，标题/备注等字段保留数据库最新值；数据库已达到目标完成状态时返回 `applied=false`，不反向翻转。普通任务、重复实例、已删除任务、提醒重排、undoTask 回执、dirty 与同步副作用保持。测试覆盖旧读取重放、旧快照覆盖、同步回执、账号切换和提醒重排；鸿蒙事务内版本检查保持原实现。 |
+| F02 助手键盘与返回 | `748b5ab6`、`6644c4f7` | Android `AgentConversationViewportTest` 覆盖视口关闭未结束就重开、子页打开时视口收缩、会话子树未重建和历史阅读锚点保持；用例明确标注这是视口仲裁，不冒充真实 IME/焦点测试。鸿蒙 `AgentKeyboardHost.test.ets` 用生产 `AgentKeyboardSession` 驱动与 `Index` 相同的宿主值，覆盖关闭中重开、子页键盘和迟到 `didHide`；修正时删除了固定 draft/anchor 替身断言，只保留真正变化的会话号、所有权、inset 和焦点清理。 |
+| F06 返回栈 | `7392f9cf`、`6644c4f7` | Android 覆盖归档覆盖设置子页后的逐级返回；生产 `CompletedTasksArchiveScreen` 加 `PageTransition` 的系统返回只消费一次；新增生产 `QhTaskEditor` 的顶部返回和高级属性逐层关闭用例；通用 `PageTransition` 用例只证明宿主逐层消费和滚动保持，不冒充编辑器完整回归。鸿蒙 `ReturnStack.test.ets` 用生产 `ChildNavigation` 验证编辑层逐层关闭不改变归档路由和栈顶。共享接线检查锁定归档打开编辑及 `editorBack`/`back` 路径。 |
+
+| 本地检查 | 结果 |
+| --- | --- |
+| 最终树 Android | `:app:testDebugUnitTest` 408 项通过，`:app:assembleDebug`、`:app:lintDebug`、`:app:assembleDebugAndroidTest` 通过。 |
+| 最终树 HarmonyOS | `hvigorw test` 591 项通过，`assembleHap` 通过（未签名 Debug HAP）。 |
+| 共享层 | `test_ui_actions.py` 8 项、`test_ui_presentations.py` 5 项、`test_ui_visual_ownership.py` 7 项、`test_ui_interaction_foundation.py` 11 项通过。 |
+| 构建输入 | 修正提交 `0bc5ca9c` 的最终工作树；测试和构建均在该树执行。 |
+
+- 未做设备验收，未观察 Android 输入法实机行为、鸿蒙软键盘动画或返回手势收口，也未测量帧耗时。
+- F01 的同步场景用本地 SQLite 写入合成回执模拟 `HttpSyncClient` 的 `localVersion` 推进，没有连接真实服务器；事务锁证明的是同一设备同一数据库内的检查/写入原子性。
+- F01 提醒回归已改用相对未来日期，并用 Robolectric `AlarmManager` 影子断言撤销后重新排期；它证明调度调用到达系统 AlarmManager，不等于真机实际投递。
+- F02 的鸿蒙宿主测试仍使用与 `Index` 相同输入的生产状态机加宿主值替身，没有实例化 `Index` 页面；Android 的 IME 焦点清理仍由 `AgentPage` 的 `LaunchedEffect` 承担，未模拟出可复现的迟到焦点缺陷。
+- F06 未断言编辑层关闭后的 Compose/Touch 焦点恢复；鸿蒙取消返回手势由 ArkUI 系统转场处理，未在 JVM/Hypium 中模拟。两者保留为设备验收项。
+- F01/F02/F06 均未改动重试次数、动效时长、同步窗口或数据字段；不存在需要协议/迁移评审的兼容方案。
+
 ## 全局工程审查与同步修正 · 本地候选
 
 范围从 `21bef183` 到 `b16b893c`。按生产路径抽查双端客户端、Go 服务、CLI、助手、管理后台、iOS 核心、CI 与文档。未逐行审完全部源码。风险依据和后续验收见[执行队列](ROADMAP.md#deepseek-flash-执行队列)，实际写入路径见[架构](ARCHITECTURE.md#4-核心写路径)。

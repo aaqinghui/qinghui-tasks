@@ -32,6 +32,9 @@ import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+// Exercises the retained conversation viewport and its scroll arbitration. The test owns the
+// viewport height and composer text; IME visibility and Compose focus live in AgentPage and
+// remain device checks.
 class AgentConversationViewportTest {
     @get:Rule
     val compose = createComposeRule()
@@ -40,6 +43,7 @@ class AgentConversationViewportTest {
     private val scroll = AgentConversationScroll(list)
     private val viewportHeight = mutableStateOf(420.dp)
     private val chatVisible = mutableStateOf(true)
+    private val composerText = mutableStateOf("未发送的草稿")
     private var messageCount = 25
     private var latestMessageHeight = 480.dp
     private var disposedConversations = 0
@@ -113,6 +117,56 @@ class AgentConversationViewportTest {
         compose.onNodeWithText("未发送的草稿").assertIsDisplayed()
     }
 
+    @Test
+    fun viewportClosingAndReopeningKeepsTheConversationAndReadingAnchor() {
+        mountConversation()
+        val anchor = scrollIntoHistory()
+        compose.runOnIdle { composerText.value = "输入到一半的草稿" }
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { viewportHeight.value = 240.dp }
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle { viewportHeight.value = 420.dp }
+            compose.mainClock.advanceTimeByFrame()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+
+        assertReading(anchor)
+        compose.onNodeWithText("输入到一半的草稿").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, disposedConversations) }
+    }
+
+    @Test
+    fun subpageWhileTheViewportShrinksKeepsTheConversationAndAnchor() {
+        mountConversation()
+        val anchor = scrollIntoHistory()
+        compose.runOnIdle { composerText.value = "子页期间保留的草稿" }
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { viewportHeight.value = 220.dp }
+            compose.mainClock.advanceTimeByFrame()
+            compose.runOnIdle { chatVisible.value = false }
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("历史记录").assertIsDisplayed()
+            compose.runOnIdle {
+                viewportHeight.value = 420.dp
+                chatVisible.value = true
+            }
+            compose.mainClock.advanceTimeByFrame()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+
+        assertReading(anchor)
+        compose.onNodeWithText("子页期间保留的草稿").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, disposedConversations) }
+    }
+
     private fun mountConversation() {
         compose.setContent {
             Box(Modifier.width(300.dp).height(viewportHeight.value)) {
@@ -134,7 +188,7 @@ class AgentConversationViewportTest {
                                 }
                             }
                         }
-                        Text("未发送的草稿", Modifier.height(52.dp))
+                        Text(composerText.value, Modifier.height(52.dp))
                     }
                 }
                 if (!chatVisible.value) Text("历史记录")

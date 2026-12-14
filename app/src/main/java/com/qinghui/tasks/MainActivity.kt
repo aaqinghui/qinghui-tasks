@@ -36,6 +36,7 @@ import com.qinghui.tasks.design.QhIcon as Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import com.qinghui.tasks.design.QhSnackbarHost
+import com.qinghui.tasks.design.showQhSnackbar
 import com.qinghui.tasks.design.QhPullToRefresh
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -844,10 +845,11 @@ private fun QinghuiApp(
         if (task.id in pendingTaskActionIds) return
         completionFeedback.begin()
         pendingTaskActionIds = pendingTaskActionIds + task.id
+        val toggleGeneration = workspaceGeneration
         scope.launch {
             var completedTaskForUndo: Task? = null
             try {
-                val outcome = taskCommands.toggleCompletion(task, tasks)
+                val outcome = taskCommands.toggleCompletion(task, toggleGeneration)
                 requestReminderAccess(outcome.reminderAccessTasks)
                 completedTaskForUndo = outcome.undoTask
                 refresh()
@@ -860,8 +862,21 @@ private fun QinghuiApp(
             completedTaskForUndo?.let { completedTask ->
                 completionFeedback.show(snackbarHostState, completedTask, deferCompletionFeedback) {
                     scope.launch {
-                        undoCompletedTask(repository, snackbarHostState, completedTask) {
-                            toggleTaskCompletion(it)
+                        try {
+                            val undo = undoCompletedTask(
+                                commands = taskCommands,
+                                completedTask = completedTask,
+                                generation = toggleGeneration,
+                            ) {
+                                snackbarHostState.showQhSnackbar("任务已更新，无法撤销。")
+                            }
+                            if (undo != null) {
+                                requestReminderAccess(undo.reminderAccessTasks)
+                                refresh()
+                                requestSync(manual = false)
+                            }
+                        } catch (error: Exception) {
+                            Toast.makeText(context, "撤销失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
                         }
                     }
                 }

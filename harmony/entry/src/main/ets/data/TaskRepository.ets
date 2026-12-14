@@ -20,6 +20,7 @@ import { util } from '@kit.ArkTS';
 import { buildListTemplate, instantiateListTemplate } from './ListTemplateLogic';
 import { ScheduleEdit, ScheduleSlot, sameSchedule, withCalendarSchedule } from './CalendarScheduleLogic';
 import { repeatOccurrence, RepeatInstanceEditScope, addDaysIso, daysBetweenIso, withRepeatInstanceCompleted, withRepeatInstanceEdits, withRepeatScheduleRestored } from './RepeatProjection';
+import { completionVersionMatches } from './TaskCompletionTransition';
 import {
   BoardColumn, BoardColumnsData, DayPlanData, DayPlanItem, ListTemplateData, OrganizerBackupEntry, OrganizerChange, OrganizerCommand,
   OrganizerEntity, OrganizerKind, OrganizerPending, ProjectOrganizerData, TagOrganizerData, validOrganizerData
@@ -2524,7 +2525,9 @@ export class TaskRepository {
     const updated = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
       this.requireAccount(generation);
       const root = (await this.transactionTasksById(transaction, [target.id]))[0];
-      if (root === undefined || (expectedVersion !== undefined && root.version !== expectedVersion)) { return undefined; }
+      if (root === undefined || (expectedVersion !== undefined && !completionVersionMatches(expectedVersion, root.version))) {
+        return undefined;
+      }
       const repeating = target.occurrenceDate.length > 0;
       const selected = repeating ? repeatOccurrence(root, target.occurrenceDate) : root;
       if (selected === undefined || selected.completed === completed) { return undefined; }
