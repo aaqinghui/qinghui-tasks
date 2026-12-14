@@ -229,6 +229,7 @@
     "connectTimeoutSeconds": 30,
     "readTimeoutSeconds": 120,
     "toolCatalogVersion": 2,
+    "explicitMetadataTools": ["project_update", "category_delete", "tag_delete", "filter_delete"],
     "maxList": 100,
     "maxListTotal": 1000,
     "maxBatch": 200,

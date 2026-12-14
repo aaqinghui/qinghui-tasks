@@ -5,6 +5,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.qinghui.tasks.TaskFilterStore
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskFilterCriteria
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskDatabase
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,6 +20,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class MetadataReceiptTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test fun sparseDeleteEchoCannotResurrectAnUnnamedTask() {
+        TaskDatabase(context).use { db ->
+            db.save(Task(id = "t", title = "original", deleted = true, deletedAt = 100,
+                dirty = true, serverVersion = 1, localVersion = 2))
+            val page = JSONArray("""[{"revision":3,"entityType":"task","entityId":"t","operation":"delete",
+                "entity":{"version":2,"updatedBy":"fixture"}}]""")
+            runBlocking { HttpSyncClient(context).applyPulledChanges(page, "fixture") }
+            val saved = requireNotNull(db.byId("t"))
+            assertTrue(saved.deleted)
+            assertFalse(saved.dirty)
+            assertEquals("original", saved.title)
+            assertEquals(100L, saved.deletedAt)
+        }
+    }
 
     @Test fun categoryEditDuringHttpWriteStaysPendingAndSurvivesStaleS3Merge() {
         val store = TaskCategoryStore(context)
@@ -29,8 +48,14 @@ class MetadataReceiptTest {
         assertThrows(IllegalStateException::class.java) { sync.push(JSONObject()) }
         assertThrows(IllegalStateException::class.java) { store.acknowledge(sent, sent) }
         assertTrue(store.hasPendingEdits())
-        assertEquals(edited, store.all())
-        store.acknowledge(edited, edited)
+        assertEquals(edited.single().copy(updatedAt = 13), store.all().single())
+        val metadata = JSONObject("""{"categories":[{"id":"id","name":"sent","updatedAt":12,"version":1}]}""")
+        val retry = HttpCategorySync(store, "fixture") { _, body ->
+            assertEquals("edited", body.getJSONObject("data").getString("name"))
+            JSONObject("""{"entity":{"kind":"category","id":"id","modifiedAt":14,"version":2}}""")
+        }
+        assertEquals(1, retry.push(metadata))
+        assertEquals("edited", store.all().single().name)
         assertFalse(store.hasPendingEdits())
     }
 

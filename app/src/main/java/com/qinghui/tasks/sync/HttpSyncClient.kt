@@ -125,7 +125,7 @@ class HttpSyncClient(context: Context) {
     fun decodeRemoteTask(json: String, revision: Long, previous: Task? = null): Task =
         taskFromHttp(JSONObject(json), revision, previous)
 
-    private suspend fun applyPulledChanges(changes: JSONArray, deviceId: String): Pair<Int, Int> {
+    internal suspend fun applyPulledChanges(changes: JSONArray, deviceId: String): Pair<Int, Int> {
         if (changes.length() == 0) return 0 to 0
         val rows = linkedMapOf<String, Task>()
         val observed = linkedMapOf<String, Task?>()
@@ -170,7 +170,9 @@ class HttpSyncClient(context: Context) {
                     remoteDeleted = remoteDeleted,
                 )
                 if (decision == "ignore") continue
-                if (decision == "acknowledge") {
+                // A matching delete echo can be a sparse tombstone. Fall through to
+                // trash merging rather than decoding an incomplete active task.
+                if (decision == "acknowledge" && !(remoteDeleted && remoteVersion == current.localVersion)) {
                     // Server echo of our own write: adopt the remote row only when the server
                     // version caught up with the local edit counter; otherwise keep local content
                     // and just advance the known versions.
@@ -202,7 +204,7 @@ class HttpSyncClient(context: Context) {
             if (remoteDeleted) {
                 // Tombstones stay local so the trash can show them. Purge metadata is merged
                 // separately because older servers do not send purgedAt at all.
-                val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: System.currentTimeMillis()
+                val deletedAt = taskTimestamp(entity.opt("deletedAt")) ?: current?.deletedAt ?: System.currentTimeMillis()
                 val snapshot = if (entity.optString("title").takeUnless { it == "null" }?.isNotBlank() == true) {
                     taskFromHttp(entity, revision, current)
                 } else current

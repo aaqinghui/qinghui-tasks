@@ -1139,26 +1139,32 @@ export class SyncEngine {
       restoreConflicts += outcome.conflict ? 1 : 0;
     }
     let pulled = 0;
-    for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
-      const previousRevision = revision;
-      const response = await client.pull(token, revision);
-      pulled += await applyPullPage(response, revision,
-        (change: PullChangeJson, rowRevision: number) => this.applyPullChange(change, rowRevision),
-        (next: number) => this.settings.setLastRevision(next));
-      const advance = pullAdvance(
-        previousRevision,
-        finiteRevision(response.revision),
-        response.hasMore === true,
-        page,
-        MAX_PULL_PAGES
-      );
-      revision = advance.revision;
-      if (!advance.continuePulling) {
-        break;
+    try {
+      for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
+        const previousRevision = revision;
+        const response = await client.pull(token, revision);
+        await applyPullPage(response, revision,
+          async (change: PullChangeJson, rowRevision: number): Promise<number> => {
+            const count = await this.applyPullChange(change, rowRevision);
+            pulled += count;
+            return count;
+          },
+          (next: number) => this.settings.setLastRevision(next));
+        const advance = pullAdvance(
+          previousRevision,
+          finiteRevision(response.revision),
+          response.hasMore === true,
+          page,
+          MAX_PULL_PAGES
+        );
+        revision = advance.revision;
+        if (!advance.continuePulling) {
+          break;
+        }
       }
-    }
-    if (pulled > 0) {
-      publishTaskChanged('', 'sync-pull', false);
+    } finally {
+      // Previously committed rows must become visible even when a later row fails.
+      if (pulled > 0) { publishTaskChanged('', 'sync-pull', false); }
     }
 
     revision = Math.max(revision, restoreRevision);
@@ -1280,18 +1286,27 @@ export class SyncEngine {
     };
     const filterResponse = await client.syncFilters(token, filterPayload);
     const remoteFilters: SavedTaskFilter[] = [];
-    const filterRows = Array.isArray(filterResponse.filters) ? filterResponse.filters : [];
+    if (!Array.isArray(filterResponse.filters)) { throw new Error('筛选器同步回执不完整'); }
+    const filterRows = filterResponse.filters;
     filterRows.forEach((row: SavedFilterJson) => {
       const mapped = filterFromRemote(row);
       if (mapped !== undefined) {
         remoteFilters.push(mapped);
       }
     });
+    const receipts = new Map<string, number>();
+    remoteFilters.forEach((item: SavedTaskFilter) => { receipts.set(item.id, item.updatedAt); });
+    if (localFilters.some((item: SavedTaskFilter) => (receipts.get(item.id) ?? -1) < item.updatedAt)) {
+      throw new Error('筛选器同步回执不完整');
+    }
     await this.repository.mergeTaskFilters(remoteFilters);
 
     await this.mergeMetadata(await client.metadata(token));
     const conflicts = await this.repository.getConflictedTasks();
     const remainingDirty = await this.repository.dirtyTaskCount();
+    const pendingMetadata = await this.repository.dirtyTaskFilterCount() +
+      (initialMetadata.categoryWrites === true ? await this.repository.dirtyCategoryCount() : 0);
+    if (pendingMetadata > 0) { throw new Error('分类或筛选器已更新，请重新同步。'); }
     const remainingOrganization = await this.repository.pendingOrganization();
     const organizerConflicts = remainingOrganization.filter((item: OrganizerPending) => item.remote !== undefined);
     const conflictCount = Math.max(pushConflicts, conflicts.length) + organizerConflicts.length;

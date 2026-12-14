@@ -17,6 +17,7 @@ import {
   FilterDeleteInput,
   MetadataListInput,
   ProjectCreateInput,
+  ProjectUpdateInput,
   TagCreateInput,
   TagDeleteInput,
   TaskBatchMoveInput,
@@ -169,6 +170,15 @@ export default function agentToolExecutorTest() {
       const result = executor.execute('task_create', createInput(), 'create-4', AgentApproval.none);
       expect(result.ok).assertFalse();
       expect(result.code).assertEqual('APPROVAL_REQUIRED');
+    });
+
+    it('requiresExplicitConfirmationBeforeMetadataValidation', 0, () => {
+      const executor = new AgentToolExecutor(new InMemoryAgentToolStore());
+      const preview = AgentApproval.previewConfirmed;
+      expect(executor.execute('project_update', new ProjectUpdateInput(), 'p', preview).code).assertEqual('APPROVAL_REQUIRED');
+      expect(executor.execute('tag_delete', new TagDeleteInput(), 't', preview).code).assertEqual('APPROVAL_REQUIRED');
+      expect(executor.execute('category_delete', new CategoryDeleteInput(), 'c', preview).code).assertEqual('APPROVAL_REQUIRED');
+      expect(executor.execute('filter_delete', new FilterDeleteInput(), 'f', preview).code).assertEqual('APPROVAL_REQUIRED');
     });
 
     it('updateRequiresCurrentVersion', 0, () => {

@@ -29,7 +29,7 @@ export async function syncCategories(repository: TaskRepository, client: HttpSyn
       const echoed = receipt.change.entity;
       const accepted = new TaskCategory(local.id, local.name, local.color, local.icon, echoed.modifiedAt);
       accepted.deletedAt = data.deleted ? echoed.modifiedAt : 0;
-      await repository.upsertSyncCategory(accepted, local.updatedAt);
+      await repository.acknowledgeCategory(accepted, local.updatedAt);
       pushed++;
     } else if (remote !== undefined) {
       await repository.upsertSyncCategory(remote, local.updatedAt);

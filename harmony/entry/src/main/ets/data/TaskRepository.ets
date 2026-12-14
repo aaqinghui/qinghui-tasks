@@ -1179,6 +1179,20 @@ export class TaskRepository {
     });
   }
 
+  // A receipt may be timestamped later than an intervening local edit. Keep
+  // that edit dirty and newer than its own echo, as in Android TaskCategoryStore.
+  async acknowledgeCategory(category: TaskCategory, observedAt: number): Promise<void> {
+    await this.requireStore().executeSql(
+      `UPDATE categories SET
+         dirty = CASE WHEN updated_at = ? THEN 0 ELSE dirty END,
+         updated_at = CASE WHEN updated_at = ? THEN ? ELSE MAX(updated_at, ? + 1) END,
+         deleted_at = CASE WHEN updated_at = ? THEN ?
+           WHEN deleted_at > 0 THEN MAX(deleted_at, ? + 1) ELSE 0 END
+       WHERE id = ? AND (updated_at = ? OR dirty = 1)`,
+      [observedAt, observedAt, category.updatedAt, category.updatedAt, observedAt,
+        category.deletedAt, category.updatedAt, category.id, observedAt]);
+  }
+
   async upsertSyncCategory(category: TaskCategory, observedAt: number = -1): Promise<void> {
     // An edit can arrive while the HTTP operation is in flight. Only acknowledge the row we observed.
     await this.requireStore().executeSql(

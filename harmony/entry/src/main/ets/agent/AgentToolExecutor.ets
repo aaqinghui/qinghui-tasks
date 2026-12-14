@@ -1234,10 +1234,11 @@ export class AgentToolExecutor {
 
   private metadataTool(tool: string, operationId: string, approval: AgentApproval,
     body: () => AgentToolResult): AgentToolResult {
-    // All metadata writes share previewConfirm + operation replay. A PENDING record is written
+    // Android AgentToolExecutor uses the same minimum approval policy. A PENDING record is written
     // before the mutation and a DONE record after it; only DONE is replayed. A crash before DONE
     // leaves PENDING, so the retry relies on deterministic ids and business checks, not the ledger.
-    this.requireApproval(approval, AgentApproval.previewConfirmed);
+    this.requireApproval(approval, QhControlPolicy.explicitMetadataTools.indexOf(tool) >= 0
+      ? AgentApproval.explicitConfirmed : AgentApproval.previewConfirmed);
     const opId = this.requireOperationId(operationId);
     const previous = this.loadOperation(opId, tool);
     if (previous !== undefined && previous.status === AgentOperationStatus.done) {

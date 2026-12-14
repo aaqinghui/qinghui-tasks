@@ -71,6 +71,7 @@ jobs:
           cmp dist/index.html ../../harmony/entry/src/main/resources/rawfile/agent/index.html
 
   cli-skill:
+    needs: [data-contracts, agent-runtime]
     name: CLI 与 Skill
     runs-on: ubuntu-latest
     permissions:

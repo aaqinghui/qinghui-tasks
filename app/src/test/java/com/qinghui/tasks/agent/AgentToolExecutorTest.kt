@@ -111,6 +111,18 @@ class AgentToolExecutorTest {
     }
 
     @Test
+    fun metadataRequiresExplicitConfirmationBeforeValidation() {
+        val (executor, _) = executor()
+        for (tool in listOf("project_update", "category_delete", "tag_delete", "filter_delete")) {
+            val result = runBlocking {
+                executor.execute(AgentToolCall(name = tool, arguments = emptyMap(), operationId = tool,
+                    approval = AgentApproval.PREVIEW_CONFIRMED))
+            }
+            assertEquals(tool, "APPROVAL_REQUIRED", result.code)
+        }
+    }
+
+    @Test
     fun createRequiresPreviewConfirmation() {
         val (executor, _) = executor()
         val result = runBlocking {

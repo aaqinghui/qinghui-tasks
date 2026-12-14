@@ -550,7 +550,7 @@ class AgentToolExecutor(
     }
 
     private suspend fun projectCreate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "project_create", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "project_create") {
             val name = metadataName(call.arguments.requireString("name"), 60)
             rejectProjectIcon(call.arguments.optionalString("icon"))
             val color = metadataColor(call.arguments.optionalString("color"), "#5479D4")
@@ -563,7 +563,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun projectUpdate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "project_update", AgentApproval.EXPLICIT_CONFIRMED) {
+        metadataOperation(call, "project_update") {
             val projectId = call.arguments.requireString("projectId")
             if (projectId == "inbox") throw invalid("默认清单不能修改")
             val expectedVersion = call.arguments.requireVersion()
@@ -598,7 +598,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun categoryCreate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "category_create", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "category_create") {
             val name = metadataName(call.arguments.requireString("name"), 40)
             val color = metadataColor(call.arguments.optionalString("color"), "#27AE60")
             val icon = call.arguments.optionalString("icon")?.trim().orEmpty()
@@ -611,7 +611,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun categoryUpdate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "category_update", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "category_update") {
             val categoryId = call.arguments.requireString("categoryId")
             val expectedVersion = call.arguments.requireVersion()
             val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
@@ -642,7 +642,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun categoryDelete(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "category_delete", AgentApproval.EXPLICIT_CONFIRMED) {
+        metadataOperation(call, "category_delete") {
             val categoryId = call.arguments.requireString("categoryId")
             val expectedVersion = call.arguments.requireVersion()
             val current = store.metadata().categories.firstOrNull { it.id == categoryId }
@@ -655,7 +655,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun tagCreate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "tag_create", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "tag_create") {
             val projectId = call.arguments.requireString("projectId")
             val name = metadataName(call.arguments.requireString("name"), 40)
             val color = metadataColor(call.arguments.optionalString("color"), "#5479D4")
@@ -669,7 +669,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun tagUpdate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "tag_update", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "tag_update") {
             val tagId = call.arguments.requireString("tagId")
             val expectedVersion = call.arguments.requireVersion()
             val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
@@ -698,7 +698,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun tagDelete(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "tag_delete", AgentApproval.EXPLICIT_CONFIRMED) {
+        metadataOperation(call, "tag_delete") {
             val tagId = call.arguments.requireString("tagId")
             val expectedVersion = call.arguments.requireVersion()
             val current = store.metadata().tags.firstOrNull { it.id == tagId }
@@ -711,7 +711,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun filterCreate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "filter_create", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "filter_create") {
             val name = metadataName(call.arguments.requireString("name"), 40)
             val criteria = validateFilterCriteria(call.arguments.mapValue("criteria"))
             val id = newMetadataId("filter", requireOperationId(call))
@@ -723,7 +723,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun filterUpdate(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "filter_update", AgentApproval.PREVIEW_CONFIRMED) {
+        metadataOperation(call, "filter_update") {
             val filterId = call.arguments.requireString("filterId")
             val expectedVersion = call.arguments.requireVersion()
             val patch = call.arguments.mapValue("patch") ?: throw invalid("patch 不能为空")
@@ -754,7 +754,7 @@ class AgentToolExecutor(
         }
 
     private suspend fun filterDelete(call: AgentToolCall): AgentToolResult =
-        metadataOperation(call, "filter_delete", AgentApproval.EXPLICIT_CONFIRMED) {
+        metadataOperation(call, "filter_delete") {
             val filterId = call.arguments.requireString("filterId")
             val expectedVersion = call.arguments.requireVersion()
             val current = store.metadata().filters.firstOrNull { it.id == filterId }
@@ -770,10 +770,12 @@ class AgentToolExecutor(
     private suspend fun metadataOperation(
         call: AgentToolCall,
         tool: String,
-        approval: AgentApproval,
         body: suspend () -> Map<String, Any?>,
     ): AgentToolResult {
-        requireApproval(call, approval)
+        // Both native executors enforce the same minimum even for non-UI callers.
+        requireApproval(call, if (tool in QhControlPolicy.explicitMetadataTools) {
+            AgentApproval.EXPLICIT_CONFIRMED
+        } else AgentApproval.PREVIEW_CONFIRMED)
         val operationId = requireOperationId(call)
         val previous = loadOperation(operationId, tool)
         if (previous?.status == AgentOperationStatus.DONE) {

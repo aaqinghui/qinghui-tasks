@@ -353,6 +353,7 @@ internal object QhControlPolicy {{
 
     const val agentConnectTimeoutSeconds = {agent["connectTimeoutSeconds"]}
     const val agentReadTimeoutSeconds = {agent["readTimeoutSeconds"]}
+    val explicitMetadataTools = setOf({", ".join(literal(item) for item in agent["explicitMetadataTools"])})
     const val agentToolCatalogVersion = {agent["toolCatalogVersion"]}
     const val agentMaxList = {agent["maxList"]}
     const val agentMaxListTotal = {agent["maxListTotal"]}
@@ -627,6 +628,7 @@ export class QhControlPolicy {{
 
   static readonly agentConnectTimeoutSeconds: number = {agent["connectTimeoutSeconds"]};
   static readonly agentReadTimeoutSeconds: number = {agent["readTimeoutSeconds"]};
+  static readonly explicitMetadataTools: string[] = [{", ".join(literal(item) for item in agent["explicitMetadataTools"])}];
   static readonly agentToolCatalogVersion: number = {agent["toolCatalogVersion"]};
   static readonly agentMaxList: number = {agent["maxList"]};
   static readonly agentMaxListTotal: number = {agent["maxListTotal"]};

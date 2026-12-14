@@ -142,6 +142,7 @@ internal object QhControlPolicy {
 
     const val agentConnectTimeoutSeconds = 30
     const val agentReadTimeoutSeconds = 120
+    val explicitMetadataTools = setOf("project_update", "category_delete", "tag_delete", "filter_delete")
     const val agentToolCatalogVersion = 2
     const val agentMaxList = 100
     const val agentMaxListTotal = 1000

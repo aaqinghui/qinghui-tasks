@@ -154,6 +154,7 @@ export class QhControlPolicy {
 
   static readonly agentConnectTimeoutSeconds: number = 30;
   static readonly agentReadTimeoutSeconds: number = 120;
+  static readonly explicitMetadataTools: string[] = ["project_update", "category_delete", "tag_delete", "filter_delete"];
   static readonly agentToolCatalogVersion: number = 2;
   static readonly agentMaxList: number = 100;
   static readonly agentMaxListTotal: number = 1000;

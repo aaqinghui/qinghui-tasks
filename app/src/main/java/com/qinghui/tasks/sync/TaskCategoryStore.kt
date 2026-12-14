@@ -29,7 +29,16 @@ class TaskCategoryStore(context: Context) {
         val previous = local[remote.id]
         // Compare-and-set: an acknowledgement only applies if the row is still what the request
         // saw, and a plain pull never replaces a newer local edit.
-        if (acknowledged != null && previous != acknowledged) return@synchronized
+        if (acknowledged != null && previous != acknowledged) {
+            // The server timestamp belongs to the older edit we just uploaded.
+            // Keep the intervening edit newer on the next LWW comparison (CategorySync.ets).
+            if (previous != null && previous.updatedAt <= remote.updatedAt) {
+                val next = Math.addExact(remote.updatedAt, 1L)
+                local[remote.id] = previous.copy(updatedAt = next, deletedAt = previous.deletedAt?.let { next })
+                save(local.values.toList(), markDirty = true)
+            }
+            return@synchronized
+        }
         if (acknowledged == null && previous != null && previous.updatedAt > remote.updatedAt) return@synchronized
         local[remote.id] = remote
         if (remote != previous) save(local.values.sortedWith(compareBy<TaskCategory> { it.name }.thenBy { it.id }))
