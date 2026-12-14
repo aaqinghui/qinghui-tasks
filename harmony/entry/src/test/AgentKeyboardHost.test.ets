@@ -18,17 +18,15 @@ class AgentKeyboardHostHarness {
   }
 
   heightChanged(height: number): void {
-    const started = this.session.onHeightChanged(
+    this.session.onHeightChanged(
       height, this.assistantConversation, this.composerActive);
-    if (started) {
+    if (height > 0) {
       this.keyboardVisible = true;
     }
   }
 
   willShow(): void {
-    if (this.session.onWillShow(this.assistantConversation, this.composerActive)) {
-      this.keyboardVisible = true;
-    }
+    this.session.onWillShow(this.assistantConversation, this.composerActive);
   }
 
   willHide(): void {
@@ -59,6 +57,20 @@ class AgentKeyboardHostHarness {
 
 export default function agentKeyboardHostTest() {
   describe('AgentKeyboardHost', () => {
+    it('doesNotRemoveBottomBarForFocusOrWillShowAlone', 0, () => {
+      const host = new AgentKeyboardHostHarness();
+      host.focusComposer();
+      host.willShow();
+      expect(host.keyboardVisible).assertFalse();
+      host.heightChanged(640);
+      expect(host.keyboardVisible).assertTrue();
+      host.willHide();
+      host.heightChanged(0);
+      expect(host.keyboardVisible).assertTrue();
+      host.didHide();
+      expect(host.keyboardVisible).assertFalse();
+    });
+
     it('keepsTheKeyboardSessionWhenTheOldHideArrivesAfterReopening', 0, () => {
       const host = new AgentKeyboardHostHarness();
       host.focusComposer();

@@ -879,7 +879,7 @@ def outputs(platform, design):
         "calendarMonthTitleFontSize", "calendarMonthEntrySortKey",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",
         "trashRestoreSuccess", "accountIdentityChanges", "accountSyncRequiresRiskConfirmation",
-        "accountOfflineWarning", "accountOfflineMessage", "agentFollowLatest",
+        "accountOfflineWarning", "accountOfflineMessage", "agentFollowLatest", "agentAwaitsApproval",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")

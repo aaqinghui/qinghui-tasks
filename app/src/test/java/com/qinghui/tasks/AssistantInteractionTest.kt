@@ -36,6 +36,22 @@ class AssistantInteractionTest {
         compose.runOnIdle { assertEquals(1, taps); assertEquals(1, menus) }
     }
 
+    @Test fun resultOverridesStaleApprovalWithoutChangingMessageId() {
+        val call = androidx.compose.runtime.mutableStateOf(
+            AgentToolCallView(callId = "one", name = "task_create", status = "pending")
+        )
+        compose.setContent {
+            AgentMessageRow(
+                message = AgentChatMessage("same", false, "", toolCalls = listOf(call.value)),
+                markdown = null, pendingApprovalCallId = "one", onOpenLink = {},
+            )
+        }
+        compose.onNodeWithText("等待确认", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { call.value = call.value.copy(status = "done") }
+        compose.onNodeWithText("等待确认", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("已完成", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     @Test fun completedDisclosureStaysBesideCount() {
         compose.setContent {
             Column(Modifier.width(340.dp)) {
