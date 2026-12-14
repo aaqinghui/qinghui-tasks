@@ -120,15 +120,14 @@ HarmonyOS 的前台启动、回到前台和任务变更复用同一判定；手�
 - 服务端 `status=cancelled` 双向映射为本地放弃状态，`completed` 始终优先，恢复后按服务端状态
   重新计算。
 - 切号或退出前的待同步检测除任务和 organizer 外，还检查分类与命名筛选器是否有未确认的本地
-  编辑。Android 在 SQLite `metadata_state` 中保存分类/筛选器的最小待同步标记，成功推送、拉取或 S3
-  备份后清除；鸿蒙复用 `categories.dirty` 和 `task_filters.dirty`。
+  编辑。Android 在 SQLite `metadata_state` 中保存分类/筛选器的最小待同步标记，仅在送出的快照与回执匹配时清除；鸿蒙复用 `categories.dirty` 和 `task_filters.dirty`。
 - 鸿蒙清单保留服务端 `sort`、`folderId` 和 `folders`，列表按 `sort` 再名称排序；手机端不提供
   文件夹管理入口，但备份/S3 合并保留这些字段。
 - 服务端新建任务接受客户端 `createdAt`，合法 RFC3339 时使用客户端值，否则回退当前时间。
 
 ## 5. 实现与验收
 
-### 当前进度（2026-11-29）
+### 2026-11-29 历史进度（回执规则已被本文开头的并发编辑约定取代）
 
 - 服务端能力合并提交：`6fd401c`。
 - 双端同步收口提交：`bc0d20c`。

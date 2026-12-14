@@ -14,7 +14,7 @@
 | 提示说明或编辑联动字段 | `SettingsShellHost.kt` 和 `QuickDateTimeSheet.kt`；鸿蒙 `QhDialog` 的单动作变体、`QuickAddDateTimeSheet` | 说明弹窗只创建一个系统窗口和遮罩。日期、时间、提醒与重复共用草稿，月份网格布局就绪后整块面板进入。确认才把值传回调用方。[华为自定义弹窗](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/arkts-uicontext-custom-dialog/) |
 | 直接拖动与月内展开 | `QhCalendarMonthPage.kt` 和 `QhTaskDetailSheet.kt`；鸿蒙 `TaskDrawer`、`QhCalendarMonthGrid`、`QhTaskDetailSheet` | 页面提供所选日期或开关。静止的 `Index.homeWithDrawer` 独占本次开关手势，抽屉、遮罩与任务页共用位移，松手再吸附。可横向滚动的分类条自行消费手势。周行保持相同的身份，按同一展开进度计算位置和任务区高度。 |
 
-首页、收集箱、未来七天、普通清单和看板从 `TaskListView` / `TaskBoardView` 进入。矩阵和搜索核对 `MatrixView`、`QhInlineSearchBar` 和 `TaskSearchPage`。日历核对 `CalendarWorkspace`、标题菜单、月份、列表、年历和日周时间轴。计划、回顾、模板、归档、回收站和清单管理各有独立页面，沿用同一个子页宿主。设置、账号、外观、同步、冲突、外部日历及 Form Kit 的入口与数据归属见[场景索引](COMPONENTS.md)。本批没有把源码覆盖数计为设备通过数。
+首页、收集箱、未来七天、普通清单和看板从 `TaskListView` / `TaskBoardView` 进入。矩阵和搜索核对 `MatrixView`、`QhInlineSearchBar` 和 `TaskSearchPage`。日历核对 `CalendarWorkspace`、标题菜单、月份、列表、年历和日周时间轴。计划、回顾、模板、归档、回收站和清单管理各有独立页面，沿用同一个子页宿主。设置、账号、外观、同步、冲突、外部日历及 Form Kit 的入口与数据归属见[场景索引](../../harmony/COMPONENTS.md)。本批没有把源码覆盖数计为设备通过数。
 
 ## 两个额外发现
 

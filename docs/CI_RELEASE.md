@@ -1,15 +1,15 @@
 # GitHub Actions 正式构建
 
-当前自动构建覆盖 CLI、Skill 和 Android 正式包；HarmonyOS 需要装有 DevEco Studio
+自动构建覆盖服务端、同步契约、助手运行时、CLI、Skill 和 Android；HarmonyOS 需要装有 DevEco Studio
 和 HarmonyOS SDK 的 self-hosted macOS runner，暂未接入。
 
 ## 触发方式
 
-- Pull Request：只运行 CLI 测试、Android 单测/Lint/Debug 构建，不产出发布包。
+- Pull Request：运行服务端 Go 测试与 vet、同步契约、共享规则与 SQLite 回执检查、助手工具目录与双端内置产物比对、CLI 测试、Android 单测/Lint/Debug 构建，不产出发布包。
 - push `main` / `release/**`：只运行同一组验证，不产出正式 APK 或 CLI/Skill 归档。
 - tag `vX.Y.Z`：构建 Android 正式 APK，并把当前最新 `qinghui-cli-vX.Y.Z` 的 CLI/Skill
   一起放进同一个 GitHub Release。
-- tag `qinghui-cli-vX.Y.Z`：只构建并发布 CLI 与 Skill。
+- tag `qinghui-cli-vX.Y.Z`：通过服务端与助手检查后构建并发布 CLI 与 Skill。
 - `workflow_dispatch`：手动触发验证；只有 tag 才产出发布包。
 
 正式 Android 包使用 `com.qinghui.tasks`；`com.qinghui.tasks.trial` 只保留给本地调试，

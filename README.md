@@ -144,7 +144,7 @@ curl http://127.0.0.1:8080/health
 
 ## 项目状态
 
-开发中的体验改进和后续任务见[路线图](docs/ROADMAP.md#下一轮体验工作的建议)，验证范围见[交付记录](docs/DELIVERY.md)。下表列出发布版本。
+开发入口见[核心写路径](docs/ARCHITECTURE.md#4-核心写路径)和[DeepSeek Flash 执行队列](docs/ROADMAP.md#deepseek-flash-执行队列)，验证范围见[交付记录](docs/DELIVERY.md)。下表列出发布版本。
 
 | 组件 | 技术 | 状态 |
 | --- | --- | --- |

@@ -489,7 +489,7 @@ CREATE TABLE sync_changes (
 
 ## 10. Android 本地迁移方向
 
-SQLite 后续版本新增：
+以下是早期规划。元数据和 HTTP 待推送记录已被 v21/v22 及[生产写入路径](ARCHITECTURE.md#4-核心写路径)取代。以下表名不可当作当前库结构，也不构成新迁移要求。
 
 - `projects`, `project_folders`, `categories`, `tags`, `kanban_columns`
 - `checklist_items`（先从 JSON 双写迁移，再读结构化表）

@@ -21,7 +21,7 @@
 | 在矩阵里扫读和打开任务 | `MatrixBoard.kt`、`MatrixPage.kt` | `MatrixView.ets` 保留四格语义底色，收紧任务卡内边距和高度。整卡打开详情，象限标题保留名称及数量 | 在设备核对矩阵及暗色页面；卡片点击、筛选和编辑器复用按源码核对 |
 | 从今天安排一天或回顾一周 | `TaskPage.kt`、`DayPlanScreen.kt`、`WeeklyReviewScreen.kt` | 「安排今天」在今天的日期行，「每周回顾」在更多菜单。`DayPlanPage` 按清单组织候选任务，`WeeklyReviewPage` 显示周区间并允许从可改期的任务行进入操作 | 从两个真实入口分别打开计划与回顾并返回；行级处理及日期范围格式按源码核对 |
 
-新页面可从[组件选用表](COMPONENTS.md)选宿主、输入、选择面板和确认动作。[架构](ARCHITECTURE.md#3-页面栈与状态)说明主页、来源页和前台浮层各自持有什么状态；[共享设计](../DESIGN.md)与[跨端组件契约](../CROSS_PLATFORM_UI.md)继续约束跨端设计。
+新页面可从[组件选用表](../../harmony/COMPONENTS.md)选宿主、输入、选择面板和确认动作。[架构](../../harmony/ARCHITECTURE.md#3-页面栈与状态)说明主页、来源页和前台浮层各自持有什么状态；[共享设计](../../DESIGN.md)与[跨端组件契约](../../CROSS_PLATFORM_UI.md)继续约束跨端设计。
 
 ## 怎样复查本轮证据
 
@@ -38,4 +38,4 @@
 
 ## 此历史批次的产品差异
 
-0.1.0 走查时，S3 只有连接配置，思源缺少原生直连。此后 `S3SettingsPage` 和 `SiyuanSettingsPage` 已接入各自的手动交换，0.2.2 已生成目标手机的签名包。使用实际第三方账号进行公网传输仍需另行验收。[当前架构](ARCHITECTURE.md)
+0.1.0 走查时，S3 只有连接配置，思源缺少原生直连。此后 `S3SettingsPage` 和 `SiyuanSettingsPage` 已接入各自的手动交换，0.2.2 已生成目标手机的签名包。使用实际第三方账号进行公网传输仍需另行验收。[当前架构](../../harmony/ARCHITECTURE.md)

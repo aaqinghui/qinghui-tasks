@@ -4,10 +4,12 @@
 
 ## 1. 分层
 
+以 [build.yml](../.github/workflows/build.yml) 和 [device-tests.yml](../.github/workflows/device-tests.yml) 为准。设备夜跑依赖 `QH_DEVICE_CI` 开关及自托管 runner，配置计划不代表执行成功。鸿蒙 Hypium 目前由本地工具链执行。
+
 | 层 | Android | HarmonyOS | 设备 | 进 CI |
 | --- | --- | --- | --- | --- |
-| L0 领域逻辑 | JUnit，`app/src/test` | Hypium，`harmony/entry/src/test` | 否 | 是 |
-| L1 语义 UI | Compose UI Test，`app/src/androidTest` | `@ohos.uitest`/现有 `verify-*.py` | Android 是；鸿蒙是 | Android 每 PR 编译，设备夜跑 |
+| L0 领域逻辑 | JUnit，`app/src/test` | Hypium，`harmony/entry/src/test` | 否 | Android PR，鸿蒙本地 |
+| L1 语义 UI | Compose UI Test，`app/src/androidTest` | `@ohos.uitest`/现有 `verify-*.py` | Android 是；鸿蒙是 | 设备工作流另行编译执行 |
 | L2 视觉回归 | Roborazzi + Robolectric JVM 签名；设备截图签名 | 截图 + 感知哈希/颜色网格签名 | Android JVM 否；鸿蒙是 | Android 每 PR；鸿蒙夜跑 |
 | L3 设备冒烟 | `tools/run_android_device_tests.sh` | `harmony/scripts/run-device-tests.sh` | 是 | 自托管夜跑 |
 | L4 AI/人工 | 新页面、跨端并排审美、探索性缺陷 | 同左 | 是 | 仅新设计/发布前 |

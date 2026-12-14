@@ -276,7 +276,7 @@ HarmonyOS 原生 Spike 已在独立实例 `qh_agent_gate_390`（HarmonyOS 7.0.0 
 - Gate B：Tab 切换 ticks 16→59→62；Agent 页面重建 ticks 223→258；WebView 重建 `webViewGeneration=2`。
 - 未验证：真实 renderer kill。release 镜像不可 debug，shell uid 2000 无法 kill `:render`，`smode` 返回 `Cannot set root run mode in undebuggable version`，`chrome://crash` 与 `chrome://inducebrowsercrashforrealz` 均未触发 `onRenderExited`；仅验证了显式模拟 `onRenderExited` 的恢复路径（`rendererRestarts=1`、固定 origin）。
 
-证据与复现步骤见 [`spike/README.md`](../../spike/README.md)。
+当时的复现说明 `spike/README.md` 已不在当前源码树。上述结果仅作历史证据，现行实现见[助手页记录](../AGENT_PAGE_OVERHAUL.md)。
 
 ## 5. 后果与风险
 

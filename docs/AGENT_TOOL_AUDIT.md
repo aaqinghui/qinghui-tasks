@@ -1,6 +1,6 @@
 # Agent 工具能力审计
 
-- 状态（2026-12-10）：当前运行时 24 个工具；`task_list`/`task_get` 合并读取外部只读日程，CLI 已补齐任务字段、restore/purge、批量、清单/分类/标签/筛选器写入和外部日程合并查询；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS` 为准。
+- 状态（2026-12-10）：当前运行时 24 个工具；`task_list`/`task_get` 合并读取外部只读日程，CLI 已补齐任务字段、restore/purge、批量、清单/分类/标签/筛选器写入和外部日程合并查询；本文第 1–8 节保留 2026-12-07 的第一版决策历史，当前契约以第 9 节和 `tools/agent-runtime/src/main.mjs` 的 `QINGHUI_TOOLS` 为准。
 - 日期：2026-12-07（历史决策）；2026-12-10 更新当前状态
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
 - 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
@@ -240,7 +240,7 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 
 `task delete` 是软删除，CLI 没有恢复命令；本地 Repository 有恢复/彻底移除/保留期逻辑。如果 Agent 页面提供“撤销删除”，不能只依赖 CLI。第一版要么不提供删除撤销，要么明确走本地 Repository 的恢复路径。
 
-## 7. 第一版工具契约建议（草案，未冻结）
+## 7. 第一版工具契约建议（历史草案，已被第 9、10 节取代）
 
 第一版建议保持 8 个工具，不按 CLI 命令一一映射。工具执行层在移动端走本地 Repository + 服务端同步；CLI 是桌面 Skill 和语义参照，不是移动端 shell。
 
@@ -336,7 +336,7 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 - 写工具在审批、读取版本和写 `AgentOperation` 之前拒绝 `external::`（含 `task_move`、批量、`parentId`），返回 `READ_ONLY_EXTERNAL_EVENT`；CLI 写命令在 `resolveTask` 前拒绝，不发起网络请求。
 - 外部日程仍只存在独立表/独立缓存，不写任务表、备份、矩阵、今天统计或任务同步 oplog；`external::` 只是 Agent 读取层的只读投影 ID，不是任务实体。
 
-## 10. 当前状态与剩余缺口（2026-12-10）
+## 10. 当前状态与剩余缺口
 
 已完成：
 
@@ -346,10 +346,11 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 4. Android/Harmony `AgentRuntimeHost` 已接真实工具执行器，使用本地 Repository + 同步、`operationId` 持久化和状态对账。
 5. Qh Agent UI、工具管理、审批和 Markdown 已接入两端。
 6. 外部日程已按 9.5 合并进 `task_list`/`task_get`；CLI `task list` 同步合并，写工具和写命令拒绝外部 ID。
+7. `tools/agent-runtime/test/tool-contract.test.mjs` 比对运行时声明、写集合、同步触发集合及双端目录。宿主直接读取本端目录。运行时内置产物由 CI 构建后逐字节核对。清单更新及分类、标签、筛选器删除的明确确认要求来自 `agent.explicitMetadataTools`，两端执行器各有拒绝预览级调用的测试。
 
 剩余缺口：
 
-- 运行时/Android/Harmony/schema 仍缺少一条自动测试同时校验 24 个工具的名称、数量和审批等级。
+- 工具目录检查读取源码声明，不执行所有工具参数组合，也不验证实际弹窗或审批流程。
 - 元数据 update/delete 在“写入成功、DONE 未落盘”后的崩溃重放仍靠版本冲突，不全是状态对账。
 - 日计划、清单模板、周回顾和看板列管理尚未开放为 Agent 工具；是否开放需要产品确认。
 - Harmony 外部快照只覆盖今天前后约一年；超出覆盖范围时返回 `cache_miss`，后续可补按需刷新。
@@ -358,6 +359,6 @@ CLI 当时没有清单项、父子任务、看板列、批量操作、最近删�
 
 1. 先盘生产能力：CLI 命令/flag、服务端 API、Android/Harmony 本地 Repository、UI 动作；分类只读/写入/破坏性、审批、幂等和版本来源。
 2. 明确开放/不开放及理由；不把“本地 Repository 有”自动当成产品范围。外部日历已于 2026-12-10 产品确认为 `task_list` 的只读合并读取（见 9.5）；日计划、模板、周回顾仍需产品确认后再开放。
-3. 同一提交修改：`tools/agent-runtime/src/tools.mjs` 的 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels`、两端执行器/Store、工具管理说明和审批摘要。
+3. 同一提交修改：`tools/agent-runtime/src/main.mjs` 的 `QINGHUI_TOOLS`、Android `AgentToolCatalog`、Harmony `AgentSettingsModels`、两端执行器/Store、工具管理说明和审批摘要。
 4. 增加契约测试：四层名称/数量一致；读工具不进审批；写工具不能绕过审批；关闭后 allowlist 和 `TOOL_DISABLED` 都生效；`operationId` 重放和版本冲突。
 5. 重新构建运行时并同步 `app/src/main/assets/agent/index.html` 与 `harmony/entry/src/main/resources/rawfile/agent/index.html`；漏同步资源视为未交付。

@@ -1,9 +1,9 @@
 # Goal：清辉清单 Agent 页面生产化
 
-- 状态：已实现并随 1.10.0 发布；1.11.0 候选验收包发布冻结中
+- 旧候选冻结状态已被[版本交付记录](DELIVERY.md)取代。工具目录与审批以[工具审计](AGENT_TOOL_AUDIT.md)和共享控制策略为准。
 - 开始：2026-12-07
 - 分支：`feat(both)/agent-production`
-- 上游契约：`docs/adr/0003-agent-page-architecture.md`、`docs/AGENT_TOOL_AUDIT.md`、`docs/agent-tools.schema.json`
+- 上游契约：`docs/adr/0003-agent-page-architecture.md`、`docs/AGENT_TOOL_AUDIT.md`。历史八工具示意见 `docs/agent-tools.schema.json`
 - 原则：同一个用户动作在 Android 与 HarmonyOS 产生同一组可见结果；生产实现只从 `main` 的 worktree 进行。
 
 ## 总目标

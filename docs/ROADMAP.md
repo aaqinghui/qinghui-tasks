@@ -3,6 +3,27 @@
 状态说明：`DONE` 已设备验收；`DOING` 正在开发；`TODO` 未开始；
 `BLOCKED` 缺外部条件。未经真实设备验证的项目不得标 `DONE`。
 
+## DeepSeek Flash 执行队列
+
+基线为 `21bef183`，本轮源码修正到 `b16b893c`。已修复的任务见[交付记录](DELIVERY.md)，当前数据路径和模块边界见[架构](ARCHITECTURE.md#4-核心写路径)。保留原生双端、Go 服务和本地优先设计。优先处理可复现的数据与状态错误。仅凭文件长、修复次数多或两端内部机制不同，不决定重写。
+
+**可直接复制给 DeepSeek Flash 的指令**
+
+> 在清辉清单仓库执行本节指定编号的一项任务，默认从 F01 开始。按 AGENTS.md 从最新 main 建独立 worktree，先查看对应生产入口与已有测试。用合成数据证明问题，给出触发顺序和改前结果，再做最小修复。待验证的假设若不成立，保留有价值的回归断言并说明证据。限制在指定边界，不扩大产品功能。交回中文提交号、改动文件、改前与改后结果、实际命令、未验证项。不得操作设备、调用真实账号、推送、打 tag 或发布。涉及协议或迁移设计变化时先列出兼容方案供负责人审查。
+
+| 编号与优先顺序 | 证据与修改范围 | 完成条件 |
+| --- | --- | --- |
+| F01 · 优先，任务完成与撤销 | 现有 `TaskScreenRefreshTest`、`TaskScreenRefresh.test.ets` 验证刷新协调，尚缺真实页面状态和撤销联动。沿 Android `MainActivity.kt` 的 `taskCommands.toggleCompletion`、`TaskScreenState` 和鸿蒙 `Index.undoCompletion`、`readTaskScreen`，给页面状态提供可暂停的本地读写替身。 | 让旧读取停住，完成 A，发两次变更通知，撤销，再放行旧读取。记录列表、计数、撤销次数。最终只有一条未完成 A，重放通知不重复撤销。换账号后旧结果无效。两端分别跑相关单测和构建，不加等待时长。 |
+| F02 · 优先，助手键盘与返回 | 执行下节第 2 行。重点核对 Android `AgentConversationViewportTest` 和鸿蒙 `AgentKeyboardSession.test.ets` 到 `AgentPage` 宿主之间缺失的断言。 | 覆盖关闭未结束就重开、子页占用键盘、旧回调迟到。断言草稿、会话和滚动锚点，保留输入法实机验证为未测项。 |
+| F03 · 优先，备份期间的清单修改 | Android `S3SyncClient.sync` 在条件写入后仍调用 projectStore、kanbanStatusStore 和 projectFolderStore 的整表 save。对照鸿蒙 `S3BackupService` 和 organizer 合并，验证是否存在与分类相同的旧快照覆盖。 | 用本地假对象存储暂停 PUT 后改名、移动列、移动文件夹，分别模拟成功和 412。验证本地新值、待同步状态及下一次远端结果。仅修复证实的路径，保留旧备份兼容性。 |
+| F04 · 优先，助手重放 | 见[工具审计第 10 节](AGENT_TOOL_AUDIT.md)。先选一类筛选器删除，在两端 `AgentToolExecutor` 的元数据写入成功、DONE 写入前注入失败，再以同 operationId 恢复。 | 同一操作只产生一次版本变化，不误报其他人的相似修改成功。加入不同参数复用 ID、版本冲突与取消断言。涉及持久化结构变更先交设计。 |
+| F05 · 跨端测试证据 | `tools/behavior_vectors_compare.py` 默认仅比较六组，`harmony/scripts/export-behavior-vectors.mjs` 和安卓 `BehaviorVectorsTest` 导出也缺排序、任务拉取。两端原生测试已执行这两组。 | 让两端导出实际计算值，比较器按 ID 严格检查全部分组。人为改错一个排序和一个同步用例均应失败，去掉以 expected 冒充 actual 的兼容分支前先审查历史输入。禁止写死通过数。 |
+| F06 · 返回栈 | 执行下节第 3 行。从归档详情的编辑子层返回，跟踪 `SettingsShellHost`、`Index.onBackPress` 与 `editorBack`。 | 顶部返回、系统返回、取消手势分别锁定栈顶、焦点和原滚动位置。逐次只关一层，不能靠延时规避。 |
+| F07 · 服务端与 CLI | `server/internal/httpapi/metadata.go`、`tools/qinghui-cli/internal/cli/metadata_write.go` 和 `tools/testdata/sync-contract/v1.json`。创建筛选器传 mutationId，更新和删除按时间与版本合并，文件头说明过时。 | 更正文档与注释。在临时 SQLite 上核对重复创建、同键不同内容、旧版更新、删除重放与隔离。两处 Go 模块跑 test 和 vet，契约报告输出到临时目录。保持 CLI JSON 和退出码兼容，不发版。 |
+| F08 · 管理后台 | `web/admin` 的 Vitest 本轮只执行 1 条格式化用例。查看 `AdminGuard.tsx`、`AdminLayout.tsx`、`LoginPage.tsx` 与已有 Playwright 场景。 | 用模拟请求验证 401、退出后以另一管理员登录、失败后重试不显示上一会话缓存。先补缺失用例，运行 pnpm typecheck、test、build。无需真实管理员。 |
+| F09 · 提醒与重复 | 对照 `NotificationScheduler`、`ReminderReceiver` 和鸿蒙 `ReminderService.performReconcile`，检查跨午夜、重复例外、撤销完成后重排。 | 固定时区和时钟，验证重复实例日期、下一次触发时间、已删任务无提醒、取消与恢复不重复注册。复用共享窗口，不把系统实际投递写成已测。 |
+| F10 · iOS 兼容边界 | iOS 仍为非交付端。沿 `SyncMerge.swift`、`QinghuiCoreCheck` 与双端 TaskBackup 核对筛选器墓碑、未知字段及重复实例。 | 对合成 JSON 做导入再导出，列出保留、丢失和不可表达的字段。只补无损往返与核心测试，不移植页面，不连接远端 S3。 |
+
 ## 下一轮体验工作的建议
 
 以 `c97b8660` 为基线，最近 150 个非合并提交中 66 个标题以「修复」开头。按提交计，鸿蒙助手页改动 23 次、安卓助手页 20 次，两端主壳分别改动 20 和 16 次。可用 `git log -150 --no-merges --name-only --format= c97b8660` 复核。频次用来选调查入口，不能用来推算缺陷率或帧耗时。
@@ -33,7 +54,7 @@
 ## P0：可交付质量
 
 - [DONE] 工程规范、产品目标、数据模型和 API 文档。
-- [DOING] 共享控制层：提醒、重复、同步、筛选、搜索、周回顾、小组件和助手限制进入 `control-policy.json`，两端生成 `QhControlPolicy`；快速添加/重复/矩阵/视图/日期/筛选由 74 条共享行为向量锁定（其中 7 条为排序）。同步冲突、完成撤销、账号清理、排序向量、跨午夜提醒处理和外部日历本地上限已接；平台机制差异已记录并文档化，源码和自动门禁完成，未做设备验收。
+- [DOING] 共享控制层：提醒、重复、同步、筛选、搜索、周回顾、小组件和助手限制进入 `control-policy.json`，两端生成 `QhControlPolicy`；快速添加、重复、矩阵、视图、日期、筛选、排序和任务拉取共用 [行为向量](../design/parity/behavior-vectors.json)。同步冲突、完成撤销、账号清理、排序向量、跨午夜提醒处理和外部日历本地上限已接；平台机制差异已记录并文档化，源码和自动门禁完成，未做设备验收。
 - [DONE] 修复状态栏/导航栏安全区与底部导航遮挡。
 - [DONE] 修复 lint error，建立测试依赖和首个 JVM 测试。
 - [DONE] 快速录入解析器 v2：日期、时间、提醒、优先级、项目、标签。

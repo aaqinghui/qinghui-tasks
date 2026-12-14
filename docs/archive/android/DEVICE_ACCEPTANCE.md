@@ -611,7 +611,7 @@ Release 走查和性能测试以 `-gpu host` 启动，渲染器为 Apple M4。
   思源 `sort`、HTTP upsert 标记和 pull 解码。跨端样例
   `a=2048, b=0, c=1024` 的预期顺序为 `c, a, b`。HTTP 旧端占位零的服务端验证
   复用本地 main 的 `8056583` 验收结果。
-- 交互与架构细节见 [Android 任务整理](TASK_ORGANIZATION.md)。截图和原始输出保存在本机
+- 交互与架构细节见 [Android 任务整理](../../android/TASK_ORGANIZATION.md)。截图和原始输出保存在本机
   验收产物中。
 
 ### 18.1 Tier A Release 实测
@@ -638,7 +638,7 @@ Release APK SHA-256 为
 
 2026-11-26，`emulator-5556`（`qinghui_visual_api36`，Android 16 / API 36，arm64）。
 使用 Debug `1.2.0 (20)`。A1–A3 属于 Tier B，日历二级最多 9 个可点选项，列表只在
-打开菜单后绘制。交互与状态接线见 [Android Qh 组件](COMPONENTS.md#顶栏菜单)。
+打开菜单后绘制。交互与状态接线见 [Android Qh 组件](../../android/COMPONENTS.md#顶栏菜单)。
 
 - 工程 Gradle 的 `:app:assembleDebug`、`:app:testDebugUnitTest`、`:app:lintDebug`、
   `:app:assembleDebugAndroidTest` 通过。JVM 单测 115 项通过，Lint 0 errors。
@@ -668,7 +668,7 @@ Release APK SHA-256 为
 2026-11-26 在 `emulator-5556` 完成三批功能回归与隔离账号联调。Release 已核对鸿蒙
 任务和 dayPlan v2 的三项顺序。500 条任务收尾复测的点击最大耗时通过，Tab 和月历
 展开两项帧门禁待通过。各入口、SQLite 和同步架构、用例与主机负载见
-[Android 个人计划与清单](PERSONAL_PLANNING.md#验收记录)。
+[Android 个人计划与清单](../../android/PERSONAL_PLANNING.md#验收记录)。
 
 ## Android 1.3.1 (22) 搜索与主题试用
 
@@ -691,7 +691,7 @@ Release APK SHA-256 为
 
 上表记录可重复的模拟器路径。用户手机的搜索词输入过程、选中清单、日期范围与筛选组合尚未实机核实。
 主题的源码扫描覆盖主壳、抽屉、设置栈、管理、录入和编辑、计划、模板及看板，
-也覆盖 Qh 控件、启动窗口和两种桌面组件，按角色的改动见 [Android 组件说明](COMPONENTS.md#8-android-131-表面与状态用色)。
+也覆盖 Qh 控件、启动窗口和两种桌面组件，按角色的改动见 [Android 组件说明](../../android/COMPONENTS.md#8-android-131-表面与状态用色)。
 
 ### 已分发试用包
 
@@ -747,7 +747,7 @@ Release APK SHA-256 为
 
 原图和旧试用版的浅深色记录仅保存在本机。复用核对覆盖任务行和复选框、清单看板、
 日历时间轴、月历和年历。主页面及表单延续中性表面。组件对应手册第 2–5 页，见
-[Android Qh 组件说明](COMPONENTS.md#9-android-132-矩阵搜索与控件边界)。
+[Android Qh 组件说明](../../android/COMPONENTS.md#9-android-132-矩阵搜索与控件边界)。
 
 ### 试用包与离线检查
 
@@ -763,7 +763,7 @@ Release APK SHA-256 为
 
 ## Android 1.4.3 (27) 全局外观与布局 v2
 
-同一轮使用独立无窗口 `qinghui_layout_v2_390`（`emulator-5588`、API 36、1170×2532、480dpi）。应用内容为合成测试数据。页面、控件和布局清单见 [安卓外观 v2](APPEARANCE_V2.md)。
+同一轮使用独立无窗口 `qinghui_layout_v2_390`（`emulator-5588`、API 36、1170×2532、480dpi）。应用内容为合成测试数据。页面、控件和布局清单见 [安卓外观 v2](../../android/APPEARANCE_V2.md)。
 
 ### 试用包与更新链
 
@@ -803,7 +803,7 @@ Release APK SHA-256 为
 | 搜索、重复规则、月历 | 搜索从空输入到命中合成任务，编辑返回后查询仍在。重复机制从说明按钮打开。浅色月视图沿用圆形选中日、轻周线、居中日期与月内展开。 | `evidence/route-search-empty.png`、`evidence/route-search-match.png`、`evidence/route-repeat-help.png`、`evidence/after-month.png` |
 | 外观与字号 | 浅色清爽、深色紧凑、200% 系统字号均检查编辑和快速录入。快速录入弹层覆盖系统栏时，浅色／深色的状态栏图标对比分别为 9.74∶1 和 20.15∶1。恢复了测试设备原字号。 | `evidence/status.json`、`evidence/compact-large-quick.png`、`evidence/compact-large-editor.png` |
 
-Debug、Trial、Release、应用器测 APK、独立黑盒测试 APK 构建通过。JVM 单测 137 项通过。Lint Debug 为 0 个错误、97 个警告和 11 条提示。页面盘点及未直接操作的范围见[安卓外观页目录](APPEARANCE_V2.md)。本轮的设备是模拟器，实体设备和实体机 TalkBack 待复核。
+Debug、Trial、Release、应用器测 APK、独立黑盒测试 APK 构建通过。JVM 单测 137 项通过。Lint Debug 为 0 个错误、97 个警告和 11 条提示。页面盘点及未直接操作的范围见[安卓外观页目录](../../android/APPEARANCE_V2.md)。本轮的设备是模拟器，实体设备和实体机 TalkBack 待复核。
 
 1.4.5 的三组交互器测合计 62/63。矩阵筛选测试仍按旧提示「搜索任务」定位，实际已显示「搜索当前范围」。本版的 500 条性能基准未运行。
 
@@ -819,7 +819,7 @@ Debug、Trial、Release、应用器测 APK、独立黑盒测试 APK 构建通过
 | 今天 → 安排今天 | 日期本地化，候选项按清单显示。选入两条合成任务，把第二条上移并保存，重新进入后两条顺序一致，再逐条移出并保存。 | `evidence/after-plan.png`、`evidence/after-plan-order.png`、`evidence/plan-order.json` |
 | 侧栏 → 目的页 → 系统边缘返回 | 收集箱、今天、未来 7 天、已完成、最近删除、设置、管理、工作、学习、生活、所有任务、搜索共 12 个入口返回同一位置。搜索输入先退键盘。外观先退设置，再回侧栏。200% 字号下管理行返回同高。另在 390 × 504dp 窗口实际向下滚动了 398 px 才看到管理项，进入并返回后行上缘均为 y=1311 px。录屏包含管理页推进和侧栏推回的中间帧。 | `evidence/drawer-progress.json`、`evidence/drawer-scroll-200.json`、`evidence/drawer-scroll-position.json`、`evidence/drawer-motion.mp4` |
 
-本机归档在 `<artifact-root>/android/artifacts/qinghui/1.4.6-30/`。设计依据和后续页面开工的检查项见[侧栏、输入与任务行规则](../DESIGN.md#navigation-and-input-review)。设备使用合成数据，实体机及厂商自有手势仍待复验。
+本机归档在 `<artifact-root>/android/artifacts/qinghui/1.4.6-30/`。设计依据和后续页面开工的检查项见[侧栏、输入与任务行规则](../../DESIGN.md#navigation-and-input-review)。设备使用合成数据，实体机及厂商自有手势仍待复验。
 
 Debug、Trial、Release、Debug 器测、独立黑盒测试 APK 构建成功。JVM 137/137，Lint Debug 为 0 个错误、97 个警告、11 条提示。三组设备交互回归为 63/63，包含矩阵筛选和标题范围提示。
 
@@ -934,7 +934,7 @@ Debug、Trial、Release、Debug 器测、独立黑盒测试 APK 构建成功。J
 | 半屏打开 60 行任务，点第 20 行 | 编辑前触点位于第 20 行。系统键盘尚未移动时，正文保持在触点。键盘上升中仍可见该行。键盘停住后，相邻第 19 行稳定在约 1148 px。第一次打字前，第 20 行的下缘为 1237 px，工具栏上缘为 1314 px。输入的字符落在原行。 |
 | 定向功能回归 | 六个不同的设备用例覆盖设置前进和返回、反向布局及取消、侧栏转场、光标与键盘、详情拖住并反向、快速录入键盘贴合。最终光标改动另在新版 Debug 上复核。144 项 JVM 通过。Debug、Trial 和 Lint 通过，Lint 零错误、98 个警告、12 条提示。 |
 
-签名、覆盖安装、路由、合成样本录屏、逐帧位置和飞书文件回执在 `<artifact-root>/android/artifacts/qinghui/1.7.4-37/evidence/`。代码 `79f9d13`、`55684c8`、`0c7f5b8`，版本 `33c33a7`。本轮设备操作只验证上述功能。今后性能测试由需求方明确发起。[界面手册第 9 页](../../design/ui-guide.html#p9)　[第 10 页](../../design/ui-guide.html#p10)
+签名、覆盖安装、路由、合成样本录屏、逐帧位置和飞书文件回执在 `<artifact-root>/android/artifacts/qinghui/1.7.4-37/evidence/`。代码 `79f9d13`、`55684c8`、`0c7f5b8`，版本 `33c33a7`。本轮设备操作只验证上述功能。今后性能测试由需求方明确发起。[界面手册第 9 页](../../../design/ui-guide.html#p9)　[第 10 页](../../../design/ui-guide.html#p10)
 
 ## 1.7.6（39）侧栏主页与历史记录
 

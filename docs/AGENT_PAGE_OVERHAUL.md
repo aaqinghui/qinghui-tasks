@@ -1,6 +1,6 @@
 # 助手页面改版：共同体验与实现文档
 
-- 状态：已实现并进入 1.10.0/1.11.0 验收包；发布冻结中，待需求方最终验收。历史检查项和文件名保留为规划记录；实际消息/思考/工具行集中在 `AgentMessageContent.kt` / `AgentMessageContent.ets`，审批为 `AgentApprovalSheet`，以源码符号为准。
+- 旧候选冻结状态已被[版本交付记录](DELIVERY.md)取代。工具目录与审批以[工具审计](AGENT_TOOL_AUDIT.md)和共享控制策略为准。
 - 日期：2026-12-09
 - 分支：`feat(both)/agent-page-overhaul`
 - 适用范围：Android、HarmonyOS，共享 Pi Runtime 与协议

@@ -67,14 +67,14 @@ NotificationScheduler -> AlarmManager -> ReminderReceiver
 
 ### 当前需要偿还的债
 
-- `MainActivity.kt` 当前 1847 行，2000 行结构门禁通过；账号、同步、
+- `MainActivity.kt` 的结构检查入口为 `tools/android_main_activity_audit.sh`。账号、同步、
   S3、备份导入导出和冲突处理已收口到 `sync/SyncController.kt`，
   设置导航、文件 launcher、外部日历页面、同步/提醒生命周期、启动深链、侧栏
   和快捷操作/排序/删除弹层也已拆出。剩余结构债是编辑器草稿状态、快速添加/
-  筛选/管理弹层和最终数据刷新接线。
+  筛选/管理弹层。任务主页的数据发布由 `TaskScreenState`、`TaskScreenRefresh` 协调。
 - `TaskDatabase.upsertAll()` 只做增量 upsert；删除标签等批量更新不会清空其它任务。
 - 重复规则和自然语言解析覆盖有限，缺少系统边界测试。
-- Android UI 自动化测试仍不足；关键交互主要依赖 emulator-5556 手工验收。
+- Android JVM 视觉测试覆盖部分场景。交互中间态、设备输入法和真实帧耗时需独立证据，见[测试分层](TEST_AUTOMATION.md)。
 - 优化包启用 R8；验收使用独立 device-tests APK，避免目标包为测试关闭压缩。
 
 ## 3. 目标模块
@@ -111,12 +111,17 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 
 ## 4. 核心写路径
 
-1. Command handler 校验输入。
-2. 在单个本地事务中写 entity、子实体和 `pending_ops`。
-3. 立刻更新 UI 查询，不等待网络。
-4. 同步 worker 按顺序推送 mutation；成功后删除 outbox 项。
-5. 收到服务端新 revision 后增量拉取，按 LWW + tombstone 合并。
-6. 冲突无法自动解决时保留两端版本，交给用户选择。
+旧的 `pending_ops` 通用写入示意已被以下生产路径取代。查故障时依次区分本地提交、主页展示、服务器回执和下一轮重放。
+
+| 边界 | 实际入口 | 应保持的结果 |
+| --- | --- | --- |
+| 保存和展示 | Android `TaskDatabase.save`、`TaskEvents`、`TaskScreenState`，鸿蒙 `TaskRepository`、`TaskChangeBus`、`Index.readTaskScreen` | 本机成功后即可展示，切换工作区后不发布旧读取。刷新失败不能反推写入失败。 |
+| 待推送任务 | Android `HttpTaskPush` 在同步时将 dirty 行暂存到 `task_http_outbox`。鸿蒙 `SyncEngine` 读取 dirty 行，按操作生成稳定 mutationId，恢复意图另存。 | 重试保留同一意图，迟到回执不得确认后来的编辑。两端没有共同的 `pending_ops` 表。 |
+| 拉取与冲突 | 服务端 `httpapi/sync.go` 按工作区 revision 分页。客户端在解析页后按 `syncPullDecision` 判断忽略、确认、冲突或应用。 | 只在整页成功后保存游标。Android 使用 SQLite 事务，鸿蒙逐行提交、失败重读整页。服务端 push 返回的 revision 不替代 pull 游标。 |
+| 元数据 | 分类走 organizer 写入，筛选器走 `/filters/sync`，清单与看板另有 organizer 流。 | 分类与筛选器回执只确认已发送的版本。S3 使用对象 ETag 防止覆盖远端，并须另行保护本地并发编辑。 |
+| 助手与 CLI | 移动端助手经本地宿主审批后调用本地存储。CLI 直接访问 HTTP 服务。 | 两条路径共享业务语义。助手操作记录、HTTP mutation 回执、CLI 幂等键分属不同边界，不能互作成功证明。 |
+
+跨模块改动先查[同步集成](SYNC_INTEGRATION.md)、[用户系统](USER_SYSTEM.md)和[接口](API.md)，验证结果集中放在[交付记录](DELIVERY.md)。后续拆分按[路线图](ROADMAP.md)的操作场景推进。
 
 ## 5. 同步协议
 
@@ -125,7 +130,7 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 - S3：单对象 JSON + ETag 条件写。
 - 外部日历：服务器持有 ICS/CalDAV 凭据；客户端只拉取标准化、只读的展开日程。
 
-### 新增 HTTP
+### HTTP 主链路
 
 - 鉴权：邮箱注册/登录换取可撤销会话，`Authorization: Bearer <session-token>`。
 - 隔离：会话绑定用户和工作区；所有业务查询必须带当前 `workspace_id`。
@@ -133,8 +138,8 @@ tools/android-device-tests/ # R8 优化包独立黑盒验收
 - 标识：`X-Device-Id`，每个待推送 mutation 有 `mutationId`。
 - 拉取：`POST /v1/sync/pull`，从服务端 revision 拉增量。
 - 推送：`POST /v1/sync/push`，携带 `baseRevision` 和有序 mutations。
-- 冲突：409 返回服务端实体；客户端合并后换新 baseRevision 重推。
-- 软删：`deletedAt` tombstone 至少保留 30 天。
+- 冲突：409 返回服务端实体；客户端处理冲突后按实体的新 `baseVersion` 提交。`baseRevision` 仅为请求元数据。
+- 软删：`deletedAt` 标记进入最近删除，`purgedAt` 控制隐藏。展示保留期与服务端物理清理分开，见[数据模型](DATA_MODEL.md)。
 
 具体字段见 `docs/DATA_MODEL.md` 和 `docs/API.md`。
 
@@ -182,12 +187,12 @@ UI state（状态管理 V2）
         v
 TaskRepository + MetadataStore
         |
-        +---- RelationalStore（任务、检查项、提醒、outbox）
+        +---- RelationalStore（任务、检查项、提醒、dirty 与恢复意图）
         +---- Preferences（主题、字号、自动同步）
         +---- Asset Store / HUKS（会话令牌）
         |
         +---- TaskChangeBus -> ReminderService
-        |         +---- ReminderPlan（未来 30 天、实例覆盖、固定时钟）
+        |         +---- ReminderPlan（共享窗口 366 天、实例覆盖、固定时钟）
         |         +---- ReminderRegistry（系统 reminderId 映射）
         |         +---- reminderAgentManager（CLOSE/SNOOZE、Want 深链）
         |

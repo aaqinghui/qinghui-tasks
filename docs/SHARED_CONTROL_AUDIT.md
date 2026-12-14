@@ -3,6 +3,8 @@
 本批审计 Android 与 HarmonyOS 的“控制层”实现：时长、阈值、默认值、顺序、状态机、同步/提醒/重复/筛选语义。
 目标是让 UI 可以各写各的，但这些决定只有一份来源。
 
+任务拉取按 `sync.pullCheckpoint` 要求整页成功，`validPullPage` 与两端解析器通过 `syncPull` 共享向量校验。元数据最低审批级别读取 `agent.explicitMetadataTools`。向量总数以 `python3 tools/check_behavior_vectors.py` 输出为准。该命令检查适配器和 ID，实际行为由两端单测执行。
+
 ## 1. 审计方法
 
 - 三份只读盘点：Android 控制层、HarmonyOS 控制层、共享规则覆盖度对比。
@@ -107,7 +109,7 @@
 1. **返回栈注册**：Compose BackHandler 与 ArkUI `onBackPress` 的注册方式不同；可见返回顺序由共享导航规范约束。
 2. **推送传输**：HarmonyOS 逐任务 mutation 确认回声，Android 按批推送；两端都按共享重试次数处理可重试错误。
 3. **提醒总量**：Android 不设人为全局上限，HarmonyOS 使用 reminderAgent 的 128 条平台上限。
-4. **MainActivity 结构债已收口**：1847 行，2000 行结构门禁通过；同步/提醒生命周期、启动深链、侧栏和快捷操作/排序/删除弹层已拆到独立文件。快速添加、筛选、管理弹层和编辑器草稿状态仍在应用壳，作为后续纯结构优化。
+4. **MainActivity 拆分仍有余项**。同步/提醒生命周期、启动深链、侧栏和快捷操作/排序/删除弹层已拆到独立文件。快速添加、筛选、管理弹层和编辑器草稿状态仍在应用壳，作为后续纯结构优化。
 5. **设备验收**：2026-12-10 已在独立 `emulator-5556`（`qinghui_visual_api36`，Android 16）完成安卓主流程和弹层/系统栏验收；HarmonyOS 未做同批设备验收。
 
 行为级控制项已没有未决项；不能因为共享策略通过就声称界面已经设备验收。
