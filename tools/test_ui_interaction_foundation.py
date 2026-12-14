@@ -139,17 +139,16 @@ class InteractionFoundationTest(unittest.TestCase):
 
     def test_archive_editor_top_and_system_back_share_one_layer(self):
         index = ROOT / "harmony/entry/src/main/ets/pages/Index.ets"
-        source = index.read_text()
-        self.assertIn("onOpenTask: (task: Task) => { this.openEditor(task); }", source)
-        self.assertIn(
-            "onBindBack: (handler: () => void) => { this.editorBack = handler; }",
-            source,
-        )
+        source = tokens(index.read_text())
+        # The board also opens the editor. Only the archive callback proves this route.
+        archive_args = block(source, "CompletedArchivePage({")
+        self.assertEqual(len(locations(archive_args, "onOpenTask: (task: Task) => { this.openEditor(task); }")), 1)
+        editor_args = block(source, "TaskEditorPage({")
+        self.assertEqual(len(locations(editor_args, "onBindBack: (handler: () => void) => { this.editorBack = handler; }")), 1)
         destination_back = block(function_body(index, "Index.pageMap"), ".onBackPressed(() => {")
         self.assertEqual(locations(destination_back, "return this.handleEditorBack() ||"), [0])
 
         editor = ROOT / "harmony/entry/src/main/ets/pages/TaskEditorPage.ets"
-        editor_source = editor.read_text()
         header = function_body(editor, "TaskEditorPage.editorHeader")
         self.assertEqual(len(locations(header, "this.back();")), 1)
         back = function_body(editor, "TaskEditorPage.back")

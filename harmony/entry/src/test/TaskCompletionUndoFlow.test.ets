@@ -153,9 +153,18 @@ export default function taskCompletionUndoFlowTest() {
       await store.started;
       page.generation = 2;
       store.generation = 2;
+      // Simulate the account-clear event. Stale A must not reappear before B loads.
+      page.tasks = [];
+      page.pendingCount = 0;
+      store.rows = [new Task('b', '任务 B')];
       store.releasePause();
       await oldAccountRead;
+      expect(page.tasks.length).assertEqual(0);
+      expect(page.pendingCount).assertEqual(0);
+      await page.reload();
       expect(page.tasks.length).assertEqual(1);
+      expect(page.tasks[0].id).assertEqual('b');
+      expect(page.pendingCount).assertEqual(1);
       expect(page.tasks[0].completed).assertFalse();
       expect(store.setCompleted(target, false, 1, undoVersion) === undefined).assertTrue();
     });
