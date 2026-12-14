@@ -354,8 +354,9 @@ struct Index {
     }
   };
   private readonly keyboardDidHideListener = (_info: window.KeyboardInfo): void => {
+    const assistantOwned = this.keyboardSession.assistantOwned();
     if (this.keyboardSession.consumeDidHide()) {
-      this.clearKeyboardSessionUi();
+      this.clearKeyboardSessionUi(assistantOwned);
     }
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
@@ -630,18 +631,17 @@ struct Index {
 
   private finishKeyboardSession(): void {
     if (!this.keyboardSession.visible()) { return; }
+    const assistantOwned = this.keyboardSession.assistantOwned();
     this.keyboardSession.forceDidHide();
-    this.clearKeyboardSessionUi();
+    this.clearKeyboardSessionUi(assistantOwned);
   }
 
-  private clearKeyboardSessionUi(): void {
-    if (!this.keyboardSession.visible() && !this.keyboardVisible) {
-      this.clearKeyboardFinishFallback();
-      return;
-    }
+  private clearKeyboardSessionUi(assistantOwned: boolean): void {
+    // Back may arrive between willShow and the first positive height.
+    // The session was valid even if the bottom bar never disappeared.
     // Clear focus after the IME animation. Transferring it during the animation can
     // trigger a second avoidance pass, or steal focus from a newly opened subpage.
-    const clearFocus = !this.keyboardSession.assistantOwned() || this.isAssistantConversation();
+    const clearFocus = !assistantOwned || this.isAssistantConversation();
     this.keyboardVisible = false;
     this.clearKeyboardFinishFallback();
     if (clearFocus) {
@@ -669,6 +669,11 @@ struct Index {
   }
 
   private async requestKeyboardHide(): Promise<void> {
+    if (!this.keyboardSession.visible() && this.agentComposerActive && this.isAssistantConversation()) {
+      // A hardware keyboard or an interrupted focus request may never emit didHide.
+      this.getUIContext().getFocusController().clearFocus();
+      return;
+    }
     const sessionId = this.keyboardSession.sessionId();
     this.keyboardSession.onWillHide();
     try {

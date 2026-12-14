@@ -1,3 +1,6 @@
+// Render assistant messages and start press feedback only after recognition.
+// See docs/AGENT_PAGE_UX.md and HarmonyOS components/AgentMessageContent.ets.
+// Approval matching follows the shared QhInteractionRules contract.
 package com.qinghui.tasks
 
 import androidx.compose.animation.core.Animatable

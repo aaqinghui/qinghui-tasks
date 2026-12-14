@@ -139,7 +139,7 @@ export class AgentChatMessage {
   toolRenderKey(pendingId: string): string {
     return this.toolCalls.map((call: AgentToolCallView) =>
       JSON.stringify([call.callId, call.status, call.awaitsApproval(pendingId) ? 'approval' : '',
-        call.resultSummary, call.error, call.result?.taskId ?? ''])).join('|');
+        call.inputSummary, call.resultSummary, call.error, call.result?.taskId ?? ''])).join('|');
   }
 
   constructor(

@@ -1,3 +1,6 @@
+// Map tool snapshots to visible states. Terminal results outrank stale consent.
+// See docs/AGENT_PAGE_UX.md and HarmonyOS components/AgentMessageContent.ets.
+// Approval matching follows the shared QhInteractionRules contract.
 package com.qinghui.tasks
 
 import com.qinghui.tasks.agent.AgentToolCatalog

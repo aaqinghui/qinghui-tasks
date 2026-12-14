@@ -57,6 +57,16 @@ class AgentKeyboardHostHarness {
 
 export default function agentKeyboardHostTest() {
   describe('AgentKeyboardHost', () => {
+    it('clearsFocusWhenDismissedBeforeTheFirstHeight', 0, () => {
+      const host = new AgentKeyboardHostHarness();
+      host.focusComposer();
+      host.willShow();
+      host.willHide();
+      host.didHide();
+      expect(host.clearedFocus).assertEqual(1);
+      expect(host.keyboardVisible).assertFalse();
+    });
+
     it('doesNotRemoveBottomBarForFocusOrWillShowAlone', 0, () => {
       const host = new AgentKeyboardHostHarness();
       host.focusComposer();

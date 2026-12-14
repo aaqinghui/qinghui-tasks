@@ -10,6 +10,9 @@ export default function agentToolDisplayTest() {
       expect(call.awaitsApproval('id')).assertTrue();
       expect(call.awaitsApproval('other')).assertFalse();
       expect(message.toolRenderKey('') !== pending).assertTrue();
+      call.inputSummary = 'preview';
+      expect(message.toolRenderKey('id') !== pending).assertTrue();
+      call.inputSummary = '';
       call.status = 'running';
       expect(call.statusLabel()).assertEqual('执行中');
       call.status = 'done';
