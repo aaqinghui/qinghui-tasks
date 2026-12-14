@@ -1226,8 +1226,25 @@ struct Index {
     const hidden: string[] = restore ? await AppPreferences.shared().hiddenDrawerFilters(workspace) : [];
     if (!valid()) { return; }
 
-    // Publish source rows and their derived view in one turn, without intervening awaits.
     const sanitized = sanitizeSavedFilters(filters, projects, categories, tags);
+    // Resolve the restored project's legacy preference before the first projection.
+    // A concurrent manual sort takes precedence over a slow preference read.
+    if (!this.taskSortSettings.has(workspace)) {
+      const project = restore ? concreteProjectId(resolveTaskHome(home, projects, categories, sanitized).view) :
+        this.taskOrderProjectId();
+      const revision = this.taskSortReadRevision;
+      try {
+        const loaded = await this.readTaskSortSettings(workspace, project);
+        if (valid() && revision === this.taskSortReadRevision && !this.taskSortSettings.has(workspace)) {
+          this.cacheTaskSortSettings(workspace, loaded);
+        }
+      } catch (_) {
+        console.warn('QH task sort preference read failed');
+      }
+      if (!valid()) { return; }
+    }
+
+    // Publish source rows and their derived view in one turn, without intervening awaits.
     const activeProjects = new Set<string>(projects.filter((project: TaskProject) => !project.archived)
       .map((project: TaskProject) => project.id));
     this.tasks = tasks;
@@ -1287,9 +1304,6 @@ struct Index {
       !this.tags.some((tag: TaskTag) => tag.id === this.matrixTagId)) {
       this.matrixTagId = 'all';
     }
-    if (await this.loadTaskSortMode(generation) && valid()) {
-      this.projectCurrentTaskView(today);
-    }
     console.info(
       `QH task reload: ${this.selectedView.title} active=${this.viewData.activeCount()} ` +
       `tasks=${this.tasks.length}`
@@ -1329,6 +1343,19 @@ struct Index {
     return read;
   }
 
+  private cacheTaskSortSettings(workspace: string, loaded: TaskSortSettings): TaskSortSettings {
+    const settings = loaded.needsMigration ? new TaskSortSettings(loaded.mode, loaded.manualProjects) : loaded;
+    this.taskSortSettings.set(workspace, settings);
+    if (loaded.needsMigration) {
+      this.writeTaskSortSettings(workspace, settings).catch(() => {
+        // Keep the old preferences available for retry on the next load.
+        if (this.taskSortSettings.get(workspace) === settings) { this.taskSortSettings.delete(workspace); }
+        console.warn('QH task sort preference migration will retry');
+      });
+    }
+    return settings;
+  }
+
   private async loadTaskSortMode(generation: number): Promise<boolean> {
     const revision = ++this.taskSortReadRevision;
     const projectId = this.taskOrderProjectId();
@@ -1340,15 +1367,7 @@ struct Index {
       if (revision !== this.taskSortReadRevision || !this.sameTaskSortView(workspace, projectId, generation)) {
         return false;
       }
-      const settings = loaded.needsMigration ? new TaskSortSettings(loaded.mode, loaded.manualProjects) : loaded;
-      this.taskSortSettings.set(workspace, settings);
-      if (loaded.needsMigration) {
-        this.writeTaskSortSettings(workspace, settings).catch(() => {
-          // Keep the old preferences available for retry on the next load.
-          if (this.taskSortSettings.get(workspace) === settings) { this.taskSortSettings.delete(workspace); }
-          console.warn('QH task sort preference migration will retry');
-        });
-      }
+      const settings = this.cacheTaskSortSettings(workspace, loaded);
       const mode = this.projectedTaskSortMode(settings);
       const changed = this.taskSortMode !== mode;
       this.taskSortMode = mode;

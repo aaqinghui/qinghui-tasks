@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskWorkspace
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -37,6 +39,18 @@ class TaskScreenRefreshTest {
         var generation = 1L
         assertFalse(gate.refresh({ generation }, { generation++ }) { fail() })
         assertFalse(gate.refresh({ generation }, { fail() }) { fail() })
+    }
+
+    @Test fun conflictQueryCannotOverwriteANewerResultOrOpenForOldAccount() = runBlocking {
+        val generation = TaskWorkspace.generation.value
+        val state = TaskScreenState(generation)
+        val fresh = Task(id = "new", title = "new")
+        assertFalse(state.reloadConflicts {
+            assertTrue(state.reloadConflicts { listOf(fresh) })
+            emptyList()
+        })
+        assertEquals(listOf(fresh), state.conflicts)
+        assertFalse(TaskScreenState(generation - 1).reloadConflicts { error("stale") })
     }
 
     @Test fun failedReadLeavesPriorResultAndAllowsRetry() = runBlocking {

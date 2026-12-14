@@ -98,7 +98,7 @@ internal fun SettingsShellHost(
     externalCalendarController: ExternalCalendarController,
     coveredByArchive: Boolean,
     onOpenCompletedTasks: () -> Unit,
-    onRefreshConflicts: suspend () -> Unit,
+    onRefreshConflicts: suspend () -> Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -148,8 +148,15 @@ internal fun SettingsShellHost(
             onOpenS3 = { state.dispatch(SettingsNavigationAction.OpenS3) },
             onOpenConflicts = {
                 scope.launch {
-                    onRefreshConflicts()
-                    state.dispatch(SettingsNavigationAction.OpenConflicts)
+                    try {
+                        if (onRefreshConflicts() && state.navigation === navigation) {
+                            state.dispatch(SettingsNavigationAction.OpenConflicts)
+                        }
+                    } catch (_: android.database.sqlite.SQLiteException) {
+                        if (state.navigation === navigation) {
+                            android.widget.Toast.makeText(context, "任务列表刷新失败，请重试。", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             },
             onHttpAutoSyncChanged = syncController::setHttpAutoSync,

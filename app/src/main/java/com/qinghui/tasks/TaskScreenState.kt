@@ -15,7 +15,7 @@ import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskScreenData
 import com.qinghui.tasks.data.TaskWorkspace
 
-internal class TaskScreenState(generation: Long) {
+internal class TaskScreenState(private val generation: Long) {
     private val refresh = TaskScreenRefresh(generation)
     var tasks by mutableStateOf<List<Task>>(emptyList())
         private set
@@ -47,9 +47,29 @@ internal class TaskScreenState(generation: Long) {
         hiddenKeys = hidden
     }
 
+    private var conflictRevision = 0L
+    private var fullRevision = 0L
+
+    // Opening conflicts must not wait on calendar caches. Never replace a more
+    // recent full refresh with an earlier independent query.
+    suspend fun reloadConflicts(read: suspend () -> List<Task>): Boolean {
+        if (generation != TaskWorkspace.generation.value) return false
+        // A full read that began before this request must not win just because
+        // it finishes first. Its retry will read at least as recent a snapshot.
+        refresh.invalidate()
+        val revision = ++conflictRevision
+        val priorFull = fullRevision
+        val rows = read()
+        if (generation != TaskWorkspace.generation.value) return false
+        if (revision != conflictRevision) return false
+        if (priorFull == fullRevision) conflicts = rows
+        return true
+    }
+
     suspend fun reload(read: suspend () -> TaskScreenData): Boolean =
         refresh.refresh({ TaskWorkspace.generation.value }, read) { data ->
             tasks = data.tasks
+            fullRevision++
             conflicts = data.conflicts
             categories = data.categories
             projects = data.projects

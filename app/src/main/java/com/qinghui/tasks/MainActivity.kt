@@ -321,9 +321,7 @@ private fun QinghuiApp(
     var organizerRefresh by remember { mutableStateOf(0) }
     val projectFolders by screen::folders
     val savedFilters by screen::filters
-    val hiddenFilterKeys by screen::hiddenKeys
     val kanbanStatuses by screen::statuses
-    val conflictTasks by screen::conflicts
     var taskTab by rememberSaveable(workspaceGeneration) {
         mutableStateOf(restoredTaskTab(initialUiState.tab))
     }
@@ -1134,7 +1132,7 @@ private fun QinghuiApp(
                 selectedProjectId = selectedProjectId,
                 selectedTab = taskTab,
                 savedFilters = savedFilters,
-                hiddenFilterKeys = hiddenFilterKeys,
+                hiddenFilterKeys = screen.hiddenKeys,
                 activeFilterId = activeFilterId,
                 taskRoutesActive = mainSection == MainSection.Tasks,
                 onNavigate = { destination -> selectDrawerHome {
@@ -1177,13 +1175,15 @@ private fun QinghuiApp(
                 syncUi = syncUi,
                 s3Settings = s3Settings,
                 httpSettings = httpSettings,
-                conflictTasks = conflictTasks,
+                conflictTasks = screen.conflicts,
                 projects = projects,
                 categories = categories,
                 kanbanStatuses = kanbanStatuses,
                 externalCalendarController = externalCalendarController,
                 coveredByArchive = showCompletedTasks, onOpenCompletedTasks = { showCompletedTasks = true },
-                onRefreshConflicts = { refresh() },
+                onRefreshConflicts = {
+                    screen.reloadConflicts { repository.all(includeDeleted = true).filter { it.hasHttpSyncConflict } }
+                },
             )
 
             PlanningScreensHost(
@@ -1214,7 +1214,7 @@ private fun QinghuiApp(
                         showManagement = false
                         managedResult = true
                     },
-                    hiddenFilterKeys = hiddenFilterKeys,
+                    hiddenFilterKeys = screen.hiddenKeys,
                     onFilterVisibility = { key, visible ->
                         screen.updateFilters(hidden = taskFilterStore.setVisible(key, visible))
                     },
