@@ -6,6 +6,28 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 
 只重新构建并签名当前已有提交时，按纯构建处理：不运行单测、Hypium、Lint 或设备用例。只有源码、资源或行为有改动，或需求方明确要求测试时，才进入 `AGENTS.md` 第 5 节的测试门禁。默认不运行真机或模拟器；设备检查只在需求方当轮明确要求时执行。
 
+## DeepSeek Flash 执行队列 F01/F02/F06 · 本地候选
+
+在独立 worktree `aaqinghui/feat-both-completion-assistant`（基线 `1434f474`）依次完成 F01、F02、F06。三项只补页面状态/宿主回归和最小单点校验，不新增产品功能，不改同步协议、数据模型或共享参数。未推送、未打 tag、未发布。
+
+| 任务 | 提交 | 改动与自动结果 |
+| --- | --- | --- |
+| F01 任务完成与撤销 | `4655236c` | Android 用真实 SQLite、`TaskScreenState`、`TaskCommandCoordinator` 复现旧读取停住→完成 A→两次通知→撤销→放行，断言最终一条未完成 A、撤销只写一次、重放回执被 `canApplyCompletionUndo` 拒绝、换工作区后旧读取不发布。鸿蒙用 `TaskScreenRefresh` 和同一顺序的页面状态替身，版本守卫 `completionVersionMatches` 进入 `TaskRepository.setCompletionForTarget`。 |
+| F02 助手键盘与返回 | `748b5ab6` | Android `AgentConversationViewportTest` 增加键盘关闭未结束就重开、子页占用键盘后返回、旧视口回调迟到三组序列，断言草稿可见、会话未重建、历史阅读锚点不变。鸿蒙 `AgentKeyboardHost.test.ets` 用生产 `AgentKeyboardSession` 驱动与 `Index` 相同的宿主值，覆盖关闭中重开、子页键盘、迟到 `didHide`。 |
+| F06 返回栈 | `7392f9cf` | Android 覆盖归档覆盖设置子页后的逐级返回；编辑层顶部返回/系统返回各只关一层，取消预测返回手势保持编辑层和归档滚动位置；生产 `CompletedTasksArchiveScreen` 加 `PageTransition` 的系统返回只消费一次。鸿蒙 `ReturnStack.test.ets` 用生产 `ChildNavigation` 验证编辑层逐层关闭不改变归档路由和栈顶。共享接线检查锁定归档打开编辑及 `editorBack`/`back` 路径。 |
+
+| 本地检查 | 结果 |
+| --- | --- |
+| 最终树 Android | `:app:testDebugUnitTest` 397 项通过，`:app:assembleDebug` 通过，`:app:lintDebug` 0 错误。 |
+| 最终树 HarmonyOS | `hvigorw test` 591 项通过，`assembleHap` 通过（未签名 Debug HAP）。 |
+| 共享层 | `test_ui_actions.py` 8 项、`test_ui_presentations.py` 5 项、`test_ui_visual_ownership.py` 7 项、`test_ui_interaction_foundation.py` 11 项通过。 |
+| 构建输入 | 三个任务提交后的最终工作树 `7392f9cf`；测试和构建均在该树执行。 |
+
+- 未做设备验收，未观察 Android 输入法实机行为、鸿蒙软键盘动画或返回手势收口，也未测量帧耗时。
+- F02 的鸿蒙宿主测试使用与 `Index` 相同输入的生产 `AgentKeyboardSession` 和宿主值替身，没有实例化 `Index` 页面；Android 的 IME 焦点清理仍由 `AgentPage` 的 `LaunchedEffect` 承担，未在本批模拟出可复现的迟到焦点缺陷。
+- F06 未断言编辑层关闭后的 Compose/Touch 焦点恢复；鸿蒙取消返回手势由 ArkUI 系统转场处理，未在 JVM/Hypium 中模拟。若技术负责人要求覆盖焦点和手势取消，需要单独的设备走查或页面级测试宿主。
+- F01/F02/F06 均未改动重试次数、动效时长、同步窗口或数据字段；不存在需要协议/迁移评审的兼容方案。
+
 ## 全局工程审查与同步修正 · 本地候选
 
 范围从 `21bef183` 到 `b16b893c`。按生产路径抽查双端客户端、Go 服务、CLI、助手、管理后台、iOS 核心、CI 与文档。未逐行审完全部源码。风险依据和后续验收见[执行队列](ROADMAP.md#deepseek-flash-执行队列)，实际写入路径见[架构](ARCHITECTURE.md#4-核心写路径)。
