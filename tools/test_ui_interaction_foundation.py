@@ -137,6 +137,27 @@ class InteractionFoundationTest(unittest.TestCase):
             system_back, "if (!this.editorNavigation.dismissLayer(this.editorNavigation.route)) { this.back(); }",
         ))
 
+    def test_harmony_scrim_and_ime_have_one_geometry_owner(self):
+        root = ROOT / "harmony/entry/src/main/ets"
+        index = (root / "pages/Index.ets").read_text()
+        chat = (root / "components/AgentPage.ets").read_text()
+        self.assertIn("KeyboardAvoidMode.RESIZE :", index)
+        self.assertNotIn("keyboardInset", index + chat)
+        self.assertIn("message.toolRenderKey(this.pendingApprovalCallId())", chat)
+        for name in ("QhDialogWindow", "QhModalFrame", "QhMenu", "QhAgentModelMenu", "QhTaskDetailSheet"):
+            with self.subTest(host=name):
+                host = (root / "components" / (name + ".ets")).read_text()
+                self.assertNotIn("QhSystemBarScrim.", host)
+                self.assertNotIn("setWindowSystemBarProperties", host)
+        drawer = (root / "components/QhDrawerHost.ets").read_text()
+        mask = drawer.split(".drawerScrim)", 1)[1].split(".hitTestBehavior", 1)[0]
+        self.assertIn("SafeAreaEdge.TOP", mask)
+        self.assertIn("SafeAreaEdge.BOTTOM", mask)
+        self.assertIn(".opacity(this.progress)", mask)
+        dialog = (root / "components/QhDialogWindow.ets").read_text()
+        bottom = dialog.split("alignment: DialogAlignment.Bottom,", 1)[1].split("onDidDisappear:", 1)[0]
+        self.assertIn("cornerRadius: 0", bottom)
+
     def test_archive_editor_top_and_system_back_share_one_layer(self):
         index = ROOT / "harmony/entry/src/main/ets/pages/Index.ets"
         source = tokens(index.read_text())

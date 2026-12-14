@@ -456,3 +456,7 @@ Material 容器从 Surface 和 Line 生成中性层次，动态取色直接使�
 任务详情、范围切换、排期、拖动与完成继续调用原来的状态及回调。全局搜索的触控热区
 随结果卡增高，页内结果仍随各主分区的内容样式。试用包和本轮离线验证见
 [Android 设备验收](../archive/android/DEVICE_ACCEPTANCE.md#android-132-23-矩阵搜索与控件边界)。
+
+### 助手与分组交互修正
+
+AI 回复使用 `AgentMessageContent`，只在长按识别时启动矩形扩散。终态优先于旧审批。任务列表的 `QhSectionHeader` 将折叠操作与数量放在一起，日历保留原布局。见[共同体验](../AGENT_PAGE_UX.md)和[遮罩](../UI_SCRIM.md)。

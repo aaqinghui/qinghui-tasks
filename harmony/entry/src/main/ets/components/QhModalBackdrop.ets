@@ -9,6 +9,7 @@ export struct QhModalBackdrop {
 
   build() {
     Column().width('100%').height('100%').backgroundColor(this.fill ?? qhColors(this.dark).scrim)
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
       .opacity(this.progress).onClick(this.onDismiss).accessibilityLevel('no')
   }
 }

@@ -165,7 +165,7 @@ export class QhInteractionRules {
       case 'bottomSheet': return true;
       case 'dialog': return true;
       case 'taskDetail': return true;
-      case 'drawer': return false;
+      case 'drawer': return true;
       case 'bottomMenu': return true;
       case 'systemDialog': return true;
       default: return true;
@@ -177,11 +177,16 @@ export class QhInteractionRules {
       case 'bottomSheet': return false;
       case 'dialog': return true;
       case 'taskDetail': return false;
-      case 'drawer': return false;
+      case 'drawer': return true;
       case 'bottomMenu': return false;
       case 'systemDialog': return true;
       default: return true;
     }
+  }
+
+  // Runtime pending means queued, not consent. A committed result wins over a stale approval.
+  static agentAwaitsApproval(status: string, write: boolean, matched: boolean): boolean {
+    return write && matched && ['pending', 'waiting', 'running', 'sleeping', 'unknown'].indexOf(status) >= 0;
   }
 
   static agentFollowLatest(following: boolean, userScrollFinished: boolean, distanceToEndVp: number): boolean {

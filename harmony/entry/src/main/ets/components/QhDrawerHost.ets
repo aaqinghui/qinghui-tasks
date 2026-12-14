@@ -21,8 +21,8 @@ export struct QhDrawerHost {
 
   private widthVp(): number { return Math.min(QhControlPolicy.drawerWidth, Math.max(1, this.viewport - QhControl.minTouch)); }
 
-  // The drawer panel covers both edges; the shared scrim table keeps the system
-  // bars panel-coloured, so this host does not register a bar tint.
+  // Expand only the moving backgrounds. Content and touch targets stay safe;
+  // the exposed strip under both system bars follows the same drag fraction.
   aboutToAppear(): void { this.progress = this.open ? 1 : 0; }
   aboutToDisappear(): void { this.motion.cancel(); }
 
@@ -79,11 +79,14 @@ export struct QhDrawerHost {
       // Place both surfaces on one moving strip. Their common edge stays joined throughout a drag.
       Row() {
         Stack() { this.panel() }.id('drawer-panel').width(this.widthVp()).height('100%').flexShrink(0)
+          .backgroundColor(qhColors(this.dark).surface)
+          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
           .hitTestBehavior(this.open ? HitTestMode.Default : HitTestMode.None)
           .accessibilityLevel(this.open ? 'auto' : 'no-hide-descendants')
         Stack() {
           this.destination()
           Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).drawerScrim)
+            .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
             .opacity(this.progress).hitTestBehavior(this.open ? HitTestMode.Block : HitTestMode.None)
             .onClick(() => { this.onOpenChange(false); }).accessibilityLevel('no')
         }.id('drawer-destination').width(this.viewport).height('100%').flexShrink(0)
@@ -92,7 +95,7 @@ export struct QhDrawerHost {
       }.width(this.widthVp() + this.viewport).height('100%')
       .translate({ x: (this.progress - 1) * this.widthVp() })
     }
-    .width('100%').height('100%').clip(true).backgroundColor(qhColors(this.dark).canvas)
+    .width('100%').height('100%').backgroundColor(qhColors(this.dark).canvas)
     .onSizeChange((_old, size) => { this.viewport = Number(size.width); })
     .priorityGesture(PanGesture({ direction: PanDirection.Horizontal, distance: QhControlPolicy.drawerSlop }).tag('task-drawer-pan')
       .onActionStart((event: GestureEvent) => {

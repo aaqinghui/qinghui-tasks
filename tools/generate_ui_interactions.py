@@ -426,6 +426,10 @@ internal data class CompletionTarget(val id: String, val occurrenceDate: String)
 internal object QhInteractionRules {
 {constants}
 
+    // Runtime pending means queued, not consent. A committed result wins over a stale approval.
+    fun agentAwaitsApproval(status: String, write: Boolean, matched: Boolean): Boolean =
+        write && matched && status in setOf("pending", "waiting", "running", "sleeping", "unknown")
+
     fun agentFollowLatest(following: Boolean, userScrollFinished: Boolean, distanceToEndDp: Float): Boolean =
         if (userScrollFinished) distanceToEndDp <= agentScrollFollowThresholdDp else following
 
@@ -646,6 +650,11 @@ export class QhInteractionRules {
 {scrimNavigationCases}
       default: return true;
     }
+  }
+
+  // Runtime pending means queued, not consent. A committed result wins over a stale approval.
+  static agentAwaitsApproval(status: string, write: boolean, matched: boolean): boolean {
+    return write && matched && ['pending', 'waiting', 'running', 'sleeping', 'unknown'].indexOf(status) >= 0;
   }
 
   static agentFollowLatest(following: boolean, userScrollFinished: boolean, distanceToEndVp: number): boolean {
@@ -870,7 +879,7 @@ def outputs(platform, design):
         "calendarMonthTitleFontSize", "calendarMonthEntrySortKey",
         "settingsHomeLabel", "settingsHomeSectionTitle", "completedInCurrentWeek", "trashRetentionLabel",
         "trashRestoreSuccess", "accountIdentityChanges", "accountSyncRequiresRiskConfirmation",
-        "accountOfflineWarning", "accountOfflineMessage", "agentFollowLatest",
+        "accountOfflineWarning", "accountOfflineMessage", "agentFollowLatest", "agentAwaitsApproval",
     }
     if set(cases) != functions:
         raise ValueError("交互用例须覆盖全部公开决策")

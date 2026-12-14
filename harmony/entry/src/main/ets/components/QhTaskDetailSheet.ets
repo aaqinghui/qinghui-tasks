@@ -6,7 +6,6 @@ import { dragFraction, editSheetHeight } from '../data/DirectManipulation';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 import { QhMotion, qhColors } from '../theme/QinghuiTheme';
-import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
 import { qhRole } from '../theme/AppearanceTheme';
 
 class DetailRevealFrame extends FrameCallback {
@@ -50,7 +49,6 @@ export struct QhTaskDetailSheet {
   private revealMotion: QhProgressMotion = new QhProgressMotion();
   private scrimMotion: QhProgressMotion = new QhProgressMotion();
   private scrimCloseTimer: number = -1;
-  private scrimId: number = 0;
   private hostWindow: window.Window | undefined = undefined;
   private systemInsetsChanged = (change: window.AvoidAreaOptions): void => {
     if (change.type === window.AvoidAreaType.TYPE_SYSTEM ||
@@ -66,9 +64,6 @@ export struct QhTaskDetailSheet {
 
   async aboutToAppear(): Promise<void> {
     this.mounted = true;
-    this.scrimId = QhSystemBarScrim.register(0,
-      QhInteractionRules.scrimTintsStatusBar('taskDetail'),
-      QhInteractionRules.scrimTintsNavigationBar('taskDetail'));
     try {
       const win = await window.getLastWindow(this.getUIContext().getHostContext() as common.UIAbilityContext);
       if (!this.mounted) { return; }
@@ -89,7 +84,6 @@ export struct QhTaskDetailSheet {
       this.scrimCloseTimer = -1;
     }
     this.mounted = false;
-    QhSystemBarScrim.release(this.scrimId);
     if (this.hostWindow) {
       try { this.hostWindow.off('keyboardWillShow', this.willShow); } catch (_) {}
       try { this.hostWindow.off('keyboardDidShow', this.didShow); } catch (_) {}
@@ -107,12 +101,6 @@ export struct QhTaskDetailSheet {
       this.systemTop = context.px2vp(system.topRect.height);
       this.systemBottom = context.px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height));
     } catch (_) {}
-  }
-
-  @Monitor('fraction', 'keyboardReveal', 'editing', 'expanded', 'expandImmediately')
-  updateScrimBars(): void {
-    if (!this.mounted) { return; }
-    QhSystemBarScrim.update(this.scrimId, this.detailScrimAlpha());
   }
 
   // The scrim owns a short fade that is independent of the panel travel. A
@@ -138,11 +126,9 @@ export struct QhTaskDetailSheet {
     this.scrimMotion.settle(this.getUIContext(), this.scrimProgress, target, QhInteractionRules.scrimMillis, 'ease-out',
       (value: number) => {
         this.scrimProgress = value;
-        QhSystemBarScrim.update(this.scrimId, this.detailScrimAlpha());
       },
       () => {
         this.scrimProgress = target;
-        QhSystemBarScrim.update(this.scrimId, this.detailScrimAlpha());
       });
   }
 
@@ -249,7 +235,9 @@ export struct QhTaskDetailSheet {
     Stack({ alignContent: Alignment.Bottom }) {
       Stack() {
         QhModalBackdrop({ dark: this.dark, fill: Color.Black, onDismiss: this.onBack })
-      }.width('100%').height('100%').opacity(this.detailScrimAlpha())
+      }.width('100%').height('100%')
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .opacity(this.detailScrimAlpha())
       Column() {
         Row().width(1).height(1).opacity(0).focusable(true).focusOnTouch(false).defaultFocus(true)
           .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
@@ -273,6 +261,7 @@ export struct QhTaskDetailSheet {
       })
       .translate({ y: (1 - this.revealProgress) * this.heightNow() })
       .opacity(this.ready && this.available > 0 ? 1 : 0)
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
       .clip(true).backgroundColor(qhColors(this.dark).surface)
       .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
         topRight: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius })
@@ -286,7 +275,7 @@ export struct QhTaskDetailSheet {
               this.fraction * travel >= Math.min(QhControlPolicy.detailThresholdMin, travel / 2));
           }
         }).onActionCancel(() => { if (this.dragging) { this.settle(false); } }))
-    }.width('100%').height('100%').clip(true)
+    }.width('100%').height('100%')
     .onAreaChange((_old: Area, area: Area) => { this.resize(area); })
   }
 }

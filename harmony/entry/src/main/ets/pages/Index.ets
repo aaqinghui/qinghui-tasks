@@ -331,9 +331,8 @@ struct Index {
       this.onKeyboardSessionStarted();
     }
     if (height > 0) {
-      this.applyKeyboardInset();
+      this.keyboardVisible = true;
     } else if (!this.keyboardLifecycleSupported) {
-      this.keyboardInset = 0;
       this.finishKeyboardSession();
     } else {
       // Keep ownership until didHide. Clearing on blur would make the shell expand
@@ -345,8 +344,6 @@ struct Index {
     if (this.keyboardSession.onWillShow(
       this.isAssistantConversation(), this.agentComposerActive)) {
       this.onKeyboardSessionStarted();
-    } else {
-      this.applyKeyboardInset();
     }
   };
   private readonly keyboardWillHideListener = (_info: window.KeyboardInfo): void => {
@@ -357,8 +354,9 @@ struct Index {
     }
   };
   private readonly keyboardDidHideListener = (_info: window.KeyboardInfo): void => {
+    const assistantOwned = this.keyboardSession.assistantOwned();
     if (this.keyboardSession.consumeDidHide()) {
-      this.clearKeyboardSessionUi();
+      this.clearKeyboardSessionUi(assistantOwned);
     }
   };
   private readonly syncListener: SyncStatusListener = (outcome: SyncOutcome): void => {
@@ -437,7 +435,6 @@ struct Index {
   @Local agentComposerActive: boolean = false;
   @Local agentBackSignal: number = 0;
   @Local keyboardVisible: boolean = false;
-  @Local keyboardInset: number = 0;
   private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local mainSections: string[] = MainSection.defaults();
@@ -571,7 +568,6 @@ struct Index {
     this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
     this.shellWindow?.off('keyboardWillHide', this.keyboardWillHideListener);
     this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
-    this.keyboardInset = 0;
     this.keyboardSession.forceDidHide();
     this.clearKeyboardFinishFallback();
     this.shellWindow = undefined;
@@ -617,54 +613,36 @@ struct Index {
 
   @Monitor('activeSection', 'agentPageOpen', 'editorOpen', 'settingsForm', 'childNavigation.route')
   updateKeyboardAvoidMode(): void {
-    // The shell owns the assistant inset below. Letting Navigation resize the page
-    // too would move the title and outer background during the IME transition.
-    const closingAssistantIme = this.activeSection === MainSection.assistant &&
-      this.keyboardSession.assistantOwned();
-    this.getUIContext().setKeyboardAvoidMode(
-      this.isAssistantConversation() || closingAssistantIme
-        ? KeyboardAvoidMode.NONE : KeyboardAvoidMode.RESIZE_WITH_CARET);
+    // ArkUI owns the one animated viewport resize. RESIZE_WITH_CARET would
+    // also pan to the caret; a raw keyboard padding would count the inset twice.
+    this.getUIContext().setKeyboardAvoidMode(this.isAssistantConversation()
+      ? KeyboardAvoidMode.RESIZE : KeyboardAvoidMode.RESIZE_WITH_CARET);
   }
 
   private onKeyboardSessionStarted(): void {
     this.clearKeyboardFinishFallback();
-    this.applyKeyboardInset();
-    this.keyboardVisible = true;
     this.updateKeyboardAvoidMode();
-  }
-
-  private applyKeyboardInset(): void {
-    this.keyboardInset = this.keyboardSession.composerOwned() && this.keyboardSession.heightPx() > 0
-      ? this.getUIContext().px2vp(this.keyboardSession.heightPx()) : 0;
   }
 
   @Monitor('agentComposerActive')
   onAgentComposerActiveChanged(): void {
-    // Focus can be delivered just after keyboardWillShow. Claim the active keyboard
-    // for the composer without waiting for another height event.
-    if (this.agentComposerActive &&
-      this.keyboardSession.claimComposer(this.isAssistantConversation(), true)) {
-      this.applyKeyboardInset();
-    }
+    this.keyboardSession.claimComposer(this.isAssistantConversation(), this.agentComposerActive);
   }
 
   private finishKeyboardSession(): void {
     if (!this.keyboardSession.visible()) { return; }
+    const assistantOwned = this.keyboardSession.assistantOwned();
     this.keyboardSession.forceDidHide();
-    this.clearKeyboardSessionUi();
+    this.clearKeyboardSessionUi(assistantOwned);
   }
 
-  private clearKeyboardSessionUi(): void {
-    if (!this.keyboardSession.visible() && !this.keyboardVisible) {
-      this.keyboardInset = 0;
-      this.clearKeyboardFinishFallback();
-      return;
-    }
+  private clearKeyboardSessionUi(assistantOwned: boolean): void {
+    // Back may arrive between willShow and the first positive height.
+    // The session was valid even if the bottom bar never disappeared.
     // Clear focus after the IME animation. Transferring it during the animation can
     // trigger a second avoidance pass, or steal focus from a newly opened subpage.
-    const clearFocus = !this.keyboardSession.assistantOwned() || this.isAssistantConversation();
+    const clearFocus = !assistantOwned || this.isAssistantConversation();
     this.keyboardVisible = false;
-    this.keyboardInset = 0;
     this.clearKeyboardFinishFallback();
     if (clearFocus) {
       this.getUIContext().getFocusController().clearFocus();
@@ -691,6 +669,11 @@ struct Index {
   }
 
   private async requestKeyboardHide(): Promise<void> {
+    if (!this.keyboardSession.visible() && this.agentComposerActive && this.isAssistantConversation()) {
+      // A hardware keyboard or an interrupted focus request may never emit didHide.
+      this.getUIContext().getFocusController().clearFocus();
+      return;
+    }
     const sessionId = this.keyboardSession.sessionId();
     this.keyboardSession.onWillHide();
     try {
@@ -3287,7 +3270,6 @@ struct Index {
             page: this.activeAppearancePage(),
             active: this.activeSection === MainSection.assistant,
             backSignal: this.agentBackSignal,
-            keyboardInset: this.keyboardInset,
             host: this.host,
             projectNames: this.agentProjectNames(),
             onOpenTask: (taskId: string) => { this.openEditorById(taskId); },
@@ -3487,8 +3469,7 @@ struct Index {
             this.openBatchAction(TaskBatchAction.move);
           }
         })
-      } else if (!((this.keyboardVisible || this.agentComposerActive) &&
-        this.activeSection === MainSection.assistant) &&
+      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
         !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
         // Assistant subpages cover the bottom bar. During IME motion keep it out of
         // the resized layout until the keyboard has fully closed.
@@ -4112,6 +4093,10 @@ struct Index {
   // agent conversations survive tab switches, which is why it is not gated by activeSection.
   build() {
     Stack() {
+      // Paint a base under transparent system bars without moving safe page content.
+      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).surface)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       Column() { this.appNavigation() }.width('100%').height('100%')
         .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ||
           this.editorOpen ? 'no-hide-descendants' : 'auto')

@@ -29,7 +29,14 @@ class AgentUiModelsTest {
 
     @Test
     fun toolStatusLabelsMatchSharedContract() {
-        assertEquals("等待确认", tool("pending").statusLabel())
+        assertEquals("执行中", tool("pending").statusLabel())
+        val write = tool("pending").copy(name = "task_create")
+        assertEquals(false, tool("pending").awaitsApproval("call"))
+        assertEquals(true, write.awaitsApproval("call"))
+        assertEquals(false, write.awaitsApproval("other"))
+        for (terminal in listOf("done", "failed", "rejected", "cancelled")) {
+            assertEquals(false, write.copy(status = terminal).awaitsApproval("call"))
+        }
         assertEquals("执行中", tool("running").statusLabel())
         assertEquals("已完成", tool("done").statusLabel())
         assertEquals("失败", tool("failed").statusLabel())

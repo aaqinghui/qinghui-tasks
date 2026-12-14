@@ -68,7 +68,7 @@
       "bottomSheet": { "statusBar": true, "navigationBar": false, "alpha": "overlay" },
       "dialog": { "statusBar": true, "navigationBar": true, "alpha": "overlay" },
       "taskDetail": { "statusBar": true, "navigationBar": false, "alpha": "taskDetail" },
-      "drawer": { "statusBar": false, "navigationBar": false, "alpha": "overlay" },
+      "drawer": { "statusBar": true, "navigationBar": true, "alpha": "overlay" },
       "bottomMenu": { "statusBar": true, "navigationBar": false, "alpha": "overlay" },
       "systemDialog": { "statusBar": true, "navigationBar": true, "alpha": "overlay" }
     }
@@ -344,11 +344,11 @@
       ],
       [
         "pages/Index.ets#Index.updateKeyboardAvoidMode",
-        "KeyboardAvoidMode.NONE"
+        "KeyboardAvoidMode.RESIZE"
       ],
       [
-        "components/AgentPage.ets#AgentPage.chatPage",
-        ".padding({ bottom: this.subPage.length === 0 ? this.keyboardInset : 0 })"
+        "components/AgentPage.ets#AgentPage.messageList",
+        "this.listViewportHeight = height"
       ],
       [
         "pages/Index.ets#Index.onBackPress",
@@ -360,7 +360,7 @@
       ],
       [
         "pages/Index.ets",
-        "this.keyboardVisible || this.agentComposerActive"
+        "this.keyboardVisible && this.activeSection === MainSection.assistant"
       ],
       [
         "pages/Index.ets#Index.requestKeyboardHide",

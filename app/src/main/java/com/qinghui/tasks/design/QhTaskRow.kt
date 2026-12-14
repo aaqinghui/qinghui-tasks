@@ -423,7 +423,13 @@ internal fun QhSectionHeader(
             )
             Spacer(Modifier.width(7.dp))
             Text(count.toString(), color = Muted, style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.weight(1f))
+            // An extra weighted spacer would split width with the wrap-content
+            // title and strand the disclosure halfway across the card.
+            if (expanded != null && onToggle != null && actionLabel == null) {
+                Spacer(Modifier.width(QhSpacing.xs))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             if (actionLabel != null && onAction != null) {
                 QhTextButton(
                     onClick = onAction,

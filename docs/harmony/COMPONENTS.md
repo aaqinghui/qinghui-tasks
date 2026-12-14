@@ -1,6 +1,6 @@
 # 清辉清单 HarmonyOS 组件
 
-鸿蒙底部表单通过 `QhFormHost` 和 `QhModalFrame`。遮罩用 `quickMs`（140 ms）独立渐入，卡片独立位移；系统栏由 `theme/QhSystemBarScrim.ets` 合成与页面相同的遮罩色。等待组件就绪后安排到下一帧，继续使用路由局部的返回层。排期和主月历引用 `interaction/QhInteractionRules.ets`，任务完成和撤销以同一个实例目标提交到工作区事务。参照及设备走查阶段见[双端界面基础](../UI_FOUNDATION.md)和[遮罩与系统栏](../UI_SCRIM.md)。
+鸿蒙底部表单通过 `QhFormHost` 和 `QhModalFrame`。遮罩用 `quickMs`（140 ms）独立渐入，卡片独立位移；系统栏保持透明，由弹层绘制跨边缘背景。等待组件就绪后安排到下一帧，继续使用路由局部的返回层。排期和主月历引用 `interaction/QhInteractionRules.ets`，任务完成和撤销以同一个实例目标提交到工作区事务。参照及设备走查阶段见[双端界面基础](../UI_FOUNDATION.md)和[遮罩与系统栏](../UI_SCRIM.md)。
 
 ## 助手消息与 Markdown
 
@@ -17,7 +17,7 @@
 - 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。
 - 空态提示词使用 `QhAgentPromptChip` 的等价组合；点击把内容填入或追加到输入框。
 - 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别由 `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentProviderSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets` 打开；根组件统一为 `QhAssistantPage`，在助手主分区内替换会话并隐藏底栏，不使用 `QhDialogWindow` 或遮罩。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
-- 消息列表按 `id:markdownRevision` 复用。流式变化与 IME 改变视口时按 [助手共同契约](../AGENT_PAGE_UX.md#34-输入区) 贴底或保留历史阅读位置。`Index.ets` 在助手会话关闭页面级键盘避让，把窗口上报的键盘高度作为 `AgentPage` 会话内容的底部 inset，顶栏和外层页面保持原位。`AgentKeyboardSession` 区分主对话输入与其他输入，并处理关闭中重开、迟到 `didHide` 和有限时兜底。助手子页期间保留原列表，返回时恢复其滚动位置和草稿。输入法收起由 `Index.ets` 处理焦点和返回优先级。
+- 消息列表按消息 ID、Markdown 版本和工具展示状态复用。流式变化与 IME 改变视口时按 [助手共同契约](../AGENT_PAGE_UX.md#34-输入区) 贴底或保留历史阅读位置。`Index.ets` 在主会话用 RESIZE 接受系统可用高度，顶栏和外层页面保持原位。`AgentKeyboardSession` 区分主对话输入与其他输入，并处理关闭中重开、迟到 `didHide` 和有限时兜底。助手子页期间保留原列表，返回时恢复其滚动位置和草稿。输入法收起由 `Index.ets` 处理焦点和返回优先级。
 
 
 ## 1. 验收基线
@@ -51,7 +51,7 @@ SDK 声明和生产入口，并按对应动作验收。
 
 ### 安卓动作对应的公共表单
 
-生产表单通过 `components/QhFormHost.ets` 接受内容、主要动作、取消、返回焦点与可提交状态。明确传 `presentation: 'dialog'` 或 `'sheet'`。底部表单另外传 `dismissOnBackdrop`；点遮罩和系统返回有各自的行为。遮罩由 `QhModalFrame` 独立控制，不跟面板位移；宿主按实际贴边内容向 `QhSystemBarScrim` 注册压暗上边或上下两边。默认表单使用宿主标题、可滚动正文与操作区，自带键盘工具栏的表单用 `customPanel` 传布局。嵌套日期选择器单独挂在外层表单之上，系统返回由当前最上层接收。
+生产表单通过 `components/QhFormHost.ets` 接受内容、主要动作、取消、返回焦点与可提交状态。明确传 `presentation: 'dialog'` 或 `'sheet'`。底部表单另外传 `dismissOnBackdrop`；点遮罩和系统返回有各自的行为。遮罩由 `QhModalFrame` 独立控制，不跟面板位移；贴边面板的表面延伸至手势区。默认表单使用宿主标题、可滚动正文与操作区，自带键盘工具栏的表单用 `customPanel` 传布局。嵌套日期选择器单独挂在外层表单之上，系统返回由当前最上层接收。
 
 - 管理清单、分类和标签的表单通过 `ManagementEditorSheet` 打开居中宿主；从清单「保存为模板」通过 `SaveTemplateDialog` 居中填写，模板库保留整页导航。
 - 任务排序和批量移清单用 `QhChoiceDialog`。字段级选项复用锚定 `QhMenu`。已有任务和快速新增共用排期与待办面板。排期的日历格与开始日期子层调用同一个草稿更新函数，时段子层一次提交两个时间。
@@ -494,3 +494,7 @@ M7 证据目录为 `docs/harmony/evidence/tasks-meta/`，覆盖未来页浅色/�
 十三项布局键的宿主分别是页头 `title`、底栏 `nav`、表单 `actions`、短菜单 `menupos`、筛选 `options`、月/年历 `month`、矩阵 `matrix`、看板 `board`、搜索 `search`、时轴 `timeline`、普通行 `divider`、确认 `dialog` 和录入 `quick`。窄屏或系统大字号可重排矩阵、年历、搜索和录入。日期网格按七列日期语义排布。系统键盘、系统权限、分享面板和桌面宿主沿用平台行为。
 
 `5c2150a` 后的两套布局用表面与留白分隔矩阵、看板和年历卡片。矩阵色条、年历选中浅底与日程点仍可识别。矩阵任务、看板标题和月份由键盘焦点状态单独绘制轮廓。看板列为 Line 容器、列内任务卡为 Surface，列与卡靠底色、圆角和间距分开。搜索结果沿用焦点描边，设置选项使用共用标签或单选控件。
+
+### 助手与分组交互修正
+
+AI 回复使用 `AgentMessageContent`，只在长按识别时启动矩形扩散。终态优先于旧审批。任务列表的 `QhSectionHeader` 将折叠操作与数量放在一起，日历保留原布局。见[共同体验](../AGENT_PAGE_UX.md)和[遮罩](../UI_SCRIM.md)。

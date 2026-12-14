@@ -4,6 +4,30 @@ import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
 
 export default function interactionRulesTest() {
   describe('InteractionRules', () => {
+    it("matched write awaits consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("pending", true, true)).assertEqual(true);
+    });
+    it("approval can arrive during execution", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("running", true, true)).assertEqual(true);
+    });
+    it("queue alone never requests consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("pending", true, false)).assertEqual(false);
+    });
+    it("reads never request consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("pending", false, true)).assertEqual(false);
+    });
+    it("success beats late consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("done", true, true)).assertEqual(false);
+    });
+    it("failure beats late consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("failed", true, true)).assertEqual(false);
+    });
+    it("rejection beats late consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("rejected", true, true)).assertEqual(false);
+    });
+    it("cancellation beats late consent", 0, () => {
+      expect(QhInteractionRules.agentAwaitsApproval("cancelled", true, true)).assertEqual(false);
+    });
     it("keyboard shrink preserves following", 0, () => {
       expect(QhInteractionRules.agentFollowLatest(true, false, 256)).assertEqual(true);
     });
@@ -239,8 +263,8 @@ export default function interactionRulesTest() {
     it("task detail dims the status bar", 0, () => {
       expect(QhInteractionRules.scrimTintsStatusBar("taskDetail")).assertEqual(true);
     });
-    it("drawer keeps the panel-coloured status bar", 0, () => {
-      expect(QhInteractionRules.scrimTintsStatusBar("drawer")).assertEqual(false);
+    it("drawer shades only the exposed status bar strip", 0, () => {
+      expect(QhInteractionRules.scrimTintsStatusBar("drawer")).assertEqual(true);
     });
     it("bottom menu dims the status bar", 0, () => {
       expect(QhInteractionRules.scrimTintsStatusBar("bottomMenu")).assertEqual(true);
@@ -257,8 +281,8 @@ export default function interactionRulesTest() {
     it("task detail keeps the panel-coloured navigation bar", 0, () => {
       expect(QhInteractionRules.scrimTintsNavigationBar("taskDetail")).assertEqual(false);
     });
-    it("drawer keeps the panel-coloured navigation bar", 0, () => {
-      expect(QhInteractionRules.scrimTintsNavigationBar("drawer")).assertEqual(false);
+    it("drawer shades only the exposed navigation bar strip", 0, () => {
+      expect(QhInteractionRules.scrimTintsNavigationBar("drawer")).assertEqual(true);
     });
     it("bottom menu keeps the panel-coloured navigation bar", 0, () => {
       expect(QhInteractionRules.scrimTintsNavigationBar("bottomMenu")).assertEqual(false);

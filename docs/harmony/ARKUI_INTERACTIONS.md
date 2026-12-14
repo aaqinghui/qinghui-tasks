@@ -69,10 +69,7 @@
   [编辑器](../../harmony/entry/src/main/ets/pages/TaskEditorPage.ets) · [字段菜单](../../harmony/entry/src/main/ets/components/QhMenu.ets) · [华为 Popup](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-universal-attributes-popup/)
 - **标签对话框**用 `QhProjectTagsDialog` 一次呈现标签、输入框和添加按钮。整张卡片构成一个渲染组，进入时只对这个组做一次轻微缩放。新增按钮紧邻名称输入框，「完成」关闭对话框。复验时打开对话框、输入标签、添加并保存任务，再次打开核对选中项。
   [标签对话框](../../harmony/entry/src/main/ets/components/QhProjectTagsDialog.ets) · [华为组件转场](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-transition-animation-component/)
-- **键盘避让**由实际呈现的宿主管理。`Index` 进入助手会话时采用 `KeyboardAvoidMode.NONE`，
-  从 `keyboardHeightChange` 读取 px 高度并换算为 vp，只给 `AgentPage` 会话内容增加底部 inset。
-  高度变为 0 时保留最后一个正 inset，等 `keyboardDidHide` 或有限时兜底完成后再恢复整个会话视口。
-  顶栏和页面背景保持原位，消息区与输入区随可用高度布局。底栏在键盘期间留在会话布局之外。
+- **键盘避让**由实际呈现的宿主管理。主会话采用 ArkUI RESIZE，输入区随视口底边布局，消息区用剩余高度。已取代 NONE 加手工 inset 的旧实现。键盘会话只协调焦点和返回，单独获得焦点不移除底栏。列表依赖实际可用高度的变化判断跟随，读历史不跳到底部。
   主对话 `TextArea` 显式使用 `stopBackPress(false)`，系统返回统一交给 `Index.onBackPress()`。
   输入框焦点仍有效时先收起键盘，关闭动画结束后清除焦点。后续返回才关闭子页或执行主分区规则。
   若关闭成功事件缺失，使用有限时兜底结束会话，避免后续返回一直被消费。

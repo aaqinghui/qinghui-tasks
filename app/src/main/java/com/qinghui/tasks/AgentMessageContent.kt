@@ -1,5 +1,20 @@
+// Render assistant messages and start press feedback only after recognition.
+// See docs/AGENT_PAGE_UX.md and HarmonyOS components/AgentMessageContent.ets.
+// Approval matching follows the shared QhInteractionRules contract.
 package com.qinghui.tasks
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.qinghui.tasks.design.QhMotion
+import com.qinghui.tasks.design.QhOpacity
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,16 +113,35 @@ internal fun AgentMessageRow(
                 }
             }
         } else {
+            // Only recognition fires the pulse. Down, a short tap or a scroll
+            // must not start Material's default press ripple (AgentMessageContent.ets).
+            val pulse = remember(message.id) { Animatable(1f) }
+            val scope = rememberCoroutineScope()
+            val tint = Ink
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .drawBehind {
+                        val progress = pulse.value
+                        if (progress < 1f) {
+                            val width = size.width * progress
+                            drawRect(tint.copy(alpha = QhOpacity.Pressed * (1f - progress)),
+                                topLeft = Offset((size.width - width) / 2f, 0f), size = Size(width, size.height))
+                        }
+                    }
                     .combinedClickable(
+                        interactionSource = remember(message.id) { MutableInteractionSource() },
+                        indication = null,
                         onClick = onTap,
                         onLongClickLabel = "消息操作",
-                        onLongClick = if (selectable) {
-                            null
-                        } else {
-                            onLongPress?.let { handler -> { handler(message) } }
+                        onLongClick = if (selectable) null else onLongPress?.let { handler ->
+                            {
+                                scope.launch {
+                                    pulse.snapTo(0f)
+                                    pulse.animateTo(1f, tween(QhMotion.Standard, easing = LinearEasing))
+                                }
+                                handler(message)
+                            }
                         },
                     ),
             ) {
@@ -151,10 +185,10 @@ internal fun AgentMessageRow(
                             AgentToolCallRow(
                                 call = call,
                                 expanded = call.callId in expandedTools,
-                                approvalPending = call.callId == pendingApprovalCallId,
+                                approvalPending = call.awaitsApproval(pendingApprovalCallId),
                                 projectNames = projectNames,
                                 onToggle = {
-                                    if (call.callId == pendingApprovalCallId || call.status == "pending") {
+                                    if (call.awaitsApproval(pendingApprovalCallId)) {
                                         // A pending write reopens consent; expanding must never be a
                                         // way to inspect the operation without deciding.
                                         if (call.isWrite) onReopenApproval(call.callId)
@@ -265,9 +299,9 @@ private fun AgentToolCallRow(
     onOpenTask: (String) -> Unit,
 ) {
     val statusColor = when {
-        approvalPending || call.status == "pending" -> Amber
+        approvalPending -> Amber
         call.status == "failed" || call.result?.failed == true -> HighRed
-        call.status == "running" || call.status == "sleeping" || call.status == "waiting" -> Blue
+        call.status == "pending" || call.status == "running" || call.status == "sleeping" || call.status == "waiting" -> Blue
         else -> Muted
     }
     val statusLabel = if (approvalPending) "等待确认" else call.statusLabel()
@@ -292,14 +326,12 @@ private fun AgentToolCallRow(
             when {
                 approvalPending ->
                     QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
-                call.status == "running" || call.status == "sleeping" || call.status == "waiting" ->
+                call.status == "pending" || call.status == "running" || call.status == "sleeping" || call.status == "waiting" ->
                     QhSpinner()
                 call.completed ->
                     QhIcon(Icons.Filled.CheckCircle, null, tint = Green, size = 18.dp)
                 call.status == "failed" || call.result?.failed == true ->
                     QhIcon(Icons.Filled.Close, null, tint = HighRed, size = 18.dp)
-                call.status == "pending" ->
-                    QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
                 else ->
                     QhIcon(Icons.Filled.Remove, null, tint = Muted, size = 18.dp)
             }

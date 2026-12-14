@@ -1,3 +1,4 @@
+import agentToolDisplayTest from './AgentToolDisplay.test';
 import taskScreenRefreshTest from './TaskScreenRefresh.test';
 import sessionOwnerTest from './SessionOwner.test';
 import interactionRulesTest from './QhInteractionRules.test';
@@ -73,6 +74,7 @@ export default function testsuite() {
   taskJsonTest();
   taskEditorLogicTest();
   iconCatalogTest();
+  agentToolDisplayTest();
   agentToolExecutorTest();
   agentToolBridgeTest();
   agentMarkdownModelsTest();

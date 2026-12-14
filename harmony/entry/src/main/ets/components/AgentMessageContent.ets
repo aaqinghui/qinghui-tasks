@@ -3,8 +3,10 @@
 // the pending approval is tappable to reopen its sheet. Unknown tool ids stay visible as
 // their raw name. Android mirror: AgentMessageContent.kt + AgentMessageModels.kt.
 import { AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { MarkdownBlock } from '../agent/AgentMarkdownModels';
-import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhProgressMotion } from './QhProgressMotion';
+import { QhMotion, QhOpacity, QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhMarkdownMessage } from './QhMarkdown';
 import { QhSpinner } from './QhSpinner';
@@ -98,8 +100,14 @@ export class AgentToolCallView {
     return this.status === 'failed' || (this.result !== undefined && this.result.failed);
   }
 
+  awaitsApproval(pendingId: string): boolean {
+    return QhInteractionRules.agentAwaitsApproval(this.status, this.isWrite(),
+      pendingId.length > 0 && this.callId === pendingId && this.result === undefined);
+  }
+
   statusLabel(): string {
-    if (this.status === 'pending') { return '等待确认'; }
+    if (this.status === 'pending') { return '执行中'; }
+    if (this.status === 'cancelled' || this.status === 'canceled') { return '已取消'; }
     if (this.status === 'running' || this.status === 'sleeping' || this.status === 'waiting') { return '执行中'; }
     if (this.status === 'done' && this.result !== undefined && this.result.failed) { return '失败'; }
     if (this.status === 'done') { return '已完成'; }
@@ -125,6 +133,14 @@ export class AgentChatMessage {
   thinking: string;
   thinkingSeconds: number;
   toolCalls: AgentToolCallView[];
+
+  // ArkUI retains the whole ListItem for a stable ForEach key. A tool-only
+  // snapshot can change without any Markdown delta, including after approval.
+  toolRenderKey(pendingId: string): string {
+    return this.toolCalls.map((call: AgentToolCallView) =>
+      JSON.stringify([call.callId, call.status, call.awaitsApproval(pendingId) ? 'approval' : '',
+        call.inputSummary, call.resultSummary, call.error, call.result?.taskId ?? ''])).join('|');
+  }
 
   constructor(
     id: string,
@@ -160,6 +176,7 @@ export struct AgentMessageContent {
   @Param thinkingExpanded: boolean = false;
   @Param streamingThinking: boolean = false;
   @Param expandedTools: string[] = [];
+  @Param allowMessageActions: boolean = true;
   @Param pendingApprovalCallId: string = '';
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Param dark: boolean = false;
@@ -170,6 +187,22 @@ export struct AgentMessageContent {
   @Event onTap: () => void = () => {};
   @Event onOpenLink: (url: string) => void = (_url: string) => {};
   @Event onOpenTask: (taskId: string) => void = (_taskId: string) => {};
+
+  @Local pulse: number = 1;
+  private feedback: QhProgressMotion = new QhProgressMotion();
+
+  aboutToDisappear(): void {
+    this.feedback.cancel();
+    this.pulse = 1;
+  }
+
+  @Builder
+  longPressFeedback() {
+    Row().width('100%').height('100%').backgroundColor(qhColors(this.dark).ink)
+      .scale({ x: this.pulse, y: 1 })
+      .opacity(QhOpacity.pressed * (1 - this.pulse))
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+  }
 
   @Builder
   plainBody(text: string) {
@@ -213,11 +246,11 @@ export struct AgentMessageContent {
             AgentToolCallRow({
               call: call,
               expanded: this.expandedTools.indexOf(call.callId) >= 0,
-              approvalPending: call.callId === this.pendingApprovalCallId,
+              approvalPending: call.awaitsApproval(this.pendingApprovalCallId),
               projectNames: this.projectNames,
               dark: this.dark,
               onToggle: () => {
-                if (call.callId === this.pendingApprovalCallId || call.status === 'pending') {
+                if (call.awaitsApproval(this.pendingApprovalCallId)) {
                   if (call.isWrite()) this.onReopenApproval(call.callId);
                 } else {
                   this.onToggleTool(call.callId);
@@ -232,8 +265,11 @@ export struct AgentMessageContent {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .overlay(this.longPressFeedback, { align: Alignment.Center })
     .gesture(LongPressGesture({ repeat: false }).onAction(() => {
-      if (!this.selectable) {
+      if (!this.selectable && this.allowMessageActions) {
+        this.feedback.settle(this.getUIContext(), 0, 1, QhMotion.standardMs, 'linear',
+          (progress: number) => { this.pulse = progress; });
         this.onLongPress(this.message);
       }
     }))
@@ -350,9 +386,9 @@ struct AgentToolCallRow {
   @Event onOpenTask: (taskId: string) => void = (_taskId: string) => {};
 
   private statusColor(): string {
-    if (this.approvalPending || this.call.status === 'pending') { return qhColors(this.dark).amber; }
+    if (this.approvalPending) { return qhColors(this.dark).amber; }
     if (this.call.failed()) { return qhColors(this.dark).highRed; }
-    if (this.call.status === 'running' || this.call.status === 'sleeping' ||
+    if (this.call.status === 'pending' || this.call.status === 'running' || this.call.status === 'sleeping' ||
       this.call.status === 'waiting') {
       return qhColors(this.dark).primary;
     }
@@ -360,7 +396,7 @@ struct AgentToolCallRow {
   }
 
   private busy(): boolean {
-    return this.call.status === 'running' || this.call.status === 'sleeping' ||
+    return this.call.status === 'pending' || this.call.status === 'running' || this.call.status === 'sleeping' ||
       this.call.status === 'waiting';
   }
 
@@ -436,8 +472,6 @@ struct AgentToolCallRow {
           QhIcon({ name: 'completed', color: qhColors(this.dark).green, iconSize: 18 })
         } else if (this.call.failed()) {
           QhIcon({ name: 'close', color: qhColors(this.dark).highRed, iconSize: 18 })
-        } else if (this.call.status === 'pending') {
-          QhIcon({ name: 'time', color: qhColors(this.dark).amber, iconSize: 18 })
         } else {
           QhIcon({ name: 'remove', color: qhColors(this.dark).muted, iconSize: 18 })
         }
@@ -474,7 +508,7 @@ struct AgentToolCallRow {
       .onClick(() => { this.onToggle(); })
       .accessibilityGroup(true)
       .accessibilityRole(AccessibilityRoleType.BUTTON)
-      .accessibilityText(this.call.accessibleLabel())
+      .accessibilityText(this.approvalPending ? this.call.label() + '，等待确认' : this.call.accessibleLabel())
       if (this.expanded) {
         Column({ space: QhSpacing.xxs }) {
           if (this.call.inputSummary.length > 0) {
