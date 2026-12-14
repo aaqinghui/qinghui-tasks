@@ -1,7 +1,6 @@
 // Trigger plus menu surface, presented three ways: anchored popup, bottom sheet or an
 // inline field overlay. Submenu state is internal and Back returns to the parent menu
-// instead of dismissing everything. The sheet registers a shared system-bar scrim while
-// open; the popup keeps a transparent mask. Android mirrors: design/QhMenu.kt and
+// instead of dismissing everything. The native sheet owns its full-window mask; the popup keeps a transparent mask. Android mirrors: design/QhMenu.kt and
 // QhAnchoredMenuWindow.kt.
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
@@ -11,8 +10,6 @@ import {
 import { requestQhFocus } from './QhFocus';
 import { QhIcon } from './QhIcon';
 import { QhDivider, QhIconButton } from './QhPrimitives';
-import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
-import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 export interface QhMenuItem {
   id: string;
@@ -270,14 +267,9 @@ export struct QhMenu {
   @Local focusOnOpen: boolean = false;
   private afterDismiss: (() => void) | undefined = undefined;
   private presented: boolean = false;
-  private sheetScrimId: number = 0;
 
   aboutToDisappear(): void {
     this.afterDismiss = undefined;
-    if (this.sheetScrimId !== 0) {
-      QhSystemBarScrim.release(this.sheetScrimId);
-      this.sheetScrimId = 0;
-    }
     if (this.open) {
       this.onVisibilityChange(false);
     }
@@ -463,19 +455,9 @@ export struct QhMenu {
       maskColor: this.colors().scrim,
       onAppear: () => {
         this.popupStateChanged(true);
-        if (this.sheetScrimId === 0) {
-          this.sheetScrimId = QhSystemBarScrim.register(
-            QhInteractionRules.scrimAlpha('bottomMenu'),
-            QhInteractionRules.scrimTintsStatusBar('bottomMenu'),
-            QhInteractionRules.scrimTintsNavigationBar('bottomMenu'));
-        }
       },
       onDisappear: () => {
         this.popupStateChanged(false);
-        if (this.sheetScrimId !== 0) {
-          QhSystemBarScrim.release(this.sheetScrimId);
-          this.sheetScrimId = 0;
-        }
       },
       onWillDismiss: (event: DismissSheetAction) => {
         if (event.reason === DismissReason.PRESS_BACK && this.inSubmenu) {

@@ -1,6 +1,6 @@
 // Model picker. Presentation follows the appearance setting: anchored popup normally,
-// bottom sheet when menus are placed at the bottom; the sheet registers the shared
-// system-bar scrim while open. Keyboard/joystick activation opens the menu and restores
+// bottom sheet when menus are placed at the bottom; the sheet owns the whole mask.
+// Keyboard/joystick activation opens the menu and restores
 // focus to the trigger on close. Android mirror: design/QhAgentModelMenu.kt.
 import { qhAppearance } from '../theme/AppearanceTheme';
 import { AgentApis } from '../agent/AgentModelCatalog';
@@ -9,8 +9,6 @@ import { QhIcon } from './QhIcon';
 import { QhIconButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { requestQhFocus } from './QhFocus';
-import { QhSystemBarScrim } from '../theme/QhSystemBarScrim';
-import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
 export class AgentModelItemUi {
   id: string;
@@ -71,27 +69,9 @@ export struct QhAgentModelMenu {
   @Local open: boolean = false;
   @Local query: string = '';
   private focusOnOpen: boolean = false;
-  private sheetScrimId: number = 0;
 
   aboutToDisappear(): void {
-    this.releaseSheetScrim();
     this.open = false;
-  }
-
-  private registerSheetScrim(): void {
-    if (this.sheetScrimId === 0) {
-      this.sheetScrimId = QhSystemBarScrim.register(
-        QhInteractionRules.scrimAlpha('bottomMenu'),
-        QhInteractionRules.scrimTintsStatusBar('bottomMenu'),
-        QhInteractionRules.scrimTintsNavigationBar('bottomMenu'));
-    }
-  }
-
-  private releaseSheetScrim(): void {
-    if (this.sheetScrimId !== 0) {
-      QhSystemBarScrim.release(this.sheetScrimId);
-      this.sheetScrimId = 0;
-    }
   }
 
   private usesPopup(): boolean {
@@ -402,9 +382,7 @@ export struct QhAgentModelMenu {
       showClose: false,
       backgroundColor: qhColors(this.dark).surface,
       maskColor: qhColors(this.dark).scrim,
-      onAppear: () => { this.registerSheetScrim(); },
       onDisappear: () => {
-        this.releaseSheetScrim();
         this.closeMenu();
       },
       onWillDismiss: (event: DismissSheetAction) => {

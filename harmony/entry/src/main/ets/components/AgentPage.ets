@@ -268,7 +268,8 @@ export struct AgentPage {
     window.getLastWindow(context as common.UIAbilityContext).then((windowClass: window.Window) => {
       const system = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       this.topInset = this.getUIContext().px2vp(system.topRect.height);
-      this.bottomInset = this.getUIContext().px2vp(system.bottomRect.height);
+      const indicator = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      this.bottomInset = this.getUIContext().px2vp(Math.max(system.bottomRect.height, indicator.bottomRect.height));
     }).catch(() => {});
   }
 

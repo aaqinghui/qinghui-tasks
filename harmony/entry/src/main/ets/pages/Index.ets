@@ -4088,6 +4088,10 @@ struct Index {
   // agent conversations survive tab switches, which is why it is not gated by activeSection.
   build() {
     Stack() {
+      // Paint a base under transparent system bars without moving safe page content.
+      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).surface)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       Column() { this.appNavigation() }.width('100%').height('100%')
         .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ||
           this.editorOpen ? 'no-hide-descendants' : 'auto')

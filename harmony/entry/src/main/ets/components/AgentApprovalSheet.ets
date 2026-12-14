@@ -200,6 +200,7 @@ export struct AgentApprovalSheet {
     .padding({ left: QhSpacing.lg, right: QhSpacing.lg, top: QhSpacing.xs,
       bottom: QhSpacing.md + this.bottomInset })
     .backgroundColor(qhColors(this.dark).surface)
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
     .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
     .alignItems(HorizontalAlign.Center)
   }
