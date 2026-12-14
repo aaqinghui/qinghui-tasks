@@ -2,16 +2,15 @@ import { describe, expect, it } from '@ohos/hypium';
 import { AgentKeyboardSession } from '../main/ets/agent/AgentKeyboardSession';
 
 // Wires the production keyboard state machine into the same host values Index owns:
-// composer ownership, page inset, focus clearing, draft and the conversation anchor.
-// The harness intentionally has no timers; every transition is driven by an IME event.
+// composer ownership, page inset, focus clearing and keyboard visibility. The harness has
+// no timers; every transition is driven by an IME event. Draft and scroll anchors live in
+// AgentPage composition state, so they are device-checked rather than faked here.
 class AgentKeyboardHostHarness {
   session: AgentKeyboardSession = new AgentKeyboardSession();
   keyboardVisible: boolean = false;
   keyboardInset: number = 0;
   composerActive: boolean = false;
   assistantConversation: boolean = true;
-  draft: string = '未发送的草稿';
-  anchor: number = 12;
   clearedFocus: number = 0;
 
   focusComposer(): void {
@@ -69,7 +68,7 @@ class AgentKeyboardHostHarness {
 
 export default function agentKeyboardHostTest() {
   describe('AgentKeyboardHost', () => {
-    it('keepsTheDraftAndAnchorWhenTheOldHideArrivesAfterReopening', 0, () => {
+    it('keepsTheKeyboardSessionWhenTheOldHideArrivesAfterReopening', 0, () => {
       const host = new AgentKeyboardHostHarness();
       host.focusComposer();
       host.heightChanged(800);
@@ -87,20 +86,18 @@ export default function agentKeyboardHostTest() {
       host.didHide();
       expect(host.keyboardVisible).assertTrue();
       expect(host.keyboardInset).assertEqual(700);
+      expect(host.session.assistantOwned()).assertTrue();
+      expect(host.session.composerOwned()).assertTrue();
       expect(host.clearedFocus).assertEqual(0);
-      expect(host.draft).assertEqual('未发送的草稿');
-      expect(host.anchor).assertEqual(12);
 
       host.willHide();
       host.didHide();
       expect(host.keyboardVisible).assertFalse();
       expect(host.keyboardInset).assertEqual(0);
       expect(host.clearedFocus).assertEqual(1);
-      expect(host.draft).assertEqual('未发送的草稿');
-      expect(host.anchor).assertEqual(12);
     });
 
-    it('subpageKeyboardDoesNotStealTheAssistantDraftOrAnchor', 0, () => {
+    it('subpageKeyboardDoesNotStealTheAssistantComposer', 0, () => {
       const host = new AgentKeyboardHostHarness();
       host.focusComposer();
       host.heightChanged(800);
@@ -112,23 +109,18 @@ export default function agentKeyboardHostTest() {
       expect(host.session.assistantOwned()).assertFalse();
       expect(host.session.composerOwned()).assertFalse();
       expect(host.keyboardInset).assertEqual(0);
-      expect(host.draft).assertEqual('未发送的草稿');
-      expect(host.anchor).assertEqual(12);
 
       host.willHide();
       expect(host.clearedFocus).assertEqual(1);
       host.didHide();
       expect(host.keyboardVisible).assertFalse();
-      expect(host.draft).assertEqual('未发送的草稿');
-      expect(host.anchor).assertEqual(12);
 
       host.closeSubPage();
       host.focusComposer();
       host.heightChanged(760);
+      expect(host.session.assistantOwned()).assertTrue();
       expect(host.session.composerOwned()).assertTrue();
       expect(host.keyboardInset).assertEqual(760);
-      expect(host.draft).assertEqual('未发送的草稿');
-      expect(host.anchor).assertEqual(12);
     });
 
     it('lateOldHideDoesNotClearTheSubpageKeyboard', 0, () => {
@@ -148,8 +140,7 @@ export default function agentKeyboardHostTest() {
       host.didHide();
       expect(host.session.sessionId()).assertEqual(subpageSession);
       expect(host.keyboardVisible).assertTrue();
-      expect(host.draft).assertEqual('未发送的草稿');
-      expect(host.anchor).assertEqual(12);
+      expect(host.session.composerOwned()).assertFalse();
     });
   });
 }

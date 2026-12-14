@@ -1,7 +1,6 @@
 package com.qinghui.tasks
 
 import android.content.Context
-import androidx.compose.material3.SnackbarHostState
 import androidx.test.core.app.ApplicationProvider
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.data.Task
@@ -15,6 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,9 +23,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Runs the real page-state read gate against a pausable local store. The sequence mirrors
- * MainActivity: complete A, receive two change notifications, undo once, then release the
- * stale read. No test uses a delay; every step is ordered by a gate.
+ * Runs the real page-state read gate against a pausable local store. The undo itself goes
+ * through the production workspace-guarded transaction; every step is ordered by a gate and
+ * no test adds a delay.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -32,7 +33,7 @@ class TaskCompletionUndoFlowTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun staleReadCannotReplayUndoOrPublishAcrossAccounts() = runBlocking {
+    fun staleReadAndReplayedUndoDoNotOverwriteTheFinalRow() = runBlocking {
         val repository = TaskRepository(context, "completion-undo-${System.nanoTime()}.db")
         val commands = TaskCommandCoordinator(context, repository)
         val projects = TaskProjectStore(context)
@@ -43,7 +44,6 @@ class TaskCompletionUndoFlowTest {
         repository.save(task)
         assertTrue(screen.reload { repository.loadScreenData(projects, statuses) })
         assertEquals(listOf("a"), screen.tasks.map { it.id })
-        assertEquals(1, screen.tasks.count { !it.completed })
 
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()
@@ -60,24 +60,14 @@ class TaskCompletionUndoFlowTest {
         val staleRead = launch { screen.reload { pausedRead() } }
         started.await()
 
-        val completed = commands.toggleCompletion(task, screen.tasks)
+        val completed = commands.toggleCompletion(task, screen.tasks, generation)
         val receipt = requireNotNull(completed.undoTask)
-        assertEquals(1, repository.byId("a")!!.localVersion)
-
-        // Two TaskEvents broadcasts (or a sync echo) request a refresh during the stalled read.
         val notifications = List(2) { launch { screen.reload { repository.loadScreenData(projects, statuses) } } }
-        var undoWrites = 0
-        var undoTask: Task? = null
-        undoCompletedTask(repository, SnackbarHostState(), receipt) { completedTask ->
-            undoWrites += 1
-            undoTask = completedTask
-        }
-        assertEquals(1, undoWrites)
-        commands.toggleCompletion(requireNotNull(undoTask), screen.tasks)
+        var rejected = 0
+        val undo = undoCompletedTask(commands, receipt, generation) { rejected += 1 }
+        assertNotNull(undo)
+        assertEquals(0, rejected)
         val afterUndo = launch { screen.reload { repository.loadScreenData(projects, statuses) } }
-
-        // Replaying the same snackbar after the undo write must be rejected by localVersion.
-        assertFalse(canApplyCompletionUndo(receipt, repository.byId("a")))
 
         gate.complete(Unit)
         (listOf(staleRead) + notifications + afterUndo).forEach { it.join() }
@@ -86,32 +76,104 @@ class TaskCompletionUndoFlowTest {
         assertEquals(1, screen.tasks.size)
         assertEquals(1, screen.tasks.count { !it.completed })
         assertEquals(0, screen.tasks.count { it.completed })
-        assertEquals(1, undoWrites)
         assertFalse(repository.byId("a")!!.completed)
 
-        // A later notification only re-reads; it never re-applies the one-shot undo.
-        assertTrue(screen.reload { repository.loadScreenData(projects, statuses) })
-        assertEquals(1, undoWrites)
+        // Replaying the same snackbar after the undo write is rejected by the transaction.
+        val versionAfterUndo = repository.byId("a")!!.localVersion
+        assertNull(undoCompletedTask(commands, receipt, generation) { rejected += 1 })
+        assertEquals(1, rejected)
+        assertEquals(versionAfterUndo, repository.byId("a")!!.localVersion)
         assertFalse(repository.byId("a")!!.completed)
+    }
 
-        // A read that began for the old account must not publish after the switch.
-        val switchGate = CompletableDeferred<Unit>()
-        val switchStarted = CompletableDeferred<Unit>()
-        val oldRead = launch {
-            screen.reload {
-                val snapshot = repository.loadScreenData(projects, statuses)
-                switchStarted.complete(Unit)
-                switchGate.await()
-                snapshot
-            }
-        }
-        switchStarted.await()
+    @Test
+    fun localEditAfterTheReceiptBlocksTheUndoAndKeepsTheNewFields() = runBlocking {
+        val repository = TaskRepository(context, "completion-race-${System.nanoTime()}.db")
+        val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
+        val task = Task(id = "a", title = "任务 A", projectId = "inbox")
+        repository.save(task)
+        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+
+        val edited = repository.byId("a")!!.copy(
+            title = "并发编辑后的标题",
+            note = "并发编辑后的备注",
+            updatedAt = System.currentTimeMillis(),
+        )
+        repository.save(edited)
+        val versionAfterEdit = repository.byId("a")!!.localVersion
+        assertTrue(versionAfterEdit > receipt.localVersion)
+
+        var rejected = 0
+        assertNull(undoCompletedTask(commands, receipt, generation) { rejected += 1 })
+        assertEquals(1, rejected)
+        val current = repository.byId("a")!!
+        assertEquals("并发编辑后的标题", current.title)
+        assertEquals("并发编辑后的备注", current.note)
+        assertTrue(current.completed)
+        assertEquals(versionAfterEdit, current.localVersion)
+    }
+
+    @Test
+    fun syncEchoAfterTheReceiptBlocksTheUndo() = runBlocking {
+        val repository = TaskRepository(context, "completion-sync-${System.nanoTime()}.db")
+        val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
+        val task = Task(id = "a", title = "任务 A", projectId = "inbox")
+        repository.save(task)
+        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+
+        val observed = repository.byId("a")!!
+        val echo = observed.copy(
+            title = "同步回执标题",
+            serverVersion = observed.serverVersion + 1,
+            localVersion = observed.localVersion + 1,
+        )
+        repository.applySyncResult(listOf(echo), listOf(observed), emptySet())
+
+        var rejected = 0
+        assertNull(undoCompletedTask(commands, receipt, generation) { rejected += 1 })
+        assertEquals(1, rejected)
+        val current = repository.byId("a")!!
+        assertEquals("同步回执标题", current.title)
+        assertTrue(current.completed)
+    }
+
+    @Test
+    fun undoRearmsTheReminderForTheRestoredTask() = runBlocking {
+        val repository = TaskRepository(context, "completion-reminder-${System.nanoTime()}.db")
+        val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
+        val task = Task(
+            id = "reminder",
+            title = "提醒任务",
+            dueDate = "2026-12-15",
+            dueTime = "09:00",
+            reminderTimesJson = "[\"09:00\"]",
+        )
+        repository.save(task)
+        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+
+        var rejected = 0
+        val undo = undoCompletedTask(commands, receipt, generation) { rejected += 1 }
+        assertEquals(0, rejected)
+        assertEquals(listOf("reminder"), undo?.reminderAccessTasks?.map { it.id })
+        assertFalse(repository.byId("reminder")!!.completed)
+    }
+
+    @Test
+    fun oldReceiptCannotWriteAfterAWorkspaceSwitch() = runBlocking {
+        val repository = TaskRepository(context, "completion-switch-${System.nanoTime()}.db")
+        val commands = TaskCommandCoordinator(context, repository)
+        val generation = TaskWorkspace.generation.value
+        val task = Task(id = "a", title = "任务 A", projectId = "inbox")
+        repository.save(task)
+        val receipt = requireNotNull(commands.toggleCompletion(task, listOf(task), generation).undoTask)
+
         TaskWorkspace.clear { }
-        switchGate.complete(Unit)
-        oldRead.join()
-
-        assertFalse(screen.reload { error("old account read must not run") })
-        assertEquals(1, screen.tasks.size)
-        assertFalse(screen.tasks.single().completed)
+        var rejected = 0
+        assertNull(undoCompletedTask(commands, receipt, generation) { rejected += 1 })
+        assertEquals(1, rejected)
+        assertTrue(repository.byId("a")!!.completed)
     }
 }

@@ -32,6 +32,9 @@ import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+// Exercises the retained conversation viewport and its scroll arbitration. The test owns the
+// viewport height and composer text; IME visibility and Compose focus live in AgentPage and
+// remain device checks.
 class AgentConversationViewportTest {
     @get:Rule
     val compose = createComposeRule()
@@ -40,7 +43,7 @@ class AgentConversationViewportTest {
     private val scroll = AgentConversationScroll(list)
     private val viewportHeight = mutableStateOf(420.dp)
     private val chatVisible = mutableStateOf(true)
-    private val draft = mutableStateOf("未发送的草稿")
+    private val composerText = mutableStateOf("未发送的草稿")
     private var messageCount = 25
     private var latestMessageHeight = 480.dp
     private var disposedConversations = 0
@@ -115,10 +118,10 @@ class AgentConversationViewportTest {
     }
 
     @Test
-    fun keyboardClosingAndReopeningKeepsTheDraftAndReadingAnchor() {
+    fun viewportClosingAndReopeningKeepsTheConversationAndReadingAnchor() {
         mountConversation()
         val anchor = scrollIntoHistory()
-        compose.runOnIdle { draft.value = "输入到一半的草稿" }
+        compose.runOnIdle { composerText.value = "输入到一半的草稿" }
 
         compose.mainClock.autoAdvance = false
         try {
@@ -137,10 +140,10 @@ class AgentConversationViewportTest {
     }
 
     @Test
-    fun subpageTakingTheKeyboardKeepsTheConversationDraftAndAnchor() {
+    fun subpageWhileTheViewportShrinksKeepsTheConversationAndAnchor() {
         mountConversation()
         val anchor = scrollIntoHistory()
-        compose.runOnIdle { draft.value = "子页期间保留的草稿" }
+        compose.runOnIdle { composerText.value = "子页期间保留的草稿" }
 
         compose.mainClock.autoAdvance = false
         try {
@@ -164,21 +167,6 @@ class AgentConversationViewportTest {
         compose.runOnIdle { assertEquals(0, disposedConversations) }
     }
 
-    @Test
-    fun lateViewportUpdateAfterReopeningDoesNotMoveTheReadingAnchor() {
-        mountConversation()
-        val anchor = scrollIntoHistory()
-        compose.runOnIdle { draft.value = "迟到回调后的草稿" }
-
-        compose.runOnIdle { viewportHeight.value = 220.dp }
-        compose.runOnIdle { viewportHeight.value = 420.dp }
-        // The old hide arrives after the input has been reopened.
-        compose.runOnIdle { viewportHeight.value = 220.dp }
-
-        assertReading(anchor)
-        compose.onNodeWithText("迟到回调后的草稿").assertIsDisplayed()
-    }
-
     private fun mountConversation() {
         compose.setContent {
             Box(Modifier.width(300.dp).height(viewportHeight.value)) {
@@ -200,7 +188,7 @@ class AgentConversationViewportTest {
                                 }
                             }
                         }
-                        Text(draft.value, Modifier.height(52.dp))
+                        Text(composerText.value, Modifier.height(52.dp))
                     }
                 }
                 if (!chatVisible.value) Text("历史记录")

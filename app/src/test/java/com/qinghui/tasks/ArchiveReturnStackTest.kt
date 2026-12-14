@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskKanbanStatus
+import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +41,10 @@ import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp")
+// Covers the archive return stack, the production archive/editor back entry points and the
+// shared PageTransition back mechanics. The generic layer test below proves host consumption
+// and scroll retention, not QhTaskEditor internals; IME, window focus and real system gestures
+// stay device checks.
 class ArchiveReturnStackTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -122,7 +129,108 @@ class ArchiveReturnStackTest {
     }
 
     @Test
-    fun editorConsumesOneBackLayerBeforeTheArchiveAndKeepsItsScroll() {
+    fun productionEditorTopBackClosesOnlyTheEditor() {
+        var editorVisible by mutableStateOf(false)
+        var dismissed = 0
+        val task = Task(id = "edit", title = "编辑任务")
+
+        compose.setContent {
+            Box(Modifier.fillMaxSize()) {
+                if (editorVisible) {
+                    QhTaskEditor(
+                        initialTask = task,
+                        saving = false,
+                        initialTitle = task.title,
+                        initialNote = "",
+                        categories = emptyList(),
+                        kanbanStatuses = TaskKanbanStatus.defaultStatuses,
+                        projects = TaskProject.defaultProjects,
+                        taskOptions = listOf(task),
+                        defaultProjectId = "inbox",
+                        defaultCategoryId = "life",
+                        defaultTagIdsJson = "[]",
+                        defaultPriority = TaskPriority.NONE,
+                        defaultDueDate = "",
+                        defaultDueTime = "",
+                        defaultReminderTimesJson = "",
+                        onDismiss = {
+                            dismissed += 1
+                            editorVisible = false
+                        },
+                        onProjectTagsChanged = { _, _ -> },
+                        onSave = {},
+                        onDelete = {},
+                    )
+                }
+            }
+        }
+        compose.runOnIdle { editorVisible = true }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("关闭任务详情").performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, dismissed)
+        assertFalse(editorVisible)
+    }
+
+    @Test
+    fun productionEditorAdvancedLayerClosesBeforeTheEditor() {
+        var editorVisible by mutableStateOf(false)
+        var dismissed = 0
+        val task = Task(id = "edit", title = "编辑任务")
+
+        compose.setContent {
+            Box(Modifier.fillMaxSize()) {
+                if (editorVisible) {
+                    QhTaskEditor(
+                        initialTask = task,
+                        saving = false,
+                        initialTitle = task.title,
+                        initialNote = "",
+                        categories = emptyList(),
+                        kanbanStatuses = TaskKanbanStatus.defaultStatuses,
+                        projects = TaskProject.defaultProjects,
+                        taskOptions = listOf(task),
+                        defaultProjectId = "inbox",
+                        defaultCategoryId = "life",
+                        defaultTagIdsJson = "[]",
+                        defaultPriority = TaskPriority.NONE,
+                        defaultDueDate = "",
+                        defaultDueTime = "",
+                        defaultReminderTimesJson = "",
+                        onDismiss = {
+                            dismissed += 1
+                            editorVisible = false
+                        },
+                        onProjectTagsChanged = { _, _ -> },
+                        onSave = {},
+                        onDelete = {},
+                    )
+                }
+            }
+        }
+        compose.runOnIdle { editorVisible = true }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("更多设置").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("更多属性").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("返回编辑").performClick()
+        compose.waitForIdle()
+
+        assertEquals(0, dismissed)
+        assertTrue(editorVisible)
+
+        compose.onNodeWithContentDescription("关闭任务详情").performClick()
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
+        assertFalse(editorVisible)
+    }
+
+    @Test
+    fun pageTransitionLayersConsumeOneBackAtATimeAndKeepScroll() {
         var archiveVisible by mutableStateOf(true)
         var editorVisible by mutableStateOf(false)
         var archiveBacks = 0

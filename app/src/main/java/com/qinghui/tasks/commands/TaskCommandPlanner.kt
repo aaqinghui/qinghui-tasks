@@ -2,6 +2,9 @@ package com.qinghui.tasks.commands
 
 import com.qinghui.tasks.calendarTaskStart
 import com.qinghui.tasks.data.Task
+import com.qinghui.tasks.data.TaskEditBatch
+import com.qinghui.tasks.data.TaskRowEdit
+import com.qinghui.tasks.data.repeatOccurrence
 import com.qinghui.tasks.interaction.QhInteractionRules
 import java.time.LocalDate
 
@@ -32,6 +35,34 @@ internal fun planTaskCompletion(task: Task, allTasks: List<Task>): TaskCompletio
         reminderTask = updated.takeIf { !updated.completed && it.hasReminderTimeConfiguration },
         undoTask = updated.takeIf { it.completed },
     )
+}
+
+/**
+ * Builds the undo edit from the row read inside the database transaction. The receipt's
+ * [Task.localVersion] must still match, and every other field comes from the current row,
+ * so a concurrent local edit or sync echo is never replaced by the old snackbar snapshot.
+ */
+internal fun planCompletionUndo(completedTask: Task, rows: List<Task>): TaskEditBatch {
+    val target = QhInteractionRules.completionTarget(
+        completedTask.id,
+        completedTask.repeatSeriesId.orEmpty(),
+        completedTask.repeatInstanceDate.orEmpty(),
+    )
+    val root = rows.singleOrNull()?.takeUnless { it.deleted } ?: return TaskEditBatch(0, emptyList())
+    if (root.id != target.id || root.localVersion != completedTask.localVersion) {
+        return TaskEditBatch(0, emptyList())
+    }
+    val updated = if (target.occurrenceDate.isNotEmpty()) {
+        val date = runCatching { LocalDate.parse(target.occurrenceDate) }.getOrNull()
+            ?: return TaskEditBatch(0, emptyList())
+        val occurrence = root.repeatOccurrence(date) ?: return TaskEditBatch(0, emptyList())
+        if (!occurrence.completed) return TaskEditBatch(0, emptyList())
+        root.withRepeatInstanceCompletion(target.occurrenceDate, false)
+    } else {
+        if (!root.completed) return TaskEditBatch(0, emptyList())
+        root.withCompletion(false)
+    }
+    return TaskEditBatch(1, listOf(TaskRowEdit(root, updated)))
 }
 
 internal data class TaskSkipRepeatPlan(
