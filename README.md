@@ -144,6 +144,8 @@ curl http://127.0.0.1:8080/health
 
 ## 项目状态
 
+开发中的体验改进和后续任务见[路线图](docs/ROADMAP.md#下一轮体验工作的建议)，验证范围见[交付记录](docs/DELIVERY.md)。下表列出发布版本。
+
 | 组件 | 技术 | 状态 |
 | --- | --- | --- |
 | Android | Kotlin、Jetpack Compose、SQLite | 1.11.0（59），GitHub Release 正式签名包 |

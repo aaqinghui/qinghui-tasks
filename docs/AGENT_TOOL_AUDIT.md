@@ -5,6 +5,8 @@
 - 范围：`tools/qinghui-cli`、`.agents/skills/qinghui-tasks/SKILL.md`、`server/internal/httpapi`、`docs/API.md`、Android `TaskRepository`、Harmony `TaskRepository`
 - 结论：CLI 能覆盖第一版任务读写，但不能把每条 CLI 命令直接暴露成 Agent 工具。需要固定 schema、项目/分类校验、变更操作幂等、审批边界，并明确哪些能力走本地 Repository、哪些走服务端。
 
+助手写入本地数据后，任务主页与手动编辑共用[刷新规则](USER_SYSTEM.md#3-工作区隔离)。主页回读结果不能替代工具写入回执，工具参数、审批和同步协议沿用第 9 节。
+
 ## 1. 这次审计要回答什么
 
 CLI 对人可用，不代表它能直接作为 Agent 工具。Agent 需要的是可判定的机器契约：

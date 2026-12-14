@@ -6,6 +6,15 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 
 只重新构建并签名当前已有提交时，按纯构建处理：不运行单测、Hypium、Lint 或设备用例。只有源码、资源或行为有改动，或需求方明确要求测试时，才进入 `AGENTS.md` 第 5 节的测试门禁。默认不运行真机或模拟器；设备检查只在需求方当轮明确要求时执行。
 
+## 任务主页刷新与工作区切换 · 本地候选
+
+- 从收集箱完成任务，写入通知、同步和返回可能同时请求刷新。按[工作区隔离](USER_SYSTEM.md#3-工作区隔离)合并读取，先检查账号代次再展示。只合并主页回读，保留每次写入、撤销和同步。未发布、未打 tag。
+- Android 的 `TaskScreenState` 接管任务和元数据，启动及刷新用 `loadScreenData` 在 IO 线程读分类、文件夹、保存筛选和隐藏项。管理页直接编辑仍有同步数据库调用，未纳入本批。鸿蒙 `Index.readTaskScreen` 先收集数据及排序偏好，再更新列表和计数。账号清空时撤下旧列表。两端均沿用本地存储和现有协议。
+- 只读审查 `c97b8660..f7ad74c3`，2 人，去重后 2 项 P2，P0/P1 为 0。`894c333c` 关闭两项，鸿蒙恢复手动排序前不先投影默认列表，Android 打开冲突页不再等外部日历缓存，读取期间离开来源页也不会再推入。
+- Android `:app:testDebugUnitTest` 384/384 通过，含 5 项刷新测试，`:app:lintDebug` 通过。视觉测试的「今天」改为相对日期，保留固定月历、原有金标和阈值，首轮失败的 4 项已通过。鸿蒙 `hvigorw test` 582/582 通过，含 4 项刷新测试。共享 `test_ui_*.py` 30 项、页面目录、双端生产接线、原生控件归属和安卓主壳结构检查通过。
+- 构建输入 `894c333c`。Android `:app:assembleDebug` 生成 `app/build/outputs/apk/debug/app-debug.apk`，SHA-256 为 `b3e4ba0a80f7121c7973a668a86da7699286f675444f91cb0c399b4bfa622752`。鸿蒙 `assembleHap` 生成未签名的 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`，SHA-256 为 `19ec6d5388675270051acf4ba51200b24a9a36cdc4a57bf23c3d613ed71d6994`。
+- 未做设备验收。没有测量真机帧耗时，未观察快速完成后撤销、跨账号切换、手动排序首帧或冲突页返回。测试覆盖刷新协调逻辑，未模拟完整用户操作链，多条数据库查询也没有事务级快照保证。后续任务见[路线图](ROADMAP.md#下一轮体验工作的建议)。
+
 ## 安卓正式包
 
 候选验收包只在本地构建和归档，不代表对外发布；用户完成验收并当轮明确说“可以发布”后，才进入 tag 和 Release。正式包从 `release/x.y.z` 分支打出的 `vX.Y.Z` tag 构建，GitHub Actions 输出
@@ -621,6 +630,8 @@ Compose layout P95 仅 `0.09ms`、draw P95 `15.89ms`，GPU 单阶段已超过 25
 或稳定硬件加速环境重建基线。
 
 ## 4. 部署与限制
+
+本节为历史记录。主壳行数和拆分进度已被[路线图](ROADMAP.md#已知风险)取代，签名状态已被本页各版本交付记录取代。
 
 - 生产环境必须使用 HTTPS 反向代理，数据库不要暴露公网。
 - `QINGHUI_SECRET_KEY` 必须是独立随机值，用于外部日历凭据加密；不再有全局 `QINGHUI_API_TOKEN`。
