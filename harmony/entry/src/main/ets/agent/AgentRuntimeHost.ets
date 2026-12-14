@@ -12,7 +12,7 @@ import { AgentToolExecutor } from './AgentToolExecutor';
 import { executeToolJson } from './AgentToolBridge';
 import { TaskRepositoryAgentToolStore } from './TaskRepositoryAgentToolStore';
 import { AgentModelConfigStore } from './AgentModelConfigStore';
-import { AgentSettingsDraft } from './AgentSettingsModels';
+import { AgentSettingsDraft, AgentToolCatalog } from './AgentSettingsModels';
 import { AgentModelEntry, AgentProviderProfile } from './AgentProviderProfiles';
 import { AgentPrompt } from './AgentPromptModels';
 import { AgentPromptStore } from './AgentPromptStore';
@@ -33,28 +33,6 @@ import { subscribeExternalCalendarChanged } from '../data/ExternalCalendarChange
 // origin (a resource/file origin changes per launch and would lose conversation history).
 // All runtime pages must be loaded from this origin; do not add another navigation target.
 const FIXED_ORIGIN = 'https://qinghui.local/';
-const WRITE_TOOLS: string[] = [
-  'task_create',
-  'task_update',
-  'task_complete',
-  'task_move',
-  'task_delete',
-  'task_restore',
-  'task_purge',
-  'task_batch_reschedule',
-  'task_batch_move',
-  'project_create',
-  'project_update',
-  'category_create',
-  'category_update',
-  'category_delete',
-  'tag_create',
-  'tag_update',
-  'tag_delete',
-  'filter_create',
-  'filter_update',
-  'filter_delete'
-];
 
 @ObservedV2
 export class AgentRuntimeHost {
@@ -850,7 +828,7 @@ export class AgentRuntimeHost {
         details: null
       });
     }
-    const write = WRITE_TOOLS.indexOf(name) >= 0;
+    const write = AgentToolCatalog.isWrite(name);
     // Every call consumes any stored grant (one-shot); a write with no grant executes with
     // AgentApproval.none and is rejected by the executor's approval gate.
     const approved = !write || this.approvedOperations.delete(operationId);

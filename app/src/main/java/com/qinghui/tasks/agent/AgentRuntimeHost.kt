@@ -265,7 +265,7 @@ class AgentRuntimeHost private constructor(context: Context) {
                     .put("data", JSONObject.NULL)
                     .toString()
             }
-            val write = name in WRITE_TOOLS
+            val write = AgentToolCatalog.isWrite(name)
             // Reads run immediately. Writes need a token consumed once, so a replay without a fresh
             // approval falls back to the executor's APPROVAL_REQUIRED rejection.
             val approved = !write || approvedOperations.remove(operationId)
@@ -417,16 +417,6 @@ class AgentRuntimeHost private constructor(context: Context) {
 
     companion object {
         private const val RUNTIME_URL = "https://appassets.androidplatform.net/assets/agent/index.html"
-        /** Must mirror the `write` flags in [AgentToolCatalog]; approval gating happens before the executor. */
-        private val WRITE_TOOLS = setOf(
-            "task_create", "task_update", "task_complete", "task_move", "task_delete",
-            "task_restore", "task_purge", "task_batch_reschedule", "task_batch_move",
-            "project_create", "project_update",
-            "category_create", "category_update", "category_delete",
-            "tag_create", "tag_update", "tag_delete",
-            "filter_create", "filter_update", "filter_delete",
-        )
-
         @Volatile
         private var instance: AgentRuntimeHost? = null
 

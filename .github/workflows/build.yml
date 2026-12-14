@@ -18,6 +18,31 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g"
 
 jobs:
+  data-contracts:
+    name: 服务端与同步契约
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            tools/sync-contract-runner/go.sum
+      - name: 检查共享策略与本地回执
+        run: |
+          python3 tools/generate_control_policy.py --check
+          python3 tools/check_behavior_vectors.py
+          python3 -B -m unittest tools/test_sync_filter_sql.py
+      - name: 测试服务端
+        working-directory: server
+        run: |
+          go test ./...
+          go vet ./...
+      - name: 验证临时 SQLite 上的 HTTP 同步契约
+        working-directory: tools/sync-contract-runner
+        run: go test -count=1 -report "$RUNNER_TEMP/sync-contract.json"
+
   agent-runtime:
     name: Agent Runtime
     runs-on: ubuntu-latest
@@ -40,7 +65,10 @@ jobs:
 
       - name: 构建运行时
         working-directory: tools/agent-runtime
-        run: npm run build
+        run: |
+          npm run build
+          cmp dist/index.html ../../app/src/main/assets/agent/index.html
+          cmp dist/index.html ../../harmony/entry/src/main/resources/rawfile/agent/index.html
 
   cli-skill:
     name: CLI 与 Skill
@@ -155,7 +183,7 @@ jobs:
       github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/heads/release/') ||
       startsWith(github.ref, 'refs/tags/v')
-    needs: cli-skill
+    needs: [cli-skill, data-contracts, agent-runtime]
     runs-on: ubuntu-latest
     permissions:
       actions: read
