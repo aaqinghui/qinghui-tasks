@@ -8,7 +8,9 @@ GitHub Actions 的正式构建、Android release keystore 和 Secrets 配置见
 
 ## DeepSeek Flash 执行队列 F01/F02/F06 · 本地候选
 
-在独立 worktree `aaqinghui/feat-both-completion-assistant`（基线 `1434f474`）依次完成 F01、F02、F06。技术负责人审查 `1434f474..99e0afdd` 后要求补一轮修正；下表记录首轮提交和最终修正提交。未新增产品功能，不改同步协议、数据模型或共享参数。未推送、未打 tag、未发布。
+在独立 worktree `aaqinghui/feat-both-completion-assistant`（基线 `1434f474`）依次完成 F01、F02、F06。技术负责人审查 `1434f474..99e0afdd` 后要求补一轮修正；下表记录首轮提交和后续修正提交。未新增产品功能，不改同步协议、数据模型或共享参数。未推送、未打 tag、未发布。
+
+合并复核范围为 `1434f474..39344dd0`。两名只读审查者检查数据、交互和测试证据，未发现 P0/P1。3 项 P2 中，`3630c2cf` 修正两项测试，归档入口限定在 CompletedArchivePage 内，切号先断言旧结果不会回填空列表，再读取账号 B 的独立任务。内存中移除归档回调后检查按预期失败。复跑共享 UI 测试 31 项、鸿蒙 Hypium 591 项通过。第 3 项为 F02 证据边界，Android 测试自行提供输入文案，鸿蒙只驱动键盘状态机，均未验证真实助手页的草稿恢复；实际焦点和历史位置仍待设备观察。Android instrumentation 已编译，未执行。
 
 | 任务 | 提交 | 改动与自动结果 |
 | --- | --- | --- |
