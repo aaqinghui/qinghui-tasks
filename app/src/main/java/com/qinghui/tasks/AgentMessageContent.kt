@@ -1,5 +1,17 @@
 package com.qinghui.tasks
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.qinghui.tasks.design.QhMotion
+import com.qinghui.tasks.design.QhOpacity
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,16 +110,35 @@ internal fun AgentMessageRow(
                 }
             }
         } else {
+            // Only recognition fires the pulse. Down, a short tap or a scroll
+            // must not start Material's default press ripple (AgentMessageContent.ets).
+            val pulse = remember(message.id) { Animatable(1f) }
+            val scope = rememberCoroutineScope()
+            val tint = Ink
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .drawBehind {
+                        val progress = pulse.value
+                        if (progress < 1f) {
+                            val width = size.width * progress
+                            drawRect(tint.copy(alpha = QhOpacity.Pressed * (1f - progress)),
+                                topLeft = Offset((size.width - width) / 2f, 0f), size = Size(width, size.height))
+                        }
+                    }
                     .combinedClickable(
+                        interactionSource = remember(message.id) { MutableInteractionSource() },
+                        indication = null,
                         onClick = onTap,
                         onLongClickLabel = "消息操作",
-                        onLongClick = if (selectable) {
-                            null
-                        } else {
-                            onLongPress?.let { handler -> { handler(message) } }
+                        onLongClick = if (selectable) null else onLongPress?.let { handler ->
+                            {
+                                scope.launch {
+                                    pulse.snapTo(0f)
+                                    pulse.animateTo(1f, tween(QhMotion.Standard, easing = LinearEasing))
+                                }
+                                handler(message)
+                            }
                         },
                     ),
             ) {

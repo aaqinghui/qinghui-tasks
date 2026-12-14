@@ -1438,6 +1438,7 @@ export struct AgentPage {
   @Builder
   streamingRow() {
     AgentMessageContent({
+      allowMessageActions: false,
       message: this.streamingMessage(),
       markdown: this.streamingBlocks,
       truncated: this.streamingTruncated,

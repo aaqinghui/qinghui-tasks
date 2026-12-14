@@ -5,7 +5,8 @@
 import { AgentToolCatalog, AgentToolInfo } from '../agent/AgentSettingsModels';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 import { MarkdownBlock } from '../agent/AgentMarkdownModels';
-import { QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhProgressMotion } from './QhProgressMotion';
+import { QhMotion, QhOpacity, QhBorder, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhMarkdownMessage } from './QhMarkdown';
 import { QhSpinner } from './QhSpinner';
@@ -175,6 +176,7 @@ export struct AgentMessageContent {
   @Param thinkingExpanded: boolean = false;
   @Param streamingThinking: boolean = false;
   @Param expandedTools: string[] = [];
+  @Param allowMessageActions: boolean = true;
   @Param pendingApprovalCallId: string = '';
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Param dark: boolean = false;
@@ -185,6 +187,22 @@ export struct AgentMessageContent {
   @Event onTap: () => void = () => {};
   @Event onOpenLink: (url: string) => void = (_url: string) => {};
   @Event onOpenTask: (taskId: string) => void = (_taskId: string) => {};
+
+  @Local pulse: number = 1;
+  private feedback: QhProgressMotion = new QhProgressMotion();
+
+  aboutToDisappear(): void {
+    this.feedback.cancel();
+    this.pulse = 1;
+  }
+
+  @Builder
+  longPressFeedback() {
+    Row().width('100%').height('100%').backgroundColor(qhColors(this.dark).ink)
+      .scale({ x: this.pulse, y: 1 })
+      .opacity(QhOpacity.pressed * (1 - this.pulse))
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+  }
 
   @Builder
   plainBody(text: string) {
@@ -247,8 +265,11 @@ export struct AgentMessageContent {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .overlay(this.longPressFeedback, { align: Alignment.Center })
     .gesture(LongPressGesture({ repeat: false }).onAction(() => {
-      if (!this.selectable) {
+      if (!this.selectable && this.allowMessageActions) {
+        this.feedback.settle(this.getUIContext(), 0, 1, QhMotion.standardMs, 'linear',
+          (progress: number) => { this.pulse = progress; });
         this.onLongPress(this.message);
       }
     }))
