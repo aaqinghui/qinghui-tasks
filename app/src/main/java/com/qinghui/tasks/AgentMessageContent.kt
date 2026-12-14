@@ -151,10 +151,10 @@ internal fun AgentMessageRow(
                             AgentToolCallRow(
                                 call = call,
                                 expanded = call.callId in expandedTools,
-                                approvalPending = call.callId == pendingApprovalCallId,
+                                approvalPending = call.awaitsApproval(pendingApprovalCallId),
                                 projectNames = projectNames,
                                 onToggle = {
-                                    if (call.callId == pendingApprovalCallId || call.status == "pending") {
+                                    if (call.awaitsApproval(pendingApprovalCallId)) {
                                         // A pending write reopens consent; expanding must never be a
                                         // way to inspect the operation without deciding.
                                         if (call.isWrite) onReopenApproval(call.callId)
@@ -265,9 +265,9 @@ private fun AgentToolCallRow(
     onOpenTask: (String) -> Unit,
 ) {
     val statusColor = when {
-        approvalPending || call.status == "pending" -> Amber
+        approvalPending -> Amber
         call.status == "failed" || call.result?.failed == true -> HighRed
-        call.status == "running" || call.status == "sleeping" || call.status == "waiting" -> Blue
+        call.status == "pending" || call.status == "running" || call.status == "sleeping" || call.status == "waiting" -> Blue
         else -> Muted
     }
     val statusLabel = if (approvalPending) "等待确认" else call.statusLabel()
@@ -292,14 +292,12 @@ private fun AgentToolCallRow(
             when {
                 approvalPending ->
                     QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
-                call.status == "running" || call.status == "sleeping" || call.status == "waiting" ->
+                call.status == "pending" || call.status == "running" || call.status == "sleeping" || call.status == "waiting" ->
                     QhSpinner()
                 call.completed ->
                     QhIcon(Icons.Filled.CheckCircle, null, tint = Green, size = 18.dp)
                 call.status == "failed" || call.result?.failed == true ->
                     QhIcon(Icons.Filled.Close, null, tint = HighRed, size = 18.dp)
-                call.status == "pending" ->
-                    QhIcon(Icons.Filled.AccessTime, null, tint = Amber, size = 18.dp)
                 else ->
                     QhIcon(Icons.Filled.Remove, null, tint = Muted, size = 18.dp)
             }

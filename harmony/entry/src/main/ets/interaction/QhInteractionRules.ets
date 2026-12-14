@@ -184,6 +184,11 @@ export class QhInteractionRules {
     }
   }
 
+  // Runtime pending means queued, not consent. A committed result wins over a stale approval.
+  static agentAwaitsApproval(status: string, write: boolean, matched: boolean): boolean {
+    return write && matched && ['pending', 'waiting', 'running', 'sleeping', 'unknown'].indexOf(status) >= 0;
+  }
+
   static agentFollowLatest(following: boolean, userScrollFinished: boolean, distanceToEndVp: number): boolean {
     return userScrollFinished ? distanceToEndVp <= QhInteractionRules.agentScrollFollowThresholdDp : following;
   }

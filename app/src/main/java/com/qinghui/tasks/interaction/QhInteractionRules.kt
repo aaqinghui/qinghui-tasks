@@ -133,6 +133,10 @@ internal object QhInteractionRules {
     const val accountForcedLogoutProgress = "正在清理本机旧账号数据…"
     const val accountForcedSwitchProgress = "正在清理本机旧账号数据并切换…"
 
+    // Runtime pending means queued, not consent. A committed result wins over a stale approval.
+    fun agentAwaitsApproval(status: String, write: Boolean, matched: Boolean): Boolean =
+        write && matched && status in setOf("pending", "waiting", "running", "sleeping", "unknown")
+
     fun agentFollowLatest(following: Boolean, userScrollFinished: Boolean, distanceToEndDp: Float): Boolean =
         if (userScrollFinished) distanceToEndDp <= agentScrollFollowThresholdDp else following
 

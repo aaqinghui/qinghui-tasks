@@ -1493,7 +1493,7 @@ export struct AgentPage {
             })
           }
         }, (message: AgentChatMessage) =>
-          `${message.id}:${this.markdownVersions.get(message.id) ?? 0}`)
+          `${message.id}:${this.markdownVersions.get(message.id) ?? 0}:${message.toolRenderKey(this.pendingApprovalCallId())}`)
         if (this.hasStreaming()) {
           ListItem() {
             this.streamingRow()

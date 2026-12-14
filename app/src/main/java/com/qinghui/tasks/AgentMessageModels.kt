@@ -1,6 +1,7 @@
 package com.qinghui.tasks
 
 import com.qinghui.tasks.agent.AgentToolCatalog
+import com.qinghui.tasks.interaction.QhInteractionRules
 import org.json.JSONObject
 
 internal data class AgentToolResultView(
@@ -35,8 +36,13 @@ internal data class AgentToolCallView(
 
     val completed: Boolean get() = status == "done" && result?.failed != true
 
+    fun awaitsApproval(pendingId: String): Boolean = QhInteractionRules.agentAwaitsApproval(
+        status, isWrite, pendingId.isNotEmpty() && pendingId == callId && result == null,
+    )
+
     fun statusLabel(): String = when {
-        status == "pending" -> "等待确认"
+        status == "pending" -> "执行中"
+        status == "cancelled" || status == "canceled" -> "已取消"
         status == "running" || status == "sleeping" || status == "waiting" -> "执行中"
         status == "done" && result?.failed == true -> "失败"
         status == "done" -> "已完成"
