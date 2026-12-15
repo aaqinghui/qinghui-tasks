@@ -1,11 +1,27 @@
 package com.qinghui.tasks
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.TaskFilterDateScope
 import java.time.LocalDate
+
+// The store already restores filters on startup. Saved-instance state can outlive
+// a cleared workspace and would then write the previous account's filters back.
+internal class MatrixFilters(initial: TaskUiState) {
+    val categories = mutableStateOf(initial.matrixCategoryFilter)
+    val project = mutableStateOf(initial.matrixProjectId)
+    val tag = mutableStateOf(initial.matrixTagId)
+    val priority = mutableStateOf(initial.matrixPriority)
+}
+
+@Composable
+internal fun rememberMatrixFilters(generation: Long, initial: TaskUiState) =
+    remember(generation) { MatrixFilters(initial) }
 
 internal data class TaskUiState(
     val tab: String,

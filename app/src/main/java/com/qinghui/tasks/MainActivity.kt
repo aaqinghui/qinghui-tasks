@@ -414,10 +414,11 @@ private fun QinghuiApp(
     var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
     var calendarProjectId by rememberSaveable { mutableStateOf(initialUiState.calendarProjectId) }
     var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
-    var matrixCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.matrixCategoryFilter) }
-    var matrixProjectId by rememberSaveable { mutableStateOf(initialUiState.matrixProjectId) }
-    var matrixTagId by rememberSaveable { mutableStateOf(initialUiState.matrixTagId) }
-    var matrixPriority by rememberSaveable { mutableStateOf(initialUiState.matrixPriority) }
+    val matrixFilters = rememberMatrixFilters(workspaceGeneration, initialUiState)
+    var matrixCategoryFilter by matrixFilters.categories
+    var matrixProjectId by matrixFilters.project
+    var matrixTagId by matrixFilters.tag
+    var matrixPriority by matrixFilters.priority
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
     suspend fun refresh() {
