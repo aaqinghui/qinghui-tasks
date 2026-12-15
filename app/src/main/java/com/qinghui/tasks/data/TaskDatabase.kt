@@ -485,6 +485,26 @@ class TaskDatabase(
         )
             .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.toTask()) } }
 
+    /** Resolve current project and names in the same transaction as the label write. */
+    internal fun saveManagedTag(projectId: String, tagId: String?, rawName: String): ManagedTagSave {
+        val name = rawName.trim()
+        require(name.isNotEmpty() && name.codePointCount(0, name.length) <= 120)
+        val legacy = metadata()
+        return transaction { db ->
+            val organizer = OrganizerStore(db)
+            val project = organizer.projectOverlay(legacy.projects()).firstOrNull { it.id == projectId }
+                ?: return@transaction ManagedTagSave.Unavailable
+            val existing = project.tags.firstOrNull { it.id == tagId }
+            if (tagId != null && existing == null) return@transaction ManagedTagSave.Unavailable
+            if (project.tags.any { it.id != tagId && it.name.equals(name, ignoreCase = true) }) {
+                return@transaction ManagedTagSave.Duplicate
+            }
+            if (existing?.name == name) return@transaction ManagedTagSave.Unchanged
+            organizer.importOrEditTags(projectId, listOf(existing?.copy(name = name) ?: ProjectTag(name = name)))
+            ManagedTagSave.Saved
+        }
+    }
+
     internal fun softDelete(id: String, preserveForBackup: Boolean) = transaction { db ->
         val current = findById(db, id)?.takeUnless { it.deleted } ?: return@transaction
         val pending = outboxEntry(db, id) != null ||

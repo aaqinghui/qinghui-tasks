@@ -89,8 +89,7 @@ internal fun WorkspaceManagementScreen(
     onCreateCategory: () -> Unit,
     onEditCategory: (TaskCategory) -> Unit,
     onDeleteCategory: (TaskCategory) -> Unit,
-    onAddTag: (String, String) -> Unit,
-    onRenameTag: (String, String, String) -> Unit,
+    onSaveTag: suspend (String, String?, String) -> String?,
     onDeleteTag: (String, String) -> Unit,
     organizerEdits: List<OrganizerRow> = emptyList(),
     organizerError: String = "",
@@ -202,10 +201,7 @@ internal fun WorkspaceManagementScreen(
             projects = projects,
             initialProjectId = project.id,
             onDismiss = { addingTagProject = null },
-            onConfirm = { projectId, name ->
-                onAddTag(projectId, name)
-                addingTagProject = null
-            },
+            onConfirm = { projectId, name -> onSaveTag(projectId, null, name) },
         )
     }
     editingTag?.let { (project, tag) ->
@@ -214,11 +210,9 @@ internal fun WorkspaceManagementScreen(
             projects = projects,
             initialProjectId = project.id,
             initialName = tag.name,
+            allowProjectChange = false,
             onDismiss = { editingTag = null },
-            onConfirm = { _, name ->
-                onRenameTag(project.id, tag.id, name)
-                editingTag = null
-            },
+            onConfirm = { projectId, name -> onSaveTag(projectId, tag.id, name) },
         )
     }
 

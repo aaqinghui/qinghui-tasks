@@ -3,9 +3,11 @@ package com.qinghui.tasks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qinghui.tasks.data.DayPlanItem
+import com.qinghui.tasks.data.ManagedTagSave
 import com.qinghui.tasks.data.OrganizerKey
 import com.qinghui.tasks.data.OrganizerKind
 import com.qinghui.tasks.data.OrganizerSnapshot
+import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskDatabase
 import com.qinghui.tasks.data.TaskProject
@@ -27,6 +29,30 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class PlanningPersistenceTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun managementRejectsDuplicateTagNamesAndKeepsAnEditedTagInItsProject() {
+        val name = "managed-tag-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { db ->
+                val first = ProjectTag(id = "first", name = "Work")
+                val second = ProjectTag(id = "second", name = "Home", color = "#0099AA")
+                db.organizer().importOrEditTags("inbox", listOf(first, second))
+                assertEquals(ManagedTagSave.Duplicate, db.saveManagedTag("inbox", null, " work "))
+                assertEquals(ManagedTagSave.Duplicate, db.saveManagedTag("inbox", second.id, "WORK"))
+                val key = OrganizerKey(OrganizerKind.Tag, second.id)
+                assertEquals("Home", db.organizer().row(key)?.label)
+                assertEquals(ManagedTagSave.Unavailable, db.saveManagedTag("unavailable", second.id, "Personal"))
+                assertEquals(ManagedTagSave.Saved, db.saveManagedTag("inbox", second.id, "Personal"))
+                val updated = requireNotNull(db.organizer().row(key))
+                assertEquals("Personal", updated.label)
+                assertEquals("inbox", updated.data.optString("projectId"))
+                assertEquals(second.color, updated.data.optString("color"))
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun trashUndoOnlyClearsTheExactRowsPurgedByThatOperation() {

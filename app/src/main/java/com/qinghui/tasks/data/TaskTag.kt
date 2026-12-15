@@ -10,6 +10,8 @@ data class ProjectTag(
     val color: String = "#5479D4",
 )
 
+internal enum class ManagedTagSave { Saved, Unchanged, Duplicate, Unavailable }
+
 object TaskTagIds {
     fun decode(raw: String): List<String> = runCatching {
         // Stored ids may be plain strings or objects with an `id` field from older payloads;

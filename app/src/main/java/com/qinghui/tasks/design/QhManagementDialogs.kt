@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import com.qinghui.tasks.Muted
 import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.projectDisplayName
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun QhNewProjectDialog(
@@ -207,36 +209,51 @@ internal fun QhTagNameDialog(
     projects: List<TaskProject>,
     initialProjectId: String,
     initialName: String = "",
+    allowProjectChange: Boolean = true,
     onDismiss: () -> Unit,
-    onConfirm: (String, String) -> Unit,
+    onConfirm: suspend (String, String) -> String?,
 ) {
     var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
     var projectId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId) }
     var projectMenu by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val targetProjectId = if (allowProjectChange) projectId else initialProjectId
+    val projectLabel = projects.firstOrNull { it.id == targetProjectId }?.let(::projectDisplayName) ?: "原清单已不可用"
+    val displayedError = saveError
     QhAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box {
-                    QhTextButton(onClick = { projectMenu = true }) {
-                        Text("清单：${projects.firstOrNull { it.id == projectId }?.let(::projectDisplayName) ?: "收集箱"}")
-                    }
-                    QhDropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
-                        projects.forEach { project ->
-                            QhDropdownMenuItem(
-                                text = { Text(projectDisplayName(project)) },
-                                onClick = {
-                                    projectId = project.id
-                                    projectMenu = false
-                                },
-                            )
+                if (allowProjectChange) {
+                    Box {
+                        QhTextButton(enabled = !saving, onClick = { projectMenu = true }) {
+                            Text("清单：$projectLabel")
+                        }
+                        QhDropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
+                            projects.forEach { project ->
+                                QhDropdownMenuItem(
+                                    text = { Text(projectDisplayName(project)) },
+                                    onClick = {
+                                        projectId = project.id
+                                        projectMenu = false
+                                        saveError = null
+                                    },
+                                )
+                            }
                         }
                     }
+                } else {
+                    Text("清单：$projectLabel", color = Muted)
                 }
                 QhOutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.take(40) },
+                    onValueChange = { name = it.take(40); saveError = null },
+                    enabled = !saving,
+                    isError = displayedError != null,
+                    supportingText = if (displayedError == null) null else ({ Text(displayedError) }),
                     label = { Text("标签名称") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("qh-tag-name"),
@@ -244,11 +261,24 @@ internal fun QhTagNameDialog(
             }
         },
         confirmButton = {
-            QhButton(enabled = name.isNotBlank(), onClick = { onConfirm(projectId, name.trim()) }) {
+            QhButton(enabled = name.isNotBlank(), loading = saving, onClick = {
+                if (!saving) {
+                    saving = true
+                    saveError = null
+                    scope.launch {
+                        try {
+                            val error = onConfirm(targetProjectId, name.trim())
+                            if (error == null) onDismiss() else saveError = error
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            }) {
                 Text("保存")
             }
         },
-        dismissButton = { QhTextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { QhTextButton(enabled = !saving, onClick = onDismiss) { Text("取消") } },
     )
 }
 

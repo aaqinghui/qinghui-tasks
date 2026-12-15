@@ -67,6 +67,7 @@ import com.qinghui.tasks.data.TaskCategory
 import com.qinghui.tasks.data.TaskFilterCriteria
 import com.qinghui.tasks.data.matches
 import com.qinghui.tasks.data.ProjectTag
+import com.qinghui.tasks.data.ManagedTagSave
 import com.qinghui.tasks.data.TaskTagIds
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskRepository
@@ -700,6 +701,37 @@ private fun QinghuiApp(
         if (changed.isNotEmpty()) planning.save { saveTags(workspaceGeneration, projectId, changed) }
     }
 
+    suspend fun saveManagedTag(projectId: String, tagId: String?, name: String): String? {
+        val generation = planning.generation
+        val outcome = try {
+            planning.repository.saveManagedTag(generation, projectId, tagId, name)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return "标签保存失败，请重试。"
+        }
+        return when (outcome) {
+            ManagedTagSave.Duplicate -> "这份清单里已有同名标签，请换个名称。"
+            ManagedTagSave.Unavailable -> "清单或标签已不可用，请返回后重试。"
+            ManagedTagSave.Unchanged -> null
+            ManagedTagSave.Saved -> {
+                scope.launch {
+                    if (generation != TaskWorkspace.generation.value) return@launch
+                    try {
+                        requestSync(manual = false)
+                        refresh()
+                        planning.refresh()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "标签已保存，但列表刷新失败。", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                null
+            }
+        }
+    }
+
     fun deleteTag(projectId: String, tagId: String) {
         val tag = projects.firstOrNull { it.id == projectId }?.tags?.firstOrNull { it.id == tagId } ?: return
         planning.save {
@@ -1315,16 +1347,7 @@ private fun QinghuiApp(
                     onCreateCategory = { showNewCategory = true },
                     onEditCategory = { editingCategory = it },
                     onDeleteCategory = ::deleteCategory,
-                    onAddTag = { projectId, name ->
-                        val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
-                        if (tags.none { it.name.equals(name, ignoreCase = true) }) saveProjectTags(projectId, listOf(ProjectTag(name = name)))
-                    },
-                    onRenameTag = { projectId, id, name ->
-                        val tags = projects.firstOrNull { it.id == projectId }?.tags.orEmpty()
-                        if (tags.none { it.id != id && it.name.equals(name, ignoreCase = true) }) {
-                            tags.firstOrNull { it.id == id }?.let { saveProjectTags(projectId, listOf(it.copy(name = name))) }
-                        }
-                    },
+                    onSaveTag = ::saveManagedTag,
                     onDeleteTag = ::deleteTag,
                     organizerEdits = planning.overview?.metadataEdits.orEmpty(),
                     organizerError = planning.error,

@@ -70,6 +70,13 @@ internal class OrganizerRepository(context: Context) {
         store.importOrEditTags(projectId, tags)
     }
 
+    suspend fun saveManagedTag(generation: Long, projectId: String, tagId: String?, name: String): ManagedTagSave =
+        TaskWorkspace.edit(generation) {
+            withContext(Dispatchers.IO) {
+                TaskDatabase(appContext).use { it.saveManagedTag(projectId, tagId, name) }
+            }
+        }
+
     suspend fun hideTag(generation: Long, projectId: String, tag: ProjectTag) = edit(generation) { store ->
         store.edit(OrganizerKey(OrganizerKind.Tag, tag.id), tag.organizerData(projectId, deleted = true))
     }
