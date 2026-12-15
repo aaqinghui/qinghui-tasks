@@ -34,6 +34,7 @@ jobs:
           python3 tools/generate_control_policy.py --check
           python3 tools/check_behavior_vectors.py
           python3 -B -m unittest tools/test_sync_filter_sql.py
+          python3 -B -m unittest discover -s tools -p 'test_agent_*.py'
       - name: 测试服务端
         working-directory: server
         run: |

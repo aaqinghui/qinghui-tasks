@@ -159,12 +159,13 @@ Android 是默认行为参照，HarmonyOS 按同一组用户可见结果逐批�
 
 ## 开发
 
-开始实现前先读 [AGENTS.md](AGENTS.md)、[产品目标](docs/PRODUCT.md)、[分支流程](docs/BRANCHING.md) 和 [体验一致性](docs/EXPERIENCE_CONSISTENCY.md)。
+从 [AGENTS.md](AGENTS.md) 按任务选读。可用 `python3 tools/agent_context.py --help` 定位生产符号、队列条目和文档小节。详细技术约束见[开发细则](docs/AGENT_REFERENCE.md)。
 
 `main` 是唯一主干。实现任务使用独立 worktree：
 
 ```bash
-python3 tools/agent_worktree.py start "<branch>"
+python3 tools/agent_worktree.py start "fix/<slug>"
+cd "../worktree/qinghui-tasks/<slug>"
 python3 tools/agent_worktree.py check
 ```
 
