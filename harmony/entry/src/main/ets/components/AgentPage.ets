@@ -177,7 +177,7 @@ function defaultAgentSettings(): AgentSettingsDraft {
 @ComponentV2
 export struct AgentPage {
   @Param dark: boolean = false;
-  @Param page: string = '';
+  @Provider('qhAppearancePage') appearancePage: string = 'assistant';
   @Param active: boolean = true;
   @Param backSignal: number = 0;
   @Param keyboardHeightPx: number = 0;
@@ -1171,7 +1171,7 @@ export struct AgentPage {
     if (!this.canOpenAuxiliaryDialog()) { return; }
     this.dialogUiError = '';
     this.thinkingWindow.show(
-      this.getUIContext(), this.dark, () => { this.thinkingPanel(); },
+      this.getUIContext(), this.dark, () => { this.thinkingWindowContent(); },
       () => { this.openApprovalWindow(); },
     ).then((result: QhDialogResult): void => {
       if (result === QhDialogResult.Failed && this.mounted && this.active) {
@@ -1278,7 +1278,7 @@ export struct AgentPage {
       return;
     }
     this.deleteWindow.show(
-      this.getUIContext(), this.dark, () => { this.deleteConfirmPanel(); },
+      this.getUIContext(), this.dark, () => { this.deleteWindowContent(); },
       () => {
         this.hasDeleteApproval = false;
         this.openApprovalWindow();
@@ -1988,8 +1988,18 @@ export struct AgentPage {
   }
 
   @Builder
+  thinkingWindowContent() {
+    QhDialogWindowBody({ themePage: this.appearancePage, content: () => { this.thinkingPanel(); } })
+  }
+
+  @Builder
+  deleteWindowContent() {
+    QhDialogWindowBody({ themePage: this.appearancePage, content: () => { this.deleteConfirmPanel(); } })
+  }
+
+  @Builder
   approvalPanel() {
-    QhDialogWindowBody({ mode: 'bottom', content: () => { this.approvalPanelContent(); } })
+    QhDialogWindowBody({ themePage: this.appearancePage, mode: 'bottom', content: () => { this.approvalPanelContent(); } })
   }
 
   @Builder
@@ -2007,7 +2017,7 @@ export struct AgentPage {
 
   @Builder
   contextMenuPanel() {
-    QhDialogWindowBody({ mode: 'bottom', content: () => { this.contextMenuPanelContent(); } })
+    QhDialogWindowBody({ themePage: this.appearancePage, mode: 'bottom', content: () => { this.contextMenuPanelContent(); } })
   }
 
   @Builder

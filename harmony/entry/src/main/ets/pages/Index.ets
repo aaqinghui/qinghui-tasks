@@ -3566,7 +3566,6 @@ struct Index {
         Column() {
           AgentPage({
             dark: this.dark,
-            page: this.activeAppearancePage(),
             active: this.activeSection === MainSection.assistant,
             backSignal: this.agentBackSignal,
             keyboardHeightPx: this.assistantComposerOwnsKeyboard()

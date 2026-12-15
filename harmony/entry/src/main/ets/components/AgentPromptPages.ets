@@ -1,7 +1,8 @@
 import { AgentPrompt } from '../agent/AgentPromptModels';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhAssistantPage } from './QhAssistantPage';
-import { QhDialogWindow } from './QhDialogWindow';
+import { QhDialogWindow, QhDialogWindowBody } from './QhDialogWindow';
+import { QhDialogResult } from './QhDialogLifecycle';
 import { QhMenu, QhMenuItem } from './QhMenu';
 import { QhTopBar } from './QhNavigation';
 import { QhButton, QhTextField, QhTextButton } from './QhPrimitives';
@@ -35,6 +36,7 @@ export struct AgentPromptManagerPage {
   }
 
   private openEditor(prompt: AgentPrompt | undefined): void {
+    if (this.dialogWindow.isActive()) { return; }
     this.editorId = prompt === undefined ? '' : prompt.id;
     this.editorLabel = prompt === undefined ? '' : prompt.label;
     this.editorContent = prompt === undefined ? '' : prompt.content;
@@ -44,6 +46,7 @@ export struct AgentPromptManagerPage {
   }
 
   private openDelete(id: string): void {
+    if (this.dialogWindow.isActive()) { return; }
     this.deleteId = id;
     this.dialog = DIALOG_DELETE;
     this.showDialog();
@@ -61,7 +64,12 @@ export struct AgentPromptManagerPage {
         this.editorError = '';
       },
       'dialog',
-    );
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed) {
+        this.dialog = '';
+        this.getUIContext().getPromptAction().showToast({ message: '窗口暂时无法打开，请重试。' });
+      }
+    });
   }
 
   private closeDialog(): void {
@@ -295,6 +303,11 @@ export struct AgentPromptManagerPage {
 
   @Builder
   dialogPanel() {
+    QhDialogWindowBody({ themePage: 'assistant', content: () => { this.dialogContent(); } })
+  }
+
+  @Builder
+  dialogContent() {
     if (this.dialog === DIALOG_EDITOR) {
       this.editorForm()
     } else if (this.dialog === DIALOG_DELETE) {

@@ -2,12 +2,19 @@ import { ImmersiveMode, LevelMode, UIContext } from '@kit.ArkUI';
 import { qhColors } from '../theme/QinghuiTheme';
 import { QhDialogLifecycle, QhDialogResult } from './QhDialogLifecycle';
 
-type QhDialogWindowMode = 'dialog' | 'bottom' | 'fullScreen';
+export type QhDialogWindowMode = 'dialog' | 'bottom' | 'fullScreen';
 
 @ComponentV2
 export struct QhDialogWindowBody {
   @Param mode: string = 'dialog';
+  @Require @Param themePage: string;
+  @Provider('qhAppearancePage') appearancePage: string = '';
   @BuilderParam content: () => void;
+
+  aboutToAppear(): void { this.updateAppearance(); }
+
+  @Monitor('themePage')
+  updateAppearance(): void { this.appearancePage = this.themePage; }
 
   build() {
     if (this.mode === 'bottom') {

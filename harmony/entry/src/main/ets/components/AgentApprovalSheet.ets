@@ -1,4 +1,5 @@
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { qhRole } from '../theme/AppearanceTheme';
 import { QhButton, QhTextButton } from './QhPrimitives';
 import { QhIcon } from './QhIcon';
 
@@ -53,6 +54,12 @@ export class AgentApprovalView {
  */
 @ComponentV2
 export struct AgentApprovalSheet {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+
+  private sheetRadius(): number {
+    const sheet = qhRole(this.appearancePage, 'sheet');
+    return sheet.customRadius ? sheet.radius : QhRadius.xl;
+  }
   @Param approval: AgentApprovalView = AgentApprovalView.empty();
   @Param dark: boolean = false;
   @Param bottomInset: number = 0;
@@ -202,7 +209,7 @@ export struct AgentApprovalSheet {
     .background(qhColors(this.dark).surface, {
       ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
     })
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .borderRadius({ topLeft: this.sheetRadius(), topRight: this.sheetRadius() })
     .alignItems(HorizontalAlign.Center)
   }
 }

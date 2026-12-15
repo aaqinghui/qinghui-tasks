@@ -2,9 +2,9 @@
 // bottom sheet when menus are placed at the bottom; the sheet owns the whole mask.
 // Keyboard/joystick activation opens the menu and restores
 // focus to the trigger on close. Android mirror: design/QhAgentModelMenu.kt.
-import { qhAppearance } from '../theme/AppearanceTheme';
+import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { AgentApis } from '../agent/AgentModelCatalog';
-import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhColors, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
@@ -76,6 +76,13 @@ export struct QhAgentModelMenu {
 
   private usesPopup(): boolean {
     return qhAppearance(this.appearancePage).layout('menupos') !== 'bottom';
+  }
+
+  private menuColors(): QhColors { return qhRoleColors(this.dark, this.appearancePage, 'menu'); }
+
+  private menuRadius(fallback: number): number {
+    const menu = qhRole(this.appearancePage, 'menu');
+    return menu.customRadius ? menu.radius : fallback;
   }
 
   private filtered(): AgentModelItemUi[] {
@@ -196,14 +203,14 @@ export struct QhAgentModelMenu {
           .maxLines(1)
       }
       if (this.isSelected(item)) {
-        QhIcon({ name: 'check', color: qhColors(this.dark).primary, iconSize: 19 })
+        QhIcon({ name: 'check', color: this.menuColors().primary, iconSize: 19 })
       }
     }
     .width('100%')
     .constraintSize({ minHeight: QhControl.minTouch })
     .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
     .backgroundColor(this.isSelected(item)
-      ? qhColors(this.dark).primarySoft : qhColors(this.dark).transparent)
+      ? this.menuColors().primarySoft : this.menuColors().transparent)
     .onClick(() => { this.select(item); })
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.MENU_ITEM)
@@ -306,8 +313,8 @@ export struct QhAgentModelMenu {
       this.menuBody()
     }
     .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius(QhRadius.md)
+    .backgroundColor(this.menuColors().surface)
+    .borderRadius(this.menuRadius(QhRadius.md))
   }
 
   @Builder
@@ -323,13 +330,13 @@ export struct QhAgentModelMenu {
     }
     .width('100%')
     .padding({ bottom: QhSpacing.sm })
-    .backgroundColor(qhColors(this.dark).surface)
-    .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
+    .backgroundColor(this.menuColors().surface)
+    .borderRadius({ topLeft: this.menuRadius(QhRadius.xl), topRight: this.menuRadius(QhRadius.xl) })
   }
 
   build() {
     Row({ space: QhSpacing.xxs }) {
-      QhIcon({ name: 'assistant', color: qhColors(this.dark).primary, iconSize: 20 })
+      QhIcon({ name: 'assistant', color: this.menuColors().primary, iconSize: 20 })
       Text(this.modelName)
         .flexShrink(1)
         .fontSize(`${QhType.titleLargeSize}vp`)
@@ -358,8 +365,8 @@ export struct QhAgentModelMenu {
       width: QhControl.menuWidth,
       enableArrow: false,
       targetSpace: QhSpacing.xxs,
-      radius: QhRadius.md,
-      popupColor: qhColors(this.dark).surface,
+      radius: this.menuRadius(QhRadius.md),
+      popupColor: this.menuColors().surface,
       backgroundBlurStyle: BlurStyle.NONE,
       mask: { color: qhColors(this.dark).transparent },
       focusable: true,

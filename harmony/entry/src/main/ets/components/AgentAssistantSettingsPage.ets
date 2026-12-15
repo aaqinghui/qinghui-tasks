@@ -6,7 +6,8 @@ import { AgentModelEntry, AgentProviderProfile } from '../agent/AgentProviderPro
 import { AgentApis, AgentModelInfo, AgentProviderTable } from '../agent/AgentModelCatalog';
 import { QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhAssistantPage } from './QhAssistantPage';
-import { QhDialogWindow } from './QhDialogWindow';
+import { QhDialogWindow, QhDialogWindowBody } from './QhDialogWindow';
+import { QhDialogResult } from './QhDialogLifecycle';
 import { QhIcon } from './QhIcon';
 import { QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSettingsSectionTitle, QhSettingsSurface } from './QhSettings';
@@ -124,6 +125,7 @@ export struct AgentAssistantSettingsPage {
   }
 
   private openDialog(name: string): void {
+    if (this.dialogWindow.isActive()) { return; }
     this.dialog = name;
     this.dialogWindow.show(
       this.getUIContext(),
@@ -131,7 +133,12 @@ export struct AgentAssistantSettingsPage {
       () => { this.dialogPanel(); },
       () => { this.dialog = ''; },
       'dialog',
-    );
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed) {
+        this.dialog = '';
+        this.getUIContext().getPromptAction().showToast({ message: '窗口暂时无法打开，请重试。' });
+      }
+    });
   }
 
   private closeDialog(): void {
@@ -591,6 +598,11 @@ export struct AgentAssistantSettingsPage {
 
   @Builder
   dialogPanel() {
+    QhDialogWindowBody({ themePage: 'assistant', content: () => { this.dialogContent(); } })
+  }
+
+  @Builder
+  dialogContent() {
     if (this.dialog === DIALOG_PROTOCOL) {
       this.protocolPanel()
     } else if (this.dialog === DIALOG_REFRESH) {

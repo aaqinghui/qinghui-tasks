@@ -40,8 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.qinghui.tasks.Blue
-import com.qinghui.tasks.BlueSoft
 import com.qinghui.tasks.AgentProtocols
 import com.qinghui.tasks.Ink
 import com.qinghui.tasks.Line
@@ -50,6 +48,9 @@ import com.qinghui.tasks.MutedStrong
 import com.qinghui.tasks.QhInputSheetWindow
 import com.qinghui.tasks.Surface
 import com.qinghui.tasks.appearance.qhMenuUsesBottom
+import com.qinghui.tasks.appearance.QhRole
+import com.qinghui.tasks.appearance.qhAccent
+import com.qinghui.tasks.appearance.qhAccentSoft
 import com.qinghui.tasks.interaction.QhInteractionRules
 
 internal data class QhAgentModelItem(
@@ -125,7 +126,7 @@ internal fun QhAgentModelMenu(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(QhSpacing.xxs),
     ) {
-        QhIcon(QhIcons.Outlined.Assistant, null, tint = Blue, size = 20.dp)
+        QhIcon(QhIcons.Outlined.Assistant, null, tint = qhAccent(QhRole.Menu), size = 20.dp)
         val titleStyle = MaterialTheme.typography.titleMedium
         val fontScale = LocalDensity.current.fontScale
         Text(
@@ -313,7 +314,7 @@ private fun QhAgentModelRow(
             .fillMaxWidth()
             .heightIn(min = QhControl.minTouch)
             .clickable(onClick = onClick)
-            .background(if (selected) BlueSoft else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (selected) qhAccentSoft(QhRole.Menu) else androidx.compose.ui.graphics.Color.Transparent)
             .padding(horizontal = QhSpacing.md, vertical = QhSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(QhSpacing.xs),
@@ -350,7 +351,7 @@ private fun QhAgentModelRow(
             )
         }
         if (selected) {
-            QhIcon(QhIcons.Filled.Check, "当前模型", tint = Blue, size = 19.dp)
+            QhIcon(QhIcons.Filled.Check, "当前模型", tint = qhAccent(QhRole.Menu), size = 19.dp)
         }
     }
 }

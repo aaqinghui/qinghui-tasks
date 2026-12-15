@@ -1,4 +1,5 @@
 import { QhSheetHandle } from './QhFormHost';
+import { qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 
 export class QhContextAction {
@@ -16,11 +17,17 @@ export class QhContextAction {
 /** The panel body; the page hosts it in a window-level bottom dialog. */
 @ComponentV2
 export struct QhContextMenu {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
   @Param title: string = '';
   @Param actions: QhContextAction[] = [];
   @Param dark: boolean = false;
   @Param bottomInset: number = 0;
   @Event onAction: (action: QhContextAction) => void = (action: QhContextAction) => {};
+
+  private radius(): number {
+    const role = qhRole(this.appearancePage, 'menu');
+    return role.customRadius ? role.radius : QhRadius.xl;
+  }
 
   build() {
     Column({ space: 2 }) {
@@ -55,12 +62,12 @@ export struct QhContextMenu {
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 6, bottom: 8 + this.bottomInset })
-    .background(qhColors(this.dark).surface, {
+    .background(qhRoleColors(this.dark, this.appearancePage, 'menu').surface, {
       ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
     })
     .borderRadius({
-      topLeft: QhRadius.xl,
-      topRight: QhRadius.xl
+      topLeft: this.radius(),
+      topRight: this.radius()
     })
   }
 }

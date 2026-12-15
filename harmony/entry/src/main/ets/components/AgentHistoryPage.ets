@@ -1,7 +1,8 @@
 import { AgentTimeFormat } from '../agent/AgentTimeFormat';
 import { QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { QhAssistantPage } from './QhAssistantPage';
-import { QhDialogWindow } from './QhDialogWindow';
+import { QhDialogWindow, QhDialogWindowBody } from './QhDialogWindow';
+import { QhDialogResult } from './QhDialogLifecycle';
 import { QhMenu, QhMenuItem } from './QhMenu';
 import { QhTopBar } from './QhNavigation';
 import { QhSpinner } from './QhSpinner';
@@ -49,6 +50,7 @@ export struct AgentHistoryPage {
   }
 
   private openRename(id: string): void {
+    if (this.dialogWindow.isActive()) { return; }
     const target = this.conversations.find((item: AgentConversationView) => item.id === id);
     this.renameId = id;
     this.renameTitle = target === undefined ? '' : target.title;
@@ -57,6 +59,7 @@ export struct AgentHistoryPage {
   }
 
   private openDelete(id: string): void {
+    if (this.dialogWindow.isActive()) { return; }
     this.deleteId = id;
     this.dialog = DIALOG_DELETE;
     this.showDialog();
@@ -73,7 +76,12 @@ export struct AgentHistoryPage {
         this.deleteId = '';
       },
       'dialog',
-    );
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed) {
+        this.dialog = '';
+        this.getUIContext().getPromptAction().showToast({ message: '窗口暂时无法打开，请重试。' });
+      }
+    });
   }
 
   private closeDialog(): void {
@@ -182,6 +190,11 @@ export struct AgentHistoryPage {
 
   @Builder
   dialogPanel() {
+    QhDialogWindowBody({ themePage: 'assistant', content: () => { this.dialogContent(); } })
+  }
+
+  @Builder
+  dialogContent() {
     if (this.dialog === DIALOG_RENAME) {
       Column({ space: QhSpacing.md }) {
         Text('重命名会话')
