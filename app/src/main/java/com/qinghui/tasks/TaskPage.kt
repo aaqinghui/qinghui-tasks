@@ -39,7 +39,10 @@ import com.qinghui.tasks.design.QhMenu
 import com.qinghui.tasks.design.QhMenuOption
 import com.qinghui.tasks.design.QhMenuSection
 import com.qinghui.tasks.design.QhPageHeader
+import com.qinghui.tasks.design.QhSpacing
+import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTaskRow
+import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhHorizontalDivider as HorizontalDivider
 import com.qinghui.tasks.design.QhIcon as Icon
 import com.qinghui.tasks.design.QhIconButton as IconButton
@@ -261,6 +264,46 @@ internal fun HeaderSearchField(
             },
         ),
     )
+}
+
+@Composable
+internal fun TaskListReadFeedback(
+    hasSnapshot: Boolean,
+    failed: Boolean,
+    refreshing: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val retryLabel = if (refreshing) "正在重试…" else "重试"
+    if (hasSnapshot) {
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QhSpacing.sm),
+        ) {
+            Text(
+                "刷新失败，下方仍显示上次读取的任务。",
+                Modifier.weight(1f),
+                color = MutedStrong,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            QhTextButton(enabled = !refreshing, onClick = onRetry) { Text(retryLabel) }
+        }
+    } else {
+        Column(
+            modifier.fillMaxWidth().padding(QhSpacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(QhSpacing.sm, Alignment.CenterVertically),
+        ) {
+            if (!failed) QhSpinner()
+            Text(
+                if (failed) "无法读取任务列表" else "正在读取任务…",
+                color = Ink,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (failed) QhTextButton(enabled = !refreshing, onClick = onRetry) { Text(retryLabel) }
+        }
+    }
 }
 
 @Composable

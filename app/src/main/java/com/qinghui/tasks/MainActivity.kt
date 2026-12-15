@@ -420,16 +420,16 @@ private fun QinghuiApp(
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
     suspend fun refresh() {
-        val published = try {
-            screen.reload { repository.loadScreenData(projectStore, kanbanStatusStore) }
-        } catch (_: android.database.sqlite.SQLiteException) {
-            // A committed edit still needs sync and undo even when its follow-up read fails.
-            if (workspaceGeneration == TaskWorkspace.generation.value) {
-                Toast.makeText(context, "任务列表刷新失败，请重试。", Toast.LENGTH_SHORT).show()
-            }
-            return
+        val published = screen.reload { repository.loadScreenData(projectStore, kanbanStatusStore) }
+        if (!published && screen.readFailed && workspaceGeneration == TaskWorkspace.generation.value &&
+            mainSection != MainSection.Tasks
+        ) {
+            Toast.makeText(context, "任务列表刷新失败，请重试。", Toast.LENGTH_SHORT).show()
         }
         if (published) externalCalendarController.refresh()
+    }
+    fun retryTaskRead() {
+        if (!screen.refreshing) scope.launch { refresh() }
     }
     val templates = remember(workspaceGeneration) { TemplateNavigation() }
     var boards by rememberSaveable(workspaceGeneration) { mutableStateOf(arrayListOf<String>()) }
@@ -1520,7 +1520,23 @@ private fun QinghuiApp(
                             taskTab.name, selectedProjectId, selectedCategory, selectedTagId, selectedFolderId,
                             listDate, activeFilterId, selectedPriority, selectedDateScope.name, query.isNotBlank().toString(),
                         ).joinToString("|")
-                        if (showWorkspaceResults) workspaceResults() else if (board) {
+                        if (projectsLoaded && screen.readFailed && !showWorkspaceResults) {
+                            TaskListReadFeedback(
+                                hasSnapshot = true,
+                                failed = true,
+                                refreshing = screen.refreshing,
+                                onRetry = ::retryTaskRead,
+                            )
+                        }
+                        if (showWorkspaceResults) workspaceResults() else if (!projectsLoaded) {
+                            TaskListReadFeedback(
+                                hasSnapshot = false,
+                                failed = screen.readFailed,
+                                refreshing = screen.refreshing,
+                                onRetry = ::retryTaskRead,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else if (board) {
                             val pendingColumns = planning.overview?.metadataEdits?.firstOrNull {
                                 it.key.kind == com.qinghui.tasks.data.OrganizerKind.BoardColumns && it.key.id == boardProject.id
                             }

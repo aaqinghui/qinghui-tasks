@@ -3,6 +3,7 @@
 // See docs/USER_SYSTEM.md §3 and HarmonyOS pages/Index.ets.
 package com.qinghui.tasks
 
+import android.database.sqlite.SQLiteException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,11 @@ internal class TaskScreenState(private val generation: Long) {
         private set
     var loaded by mutableStateOf(false)
         private set
+    var readFailed by mutableStateOf(false)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    private var refreshCalls = 0
     var folders by mutableStateOf<List<ProjectFolder>>(emptyList())
         private set
     var filters by mutableStateOf<List<SavedTaskFilter>>(emptyList())
@@ -66,17 +72,40 @@ internal class TaskScreenState(private val generation: Long) {
         return true
     }
 
-    suspend fun reload(read: suspend () -> TaskScreenData): Boolean =
-        refresh.refresh({ TaskWorkspace.generation.value }, read) { data ->
-            tasks = data.tasks
-            fullRevision++
-            conflicts = data.conflicts
-            categories = data.categories
-            projects = data.projects
-            statuses = data.kanbanStatuses
-            folders = data.folders
-            filters = data.filters
-            hiddenKeys = data.hiddenKeys
-            loaded = true
+    suspend fun reload(read: suspend () -> TaskScreenData): Boolean {
+        if (generation != TaskWorkspace.generation.value) return false
+        refreshCalls++
+        refreshing = true
+        var succeeded = false
+        try {
+            refresh.refresh({ TaskWorkspace.generation.value }, {
+                try {
+                    read()
+                } catch (_: SQLiteException) {
+                    // A failed read is a result too; never publish it for an invalidated
+                    // request or a different workspace. Keep the last successful snapshot.
+                    null
+                }
+            }) { data ->
+                readFailed = data == null
+                if (data != null) {
+                    tasks = data.tasks
+                    fullRevision++
+                    conflicts = data.conflicts
+                    categories = data.categories
+                    projects = data.projects
+                    statuses = data.kanbanStatuses
+                    folders = data.folders
+                    filters = data.filters
+                    hiddenKeys = data.hiddenKeys
+                    loaded = true
+                    succeeded = true
+                }
+            }
+            return succeeded
+        } finally {
+            refreshCalls--
+            refreshing = refreshCalls > 0
         }
+    }
 }
