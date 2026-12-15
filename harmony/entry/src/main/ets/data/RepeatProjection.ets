@@ -279,6 +279,11 @@ export function supportsRepeatExpansion(task: Task): boolean {
   return !task.deleted && supportsRepeat(task);
 }
 
+export function isCountLimitedRepeat(task: Task): boolean {
+  const rule = parseRepeatConfig(task.repeatJson);
+  return rule !== undefined && rule.endType === 'count' && (rule.endCount ?? 0) > 0;
+}
+
 function intArray(values: number[] | undefined): number[] {
   return Array.isArray(values) ? values.filter((value: number) => Number.isFinite(value)) : [];
 }

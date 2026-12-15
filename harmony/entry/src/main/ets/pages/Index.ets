@@ -5,6 +5,7 @@
 // plus RetainedPageHost.kt; cross-end rules live in docs/DESIGN.md#navigation-motion
 // and design/parity/presentations.json.
 import { TaskScreenRefresh } from '../data/TaskScreenRefresh';
+import { projectMatrixInBackground } from '../data/MatrixProjectionWork';
 import { CompletionTarget, QhInteractionRules } from '../interaction/QhInteractionRules';
 import { QhDialogWindow } from '../components/QhDialogWindow';
 import { bundleManager } from '@kit.AbilityKit';
@@ -274,6 +275,13 @@ struct Index {
       if (event.reason === 'account-data-cleared') {
         // A failed reload may retain a previous snapshot only within the same account.
         this.tasks = [];
+        this.matrixWorkToken += 1;
+        this.matrixWorkSource = undefined;
+        this.matrixProjectedSource = undefined;
+        this.matrixProjectedDay = '';
+        this.matrixProjection = [];
+        this.matrixHasProjection = false;
+        this.matrixProjectionFailed = false;
         this.projects = [];
         this.categories = [];
         this.tags = [];
@@ -453,6 +461,14 @@ struct Index {
   @Local loading: boolean = true;
   @Local initError: string = '';
   @Local tasks: Task[] = [];
+  @Local matrixProjection: Task[] = [];
+  @Local matrixHasProjection: boolean = false;
+  @Local matrixProjectionFailed: boolean = false;
+  private matrixProjectedSource: Task[] | undefined = undefined;
+  private matrixProjectedDay: string = '';
+  private matrixWorkSource: Task[] | undefined = undefined;
+  private matrixWorkDay: string = '';
+  private matrixWorkToken: number = 0;
   @Local projects: TaskProject[] = [];
   @Local categories: TaskCategory[] = [];
   @Local tags: TaskTag[] = [];
@@ -600,6 +616,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.matrixWorkToken += 1;
+    this.matrixWorkSource = undefined;
     this.dismissSnackbar();
     this.shellWindow?.off('keyboardHeightChange', this.keyboardHeightListener);
     this.shellWindow?.off('keyboardWillShow', this.keyboardWillShowListener);
@@ -646,6 +664,7 @@ struct Index {
   onPageShow(): void {
     this.applyAppTextSize(this.appTextSize);
     this.consumePendingLaunches();
+    this.refreshMatrixProjection();
     if (this.syncReady) {
       SyncEngine.shared().autoSync().catch(() => {
       });
@@ -1989,9 +2008,46 @@ struct Index {
     this.openCompletedArchive();
   }
 
-  @Computed
-  get matrixProjection(): Task[] {
-    return projectMatrixOccurrences(this.tasks, todayIso());
+  @Monitor('activeSection', 'tasks', 'loading')
+  onMatrixInputsChanged(): void {
+    this.refreshMatrixProjection();
+  }
+
+  private refreshMatrixProjection(): void {
+    if (this.loading || this.activeSection !== MainSection.matrix) {
+      if (this.matrixWorkSource !== undefined) {
+        this.matrixWorkToken += 1;
+        this.matrixWorkSource = undefined;
+      }
+      return;
+    }
+    const today = todayIso();
+    const tasks = this.tasks;
+    if ((this.matrixProjectedSource === tasks && this.matrixProjectedDay === today) ||
+      (this.matrixWorkSource === tasks && this.matrixWorkDay === today)) {
+      return;
+    }
+    if (this.matrixProjectedDay !== today) { this.matrixHasProjection = false; }
+    this.matrixProjectionFailed = false;
+    this.matrixWorkSource = tasks;
+    this.matrixWorkDay = today;
+    const token = ++this.matrixWorkToken;
+    const generation = TaskRepository.shared().accountGeneration;
+    const isCurrent = (): boolean =>
+      token === this.matrixWorkToken && this.activeSection === MainSection.matrix && tasks === this.tasks &&
+      generation === TaskRepository.shared().accountGeneration;
+    projectMatrixInBackground(tasks, today, isCurrent).then((result: Task[] | undefined): void => {
+      if (!isCurrent() || result === undefined) { return; }
+      this.matrixProjectedDay = today;
+      this.matrixProjectedSource = tasks;
+      this.matrixWorkSource = undefined;
+      this.matrixProjection = result;
+      this.matrixHasProjection = true;
+    }).catch((): void => {
+      if (!isCurrent()) { return; }
+      this.matrixWorkSource = undefined;
+      this.matrixProjectionFailed = true;
+    });
   }
 
   private matrixListTasks(): Task[] {
@@ -3224,19 +3280,30 @@ struct Index {
 
   @Builder
   matrixPage() {
-    MatrixView({
-      tasks: this.locallySearched(this.matrixListTasks()),
-      today: todayIso(),
-      dark: this.dark,
-      largeFont: this.largeFont,
-      selectedCategoryIds: this.matrixCategoryIds,
-      onEditTask: (task: Task) => {
-        this.openEditor(task);
-      },
-      onAddTask: () => {
-        this.openNewTaskEditor(todayIso());
+    if (this.matrixHasProjection) {
+      MatrixView({
+        tasks: this.locallySearched(this.matrixListTasks()),
+        today: todayIso(),
+        dark: this.dark,
+        largeFont: this.largeFont,
+        selectedCategoryIds: this.matrixCategoryIds,
+        onEditTask: (task: Task) => {
+          this.openEditor(task);
+        },
+        onAddTask: () => {
+          this.openNewTaskEditor(todayIso());
+        }
+      })
+    } else {
+      Column() {
+        Text(this.matrixProjectionFailed ? '矩阵暂时无法加载，切回此页可重试。' : '正在加载…')
+          .fontColor(qhColors(this.dark).ink)
+          .fontSize(QhType.bodyMediumSize)
       }
-    })
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+    }
   }
 
   @Builder

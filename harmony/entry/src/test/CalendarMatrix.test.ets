@@ -14,6 +14,7 @@ import {
   CalendarMonthProjectionCache,
   filterMatrixTasksByCategories,
   matrixQuadrant,
+  projectMatrixOccurrences,
   searchMatrixTasks,
   shiftSelectedDateMonth,
   shiftMonth
@@ -46,6 +47,18 @@ function task(
 
 export default function calendarMatrixTest() {
   describe('CalendarMatrix', () => {
+    it('keeps a real moved occurrence when the series starts beyond the matrix window', 0, () => {
+      const series = task('far-yearly', '年度任务', '2028-02-14', TaskPriority.high);
+      series.repeatJson = '{"enabled":true,"type":"yearly","endType":"count","endCount":1,' +
+        '"instances":{"2028-02-14":{"date":"2028-02-17","title":"更新标题"}}}';
+      const displayed = projectMatrixOccurrences([series], '2026-11-15');
+      expect(displayed.length).assertEqual(1);
+      expect(displayed[0].repeatInstanceDate).assertEqual('2028-02-14');
+      expect(displayed[0].scheduleDate).assertEqual('2028-02-17');
+      expect(displayed[0].title).assertEqual('更新标题');
+      expect(matrixQuadrant(displayed[0], '2026-11-15')).assertEqual('importantNotUrgent');
+    });
+
     it('keeps active, external and completed rows ordered in the selected day', 0, () => {
       const first = task('task', '待完成', '2026-11-19');
       const done = task('done', '已完成', '2026-11-19');

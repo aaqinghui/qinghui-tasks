@@ -7,6 +7,7 @@ import {
   addDaysIso,
   daysBetweenIso,
   daysInMonth,
+  isCountLimitedRepeat,
   isValidIsoDate,
   repeatOccurrences,
   supportsRepeatExpansion
@@ -451,26 +452,31 @@ export function projectMatrixOccurrences(tasks: Task[], today: string): Task[] {
   for (const task of tasks) {
     if (task.deleted || task.completed || task.kanbanStatus === 'abandoned') { continue; }
     if (!supportsRepeatExpansion(task)) { visible.push(task); continue; }
-    let previous = repeatOccurrences(task, addDaysIso(today, -QhControlPolicy.filterOverdueRecentDays), today);
-    if (previous.length === 0) { previous = repeatOccurrences(task, addDaysIso(today, -horizon), today); }
+    const nextDay = addDaysIso(today, 1);
+    const normalEnd = addDaysIso(today, horizon);
+    const until = task.scheduleDate > normalEnd ? addDaysIso(task.scheduleDate, horizon) : normalEnd;
+    const pastStart = addDaysIso(today, -horizon);
+    const around = isCountLimitedRepeat(task) ? repeatOccurrences(task, pastStart, until) : undefined;
+    let previous = around ?? repeatOccurrences(task, addDaysIso(today, -QhControlPolicy.filterOverdueRecentDays), today);
+    if (around === undefined && previous.length === 0) { previous = repeatOccurrences(task, pastStart, today); }
     let latest: Task | undefined = undefined;
     for (const item of previous) {
-      if (latest === undefined || matrixScheduleOrder(item, latest) > 0) { latest = item; }
+      if (item.scheduleDate <= today && (latest === undefined || matrixScheduleOrder(item, latest) > 0)) {
+        latest = item;
+      }
     }
     if (latest !== undefined && !latest.completed && latest.kanbanStatus !== 'abandoned') {
       visible.push(latest);
       continue;
     }
-    const nextDay = addDaysIso(today, 1);
-    const until = addDaysIso(today, horizon);
-    let next = repeatOccurrences(task, nextDay, until, QhControlPolicy.filterOverdueRecentMaxInstances)
-      .filter((item: Task) => !item.completed && item.kanbanStatus !== 'abandoned');
-    if (next.length === 0) {
-      next = repeatOccurrences(task, nextDay, until, QhControlPolicy.filterOverdueMaxInstances)
-        .filter((item: Task) => !item.completed && item.kanbanStatus !== 'abandoned');
+    let next: Task | undefined = undefined;
+    for (const item of around ?? repeatOccurrences(task, nextDay, until)) {
+      if (item.scheduleDate > today && !item.completed && item.kanbanStatus !== 'abandoned' &&
+        (next === undefined || matrixScheduleOrder(item, next) < 0)) {
+        next = item;
+      }
     }
-    next.sort(matrixScheduleOrder);
-    if (next.length > 0) { visible.push(next[0]); }
+    if (next !== undefined) { visible.push(next); }
   }
   return visible;
 }
