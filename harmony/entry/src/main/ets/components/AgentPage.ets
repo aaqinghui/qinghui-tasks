@@ -180,6 +180,7 @@ export struct AgentPage {
   @Param active: boolean = true;
   @Param backSignal: number = 0;
   @Param keyboardHeightPx: number = 0;
+  @Param keyboardMotionActive: boolean = false;
   @Param bottomChromeHeight: number = 0;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Param projectNames: Map<string, string> = new Map<string, string>();
@@ -710,7 +711,14 @@ export struct AgentPage {
 
   private shouldFollow(): boolean {
     return this.mounted && this.active && this.subPage.length === 0 &&
-      this.followLatest && !this.userScrolling && !this.isEmpty();
+      this.followLatest && !this.keyboardMotionActive && !this.userScrolling && !this.isEmpty();
+  }
+
+  @Monitor('keyboardMotionActive')
+  onKeyboardMotionActiveChanged(): void {
+    if (!this.keyboardMotionActive) {
+      this.scheduleFollow();
+    }
   }
 
   // Coalesce explicit tail requests (initial load, overflow transition, send/return)

@@ -20,8 +20,9 @@ Status: implemented
   `KeyboardAvoidMode.NONE`，由原始 `keyboardHeightChange` 产生一个内部 inset；减去底部
   安全区和稳定底栏高度后只交给 `AgentPage` 消费一次。底栏只辅助手子页隐藏，在键盘期间
   保持挂载，页面顶部和背景不参与键盘重排。
-- 键盘开合使用窗口给出的系统弹簧曲线。关闭期间不直接清零布局高度；
-  `keyboardDidHide` 触发的收尾高度仍由动画完成，旧会话迟到的 `didHide` 不结束新会话。
+- 键盘开合的隐式布局补间已被[逐帧视口驱动](2026-12-15-harmony-keyboard-frame-driver.md)取代。
+  关闭期间不直接清零布局高度；`keyboardDidHide` 触发的收尾高度仍由动画完成，旧会话迟到的
+  `didHide` 不结束新会话。
 - 跟随最新消息时，`List.stackFromEnd(true)` 是视口尺寸变化的唯一几何所有者，短会话也
   贴底显示，最新消息尾部随输入区抬升。阅读历史时关闭尾部锚定，由消息 ID 和相对视口
   顶部偏移保存并恢复阅读锚点，避免尾部布局与锚点恢复同时争用滚动位置。

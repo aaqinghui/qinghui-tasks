@@ -17,6 +17,7 @@ import { QhSettingsHome } from '../components/QhSettingsHome';
 import { AgentPage } from '../components/AgentPage';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { AgentKeyboardSession } from '../agent/AgentKeyboardSession';
+import { AgentKeyboardCurve, AgentKeyboardMotion } from '../agent/AgentKeyboardMotion';
 import { AppearancePage } from './AppearancePage';
 import { AppearanceRules, appearanceDevicePreferences, parseAppearanceRules } from '../theme/AppearanceRules';
 import { persistAppearanceProfile, readAppearanceProfile } from '../theme/AppearancePreferences';
@@ -42,7 +43,7 @@ import { DayPlanItem } from '../data/OrganizerModels';
 import { addHandPickedTasks } from '../data/DayPlanLogic';
 import { common, ConfigurationConstant, systemConfiguration } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { curves, KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
+import { FrameCallback, KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { inputMethod } from '@kit.IMEKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
@@ -237,6 +238,20 @@ interface TaskBatchRequest {
   readonly generation: number;
 }
 
+class KeyboardMotionFrame extends FrameCallback {
+  private readonly token: number;
+  private readonly tick: (token: number) => void;
+
+  constructor(token: number, tick: (token: number) => void) {
+    super();
+    this.token = token;
+    this.tick = tick;
+  }
+
+  onFrame(_frameTimeInNano: number): void { this.tick(this.token); }
+  onIdle(_timeLeftInNano: number): void {}
+}
+
 @Entry
 @ComponentV2
 struct Index {
@@ -325,8 +340,14 @@ struct Index {
   private keyboardSession: AgentKeyboardSession = new AgentKeyboardSession();
   private keyboardHideFallbackTimer: number = -1;
   private keyboardLayoutTargetPx: number = 0;
+  private keyboardMotionDirection: number = 0;
+  private keyboardMotionConfig: window.WindowAnimationConfig | undefined = undefined;
+  private keyboardMotionAnimated: boolean | undefined = undefined;
+  private keyboardMotion: AgentKeyboardMotion | undefined = undefined;
+  private keyboardFrameQueued: boolean = false;
+  private keyboardFrameToken: number = 0;
   private readonly keyboardHeightListener = (height: number): void => {
-    this.animateKeyboardLayout(height);
+    this.handleKeyboardHeightChange(height);
     const started = this.keyboardSession.onHeightChanged(
       height, this.isAssistantConversation(), this.agentComposerActive);
     if (started) {
@@ -342,13 +363,22 @@ struct Index {
       this.scheduleKeyboardFinishFallback();
     }
   };
-  private readonly keyboardWillShowListener = (_info: window.KeyboardInfo): void => {
+  private readonly keyboardWillShowListener = (info: window.KeyboardInfo): void => {
+    this.keyboardMotionDirection = 1;
+    this.keyboardMotionConfig = info.config;
+    this.keyboardMotionAnimated = info.animated;
+    this.startKeyboardLayout(
+      Math.max(0, info.endRect.height), info.config, info.animated, 1);
     if (this.keyboardSession.onWillShow(
       this.isAssistantConversation(), this.agentComposerActive)) {
       this.onKeyboardSessionStarted();
     }
   };
-  private readonly keyboardWillHideListener = (_info: window.KeyboardInfo): void => {
+  private readonly keyboardWillHideListener = (info: window.KeyboardInfo): void => {
+    this.keyboardMotionDirection = -1;
+    this.keyboardMotionConfig = info.config;
+    this.keyboardMotionAnimated = info.animated;
+    this.startKeyboardLayout(0, info.config, info.animated, -1);
     this.keyboardSession.onWillHide();
     this.scheduleKeyboardFinishFallback();
     if (!this.keyboardSession.assistantOwned()) {
@@ -438,6 +468,7 @@ struct Index {
   @Local agentBackSignal: number = 0;
   @Local keyboardVisible: boolean = false;
   @Local keyboardLayoutHeightPx: number = 0;
+  @Local keyboardMotionActive: boolean = false;
   private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local mainSections: string[] = MainSection.defaults();
@@ -573,6 +604,13 @@ struct Index {
     this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
     this.keyboardSession.forceDidHide();
     this.clearKeyboardFinishFallback();
+    this.keyboardMotion = undefined;
+    this.keyboardMotionActive = false;
+    this.keyboardMotionDirection = 0;
+    this.keyboardMotionConfig = undefined;
+    this.keyboardMotionAnimated = undefined;
+    this.keyboardFrameToken += 1;
+    this.keyboardFrameQueued = false;
     this.keyboardLayoutHeightPx = 0;
     this.keyboardLayoutTargetPx = 0;
     this.shellWindow = undefined;
@@ -650,7 +688,7 @@ struct Index {
     const clearFocus = !assistantOwned || this.isAssistantConversation();
     this.keyboardVisible = false;
     if (this.keyboardLayoutTargetPx !== 0) {
-      this.animateKeyboardLayout(0);
+      this.startKeyboardLayout(0, undefined, undefined, -1);
     }
     this.clearKeyboardFinishFallback();
     if (clearFocus) {
@@ -699,22 +737,127 @@ struct Index {
     return this.largeFont ? 80 : QhControl.bottomBarHeight;
   }
 
-  private animateKeyboardLayout(heightPx: number): void {
+  private handleKeyboardHeightChange(heightPx: number): void {
     const target = Math.max(0, heightPx);
-    this.keyboardLayoutTargetPx = target;
-    if (accessibility.isAnimationReduceEnabledSync()) {
-      this.keyboardLayoutHeightPx = target;
+    if (this.keyboardMotionActive && this.keyboardMotion !== undefined) {
+      // Every callback during a live motion belongs to that motion unless it
+      // lands outside the whole start-to-target band. That keeps positive
+      // intermediate heights from reversing a willHide motion.
+      const motion = this.keyboardMotion;
+      const resolvedTarget = motion.resolveReportedTarget(target);
+      if (Math.abs(resolvedTarget - this.keyboardLayoutTargetPx) <= 0.01) {
+        return;
+      }
+      const previousDirection = this.keyboardMotionDirection;
+      const direction = resolvedTarget > motion.startPx() ? 1 : -1;
+      this.keyboardMotionDirection = direction;
+      this.startKeyboardLayout(
+        resolvedTarget,
+        direction === previousDirection ? this.keyboardMotionConfig : undefined,
+        direction === previousDirection ? this.keyboardMotionAnimated : undefined,
+        direction);
       return;
     }
-    // The keyboard's own show and hide use different spring shapes. Reusing the
-    // documented curves keeps the conversation inset in step with the system panel.
-    this.getUIContext().animateTo({
-      curve: heightPx > 0
-        ? curves.interpolatingSpring(0, 1, 342, 37)
-        : curves.interpolatingSpring(4, 1, 342, 37)
-    }, () => {
-      this.keyboardLayoutHeightPx = target;
-    });
+    const direction = target > 0 ? 1 : -1;
+    if (this.keyboardMotionDirection === direction) {
+      if (Math.abs(this.keyboardLayoutTargetPx - target) <= 1) {
+        return;
+      }
+      this.startKeyboardLayout(
+        target, this.keyboardMotionConfig, this.keyboardMotionAnimated, direction);
+      return;
+    }
+    this.keyboardMotionDirection = direction;
+    this.startKeyboardLayout(target, undefined, undefined, direction);
+  }
+
+  private startKeyboardLayout(
+    heightPx: number,
+    config: window.WindowAnimationConfig | undefined,
+    animated: boolean | undefined,
+    direction: number,
+  ): void {
+    const target = Math.max(0, heightPx);
+    const reduceMotion = accessibility.isAnimationReduceEnabledSync();
+    if (this.keyboardMotionActive &&
+      Math.abs(this.keyboardLayoutTargetPx - target) < 0.01 &&
+      animated !== false && !reduceMotion) {
+      return;
+    }
+    this.keyboardLayoutTargetPx = target;
+    if (animated === false || reduceMotion || Math.abs(this.keyboardLayoutHeightPx - target) < 0.01) {
+      this.finishKeyboardLayout(target);
+      return;
+    }
+    this.keyboardMotion = this.createKeyboardMotion(
+      this.keyboardLayoutHeightPx, target, config, direction);
+    this.keyboardMotionActive = true;
+    this.scheduleKeyboardMotionFrame();
+  }
+
+  private finishKeyboardLayout(targetPx: number): void {
+    this.keyboardMotion = undefined;
+    this.keyboardMotionActive = false;
+    this.keyboardLayoutHeightPx = targetPx;
+    this.keyboardLayoutTargetPx = targetPx;
+  }
+
+  private createKeyboardMotion(
+    fromPx: number,
+    targetPx: number,
+    config: window.WindowAnimationConfig | undefined,
+    direction: number,
+  ): AgentKeyboardMotion {
+    const now = Date.now();
+    if (config !== undefined) {
+      const params = config.param ?? [];
+      if (config.curve === window.WindowAnimationCurve.LINEAR) {
+        return new AgentKeyboardMotion(
+          fromPx, targetPx, AgentKeyboardCurve.LINEAR, config.duration ?? 240, [], now);
+      }
+      if (config.curve === window.WindowAnimationCurve.CUBIC_BEZIER && params.length >= 4) {
+        return new AgentKeyboardMotion(
+          fromPx, targetPx, AgentKeyboardCurve.CUBIC_BEZIER, config.duration ?? 240, params, now);
+      }
+      if (config.curve === window.WindowAnimationCurve.INTERPOLATION_SPRING && params.length >= 4) {
+        return new AgentKeyboardMotion(
+          fromPx, targetPx, AgentKeyboardCurve.SPRING, 0, params, now);
+      }
+    }
+    const velocity = direction > 0 ? 0 : 4;
+    return new AgentKeyboardMotion(
+      fromPx, targetPx, AgentKeyboardCurve.SPRING, 0, [velocity, 1, 342, 37], now);
+  }
+
+  private scheduleKeyboardMotionFrame(): void {
+    if (this.keyboardFrameQueued) {
+      return;
+    }
+    this.keyboardFrameQueued = true;
+    const token = ++this.keyboardFrameToken;
+    this.getUIContext().postFrameCallback(
+      new KeyboardMotionFrame(token, (callbackToken: number) => {
+        this.onKeyboardMotionFrame(callbackToken);
+      }));
+  }
+
+  private onKeyboardMotionFrame(token: number): void {
+    if (token !== this.keyboardFrameToken) {
+      return;
+    }
+    this.keyboardFrameQueued = false;
+    const motion = this.keyboardMotion;
+    if (motion === undefined) {
+      this.keyboardMotionActive = false;
+      return;
+    }
+    const now = Date.now();
+    if (motion.doneAt(now)) {
+      this.finishKeyboardLayout(motion.targetPx());
+      return;
+    }
+    this.keyboardLayoutHeightPx = Math.max(0, motion.valueAt(now));
+    this.scheduleKeyboardMotionFrame();
   }
 
   private async requestKeyboardHide(): Promise<void> {
@@ -3321,6 +3464,7 @@ struct Index {
             backSignal: this.agentBackSignal,
             keyboardHeightPx: this.assistantComposerOwnsKeyboard()
               ? this.keyboardLayoutHeightPx : 0,
+            keyboardMotionActive: this.keyboardMotionActive,
             bottomChromeHeight: this.assistantBottomChromeHeight(),
             host: this.host,
             projectNames: this.agentProjectNames(),
