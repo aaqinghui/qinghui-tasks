@@ -133,6 +133,7 @@ internal fun QhTaskRow(
     )
     val checkboxBackground = rowBackground.compositeOver(Surface)
     val shape = style.shape(QhRadius.input)
+    val pressedOverlay = Blue.copy(alpha = QhOpacity.Pressed)
     Column(modifier.fillMaxWidth().padding(start = if (task.parentId.isNullOrBlank()) 0.dp else QhSpacing.lg)) {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -141,7 +142,7 @@ internal fun QhTaskRow(
                 .background(rowBackground)
                 .drawBehind {
                     if (rowPressed.value && !completionPending) {
-                        drawRect(Blue.copy(alpha = QhOpacity.Pressed))
+                        drawRect(pressedOverlay)
                     }
                 }
                 .qhKeyboardFocusRing(shape, checkboxBackground)

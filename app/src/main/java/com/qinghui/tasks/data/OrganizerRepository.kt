@@ -38,6 +38,20 @@ internal class OrganizerRepository(context: Context) {
         }
     }
 
+    // S3 applies a merged remote snapshot. Manual file imports use the atomic restore
+    // path in TaskRepository and never write organizer entries through this method.
+    suspend fun mergeS3BackupEntries(entries: List<BackupOrganizerEntry>) = read { store ->
+        for (item in entries) {
+            val kind = OrganizerKind.fromWire(item.kind) ?: continue
+            val key = OrganizerKey(kind, item.id)
+            val local = store.row(key)
+            // Older backups without a timestamp can only fill missing entries.
+            if (local == null || item.updatedAt > local.editedAt) {
+                store.edit(key, JSONObject(item.data))
+            }
+        }
+    }
+
     suspend fun hasPendingEdits(): Boolean = read { store ->
         OrganizerKind.entries.any { kind -> store.rows(kind).any { it.dirty } }
     }
