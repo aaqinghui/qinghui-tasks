@@ -9,7 +9,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { QhIcon } from './QhIcon';
-import { QhDialogWindow } from './QhDialogWindow';
+import { QhDialogWindow, QhDialogWindowBody } from './QhDialogWindow';
 import { QhAgentTypingIndicator } from './QhAgentTypingIndicator';
 import { QhContextAction, QhContextMenu } from './QhContextMenu';
 import { QhMenu, QhMenuItem } from './QhMenu';
@@ -1914,6 +1914,11 @@ export struct AgentPage {
 
   @Builder
   approvalPanel() {
+    QhDialogWindowBody({ mode: 'bottom', content: () => { this.approvalPanelContent(); } })
+  }
+
+  @Builder
+  approvalPanelContent() {
     if (this.hasApproval) {
       AgentApprovalSheet({
         approval: this.approval,
@@ -1927,6 +1932,11 @@ export struct AgentPage {
 
   @Builder
   contextMenuPanel() {
+    QhDialogWindowBody({ mode: 'bottom', content: () => { this.contextMenuPanelContent(); } })
+  }
+
+  @Builder
+  contextMenuPanelContent() {
     QhContextMenu({
       title: this.contextMessageUser ? '你的消息' : '助手回复',
       actions: this.contextActions(),

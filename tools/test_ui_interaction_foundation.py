@@ -189,6 +189,14 @@ class InteractionFoundationTest(unittest.TestCase):
         self.assertIn("height: '100%'", bottom)
         self.assertIn("levelMode: LevelMode.EMBEDDED", bottom)
         self.assertIn("immersiveMode: ImmersiveMode.EXTEND", bottom)
+        # A normal class callback does not lower ArkUI component calls.
+        host = dialog.split("export class QhDialogWindow", 1)[1]
+        self.assertNotIn("QhDialogWindowBody(", host)
+        self.assertEqual(host.count("builder: content,"), 3)
+        agent = root / "components/AgentPage.ets"
+        for panel in ("contextMenuPanel", "approvalPanel"):
+            body = function_body(agent, "AgentPage." + panel)
+            self.assertEqual(len(locations(body, "QhDialogWindowBody({")), 1)
         dialog_body = dialog.split("struct QhDialogWindowBody", 1)[1].split("export class QhDialogWindow", 1)[0]
         self.assertIn(".hitTestBehavior(HitTestMode.None)", dialog_body)
         modal = (root / "components/QhModalFrame.ets").read_text()

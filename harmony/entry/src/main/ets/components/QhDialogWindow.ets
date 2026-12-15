@@ -2,7 +2,7 @@ import { ImmersiveMode, LevelMode, UIContext } from '@kit.ArkUI';
 import { qhColors } from '../theme/QinghuiTheme';
 
 @ComponentV2
-struct QhDialogWindowBody {
+export struct QhDialogWindowBody {
   @Param mode: string = 'dialog';
   @BuilderParam content: () => void;
 
@@ -63,9 +63,9 @@ export class QhDialogWindow {
         });
       } else if (mode === 'bottom') {
         this.id = await ui.getPromptAction().openCustomDialog({
-          builder: () => {
-            QhDialogWindowBody({ mode: mode, content: content });
-          },
+          // Only a compiled @Builder can mount a ViewV2. A plain callback
+          // here would invoke its generated class as a function at runtime.
+          builder: content,
           alignment: DialogAlignment.Bottom,
           // The panel owns only its top corners. The window default rounds
           // all four, exposing the mask below the last menu action.
