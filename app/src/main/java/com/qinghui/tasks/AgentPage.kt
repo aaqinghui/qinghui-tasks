@@ -88,6 +88,7 @@ import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSpinner
+import com.qinghui.tasks.design.qhReadableContentColor
 import com.qinghui.tasks.design.QhTextButton
 import com.qinghui.tasks.design.QhTopAppBar
 import kotlinx.coroutines.flow.collectLatest
@@ -732,7 +733,7 @@ internal fun AgentPage(
                 QhSpinner()
                 Text(
                     "正在连接助手",
-                    color = Muted,
+                    color = qhReadableContentColor(Muted, Canvas),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -740,7 +741,7 @@ internal fun AgentPage(
         if (!online) {
             Text(
                 "网络不可用，恢复连接后可继续。",
-                color = Amber,
+                color = qhReadableContentColor(Amber, Canvas),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
             )
@@ -752,7 +753,7 @@ internal fun AgentPage(
             ) {
                 Text(
                     error.ifBlank { "本轮输入可恢复。" },
-                    color = HighRed,
+                    color = qhReadableContentColor(HighRed, Canvas),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
                 )
@@ -767,7 +768,7 @@ internal fun AgentPage(
             Text(
                 "长按文字选择，点按气泡退出选择",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
-                color = Muted,
+                color = qhReadableContentColor(Muted, Canvas),
                 style = MaterialTheme.typography.bodySmall,
             )
         }

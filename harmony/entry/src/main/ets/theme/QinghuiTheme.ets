@@ -2,7 +2,11 @@
 // colors must stay aligned with design/tokens.json and the Android tokens in
 // app/src/main/java/com/qinghui/tasks/design/QinghuiTokens.kt. Pages read these
 // helpers instead of literal colors; check_qh_visual_ownership rejects new raw
-// visual values. Dynamic accents are adjusted for contrast, not used as supplied.
+// visual values. Keep action fills separate from contrast-adjusted text roles.
+import { QhInteractionRules } from '../interaction/QhInteractionRules';
+
+const QH_MIN_TEXT_CONTRAST: number = 4.5;
+
 export class QhPaletteSeed {
   key: string;
   primary: string;
@@ -64,6 +68,9 @@ export class QhColors {
   primary: string;
   primaryPressed: string;
   primarySoft: string;
+  actionFill: string;
+  actionPressedFill: string;
+  onActionFill: string;
   ink: string;
   canvas: string;
   surface: string;
@@ -111,33 +118,32 @@ export class QhColors {
     this.amberSoft = dark ? '#3B2E1A' : '#FFF7E8';
     this.violet = dark ? '#A99AF0' : '#7B6DD8';
     this.violetSoft = dark ? '#2D2943' : '#F1EFFF';
-    this.onPrimary = '#FFFFFF';
-    // Modal scrim: same 32% black in both themes, matching Android and design/tokens.json.
-    this.scrim = 'rgba(0, 0, 0, 0.32)';
+    this.scrim = qhScrimColor('dialog');
     this.shadowSoft = dark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(24, 32, 51, 0.08)';
     this.shadowMedium = dark ? 'rgba(0, 0, 0, 0.34)' : 'rgba(24, 32, 51, 0.16)';
     this.shadowStrong = dark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(0, 0, 0, 0.18)';
-    this.drawerScrim = 'rgba(0, 0, 0, 0.32)';
+    this.drawerScrim = qhScrimColor('drawer');
     this.transparent = '#00000000';
+    // A brand may use its pressed shade at rest if that is needed to keep white readable.
+    this.actionFill = qhContrast('#FFFFFF', this.primary) < QH_MIN_TEXT_CONTRAST &&
+      qhContrast('#FFFFFF', this.primaryPressed) >= QH_MIN_TEXT_CONTRAST ? this.primaryPressed : this.primary;
+    this.actionPressedFill = this.primaryPressed;
     if (accent.length > 0) {
       const seedChannels = hexChannels(accent);
-      this.primarySoft = mixQhColor(hexChannels(this.surface), accent, dark ? 0.24 : 0.12);
+      this.actionFill = accent;
+      this.primarySoft = mixQhColor(hexChannels(this.surface), accent, 0.12);
       this.primary = accent;
-      // Use the first shade that is legible on both the default and selected surface.
-      // User accents can be too light for text; mix toward ink until both the
-      // page surface and the selected soft surface reach 4.5:1.
-      for (let step = 0; step <= 100; step++) {
-        this.primary = mixQhColor(seedChannels, this.ink, step / 100);
-        if (Math.min(qhContrast(this.primary, this.surface), qhContrast(this.primary, this.primarySoft)) >= 4.5) {
-          break;
-        }
+      // Match Android's role semantics: adjust text, but keep the selected button fill.
+      for (let step = 1; step <= 16; step++) {
+        if (Math.min(qhContrast(this.primary, this.canvas), qhContrast(this.primary, this.primarySoft)) >=
+          QH_MIN_TEXT_CONTRAST) { break; }
+        this.primary = mixQhColor(seedChannels, this.ink, step / 16);
       }
-      this.primaryPressed = mixQhColor(hexChannels(this.primary), this.ink, 0.12);
-      // Choose the foreground that wins the contrast comparison instead of
-      // assuming white works on every accent color.
-      this.onPrimary = qhContrast('#FFFFFF', this.primary) >= qhContrast('#101827', this.primary)
-        ? '#FFFFFF' : '#101827';
+      this.primaryPressed = this.primary;
+      this.actionPressedFill = this.primary;
     }
+    this.onPrimary = qhActionForeground(this.primary);
+    this.onActionFill = qhActionForeground(this.actionFill);
   }
 }
 
@@ -180,6 +186,18 @@ export function qhContrast(first: string, second: string): number {
   const a = qhLuminance(first);
   const b = qhLuminance(second);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+export function qhActionForeground(fill: string): string {
+  return qhContrast('#FFFFFF', fill) >= QH_MIN_TEXT_CONTRAST ? '#FFFFFF' : '#000000';
+}
+
+export function qhReadableText(preferred: string, background: string, ink: string): string {
+  return qhContrast(preferred, background) >= QH_MIN_TEXT_CONTRAST ? preferred : ink;
+}
+
+export function qhScrimColor(surface: string): string {
+  return `rgba(0, 0, 0, ${QhInteractionRules.scrimAlpha(surface)})`;
 }
 
 export function qhSwitchTrack(accent: string): string {

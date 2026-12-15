@@ -4,7 +4,8 @@
 // focus to the trigger on close. Android mirror: design/QhAgentModelMenu.kt.
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { AgentApis } from '../agent/AgentModelCatalog';
-import { QhColors, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhColors, QhControl, QhRadius, QhSpacing, QhType, QhWeights, qhColors,
+  qhScrimColor } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
 import { QhIconButton, QhTextField } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
@@ -388,7 +389,7 @@ export struct QhAgentModelMenu {
       dragBar: false,
       showClose: false,
       backgroundColor: qhColors(this.dark).surface,
-      maskColor: qhColors(this.dark).scrim,
+      maskColor: qhScrimColor('bottomMenu'),
       onDisappear: () => {
         this.closeMenu();
       },

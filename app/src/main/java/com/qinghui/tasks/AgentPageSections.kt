@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
@@ -40,18 +38,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.qinghui.tasks.design.QhAgentComposerAction
 import com.qinghui.tasks.design.QhAgentPromptChip
 import com.qinghui.tasks.design.QhAgentThinkingChip
 import com.qinghui.tasks.design.QhButton
 import com.qinghui.tasks.design.QhIcon
-import com.qinghui.tasks.design.QhIconButton
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.design.QhOutlinedTextField
 import com.qinghui.tasks.design.QhRadius
 import com.qinghui.tasks.design.QhSpacing
 import com.qinghui.tasks.design.QhSpinner
 import com.qinghui.tasks.design.QhTextButton
+import com.qinghui.tasks.design.qhReadableContentColor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,7 +72,7 @@ internal fun AgentEmptyState(
         ) {
             if (connecting) {
                 QhSpinner()
-                Text("正在连接助手", style = MaterialTheme.typography.bodyMedium, color = Muted)
+                Text("正在连接助手", style = MaterialTheme.typography.bodyMedium, color = qhReadableContentColor(Muted, Canvas))
             } else {
                 Box(
                     Modifier.size(64.dp).background(BlueSoft, CircleShape),
@@ -90,13 +88,13 @@ internal fun AgentEmptyState(
                         "模型尚未配置。填写提供商、接口地址、模型和 API Key 后开始。"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Muted,
+                    color = qhReadableContentColor(Muted, Canvas),
                     textAlign = TextAlign.Center,
                 )
                 if (!configured) {
                     QhButton(onClick = onConfigure) { Text("配置模型") }
                 } else if (prompts.isEmpty()) {
-                    Text("还没有自定义提示词", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text("还没有自定义提示词", style = MaterialTheme.typography.bodySmall, color = qhReadableContentColor(Muted, Canvas))
                 } else {
                     FlowRow(
                         Modifier.fillMaxWidth(),
@@ -181,9 +179,6 @@ internal fun AgentComposer(
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val fixedLabel = MaterialTheme.typography.labelMedium
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    val stopInteraction = remember { MutableInteractionSource() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -220,64 +215,18 @@ internal fun AgentComposer(
                     ),
                 )
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (thinkingLabel != null) {
                         QhAgentThinkingChip(label = thinkingLabel, onClick = onThinkingClick)
                     }
                     Spacer(Modifier.weight(1f))
-                    if (busy) {
-                        Box(
-                            Modifier
-                                .heightIn(min = 36.dp)
-                                .clip(CircleShape)
-                                .background(ControlSurface)
-                                .pressScale(stopInteraction, pressedScale = 0.96f)
-                                .clickable(
-                                    interactionSource = stopInteraction,
-                                    indication = null,
-                                    onClick = onStop,
-                                )
-                                .semantics { role = Role.Button }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "停止",
-                                style = fixedLabel.copy(
-                                    fontSize = (14f / fontScale).sp,
-                                    lineHeight = (18f / fontScale).sp,
-                                ),
-                                color = Ink,
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        val active = enabled && draft.isNotBlank()
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .background(
-                                    if (active) Ink else ControlSurface,
-                                    CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            QhIconButton(
-                                onClick = { if (draft.isNotBlank()) onSend() },
-                                enabled = active,
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                QhIcon(
-                                    Icons.Filled.ArrowUpward,
-                                    "发送",
-                                    tint = if (active) com.qinghui.tasks.Surface else Muted,
-                                    size = 20.dp,
-                                )
-                            }
-                        }
-                    }
+                    QhAgentComposerAction(
+                        stopping = busy,
+                        enabled = enabled && draft.isNotBlank(),
+                        onClick = if (busy) onStop else onSend,
+                    )
                 }
             }
         }

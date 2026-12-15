@@ -1,5 +1,5 @@
 import { ImmersiveMode, LevelMode, UIContext } from '@kit.ArkUI';
-import { qhColors } from '../theme/QinghuiTheme';
+import { qhScrimColor } from '../theme/QinghuiTheme';
 import { QhDialogLifecycle, QhDialogResult } from './QhDialogLifecycle';
 
 export type QhDialogWindowMode = 'dialog' | 'bottom' | 'fullScreen';
@@ -45,10 +45,11 @@ export class QhDialogWindow {
    */
   show(
     ui: UIContext,
-    dark: boolean,
+    _dark: boolean,
     content: CustomBuilder,
     onClosed: () => void,
     mode: QhDialogWindowMode = 'dialog',
+    scrimSurface: string = mode === 'bottom' ? 'bottomSheet' : 'systemDialog',
   ): Promise<QhDialogResult> {
     return this.lifecycle.show((onDidDisappear: () => void): Promise<number> => {
       if (mode === 'fullScreen') {
@@ -62,7 +63,7 @@ export class QhDialogWindow {
           backgroundColor: Color.Transparent,
           backgroundBlurStyle: BlurStyle.NONE,
           shadow: { radius: 0, color: Color.Transparent },
-          maskColor: qhColors(dark).scrim,
+          maskColor: qhScrimColor(scrimSurface),
           levelMode: LevelMode.EMBEDDED,
           immersiveMode: ImmersiveMode.EXTEND,
           onDidDisappear: onDidDisappear,
@@ -82,7 +83,7 @@ export class QhDialogWindow {
           backgroundColor: Color.Transparent,
           backgroundBlurStyle: BlurStyle.NONE,
           shadow: { radius: 0, color: Color.Transparent },
-          maskColor: qhColors(dark).scrim,
+          maskColor: qhScrimColor(scrimSurface),
           levelMode: LevelMode.EMBEDDED,
           immersiveMode: ImmersiveMode.EXTEND,
           onDidDisappear: onDidDisappear,
@@ -96,7 +97,7 @@ export class QhDialogWindow {
           backgroundColor: Color.Transparent,
           backgroundBlurStyle: BlurStyle.NONE,
           shadow: { radius: 0, color: Color.Transparent },
-          maskColor: qhColors(dark).scrim,
+          maskColor: qhScrimColor(scrimSurface),
           levelMode: LevelMode.EMBEDDED,
           immersiveMode: ImmersiveMode.EXTEND,
           onDidDisappear: onDidDisappear,

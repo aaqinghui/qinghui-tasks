@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.Blue
@@ -108,10 +110,11 @@ internal fun QhButton(
     } else Modifier
     Box(
         modifier = modifier
-            .heightIn(min = QhControl.minTouch)
+            .defaultMinSize(minWidth = QhControl.minTouch, minHeight = QhControl.minTouch)
             .clip(shape)
             .background(container)
             .then(outline)
+            .then(if (loading) Modifier.semantics { stateDescription = "正在处理" } else Modifier)
             .graphicsLayer {
                 val scale = if (forcePressed) QhState.PressedScale else 1f
                 scaleX = scale

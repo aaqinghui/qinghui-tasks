@@ -6,8 +6,9 @@ import { ColorMetrics, LengthMetrics } from '@kit.ArkUI';
 import { accessibility } from '@kit.AccessibilityKit';
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import { QhBorder, QhColors, QhControl, QhMotion, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhAccentContent, qhColors, qhContrast, qhSwitchTrack } from '../theme/QinghuiTheme';
+  qhAccentContent, qhActionForeground, qhColors, qhContrast, qhReadableText, qhSwitchTrack } from '../theme/QinghuiTheme';
 import { QhIcon } from './QhIcon';
+import { QhSpinner } from './QhSpinner';
 
 @ComponentV2
 export struct QhButton {
@@ -25,19 +26,21 @@ export struct QhButton {
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
 
+  private active(): boolean { return this.isEnabled && !this.loading; }
+
+  @Monitor('isEnabled', 'loading')
+  resetPressWhenInactive(): void { if (!this.active()) { this.pressed = false; } }
+
   // Danger buttons keep text legible when the red fill is light in some palettes:
   // pick whichever of surface/ink has the higher contrast instead of a fixed pair.
   private computeForeground(colors: QhColors): string {
     if (this.tone === 'secondary') {
-      return qhAccentContent(qhRoleColors(this.dark, this.scope(), 'button'), this.dark);
+      return qhReadableText(qhAccentContent(colors, this.dark), this.computeBackground(colors), colors.ink);
     }
     if (this.tone === 'dangerOutline') {
-      return colors.highRed;
+      return qhReadableText(colors.highRed, colors.redSoft, colors.ink);
     }
-    if (this.tone === 'danger') {
-      return qhContrast(colors.surface, colors.highRed) >= qhContrast(colors.ink, colors.highRed) ? colors.surface : colors.ink;
-    }
-    return colors.onPrimary;
+    return qhActionForeground(this.computeBackground(colors));
   }
 
   private computeBackground(colors: QhColors): string {
@@ -50,40 +53,34 @@ export struct QhButton {
     if (this.tone === 'dangerOutline') {
       return colors.redSoft;
     }
-    return this.pressed ? colors.primaryPressed : colors.primary;
+    return this.pressed ? colors.actionPressedFill : colors.actionFill;
   }
 
   build() {
-    Row({ space: QhSpacing.xs }) {
-      if (this.loading) {
-        Row({ space: 3 }) {
-          Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
-          Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
-          Row().width(4).height(4).borderRadius(2)
-            .backgroundColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
-        }
-      }
+    Stack({ alignContent: Alignment.Center }) {
       Text(this.label)
         .fontSize(QhType.labelLargeSize)
         .fontWeight(QhWeights.semibold)
         .fontColor(this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')))
         .textAlign(TextAlign.Center)
+        .opacity(this.loading ? 0 : 1)
+      if (this.loading) {
+        QhSpinner({ dark: this.dark, diameter: QhControl.iconMd, strokeWidth: QhBorder.focus,
+          color: this.computeForeground(qhRoleColors(this.dark, this.scope(), 'button')) })
+      }
     }
-    .constraintSize({ minHeight: QhControl.minTouch })
+    .constraintSize({ minWidth: QhControl.minTouch, minHeight: QhControl.minTouch })
     .width(this.stretch ? '100%' : undefined)
     .padding({ left: qhRole(this.scope(), 'button').gap + QhSpacing.xxs, right: qhRole(this.scope(), 'button').gap + QhSpacing.xxs,
       top: QhSpacing.xs, bottom: QhSpacing.xs })
-    .justifyContent(FlexAlign.Center)
     .backgroundColor(this.computeBackground(qhRoleColors(this.dark, this.scope(), 'button')))
-    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(this.tone === 'primary' ? qhRoleColors(this.dark, this.scope(), 'button').onPrimary : qhRoleColors(this.dark, this.scope(), 'button').primary) })
+    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus), strokeColor: ColorMetrics.resourceColor(this.tone === 'primary' ? qhRoleColors(this.dark, this.scope(), 'button').onActionFill : qhRoleColors(this.dark, this.scope(), 'button').primary) })
     .borderRadius(qhRole(this.scope(), 'button').radius)
-    .opacity(this.isEnabled && !this.loading ? 1 : QhOpacity.disabled)
+    .opacity(this.active() ? 1 : QhOpacity.disabled)
     .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
     .animation({ duration: QhMotion.pressMs })
     .onTouch((event: TouchEvent) => {
-      if (!this.isEnabled || this.loading) {
+      if (!this.active()) {
         return;
       }
       if (event.type === TouchType.Down) {
@@ -93,12 +90,16 @@ export struct QhButton {
       }
     })
     .onClick(() => {
-      if (this.isEnabled && !this.loading) {
+      if (this.active()) {
         this.onTap();
       }
     })
-    .focusable(this.isEnabled)
+    .enabled(this.active())
+    .focusable(this.active())
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label)
+    .accessibilityDescription(this.loading ? '正在处理' : '')
   }
 }
 
@@ -113,6 +114,9 @@ export struct QhTextButton {
   @Param contrastSafe: boolean = true;
   @Event onTap: () => void = () => {};
   @Local pressed: boolean = false;
+
+  @Monitor('isEnabled')
+  resetPressWhenDisabled(): void { if (!this.isEnabled) { this.pressed = false; } }
 
   private dangerForeground(colors: QhColors): string {
     const preferred = qhRoleColors(this.dark, this.appearancePage, 'button').highRed;
@@ -151,7 +155,10 @@ export struct QhTextButton {
       }
     })
     .id(this.focusId)
+    .enabled(this.isEnabled)
     .focusable(this.isEnabled)
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label)
   }
 }
@@ -176,6 +183,9 @@ export struct QhIconButton {
   @Param iconSize: number = QhControl.iconMd;
   @Event onTap: (source: SourceType) => void = (_source: SourceType) => {};
   @Local pressed: boolean = false;
+
+  @Monitor('isEnabled')
+  resetPressWhenDisabled(): void { if (!this.isEnabled) { this.pressed = false; } }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -215,10 +225,92 @@ export struct QhIconButton {
         this.onTap(event.source);
       }
     })
+    .enabled(this.isEnabled)
     .focusable(this.isEnabled)
     .accessibilityGroup(true)
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(this.label.length > 0 ? this.label : this.icon)
+  }
+}
+
+@ComponentV2
+export struct QhAgentComposerAction {
+  @Consumer('qhAppearancePage') appearancePage: string = '';
+  @Param dark: boolean = false;
+  @Param stopping: boolean = false;
+  @Param isEnabled: boolean = false;
+  @Event onTap: () => void = () => {};
+  @Local pressed: boolean = false;
+
+  private active(): boolean { return this.stopping || this.isEnabled; }
+  private roleName(): string { return this.stopping ? 'button' : 'icon'; }
+
+  @Monitor('isEnabled', 'stopping')
+  resetPressWhenChanged(): void { if (!this.active()) { this.pressed = false; } }
+
+  private colors(): QhColors { return qhRoleColors(this.dark, this.appearancePage, this.roleName()); }
+
+  private hasAccent(): boolean {
+    return qhRole(this.appearancePage, this.roleName()).accent.length > 0;
+  }
+
+  private radius(fallback: number): number {
+    const role = qhRole(this.appearancePage, this.roleName());
+    return role.customRadius ? role.radius : fallback;
+  }
+
+  private fill(): string {
+    const colors = this.colors();
+    if (this.stopping) { return this.hasAccent() ? colors.primarySoft : colors.controlSurface; }
+    if (!this.active()) { return colors.controlSurface; }
+    return this.hasAccent() ? colors.actionFill : colors.ink;
+  }
+
+  private foreground(): string {
+    const colors = this.colors();
+    if (this.stopping) {
+      return this.hasAccent() ? qhReadableText(colors.primary, this.fill(), colors.ink) : colors.ink;
+    }
+    if (!this.active()) { return colors.muted; }
+    return this.hasAccent() ? colors.onActionFill : colors.surface;
+  }
+
+  build() {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      if (this.stopping) {
+        Text('停止')
+          .fontSize(QhType.labelMediumSize)
+          .lineHeight(QhType.labelMediumLine)
+          .fontColor(this.foreground())
+          .padding({ left: QhSpacing.sm, right: QhSpacing.sm, top: QhSpacing.xs, bottom: QhSpacing.xs })
+          .backgroundColor(this.fill())
+          .borderRadius(this.radius(18))
+      } else {
+        Stack({ alignContent: Alignment.Center }) {
+          QhIcon({ name: 'arrow_up', color: this.foreground(), iconSize: 20 })
+        }
+        .width(40).height(40)
+        .backgroundColor(this.fill())
+        .borderRadius(this.radius(20))
+      }
+    }
+    .padding(0)
+    .constraintSize({ minWidth: QhControl.minTouch, minHeight: QhControl.minTouch })
+    .backgroundColor(qhColors(this.dark).transparent)
+    .borderRadius(this.radius(QhControl.minTouch / 2))
+    .focusBox({ strokeWidth: LengthMetrics.vp(QhBorder.focus),
+      strokeColor: ColorMetrics.resourceColor(this.colors().primary) })
+    .enabled(this.active())
+    .focusable(this.active())
+    .scale({ x: this.pressed ? QhMotion.pressedScale : 1, y: this.pressed ? QhMotion.pressedScale : 1 })
+    .animation({ duration: accessibility.isAnimationReduceEnabledSync() ? 0 : QhMotion.pressMs })
+    .onTouch((event: TouchEvent): void => {
+      if (event.type === TouchType.Down) { this.pressed = this.active(); }
+      if (event.type === TouchType.Up || event.type === TouchType.Cancel) { this.pressed = false; }
+    })
+    .onClick((): void => { if (this.active()) { this.onTap(); } })
+    .accessibilityGroup(true)
+    .accessibilityText(this.stopping ? '停止' : '发送')
   }
 }
 

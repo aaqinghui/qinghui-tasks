@@ -5,7 +5,7 @@
 import { qhAppearance, qhRole, qhRoleColors } from '../theme/AppearanceTheme';
 import {
   QhBorder, QhColors, QhControl, QhOpacity, QhRadius, QhSpacing, QhType, QhWeights,
-  qhAccentContent, qhColors
+  qhAccentContent, qhColors, qhScrimColor
 } from '../theme/QinghuiTheme';
 import { requestQhFocus } from './QhFocus';
 import { QhIcon } from './QhIcon';
@@ -452,7 +452,7 @@ export struct QhMenu {
       dragBar: true,
       showClose: false,
       backgroundColor: this.colors().surface,
-      maskColor: this.colors().scrim,
+      maskColor: qhScrimColor('bottomMenu'),
       onAppear: () => {
         this.popupStateChanged(true);
       },

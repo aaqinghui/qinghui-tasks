@@ -79,7 +79,7 @@ export struct QhModalFrame {
 
   build() {
     Stack({ alignContent: this.bottom ? Alignment.Bottom : Alignment.Center }) {
-      QhModalBackdrop({ dark: this.dark, onDismiss: () => {
+      QhModalBackdrop({ dark: this.dark, surface: this.bottom ? 'bottomSheet' : 'dialog', onDismiss: () => {
         if (this.dismissOnBackdrop) { this.onDismiss(); }
       } })
         .opacity(this.scrimProgress)

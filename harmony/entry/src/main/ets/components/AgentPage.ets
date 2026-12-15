@@ -6,7 +6,7 @@
 import { common } from '@kit.AbilityKit';
 import { FrameCallback, LengthMetrics, window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
+import { QhAgentComposerAction, QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
 import { QhIcon } from './QhIcon';
 import { QhDialogWindow, QhDialogWindowBody } from './QhDialogWindow';
@@ -30,7 +30,8 @@ import { AgentProviderSettingsPage } from './AgentProviderSettingsPage';
 import { AgentPromptManagerPage } from './AgentPromptPages';
 import { AgentSystemPromptPage } from './AgentSystemPromptPage';
 import { AgentToolSettingsPage } from './AgentToolSettingsPage';
-import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
+import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights, qhColors,
+  qhReadableText } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
 import { AgentConversationViewport, AgentReadingAnchor } from '../agent/AgentConversationViewport';
 import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
@@ -1153,6 +1154,7 @@ export struct AgentPage {
         this.openApprovalWindow();
       },
       'bottom',
+      'bottomMenu',
     ).then((result: QhDialogResult): void => {
       if (result === QhDialogResult.Failed && this.mounted && this.active) {
         this.contextMessageId = '';
@@ -1566,7 +1568,7 @@ export struct AgentPage {
         QhSpinner({ dark: this.dark })
         Text('正在连接助手')
           .fontSize(QhType.bodyMediumSize)
-          .fontColor(qhColors(this.dark).muted)
+          .fontColor(this.readableOnCanvas(qhColors(this.dark).muted))
       } else {
         Stack({ alignContent: Alignment.Center }) {
           QhIcon({ name: 'assistant', color: qhColors(this.dark).primary, iconSize: 30 })
@@ -1584,7 +1586,7 @@ export struct AgentPage {
           : '模型尚未配置。填写提供商、接口地址、模型和 API Key 后开始。')
           .fontSize(QhType.bodyMediumSize)
           .lineHeight(QhType.bodyMediumLine)
-          .fontColor(qhColors(this.dark).muted)
+          .fontColor(this.readableOnCanvas(qhColors(this.dark).muted))
           .textAlign(TextAlign.Center)
         if (!this.host.hasModelConfig) {
           QhButton({
@@ -1595,7 +1597,7 @@ export struct AgentPage {
         } else if (this.promptItems.length === 0) {
           Text('还没有自定义提示词')
             .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).muted)
+            .fontColor(this.readableOnCanvas(qhColors(this.dark).muted))
         } else {
           Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
             ForEach(this.promptItems, (prompt: AgentPrompt) => {
@@ -1823,48 +1825,17 @@ export struct AgentPage {
             onTap: () => { this.openThinkingWindow(); }
           })
           Blank()
-          if (this.busy()) {
-            Row() {
-              Text('停止')
-                .fontSize('14vp')
-                .lineHeight('18vp')
-                .fontColor(qhColors(this.dark).ink)
-                .maxLines(1)
+          QhAgentComposerAction({
+            dark: this.dark,
+            stopping: this.busy(),
+            isEnabled: this.canSend(),
+            onTap: () => {
+              if (this.busy()) { this.host.stopGeneration(); }
+              else if (this.canSend()) { this.send(); }
             }
-            .height(36)
-            .padding({ left: 12, right: 12 })
-            .backgroundColor(qhColors(this.dark).controlSurface)
-            .borderRadius(18)
-            .onClick(() => { this.host.stopGeneration(); })
-            .accessibilityGroup(true)
-            .accessibilityRole(AccessibilityRoleType.BUTTON)
-            .accessibilityText('停止')
-          } else {
-            Stack({ alignContent: Alignment.Center }) {
-              QhIcon({
-                name: 'arrow_up',
-                color: this.canSend()
-                  ? qhColors(this.dark).surface : qhColors(this.dark).muted,
-                iconSize: 20
-              })
-            }
-            .width(40)
-            .height(40)
-            .borderRadius(20)
-            .backgroundColor(this.canSend()
-              ? qhColors(this.dark).ink : qhColors(this.dark).controlSurface)
-            .onClick(() => {
-              if (this.canSend()) {
-                this.send();
-              }
-            })
-            .accessibilityGroup(true)
-            .accessibilityRole(AccessibilityRoleType.BUTTON)
-            .accessibilityText('发送')
-          }
+          })
         }
         .width('100%')
-        .height(40)
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
@@ -2201,7 +2172,7 @@ export struct AgentPage {
           .width('100%')
           .padding({ left: QhSpacing.md, right: QhSpacing.md })
           .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).amber)
+          .fontColor(this.readableOnCanvas(qhColors(this.dark).amber))
       }
       if (this.approvalUiError.length > 0 && this.hasApproval) {
         Column() {
@@ -2224,7 +2195,7 @@ export struct AgentPage {
           Text(this.host.error || '本轮输入可恢复。')
             .layoutWeight(1)
             .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).highRed)
+            .fontColor(this.readableOnCanvas(qhColors(this.dark).highRed))
           if (this.canRecoverInput()) {
             QhTextButton({
               label: '取回输入',
@@ -2247,14 +2218,14 @@ export struct AgentPage {
           .width('100%')
           .padding({ left: QhSpacing.md, right: QhSpacing.md })
           .fontSize(QhType.bodySmallSize)
-          .fontColor(qhColors(this.dark).muted)
+          .fontColor(this.readableOnCanvas(qhColors(this.dark).muted))
       }
       if (this.host.connecting && !this.isEmpty()) {
         Row({ space: QhSpacing.xs }) {
           QhSpinner({ dark: this.dark, diameter: 18, strokeWidth: 2 })
           Text('正在连接助手')
             .fontSize(QhType.bodySmallSize)
-            .fontColor(qhColors(this.dark).muted)
+            .fontColor(this.readableOnCanvas(qhColors(this.dark).muted))
         }
         .width('100%')
         .padding({ left: QhSpacing.md, right: QhSpacing.md })
@@ -2266,6 +2237,11 @@ export struct AgentPage {
     .height('100%')
     .padding({ bottom: this.subPage.length === 0 ? this.keyboardViewportInset() : 0 })
     .backgroundColor(qhColors(this.dark).canvas)
+  }
+
+  private readableOnCanvas(preferred: string): string {
+    const colors = qhColors(this.dark);
+    return qhReadableText(preferred, colors.canvas, colors.ink);
   }
 
   build() {
