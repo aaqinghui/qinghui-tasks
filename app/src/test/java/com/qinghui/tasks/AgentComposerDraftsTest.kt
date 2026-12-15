@@ -42,4 +42,24 @@ class AgentComposerDraftsTest {
         assertEquals("重试内容", state.draft("A"))
         assertFalse(state.restore("A"))
     }
+
+    @Test
+    fun recreatedPageRecoversDraftAndPendingSendButNewWorkspaceDoesNot() {
+        val model = AgentDraftsModel()
+        val first = model.forWorkspace(1)
+        first.edit("A", "未发送")
+        first.recordSend("B", "old", "已发送")
+        val recreated = model.forWorkspace(1)
+        assertEquals("未发送", recreated.draft("A"))
+        assertTrue(recreated.finish("B", "old", failed = true))
+        assertTrue(recreated.canRestore("B"))
+        val next = model.forWorkspace(2)
+        assertEquals("", next.draft("A"))
+        assertFalse(next.canRestore("B"))
+        next.recordSend("B", "new", "新工作区")
+        assertFalse(next.finish("B", "old", failed = true))
+        assertTrue(next.finish("B", "new", failed = true))
+        assertTrue(next.restore("B"))
+        assertEquals("新工作区", next.draft("B"))
+    }
 }

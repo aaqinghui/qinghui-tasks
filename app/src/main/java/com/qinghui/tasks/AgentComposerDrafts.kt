@@ -1,6 +1,21 @@
 package com.qinghui.tasks
 
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.lifecycle.ViewModel
+
+/** Keep input through Activity recreation, never persist chat text or reuse it across accounts. */
+internal class AgentDraftsModel : ViewModel() {
+    private var generation: Long? = null
+    private var drafts = AgentComposerDrafts()
+
+    fun forWorkspace(workspace: Long): AgentComposerDrafts {
+        if (generation != workspace) {
+            generation = workspace
+            drafts = AgentComposerDrafts()
+        }
+        return drafts
+    }
+}
 
 /** Workspace-scoped and memory-only: switching conversations never transfers input. */
 internal class AgentComposerDrafts {
