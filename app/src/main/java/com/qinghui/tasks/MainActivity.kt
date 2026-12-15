@@ -1733,7 +1733,7 @@ private fun QinghuiApp(
                 )
                 scope.launch {
                     try {
-                        val outcome = TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task) }
+                        val outcome = TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task, draft.stagedTags) }
                         requestReminderAccess(outcome.reminderAccessTasks)
                         refresh()
                         requestSync(manual = false)

@@ -83,6 +83,11 @@ internal fun TaskEditorHost(
     val request = state.request ?: return
     val preset = request.preset
     val existing = request.task
+    val stagedTags = preset?.stagedTags.orEmpty()
+    val stagedTagIds = stagedTags.mapTo(hashSetOf()) { it.id }
+    val editorProjects = if (preset != null && stagedTags.isNotEmpty()) projects.map { project ->
+        if (project.id == preset.projectId) project.copy(tags = project.tags + stagedTags) else project
+    } else projects
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     key(state.session) {
@@ -93,7 +98,7 @@ internal fun TaskEditorHost(
             initialNote = preset?.note ?: existing?.note.orEmpty(),
             categories = categories,
             kanbanStatuses = kanbanStatuses,
-            projects = projects,
+            projects = editorProjects,
             taskOptions = tasks,
             defaultProjectId = preset?.projectId?.ifBlank { fallbackProjectId } ?: fallbackProjectId,
             defaultCategoryId = preset?.categoryId?.ifBlank { fallbackCategoryId } ?: fallbackCategoryId,
@@ -108,7 +113,7 @@ internal fun TaskEditorHost(
             defaultReminderTimesJson = preset?.reminderTime?.takeIf(String::isNotBlank)?.let { JSONArray().put(it).toString() }.orEmpty(),
             hasUnsavedDraft = preset != null,
             onDismiss = { if (!state.saving) state.close() },
-            onProjectTagsChanged = onProjectTagsChanged,
+            onProjectTagsChanged = { id, tags -> onProjectTagsChanged(id, tags.filterNot { it.id in stagedTagIds }) },
             onSave = { value ->
                 if (state.saving) return@QhTaskEditor
                 state.saving = true
@@ -116,7 +121,9 @@ internal fun TaskEditorHost(
                     try {
                         val edited = value.editTask(existing, preset?.dueDate ?: request.date)
                         val operation = TaskWorkspace.edit(workspaceGeneration) {
-                            commands.saveFromEditor(existing, edited)
+                            commands.saveFromEditor(
+                                existing, edited, stagedTags.takeIf { preset?.projectId == edited.projectId }.orEmpty(),
+                            )
                         }
                         operation.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                         onSave(operation)

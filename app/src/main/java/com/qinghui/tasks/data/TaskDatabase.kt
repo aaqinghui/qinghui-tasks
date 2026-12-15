@@ -454,6 +454,25 @@ class TaskDatabase(
         row
     }
 
+    /** Commit draft-only labels in the same SQLite transaction as the new task. */
+    internal fun insertWithDraftTags(task: Task, draftTags: List<ProjectTag>): Task = transaction { db ->
+        check(findById(db, task.id) == null) { "任务已存在，请返回清单查看" }
+        val tags = OrganizerStore(db)
+        val existing = tags.rows(OrganizerKind.Tag).filter { row ->
+            !row.hidden && !row.data.optBoolean("deleted") && row.data.optString("projectId") == task.projectId
+        }.associate { it.label.lowercase(java.util.Locale.ROOT) to it.key.id }.toMutableMap()
+        val realIds = mutableMapOf<String, String>()
+        val toInsert = mutableListOf<ProjectTag>()
+        for (draft in draftTags.filter { it.id in task.tagIds }) {
+            val name = draft.name.lowercase(java.util.Locale.ROOT)
+            realIds[draft.id] = existing.getOrPut(name) { toInsert.add(draft); draft.id }
+        }
+        if (toInsert.isNotEmpty()) tags.importOrEditTags(task.projectId, toInsert)
+        val saved = task.copy(tagIdsJson = TaskTagIds.encode(task.tagIds.map { realIds[it] ?: it }))
+        putTask(db, saved)
+        saved
+    }
+
     internal fun recentlyDeleted(): List<Task> =
         readableDatabase.query(
             "tasks",

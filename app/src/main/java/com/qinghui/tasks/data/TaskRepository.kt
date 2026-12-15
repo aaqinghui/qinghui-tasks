@@ -56,6 +56,10 @@ class TaskRepository(
         database.save(task).also { TaskEvents.notifyChanged(appContext) }
     }
 
+    internal suspend fun insertWithDraftTags(task: Task, tags: List<ProjectTag>): Task = withContext(Dispatchers.IO) {
+        database.insertWithDraftTags(task, tags).also { TaskEvents.notifyChanged(appContext) }
+    }
+
     suspend fun byId(id: String): Task? = withContext(Dispatchers.IO) { database.byId(id) }
 
     internal suspend fun agentOperation(id: String): AgentOperationRecord? = withContext(Dispatchers.IO) {

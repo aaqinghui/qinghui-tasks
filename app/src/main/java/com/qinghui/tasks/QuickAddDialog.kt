@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.qinghui.tasks.design.QhAlertDialog as AlertDialog
+import com.qinghui.tasks.design.QhConfirmDialog
 import com.qinghui.tasks.design.QhButton as Button
 import com.qinghui.tasks.design.QhDropdownMenu as DropdownMenu
 import com.qinghui.tasks.design.QhDropdownMenuItem as DropdownMenuItem
@@ -71,6 +72,7 @@ internal data class QuickAddDraft(
     val categoryId: String,
     val priority: TaskPriority,
     val tagIdsJson: String,
+    val stagedTags: List<ProjectTag> = emptyList(),
 )
 
 /**
@@ -130,6 +132,7 @@ internal fun QuickAddDialog(
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var showChecklistEditor by remember { mutableStateOf(false) }
     var showNewTagDialog by remember { mutableStateOf(false) }
+    var showDiscard by rememberSaveable { mutableStateOf(false) }
     var newTagName by rememberSaveable(defaultProjectId) { mutableStateOf("") }
     val titleFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -173,24 +176,18 @@ internal fun QuickAddDialog(
     }
     val tagOptions = selectedProject.tags.sortedBy { it.name.lowercase(Locale.ROOT) }
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
-    fun buildDraft(createParsedTags: Boolean): QuickAddDraft {
+    fun buildDraft(): QuickAddDraft {
         val existingTags = selectedProject.tags.toMutableList()
         val finalTagIds = tagIds.toMutableList()
         val newTags = mutableListOf<ProjectTag>()
-        if (createParsedTags) {
-            // Parsed #tags that do not exist yet are created once per submit; "more" does the same
-            // before opening the editor so both paths produce the same draft.
-            parsedTagNames.forEach { name ->
-                val existing = existingTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                val tag = existing ?: ProjectTag(name = name).also {
-                    existingTags += it
-                    newTags += it
-                }
-                if (tag.id !in finalTagIds) finalTagIds += tag.id
+        // Preserve parsed labels in the draft without committing them at "More".
+        parsedTagNames.forEach { name ->
+            val existing = existingTags.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            val tag = existing ?: ProjectTag(name = name).also {
+                existingTags += it
+                newTags += it
             }
-            if (newTags.isNotEmpty()) {
-                onProjectTagsChanged(selectedProject.id, existingTags)
-            }
+            if (tag.id !in finalTagIds) finalTagIds += tag.id
         }
         return QuickAddDraft(
             title = parsedTitle.title,
@@ -216,6 +213,7 @@ internal fun QuickAddDialog(
             categoryId = categoryId,
             priority = effectivePriority,
             tagIdsJson = TaskTagIds.encode(finalTagIds),
+            stagedTags = newTags,
         )
     }
 
@@ -226,12 +224,20 @@ internal fun QuickAddDialog(
     val addTask: @Composable (Modifier) -> Unit = { modifier ->
         Button(
             enabled = parsedTitle.title.isNotBlank() && !saving,
-            onClick = { onQuickAdd(buildDraft(createParsedTags = true)) },
+            onClick = { onQuickAdd(buildDraft()) },
             modifier = modifier.testTag("quick-add-submit"),
         ) { Text(if (saving) "添加中…" else "添加任务") }
     }
     QhBottomFormHost(
-        onDismiss = onDismiss,
+        onDismiss = {
+            if (!saving) {
+                if (title.isNotBlank() || note.isNotBlank() || checklistItems.isNotEmpty() ||
+                    selectedDate != defaultDate || suppressParsedDate || suppressParsedReminder ||
+                    projectId != defaultProjectId || categoryId != defaultCategoryId ||
+                    tagIdsJson != defaultTagIdsJson || priority != TaskPriority.NONE
+                ) showDiscard = true else onDismiss()
+            }
+        },
         dismissOnBackdrop = true,
         color = Surface,
         viewportModifier = Modifier.qhInputSheetViewport().testTag("quick-add-viewport"),
@@ -471,7 +477,7 @@ internal fun QuickAddDialog(
                             text = { Text("详细设置") },
                             onClick = {
                                 moreMenuExpanded = false
-                                onMore(buildDraft(createParsedTags = true))
+                                onMore(buildDraft())
                             },
                         )
                     }
@@ -564,6 +570,15 @@ internal fun QuickAddDialog(
                 ) { Text("创建并选中") }
             },
             dismissButton = { TextButton(onClick = { showNewTagDialog = false; newTagName = "" }) { Text("取消") } },
+        )
+    }
+    if (showDiscard) {
+        QhConfirmDialog(
+            title = "放弃未保存的修改？",
+            message = "当前编辑内容还没有保存，关闭后会丢失。",
+            confirmLabel = "放弃修改", dismissLabel = "继续编辑", destructive = true,
+            onConfirm = { showDiscard = false; onDismiss() },
+            onDismiss = { showDiscard = false },
         )
     }
 }

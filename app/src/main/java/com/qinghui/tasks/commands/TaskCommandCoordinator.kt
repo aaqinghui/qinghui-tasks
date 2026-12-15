@@ -1,6 +1,7 @@
 package com.qinghui.tasks.commands
 
 import android.content.Context
+import com.qinghui.tasks.data.ProjectTag
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskEditBatch
 import com.qinghui.tasks.data.TaskRepository
@@ -136,8 +137,8 @@ internal class TaskCommandCoordinator(
         }
     }
 
-    suspend fun createTask(task: Task): TaskCommandOutcome {
-        repository.save(task)
+    suspend fun createTask(task: Task, stagedTags: List<ProjectTag> = emptyList()): TaskCommandOutcome {
+        if (stagedTags.isEmpty()) repository.save(task) else repository.insertWithDraftTags(task, stagedTags)
         task.takeIf { it.hasReminderTimeConfiguration }?.let {
             NotificationScheduler.schedule(appContext, it)
         }
@@ -146,8 +147,8 @@ internal class TaskCommandCoordinator(
         )
     }
 
-    suspend fun saveFromEditor(opened: Task?, draft: Task): TaskCommandOutcome {
-        if (opened == null) return createTask(draft)
+    suspend fun saveFromEditor(opened: Task?, draft: Task, stagedTags: List<ProjectTag> = emptyList()): TaskCommandOutcome {
+        if (opened == null) return createTask(draft, stagedTags)
         val batch = repository.editTaskRows(setOf(opened.repeatSeriesId ?: opened.id)) { rows ->
             planTaskEditorSave(opened, draft, rows)
         }
