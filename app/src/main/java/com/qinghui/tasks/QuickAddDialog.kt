@@ -147,9 +147,14 @@ internal fun QuickAddDialog(
     val parsedPriority = parsedTitle.priority.takeUnless { suppressParsedPriority }
     val effectivePriority = parsedPriority ?: priority
     val parsedDueDate = parsedTitle.dueDate.takeUnless { suppressParsedDate }
+    val parsedDueTime = parsedTitle.dueTime.takeUnless { suppressParsedDate }
     val parsedReminderTime = parsedTitle.reminderTime.takeUnless { suppressParsedReminder }
-    val effectiveDueDate = parsedDueDate ?: selectedDate
+    val effectiveDueTime = if (selectedAllDay) "" else parsedDueTime ?: selectedDueTime
     val effectiveReminderTime = parsedReminderTime ?: selectedReminderTime
+    val effectiveDueDate = (parsedDueDate ?: selectedDate).ifBlank {
+        // A clock time or reminder must have a date, even when the shared text omits one.
+        if (effectiveDueTime.isNotBlank() || effectiveReminderTime.isNotBlank()) Task.today() else ""
+    }
     val manualTagIds = remember(tagIdsJson) { TaskTagIds.decode(tagIdsJson) }
     // Switching lists drops tags that belong to the previous list; they are not transferable.
     val availableTagIds = selectedProject.tags.mapTo(hashSetOf()) { it.id }
@@ -186,11 +191,8 @@ internal fun QuickAddDialog(
         return QuickAddDraft(
             title = parsedTitle.title,
             note = note.trim(),
-            // A reminder without a date implies today so it is not silently dropped.
-            dueDate = effectiveDueDate.ifBlank {
-                if (effectiveReminderTime.isNotBlank()) Task.today() else ""
-            },
-            dueTime = selectedDueTime,
+            dueDate = effectiveDueDate,
+            dueTime = effectiveDueTime,
             endDate = if (
                 effectiveDueDate.isNotBlank() &&
                 (selectedAllDay || selectedEndTime.isNotBlank())
@@ -269,6 +271,7 @@ internal fun QuickAddDialog(
             )
             val recognition = buildList {
                 parsedDueDate?.let { add(todayDisplay(it)) }
+                parsedDueTime?.let { add("$it 日程") }
                 parsedReminderTime?.let { add("$it 提醒") }
                 if (parsedTitle.advanceIgnored) add("跨天提前提醒未启用")
                 parsedPriority?.let { add("${it.label}优先级") }
@@ -305,7 +308,7 @@ internal fun QuickAddDialog(
             )
             val scheduleValue = quickScheduleValue(
                 date = effectiveDueDate,
-                dueTime = selectedDueTime,
+                dueTime = effectiveDueTime,
                 endTime = selectedEndTime,
                 allDay = selectedAllDay, endDate = selectedEndDate,
             )
@@ -474,7 +477,7 @@ internal fun QuickAddDialog(
     if (showDateTimeSheet) {
         QuickDateTimeSheet(
             initialDate = effectiveDueDate.ifBlank { Task.today() },
-            initialDueTime = selectedDueTime,
+            initialDueTime = effectiveDueTime,
             initialEndDate = selectedEndDate.ifBlank { effectiveDueDate },
             initialEndTime = selectedEndTime,
             initialReminderTime = effectiveReminderTime,

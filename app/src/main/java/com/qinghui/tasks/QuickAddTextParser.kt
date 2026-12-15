@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter
 internal data class ParsedQuickAddText(
     val title: String,
     val dueDate: String? = null,
+    val dueTime: String? = null,
     val reminderTime: String? = null,
     val priority: TaskPriority? = null,
     val tagNames: List<String> = emptyList(),
@@ -72,6 +73,7 @@ internal object QuickAddTextParser {
         return ParsedQuickAddText(
             title = title,
             dueDate = date?.value?.toString(),
+            dueTime = parsedTime,
             reminderTime = reminderTime,
             priority = metadata.priority,
             tagNames = metadata.tagNames,

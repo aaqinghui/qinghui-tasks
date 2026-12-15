@@ -54,6 +54,7 @@ class QuickAddTextParserTest {
 
         assertEquals("开会", parsed.title)
         assertEquals("2026-11-14", parsed.dueDate)
+        assertEquals("15:00", parsed.dueTime)
         assertEquals("14:30", parsed.reminderTime)
     }
 
