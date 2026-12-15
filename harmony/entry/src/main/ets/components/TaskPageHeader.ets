@@ -127,7 +127,9 @@ export struct TaskPageHeader {
       }
     }
     .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP]
+    })
     .borderRadius(qhRole(this.appearancePage, 'top').radius)
   }
 

@@ -152,7 +152,9 @@ export struct QhTopBar {
     }
     .width('100%')
     .borderRadius(qhRole(this.scope(), 'top').radius)
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP]
+    })
   }
 }
 
@@ -270,7 +272,9 @@ export struct QhBottomBar {
         .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
       }
       .width('100%')
-      .backgroundColor(qhColors(this.dark).surface)
+      .background(qhColors(this.dark).surface, {
+        ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+      })
     }
   }
 }

@@ -199,8 +199,9 @@ export struct AgentApprovalSheet {
     .width('100%')
     .padding({ left: QhSpacing.lg, right: QhSpacing.lg, top: QhSpacing.xs,
       bottom: QhSpacing.md + this.bottomInset })
-    .backgroundColor(qhColors(this.dark).surface)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+    })
     .borderRadius({ topLeft: QhRadius.xl, topRight: QhRadius.xl })
     .alignItems(HorizontalAlign.Center)
   }

@@ -8,8 +8,10 @@ export struct QhModalBackdrop {
   @Event onDismiss: () => void = () => {};
 
   build() {
-    Column().width('100%').height('100%').backgroundColor(this.fill ?? qhColors(this.dark).scrim)
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    Column().width('100%').height('100%')
+      .background(this.fill ?? qhColors(this.dark).scrim, {
+        ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM]
+      })
       .opacity(this.progress).onClick(this.onDismiss).accessibilityLevel('no')
   }
 }

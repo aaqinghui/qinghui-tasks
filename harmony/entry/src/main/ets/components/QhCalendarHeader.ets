@@ -264,7 +264,9 @@ export struct QhCalendarPageHeader {
         .backgroundColor(qhColors(this.dark).line)
     }
     .width('100%')
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP]
+    })
     .borderRadius(qhRole('calendar', 'top').radius)
   }
 }

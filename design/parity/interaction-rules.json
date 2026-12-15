@@ -344,7 +344,7 @@
       ],
       [
         "pages/Index.ets#Index.updateKeyboardAvoidMode",
-        "KeyboardAvoidMode.RESIZE"
+        "KeyboardAvoidMode.NONE :"
       ],
       [
         "components/AgentPage.ets#AgentPage.messageList",
@@ -360,7 +360,39 @@
       ],
       [
         "pages/Index.ets",
-        "this.keyboardVisible && this.activeSection === MainSection.assistant"
+        "!(this.activeSection === MainSection.assistant && this.agentPageOpen)"
+      ],
+      [
+        "pages/Index.ets",
+        "keyboardHeightPx: this.assistantComposerOwnsKeyboard()"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.messageList",
+        ".stackFromEnd(this.followLatest)"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentConversationViewport.keyboardInset",
+        "rawKeyboardHeightVp"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentConversationViewport.contentOverflows",
+        "return scrollOffsetVp > 0.5 || startIndex > 0 || endIndex < lastIndex"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentReadingAnchor.capture",
+        "this.indexValue = index"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentReadingAnchor.resolveIndex",
+        "return messageIds.indexOf(this.idValue)"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentReadingAnchor.extraOffsetVp",
+        "return -this.offsetValue"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.restoreReadingAnchor",
+        "LengthMetrics.vp(this.readingAnchor.extraOffsetVp())"
       ],
       [
         "pages/Index.ets#Index.requestKeyboardHide",

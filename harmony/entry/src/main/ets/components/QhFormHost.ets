@@ -73,8 +73,9 @@ export struct QhFormHost {
           QhButton({ dark: this.dark, label: this.primaryLabel, isEnabled: this.primaryEnabled, onTap: this.onPrimary })
         }.width('100%').flexShrink(0)
       }.width('100%').height('auto').constraintSize({ maxHeight: '92%' }).padding(QhSpacing.lg)
-        .backgroundColor(qhColors(this.dark).surface)
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+        .background(qhColors(this.dark).surface, {
+          ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+        })
         .borderRadius({ topLeft: qhRole(this.page || this.appearancePage, 'sheet').radius,
           topRight: qhRole(this.page || this.appearancePage, 'sheet').radius })
     }

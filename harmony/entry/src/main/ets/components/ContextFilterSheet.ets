@@ -283,7 +283,9 @@ export struct ContextFilterSheet {
       top: QhSpacing.xs,
       bottom: QhSpacing.xxl
     })
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+    })
     .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
       topRight: qhRole(this.appearancePage, 'sheet').radius })
   }

@@ -69,7 +69,7 @@
   [编辑器](../../harmony/entry/src/main/ets/pages/TaskEditorPage.ets) · [字段菜单](../../harmony/entry/src/main/ets/components/QhMenu.ets) · [华为 Popup](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-universal-attributes-popup/)
 - **标签对话框**用 `QhProjectTagsDialog` 一次呈现标签、输入框和添加按钮。整张卡片构成一个渲染组，进入时只对这个组做一次轻微缩放。新增按钮紧邻名称输入框，「完成」关闭对话框。复验时打开对话框、输入标签、添加并保存任务，再次打开核对选中项。
   [标签对话框](../../harmony/entry/src/main/ets/components/QhProjectTagsDialog.ets) · [华为组件转场](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-references/ts-transition-animation-component/)
-- **键盘避让**由实际呈现的宿主管理。主会话采用 ArkUI RESIZE，输入区随视口底边布局，消息区用剩余高度。已取代 NONE 加手工 inset 的旧实现。键盘会话只协调焦点和返回，单独获得焦点不移除底栏。列表依赖实际可用高度的变化判断跟随，读历史不跳到底部。
+- **键盘避让**由实际呈现的宿主管理。助手主会话设为 `KeyboardAvoidMode.NONE`，底栏只因子页隐藏，键盘期间保持挂载并位于键盘下方；`AgentPage` 用键盘高度计算单一内部 inset。开合动画优先读取 `keyboardWillShow` / `keyboardWillHide` 的 `KeyboardInfo.config` 曲线、时长和参数，由显示帧逐帧提交实际高度，不使用 `animateTo` 隐式补间列表布局；生命周期事件不可用时回退到 `keyboardHeightChange`。动画期间暂停程序化滚尾。外层页面、顶栏和背景不参与缩放，消息区不使用 `onAreaChange` 帧末追底。跟随最新消息时列表启用 `stackFromEnd`，尾部随视口抬升；阅读历史时关闭尾部锚定，按消息 ID 和相对视口顶部的偏移恢复阅读位置。聚焦输入框只管理焦点，不修改跟随状态。
   主对话 `TextArea` 显式使用 `stopBackPress(false)`，系统返回统一交给 `Index.onBackPress()`。
   输入框焦点仍有效时先收起键盘，关闭动画结束后清除焦点。后续返回才关闭子页或执行主分区规则。
   若关闭成功事件缺失，使用有限时兜底结束会话，避免后续返回一直被消费。

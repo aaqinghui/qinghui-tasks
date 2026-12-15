@@ -1,5 +1,27 @@
-import { UIContext } from '@kit.ArkUI';
+import { ImmersiveMode, LevelMode, UIContext } from '@kit.ArkUI';
 import { qhColors } from '../theme/QinghuiTheme';
+
+@ComponentV2
+export struct QhDialogWindowBody {
+  @Param mode: string = 'dialog';
+  @BuilderParam content: () => void;
+
+  build() {
+    if (this.mode === 'bottom') {
+      Stack({ alignContent: Alignment.Bottom }) {
+        Column() { this.content() }.width('100%')
+      }
+      .width('100%')
+      .height('100%')
+      // The builder spans the immersive window so its panel can reach the
+      // physical bottom, but blank space must still fall through to the
+      // system dialog mask for autoCancel.
+      .hitTestBehavior(HitTestMode.None)
+    } else {
+      this.content()
+    }
+  }
+}
 
 // Host a notice above either the main tab or a child NavDestination.
 export class QhDialogWindow {
@@ -35,21 +57,28 @@ export class QhDialogWindow {
           backgroundBlurStyle: BlurStyle.NONE,
           shadow: { radius: 0, color: Color.Transparent },
           maskColor: qhColors(dark).scrim,
+          levelMode: LevelMode.EMBEDDED,
+          immersiveMode: ImmersiveMode.EXTEND,
           onDidDisappear: onDidDisappear,
         });
       } else if (mode === 'bottom') {
         this.id = await ui.getPromptAction().openCustomDialog({
+          // Only a compiled @Builder can mount a ViewV2. A plain callback
+          // here would invoke its generated class as a function at runtime.
           builder: content,
           alignment: DialogAlignment.Bottom,
           // The panel owns only its top corners. The window default rounds
           // all four, exposing the mask below the last menu action.
           cornerRadius: 0,
           width: '100%',
+          height: '100%',
           autoCancel: true,
           backgroundColor: Color.Transparent,
           backgroundBlurStyle: BlurStyle.NONE,
           shadow: { radius: 0, color: Color.Transparent },
           maskColor: qhColors(dark).scrim,
+          levelMode: LevelMode.EMBEDDED,
+          immersiveMode: ImmersiveMode.EXTEND,
           onDidDisappear: onDidDisappear,
         });
       } else {
@@ -62,6 +91,8 @@ export class QhDialogWindow {
           backgroundBlurStyle: BlurStyle.NONE,
           shadow: { radius: 0, color: Color.Transparent },
           maskColor: qhColors(dark).scrim,
+          levelMode: LevelMode.EMBEDDED,
+          immersiveMode: ImmersiveMode.EXTEND,
           onDidDisappear: onDidDisappear,
         });
       }

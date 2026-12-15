@@ -17,6 +17,8 @@ class QhInteractionRulesTest {
         assertEquals("cancellation beats late consent", false, QhInteractionRules.agentAwaitsApproval("cancelled", true, true))
         assertEquals("keyboard shrink preserves following", true, QhInteractionRules.agentFollowLatest(true, false, 256.0f))
         assertEquals("keyboard expansion preserves history reading", false, QhInteractionRules.agentFollowLatest(false, false, 0.0f))
+        assertEquals("input focus preserves latest following", true, QhInteractionRules.agentFollowLatest(true, false, 0.0f))
+        assertEquals("input focus preserves history reading", false, QhInteractionRules.agentFollowLatest(false, false, 12.0f))
         assertEquals("user scroll stops outside the tail threshold", false, QhInteractionRules.agentFollowLatest(true, true, 9.0f))
         assertEquals("user scroll returns within the tail threshold", true, QhInteractionRules.agentFollowLatest(false, true, 8.0f))
         assertEquals("user scroll returns to the end", true, QhInteractionRules.agentFollowLatest(false, true, 0.0f))

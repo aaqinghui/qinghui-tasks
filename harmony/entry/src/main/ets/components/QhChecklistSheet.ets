@@ -72,7 +72,10 @@ export struct QhChecklistSheet {
           QhTextButton({ label: '清空', dark: this.dark, onTap: () => { this.draft = []; this.editingId = ''; } })
         }
       }.width('100%').flexShrink(0)
-    }.width('100%').height('auto').constraintSize({ maxHeight: '100%' }).padding(QhSpacing.md).backgroundColor(qhColors(this.dark).surface)
+    }.width('100%').height('auto').constraintSize({ maxHeight: '100%' }).padding(QhSpacing.md)
+      .background(qhColors(this.dark).surface, {
+        ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+      })
     .borderRadius({ topLeft: qhRole('editor', 'sheet').radius, topRight: qhRole('editor', 'sheet').radius })
   }
 

@@ -34,6 +34,12 @@ export default function interactionRulesTest() {
     it("keyboard expansion preserves history reading", 0, () => {
       expect(QhInteractionRules.agentFollowLatest(false, false, 0)).assertEqual(false);
     });
+    it("input focus preserves latest following", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(true, false, 0)).assertEqual(true);
+    });
+    it("input focus preserves history reading", 0, () => {
+      expect(QhInteractionRules.agentFollowLatest(false, false, 12)).assertEqual(false);
+    });
     it("user scroll stops outside the tail threshold", 0, () => {
       expect(QhInteractionRules.agentFollowLatest(true, true, 9)).assertEqual(false);
     });

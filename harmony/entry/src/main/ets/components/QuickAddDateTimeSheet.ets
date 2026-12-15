@@ -522,7 +522,9 @@ export struct QuickAddDateTimeSheet {
     }
     .width('100%')
     .height('93%')
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+    })
     .borderRadius({ topLeft: QhRadius.pill, topRight: QhRadius.pill })
     .onSizeChange((_before, size) => {
       if (!this.readyToShow && this.mode === 'range' && Number(size.height) > 0) { this.readyToShow = true; }

@@ -233,36 +233,41 @@ export struct QhTaskDetailSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      Stack() {
-        QhModalBackdrop({ dark: this.dark, fill: Color.Black, onDismiss: this.onBack })
-      }.width('100%').height('100%')
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+      QhModalBackdrop({ dark: this.dark, fill: Color.Black, onDismiss: this.onBack })
         .opacity(this.detailScrimAlpha())
       Column() {
-        Row().width(1).height(1).opacity(0).focusable(true).focusOnTouch(false).defaultFocus(true)
-          .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-        if (this.currentHandleHeight() > 0) {
-          Row() {
-            Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).line)
-          }.width('100%').height(this.currentHandleHeight()).clip(true).justifyContent(FlexAlign.Center)
-          .focusable(this.allowExpansion && this.dragEnabled && !this.expanded && !this.expandImmediately)
-          .onClick(() => {
-            if (!this.allowExpansion || !this.dragEnabled) { return; }
-            if (this.editing) { this.keyboardReveal = 1; }
-            else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
-          })
-          .accessibilityLevel(this.compactDraft || this.expanded || this.expandImmediately ? 'no' : 'auto')
-          .accessibilityText(this.editing ? '全屏编辑任务' : '全屏展开任务详情')
+        Column() {
+          Row().width(1).height(1).opacity(0).focusable(true).focusOnTouch(false).defaultFocus(true)
+            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+          if (this.currentHandleHeight() > 0) {
+            Row() {
+              Row().width(36).height(4).borderRadius(2).backgroundColor(qhColors(this.dark).line)
+            }.width('100%').height(this.currentHandleHeight()).clip(true).justifyContent(FlexAlign.Center)
+            .focusable(this.allowExpansion && this.dragEnabled && !this.expanded && !this.expandImmediately)
+            .onClick(() => {
+              if (!this.allowExpansion || !this.dragEnabled) { return; }
+              if (this.editing) { this.keyboardReveal = 1; }
+              else if (!this.expanded && !this.expandImmediately) { this.settle(true); }
+            })
+            .accessibilityLevel(this.compactDraft || this.expanded || this.expandImmediately ? 'no' : 'auto')
+            .accessibilityText(this.editing ? '全屏编辑任务' : '全屏展开任务详情')
+          }
+          this.content()
         }
-        this.content()
+        .width('100%')
+        .height('100%')
+        .clip(true)
+        .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
+          topRight: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius })
       }.id('task-detail-panel').width('100%').height(this.available > 0 ? this.heightNow() : '78%')
       .onAreaChange((_old: Area, area: Area) => {
         if (!this.editing && this.available > 0) { this.readTop = Math.max(0, this.available - Number(area.height)); }
       })
       .translate({ y: (1 - this.revealProgress) * this.heightNow() })
       .opacity(this.ready && this.available > 0 ? 1 : 0)
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
-      .clip(true).backgroundColor(qhColors(this.dark).surface)
+      .background(qhColors(this.dark).surface, {
+        ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+      })
       .borderRadius({ topLeft: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius,
         topRight: this.expanded || (this.editing && !this.compactDraft) ? 0 : qhRole('editor', 'sheet').radius })
       .parallelGesture(PanGesture({ direction: PanDirection.Vertical, distance: QhControlPolicy.detailSlop })
