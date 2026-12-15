@@ -177,7 +177,7 @@ internal fun RecentlyDeletedScreen(
         purgingIds = ids.toSet()
         deleteCandidates = emptyList()
         scope.launch {
-            val outcome = try {
+            val receipt = try {
                 commands.purgeFromTrash(state.generation, ids)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -194,9 +194,9 @@ internal fun RecentlyDeletedScreen(
             refresh++
             onChanged(emptyList())
             selection = selection.exit()
-            val affected = outcome.affectedCount
-            val message = if (tasks.size == 1 && affected <= 1) {
-                QhInteractionRules.trashDeletedMessageTemplate.replace("%s", tasks.first().title)
+            val affected = receipt.rows.size
+            val message = if (tasks.size == 1) {
+                QhInteractionRules.trashDeletedMessageTemplate.replace("%s", receipt.rows.single().title)
             } else {
                 QhInteractionRules.trashBatchDeletedMessageTemplate.replace("%d", affected.toString())
             }
@@ -207,9 +207,16 @@ internal fun RecentlyDeletedScreen(
             )
             if (result == SnackbarResult.ActionPerformed) {
                 try {
-                    commands.clearTrashPurge(state.generation, ids)
+                    val restored = commands.clearTrashPurge(receipt)
                     refresh++
                     onChanged(emptyList())
+                    if (restored < affected) {
+                        snackbar.showQhSnackbar(
+                            message = if (restored == 0) QhInteractionRules.trashUndoFailed
+                            else "已撤销 $restored 项，另有 ${affected - restored} 项已变更，无法撤销。",
+                            durationMillis = QhInteractionRules.shortFeedbackMillis,
+                        )
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {

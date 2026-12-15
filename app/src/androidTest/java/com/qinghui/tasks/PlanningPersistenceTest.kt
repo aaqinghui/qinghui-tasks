@@ -29,6 +29,34 @@ class PlanningPersistenceTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun trashUndoOnlyClearsTheExactRowsPurgedByThatOperation() {
+        val name = "trash-receipt-${UUID.randomUUID()}.db"
+        try {
+            TaskDatabase(context, name).use { db ->
+                val a = Task(id = "a", title = "另一设备先清理")
+                val b = Task(id = "b", title = "本次清理")
+                val c = Task(id = "c", title = "本次清理后又被清理")
+                listOf(a, b, c).forEach { db.save(it); db.softDelete(it.id, preserveForBackup = false) }
+                val now = System.currentTimeMillis()
+                db.purgeFromTrash(listOf(a.id), now)
+                val receipt = db.purgeFromTrash(listOf(a.id, b.id, c.id), now + 1)
+                assertEquals(listOf(b.id, c.id), receipt.map { it.id })
+
+                val oldC = receipt.single { it.id == c.id }
+                db.clearTrashPurge(listOf(oldC), now + 2)
+                db.purgeFromTrash(listOf(c.id), now + 3)
+
+                assertEquals(listOf(b.id), db.clearTrashPurge(receipt, now + 4).map { it.id })
+                assertEquals(listOf(b.id), db.recentlyDeleted().map { it.id })
+                assertEquals(now, db.byId(a.id)?.purgedAt)
+                assertEquals(now + 3, db.byId(c.id)?.purgedAt)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun upgradeFrom13KeepsTasksAndBackfillsActualKnownCompletion() {
         val name = "planning-migration-${UUID.randomUUID()}.db"
         val completedAt = 1_790_000_000_000L

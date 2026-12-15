@@ -1,9 +1,25 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { QhInteractionRules } from '../main/ets/interaction/QhInteractionRules';
 import { TrashLifecycle } from '../main/ets/data/TrashLifecycle';
+import { Task } from '../main/ets/data/TaskModels';
+import { cloneTask, withDeleted, withoutTrashPurge, withTrashPurged } from '../main/ets/data/TaskLogic';
 
 export default function trashLifecycleTest() {
   describe('TrashLifecycle', () => {
+    it('undo matches only the exact committed tombstone', 0, () => {
+      const removed = withDeleted(new Task('task', '任务'), 100);
+      const receipt = withTrashPurged(removed, 200);
+      expect(TrashLifecycle.matchesPurgeReceipt(cloneTask(receipt), receipt)).assertTrue();
+      const acknowledged = cloneTask(receipt);
+      acknowledged.serverVersion = 2;
+      acknowledged.dirty = false;
+      expect(TrashLifecycle.matchesPurgeReceipt(acknowledged, receipt)).assertFalse();
+      const purgedAgain = withTrashPurged(withoutTrashPurge(receipt, 300), 400);
+      expect(TrashLifecycle.matchesPurgeReceipt(purgedAgain, receipt)).assertFalse();
+      const unrelated = withTrashPurged(withDeleted(new Task('other', '另一项'), 100), 200);
+      expect(TrashLifecycle.matchesPurgeReceipt(unrelated, receipt)).assertFalse();
+    });
+
     it('shares retention options and default', 0, () => {
       expect(QhInteractionRules.trashRetentionDays.join(',')).assertEqual('7,30,90,0');
       expect(TrashLifecycle.normalizeRetentionDays(30)).assertEqual(30);

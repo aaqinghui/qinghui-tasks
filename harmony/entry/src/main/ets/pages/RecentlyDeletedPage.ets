@@ -14,7 +14,7 @@ import { Task, TaskProject } from '../data/TaskModels';
 import { TaskRepository } from '../data/TaskRepository';
 import { SyncEngine } from '../data/SyncEngine';
 import { subscribeTaskChanged, TaskChangeEvent, TaskChangeListener, unsubscribeTaskChanged } from '../data/TaskChangeBus';
-import { TrashLifecycle } from '../data/TrashLifecycle';
+import { TrashLifecycle, TrashPurgeReceipt } from '../data/TrashLifecycle';
 
 @ComponentV2
 export struct RecentlyDeletedPage {
@@ -60,7 +60,7 @@ export struct RecentlyDeletedPage {
   @Local snackbarVisible: boolean = false;
   @Local snackbarMessage: string = '';
   @Local snackbarAction: string = '';
-  @Local snackbarTasks: Task[] = [];
+  @Local snackbarReceipt: TrashPurgeReceipt | undefined = undefined;
   private generation: number = -1;
   private requestId: number = 0;
   private snackbarTimer: number = -1;
@@ -210,18 +210,18 @@ export struct RecentlyDeletedPage {
     }
   }
 
-  private showSnackbar(message: string, action: string = '', tasks: Task[] = []): void {
+  private showSnackbar(message: string, action: string = '', receipt: TrashPurgeReceipt | undefined = undefined): void {
     if (this.snackbarTimer >= 0) {
       clearTimeout(this.snackbarTimer);
       this.snackbarTimer = -1;
     }
     this.snackbarMessage = message;
     this.snackbarAction = action;
-    this.snackbarTasks = tasks;
+    this.snackbarReceipt = receipt;
     this.snackbarVisible = true;
     this.snackbarTimer = setTimeout(() => {
       this.snackbarVisible = false;
-      this.snackbarTasks = [];
+      this.snackbarReceipt = undefined;
       this.snackbarTimer = -1;
     }, QhInteractionRules.shortFeedbackMillis);
   }
@@ -235,19 +235,19 @@ export struct RecentlyDeletedPage {
     this.busy = true;
     this.deletingIds = ids;
     try {
-      const purged = await TaskRepository.shared().purgeFromTrashMany(ids);
-      if (purged.length === 0) {
+      const receipt = await TaskRepository.shared().purgeFromTrashMany(ids, this.generation);
+      if (receipt.rows.length === 0) {
         throw new Error('Task was removed');
       }
       this.exitSelection();
       this.requestBackgroundSync();
       await this.load();
       this.showSnackbar(
-        tasks.length === 1 && purged.length <= 1
-          ? QhInteractionRules.trashDeletedMessageTemplate.replace('%s', tasks[0].title)
-          : QhInteractionRules.trashBatchDeletedMessageTemplate.replace('%d', `${purged.length}`),
+        tasks.length === 1
+          ? QhInteractionRules.trashDeletedMessageTemplate.replace('%s', receipt.rows[0].title)
+          : QhInteractionRules.trashBatchDeletedMessageTemplate.replace('%d', `${receipt.rows.length}`),
         QhInteractionRules.trashUndoAction,
-        tasks
+        receipt
       );
     } catch (error) {
       await this.load();
@@ -258,23 +258,22 @@ export struct RecentlyDeletedPage {
     }
   }
 
-  // Undo is only meaningful before the purge is pushed: clearTrashPurgeMany() restores
-  // the tombstone locally, and a zero result means the server already finalized it, so
-  // the snackbar reports failure instead of resurrecting a task the account no longer has.
-  private async undoPurge(tasks: Task[]): Promise<void> {
-    if (this.busy || tasks.length === 0) {
+  // Undo only changes tombstones written by the corresponding confirmation.
+  private async undoPurge(receipt: TrashPurgeReceipt | undefined): Promise<void> {
+    if (this.busy || receipt === undefined) {
       return;
     }
     this.busy = true;
     try {
-      const restored = await TaskRepository.shared().clearTrashPurgeMany(tasks.map((task: Task) => task.id));
-      if (restored.length === 0) {
-        throw new Error('Task was synced');
-      }
+      const restored = await TaskRepository.shared().clearTrashPurgeMany(receipt);
       this.snackbarVisible = false;
-      this.snackbarTasks = [];
-      this.requestBackgroundSync();
+      this.snackbarReceipt = undefined;
+      if (restored.length > 0) { this.requestBackgroundSync(); }
       await this.load();
+      if (restored.length < receipt.rows.length) {
+        this.showSnackbar(restored.length === 0 ? QhInteractionRules.trashUndoFailed :
+          `已撤销 ${restored.length} 项，另有 ${receipt.rows.length - restored.length} 项已变更，无法撤销。`);
+      }
     } catch (error) {
       this.showSnackbar(QhInteractionRules.trashUndoFailed);
     } finally {
@@ -526,7 +525,7 @@ export struct RecentlyDeletedPage {
           message: this.snackbarMessage,
           action: this.snackbarAction,
           onAction: () => {
-            this.undoPurge(this.snackbarTasks);
+            this.undoPurge(this.snackbarReceipt);
           }
         })
         .margin({ left: QhSpacing.md, right: QhSpacing.md, bottom: this.selecting ? 72 : QhSpacing.md })

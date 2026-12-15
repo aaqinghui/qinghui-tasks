@@ -513,9 +513,11 @@ class TaskDatabase(
         }
     }
 
-    internal fun clearTrashPurge(ids: List<String>, now: Long): List<Task> = transaction { db ->
-        ids.mapNotNull { id ->
-            findById(db, id)?.takeIf { it.deleted && it.purgedAt != null }?.let { current ->
+    internal fun clearTrashPurge(receipt: List<Task>, now: Long): List<Task> = transaction { db ->
+        receipt.mapNotNull { purged ->
+            // Only the exact committed tombstone can be undone. A different purge, a
+            // restored/re-deleted task or a sync update does not belong to this snackbar.
+            findById(db, purged.id)?.takeIf { it.deleted && it.purgedAt != null && it == purged }?.let { current ->
                 current.clearTrashPurge(now).copy(localVersion = current.localVersion + 1)
                     .also { putTask(db, it) }
             }

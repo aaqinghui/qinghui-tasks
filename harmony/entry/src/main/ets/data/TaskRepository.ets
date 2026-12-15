@@ -33,7 +33,7 @@ import { normalizeTaskSortOrder, ProjectFolder, Task, TaskCategory, TaskProject,
 import {
   cloneTask, withCompleted, withDeleted, withLocalTaskEdit, withTrashPurged, withoutTrashPurge
 } from './TaskLogic';
-import { TrashLifecycle } from './TrashLifecycle';
+import { TrashLifecycle, TrashPurgeReceipt } from './TrashLifecycle';
 import { buildTaskPageViewData } from './TaskViewLogic';
 import { publishTaskChanged } from './TaskChangeBus';
 import {
@@ -2661,14 +2661,14 @@ export class TaskRepository {
   }
 
   private async trashTasksById(transaction: relationalStore.Transaction, ids: string[],
-    purged: boolean): Promise<Task[]> {
+    alreadyPurged: boolean): Promise<Task[]> {
     const tasks: Task[] = [];
     for (let start = 0; start < ids.length; start += 200) {
       const chunk = ids.slice(start, start + 200);
       const values = await transaction.querySql(
         `SELECT ${TASK_COLUMNS.join(', ')} FROM tasks
          WHERE id IN (${chunk.map((_id: string) => '?').join(', ')})
-           AND deleted = 1 AND purged_at ${purged ? '= 0' : '> 0'}`,
+           AND deleted = 1 AND purged_at ${alreadyPurged ? '> 0' : '= 0'}`,
         chunk
       );
       const rows = this.readTasks(values);
@@ -2679,15 +2679,16 @@ export class TaskRepository {
     return tasks;
   }
 
-  async purgeFromTrashMany(taskIds: string[]): Promise<Task[]> {
+  async purgeFromTrashMany(taskIds: string[], generation: number): Promise<TrashPurgeReceipt> {
     const ids = Array.from(new Set(taskIds.filter((id: string) => id.length > 0)));
     if (ids.length === 0) {
-      return [];
+      return new TrashPurgeReceipt(generation, []);
     }
     const now = Date.now();
     const purged = await this.taskTransaction(async (transaction: relationalStore.Transaction):
       Promise<Task[]> => {
-      const tasks = await this.trashTasksById(transaction, ids, true);
+      this.requireAccount(generation);
+      const tasks = await this.trashTasksById(transaction, ids, false);
       const changes = tasks.map((task: Task): TaskEditChange =>
         new TaskEditChange(task, withTrashPurged(task, now)));
       if (changes.length > 0) {
@@ -2698,20 +2699,27 @@ export class TaskRepository {
     if (purged.length > 0) {
       this.notifyChanged(purged[purged.length - 1], 'update');
     }
-    return purged;
+    return new TrashPurgeReceipt(generation, purged);
   }
 
-  async clearTrashPurgeMany(taskIds: string[]): Promise<Task[]> {
-    const ids = Array.from(new Set(taskIds.filter((id: string) => id.length > 0)));
-    if (ids.length === 0) {
+  async clearTrashPurgeMany(receipt: TrashPurgeReceipt): Promise<Task[]> {
+    const expected = new Map<string, Task>();
+    receipt.rows.forEach((task: Task) => { expected.set(task.id, task); });
+    if (expected.size === 0) {
       return [];
     }
     const now = Date.now();
     const restored = await this.taskTransaction(async (transaction: relationalStore.Transaction):
       Promise<Task[]> => {
-      const tasks = await this.trashTasksById(transaction, ids, false);
-      const changes = tasks.map((task: Task): TaskEditChange =>
-        new TaskEditChange(task, withoutTrashPurge(task, now)));
+      this.requireAccount(receipt.generation);
+      const tasks = await this.trashTasksById(transaction, Array.from(expected.keys()), true);
+      const changes: TaskEditChange[] = [];
+      for (const task of tasks) {
+        const purged = expected.get(task.id);
+        if (purged !== undefined && TrashLifecycle.matchesPurgeReceipt(task, purged)) {
+          changes.push(new TaskEditChange(task, withoutTrashPurge(task, now)));
+        }
+      }
       if (changes.length > 0) {
         await this.writeTaskChanges(transaction, changes);
       }

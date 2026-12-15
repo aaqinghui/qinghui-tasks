@@ -23,8 +23,9 @@ internal data class TaskCommandOutcome(
     val undoTask: Task? = null,
     val message: String? = null,
     val applied: Boolean = true,
-    val affectedCount: Int = 0,
 )
+
+internal data class TrashPurgeReceipt(val generation: Long, val rows: List<Task>)
 
 internal data class TaskOrganizationOutcome(
     val batch: TaskEditBatch,
@@ -290,23 +291,16 @@ internal class TaskCommandCoordinator(
             }
         }
 
-    suspend fun purgeFromTrash(generation: Long, ids: List<String>): TaskCommandOutcome =
+    suspend fun purgeFromTrash(generation: Long, ids: List<String>): TrashPurgeReceipt =
         TaskWorkspace.edit(generation) {
-            withContext(Dispatchers.IO) {
-                val purged = repository.purgeFromTrash(ids)
-                if (purged.isEmpty()) error("任务已从最近删除中移除")
-                val message = if (purged.size == 1) "已删除「${purged.first().title}」" else "已删除 ${purged.size} 项任务"
-                TaskCommandOutcome(message = message, affectedCount = purged.size)
-            }
+            val purged = repository.purgeFromTrash(ids)
+            if (purged.isEmpty()) error("任务已从最近删除中移除")
+            TrashPurgeReceipt(generation, purged)
         }
 
-    suspend fun clearTrashPurge(generation: Long, ids: List<String>): TaskCommandOutcome =
-        TaskWorkspace.edit(generation) {
-            withContext(Dispatchers.IO) {
-                val restored = repository.clearTrashPurge(ids)
-                if (restored.isEmpty()) error("任务已同步，无法撤销")
-                TaskCommandOutcome(message = "已撤销删除", affectedCount = restored.size)
-            }
+    suspend fun clearTrashPurge(receipt: TrashPurgeReceipt): Int =
+        TaskWorkspace.edit(receipt.generation) {
+            repository.clearTrashPurge(receipt.rows).size
         }
 
     suspend fun moveOverdueTasks(

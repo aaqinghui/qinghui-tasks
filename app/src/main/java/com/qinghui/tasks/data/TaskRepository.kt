@@ -151,8 +151,8 @@ class TaskRepository(
         }
     }
 
-    internal suspend fun clearTrashPurge(ids: List<String>): List<Task> = withContext(Dispatchers.IO) {
-        database.clearTrashPurge(ids, System.currentTimeMillis()).also {
+    internal suspend fun clearTrashPurge(receipt: List<Task>): List<Task> = withContext(Dispatchers.IO) {
+        database.clearTrashPurge(receipt, System.currentTimeMillis()).also {
             if (it.isNotEmpty()) TaskEvents.notifyChanged(appContext)
         }
     }
