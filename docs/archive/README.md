@@ -4,7 +4,8 @@
 
 归档内容：
 
-- `ADMIN_CONSOLE_PLAN.md`：管理后台实施计划，已实施。
+- [早期交付记录](DELIVERY_HISTORY.md)保留 1.10.0 及以前的版本、签名摘要和验收边界。
+- 原后台实施计划已由[管理后台说明](../ADMIN_CONSOLE.md)取代。早期计划和旧版助手、鸿蒙调研可用 `git show 68359056:docs/archive/ADMIN_CONSOLE_PLAN.md` 等命令按原路径追溯。
 - `INTERACTION_REDESIGN.md`：2026-11 交互与视觉重构记录。
 - `UI_PARITY_REVIEW_2026-11-28.md`、`UI_REVIEW_2026-11-26.md`：跨端偏差复盘。
 - `android/`：1.x 时期的设备验收、页面差异、同步契约、发布就绪和外部日历验收记录。

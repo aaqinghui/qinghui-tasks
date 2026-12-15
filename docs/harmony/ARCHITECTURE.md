@@ -428,3 +428,24 @@ v1 至 v4 升级和已提交加列时的迁移重试。
 Form Kit 由 `TaskFormData` 读取同一外观快照，`TaskFormPublisher` 在应用与系统色彩变化后请求刷新所有已发布的今日和周历卡片。`EntryFormAbility` 按 form 名在系统刷新、尺寸和配置变化时读取持久化值。`TodayTasksCard` 与 `WeekTasksCard` 只消费正文使用的颜色、圆角、间距和固定位置的快速入口。卡片本身的尺寸、裁剪和桌面行为由 Form Kit 与桌面宿主管理。
 
 页面与角色入口见[组件文档](COMPONENTS.md#全局外观-v2-生产入口)。设备、对照及验证范围见[本批证据](evidence/appearance-v2/README.md)。
+
+## 平台参考资料
+
+来自早期技术调研，版本和命令以[构建说明](BUILD.md)与项目配置为准。
+
+- [版本总览](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-allversion/)
+- [26.0.0 发布说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2600/)
+- [Stage 模型工程结构参考](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V5/ide-project-structure-V5/)
+- [官方导航文档](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/arkts-navigation-architecture)
+- [组件总表可从官方组件参考进入](https://developer.huawei.com/consumer/cn/doc/harmonyos-references-V2/ts-components-summary-0000001478181369-V2/)
+- [V1 到 V2 的迁移和约束以官方指南为准](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-v1-v2-migration)
+- [HTTP 指南](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/http-request/)
+- [数据管理总览](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/data-mgmt-overview/)
+- [HUKS 简介](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/huks-overview/)
+- [关键资产保护建议](https://developer.huawei.com/consumer/cn/doc/best-practices-V5/bpta-app-asset-protection-design-V5/)
+- [官方 API](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-reminderagentmanager/)
+- [延迟任务文档](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/work-scheduler)
+- [Form Kit 概览](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V13/formkit-overview-V13/)
+- [OHPM 安装文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-ohpm-install/)
+- [测试指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/unittest-guidelines/)
+- [签名文档](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-signing-manual/)

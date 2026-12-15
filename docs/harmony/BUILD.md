@@ -1,5 +1,19 @@
 # 清辉清单 HarmonyOS 构建与签名
 
+## 首次配置
+
+使用 JDK 21 和与项目兼容的 HarmonyOS SDK。已有工具链可直接到第 1 节。Android 仍用 JDK 17。SDK、密钥和 Profile 留在仓库外。设备安装、启动和检查只在当轮明确授权后执行，普通打包不连接设备。
+
+### 工具与官方资料
+
+- [DevEco Studio 与 Command Line Tools 下载](https://developer.huawei.com/consumer/cn/deveco-studio/)
+- [HarmonyOS 开发套件版本清单](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-allversion/)
+- [Command Line Tools 获取与配置](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-commandline-get-V14/)
+- [命令行构建应用](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-command-line-building-app/)
+- [命令行模拟器](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-emulator-commandline)
+
+下载匹配本机架构的 Command Line Tools，核对来源、文件大小和 SHA-256。解压到仓库外，按实际安装位置调整下方路径。用 `java -version`、`ohpm --version`、`hvigorw --version` 核对命令。已有 Stage 工程无需另行创建。
+
 ## 1. 环境
 
 工程必须位于纯 ASCII 路径。Hvigor 6.26.9 会拒绝中文工程路径。
@@ -9,7 +23,6 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export PATH="$JAVA_HOME/bin:$PATH"
 export DEVECO_SDK_HOME="$HOME/install/command-line-tools/sdk"
 export PATH="$HOME/install/command-line-tools/bin:$DEVECO_SDK_HOME/default/openharmony/toolchains:$PATH"
-hdc list targets
 ```
 
 普通开发机默认 `127.0.0.1:5555`。M3 视觉验收使用独立实例：

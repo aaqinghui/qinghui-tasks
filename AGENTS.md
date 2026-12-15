@@ -23,7 +23,7 @@
 |---|---|
 | 指定队列、背景、性能 | 分别查 ROADMAP 对应行、README 对应模块、PERFORMANCE 对应指标。没有相关问题不用读。 |
 | 界面、交互、文案 | 用 `qinghui-ui`。先写同一段用户经历，按场景查入口、共享规则、平台宿主和返回。默认以 Android 生产行为为准，用户确认的偏好写成两端共同规则。缺品牌控件先补两端 Qh 公共层，禁止放宽原生基线。 |
-| 客户端、平台 | [开发细则](docs/AGENT_REFERENCE.md)按 §4 对应语言、注释、视觉或数据小节执行。安卓入口 app/src/main/java/com/qinghui/tasks，鸿蒙 harmony/entry/src/main/ets。鸿蒙构建查 docs/harmony/BUILD.md，环境异常再查 HARMONYOS_SETUP、平台机制查 HARMONYOS。iOS 暂非交付端。 |
+| 客户端、平台 | [开发细则](docs/AGENT_REFERENCE.md)按 §4 对应语言、注释、视觉或数据小节执行。安卓入口 app/src/main/java/com/qinghui/tasks，鸿蒙 harmony/entry/src/main/ets。鸿蒙环境与构建查 docs/harmony/BUILD.md，平台机制查 docs/harmony/ARCHITECTURE.md。iOS 暂非交付端。 |
 | 数据、账号、同步、接口 | 查 docs/ 下 DATA_MODEL、API、USER_SYSTEM 的受影响字段与事务，跨端再查 SYNC_INTEGRATION 和 ARCHITECTURE §4。保护本地优先、会话工作区隔离、版本冲突、幂等、墓碑、待同步修改。外部日程只读独立缓存，不入任务表、统计或 oplog。 |
 | 共享规则、助手 | 数值与算法先改 design/parity/control-policy.json 和 behavior-vectors.json，交互改 interaction-rules.json 和 interaction-cases.json，视觉用 design/tokens.json。生成双端实现，不手改镜像。助手按 docs/AGENT_TOOL_AUDIT.md 第 9–10 节核对运行时、双端目录、审批与重放。 |
 | 服务端、CLI、Skill、发布 | 先查 docs/AGENT_RELEASE_RUNBOOK.md 第 1 节，再按实际影响查具体章节。发布另查开发细则 §7 和 RELEASING。项目开发技能与对外日程技能分开。 |
@@ -34,7 +34,7 @@
 - 相关测试和必要构建必做，完整命令按负责人技能选择。客户端行为改动两端单测和构建，UI 再做共享接线、视觉归属、Lint 和相关交互回归。同步含失败、冲突、重试幂等，迁移含全新安装、升级、重复与回滚验证。
 - 用户可见批次、大功能、协议、数据库、助手工具和发布候选，经 `qinghui-review-gate` 冻结范围，派 2–3 名只读审查者。P0/P1 未关闭不得合并，未关闭项须用户明确豁免。记录审查范围、发现、处置和剩余风险。
 - 中文独立提交，提交前 git diff --check 和 git status --short。默认按分支流程合回 main。交付分列源码、自动测试、构建、设备观察，未做写“未做设备验收”。未同条件并排比对不得宣称双端已实测一致。合并回执含分支、merge commit、ahead/behind、tag 和剩余工作。
-- 功能合并、审计或发布状态变化时核对 README、ROADMAP、AGENT_TOOL_AUDIT、DELIVERY、对应 releases 和 Goal/Overhaul。只更新受影响事实，旧结论标明取代关系，避免多份状态副本。候选不等于发布。
+- 功能合并、审计或发布状态变化时核对 README、ROADMAP、AGENT_TOOL_AUDIT、DELIVERY、对应 releases 和助手体验/协议。只更新受影响事实，旧结论标明取代关系，避免多份状态副本。候选不等于发布。
 
 ## 5.1 重跑判定
 
