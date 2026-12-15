@@ -30,6 +30,7 @@ import com.qinghui.tasks.design.QhOutlinedTextField as OutlinedTextField
 import com.qinghui.tasks.design.QhTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,7 +102,10 @@ internal fun QuickAddDialog(
 ) {
     val largeFont = LocalDensity.current.fontScale >= QhControlPolicy.largeFontScale
     var note by rememberSaveable { mutableStateOf("") }
-    var checklistItems by remember { mutableStateOf(emptyList<TaskChecklistItem>()) }
+    var checklistItems by rememberSaveable(stateSaver = Saver(
+        save = { items: List<TaskChecklistItem> -> TaskChecklistItems.encode(items) },
+        restore = { TaskChecklistItems.decode(it) },
+    )) { mutableStateOf(emptyList<TaskChecklistItem>()) }
     var selectedDate by rememberSaveable(defaultDate) { mutableStateOf(defaultDate) }
     var selectedDueTime by rememberSaveable(defaultDate) { mutableStateOf("") }
     var selectedEndDate by rememberSaveable(defaultDate) { mutableStateOf("") }

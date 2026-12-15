@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.ViewModelProvider
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.SavedTaskFilter
 import com.qinghui.tasks.data.TaskCategory
@@ -100,6 +101,10 @@ import java.util.Locale
  * rules: docs/UI_FOUNDATION.md.
  */
 class MainActivity : ComponentActivity() {
+    private val taskEditorSessions by lazy { ViewModelProvider(this)[TaskEditorSessionModel::class.java] }
+
+    internal fun editorStateFor(workspace: Long): TaskEditorState = taskEditorSessions.forWorkspace(workspace)
+
     // Consumed launch state. Each pending* field mirrors one intent extra and is cleared after use.
     var pendingTaskId by mutableStateOf<String?>(null)
         private set
@@ -359,10 +364,10 @@ private fun QinghuiApp(
     var showSortOptions by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerNav = rememberDrawerNavigation(drawerState)
-    var showQuickAdd by remember { mutableStateOf(false) }
+    var showQuickAdd by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var quickAddSaving by remember { mutableStateOf(false) }
-    var quickAddTitle by rememberSaveable { mutableStateOf("") }
-    val editor = remember(workspaceGeneration) { TaskEditorState() }
+    var quickAddTitle by rememberSaveable(workspaceGeneration) { mutableStateOf("") }
+    val editor = remember(activity, workspaceGeneration) { activity?.editorStateFor(workspaceGeneration) ?: TaskEditorState() }
     val newTaskDefaultDate = when {
         mainSection == MainSection.Calendar -> selectedDate
         mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.commands.TaskCommandOutcome
 import com.qinghui.tasks.data.ProjectTag
@@ -45,6 +46,20 @@ internal class TaskEditorState {
         request = value
         saving = false
         session++
+    }
+}
+
+/** Keep the request and its original task revision alive across Activity recreation. */
+internal class TaskEditorSessionModel : ViewModel() {
+    private var generation = Long.MIN_VALUE
+    private var editor = TaskEditorState()
+
+    fun forWorkspace(workspace: Long): TaskEditorState {
+        if (workspace != generation) {
+            editor = TaskEditorState()
+            generation = workspace
+        }
+        return editor
     }
 }
 
