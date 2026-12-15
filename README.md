@@ -43,7 +43,7 @@ qinghui-android-1.11.0-59.apk
 
 HarmonyOS 客户端在当前阶段从源码构建，尚未随 GitHub Release 分发安装包。构建、调试签名和安装步骤见：
 
-- [HarmonyOS 环境](docs/HARMONYOS_SETUP.md)
+- [HarmonyOS 环境与构建](docs/harmony/BUILD.md)
 - [HarmonyOS 构建说明](docs/harmony/BUILD.md)
 
 ### CLI / Skill
@@ -184,11 +184,7 @@ python3 tools/agent_worktree.py check
 
 ## 设计文档
 
-- [设计手册](design/ui-guide.html) · [PDF](design/清辉清单界面设计手册.pdf) · [可操作布局稿](design/layout-preview-v2.html)
-- [页面目录](docs/ui/PAGE_CATALOG.md) · [双端界面基础](docs/UI_FOUNDATION.md) · [新页面设计与组件选用](docs/UI_BUILD_GUIDE.md)
-- [跨端组件契约](docs/CROSS_PLATFORM_UI.md) · [组件组合](design/parity/ANATOMY.md)
-- [产品目标](docs/PRODUCT.md) · [路线图](docs/ROADMAP.md) · [交付记录](docs/DELIVERY.md)
-- [同步集成](docs/SYNC_INTEGRATION.md) · [性能说明](docs/PERFORMANCE.md)
+[按任务查文档](docs/README.md) · [设计手册](design/ui-guide.html) · [PDF](design/清辉清单界面设计手册.pdf) · [可操作布局稿](design/layout-preview-v2.html)
 
 ## 贡献与安全
 

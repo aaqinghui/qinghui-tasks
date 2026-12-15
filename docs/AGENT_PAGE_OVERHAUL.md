@@ -1,16 +1,6 @@
-# 助手页面改版：共同体验与实现文档
+# 助手页面与运行时规格
 
-- 旧候选冻结状态已被[版本交付记录](DELIVERY.md)取代。工具目录与审批以[工具审计](AGENT_TOOL_AUDIT.md)和共享控制策略为准。
-- 日期：2026-12-09
-- 分支：`feat(both)/agent-page-overhaul`
-- 适用范围：Android、HarmonyOS，共享 Pi Runtime 与协议
-- 关联文档：
-  - [Agent 页面共同体验契约](AGENT_PAGE_UX.md)
-  - [Agent 页面生产化目标](AGENT_PAGE_GOAL.md)
-  - [ADR-0003 Agent 页面架构与 Pi 运行时接入](adr/0003-agent-page-architecture.md)
-  - [体验一致性](EXPERIENCE_CONSISTENCY.md)
-  - [新页面设计与组件选用指南](UI_BUILD_GUIDE.md)
-  - [设计令牌](../design/tokens.json)
+[用户体验](AGENT_PAGE_UX.md)规定用户看到的行为，[工具审计](AGENT_TOOL_AUDIT.md)规定能力与审批，[架构决策](adr/0003-agent-page-architecture.md)解释运行时选型。原改版计划的旧差距、拟建文件和阶段清单已清理。保留章节号，便于从源码定位第 11 节存储和第 12 节协议。真实验收结果见[交付记录](DELIVERY.md)。
 
 > **2026-12-09 第二轮返工（覆盖本文以下相关条款）**
 > - 助手子页改为助手主分区内的真实整屏页，打开时隐藏底栏；不再使用全屏 Dialog 或带遮罩的窗口，页面没有弹窗圆角。
@@ -36,80 +26,6 @@
 | 工具显示 | 读工具自动执行并显示结果摘要；写工具逐次审批 |
 | 审批文案 | 主视图不显示 operationId/taskId，原始参数收进“详情” |
 | 滚动跟随 | 发送后强制跟随流式；用户上滑打断；回到底部或点“回到最新”恢复 |
-
-## 1. 背景与目标
-
-当前助手页已经具备对话、流式回复、工具审批、任务业务卡和会话持久化，但页面仍停留在“功能可用”阶段：
-
-- 顶部只有“助手”标题，模型不可见、不可切换；
-- 会话历史是居中弹窗，信息密度低，没有时间；
-- 助手设置把模型、工具、自定义指令混在一页；
-- 空态是写死的三个示例，和用户自己的常用提示词无关；
-- Pi 的 `thinkingLevel` 没有设置，运行时默认关闭思考；
-- 快照只提取正文，工具行依赖一轮运行期间的 live 状态，运行结束后看不到完整工具过程；
-- 审批弹窗展示原始 JSON，用户看到的是 ID 而不是任务；
-- 自动滚动只在新消息数量变化时跳到列表尾部，不跟随流式增长，也不识别用户上滑。
-
-本次改版的目标不是“多几个入口”，而是让同一个用户在 Android 和 HarmonyOS 经历同一段完整的助手工作流：
-
-> 从底栏“助手”进入，看到当前模型和会话；能直接切换模型、调整思考程度；提问后看到思考过程、工具调用和业务结果；写操作被友好地请求确认；向上翻看时不被强行拉回，点“回到最新”回到流式尾部；从“更多”进入历史、设置、提示词和工具管理，返回后对话、草稿和滚动位置都还在。
-
-衡量完成度按以下顺序：
-
-1. 同一动作在两端产生同一组可见结果。
-2. 思考、工具、审批、业务卡的过程可解释、可恢复。
-3. 用户不丢失对话、草稿、滚动位置和已输入内容。
-4. 设置项真实生效，不做“画了但没用”的字段。
-5. 页面结构、密度和反馈接近成熟 AI 助手，但品牌、图标和实现保持清辉自有。
-
-## 2. 范围
-
-### 2.1 本期范围
-
-- 主对话页顶栏改版：模型菜单、新建会话、更多菜单。
-- 会话历史整屏页：时间、进入、改名、删除。
-- 助手设置整屏页：提供商、接口协议、API 地址、API Key、模型目录、搜索、刷新、手动添加。
-- 自定义提示词库：空态标签、管理页、新建/编辑/删除、点击填入输入框。
-- 自定义系统提示词独立页。
-- 工具管理独立页。
-- 思考程度调节；思考内容展示（默认折叠）。
-- 工具调用过程展示；读/写工具的不同状态；友好审批面板。
-- 发送后自动跟随流式；上滑打断；回到最新。
-- 两端数据迁移、纯逻辑单测、构建检查与文档登记。
-
-### 2.2 非目标
-
-- 图片生成地址与图片生成能力。
-- 高级采样参数（温度、最大输出等）。
-- 联网搜索。
-- 对话字号设置。
-- 语音、附件、拍照、文件上传。
-- 消息编辑、重新生成、分支对话、对话搜索。
-- 提示词库跨设备同步。
-- 设备验收（除非需求方当轮明确要求）。
-
-## 3. 现状与差距
-
-| 领域 | 当前实现 | 目标 | 关键差距 |
-| --- | --- | --- | --- |
-| 顶栏 | “助手” + 新会话/历史/设置 | 模型名下拉 + 新会话 + 更多 | 模型不可见；历史/设置占两个图标 |
-| 模型配置 | 单 `baseUrl` + `model` + `apiKey` | 提供商 + 协议 + 地址 + Key + 模型目录 | 只走 OpenCode Go 的 OpenAI-compatible 目录；无模型列表 |
-| 思考 | Pi 默认 `off`；快照不提取 thinking | 默认“中”，可调节；折叠显示 | 运行时未设置 `thinkingLevel`；无 thinking 数据 |
-| 工具 | 只读 `live.tools`，显示原始工具名和状态 | 按消息顺序显示中文名、参数、结果 | 运行结束后 live 工具消失；无结果摘要 |
-| 审批 | `QhConfirmDialog` 展示原始 JSON | 友好标题、字段、风险、详情折叠 | 主视图暴露 operationId/taskId |
-| 历史 | 居中弹窗，只有标题和当前标记 | 整屏页，显示时间 | 数据已有 `updatedAt`，UI 未使用 |
-| 设置 | 模型、工具、自定义指令混排 | 设置 / 工具 / 系统提示词拆分 | 工具与系统提示词应独立页面 |
-| 空态 | 写死三条示例 | 来自提示词库的标签 | 无可管理数据 |
-| 滚动 | 数量变化时 `animateScrollToItem` | 跟随流式、上滑打断、回到最新 | 无流式跟随；无用户意图判断；无回到底部入口 |
-
-代码层面的关键事实：
-
-- `tools/agent-runtime/src/main.mjs` 的 `agentChange()` 没有 `thinkingLevel`，Pi durable 的默认值是 `"off"`。
-- `publishSnapshot()` 的 `messagesFromEntries()` 只取 `text`，不取 `thinking` 和 `toolCall` block。
-- `live.tools` 只描述当前轮运行中的工具槽位；运行结束后工具行没有数据来源。
-- `AgentPage.kt` / `AgentPage.ets` 的滚动只监听消息数量，不监听流式文本长度和用户滑动。
-- `AgentConversationView` 没有 `updatedAt`，虽然 `agentHistory` 事件已经返回。
-- Pi 1.8.0 已提供 `AgentChange.thinkingLevel`、`getSupportedThinkingLevels()`、`clampThinkingLevel()`、provider 工厂和模型目录，可直接使用。
 
 ## 4. 共同体验契约
 
@@ -1008,144 +924,9 @@ custom      -> createProvider(...) 按 api 选择适配器
 - Runtime 与两端资源同包发布；不承诺跨版本协议互操作。
 - 会话持久化格式不变；升级后旧会话仍可恢复。
 
-## 13. Android 实现
+## 13–15. 生产入口
 
-### 13.1 文件拆分
-
-`AgentPage.kt` 控制在 800 行以内，拆为：
-
-```text
-app/src/main/java/com/qinghui/tasks/
-  AgentPage.kt                    主对话页、状态、事件分发、滚动
-  AgentHistoryPage.kt             会话历史整屏页
-  AgentAssistantSettingsPage.kt   提供商/协议/地址/Key/模型
-  AgentPromptPages.kt             提示词管理 + 新建/编辑表单
-  AgentSystemPromptPage.kt        自定义系统提示词
-  AgentToolSettingsPage.kt        工具管理
-  AgentMessageContent.kt          思考行、工具行、结果卡、消息容器
-  AgentApprovalSheet.kt           友好审批面板
-  AgentTimeFormat.kt              纯时间格式化
-app/src/main/java/com/qinghui/tasks/agent/
-  AgentModelConfigStore.kt        扩展配置、迁移、Key 绑定
-  AgentPromptStore.kt             提示词库
-  AgentRuntimeHost.kt             目录请求、配置应用、审批事件缓存
-  AgentModelCatalog.kt            目录模型（纯数据）
-app/src/main/java/com/qinghui/tasks/design/
-  QhAgentModelMenu.kt             模型菜单（锚定 + 底部）
-  QhAgentThinkingRow.kt           思考折叠行
-  QhAgentToolRow.kt               工具调用行
-```
-
-- 页面层只持有 UI 状态；配置、目录、提示词分别由 Store 持有。
-- 不在 `MainActivity.kt` 增加逻辑；`AgentPage` 签名保持兼容。
-- 子页使用现有整屏 `Dialog` 模式（`usePlatformDefaultWidth=false`, `decorFitsSystemWindows=false`），与 `AgentSettingsPage` 一致；返回由 `onDismissRequest` 处理。
-
-### 13.2 状态
-
-`AgentPage` 新增：
-
-```text
-subPage: AgentSubPage?            历史/设置/提示词/系统提示词/工具
-modelMenuOpen: Boolean
-modelCatalog: AgentModelCatalog?
-modelCatalogLoading: Boolean
-catalogError: String
-thinkingExpanded: Set<String>
-toolExpanded: Set<String>
-followLatest: Boolean
-promptItems: List<AgentPrompt>
-approvalPreview: AgentApprovalView?
-```
-
-- `followLatest` 由 `snapshotFlow` 监听 `listState` 的滚动状态和底部距离维护。
-- 内容变化使用 `LaunchedEffect(messages.size, lastContentRevision, followLatest)` 触发贴底；流式文本长度纳入 `lastContentRevision`。
-- 上滑打断：`snapshotFlow { listState.isScrollInProgress }` 在滚动结束时检查是否在底部；不在底部则 `followLatest=false`。
-- 发送时 `followLatest=true`，先 `scrollToItem(lastIndex, scrollOffset=Int.MAX_VALUE)`。
-- “回到最新”按钮放在 `Box` 底部、输入区上方，使用 `QhButton` 或图标按钮。
-
-### 13.3 渲染
-
-- `AgentMessageContent` 读取 `thinking`、`toolCalls`、`result`；Markdown 渲染保持现有 `QhMarkdownMessage`。
-- 思考行默认折叠；`thinkingExpanded` 按消息 ID 保存。
-- 工具行按 `callId` 展开；结果卡复用现有 `AgentResultCard`。
-- 审批面板使用 `QhSheetSurface`，内容滚动，按钮固定在底部；删除走二次 `QhConfirmDialog`。
-- 顶栏模型名使用 `QhAgentModelMenu`；更多菜单使用 `QhMenu`。
-- 历史页、设置页、提示词页、系统提示词页、工具页使用 `QhTopAppBar` 和 `QhSettingsSurface`。
-
-### 13.4 测试
-
-- `AgentTimeFormatTest`：刚刚、分钟、跨小时、跨年、缺失、未来。
-- `AgentModelConfigTest`：旧配置推断、Key 绑定、自定义模型、思考夹取。
-- `AgentPromptStoreTest`：默认种子、增删改、空库、长度校验。
-- `AgentModelCatalogTest`：按协议过滤、当前模型兜底、搜索。
-- `AgentThinkLevelTest`：支持级别、夹取顺序。
-- 如新增 Compose 测试，至少覆盖“上滑打断后不自动贴底”和“点回到最新恢复”。
-
-## 14. HarmonyOS 实现
-
-### 14.1 文件拆分
-
-```text
-harmony/entry/src/main/ets/
-  components/AgentPage.ets                 主对话页；目标 < 800 行
-  components/AgentHistoryPage.ets          会话历史
-  components/AgentAssistantSettingsPage.ets 设置
-  components/AgentPromptPages.ets          提示词管理/表单
-  components/AgentSystemPromptPage.ets     系统提示词
-  components/AgentToolSettingsPage.ets     工具管理
-  components/AgentMessageContent.ets       思考行、工具行、结果卡
-  components/AgentApprovalSheet.ets        审批面板
-  components/QhAgentModelMenu.ets          模型菜单
-  agent/AgentModelConfigStore.ets          扩展配置
-  agent/AgentPromptStore.ets               提示词库
-  agent/AgentRuntimeHost.ets               目录请求、审批缓存
-  agent/AgentTimeFormat.ets                纯时间格式化
-```
-
-- 整屏子页使用 `QhDialogWindow` 的 `fullScreen` 形式，与现有助手设置一致。
-- 模型菜单使用 `bindPopup`（锚定）和 `bindSheet`（底部），搜索框固定在顶部。
-- 思考行/工具行使用 `@ComponentV2`，状态按消息 ID/调用 ID 保存。
-- 滚动使用 `Scroller.isAtEnd()`、`onReachEnd`、`onScrollStop` 维护 `followLatest`；“回到最新”按钮浮在输入区上方。
-- 输入区继续由最外层消费 IME inset；键盘弹起时底栏按现有规则移出。
-
-### 14.2 测试
-
-- `AgentSessionTime.test.ets`：与 Android 同一组时间样例。
-- `AgentModelConfig.test.ets`：迁移、Key 绑定、自定义模型、思考夹取。
-- `AgentPromptStore.test.ets`：种子、增删改、校验。
-- `AgentModelCatalog.test.ets`：协议过滤、搜索、当前模型兜底。
-- 现有 `AgentToolBridgeTest`、`AgentToolExecutorTest` 继续通过。
-
-## 15. 组件、页面与设计登记
-
-新增/修改的共享层：
-
-| 组件 | 用途 | 平台 |
-| --- | --- | --- |
-| `QhAgentModelMenu` | 模型名触发、搜索、模型列表、设置入口 | Android + Harmony |
-| `QhAgentThinkingRow`（源码 `AgentThinkingRow`） | 思考折叠行 | Android + Harmony |
-| `QhAgentToolRow`（源码 `AgentToolCallRow`） | 工具调用行、状态、详情 | Android + Harmony |
-| `QhAgentApprovalSheet`（源码 `AgentApprovalSheet`） | 友好审批面板 | Android + Harmony |
-| `QhAgentPromptChip` | 空态提示词标签（可复用 QhChip） | Android + Harmony |
-| `QhAgentSessionRow` | 历史会话行（标题/时间/更多） | Android + Harmony |
-
-需要更新的登记文件：
-
-- `design/parity/components.json`：新增组件及角色。
-- `design/parity/presentations.json`：历史、设置、提示词、系统提示词、工具管理、模型菜单、更多菜单。
-- `design/parity/actions.json`：模型切换、更多菜单、提示词点击、历史行操作、审批操作。
-- `design/layout-v2.json`：新页面所属分区与可移动区块。
-- `design/parity/interaction-rules.json`：滚动跟随底部阈值、提示词长度等共享数值。
-- `design/parity/ANATOMY.md`：新增流程说明。
-- `docs/android/COMPONENTS.md`、`docs/harmony/COMPONENTS.md`：实现入口与差异。
-- `docs/AGENT_PAGE_UX.md`：更新为本次共同契约。
-- `docs/AGENT_PAGE_GOAL.md`：更新里程碑。
-
-设计令牌：
-
-- 不新增裸颜色、裸圆角、裸动效；使用现有 `QhSpacing`、`QhRadius`、`QhControl`、`QhType`。
-- 思考块、工具行使用 `controlSurface` / `surface`；审批警告使用现有 `Amber`/`HighRed` 语义。
-- 图标优先复用现有语义：`assistant`、`settings`、`settings_suggest`、`list`、`edit`、`tune`、`search`、`refresh`、`add`、`more_vertical`、`chevron_down`。不新增图标；如确需新增，按 `design/icons/icons.json` 流程补 SVG、Android、Harmony。
+Android 从 `AgentPage.kt` 进入，鸿蒙从 `components/AgentPage.ets` 进入。按 [Android 组件](android/COMPONENTS.md)、[鸿蒙组件](harmony/COMPONENTS.md) 查宿主，按[页面目录](ui/PAGE_CATALOG.md)核对生产接线。
 
 ## 16. 无障碍、主题、字体与 IME
 
@@ -1207,16 +988,6 @@ harmony/entry/src/main/ets/
 
 - 默认不做设备验收；未做时明确写“未做设备验收”。
 - 只有需求方当轮明确要求时，才在指定独立设备上按同一组数据走主路径，并记录设备、安装包和结果。
-
-## 19. 里程碑
-
-| 阶段 | 内容 | 产物 |
-| --- | --- | --- |
-| M1 | 文档与共同契约 | 本文档、`AGENT_PAGE_UX.md` 更新 |
-| M2 | Runtime 与配置 | provider 目录、thinking、snapshot v2、审批预览、配置迁移、JS 测试 |
-| M3 | Android | 顶栏/菜单、五个子页、思考/工具/审批、滚动、提示词库、单测/构建 |
-| M4 | HarmonyOS | 同一体验的 ArkUI 实现、单测/构建 |
-| M5 | 收口 | 设计登记、组件文档、全量测试、交付记录 |
 
 ## 20. 风险与待办
 
@@ -1361,7 +1132,8 @@ harmony/entry/src/main/ets/
 
 | 状态 | 图标 | 文案 | 操作 |
 | --- | --- | --- | --- |
-| pending | 时钟 | 等待确认 | 点击重新审批 |
+| 当前匹配的写审批 | 时钟 | 等待确认 | 点击重新审批 |
+| pending 且无匹配审批 | 进度 | 执行中 | 不请求审批 |
 | running | 进度 | 执行中 | 无 |
 | done | 勾选 | 已完成 | 展开详情/打开任务 |
 | failed | 错误 | 失败 | 展开错误 |
@@ -1378,44 +1150,14 @@ harmony/entry/src/main/ets/
 | 5 分钟超时 | 拒绝，面板关闭 |
 | 切换页面 | 面板关闭，工具保持等待确认，不自动执行 |
 
-## 附录 D：文件变更清单
+## 设备验收记录（2026-12-08）
 
-### Android
+- Android：`emulator-5556`，debug APK；覆盖助手入口、模型配置、发送、审批、任务创建、业务卡、任务详情返回、历史列表、重命名、删除当前会话后切换新会话、冷启动恢复。
+- HarmonyOS：`127.0.0.1:5555`，unsigned HAP；覆盖助手入口、模型配置与 Asset Store 持久化、发送、审批、任务创建、业务卡、历史列表、重命名、删除当前会话后切换新会话、HAP 覆盖安装后冷启动恢复。
+- 未做：HarmonyOS 系统最大字号、TalkBack、视觉金标、Harmony `requestInStream` 的 HTTP 错误状态、通知实际触发。Android 200% 字体已实测。
 
-- `app/src/main/java/com/qinghui/tasks/AgentPage.kt`：顶栏、菜单、滚动、子页路由。
-- `AgentHistoryPage.kt`、`AgentAssistantSettingsPage.kt`、`AgentPromptPages.kt`、`AgentSystemPromptPage.kt`、`AgentToolSettingsPage.kt`、`AgentMessageContent.kt`、`AgentApprovalSheet.kt`、`AgentTimeFormat.kt`：新增。
-- `agent/AgentModelConfigStore.kt`：provider/api/keyProvider/thinkingLevel/customModels/迁移。
-- `agent/AgentPromptStore.kt`：新增。
-- `agent/AgentRuntimeHost.kt`：目录请求、配置应用、审批缓存。
-- `agent/AgentModelCatalog.kt`：新增。
-- `design/QhAgentModelMenu.kt`、`QhAgentThinkingRow.kt`、`QhAgentToolRow.kt`：新增。
-- 测试：`AgentTimeFormatTest`、`AgentModelConfigTest`、`AgentPromptStoreTest`、`AgentModelCatalogTest`、`AgentThinkLevelTest`。
+## 当时记录的存储边界
 
-### HarmonyOS
-
-- `harmony/entry/src/main/ets/components/AgentPage.ets`：顶栏、菜单、滚动、子页路由。
-- `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets`、`AgentMessageContent.ets`、`AgentApprovalSheet.ets`、`QhAgentModelMenu.ets`：新增。
-- `agent/AgentModelConfigStore.ets`：迁移与扩展。
-- `agent/AgentPromptStore.ets`：新增。
-- `agent/AgentRuntimeHost.ets`：目录请求、审批缓存。
-- `agent/AgentTimeFormat.ets`：新增。
-- 测试：`AgentSessionTime.test.ets`、`AgentModelConfig.test.ets`、`AgentPromptStore.test.ets`、`AgentModelCatalog.test.ets`。
-
-### 共享
-
-- `tools/agent-runtime/src/main.mjs`：provider、thinking、snapshot v2、审批预览、history。
-- `tools/agent-runtime/src/instructions.mjs`：如需调整系统提示词，保持工具规则不变。
-- `tools/agent-runtime/test/*`：新增目录、快照、审批、思考夹取测试。
-- `app/src/main/assets/agent/index.html`、`harmony/entry/src/main/resources/rawfile/agent/index.html`：`npm run build && npm run sync` 生成。
-- `docs/AGENT_PAGE_UX.md`、`docs/AGENT_PAGE_GOAL.md`、`docs/android/COMPONENTS.md`、`docs/harmony/COMPONENTS.md`、`design/parity/*`、`design/layout-v2.json`、`design/parity/ANATOMY.md`。
-
-## 附录 E：待实现时确认的细节
-
-以下细节不阻塞开工，但实现时需要在提交说明或交付记录中写明：
-
-- 思考时长：仅当前运行可测时显示秒数；恢复会话显示“思考过程”。不伪造时长。
-- 模型目录刷新：静态目录不发网络请求；“刷新”只重新读取 Pi 目录和自定义模型。
-- 自定义提供商：协议适配器只支持 Completions、Responses、Messages、Gemini 四种；其他协议不提供。
-- 删除审批：按现有契约保留二次确认。
-- 提示词点击：输入框已有内容时追加而不是覆盖。
-- 设备验收：未在需求方指定设备上执行时，统一写“未做设备验收”。
+- 删除会话是历史移除加 Durable 上下文 `reset`，底层原始条目未物理擦除。
+- Markdown 渲染在共享 Runtime 中解析、两端用 Qh 原生组件显示；单条消息源码超过 64 KiB 时只截断展示，原始文本仍保留。
+- 历史索引与 Durable 会话库分离，清除站点本地存储会丢失历史列表元数据。

@@ -1,7 +1,6 @@
 # 清辉清单管理后台与 CLI 可观测性
 
-本文是已实现版本的使用、开发和接手说明。完整调研和边界分析见
-[`archive/ADMIN_CONSOLE_PLAN.md`](archive/ADMIN_CONSOLE_PLAN.md)。
+本文集中说明已实现的后台、权限与审计边界。接口见 [API](API.md)，早期实施计划见[归档说明](archive/README.md)。
 
 ## 1. 交付形态
 

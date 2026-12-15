@@ -118,7 +118,7 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。
 ### HarmonyOS
 
 鸿蒙端使用 **Stage 模型 + ArkTS + ArkUI**，技术调研和官方文档索引见
-`docs/HARMONYOS.md`。当前推荐基线是 DevEco Studio 26.0.0 Release、
+`docs/harmony/ARCHITECTURE.md`。当前推荐基线是 DevEco Studio 26.0.0 Release、
 HarmonyOS SDK 26.0.0 Release（API 26），新代码使用状态管理 V2。
 
 - Hvigor 6.26.9 会拒绝包含中文的工程路径；鸿蒙工程目录和 `harmony/` 必须在

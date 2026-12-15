@@ -269,7 +269,7 @@ JSON 顶层 `version: 2`，其余字段可省略。`preset` 取 `calm` 或 `comp
 - 自有层：`QinghuiTheme.ets` + `Qh*` 组件；
 - `Tabs` 只负责页面组织，Tab 条使用自定义组件；
 - 不使用系统默认按钮、列表和弹窗皮肤作为品牌界面；
-- 详细技术栈见 `docs/HARMONYOS.md`。
+- 详细技术栈见 `docs/harmony/ARCHITECTURE.md`。
 
 ## 8. 验收机制
 

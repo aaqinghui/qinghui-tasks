@@ -204,4 +204,4 @@ SyncCoordinator
         +---- Form Kit（桌面卡片）
 ```
 
-详细技术选型、SDK 版本、组件和风险见 `docs/HARMONYOS.md`。
+详细技术选型、SDK 版本、组件和风险见 `docs/harmony/ARCHITECTURE.md`。
