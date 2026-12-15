@@ -2139,7 +2139,8 @@
         [
           "pages/Index.ets#Index.taskListContent",
           "QhFloatingActionButton({",
-          "this.openNewTaskEditor(todayIso())"
+          "onTap: () => {",
+          "this.openNewTaskEditor(this.selectedView.type === TaskView.upcoming ? addDaysIso(today, 1) : today)"
         ],
         [
           "pages/Index.ets#Index.taskDetail",

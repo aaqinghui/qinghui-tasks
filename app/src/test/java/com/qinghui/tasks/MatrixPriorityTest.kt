@@ -88,4 +88,14 @@ class MatrixPriorityTest {
         assertEquals(MatrixQuadrant.ImportantNotUrgent, matrixQuadrant(result, today))
         assertEquals(null, matrixDisplayTask(series.withRepeatInstanceCompletion("2028-02-14", true), today))
     }
+
+    @Test
+    fun completedLongIntervalSeriesStillShowsNextOccurrence() {
+        for (years in listOf(2, 12, 99)) {
+            val series = task(TaskPriority.HIGH, today.toString()).copy(
+                repeatJson = """{"enabled":true,"type":"yearly","interval":$years}""",
+            ).withRepeatInstanceCompletion(today.toString(), true)
+            assertEquals(today.plusYears(years.toLong()).toString(), matrixDisplayTask(series, today)?.scheduleDate)
+        }
+    }
 }

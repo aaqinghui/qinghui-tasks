@@ -544,6 +544,12 @@
     ],
     "matrix": [
       {
+        "id": "matrix-next-biennial",
+        "actual": {
+          "quadrant": "ImportantNotUrgent"
+        }
+      },
+      {
         "id": "matrix-high-urgent",
         "actual": {
           "quadrant": "ImportantUrgent"

@@ -453,10 +453,11 @@ export function projectMatrixOccurrences(tasks: Task[], today: string): Task[] {
     if (task.deleted || task.completed || task.kanbanStatus === 'abandoned') { continue; }
     if (!supportsRepeatExpansion(task)) { visible.push(task); continue; }
     const nextDay = addDaysIso(today, 1);
-    const normalEnd = addDaysIso(today, horizon);
-    const until = task.scheduleDate > normalEnd ? addDaysIso(task.scheduleDate, horizon) : normalEnd;
+    // Only the past is limited by the overdue window. Forward expansion stops at the next active row.
+    const until = addDaysIso(task.scheduleDate > today ? task.scheduleDate : today,
+      QhControlPolicy.repeatMatrixNextMaxScannedDays);
     const pastStart = addDaysIso(today, -horizon);
-    const around = isCountLimitedRepeat(task) ? repeatOccurrences(task, pastStart, until) : undefined;
+    const around = isCountLimitedRepeat(task) ? repeatOccurrences(task, pastStart, until, QhControlPolicy.repeatMaxInstances, today) : undefined;
     let previous = around ?? repeatOccurrences(task, addDaysIso(today, -QhControlPolicy.filterOverdueRecentDays), today);
     if (around === undefined && previous.length === 0) { previous = repeatOccurrences(task, pastStart, today); }
     let latest: Task | undefined = undefined;
@@ -470,7 +471,7 @@ export function projectMatrixOccurrences(tasks: Task[], today: string): Task[] {
       continue;
     }
     let next: Task | undefined = undefined;
-    for (const item of around ?? repeatOccurrences(task, nextDay, until)) {
+    for (const item of around ?? repeatOccurrences(task, nextDay, until, QhControlPolicy.repeatMaxInstances, today)) {
       if (item.scheduleDate > today && !item.completed && item.kanbanStatus !== 'abandoned' &&
         (next === undefined || matrixScheduleOrder(item, next) < 0)) {
         next = item;

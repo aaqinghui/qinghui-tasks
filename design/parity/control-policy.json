@@ -12,6 +12,7 @@
     "maxInstances": 2000,
     "maxScannedDays": 3660,
     "countMaxScannedDays": 100000,
+    "matrixNextMaxScannedDays": 100000,
     "calendarLimit": 2000,
     "ebbinghausPattern": [
       1,

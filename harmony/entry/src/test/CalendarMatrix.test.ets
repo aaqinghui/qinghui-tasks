@@ -47,6 +47,17 @@ function task(
 
 export default function calendarMatrixTest() {
   describe('CalendarMatrix', () => {
+    it('keeps the next occurrence of a completed long interval series', 0, () => {
+      for (const years of [2, 12, 99]) {
+        const series = task('long', '年度任务', '2026-11-15');
+        series.repeatJson = '{"enabled":true,"type":"yearly","interval":' + years +
+          ',"instances":{"2026-11-15":{"completed":true}}}';
+        const displayed = projectMatrixOccurrences([series], '2026-11-15');
+        expect(displayed.length).assertEqual(1);
+        expect(displayed[0].scheduleDate).assertEqual((2026 + years).toString() + '-11-15');
+      }
+    });
+
     it('keeps a real moved occurrence when the series starts beyond the matrix window', 0, () => {
       const series = task('far-yearly', '年度任务', '2028-02-14', TaskPriority.high);
       series.repeatJson = '{"enabled":true,"type":"yearly","endType":"count","endCount":1,' +

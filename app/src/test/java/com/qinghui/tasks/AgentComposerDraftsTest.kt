@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,5 +31,38 @@ class AgentComposerDraftsTest {
         assertTrue(state.restore("A"))
         assertEquals("本轮输入", state.draft("A"))
         assertEquals("", state.draft("B"))
+    }
+
+    @Test
+    fun offlineRejectionOnlyRestoresTheMatchingConversationOnce() {
+        val state = AgentComposerDrafts()
+        state.recordSend("A", "new", "重试内容")
+        state.rejectBeforeSubmit("B")
+        assertFalse(state.canRestore("A"))
+        state.rejectBeforeSubmit("A")
+        assertTrue(state.restore("A"))
+        assertEquals("重试内容", state.draft("A"))
+        assertFalse(state.restore("A"))
+    }
+
+    @Test
+    fun recreatedPageRecoversDraftAndPendingSendButNewWorkspaceDoesNot() {
+        val events = MutableSharedFlow<JSONObject>()
+        val model = AgentDraftsModel()
+        val first = model.forWorkspace(1, events)
+        first.edit("A", "未发送")
+        first.recordSend("B", "old", "已发送")
+        val recreated = model.forWorkspace(1, events)
+        assertEquals("未发送", recreated.draft("A"))
+        assertTrue(recreated.finish("B", "old", failed = true))
+        assertTrue(recreated.canRestore("B"))
+        val next = model.forWorkspace(2, events)
+        assertEquals("", next.draft("A"))
+        assertFalse(next.canRestore("B"))
+        next.recordSend("B", "new", "新工作区")
+        assertFalse(next.finish("B", "old", failed = true))
+        assertTrue(next.finish("B", "new", failed = true))
+        assertTrue(next.restore("B"))
+        assertEquals("新工作区", next.draft("B"))
     }
 }

@@ -26,6 +26,7 @@ internal object QhControlPolicy {
     const val repeatMaxInstances = 2000
     const val repeatMaxScannedDays = 3660
     const val repeatCountMaxScannedDays = 100000
+    const val repeatMatrixNextMaxScannedDays = 100000
     const val repeatCalendarLimit = 2000
     const val repeatEbbinghausIntervalDays = 15
     val repeatTypes = setOf("daily", "weekly", "monthly", "yearly", "yearly_lunar", "custom", "ebbinghaus")

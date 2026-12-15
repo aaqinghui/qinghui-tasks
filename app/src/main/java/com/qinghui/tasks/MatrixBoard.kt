@@ -83,15 +83,14 @@ internal fun matrixDisplayTask(task: Task, today: LocalDate): Task? {
     val anchor = runCatching { LocalDate.parse(task.dueDate) }.getOrNull() ?: return null
     val todayIso = today.toString()
     val nextDay = today.plusDays(1)
-    val normalEnd = today.plusDays(horizon)
-    // A future series can start beyond the regular window. The recurrence scan jumps to
-    // the anchor, while still considering instances explicitly moved into today's window.
-    val until = if (anchor.isAfter(normalEnd)) anchor.plusDays(horizon) else normalEnd
+    // Long intervals can exceed the overdue window. The forward scan stops at
+    // the first actionable candidate and checks overrides moved ahead of it.
+    val until = maxOf(today, anchor).plusDays(QhControlPolicy.repeatMatrixNextMaxScannedDays.toLong())
     val counted = task.repeatConfiguration?.let {
         it.optString("endType") == "count" && it.optInt("endCount") > 0
     } == true
     // Count-limited recurrence scans from the anchor, so reuse that scan for both sides.
-    val aroundToday = if (counted) task.repeatOccurrences(today.minusDays(horizon), until) else null
+    val aroundToday = if (counted) task.repeatOccurrences(today.minusDays(horizon), until, matrixNextAfter = today) else null
     val previous = if (aroundToday != null) {
         aroundToday.asSequence().filter { it.scheduleDate <= todayIso }.maxWithOrNull(matrixScheduleOrder)
     } else {
@@ -101,7 +100,7 @@ internal fun matrixDisplayTask(task: Task, today: LocalDate): Task? {
     }
     // Once the latest due occurrence is completed, don't resurrect an older missed one in the matrix.
     if (previous != null && !previous.completed && !previous.isAbandoned) return previous
-    return (aroundToday ?: task.repeatOccurrences(nextDay, until)).asSequence()
+    return (aroundToday ?: task.repeatOccurrences(nextDay, until, matrixNextAfter = today)).asSequence()
         .filter { it.scheduleDate > todayIso && !it.completed && !it.isAbandoned }
         .minWithOrNull(matrixScheduleOrder)
 }

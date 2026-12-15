@@ -4,7 +4,7 @@
 > `actions.json` 和 `interaction-journeys.json` 生成。不要手改；新增页面或动作先改注册表。
 > 场景没有登记动作时，页面卡会明确写出“尚未登记”，这本身就是待补的契约。
 
-当前覆盖 **47 个页面与场景**、**163 个动作**。
+当前覆盖 **47 个页面与场景**、**165 个动作**。
 
 另有 **1 个场景已声明无可操作入口**：`controls`。
 
@@ -101,8 +101,10 @@
 | 动作 | 点击后 | 呈现 | Android 入口 | Harmony 入口 |
 | --- | --- | --- | --- | --- |
 | `agent.approval` | 助手写工具 → 审批面板 | `inputSheet` | AgentPage.kt#AgentPage -> if (pageActive && subPage == null) { -> AgentApprovalSheet(<br>AgentApprovalSheet.kt#AgentApprovalSheet -> QhBottomFormHost( | components/AgentPage.ets#AgentPage.openApprovalWindow -> this.approvalWindow.show(<br>components/QhDialogWindow.ets#QhDialogWindow.show -> openCustomDialog( |
+| `agent.composer` | 助手会话 → 输入、发送或停止 | `inline` | AgentPage.kt#AgentPage -> AgentComposer(<br>AgentPageSections.kt#AgentComposer -> QhAgentComposerAction( | components/AgentPage.ets#AgentPage.chatPage -> this.composer()<br>components/AgentPage.ets#AgentPage.composer -> QhAgentComposerAction({ |
 | `agent.history` | 助手 → 更多 → 会话历史 | `assistantPage` | AgentPage.kt#AgentPage -> if (subPage == AgentSubPage.History) { -> AgentHistoryPage(<br>AgentHistoryPage.kt#AgentHistoryPage -> QhAssistantPage { | components/AgentPage.ets#AgentPage.subPageHost -> this.historyPageHost()<br>components/AgentHistoryPage.ets#AgentHistoryPage.build -> QhAssistantPage({ |
 | `agent.messageMenu` | 助手消息 → 长按复制或选择文本 | `inputSheet` | AgentPage.kt#AgentPage -> contextMessage?.let { -> QhContextMenu(<br>design/QhContextMenu.kt#QhContextMenu -> QhBottomFormHost( | components/AgentPage.ets#AgentPage.openContextMenu -> this.contextWindow.show(<br>components/QhDialogWindow.ets#QhDialogWindow.show -> openCustomDialog( |
+| `agent.models` | 助手会话 → 模型菜单继承本页布局 | `menu` | AgentPage.kt#AgentPage -> QhAgentModelMenu( | components/AgentPage.ets#AgentPage.topBar -> QhAgentModelMenu({ |
 | `agent.prompts` | 助手 → 更多 → 自定义提示词管理 | `assistantPage` | AgentPage.kt#AgentPage -> if (subPage == AgentSubPage.Prompts) { -> AgentPromptManagerPage(<br>AgentPromptPages.kt#AgentPromptManagerPage -> QhAssistantPage { | components/AgentPage.ets#AgentPage.subPageHost -> AgentPromptManagerPage({<br>components/AgentPromptPages.ets#AgentPromptManagerPage.build -> QhAssistantPage({ |
 | `agent.providers` | 助手设置 → 提供商 | `assistantPage` | AgentPage.kt#AgentPage -> if (subPage == AgentSubPage.Providers) { -> AgentProviderSettingsPage(<br>AgentProviderSettingsPage.kt#AgentProviderSettingsPage -> QhAssistantPage { | components/AgentPage.ets#AgentPage.subPageHost -> this.providerSettingsHost()<br>components/AgentProviderSettingsPage.ets#AgentProviderSettingsPage.build -> QhAssistantPage({ |
 | `agent.providersAdd` | 助手设置 → 提供商 → 添加提供商 | `inputSheet` | AgentProviderSettingsPage.kt#AgentAddProviderSheet -> QhBottomFormHost( | components/AgentProviderSettingsPage.ets#AgentProviderSettingsPage.addProviderSheet -> QhFormHost({presentation:'sheet' |
@@ -509,7 +511,7 @@
 | 动作 | 点击后 | 呈现 | Android 入口 | Harmony 入口 |
 | --- | --- | --- | --- | --- |
 | `shell.bottomBar` | 底栏 → 切换任务、矩阵、日历、我的、助手 | `mainTab` | MainActivity.kt#QinghuiApp -> QhBottomBar( -> onSelect = { section -> | pages/Index.ets#Index.homeDestination -> QhBottomBar({ -> onSelect: (section: string) => |
-| `shell.fab` | 右下角 + → 新建任务 | `taskDetail` | MainActivity.kt#QinghuiApp -> QhFloatingActionButton( -> onClick = { -> editor.openAt(newTaskDefaultDate, "")<br>TaskEditorHost.kt#TaskEditorHost -> QhTaskEditor(<br>QhTaskEditor.kt#QhTaskEditor -> QhTaskDetailSheet( | pages/Index.ets#Index.taskListContent -> QhFloatingActionButton({ -> this.openNewTaskEditor(todayIso())<br>pages/Index.ets#Index.taskDetail -> TaskEditorPage({<br>pages/TaskEditorPage.ets#TaskEditorPage.build -> QhTaskDetailSheet({ |
+| `shell.fab` | 右下角 + → 新建任务 | `taskDetail` | MainActivity.kt#QinghuiApp -> QhFloatingActionButton( -> onClick = { -> editor.openAt(newTaskDefaultDate, "")<br>TaskEditorHost.kt#TaskEditorHost -> QhTaskEditor(<br>QhTaskEditor.kt#QhTaskEditor -> QhTaskDetailSheet( | pages/Index.ets#Index.taskListContent -> QhFloatingActionButton({ -> onTap: () => { -> this.openNewTaskEditor(this.selectedView.type === TaskView.upcoming ? addDaysIso(today, 1) : today)<br>pages/Index.ets#Index.taskDetail -> TaskEditorPage({<br>pages/TaskEditorPage.ets#TaskEditorPage.build -> QhTaskDetailSheet({ |
 
 - 状态检查：空 / 加载 / 错误 / 取消 / 返回 / 浅色 / 深色 / 100% / 200% / 键盘 / 长文本 / 多条
 

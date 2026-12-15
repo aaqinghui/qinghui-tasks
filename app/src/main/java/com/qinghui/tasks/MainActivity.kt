@@ -370,9 +370,9 @@ private fun QinghuiApp(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerNav = rememberDrawerNavigation(drawerState)
     var showQuickAdd by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
-    var quickAddSaving by remember { mutableStateOf(false) }
     var quickAddTitle by rememberSaveable(workspaceGeneration) { mutableStateOf("") }
-    val editor = remember(activity, workspaceGeneration) { activity?.editorStateFor(workspaceGeneration) ?: TaskEditorState() }
+    val editor = remember(activity, workspaceGeneration) { activity?.editorStateFor(workspaceGeneration) ?: TaskEditorState(scope) }
+    val quickAddSaving = editor.quickSave.saving
     val newTaskDefaultDate = when {
         mainSection == MainSection.Calendar -> selectedDate
         mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
@@ -388,7 +388,12 @@ private fun QinghuiApp(
     var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var agentPageOpen by remember { mutableStateOf(false) }
-    val agentComposerDrafts = remember(workspaceGeneration) { AgentComposerDrafts() }
+    val agentComposerDrafts = remember(activity, workspaceGeneration) {
+        activity?.let { ViewModelProvider(it)[AgentDraftsModel::class.java].forWorkspace(
+            workspaceGeneration, AgentRuntimeHost.shared(it).events,
+        ) }
+            ?: AgentComposerDrafts()
+    }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -414,10 +419,11 @@ private fun QinghuiApp(
     var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
     var calendarProjectId by rememberSaveable { mutableStateOf(initialUiState.calendarProjectId) }
     var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
-    var matrixCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.matrixCategoryFilter) }
-    var matrixProjectId by rememberSaveable { mutableStateOf(initialUiState.matrixProjectId) }
-    var matrixTagId by rememberSaveable { mutableStateOf(initialUiState.matrixTagId) }
-    var matrixPriority by rememberSaveable { mutableStateOf(initialUiState.matrixPriority) }
+    val matrixFilters = rememberMatrixFilters(workspaceGeneration, initialUiState)
+    var matrixCategoryFilter by matrixFilters.categories
+    var matrixProjectId by matrixFilters.project
+    var matrixTagId by matrixFilters.tag
+    var matrixPriority by matrixFilters.priority
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
     suspend fun refresh() {
@@ -1756,6 +1762,10 @@ private fun QinghuiApp(
         onOpenEditor = { editor.open(it) },
     )
 
+    TaskSaveResult(editor.quickSave, "添加失败") {
+        showQuickAdd = false
+        afterTaskSaved(it, "已添加任务")
+    }
     if (showQuickAdd) QhAppearanceScene("quick") {
         QuickAddDialog(
             title = quickAddTitle,
@@ -1793,7 +1803,6 @@ private fun QinghuiApp(
             onProjectTagsChanged = ::saveProjectTags,
             onQuickAdd = { draft ->
                 if (quickAddSaving) return@QuickAddDialog
-                quickAddSaving = true
                 val task = Task(
                     title = draft.title,
                     note = draft.note,
@@ -1809,19 +1818,8 @@ private fun QinghuiApp(
                     priority = draft.priority,
                     projectId = draft.projectId,
                 )
-                scope.launch {
-                    val outcome = try {
-                        TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task, draft.stagedTags) }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        Toast.makeText(context, "添加失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        return@launch
-                    } finally {
-                        quickAddSaving = false
-                    }
-                    showQuickAdd = false
-                    afterTaskSaved(outcome, "已添加任务")
+                editor.quickSave.submit {
+                    TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task, draft.stagedTags) }
                 }
             },
             onMore = { draft ->
