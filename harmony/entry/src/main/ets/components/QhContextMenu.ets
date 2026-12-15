@@ -55,8 +55,9 @@ export struct QhContextMenu {
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 6, bottom: 8 + this.bottomInset })
-    .backgroundColor(qhColors(this.dark).surface)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+    })
     .borderRadius({
       topLeft: QhRadius.xl,
       topRight: QhRadius.xl

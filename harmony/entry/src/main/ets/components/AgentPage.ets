@@ -4,7 +4,7 @@
 // sheet only relays allow/reject and a dismissal rejects. Android counterpart:
 // AgentPage.kt; shared agent UX: docs/AGENT_PAGE_UX.md.
 import { common } from '@kit.AbilityKit';
-import { FrameCallback, window } from '@kit.ArkUI';
+import { FrameCallback, LengthMetrics, window } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitives';
 import { QhSpinner } from './QhSpinner';
@@ -31,6 +31,7 @@ import { AgentSystemPromptPage } from './AgentSystemPromptPage';
 import { AgentToolSettingsPage } from './AgentToolSettingsPage';
 import { QhBorder, QhControl, QhMotion, QhRadius, QhSpacing, QhType, QhWeights, qhColors } from '../theme/QinghuiTheme';
 import { AgentRuntimeHost } from '../agent/AgentRuntimeHost';
+import { AgentConversationViewport, AgentReadingAnchor } from '../agent/AgentConversationViewport';
 import { MarkdownBlock, markdownPlainText, parseMarkdownEvent } from '../agent/AgentMarkdownModels';
 import { AgentPrompt } from '../agent/AgentPromptModels';
 import { AgentSettingsDraft, AgentToolCatalog } from '../agent/AgentSettingsModels';
@@ -145,15 +146,15 @@ class AgentSnapshotView {
   status: string = 'idle';
 }
 
-class AgentFollowFrame extends FrameCallback {
-  private readonly follow: () => void;
+class AgentLayoutFrame extends FrameCallback {
+  private readonly run: () => void;
 
-  constructor(follow: () => void) {
+  constructor(run: () => void) {
     super();
-    this.follow = follow;
+    this.run = run;
   }
 
-  onFrame(_time: number): void { this.follow(); }
+  onFrame(_time: number): void { this.run(); }
   onIdle(_remaining: number): void {}
 }
 
@@ -178,6 +179,8 @@ export struct AgentPage {
   @Param page: string = '';
   @Param active: boolean = true;
   @Param backSignal: number = 0;
+  @Param keyboardHeightPx: number = 0;
+  @Param bottomChromeHeight: number = 0;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
@@ -197,6 +200,7 @@ export struct AgentPage {
   @Local contextMessageText: string = '';
   @Local contextPlain: string = '';
   @Local followLatest: boolean = true;
+  @Local conversationOverflow: boolean = false;
   @Local composerActive: boolean = false;
   @Local backPressed: boolean = false;
   @Local thinkingExpanded: string[] = [];
@@ -233,7 +237,16 @@ export struct AgentPage {
   private mounted: boolean = false;
   private userScrolling: boolean = false;
   private followFrameQueued: boolean = false;
+  private anchorRestoreFrameQueued: boolean = false;
   private listViewportHeight: number = 0;
+  private lastVisibleStartIndex: number = -1;
+  private readingAnchor: AgentReadingAnchor = new AgentReadingAnchor();
+  private hostWindow: window.Window | undefined = undefined;
+  private readonly systemInsetsChanged = (_change: window.AvoidAreaOptions): void => {
+    if (this.hostWindow !== undefined) {
+      this.applyWindowInsets(this.hostWindow);
+    }
+  };
 
   aboutToAppear(): void {
     this.mounted = true;
@@ -253,6 +266,8 @@ export struct AgentPage {
   aboutToDisappear(): void {
     this.mounted = false;
     this.setComposerActive(false);
+    this.hostWindow?.off('avoidAreaChange', this.systemInsetsChanged);
+    this.hostWindow = undefined;
     const ui = this.getUIContext();
     this.approvalWindow.close(ui);
     this.deleteWindow.close(ui);
@@ -266,11 +281,27 @@ export struct AgentPage {
       return;
     }
     window.getLastWindow(context as common.UIAbilityContext).then((windowClass: window.Window) => {
+      if (!this.mounted) {
+        return;
+      }
+      if (this.hostWindow !== windowClass) {
+        this.hostWindow?.off('avoidAreaChange', this.systemInsetsChanged);
+        this.hostWindow = windowClass;
+        windowClass.on('avoidAreaChange', this.systemInsetsChanged);
+      }
+      this.applyWindowInsets(windowClass);
+    }).catch(() => {});
+  }
+
+  private applyWindowInsets(windowClass: window.Window): void {
+    try {
       const system = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       this.topInset = this.getUIContext().px2vp(system.topRect.height);
       const indicator = windowClass.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       this.bottomInset = this.getUIContext().px2vp(Math.max(system.bottomRect.height, indicator.bottomRect.height));
-    }).catch(() => {});
+    } catch (_) {
+      // Keep the last valid insets if the window is mid-transition.
+    }
   }
 
   private hostContext(): common.UIAbilityContext | undefined {
@@ -293,14 +324,18 @@ export struct AgentPage {
   @Monitor('host.snapshotJson')
   onSnapshotChanged(): void {
     this.snapshotView = this.parseSnapshot();
-    this.scheduleFollow();
+    if (!this.conversationOverflow) {
+      this.scheduleFollow();
+    }
   }
 
   @Monitor('host.markdownLatestJson')
   onMarkdownChanged(): void {
     this.applyMarkdownJson(this.host.markdownLatestJson);
     this.snapshotView = this.parseSnapshot();
-    this.scheduleFollow();
+    if (!this.conversationOverflow) {
+      this.scheduleFollow();
+    }
   }
 
   @Monitor('host.approvalJson')
@@ -678,17 +713,20 @@ export struct AgentPage {
       this.followLatest && !this.userScrolling && !this.isEmpty();
   }
 
-  // Coalesce incoming chat content and viewport resize into one native layout request
-  // per frame. A timer can lag behind an IME animation or fire against a covered list.
+  // Coalesce explicit tail requests (initial load, overflow transition, send/return)
+  // into one frame. IME height changes are anchored by the list layout instead.
   private scheduleFollow(): void {
     if (!this.shouldFollow() || this.followFrameQueued) {
       return;
     }
     this.followFrameQueued = true;
-    this.getUIContext().postFrameCallback(new AgentFollowFrame(() => {
+    this.getUIContext().postFrameCallback(new AgentLayoutFrame(() => {
       this.followFrameQueued = false;
       if (this.shouldFollow()) {
         this.agentScroller.scrollEdge(Edge.Bottom);
+        if (!this.conversationOverflow && this.currentScrollOffsetVp() > 0.5) {
+          this.conversationOverflow = true;
+        }
       }
     }));
   }
@@ -697,15 +735,97 @@ export struct AgentPage {
     if (this.agentScroller.isAtEnd()) {
       return 0;
     }
-    const lastIndex = this.snapshotView.messages.length +
-      (this.hasStreaming() ? 1 : 0) + (this.typing() ? 1 : 0) - 1;
+    const lastIndex = this.lastDisplayIndex();
     if (lastIndex < 0) {
       return Number.POSITIVE_INFINITY;
     }
-    const last = this.agentScroller.getItemRect(lastIndex);
-    return last.height > 0
-      ? Math.max(0, last.y + last.height + QhSpacing.sm - this.listViewportHeight)
-      : Number.POSITIVE_INFINITY;
+    try {
+      const last = this.agentScroller.getItemRect(lastIndex);
+      return last.height > 0
+        ? Math.max(0, last.y + last.height + QhSpacing.sm - this.listViewportHeight)
+        : Number.POSITIVE_INFINITY;
+    } catch (_) {
+      return Number.POSITIVE_INFINITY;
+    }
+  }
+
+  private lastDisplayIndex(): number {
+    return this.snapshotView.messages.length +
+      (this.hasStreaming() ? 1 : 0) + (this.typing() ? 1 : 0) - 1;
+  }
+
+  private currentScrollOffsetVp(): number {
+    try {
+      return Math.max(0, this.agentScroller.currentOffset().yOffset);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  private keyboardViewportInset(): number {
+    if (this.keyboardHeightPx <= 0) {
+      return 0;
+    }
+    return AgentConversationViewport.keyboardInset(
+      this.getUIContext().px2vp(this.keyboardHeightPx),
+      this.bottomInset,
+      this.bottomChromeHeight,
+    );
+  }
+
+  private clearReadingAnchor(): void {
+    this.readingAnchor.clear();
+  }
+
+  private captureReadingAnchor(startIndex: number): void {
+    if (this.followLatest || startIndex < 0) {
+      return;
+    }
+    try {
+      const rect = this.agentScroller.getItemRect(startIndex);
+      if (rect.height <= 0) {
+        return;
+      }
+      const messageId = startIndex < this.snapshotView.messages.length
+        ? this.snapshotView.messages[startIndex].id : '';
+      this.readingAnchor.capture(startIndex, messageId, rect.y);
+    } catch (_) {
+      // A fling can end while the source list is being detached; do not keep a stale anchor.
+      this.clearReadingAnchor();
+    }
+  }
+
+  private restoreReadingAnchor(): void {
+    if (!this.mounted || this.followLatest || this.userScrolling || !this.readingAnchor.hasAnchor()) {
+      return;
+    }
+    const ids: string[] = this.snapshotView.messages.map((message: AgentChatMessage) => message.id);
+    const index = this.readingAnchor.resolveIndex(ids);
+    if (index < 0) {
+      this.clearReadingAnchor();
+      return;
+    }
+    try {
+      this.agentScroller.scrollToIndex(index, false, ScrollAlign.START, {
+        extraOffset: LengthMetrics.vp(this.readingAnchor.extraOffsetVp())
+      });
+    } catch (_) {
+      // Keep the anchor for the next measured frame if layout temporarily rejects scrolling.
+    }
+  }
+
+  private scheduleReadingAnchorRestore(): void {
+    if (this.anchorRestoreFrameQueued) {
+      return;
+    }
+    this.anchorRestoreFrameQueued = true;
+    // Turning off bottom-stack anchoring can rebase the list during its next
+    // layout. Restore once after that layout; ongoing viewport changes then use
+    // the ordinary onAreaChange path.
+    this.getUIContext().postFrameCallback(new AgentLayoutFrame(() => {
+      this.anchorRestoreFrameQueued = false;
+      this.restoreReadingAnchor();
+    }));
   }
 
   private busy(): boolean {
@@ -935,6 +1055,7 @@ export struct AgentPage {
     this.host.error = '';
     this.selectionMessageId = '';
     this.followLatest = true;
+    this.clearReadingAnchor();
     this.draft = '';
     this.host.send(text);
     this.scheduleFollow();
@@ -1138,6 +1259,8 @@ export struct AgentPage {
       // current viewport before hiding it so returning cannot move to the tail.
       this.userScrolling = false;
       this.followLatest = this.agentScroller.isAtEnd();
+      if (this.followLatest) { this.clearReadingAnchor(); }
+      else { this.captureReadingAnchor(this.lastVisibleStartIndex); }
       const offset = this.agentScroller.currentOffset();
       this.agentScroller.scrollTo({ xOffset: offset.xOffset, yOffset: offset.yOffset, animation: false });
     }
@@ -1338,7 +1461,9 @@ export struct AgentPage {
     .width('100%')
     .constraintSize({ minHeight: 56 })
     .padding({ left: QhSpacing.xs, right: QhSpacing.xxs, top: QhSpacing.xxs, bottom: QhSpacing.xxs })
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP]
+    })
     .alignItems(VerticalAlign.Center)
     .onClick(() => { this.clearFocusAndKeyboard(); })
   }
@@ -1429,6 +1554,7 @@ export struct AgentPage {
       this.backPressed = false;
       this.userScrolling = false;
       this.followLatest = true;
+      this.clearReadingAnchor();
       this.agentScroller.scrollEdge(Edge.Bottom);
     })
     .accessibilityGroup(true)
@@ -1512,6 +1638,9 @@ export struct AgentPage {
       }
       .width('100%')
       .height('100%')
+      // Latest reading uses the platform's bottom stack as the sole geometry
+      // owner. History disables it and restores the saved message anchor instead.
+      .stackFromEnd(this.followLatest)
       .padding({ left: QhSpacing.md, right: QhSpacing.md, top: QhSpacing.sm, bottom: QhSpacing.sm })
       .scrollBar(BarState.Off)
       .onWillScroll((_offset: number, _state: ScrollState, source: ScrollSource) => {
@@ -1524,11 +1653,37 @@ export struct AgentPage {
       })
       .onScrollStop(() => {
         if (!this.userScrolling) {
+          if (!this.conversationOverflow && this.followLatest &&
+            this.currentScrollOffsetVp() > 0.5) {
+            this.conversationOverflow = true;
+          }
           return;
         }
         this.userScrolling = false;
+        const wasFollowing = this.followLatest;
         this.followLatest = QhInteractionRules.agentFollowLatest(this.followLatest, true, this.distanceToEnd());
+        if (this.followLatest) {
+          this.clearReadingAnchor();
+        } else {
+          this.captureReadingAnchor(this.lastVisibleStartIndex);
+          if (wasFollowing) {
+            this.scheduleReadingAnchorRestore();
+          }
+        }
         if (!this.agentScroller.isAtEnd()) {
+          this.scheduleFollow();
+        }
+      })
+      .onScrollVisibleContentChange((start, end) => {
+        this.lastVisibleStartIndex = start.index;
+        const overflow = AgentConversationViewport.contentOverflows(
+          start.index, end.index, this.lastDisplayIndex(),
+          this.currentScrollOffsetVp());
+        if (overflow === this.conversationOverflow) {
+          return;
+        }
+        this.conversationOverflow = overflow;
+        if (overflow && this.followLatest) {
           this.scheduleFollow();
         }
       })
@@ -1536,7 +1691,7 @@ export struct AgentPage {
         const height = Number(area.height);
         if (height > 0 && height !== this.listViewportHeight) {
           this.listViewportHeight = height;
-          this.scheduleFollow();
+          this.restoreReadingAnchor();
         }
       })
       .onClick(() => { this.clearFocusAndKeyboard(); })
@@ -1565,10 +1720,6 @@ export struct AgentPage {
           stopBackPress: false,
           onFocusEntered: () => {
             this.setComposerActive(true);
-            // Closing the IME may have exposed the tail since the last user scroll.
-            if (!this.isEmpty() && this.agentScroller.isAtEnd()) {
-              this.followLatest = true;
-            }
           },
           onFocusExited: () => { this.setComposerActive(false); },
           onValueChange: (value: string) => { this.draft = value; },
@@ -1993,6 +2144,7 @@ export struct AgentPage {
     }
     .width('100%')
     .height('100%')
+    .padding({ bottom: this.subPage.length === 0 ? this.keyboardViewportInset() : 0 })
     .backgroundColor(qhColors(this.dark).canvas)
   }
 

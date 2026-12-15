@@ -114,7 +114,9 @@ export struct TaskQuickActionsSheet {
       top: 6,
       bottom: 8
     })
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+    })
     .borderRadius({ topLeft: qhRole(this.appearancePage, 'sheet').radius,
     topRight: qhRole(this.appearancePage, 'sheet').radius })
   }

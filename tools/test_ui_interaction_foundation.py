@@ -141,22 +141,56 @@ class InteractionFoundationTest(unittest.TestCase):
         root = ROOT / "harmony/entry/src/main/ets"
         index = (root / "pages/Index.ets").read_text()
         chat = (root / "components/AgentPage.ets").read_text()
-        self.assertIn("KeyboardAvoidMode.RESIZE :", index)
-        self.assertNotIn("keyboardInset", index + chat)
+        self.assertIn("KeyboardAvoidMode.NONE :", index)
+        self.assertIn("this.assistantOwnsKeyboardLayout()", index)
+        self.assertIn("keyboardHeightPx: this.assistantComposerOwnsKeyboard()", index)
+        self.assertIn("curves.interpolatingSpring(0, 1, 342, 37)", index)
+        self.assertIn("curves.interpolatingSpring(4, 1, 342, 37)", index)
+        self.assertIn(".padding({ bottom: this.subPage.length === 0 ? this.keyboardViewportInset() : 0 })", chat)
+        self.assertIn(".stackFromEnd(this.followLatest)", chat)
+        self.assertIn("this.scheduleReadingAnchorRestore()", chat)
+        self.assertNotIn("this.scheduleFollow();\n          }\n          this.restoreReadingAnchor()", chat)
+        self.assertIn("LengthMetrics.vp(this.readingAnchor.extraOffsetVp())", chat)
+        self.assertIn("this.captureReadingAnchor(this.lastVisibleStartIndex)", chat)
+        self.assertNotIn("this.keyboardVisible && this.activeSection === MainSection.assistant", index)
+        self.assertNotIn("if (!this.isEmpty() && this.agentScroller.isAtEnd())", chat)
+        self.assertNotIn("this.listViewportHeight = height;\n          this.scheduleFollow();", chat)
         self.assertIn("message.toolRenderKey(this.pendingApprovalCallId())", chat)
         for name in ("QhDialogWindow", "QhModalFrame", "QhMenu", "QhAgentModelMenu", "QhTaskDetailSheet"):
             with self.subTest(host=name):
                 host = (root / "components" / (name + ".ets")).read_text()
                 self.assertNotIn("QhSystemBarScrim.", host)
                 self.assertNotIn("setWindowSystemBarProperties", host)
+        system_bars = (root / "theme/QhSystemBarScrim.ets").read_text()
+        self.assertIn("setWindowBackgroundColor(colors.surface)", system_bars)
         drawer = (root / "components/QhDrawerHost.ets").read_text()
-        mask = drawer.split(".drawerScrim)", 1)[1].split(".hitTestBehavior", 1)[0]
-        self.assertIn("SafeAreaEdge.TOP", mask)
-        self.assertIn("SafeAreaEdge.BOTTOM", mask)
+        mask = drawer.split(".background(qhColors(this.dark).drawerScrim", 1)[1].split(".hitTestBehavior", 1)[0]
+        self.assertIn("LayoutSafeAreaEdge.TOP", mask)
+        self.assertIn("LayoutSafeAreaEdge.BOTTOM", mask)
         self.assertIn(".opacity(this.progress)", mask)
         dialog = (root / "components/QhDialogWindow.ets").read_text()
         bottom = dialog.split("alignment: DialogAlignment.Bottom,", 1)[1].split("onDidDisappear:", 1)[0]
         self.assertIn("cornerRadius: 0", bottom)
+        self.assertIn("height: '100%'", bottom)
+        self.assertIn("levelMode: LevelMode.EMBEDDED", bottom)
+        self.assertIn("immersiveMode: ImmersiveMode.EXTEND", bottom)
+        dialog_body = dialog.split("struct QhDialogWindowBody", 1)[1].split("export class QhDialogWindow", 1)[0]
+        self.assertIn(".hitTestBehavior(HitTestMode.None)", dialog_body)
+        modal = (root / "components/QhModalFrame.ets").read_text()
+        self.assertNotIn("renderGroup(!this.bottom)", modal)
+        self.assertNotIn(".background(", modal)
+        backdrop = (root / "components/QhModalBackdrop.ets").read_text()
+        self.assertIn("ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM]", backdrop)
+        for name in ("QhContextMenu", "AgentApprovalSheet", "QhFormHost"):
+            with self.subTest(panel=name):
+                panel = (root / "components" / (name + ".ets")).read_text()
+                self.assertIn("ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]", panel)
+        task_detail = (root / "components/QhTaskDetailSheet.ets").read_text()
+        outer_panel = task_detail.split(".id('task-detail-panel')", 1)[1]
+        self.assertNotIn(".clip(true)", outer_panel)
+        top_bar = (root / "components/QhNavigation.ets").read_text()
+        self.assertIn("ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP]", top_bar)
+        self.assertIn("ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]", top_bar)
 
     def test_archive_editor_top_and_system_back_share_one_layer(self):
         index = ROOT / "harmony/entry/src/main/ets/pages/Index.ets"

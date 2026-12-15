@@ -12,6 +12,8 @@
   "agentFollowLatest": [
     ["keyboard shrink preserves following", [true, false, 256], true],
     ["keyboard expansion preserves history reading", [false, false, 0], false],
+    ["input focus preserves latest following", [true, false, 0], true],
+    ["input focus preserves history reading", [false, false, 12], false],
     ["user scroll stops outside the tail threshold", [true, true, 9], false],
     ["user scroll returns within the tail threshold", [false, true, 8], true],
     ["user scroll returns to the end", [false, true, 0], true]

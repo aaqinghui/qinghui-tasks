@@ -42,7 +42,7 @@ import { DayPlanItem } from '../data/OrganizerModels';
 import { addHandPickedTasks } from '../data/DayPlanLogic';
 import { common, ConfigurationConstant, systemConfiguration } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
+import { curves, KeyboardAvoidMode, uiAppearance, window } from '@kit.ArkUI';
 import { inputMethod } from '@kit.IMEKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { QhBottomBar, QhSegmented, QhTopBar } from '../components/QhNavigation';
@@ -324,7 +324,9 @@ struct Index {
   private keyboardLifecycleSupported: boolean = false;
   private keyboardSession: AgentKeyboardSession = new AgentKeyboardSession();
   private keyboardHideFallbackTimer: number = -1;
+  private keyboardLayoutTargetPx: number = 0;
   private readonly keyboardHeightListener = (height: number): void => {
+    this.animateKeyboardLayout(height);
     const started = this.keyboardSession.onHeightChanged(
       height, this.isAssistantConversation(), this.agentComposerActive);
     if (started) {
@@ -435,6 +437,7 @@ struct Index {
   @Local agentComposerActive: boolean = false;
   @Local agentBackSignal: number = 0;
   @Local keyboardVisible: boolean = false;
+  @Local keyboardLayoutHeightPx: number = 0;
   private shellWindow: window.Window | undefined = undefined;
   @Local host: AgentRuntimeHost = AgentRuntimeHost.shared();
   @Local mainSections: string[] = MainSection.defaults();
@@ -570,6 +573,8 @@ struct Index {
     this.shellWindow?.off('keyboardDidHide', this.keyboardDidHideListener);
     this.keyboardSession.forceDidHide();
     this.clearKeyboardFinishFallback();
+    this.keyboardLayoutHeightPx = 0;
+    this.keyboardLayoutTargetPx = 0;
     this.shellWindow = undefined;
     this.appearanceContext?.offSystemConfigurationUpdated(this.systemAppearanceListener);
     this.appearanceContext = undefined;
@@ -613,10 +618,10 @@ struct Index {
 
   @Monitor('activeSection', 'agentPageOpen', 'editorOpen', 'settingsForm', 'childNavigation.route')
   updateKeyboardAvoidMode(): void {
-    // ArkUI owns the one animated viewport resize. RESIZE_WITH_CARET would
-    // also pan to the caret; a raw keyboard padding would count the inset twice.
-    this.getUIContext().setKeyboardAvoidMode(this.isAssistantConversation()
-      ? KeyboardAvoidMode.RESIZE : KeyboardAvoidMode.RESIZE_WITH_CARET);
+    // The assistant consumes one inset inside its stable chat surface. Resizing the
+    // page as well would count the keyboard twice and move the top chrome.
+    this.getUIContext().setKeyboardAvoidMode(this.assistantOwnsKeyboardLayout()
+      ? KeyboardAvoidMode.NONE : KeyboardAvoidMode.RESIZE_WITH_CARET);
   }
 
   private onKeyboardSessionStarted(): void {
@@ -627,6 +632,7 @@ struct Index {
   @Monitor('agentComposerActive')
   onAgentComposerActiveChanged(): void {
     this.keyboardSession.claimComposer(this.isAssistantConversation(), this.agentComposerActive);
+    this.updateKeyboardAvoidMode();
   }
 
   private finishKeyboardSession(): void {
@@ -643,6 +649,9 @@ struct Index {
     // trigger a second avoidance pass, or steal focus from a newly opened subpage.
     const clearFocus = !assistantOwned || this.isAssistantConversation();
     this.keyboardVisible = false;
+    if (this.keyboardLayoutTargetPx !== 0) {
+      this.animateKeyboardLayout(0);
+    }
     this.clearKeyboardFinishFallback();
     if (clearFocus) {
       this.getUIContext().getFocusController().clearFocus();
@@ -666,6 +675,46 @@ struct Index {
     if (this.keyboardHideFallbackTimer < 0) { return; }
     clearTimeout(this.keyboardHideFallbackTimer);
     this.keyboardHideFallbackTimer = -1;
+  }
+
+  private assistantComposerOwnsKeyboard(): boolean {
+    return this.keyboardSession.composerOwned() ||
+      (this.isAssistantConversation() && (
+        this.agentComposerActive ||
+        this.keyboardLayoutTargetPx > 0 ||
+        this.keyboardLayoutHeightPx > 0
+      ));
+  }
+
+  private assistantOwnsKeyboardLayout(): boolean {
+    return this.keyboardSession.assistantOwned() ||
+      (!this.keyboardSession.visible() && this.isAssistantConversation());
+  }
+
+  private assistantBottomChromeHeight(): number {
+    if (this.activeSection !== MainSection.assistant || this.agentPageOpen ||
+      this.mainSections.length <= 1) {
+      return 0;
+    }
+    return this.largeFont ? 80 : QhControl.bottomBarHeight;
+  }
+
+  private animateKeyboardLayout(heightPx: number): void {
+    const target = Math.max(0, heightPx);
+    this.keyboardLayoutTargetPx = target;
+    if (accessibility.isAnimationReduceEnabledSync()) {
+      this.keyboardLayoutHeightPx = target;
+      return;
+    }
+    // The keyboard's own show and hide use different spring shapes. Reusing the
+    // documented curves keeps the conversation inset in step with the system panel.
+    this.getUIContext().animateTo({
+      curve: heightPx > 0
+        ? curves.interpolatingSpring(0, 1, 342, 37)
+        : curves.interpolatingSpring(4, 1, 342, 37)
+    }, () => {
+      this.keyboardLayoutHeightPx = target;
+    });
   }
 
   private async requestKeyboardHide(): Promise<void> {
@@ -3270,6 +3319,9 @@ struct Index {
             page: this.activeAppearancePage(),
             active: this.activeSection === MainSection.assistant,
             backSignal: this.agentBackSignal,
+            keyboardHeightPx: this.assistantComposerOwnsKeyboard()
+              ? this.keyboardLayoutHeightPx : 0,
+            bottomChromeHeight: this.assistantBottomChromeHeight(),
             host: this.host,
             projectNames: this.agentProjectNames(),
             onOpenTask: (taskId: string) => { this.openEditorById(taskId); },
@@ -3469,10 +3521,9 @@ struct Index {
             this.openBatchAction(TaskBatchAction.move);
           }
         })
-      } else if (!(this.keyboardVisible && this.activeSection === MainSection.assistant) &&
-        !(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
-        // Assistant subpages cover the bottom bar. During IME motion keep it out of
-        // the resized layout until the keyboard has fully closed.
+      } else if (!(this.activeSection === MainSection.assistant && this.agentPageOpen)) {
+        // Only assistant subpages cover the bottom bar. Keeping it mounted during the
+        // IME motion avoids a second height change outside the conversation viewport.
         QhBottomBar({
           page: this.activeAppearancePage(),
           largeFont: this.largeFont,
@@ -4094,8 +4145,10 @@ struct Index {
   build() {
     Stack() {
       // Paint a base under transparent system bars without moving safe page content.
-      Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).surface)
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+      Column().width('100%').height('100%')
+        .background(qhColors(this.dark).surface, {
+          ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM]
+        })
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       Column() { this.appNavigation() }.width('100%').height('100%')
         .accessibilityLevel(this.settingsForm.length > 0 || this.quickActionTask !== undefined ||

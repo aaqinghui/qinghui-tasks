@@ -79,16 +79,12 @@ export struct QhModalFrame {
 
   build() {
     Stack({ alignContent: this.bottom ? Alignment.Bottom : Alignment.Center }) {
-      Stack() {
-        QhModalBackdrop({ dark: this.dark, onDismiss: () => {
-          if (this.dismissOnBackdrop) { this.onDismiss(); }
-        } })
-      }.width('100%').height('100%')
-        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+      QhModalBackdrop({ dark: this.dark, onDismiss: () => {
+        if (this.dismissOnBackdrop) { this.onDismiss(); }
+      } })
         .opacity(this.scrimProgress)
       if (this.bottom) {
         Column() { this.panel() }.id('qh-sheet-panel').width('100%')
-          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
           .translate({ y: this.shown ? 0 : QhControlPolicy.formEnterOffsetDp })
           .opacity(this.panelHeight > 0 ? 1 : 0)
           .onSizeChange((_before, size) => {
@@ -99,7 +95,6 @@ export struct QhModalFrame {
         Stack() { this.panel() }.width('100%').opacity(this.shown ? 1 : 0)
       }
     }.width('100%').height('100%')
-      .renderGroup(!this.bottom)
       .onSizeChange((_before, size) => {
         this.measured = Number(size.height) > 0;
         if (this.measured) { this.startScrim(); }

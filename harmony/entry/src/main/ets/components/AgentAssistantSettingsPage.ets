@@ -278,7 +278,9 @@ export struct AgentAssistantSettingsPage {
     .width('100%')
     .constraintSize({ minHeight: 56 })
     .padding({ left: QhSpacing.xs, right: QhSpacing.xs })
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP]
+    })
     .alignItems(VerticalAlign.Center)
   }
 

@@ -9,14 +9,23 @@ class QhSystemBarScrimState {
 
   attach(host: window.Window, dark: boolean): void {
     const colors = qhColors(dark);
-    this.pending = this.pending.then(() => host.setWindowSystemBarProperties({
-      statusBarColor: '#00000000',
-      statusBarContentColor: colors.ink,
-      navigationBarColor: '#00000000',
-      navigationBarContentColor: colors.ink,
-      enableStatusBarAnimation: false,
-      enableNavigationBarAnimation: false
-    })).catch(() => {
+    this.pending = this.pending.then(() => {
+      // The default window backdrop is system grey. Match the app surface so every
+      // status/navigation region not covered by a page layer stays brand-continuous.
+      try {
+        host.setWindowBackgroundColor(colors.surface);
+      } catch (_) {
+        console.warn('QH window background color unavailable');
+      }
+      return host.setWindowSystemBarProperties({
+        statusBarColor: '#00000000',
+        statusBarContentColor: colors.ink,
+        navigationBarColor: '#00000000',
+        navigationBarContentColor: colors.ink,
+        enableStatusBarAnimation: false,
+        enableNavigationBarAnimation: false
+      });
+    }).catch(() => {
       console.warn('QH system bar appearance unavailable');
     });
   }

@@ -79,14 +79,17 @@ export struct QhDrawerHost {
       // Place both surfaces on one moving strip. Their common edge stays joined throughout a drag.
       Row() {
         Stack() { this.panel() }.id('drawer-panel').width(this.widthVp()).height('100%').flexShrink(0)
-          .backgroundColor(qhColors(this.dark).surface)
-          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+          .background(qhColors(this.dark).surface, {
+            ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM]
+          })
           .hitTestBehavior(this.open ? HitTestMode.Default : HitTestMode.None)
           .accessibilityLevel(this.open ? 'auto' : 'no-hide-descendants')
         Stack() {
           this.destination()
-          Column().width('100%').height('100%').backgroundColor(qhColors(this.dark).drawerScrim)
-            .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+          Column().width('100%').height('100%')
+            .background(qhColors(this.dark).drawerScrim, {
+              ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM]
+            })
             .opacity(this.progress).hitTestBehavior(this.open ? HitTestMode.Block : HitTestMode.None)
             .onClick(() => { this.onOpenChange(false); }).accessibilityLevel('no')
         }.id('drawer-destination').width(this.viewport).height('100%').flexShrink(0)

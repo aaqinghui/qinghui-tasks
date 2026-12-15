@@ -17,7 +17,7 @@
 - 写工具由 `AgentApprovalSheet.ets` 以底部面板请求审批，主视图不显示 operationId/taskId，原始参数收进“详情”；删除在面板内继续后二次确认。助手页不在前台时不弹审批，回到助手页后再打开。
 - 空态提示词使用 `QhAgentPromptChip` 的等价组合；点击把内容填入或追加到输入框。
 - 历史、助手设置、提供商、自定义提示词、自定义系统提示词和工具管理分别由 `AgentHistoryPage.ets`、`AgentAssistantSettingsPage.ets`、`AgentProviderSettingsPage.ets`、`AgentPromptPages.ets`、`AgentSystemPromptPage.ets`、`AgentToolSettingsPage.ets` 打开；根组件统一为 `QhAssistantPage`，在助手主分区内替换会话并隐藏底栏，不使用 `QhDialogWindow` 或遮罩。助手设置的提供商页只列用户已添加条目，支持启用开关和新增；每个条目独立保存协议、地址、Key 和模型。模型页只显示手动添加的模型，刷新先确认再请求 Runtime；工具关闭时 `AgentRuntimeHost.callTool` 返回 `TOOL_DISABLED`。
-- 消息列表按消息 ID、Markdown 版本和工具展示状态复用。流式变化与 IME 改变视口时按 [助手共同契约](../AGENT_PAGE_UX.md#34-输入区) 贴底或保留历史阅读位置。`Index.ets` 在主会话用 RESIZE 接受系统可用高度，顶栏和外层页面保持原位。`AgentKeyboardSession` 区分主对话输入与其他输入，并处理关闭中重开、迟到 `didHide` 和有限时兜底。助手子页期间保留原列表，返回时恢复其滚动位置和草稿。输入法收起由 `Index.ets` 处理焦点和返回优先级。
+- 消息列表按消息 ID、Markdown 版本和工具展示状态复用。流式变化与 IME 改变视口时按 [助手共同契约](../AGENT_PAGE_UX.md#34-输入区) 贴底或保留历史阅读位置。`Index.ets` 在主会话关闭页面级避让，底栏只因子页隐藏并保持挂载；`AgentPage` 用原始键盘高度减去底部安全区和底栏占用形成唯一内部 inset，按系统开合弹簧更新。溢出列表启用 `stackFromEnd`，历史阅读不因聚焦或键盘升降被重新判作跟随，键盘变化也不再触发帧末追底。`AgentKeyboardSession` 区分主对话输入与其他输入，并处理关闭中重开、迟到 `didHide` 和有限时兜底。助手子页期间保留原列表，返回时恢复其滚动位置和草稿。输入法收起由 `Index.ets` 处理焦点和返回优先级。
 
 
 ## 1. 验收基线

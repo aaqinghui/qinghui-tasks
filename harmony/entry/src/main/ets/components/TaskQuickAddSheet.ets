@@ -496,7 +496,9 @@ export struct TaskQuickAddSheet {
     .width('100%')
     .height('auto')
     .constraintSize({ maxHeight: this.largeFont ? 740 : 560 })
-    .backgroundColor(qhColors(this.dark).surface)
+    .background(qhColors(this.dark).surface, {
+      ignoresLayoutSafeAreaEdges: [LayoutSafeAreaEdge.BOTTOM]
+    })
     .borderRadius({ topLeft: qhRole('today', 'sheet').radius, topRight: qhRole('today', 'sheet').radius })
     .onAreaChange((_old: Area, area: Area) => { this.panelWidth = Number(area.width); })
     .onClick(() => {
