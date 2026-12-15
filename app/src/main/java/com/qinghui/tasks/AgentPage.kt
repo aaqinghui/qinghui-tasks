@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -266,6 +267,9 @@ internal fun AgentPage(
 
     // Host events drive the conversation; explicit local resets (for example deleting the
     // current conversation) also mutate it.
+    // The host subscription survives workspace switches. Route replies to the same
+    // draft store as the current sender without replaying cached host events.
+    val currentDrafts by rememberUpdatedState(composerDrafts)
     fun applyEvent(event: JSONObject) {
         when (event.optString("type")) {
             "agentReady" -> {
@@ -318,7 +322,7 @@ internal fun AgentPage(
                 val phase = event.optString("phase")
                 if (phase in setOf("failed", "settled", "stopped")) {
                     val id = event.optString("conversationId")
-                    val matched = composerDrafts.finish(id, event.optString("requestId"), phase == "failed")
+                    val matched = currentDrafts.finish(id, event.optString("requestId"), phase == "failed")
                     if (matched && id == conversationId && phase == "failed") {
                         error = pendingRunError.ifBlank { "本轮未完成，可取回原输入。" }
                     }
@@ -405,7 +409,7 @@ internal fun AgentPage(
                         switchingConversation = false
                     }
                     "OFFLINE", "NOT_CONFIGURED" -> if (!switchingConversation) {
-                        composerDrafts.rejectBeforeSubmit(conversationId)
+                        currentDrafts.rejectBeforeSubmit(conversationId)
                     }
                     else -> if (code == "START_FAILED") switchingConversation = false
                 }

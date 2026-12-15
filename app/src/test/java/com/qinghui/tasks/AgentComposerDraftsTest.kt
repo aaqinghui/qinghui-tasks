@@ -30,4 +30,16 @@ class AgentComposerDraftsTest {
         assertEquals("本轮输入", state.draft("A"))
         assertEquals("", state.draft("B"))
     }
+
+    @Test
+    fun offlineRejectionOnlyRestoresTheMatchingConversationOnce() {
+        val state = AgentComposerDrafts()
+        state.recordSend("A", "new", "重试内容")
+        state.rejectBeforeSubmit("B")
+        assertFalse(state.canRestore("A"))
+        state.rejectBeforeSubmit("A")
+        assertTrue(state.restore("A"))
+        assertEquals("重试内容", state.draft("A"))
+        assertFalse(state.restore("A"))
+    }
 }
