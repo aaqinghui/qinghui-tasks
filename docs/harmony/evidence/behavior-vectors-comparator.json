@@ -4,15 +4,15 @@
     "actualVersion": 1,
     "expectedSource": "<repo>/design/parity/behavior-vectors.json",
     "actualSource": "<repo>/docs/harmony/evidence/behavior-vectors.json",
-    "total": 25,
-    "passed": 25,
+    "total": 68,
+    "passed": 68,
     "failed": 0,
     "missingIds": 0,
     "extraIds": 0,
     "categories": {
       "quickAdd": {
-        "total": 5,
-        "passed": 5,
+        "total": 34,
+        "passed": 34,
         "failed": 0,
         "missing": [],
         "extra": []
@@ -25,8 +25,8 @@
         "extra": []
       },
       "matrix": {
-        "total": 6,
-        "passed": 6,
+        "total": 7,
+        "passed": 7,
         "failed": 0,
         "missing": [],
         "extra": []
@@ -41,6 +41,13 @@
       "dateLabels": {
         "total": 6,
         "passed": 6,
+        "failed": 0,
+        "missing": [],
+        "extra": []
+      },
+      "filters": {
+        "total": 13,
+        "passed": 13,
         "failed": 0,
         "missing": [],
         "extra": []

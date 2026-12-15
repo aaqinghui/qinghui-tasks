@@ -182,8 +182,8 @@ python3 tools/behavior_vectors_compare.py \
   --actual docs/harmony/evidence/behavior-vectors.json
 ```
 
-结果应为 25/25、退出码 0，分类通过数为 quickAdd 5、repeat 6、matrix 6、
-views 2、dateLabels 6。脚本还会运行 `tools/testdata/behavior-vectors/` 下三个
+比较器应通过 68/68 项并返回 0，涵盖 quickAdd 34、repeat 6、matrix 7、
+views 2、dateLabels 6、filters 13。排序和同步分页另由单测覆盖。脚本还会运行 `tools/testdata/behavior-vectors/` 下三个
 负样例，确认字段错误、缺少 id 和多余 id 均退出 1。
 
 只重新生成生产实际结果和 Hypium adapter：

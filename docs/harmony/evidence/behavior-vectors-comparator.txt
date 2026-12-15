@@ -1,11 +1,12 @@
 behavior vectors: expected=<repo>/design/parity/behavior-vectors.json actual=<repo>/docs/harmony/evidence/behavior-vectors.json
-总向量: 25
-通过: 25
+总向量: 68
+通过: 68
 失败: 0
 缺少 id: 0
 多余 id: 0
-- quickAdd: total=5 passed=5 failed=0
+- quickAdd: total=34 passed=34 failed=0
 - repeat: total=6 passed=6 failed=0
-- matrix: total=6 passed=6 failed=0
+- matrix: total=7 passed=7 failed=0
 - views: total=2 passed=2 failed=0
 - dateLabels: total=6 passed=6 failed=0
+- filters: total=13 passed=13 failed=0
