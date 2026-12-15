@@ -53,6 +53,10 @@ export async function exportBackupFile(
   suggestedName: string
 ): Promise<BackupFileResult> {
   try {
+    const bytes = util.TextEncoder.create('utf-8').encodeInto(json);
+    if (bytes.length > BackupLimits.maxBytes) {
+      return new BackupFileResult(BackupFileStatus.failure, '备份文件将超过 25 MB，未写入备份。');
+    }
     const documentPicker = new picker.DocumentViewPicker(context);
     const options = new picker.DocumentSaveOptions();
     options.newFileNames = [suggestedName];
@@ -61,13 +65,14 @@ export async function exportBackupFile(
     if (uris.length === 0) {
       return new BackupFileResult(BackupFileStatus.cancelled, '已取消导出备份。');
     }
-    const bytes = util.TextEncoder.create('utf-8').encodeInto(json);
     const file = fileIo.openSync(
       uris[0],
       fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC
     );
     try {
-      fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.length });
+      if (fileIo.writeSync(file.fd, bytes.buffer, { length: bytes.length }) !== bytes.length) {
+        return new BackupFileResult(BackupFileStatus.failure, '备份文件未完整写入。');
+      }
     } finally {
       fileIo.closeSync(file);
     }

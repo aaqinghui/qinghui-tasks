@@ -490,7 +490,21 @@ export function encodeTaskBackup(
   snapshot: BackupSnapshot,
   exportedAt: string = new Date().toISOString()
 ): string {
-  return JSON.stringify(new BackupRootJson(snapshot, exportedAt), null, 2);
+  if (snapshot.tasks.length > MAX_TASKS || snapshot.tags.length > MAX_TAGS) {
+    throw new Error('任务或标签数量超出备份支持范围');
+  }
+  if (snapshot.categories.length > MAX_COLLECTION_ITEMS || snapshot.projects.length > MAX_COLLECTION_ITEMS ||
+    snapshot.taskFilters.length > MAX_COLLECTION_ITEMS || snapshot.projectFolders.length > MAX_COLLECTION_ITEMS ||
+    snapshot.dayPlans.length > MAX_COLLECTION_ITEMS || snapshot.listTemplates.length > MAX_COLLECTION_ITEMS ||
+    snapshot.boardColumns.length > MAX_COLLECTION_ITEMS) {
+    throw new Error('备份元数据数量超出支持范围');
+  }
+  const root = new BackupRootJson(snapshot, exportedAt);
+  if (root.organizer.length > MAX_COLLECTION_ITEMS * 3) {
+    throw new Error('备份组织数据数量超出支持范围');
+  }
+  // File and S3 writers check the actual UTF-8 byte count before writing.
+  return JSON.stringify(root, null, 2);
 }
 
 function asObject(value: Object, message: string): Record<string, Object> {

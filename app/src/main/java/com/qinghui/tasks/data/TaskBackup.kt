@@ -43,6 +43,12 @@ object TaskBackup {
         taskFilters: List<SavedTaskFilter> = emptyList(),
         organizer: List<BackupOrganizerEntry> = emptyList(),
     ): ByteArray {
+        // The same caps apply in both directions. Never create an unreadable local or S3 backup.
+        require(tasks.size <= MAX_TASKS) { "任务数量超出备份支持范围" }
+        require(listOf(categories, projects, kanbanStatuses, projectFolders, taskFilters).all {
+            it.size <= MAX_COLLECTION_ITEMS
+        }) { "备份元数据数量超出支持范围" }
+        require(organizer.size <= MAX_TASKS) { "备份中的组织记录过多" }
         val root = JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -66,7 +72,9 @@ object TaskBackup {
             putLegacyOrganizer(root, organizer, OrganizerKind.ListTemplate, "listTemplates")
             putLegacyOrganizer(root, organizer, OrganizerKind.BoardColumns, "boardColumns")
         }
-        return root.toString(2).toByteArray(Charsets.UTF_8)
+        return root.toString(2).toByteArray(Charsets.UTF_8).also {
+            require(it.size <= MAX_BYTES) { "备份文件将超过 25 MB，未写入备份" }
+        }
     }
 
     fun readLimited(input: InputStream): ByteArray {
