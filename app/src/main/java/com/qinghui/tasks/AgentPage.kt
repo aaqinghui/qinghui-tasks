@@ -322,7 +322,7 @@ internal fun AgentPage(
                 val phase = event.optString("phase")
                 if (phase in setOf("failed", "settled", "stopped")) {
                     val id = event.optString("conversationId")
-                    val matched = currentDrafts.finish(id, event.optString("requestId"), phase == "failed")
+                    val matched = currentDrafts.matchesRequest(id, event.optString("requestId"))
                     if (matched && id == conversationId && phase == "failed") {
                         error = pendingRunError.ifBlank { "本轮未完成，可取回原输入。" }
                     }
@@ -407,9 +407,6 @@ internal fun AgentPage(
                             return
                         }
                         switchingConversation = false
-                    }
-                    "OFFLINE", "NOT_CONFIGURED" -> if (!switchingConversation) {
-                        currentDrafts.rejectBeforeSubmit(conversationId)
                     }
                     else -> if (code == "START_FAILED") switchingConversation = false
                 }

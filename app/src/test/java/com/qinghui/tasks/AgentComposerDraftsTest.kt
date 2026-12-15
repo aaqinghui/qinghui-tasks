@@ -1,5 +1,7 @@
 package com.qinghui.tasks
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,15 +47,16 @@ class AgentComposerDraftsTest {
 
     @Test
     fun recreatedPageRecoversDraftAndPendingSendButNewWorkspaceDoesNot() {
+        val events = MutableSharedFlow<JSONObject>()
         val model = AgentDraftsModel()
-        val first = model.forWorkspace(1)
+        val first = model.forWorkspace(1, events)
         first.edit("A", "未发送")
         first.recordSend("B", "old", "已发送")
-        val recreated = model.forWorkspace(1)
+        val recreated = model.forWorkspace(1, events)
         assertEquals("未发送", recreated.draft("A"))
         assertTrue(recreated.finish("B", "old", failed = true))
         assertTrue(recreated.canRestore("B"))
-        val next = model.forWorkspace(2)
+        val next = model.forWorkspace(2, events)
         assertEquals("", next.draft("A"))
         assertFalse(next.canRestore("B"))
         next.recordSend("B", "new", "新工作区")

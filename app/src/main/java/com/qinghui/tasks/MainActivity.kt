@@ -389,7 +389,9 @@ private fun QinghuiApp(
     var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var agentPageOpen by remember { mutableStateOf(false) }
     val agentComposerDrafts = remember(activity, workspaceGeneration) {
-        activity?.let { ViewModelProvider(it)[AgentDraftsModel::class.java].forWorkspace(workspaceGeneration) }
+        activity?.let { ViewModelProvider(it)[AgentDraftsModel::class.java].forWorkspace(
+            workspaceGeneration, AgentRuntimeHost.shared(it).events,
+        ) }
             ?: AgentComposerDrafts()
     }
     var showNewProject by remember { mutableStateOf(false) }
