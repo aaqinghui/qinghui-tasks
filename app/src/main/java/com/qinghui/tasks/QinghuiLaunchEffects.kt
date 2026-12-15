@@ -11,7 +11,8 @@ import java.time.LocalDate
 internal fun QinghuiLaunchEffects(
     activity: MainActivity?,
     newTaskDefaultDate: String,
-    onCloseSurfaces: () -> Unit,
+    launchBlocked: Boolean,
+    onCloseSurfaces: () -> Boolean,
     onSection: (MainSection) -> Unit,
     onTaskTab: (TaskTab) -> Unit,
     onSelectedDate: (String) -> Unit,
@@ -20,14 +21,14 @@ internal fun QinghuiLaunchEffects(
     onOpenQuickAdd: (String) -> Unit,
 ) {
     LaunchedEffect(
+        launchBlocked,
         activity?.pendingQuickAdd,
         activity?.pendingQuickAddTitle,
         activity?.pendingQuickAddDate,
         activity?.pendingQuickAddToday,
         activity?.pendingQuickAddSource,
     ) {
-        if (activity?.pendingQuickAdd == true) {
-            onCloseSurfaces()
+        if (!launchBlocked && activity?.pendingQuickAdd == true && onCloseSurfaces()) {
             when (activity.pendingQuickAddSource) {
                 "today" -> {
                     onSection(MainSection.Tasks)
@@ -58,16 +59,16 @@ internal fun QinghuiLaunchEffects(
         }
     }
 
-    LaunchedEffect(activity?.pendingCalendar, activity?.pendingCalendarDate) {
+    LaunchedEffect(launchBlocked, activity?.pendingCalendar, activity?.pendingCalendarDate) {
         val activity = activity ?: return@LaunchedEffect
-        if (!activity.pendingCalendar && activity.pendingCalendarDate.isBlank()) return@LaunchedEffect
+        if (launchBlocked || (!activity.pendingCalendar && activity.pendingCalendarDate.isBlank())) return@LaunchedEffect
         val requestedDate = activity.pendingCalendarDate.ifBlank { Task.today() }
         val parsed = runCatching { LocalDate.parse(requestedDate) }.getOrNull()
         if (parsed == null) {
             activity.clearPendingCalendarOpen()
             return@LaunchedEffect
         }
-        onCloseSurfaces()
+        if (!onCloseSurfaces()) return@LaunchedEffect
         onSection(MainSection.Calendar)
         onSelectedDate(parsed.toString())
         onCalendarViewMode(
@@ -76,10 +77,9 @@ internal fun QinghuiLaunchEffects(
         activity.clearPendingCalendarOpen()
     }
 
-    LaunchedEffect(activity?.pendingToday) {
+    LaunchedEffect(launchBlocked, activity?.pendingToday) {
         val activity = activity ?: return@LaunchedEffect
-        if (!activity.pendingToday) return@LaunchedEffect
-        onCloseSurfaces()
+        if (launchBlocked || !activity.pendingToday || !onCloseSurfaces()) return@LaunchedEffect
         onSection(MainSection.Tasks)
         onTaskTab(TaskTab.Today)
         onSelectedDate(Task.today())
@@ -90,7 +90,8 @@ internal fun QinghuiLaunchEffects(
 @Composable
 internal fun QinghuiTaskLaunchEffect(
     activity: MainActivity?,
-    onCloseSurfaces: () -> Unit,
+    launchBlocked: Boolean,
+    onCloseSurfaces: () -> Boolean,
     onSection: (MainSection) -> Unit,
     onTaskTab: (TaskTab) -> Unit,
     onSelectedDate: (String) -> Unit,
@@ -99,13 +100,23 @@ internal fun QinghuiTaskLaunchEffect(
     loadTasks: suspend () -> List<Task>,
 ) {
     LaunchedEffect(
+        launchBlocked,
         activity?.pendingTaskId,
         activity?.pendingOccurrenceDate,
         activity?.pendingTaskSource,
         activity?.pendingTaskDate,
     ) {
         val taskId = activity?.pendingTaskId ?: return@LaunchedEffect
-        onCloseSurfaces()
+        if (launchBlocked) return@LaunchedEffect
+        val requestedOccurrence = activity.pendingOccurrenceDate
+        val requestedSource = activity.pendingTaskSource
+        val requestedDate = activity.pendingTaskDate
+        val allTasks = loadTasks()
+        // Loading may suspend while the user opens an editor or delivers another intent.
+        if (activity.pendingTaskId != taskId || activity.pendingOccurrenceDate != requestedOccurrence ||
+            activity.pendingTaskSource != requestedSource || activity.pendingTaskDate != requestedDate ||
+            !onCloseSurfaces()
+        ) return@LaunchedEffect
         when (activity.pendingTaskSource) {
             "today" -> {
                 onSection(MainSection.Tasks)
@@ -121,7 +132,6 @@ internal fun QinghuiTaskLaunchEffect(
                 }
             }
         }
-        val allTasks = loadTasks()
         val embeddedDate = taskId.substringAfter("::", "")
         val seriesId = taskId.substringBefore("::")
         val occurrenceDate = activity.pendingOccurrenceDate.ifBlank { embeddedDate }

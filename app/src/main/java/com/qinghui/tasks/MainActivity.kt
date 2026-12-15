@@ -214,6 +214,8 @@ class MainActivity : ComponentActivity() {
             EXTRA_OPEN_QUICK_ADD_DATE,
             EXTRA_OPEN_QUICK_ADD_TODAY,
             EXTRA_OPEN_QUICK_ADD_SOURCE,
+            Intent.EXTRA_TEXT,
+            Intent.EXTRA_PROCESS_TEXT,
         )
     }
 
@@ -421,14 +423,13 @@ private fun QinghuiApp(
         requestSync(manual = false)
     }
 
-    fun closeWidgetLaunchSurfaces() {
-        // A new launch intent (widget/share) always wins: close every overlay it could land behind.
+    fun closeWidgetLaunchSurfaces(): Boolean {
+        // Keep the launch pending until the draft is saved or explicitly dismissed.
+        if (editor.request != null || showQuickAdd) return false
         settingsShellState.dispatch(SettingsNavigationAction.CloseSettings)
         showManagement = false
         showCompletedTasks = false
         drawerNav.close()
-        showQuickAdd = false
-        editor.close()
         planning.showTodayPlan = false
         planning.showWeeklyReview = false
         planning.showRecentlyDeleted = false
@@ -449,12 +450,14 @@ private fun QinghuiApp(
         calendarModeMenuExpanded = false
         searchOpen = false
         searchText = ""
+        return true
     }
 
     Box(Modifier.fillMaxSize()) {
     QinghuiLaunchEffects(
         activity = activity,
         newTaskDefaultDate = newTaskDefaultDate,
+        launchBlocked = editor.request != null || showQuickAdd,
         onCloseSurfaces = ::closeWidgetLaunchSurfaces,
         onSection = { mainSection = it },
         onTaskTab = { taskTab = it },
@@ -656,6 +659,7 @@ private fun QinghuiApp(
 
     QinghuiTaskLaunchEffect(
         activity = activity,
+        launchBlocked = editor.request != null || showQuickAdd,
         onCloseSurfaces = ::closeWidgetLaunchSurfaces,
         onSection = { mainSection = it },
         onTaskTab = { taskTab = it },
