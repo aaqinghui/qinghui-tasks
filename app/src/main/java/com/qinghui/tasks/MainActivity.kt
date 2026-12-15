@@ -960,15 +960,17 @@ private fun QinghuiApp(
 
     fun skipRepeatOccurrence(task: Task) {
         if (task.id in pendingTaskActionIds) return
+        val generation = workspaceGeneration
         pendingTaskActionIds = pendingTaskActionIds + task.id
         scope.launch {
             try {
-                val outcome = taskCommands.skipRepeatOccurrence(task, tasks)
-                if (!outcome.applied) return@launch
-                requestReminderAccess(outcome.reminderAccessTasks)
+                val outcome = taskCommands.skipRepeatOccurrence(task, generation)
+                if (outcome.applied) {
+                    requestReminderAccess(outcome.reminderAccessTasks)
+                }
                 refresh()
-                requestSync(manual = false)
-                Toast.makeText(context, "已跳过本次重复任务", Toast.LENGTH_SHORT).show()
+                if (outcome.applied) requestSync(manual = false)
+                Toast.makeText(context, outcome.message.orEmpty(), Toast.LENGTH_SHORT).show()
             } catch (error: Exception) {
                 Toast.makeText(context, "跳过失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
             } finally {
@@ -979,20 +981,22 @@ private fun QinghuiApp(
 
     fun deleteTaskNow(taskToDelete: Task, deleteSeries: Boolean, closeEditor: Boolean) {
         if (taskToDelete.id in pendingTaskActionIds) return
+        val generation = workspaceGeneration
         pendingTaskActionIds = pendingTaskActionIds + taskToDelete.id
         scope.launch {
             try {
                 val outcome = taskCommands.deleteTask(
                     task = taskToDelete,
-                    allTasks = tasks,
                     deleteSeries = deleteSeries,
                     preserveDeleted = s3Settings.isConfigured(),
-                    generation = workspaceGeneration,
+                    generation = generation,
                 )
-                requestReminderAccess(outcome.reminderAccessTasks)
-                if (closeEditor && editor.request?.task?.id == taskToDelete.id) editor.close()
+                if (outcome.applied) {
+                    requestReminderAccess(outcome.reminderAccessTasks)
+                    if (closeEditor && editor.request?.task?.id == taskToDelete.id) editor.close()
+                }
                 refresh()
-                requestSync(manual = false)
+                if (outcome.applied) requestSync(manual = false)
                 Toast.makeText(context, outcome.message.orEmpty(), Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
                 Toast.makeText(context, "删除失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()

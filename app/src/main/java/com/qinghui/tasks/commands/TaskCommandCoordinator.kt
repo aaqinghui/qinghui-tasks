@@ -250,33 +250,42 @@ internal class TaskCommandCoordinator(
             TaskCommandOutcome(reminderAccessTasks = listOfNotNull(reminderTask))
         }
 
-    suspend fun skipRepeatOccurrence(task: Task, allTasks: List<Task>): TaskCommandOutcome {
-        val plan = planSkipRepeatOccurrence(task, allTasks)
-            ?: return TaskCommandOutcome(applied = false)
-        NotificationScheduler.cancel(appContext, plan.cancelTaskId)
-        repository.save(plan.updatedSeries)
-        plan.reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
-        return TaskCommandOutcome(
-            reminderAccessTasks = listOfNotNull(plan.reminderTask),
+    suspend fun skipRepeatOccurrence(task: Task, generation: Long): TaskCommandOutcome =
+        TaskWorkspace.edit(generation) { changeSingleOccurrence(task) }
+
+    private suspend fun changeSingleOccurrence(task: Task): TaskCommandOutcome = withContext(Dispatchers.IO) {
+        val seriesId = task.repeatSeriesId
+        val batch = if (seriesId == null) TaskEditBatch(0, emptyList()) else {
+            repository.editTaskRows(setOf(seriesId)) { rows -> planSkipRepeatOccurrence(task, rows) }
+        }
+        if (batch.edits.isEmpty()) {
+            return@withContext TaskCommandOutcome(applied = false, message = "本次重复任务已变更，请重新选择")
+        }
+        val reminders = updateOrganizationReminders(batch)
+        TaskCommandOutcome(
+            reminderAccessTasks = reminders.reminderAccessTasks,
+            message = if (reminders.reminderUpdateFailed) "已跳过本次，提醒更新失败" else "已跳过本次重复任务",
         )
     }
 
     suspend fun deleteTask(
         task: Task,
-        allTasks: List<Task>,
         deleteSeries: Boolean,
         preserveDeleted: Boolean,
         generation: Long,
     ): TaskCommandOutcome = TaskWorkspace.edit(generation) {
-        val plan = planTaskDeletion(task, allTasks, deleteSeries, preserveDeleted)
-        NotificationScheduler.cancel(appContext, plan.cancelTaskId)
-        plan.updatedSeries?.let { repository.save(it) }
-        plan.taskToDelete?.let { repository.delete(it, preserveTombstone = preserveDeleted) }
-        plan.reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
-        TaskCommandOutcome(
-            reminderAccessTasks = listOfNotNull(plan.reminderTask),
-            message = plan.message,
-        )
+        if (!deleteSeries && (task.repeatSeriesId != null || task.repeatInstanceDate != null)) {
+            return@edit changeSingleOccurrence(task)
+        }
+        val targetId = task.repeatSeriesId?.takeIf { deleteSeries } ?: task.id
+        val current = repository.byId(targetId)?.takeUnless { it.deleted }
+            ?: return@edit TaskCommandOutcome(applied = false, message = "任务已变更，请重新选择")
+        repository.delete(current, preserveTombstone = preserveDeleted)
+        val alarmUpdated = withContext(Dispatchers.IO) {
+            runCatching { NotificationScheduler.cancel(appContext, current.id) }.isSuccess
+        }
+        val message = taskDeletionMessage(current, preserveDeleted)
+        TaskCommandOutcome(message = if (alarmUpdated) message else "$message，提醒更新失败")
     }
 
     suspend fun restoreTask(generation: Long, id: String, destination: String): TaskCommandOutcome =

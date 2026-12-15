@@ -109,36 +109,48 @@ class TaskCommandPlannerTest {
         val series = repeatSeries()
         val occurrence = requireNotNull(series.repeatOccurrence(LocalDate.parse("2026-11-18")))
 
-        val plan = planSkipRepeatOccurrence(occurrence, listOf(series))
+        val edit = planSkipRepeatOccurrence(occurrence, listOf(series)).edits.single()
 
-        requireNotNull(plan)
-        val repeat = JSONObject(plan.updatedSeries.repeatJson)
+        val repeat = JSONObject(edit.after.repeatJson)
         assertEquals("2026-11-18", repeat.getJSONArray("excludeDates").getString(0))
-        assertEquals(series.id, plan.cancelTaskId)
+        assertEquals(series.id, edit.after.id)
     }
 
     @Test
-    fun deletingOneRepeatOccurrenceSkipsItWithoutTombstone() {
+    fun skippingFromAStaleViewPreservesOtherRecentSeriesEdits() {
         val series = repeatSeries()
         val occurrence = requireNotNull(series.repeatOccurrence(LocalDate.parse("2026-11-18")))
+        val current = series.copy(title = "同步后的名称", note = "同步后的描述")
+            .withRepeatInstanceCompletion("2026-11-19", true).copy(localVersion = 8)
 
-        val plan = planTaskDeletion(occurrence, listOf(series), deleteSeries = false, preserveDeleted = true)
+        val edit = planSkipRepeatOccurrence(occurrence, listOf(current)).edits.single()
 
-        assertEquals("已跳过本次重复任务", plan.message)
-        assertEquals(series.id, plan.updatedSeries?.id)
-        assertNull(plan.taskToDelete)
+        assertEquals(current, edit.before)
+        assertEquals("同步后的名称", edit.after.title)
+        assertEquals("同步后的描述", edit.after.note)
+        assertEquals(8L, edit.after.localVersion)
+        assertFalse(edit.after.deleted)
+        assertTrue(requireNotNull(edit.after.repeatOccurrence(LocalDate.parse("2026-11-19"))).completed)
+        assertNull(edit.after.repeatOccurrence(LocalDate.parse("2026-11-18")))
     }
 
     @Test
-    fun deletingSeriesTargetsSeriesAndKeepsProviderMessage() {
-        val series = repeatSeries().copy(baselineJson = "{}")
+    fun staleOccurrenceCannotReviveDeletedSeriesOrChangeAReplacementRule() {
+        val series = repeatSeries()
         val occurrence = requireNotNull(series.repeatOccurrence(LocalDate.parse("2026-11-18")))
+        val tombstone = series.copy(deleted = true)
+        val noRepeat = series.copy(repeatJson = "")
+        val alreadySkipped = series.withRepeatInstanceSkipped("2026-11-18")
+        listOf(tombstone, noRepeat, alreadySkipped).forEach {
+            assertTrue(planSkipRepeatOccurrence(occurrence, listOf(it)).edits.isEmpty())
+        }
+    }
 
-        val plan = planTaskDeletion(occurrence, listOf(series), deleteSeries = true, preserveDeleted = false)
+    @Test
+    fun deletingUsingAnExistingProviderKeepsItsMessage() {
+        val series = repeatSeries().copy(baselineJson = "{}")
 
-        assertEquals(series, plan.taskToDelete)
-        assertEquals("已标记删除，下次同步时会从云端清单移除", plan.message)
-        assertNull(plan.updatedSeries)
+        assertEquals("已标记删除，下次同步时会从云端清单移除", taskDeletionMessage(series, preserveDeleted = false))
     }
 
     @Test

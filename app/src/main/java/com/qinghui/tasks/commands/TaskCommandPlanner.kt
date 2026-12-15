@@ -63,63 +63,20 @@ internal fun planCompletionUndo(completedTask: Task, rows: List<Task>): TaskEdit
     return TaskEditBatch(1, listOf(TaskRowEdit(root, updated)))
 }
 
-internal data class TaskSkipRepeatPlan(
-    val updatedSeries: Task,
-    val cancelTaskId: String,
-    val reminderTask: Task?,
-)
-
-internal fun planSkipRepeatOccurrence(task: Task, allTasks: List<Task>): TaskSkipRepeatPlan? {
-    val instanceDate = task.repeatInstanceDate ?: return null
-    val series = task.repeatSeriesId?.let { seriesId -> allTasks.firstOrNull { it.id == seriesId } } ?: return null
-    val updated = series.withRepeatInstanceSkipped(instanceDate)
-    return TaskSkipRepeatPlan(
-        updatedSeries = updated,
-        cancelTaskId = series.id,
-        reminderTask = updated.takeIf { it.hasReminderTimeConfiguration },
-    )
+/** Only the occurrence identity comes from the visible row. Validate it on the latest series. */
+internal fun planSkipRepeatOccurrence(task: Task, rows: List<Task>): TaskEditBatch {
+    val series = rows.singleOrNull()?.takeIf { it.id == task.repeatSeriesId && !it.deleted }
+        ?: return TaskEditBatch(0, emptyList())
+    val date = task.repeatInstanceDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?: return TaskEditBatch(0, emptyList())
+    if (series.repeatOccurrence(date) == null) return TaskEditBatch(0, emptyList())
+    return TaskEditBatch(1, listOf(TaskRowEdit(series, series.withRepeatInstanceSkipped(date.toString()))))
 }
 
-internal data class TaskDeletePlan(
-    val updatedSeries: Task?,
-    val taskToDelete: Task?,
-    val cancelTaskId: String,
-    val reminderTask: Task?,
-    val message: String,
-)
-
-internal fun planTaskDeletion(
-    task: Task,
-    allTasks: List<Task>,
-    deleteSeries: Boolean,
-    preserveDeleted: Boolean,
-): TaskDeletePlan {
-    val series = task.repeatSeriesId?.let { seriesId -> allTasks.firstOrNull { it.id == seriesId } }
-    val instanceDate = task.repeatInstanceDate
-    if (series != null && instanceDate != null && !deleteSeries) {
-        val updated = series.withRepeatInstanceSkipped(instanceDate)
-        return TaskDeletePlan(
-            updatedSeries = updated,
-            taskToDelete = null,
-            cancelTaskId = series.id,
-            reminderTask = updated.takeIf { it.hasReminderTimeConfiguration },
-            message = "已跳过本次重复任务",
-        )
-    }
-
-    val target = if (deleteSeries && series != null) series else task
-    val message = when {
-        target.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
-        preserveDeleted -> "已移到最近删除，下次同步时也会备份删除记录"
-        else -> "已移到最近删除"
-    }
-    return TaskDeletePlan(
-        updatedSeries = null,
-        taskToDelete = target,
-        cancelTaskId = target.id,
-        reminderTask = null,
-        message = message,
-    )
+internal fun taskDeletionMessage(current: Task, preserveDeleted: Boolean): String = when {
+    current.baselineJson.isNotBlank() -> "已标记删除，下次同步时会从云端清单移除"
+    preserveDeleted -> "已移到最近删除，下次同步时也会备份删除记录"
+    else -> "已移到最近删除"
 }
 
 internal data class OverdueTasksPlan(
