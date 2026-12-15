@@ -42,6 +42,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskPriority
+import com.qinghui.tasks.data.repeatOccurrences
+import com.qinghui.tasks.data.supportsRepeatExpansion
+import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhMatrixQuadrant
 import com.qinghui.tasks.design.QhMatrixSection
 import com.qinghui.tasks.design.QhSpacing
@@ -65,6 +68,24 @@ internal fun matrixQuadrant(task: Task, referenceDate: LocalDate): MatrixQuadran
         urgent -> MatrixQuadrant.NotImportantUrgent
         else -> MatrixQuadrant.NotImportantNotUrgent
     }
+}
+
+/** A series contributes one current actionable occurrence, not its stale template date. */
+internal fun matrixDisplayTask(task: Task, today: LocalDate): Task? {
+    if (task.deleted || task.completed || task.isAbandoned) return null
+    if (!task.supportsRepeatExpansion()) return task
+    val horizon = QhControlPolicy.filterOverdueLookbackDays.toLong()
+    val schedule = compareBy<Task> { it.scheduleDate }.thenBy { it.scheduleTime }.thenBy { it.id }
+    val previous = task.repeatOccurrences(today.minusDays(QhControlPolicy.filterOverdueRecentDays.toLong()), today)
+        .maxWithOrNull(schedule)
+        ?: task.repeatOccurrences(today.minusDays(horizon), today).maxWithOrNull(schedule)
+    // Once the latest due occurrence is completed, don't resurrect an older missed one in the matrix.
+    if (previous != null && !previous.completed && !previous.isAbandoned) return previous
+    val nextDay = today.plusDays(1)
+    val until = today.plusDays(horizon)
+    fun next(limit: Int) = task.repeatOccurrences(nextDay, until, maxInstances = limit)
+        .filter { !it.completed && !it.isAbandoned }.minWithOrNull(schedule)
+    return next(QhControlPolicy.filterOverdueRecentMaxInstances) ?: next(QhControlPolicy.filterOverdueMaxInstances)
 }
 
 @Composable

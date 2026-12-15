@@ -761,13 +761,17 @@ private fun QinghuiApp(
     val workspaceStatuses = kanbanStatuses
     val calendarFilterProject = calendarProjectId
     val calendarFilterTag = calendarTagId
+    val matrixProjection = if (mainSection == MainSection.Matrix) remember(tasks, today) {
+        tasks.mapNotNull { matrixDisplayTask(it, today) }
+    } else emptyList()
     fun computeVisibleTasks(
         targetTab: TaskTab,
         pageQuery: String,
         sort: TaskSortMode = TaskSortMode.Date,
         range: Pair<LocalDate, LocalDate> = calendarRange,
     ): List<Task> = visibleTasksForPage(
-        targetTab, workspaceTasks, workspaceProjects, workspaceStatuses, currentFilterCriteria, pageQuery, sort,
+        targetTab, if (targetTab == TaskTab.Matrix) matrixProjection else workspaceTasks,
+        workspaceProjects, workspaceStatuses, currentFilterCriteria, pageQuery, sort,
         range,
         if (targetTab == TaskTab.Matrix) matrixCategoryIds else calendarCategoryIds,
         if (targetTab == TaskTab.Matrix) matrixProjectId else calendarFilterProject,
@@ -827,7 +831,7 @@ private fun QinghuiApp(
         taskPageTasks + todayOverdueTasks.filter { it.matchesTaskQuery(taskQuery, projectsById, kanbanStatuses) }
     }
     val matrixPageTasks = remember(
-        tasks,
+        matrixProjection,
         matrixQuery,
         projects,
         kanbanStatuses,

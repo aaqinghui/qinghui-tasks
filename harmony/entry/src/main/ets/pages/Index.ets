@@ -152,6 +152,7 @@ import {
   CalendarMonthProjectionCache,
   calendarMonthTasksOnDate,
   filterMatrixTasksByCategories,
+  projectMatrixOccurrences,
   shiftMonth,
   shiftSelectedDateMonth
 } from '../data/CalendarMatrixLogic';
@@ -1987,8 +1988,13 @@ struct Index {
     this.openCompletedArchive();
   }
 
+  @Computed
+  get matrixProjection(): Task[] {
+    return projectMatrixOccurrences(this.tasks, todayIso());
+  }
+
   private matrixListTasks(): Task[] {
-    const tasks = filterTaskListsAndTags(this.tasks, this.matrixProjectId, this.matrixTagId);
+    const tasks = filterTaskListsAndTags(this.matrixProjection, this.matrixProjectId, this.matrixTagId);
     return this.matrixPriority === 'all' ? tasks : tasks.filter((task: Task) => task.priority === this.matrixPriority);
   }
 
@@ -2886,7 +2892,8 @@ struct Index {
       const categoryIds = this.matrixCategoryIds.slice();
       const priority = this.matrixPriority;
       return new CurrentTaskSearchScope((tasks: Task[]): Task[] => {
-        const scoped = filterMatrixTasksByCategories(filterTaskListsAndTags(tasks, projectId, tagId), categoryIds);
+        const scoped = filterMatrixTasksByCategories(
+          filterTaskListsAndTags(projectMatrixOccurrences(tasks, today), projectId, tagId), categoryIds);
         return sortTasks(scoped.filter((task: Task) => !task.deleted && !task.completed &&
           (priority === 'all' || task.priority === priority)), false);
       });

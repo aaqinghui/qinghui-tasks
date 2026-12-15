@@ -444,6 +444,43 @@ export function matrixQuadrant(task: Task, today: string): string {
   return 'notImportantNotUrgent';
 }
 
+// Match Android: inspect the latest due occurrence, then the next active one, not the template.
+export function projectMatrixOccurrences(tasks: Task[], today: string): Task[] {
+  const visible: Task[] = [];
+  const horizon = QhControlPolicy.filterOverdueLookbackDays;
+  for (const task of tasks) {
+    if (task.deleted || task.completed || task.kanbanStatus === 'abandoned') { continue; }
+    if (!supportsRepeatExpansion(task)) { visible.push(task); continue; }
+    let previous = repeatOccurrences(task, addDaysIso(today, -QhControlPolicy.filterOverdueRecentDays), today);
+    if (previous.length === 0) { previous = repeatOccurrences(task, addDaysIso(today, -horizon), today); }
+    let latest: Task | undefined = undefined;
+    for (const item of previous) {
+      if (latest === undefined || matrixScheduleOrder(item, latest) > 0) { latest = item; }
+    }
+    if (latest !== undefined && !latest.completed && latest.kanbanStatus !== 'abandoned') {
+      visible.push(latest);
+      continue;
+    }
+    const nextDay = addDaysIso(today, 1);
+    const until = addDaysIso(today, horizon);
+    let next = repeatOccurrences(task, nextDay, until, QhControlPolicy.filterOverdueRecentMaxInstances)
+      .filter((item: Task) => !item.completed && item.kanbanStatus !== 'abandoned');
+    if (next.length === 0) {
+      next = repeatOccurrences(task, nextDay, until, QhControlPolicy.filterOverdueMaxInstances)
+        .filter((item: Task) => !item.completed && item.kanbanStatus !== 'abandoned');
+    }
+    next.sort(matrixScheduleOrder);
+    if (next.length > 0) { visible.push(next[0]); }
+  }
+  return visible;
+}
+
+function matrixScheduleOrder(left: Task, right: Task): number {
+  if (left.scheduleDate !== right.scheduleDate) { return left.scheduleDate < right.scheduleDate ? -1 : 1; }
+  if (left.scheduleTime !== right.scheduleTime) { return left.scheduleTime < right.scheduleTime ? -1 : 1; }
+  return left.id === right.id ? 0 : (left.id < right.id ? -1 : 1);
+}
+
 function compareMatrixTasks(left: Task, right: Task): number {
   const leftDate = left.scheduleDate.length === 0 ? '9999-99-99' : left.scheduleDate;
   const rightDate = right.scheduleDate.length === 0 ? '9999-99-99' : right.scheduleDate;
