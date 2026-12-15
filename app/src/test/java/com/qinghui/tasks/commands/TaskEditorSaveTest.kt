@@ -37,4 +37,15 @@ class TaskEditorSaveTest {
         assertTrue(editorChangesReminderPlan(opened, opened.copy(dueTime = "16:00"), null))
         assertTrue(editorChangesReminderPlan(opened, opened.withCompletion(true), null))
     }
+
+    @Test
+    fun concurrentProjectMovesCannotMixProjectScopedFields() {
+        val moved = opened.copy(projectId = "other")
+        for (changed in listOf(opened.copy(tagIdsJson = """["private"]"""), opened.copy(kanbanStatus = "custom"))) {
+            assertThrows(IllegalStateException::class.java) { planTaskEditorSave(opened, changed, listOf(moved)) }
+            assertThrows(IllegalStateException::class.java) { planTaskEditorSave(opened, moved, listOf(changed)) }
+        }
+        val edited = opened.copy(note = "保留")
+        assertEquals(moved.copy(note = "保留"), planTaskEditorSave(opened, edited, listOf(moved)).edits.single().after)
+    }
 }

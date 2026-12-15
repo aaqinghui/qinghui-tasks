@@ -44,6 +44,13 @@ private fun mergeTaskEditorChanges(opened: Task, draft: Task, current: Task): Ta
         "日程时间",
     )
     val project = choose(opened.projectId, draft.projectId, current.projectId, "所属清单")
+    // Tags and board columns are scoped to a project. A move on one side invalidates
+    // edits to either field made in the other project, even if the original was empty.
+    fun Task.changedProjectFields() = tagIds != opened.tagIds || kanbanStatus != opened.kanbanStatus
+    if (draft.projectId != current.projectId &&
+        ((project != draft.projectId && draft.changedProjectFields()) ||
+            (project != current.projectId && current.changedProjectFields()))
+    ) error("所属清单已变更，当前修改尚未保存")
     val completed = choose(opened.completed, draft.completed, current.completed, "完成状态")
     val updated = current.copy(
         title = choose(opened.title, draft.title, current.title, "标题"),
