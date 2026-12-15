@@ -6,7 +6,7 @@ struct TaskEditorView: View {
     let projects: [TaskProject]
     let isExisting: Bool
     let onProjectUpdate: (TaskProject) -> Void
-    let onSave: (QinghuiTask) -> Void
+    let onSave: (QinghuiTask) -> Bool
     let onDelete: (QinghuiTask) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -17,9 +17,10 @@ struct TaskEditorView: View {
     @State private var hasReminder = false
     @State private var repeatType = ""
     @State private var showDeleteConfirmation = false
+    @State private var saveFailed = false
     private var isRepeatOccurrence: Bool { draft.repeatSeriesId != nil && draft.repeatInstanceDate != nil }
 
-    init(task: QinghuiTask, isExisting: Bool, categories: [TaskCategory], projects: [TaskProject], onProjectUpdate: @escaping (TaskProject) -> Void, onSave: @escaping (QinghuiTask) -> Void, onDelete: @escaping (QinghuiTask) -> Void) {
+    init(task: QinghuiTask, isExisting: Bool, categories: [TaskCategory], projects: [TaskProject], onProjectUpdate: @escaping (TaskProject) -> Void, onSave: @escaping (QinghuiTask) -> Bool, onDelete: @escaping (QinghuiTask) -> Void) {
         self.categories = categories
         self.projects = projects
         self.isExisting = isExisting
@@ -36,6 +37,9 @@ struct TaskEditorView: View {
         NavigationStack {
             Form {
                 Section("任务") {
+                    if saveFailed {
+                        Text("未能保存任务，输入内容仍保留。").foregroundStyle(.red)
+                    }
                     TextField("任务名称", text: $draft.title)
                     TextField("备注", text: $draft.note, axis: .vertical).lineLimit(2...5)
                     TextField("网页链接", text: $draft.url)
@@ -144,8 +148,8 @@ struct TaskEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         updateSerializedFields()
-                        onSave(draft)
-                        dismiss()
+                        if onSave(draft) { dismiss() }
+                        else { saveFailed = true }
                     }
                     .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

@@ -2,10 +2,11 @@ import SwiftUI
 
 struct QuickAddSheet: View {
     let destination: String
-    let onQuickAdd: (String) -> Void
+    let onQuickAdd: (String) -> Bool
     let onMore: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var saveFailed = false
 
     var body: some View {
         NavigationStack {
@@ -17,6 +18,9 @@ struct QuickAddSheet: View {
                 Text("添加到 \(destination)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if saveFailed {
+                    Text("未能保存任务，输入内容仍保留。").foregroundStyle(.red)
+                }
                 HStack {
                     Button("详细设置") {
                         let value = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -43,7 +47,7 @@ struct QuickAddSheet: View {
     private func saveQuickly() {
         let value = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        onQuickAdd(value)
-        dismiss()
+        if onQuickAdd(value) { dismiss() }
+        else { saveFailed = true }
     }
 }

@@ -51,8 +51,8 @@ final class TaskListModel {
     init() {
         do {
             let database = try SQLiteTaskStore(url: SQLiteTaskStore.defaultURL())
-            store = database
             let backup = try database.loadBackup()
+            store = database
             tasks = backup.tasks.filter { !$0.deleted }
             categories = backup.categories.filter { $0.deletedAt == nil }
             projects = backup.projects
@@ -107,27 +107,26 @@ final class TaskListModel {
         }
     }
 
-    func quickAdd(title: String, tab: TaskTab, date: Date, projectId: String) {
+    func quickAdd(title: String, tab: TaskTab, date: Date, projectId: String) -> Bool {
         let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
+        guard !cleaned.isEmpty else { return false }
         var task = QinghuiTask(title: cleaned)
         if tab == .today { task.dueDate = Self.dateString(date) }
         if tab == .lists && projectId != "全部" { task.projectId = projectId }
-        persist(task)
+        return persist(task)
     }
 
-    func save(_ task: QinghuiTask) {
+    func save(_ task: QinghuiTask) -> Bool {
         if let seriesId = task.repeatSeriesId,
            let instanceDate = task.repeatInstanceDate,
            let series = tasks.first(where: { $0.id == seriesId }) {
-            persist(series.withRepeatInstanceEdits(instanceDate, occurrence: task))
-            return
+            return persist(series.withRepeatInstanceEdits(instanceDate, occurrence: task))
         }
         var updated = task
         updated.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
         updated.dirty = true
-        persist(updated)
+        return persist(updated)
     }
 
     func synchronize(s3: S3ConnectionConfig?) async {
@@ -247,9 +246,14 @@ final class TaskListModel {
         return formatter.date(from: value)
     }
 
-    private func persist(_ task: QinghuiTask) {
+    @discardableResult
+    private func persist(_ task: QinghuiTask) -> Bool {
+        guard let store else {
+            errorMessage = "本地任务数据库不可用，修改未保存。"
+            return false
+        }
         do {
-            try store?.save(task)
+            try store.save(task)
             if task.deleted { tasks.removeAll { $0.id == task.id } }
             else if let index = tasks.firstIndex(where: { $0.id == task.id }) { tasks[index] = task }
             else { tasks.append(task) }
@@ -258,8 +262,10 @@ final class TaskListModel {
             if UserDefaults.standard.object(forKey: "sync.autoEnabled") == nil || UserDefaults.standard.bool(forKey: "sync.autoEnabled") {
                 Task { await syncFromSavedSettings() }
             }
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 

@@ -48,7 +48,6 @@ struct ContentView: View {
                     destination: quickAddDestination,
                     onQuickAdd: { title in
                         model.quickAdd(title: title, tab: tab, date: selectedDate, projectId: selectedProjectId)
-                        activeSheet = nil
                     },
                     onMore: { title in
                         editorTask = QinghuiTask(
@@ -71,7 +70,7 @@ struct ContentView: View {
                     categories: model.categories,
                     projects: model.projects.filter { !$0.archived },
                     onProjectUpdate: { model.saveProject($0) },
-                    onSave: { model.save($0); activeSheet = nil },
+                    onSave: { model.save($0) },
                     onDelete: { model.delete($0); activeSheet = nil }
                 )
             }
