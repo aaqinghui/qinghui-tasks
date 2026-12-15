@@ -2,13 +2,17 @@ package com.qinghui.tasks
 
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.viewModelScope
 import com.qinghui.tasks.commands.TaskCommandCoordinator
 import com.qinghui.tasks.commands.TaskCommandOutcome
 import com.qinghui.tasks.data.ProjectTag
@@ -19,6 +23,7 @@ import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskWorkspace
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,10 +35,57 @@ internal data class EditorRequest(
     val time: String = "",
 )
 
-internal class TaskEditorState {
+/** The write and its unconsumed result belong to the workspace, never to the old Activity. */
+internal class TaskSaveSession(private val scope: CoroutineScope) {
+    var saving by mutableStateOf(false)
+        private set
+    private var pending by mutableStateOf<Result<TaskCommandOutcome>?>(null)
+    val ready get() = pending != null
+
+    fun submit(write: suspend () -> TaskCommandOutcome) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            pending = try {
+                Result.success(write())
+            } catch (cancelled: CancellationException) {
+                saving = false
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+        }
+    }
+
+    fun take(): Result<TaskCommandOutcome>? {
+        val result = pending ?: return null
+        pending = null
+        saving = false
+        return result
+    }
+}
+
+@Composable
+internal fun TaskSaveResult(session: TaskSaveSession, failurePrefix: String, onSaved: (TaskCommandOutcome) -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val phase by lifecycle.currentStateAsState()
+    // A stopped page may already have saved its open-dialog flag. Leave the result
+    // pending until the resumed host can close that dialog and handle follow-up work.
+    LaunchedEffect(session, session.ready, phase) {
+        if (lifecycle.currentState != Lifecycle.State.RESUMED) return@LaunchedEffect
+        session.take()?.fold(onSaved) { error ->
+            Toast.makeText(context, "$failurePrefix：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+internal class TaskEditorState(scope: CoroutineScope) {
+    val save = TaskSaveSession(scope)
+    val quickSave = TaskSaveSession(scope)
     var request by mutableStateOf<EditorRequest?>(null)
         private set
-    var saving by mutableStateOf(false)
+    val saving get() = save.saving
     var session by mutableStateOf(0)
         private set
 
@@ -43,8 +95,8 @@ internal class TaskEditorState {
     fun close() { request = null }
 
     private fun open(value: EditorRequest) {
+        if (saving) return
         request = value
-        saving = false
         session++
     }
 }
@@ -52,11 +104,11 @@ internal class TaskEditorState {
 /** Keep the request and its original task revision alive across Activity recreation. */
 internal class TaskEditorSessionModel : ViewModel() {
     private var generation = Long.MIN_VALUE
-    private var editor = TaskEditorState()
+    private lateinit var editor: TaskEditorState
 
     fun forWorkspace(workspace: Long): TaskEditorState {
-        if (workspace != generation) {
-            editor = TaskEditorState()
+        if (!::editor.isInitialized || workspace != generation) {
+            editor = TaskEditorState(viewModelScope)
             generation = workspace
         }
         return editor
@@ -88,8 +140,10 @@ internal fun TaskEditorHost(
     val editorProjects = if (preset != null && stagedTags.isNotEmpty()) projects.map { project ->
         if (project.id == preset.projectId) project.copy(tags = project.tags + stagedTags) else project
     } else projects
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    TaskSaveResult(state.save, "保存失败") {
+        state.close()
+        onSave(it)
+    }
     key(state.session) {
         QhTaskEditor(
             initialTask = existing,
@@ -116,25 +170,13 @@ internal fun TaskEditorHost(
             onProjectTagsChanged = { id, tags -> onProjectTagsChanged(id, tags.filterNot { it.id in stagedTagIds }) },
             onSave = { value ->
                 if (state.saving) return@QhTaskEditor
-                state.saving = true
-                scope.launch {
-                    val operation = try {
-                        val edited = value.editTask(existing, preset?.dueDate ?: request.date)
-                        TaskWorkspace.edit(workspaceGeneration) {
-                            commands.saveFromEditor(
-                                existing, edited, stagedTags.takeIf { preset?.projectId == edited.projectId }.orEmpty(),
-                            )
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        Toast.makeText(context, "保存失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
-                        return@launch
-                    } finally {
-                        state.saving = false
+                state.save.submit {
+                    val edited = value.editTask(existing, preset?.dueDate ?: request.date)
+                    TaskWorkspace.edit(workspaceGeneration) {
+                        commands.saveFromEditor(
+                            existing, edited, stagedTags.takeIf { preset?.projectId == edited.projectId }.orEmpty(),
+                        )
                     }
-                    state.close()
-                    onSave(operation)
                 }
             },
             onDelete = { if (!state.saving) onDelete(it) },
