@@ -2545,29 +2545,34 @@ export class TaskRepository {
     return updated;
   }
 
-  async postponeTask(taskId: string, scheduleDate: string): Promise<boolean> {
-    const task = await this.getTask(taskId);
-    if (task === undefined) {
-      return false;
-    }
-    if (task.scheduleDate === scheduleDate) {
-      return true;
-    }
-    const updated = cloneTask(task);
-    const shift = task.scheduleDate.length > 0 && scheduleDate.length > 0
-      ? daysBetweenIso(task.scheduleDate, scheduleDate)
-      : 0;
-    updated.scheduleDate = scheduleDate;
-    if (updated.endDate.length > 0 && shift !== 0) {
-      updated.endDate = addDaysIso(updated.endDate, shift);
-    }
-    if (updated.endDate.length > 0 && updated.endDate < scheduleDate) {
-      updated.endDate = scheduleDate;
-    }
-    updated.updatedAt = Date.now();
-    updated.version = task.version + 1;
-    updated.dirty = true;
-    await this.updateTask(updated);
+  async postponeTask(displayed: Task, scheduleDate: string, generation: number): Promise<boolean> {
+    const originalDate = displayed.repeatInstanceDate;
+    const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task | undefined> => {
+      this.requireAccount(generation);
+      const before = (await this.transactionTasksById(transaction, [displayed.repeatSeriesId || displayed.id]))[0];
+      if (before === undefined || before.deleted) { return undefined; }
+      const current = originalDate.length > 0 ? repeatOccurrence(before, originalDate) : before;
+      if (current === undefined || current.completed || current.scheduleDate.length === 0 ||
+        current.scheduleDate >= scheduleDate || !sameSchedule(displayed, current)) {
+        return undefined;
+      }
+      const updated = cloneTask(current);
+      const shift = daysBetweenIso(current.scheduleDate, scheduleDate);
+      updated.scheduleDate = scheduleDate;
+      if (updated.endDate.length > 0) {
+        const end = addDaysIso(updated.endDate, shift);
+        updated.endDate = end < scheduleDate ? scheduleDate : end;
+      }
+      const now = Date.now();
+      // A projected occurrence has no row of its own: write only its exception on the series.
+      const next = originalDate.length > 0
+        ? withRepeatInstanceEdits(before, originalDate, updated, now, RepeatInstanceEditScope.timeSlot) : updated;
+      const result = withLocalTaskEdit(next, before, now);
+      await this.writeTaskChanges(transaction, [new TaskEditChange(before, result)]);
+      return result;
+    });
+    if (saved === undefined) { return false; }
+    this.notifyChanged(saved, 'postpone');
     return true;
   }
 

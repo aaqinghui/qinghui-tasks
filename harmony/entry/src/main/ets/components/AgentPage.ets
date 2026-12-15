@@ -183,11 +183,14 @@ export struct AgentPage {
   @Param keyboardMotionActive: boolean = false;
   @Param bottomChromeHeight: number = 0;
   @Param host: AgentRuntimeHost = AgentRuntimeHost.shared();
+  @Param workspaceGeneration: number = -1;
   @Param projectNames: Map<string, string> = new Map<string, string>();
   @Event onOpenTask: (id: string) => void = (id: string) => {};
   @Event onPageOpenChange: (open: boolean) => void = (_open: boolean) => {};
   @Event onComposerActiveChange: (active: boolean) => void = (_active: boolean) => {};
   @Local draft: string = '';
+  private draftConversationId: string = '';
+  private composerDrafts: Map<string, string> = new Map<string, string>();
   @Local snapshotView: AgentSnapshotView = new AgentSnapshotView();
   @Local markdownByMessage: Map<string, MarkdownBlock[]> = new Map<string, MarkdownBlock[]>();
   @Local streamingBlocks: MarkdownBlock[] = [];
@@ -256,6 +259,7 @@ export struct AgentPage {
     this.host.refreshExternalCalendar();
     this.applyMarkdownJson(this.host.markdownSnapshot());
     this.snapshotView = this.parseSnapshot();
+    this.loadConversationDraft();
     this.applyModelsJson();
     this.applyHistoryJson();
     if (this.host.approvalJson.length > 0) {
@@ -328,6 +332,31 @@ export struct AgentPage {
     if (!this.conversationOverflow) {
       this.scheduleFollow();
     }
+  }
+
+  @Monitor('workspaceGeneration')
+  onWorkspaceGenerationChanged(): void {
+    this.composerDrafts.clear();
+    this.host.clearComposerRecovery();
+    this.loadConversationDraft();
+  }
+
+  @Monitor('host.composerConversationId')
+  onComposerConversationChanged(): void {
+    this.loadConversationDraft();
+  }
+
+  private loadConversationDraft(): void {
+    this.draftConversationId = this.host.composerConversationId;
+    this.draft = this.composerDrafts.get(this.draftConversationId) ?? '';
+  }
+
+  private editConversationDraft(value: string): void {
+    const key = this.draftConversationId;
+    if (key.length === 0 || key !== this.host.composerConversationId || this.host.composerSwitching) { return; }
+    this.draft = value;
+    if (value.length === 0) { this.composerDrafts.delete(key); }
+    else { this.composerDrafts.set(key, value); }
   }
 
   @Monitor('host.markdownLatestJson')
@@ -424,11 +453,11 @@ export struct AgentPage {
     this.reloadProfiles();
   }
 
-  @Monitor('host.error')
-  onHostErrorChanged(): void {
-    if (this.host.error.length > 0 && this.catalogLoading) {
+  @Monitor('host.modelsError')
+  onModelsErrorChanged(): void {
+    if (this.host.modelsError.length > 0) {
       this.catalogLoading = false;
-      this.catalogError = this.host.error;
+      this.catalogError = this.host.modelsError;
     }
   }
 
@@ -852,7 +881,9 @@ export struct AgentPage {
   }
 
   private canCompose(): boolean {
-    return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready;
+    return this.host.hasModelConfig && this.host.online && !this.host.connecting && this.host.ready &&
+      !this.host.composerSwitching && this.host.composerConversationId.length > 0 &&
+      this.draftConversationId === this.host.composerConversationId;
   }
 
   private canSend(): boolean {
@@ -1060,32 +1091,29 @@ export struct AgentPage {
       return;
     }
     const text = this.draft;
+    if (!this.host.send(text)) { return; }
     this.host.error = '';
     this.selectionMessageId = '';
     this.followLatest = true;
     this.clearReadingAnchor();
-    this.draft = '';
-    this.host.send(text);
+    this.editConversationDraft('');
     this.scheduleFollow();
   }
 
   private applyPrompt(prompt: AgentPrompt): void {
+    if (!this.canCompose()) { return; }
     const content = prompt.content;
     if (this.draft.trim().length === 0) {
-      this.draft = content;
+      this.editConversationDraft(content);
     } else {
-      this.draft = `${this.draft.replace(/\s+$/, '')}\n${content}`;
+      this.editConversationDraft(`${this.draft.replace(/\s+$/, '')}\n${content}`);
     }
     requestQhInputFocus(this.getUIContext(), 'agent-composer');
   }
 
-  private lastUserText(): string {
-    for (let index = this.snapshotView.messages.length - 1; index >= 0; index -= 1) {
-      if (this.snapshotView.messages[index].user) {
-        return this.snapshotView.messages[index].text;
-      }
-    }
-    return '';
+  private canRecoverInput(): boolean {
+    return !this.host.composerSwitching && this.host.recoverableInput.length > 0 &&
+      this.draftConversationId === this.host.composerConversationId && this.draft.trim().length === 0;
   }
 
   private openLink(url: string): void {
@@ -1450,7 +1478,7 @@ export struct AgentPage {
         icon: 'add',
         label: '新会话',
         dark: this.dark,
-        isEnabled: this.host.hasModelConfig && !this.host.connecting,
+        isEnabled: this.host.hasModelConfig && !this.host.connecting && !this.host.composerSwitching,
         onTap: () => {
           this.clearFocusAndKeyboard();
           this.followLatest = true;
@@ -1717,7 +1745,7 @@ export struct AgentPage {
       Column({ space: QhSpacing.xxs }) {
         QhTextField({
           focusId: 'agent-composer',
-          value: this.draft,
+          value: this.host.composerSwitching ? '' : this.draft,
           placeholder: this.host.hasModelConfig ? '输入任务或问题' : '配置模型后开始',
           dark: this.dark,
           multiline: true,
@@ -1730,7 +1758,7 @@ export struct AgentPage {
             this.setComposerActive(true);
           },
           onFocusExited: () => { this.setComposerActive(false); },
-          onValueChange: (value: string) => { this.draft = value; },
+          onValueChange: (value: string) => { this.editConversationDraft(value); },
           onSubmit: () => { this.send(); }
         })
         Row({ space: QhSpacing.xs }) {
@@ -2117,25 +2145,25 @@ export struct AgentPage {
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).amber)
       }
-      if (this.host.error.length > 0) {
+      if (this.host.error.length > 0 || this.canRecoverInput()) {
         Row({ space: QhSpacing.xs }) {
-          Text(this.host.error)
+          Text(this.host.error || '本轮输入可恢复。')
             .layoutWeight(1)
             .fontSize(QhType.bodySmallSize)
             .fontColor(qhColors(this.dark).highRed)
-          QhTextButton({
-            label: '重试',
-            dark: this.dark,
-            isEnabled: this.canCompose() && this.lastUserText().length > 0,
-            onTap: () => {
-              const text = this.lastUserText();
-              if (text.length > 0) {
-                this.host.error = '';
-                this.followLatest = true;
-                this.host.send(text);
+          if (this.canRecoverInput()) {
+            QhTextButton({
+              label: '取回输入',
+              dark: this.dark,
+              onTap: () => {
+                const text = this.host.takeRecoverableInput();
+                if (text.length > 0) {
+                  this.editConversationDraft(text);
+                  this.host.error = '';
+                }
               }
-            }
-          })
+            })
+          }
         }
         .width('100%')
         .padding({ left: QhSpacing.md, right: QhSpacing.md })

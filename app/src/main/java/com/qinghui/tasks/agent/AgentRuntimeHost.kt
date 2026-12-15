@@ -132,11 +132,12 @@ class AgentRuntimeHost private constructor(context: Context) {
     }
 
     /** No-op until the runtime reports ready, so queued taps cannot start a half-initialized agent. */
-    fun send(text: String) {
-        if (text.isBlank()) return
-        if (!_state.value.ready || !_state.value.agentReady) return
+    fun send(text: String, conversationId: String, requestId: String): Boolean {
+        if (text.isBlank() || conversationId.isBlank() || currentConversationId != conversationId) return false
+        if (!_state.value.ready || !_state.value.agentReady || _state.value.awaitingReply || webView == null) return false
         _state.update { it.copy(awaitingReply = true) }
-        evaluate("window.QhAgent && window.QhAgent.send(${JSONObject.quote(text)})")
+        evaluate("window.QhAgent && window.QhAgent.send(${JSONObject.quote(text)}, ${JSONObject.quote(requestId)})")
+        return true
     }
 
     fun stopGeneration() {
@@ -370,8 +371,17 @@ class AgentRuntimeHost private constructor(context: Context) {
 
                     "agentApprovalResolved" -> lastApprovalJson = null
 
-                    "agentError" -> _state.update {
-                        it.copy(awaitingReply = false)
+                    "agentError" -> {
+                        val code = event.optString("code")
+                        if (code in setOf("NEW_CONVERSATION_FAILED", "CONVERSATION_OPEN_FAILED", "CONVERSATION_NOT_FOUND")) {
+                            // A failed switch leaves the last reported conversation on screen.
+                            currentConversationId = lastSnapshotJson?.let {
+                                JSONObject(it).optString("conversationId")
+                            }.orEmpty()
+                        }
+                        if (code != "MODELS_FAILED") {
+                            _state.update { it.copy(awaitingReply = false) }
+                        }
                     }
 
                     "agentReady" -> {

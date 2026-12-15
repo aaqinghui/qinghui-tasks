@@ -34,6 +34,18 @@ import { subscribeExternalCalendarChanged } from '../data/ExternalCalendarChange
 // All runtime pages must be loaded from this origin; do not add another navigation target.
 const FIXED_ORIGIN = 'https://qinghui.local/';
 
+class AgentSubmittedInput {
+  conversationId: string;
+  requestId: string;
+  text: string;
+
+  constructor(conversationId: string, requestId: string, text: string) {
+    this.conversationId = conversationId;
+    this.requestId = requestId;
+    this.text = text;
+  }
+}
+
 @ObservedV2
 export class AgentRuntimeHost {
   private static instance: AgentRuntimeHost | undefined = undefined;
@@ -48,6 +60,7 @@ export class AgentRuntimeHost {
   @Trace snapshotJson: string = '';
   @Trace approvalJson: string = '';
   @Trace modelsJson: string = '';
+  @Trace modelsError: string = '';
   @Trace historyJson: string = '';
   @Trace markdownLatestJson: string = '';
   @Trace hasModelConfig: boolean = false;
@@ -56,10 +69,17 @@ export class AgentRuntimeHost {
   @Trace connecting: boolean = true;
   @Trace online: boolean = true;
   @Trace awaitingReply: boolean = false;
+  @Trace composerConversationId: string = '';
+  @Trace composerSwitching: boolean = false;
+  @Trace recoverableInput: string = '';
 
   controller: webview.WebviewController = new webview.WebviewController();
   private fixedOriginLoaded: boolean = false;
   private currentConversationId: string = '';
+  private requestSequence: number = 0;
+  private submittedInput: AgentSubmittedInput | undefined = undefined;
+  private inputsToRecover: Map<string, string> = new Map<string, string>();
+  private pendingRunError: string = '';
   private toolExecutor: AgentToolExecutor | undefined = undefined;
   private abilityContext: common.UIAbilityContext | undefined = undefined;
   // Read-only external events are preloaded here because QhHost.callTool is synchronous and
@@ -118,7 +138,9 @@ export class AgentRuntimeHost {
         const conversationId = String(parsed.conversationId ?? '');
         if (conversationId.length > 0) {
           this.currentConversationId = conversationId;
+          this.setComposerConversation(conversationId);
         }
+        this.composerSwitching = false;
         this.lastEvent = 'agent ready';
       } else if (type === 'ready') {
         this.ready = true;
@@ -134,6 +156,7 @@ export class AgentRuntimeHost {
         const conversationId = String(parsed.conversationId ?? '');
         if (conversationId.length > 0) {
           this.currentConversationId = conversationId;
+          this.setComposerConversation(conversationId);
         }
         const snapshot = JSON.parse(message) as Record<string, Object>;
         const streamingText = String(snapshot.streamingText ?? '');
@@ -162,6 +185,17 @@ export class AgentRuntimeHost {
           this.awaitingReply = true;
           this.lastEvent = 'agent run';
         } else if (phase === 'settled' || phase === 'stopped' || phase === 'failed') {
+          const input = this.submittedInput;
+          if (input !== undefined && input.conversationId === conversationId &&
+            input.requestId === String(parsed.requestId ?? '')) {
+            if (phase === 'failed') {
+              this.keepSubmittedInput();
+              this.error = this.pendingRunError || '本轮未完成，可取回原输入。';
+            } else {
+              this.submittedInput = undefined;
+            }
+          }
+          this.pendingRunError = '';
           this.awaitingReply = false;
           this.rejectPendingApproval();
           this.approvalJson = '';
@@ -175,6 +209,7 @@ export class AgentRuntimeHost {
         this.lastEvent = 'agent approval resolved';
       } else if (type === 'agentModels') {
         this.modelsJson = message;
+        this.modelsError = '';
         this.lastEvent = 'agent models';
       } else if (type === 'agentTaskChanged') {
         this.taskChangedListeners.forEach((listener: () => void) => listener());
@@ -205,9 +240,28 @@ export class AgentRuntimeHost {
         this.historyJson = message;
         this.lastEvent = 'agent history';
       } else if (type === 'agentError') {
+        const code = String(parsed.code ?? '');
+        const detail = String(parsed.message ?? '助手暂时不可用');
+        if (code === 'MODELS_FAILED') {
+          this.modelsError = detail;
+          this.lastEvent = 'agent models error';
+          return;
+        }
+        if (code === 'RUN_FAILED' || code === 'RUN_UNANSWERED') {
+          this.pendingRunError = detail;
+          return;
+        }
+        if (code === 'NEW_CONVERSATION_FAILED' || code === 'CONVERSATION_OPEN_FAILED' ||
+          code === 'CONVERSATION_NOT_FOUND' || code === 'START_FAILED') {
+          this.currentConversationId = this.composerConversationId;
+          this.composerSwitching = false;
+        }
+        if (code === 'OFFLINE' || code === 'NOT_CONFIGURED') {
+          this.keepSubmittedInput();
+        }
         this.connecting = false;
         this.awaitingReply = false;
-        this.error = String(parsed.message ?? '助手暂时不可用');
+        this.error = detail;
         this.lastEvent = 'agent error';
       } else {
         this.lastEvent = message;
@@ -645,6 +699,7 @@ export class AgentRuntimeHost {
   }
 
   requestModels(): void {
+    this.modelsError = '';
     this.runJs('window.QhAgent && window.QhAgent.models()');
   }
 
@@ -739,12 +794,54 @@ export class AgentRuntimeHost {
     this.approvedOperations.delete(operationId);
   }
 
-  send(text: string): void {
-    if (text.trim().length === 0 || !this.ready) {
-      return;
+  private setComposerConversation(id: string): void {
+    if (this.composerConversationId !== id) {
+      this.error = '';
+      this.composerConversationId = id;
+      this.recoverableInput = this.inputsToRecover.get(id) ?? '';
     }
+  }
+
+  private keepSubmittedInput(): void {
+    const input = this.submittedInput;
+    if (input === undefined) { return; }
+    this.submittedInput = undefined;
+    this.inputsToRecover.set(input.conversationId, input.text);
+    if (input.conversationId === this.composerConversationId) { this.recoverableInput = input.text; }
+  }
+
+  clearComposerRecovery(): void {
+    this.submittedInput = undefined;
+    this.inputsToRecover.clear();
+    this.recoverableInput = '';
+    this.pendingRunError = '';
+  }
+
+  takeRecoverableInput(): string {
+    if (this.composerSwitching) { return ''; }
+    const text = this.recoverableInput;
+    this.inputsToRecover.delete(this.composerConversationId);
+    this.recoverableInput = '';
+    return text;
+  }
+
+  send(text: string): boolean {
+    const id = this.composerConversationId;
+    if (text.trim().length === 0 || !this.ready || this.awaitingReply || this.composerSwitching ||
+      id.length === 0 || id !== this.currentConversationId) {
+      return false;
+    }
+    const requestId = `qh-native-${Date.now()}-${++this.requestSequence}`;
+    this.submittedInput = new AgentSubmittedInput(id, requestId, text);
+    this.inputsToRecover.delete(id);
+    this.recoverableInput = '';
     this.awaitingReply = true;
-    this.runJs(`window.QhAgent && window.QhAgent.send(${JSON.stringify(text)})`);
+    if (!this.runJs(`window.QhAgent && window.QhAgent.send(${JSON.stringify(text)}, ${JSON.stringify(requestId)})`)) {
+      this.submittedInput = undefined;
+      this.awaitingReply = false;
+      return false;
+    }
+    return true;
   }
 
   stopGeneration(): void {
@@ -753,9 +850,14 @@ export class AgentRuntimeHost {
   }
 
   newConversation(): void {
+    if (this.composerSwitching || !this.ready) { return; }
+    this.composerSwitching = true;
     this.awaitingReply = false;
     this.currentConversationId = '';
-    this.runJs('window.QhAgent && window.QhAgent.newConversation()');
+    if (!this.runJs('window.QhAgent && window.QhAgent.newConversation()')) {
+      this.currentConversationId = this.composerConversationId;
+      this.composerSwitching = false;
+    }
   }
 
   requestHistory(): void {
@@ -763,12 +865,16 @@ export class AgentRuntimeHost {
   }
 
   openConversation(id: string): void {
-    if (id.length === 0) {
+    if (id.length === 0 || this.composerSwitching || !this.ready) {
       return;
     }
+    this.composerSwitching = true;
     this.awaitingReply = false;
     this.currentConversationId = id;
-    this.runJs(`window.QhAgent && window.QhAgent.openConversation(${JSON.stringify(id)})`);
+    if (!this.runJs(`window.QhAgent && window.QhAgent.openConversation(${JSON.stringify(id)})`)) {
+      this.currentConversationId = this.composerConversationId;
+      this.composerSwitching = false;
+    }
   }
 
   renameConversation(id: string, title: string): void {
@@ -841,6 +947,7 @@ export class AgentRuntimeHost {
     // and force the next onPageEnd to re-run the first-load path (reload rawfile + start).
     this.ready = false;
     this.awaitingReply = false;
+    this.composerSwitching = false;
     this.rendererRestarts += 1;
     this.approvalJson = '';
     this.modelsJson = '';
@@ -848,12 +955,14 @@ export class AgentRuntimeHost {
     this.fixedOriginLoaded = false;
   }
 
-  private runJs(script: string): void {
+  private runJs(script: string): boolean {
     try {
       this.controller.runJavaScript(script);
+      return true;
     } catch (error) {
       this.error = String(error);
       this.lastEvent = 'runJavaScript failed';
+      return false;
     }
   }
 }

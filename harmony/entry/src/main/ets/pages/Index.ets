@@ -166,6 +166,7 @@ import {
   shiftSelectedDateYear
 } from '../data/CalendarViewLogic';
 import {
+  addDaysIso,
   isValidIsoDate,
   withRepeatInstanceSkipped
 } from '../data/RepeatProjection';
@@ -260,7 +261,7 @@ struct Index {
   @Local hiddenFilters: string[] = [];
   private homeWorkspace: string = '';
   private readonly screenRefresh = new TaskScreenRefresh();
-  private homeGeneration: number = -1;
+  @Local homeGeneration: number = -1;
   @Local homeCategory: string = '';
   private drawerScrollY: number = 0;
   @Local accountLabel: string = '';
@@ -2292,17 +2293,26 @@ struct Index {
     if (this.viewData.overdue.length === 0) {
       return;
     }
+    const generation = this.homeGeneration;
+    const overdue = this.viewData.overdue.slice();
+    const targetDate = todayIso();
     let postponed = 0;
-    try {
-      for (let index = 0; index < this.viewData.overdue.length; index += 1) {
-        if (await TaskRepository.shared().postponeTask(this.viewData.overdue[index].id, todayIso())) {
+    for (const task of overdue) {
+      if (generation !== this.homeGeneration) { return; }
+      try {
+        if (await TaskRepository.shared().postponeTask(task, targetDate, generation)) {
           postponed += 1;
         }
+      } catch (error) {
+        // Keep the successful writes and show exactly how many rows did not move.
       }
+    }
+    if (generation === this.homeGeneration) {
       await this.reload();
-      this.showSnackbar(`已顺延 ${postponed} 个任务`, '');
-    } catch (error) {
-      this.showSnackbar('顺延失败，请重试。', '');
+      if (generation !== this.homeGeneration) { return; }
+      const skipped = overdue.length - postponed;
+      this.showSnackbar(skipped > 0 ? `已顺延 ${postponed} 个任务，${skipped} 个未顺延` :
+        `已顺延 ${postponed} 个任务`, '');
     }
   }
 
@@ -3172,7 +3182,8 @@ struct Index {
           page: this.taskAppearancePage(),
           dark: this.dark,
           onTap: () => {
-            this.openNewTaskEditor(todayIso());
+            const today = todayIso();
+            this.openNewTaskEditor(this.selectedView.type === TaskView.upcoming ? addDaysIso(today, 1) : today);
           }
         })
           .margin({ right: QhSpacing.md, bottom: QhSpacing.md })
@@ -3467,6 +3478,7 @@ struct Index {
             keyboardMotionActive: this.keyboardMotionActive,
             bottomChromeHeight: this.assistantBottomChromeHeight(),
             host: this.host,
+            workspaceGeneration: this.homeGeneration,
             projectNames: this.agentProjectNames(),
             onOpenTask: (taskId: string) => { this.openEditorById(taskId); },
             onPageOpenChange: (open: boolean) => { this.agentPageOpen = open; },

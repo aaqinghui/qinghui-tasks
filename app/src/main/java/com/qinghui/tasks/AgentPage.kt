@@ -119,6 +119,7 @@ private fun Modifier.clearFocusOnTap(
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentPage(
+    composerDrafts: AgentComposerDrafts,
     onOpenTask: (String) -> Unit = {},
     onTaskChanged: () -> Unit = {},
     onPageOpenChange: (Boolean) -> Unit = {},
@@ -153,7 +154,10 @@ internal fun AgentPage(
     var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
     var deleteConfirm by remember { mutableStateOf<AgentApprovalView?>(null) }
     var error by remember { mutableStateOf("") }
-    var draft by remember { mutableStateOf("") }
+    var conversationId by remember { mutableStateOf("") }
+    var switchingConversation by remember { mutableStateOf(false) }
+    var pendingRunError by remember { mutableStateOf("") }
+    val draft = if (switchingConversation) "" else composerDrafts.draft(conversationId)
     var subPage by remember { mutableStateOf<AgentSubPage?>(null) }
     var contextMessage by remember { mutableStateOf<AgentChatMessage?>(null) }
     var selectionMessageId by remember { mutableStateOf<String?>(null) }
@@ -253,6 +257,9 @@ internal fun AgentPage(
     fun applyEvent(event: JSONObject) {
         when (event.optString("type")) {
             "agentReady" -> {
+                val readyId = event.optString("conversationId")
+                if (readyId.isNotBlank()) conversationId = readyId
+                switchingConversation = false
                 configured = true
                 connecting = false
                 error = ""
@@ -275,6 +282,11 @@ internal fun AgentPage(
                 historyLoading = false
             }
             "agentSnapshot" -> {
+                val snapshotId = event.optString("conversationId")
+                if (snapshotId.isNotBlank() && snapshotId != conversationId) {
+                    conversationId = snapshotId
+                    error = ""
+                }
                 connecting = false
                 runStatus = event.optString("status", "idle")
                 messages = parseSnapshotMessages(event.optJSONArray("messages"))
@@ -288,6 +300,17 @@ internal fun AgentPage(
                     approval?.let { host.approveInRuntime(it.operationId, false) }
                     approval = null
                     deleteConfirm = null
+                }
+            }
+            "agentRun" -> {
+                val phase = event.optString("phase")
+                if (phase in setOf("failed", "settled", "stopped")) {
+                    val id = event.optString("conversationId")
+                    val matched = composerDrafts.finish(id, event.optString("requestId"), phase == "failed")
+                    if (matched && id == conversationId && phase == "failed") {
+                        error = pendingRunError.ifBlank { "本轮未完成，可取回原输入。" }
+                    }
+                    pendingRunError = ""
                 }
             }
             "agentMarkdown" -> {
@@ -349,9 +372,34 @@ internal fun AgentPage(
             }
             "agentTaskChanged" -> onTaskChanged()
             "agentError" -> {
+                val message = event.optString("message", "助手暂时不可用")
+                when (val code = event.optString("code")) {
+                    "MODELS_FAILED" -> {
+                        catalogLoading = false
+                        catalogError = message
+                        return
+                    }
+                    "RUN_FAILED", "RUN_UNANSWERED" -> {
+                        pendingRunError = message
+                        return
+                    }
+                    "NEW_CONVERSATION_FAILED", "CONVERSATION_OPEN_FAILED" -> switchingConversation = false
+                    "CONVERSATION_NOT_FOUND", "INVALID_ARGUMENT" -> {
+                        if (!switchingConversation && subPage == AgentSubPage.History) {
+                            historyLoading = false
+                            historyError = message
+                            return
+                        }
+                        switchingConversation = false
+                    }
+                    "OFFLINE", "NOT_CONFIGURED" -> if (!switchingConversation) {
+                        composerDrafts.rejectBeforeSubmit(conversationId)
+                    }
+                    else -> if (code == "START_FAILED") switchingConversation = false
+                }
                 connecting = false
                 runStatus = "idle"
-                error = event.optString("message", "助手暂时不可用")
+                error = message
                 historyLoading = false
                 historyError = error
                 catalogLoading = false
@@ -509,9 +557,10 @@ internal fun AgentPage(
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
                         conversationScroll.followLatest()
+                        switchingConversation = true
                         host.newConversation()
                     },
-                    enabled = configured && !connecting,
+                    enabled = configured && !connecting && !switchingConversation,
                 ) { QhIcon(Icons.Filled.Add, "新会话") }
                 QhMenu(
                     buttonDescription = "更多",
@@ -559,9 +608,14 @@ internal fun AgentPage(
                     prompts = promptItems,
                     onConfigure = { openPage(AgentSubPage.Settings) },
                     onPrompt = { prompt ->
-                        draft = if (draft.isBlank()) prompt.content else draft.trimEnd() + "\n" + prompt.content
-                        composerFocus.requestFocus()
-                        keyboardController?.show()
+                        if (!switchingConversation && conversationId.isNotBlank()) {
+                            composerDrafts.edit(
+                                conversationId,
+                                if (draft.isBlank()) prompt.content else draft.trimEnd() + "\n" + prompt.content,
+                            )
+                            composerFocus.requestFocus()
+                            keyboardController?.show()
+                        }
                     },
                     modifier = Modifier.fillMaxSize().clearFocusOnTap(focusManager, keyboardController),
                 )
@@ -689,28 +743,22 @@ internal fun AgentPage(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
             )
         }
-        if (error.isNotBlank()) {
+        if (error.isNotBlank() || (!switchingConversation && composerDrafts.canRestore(conversationId))) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = QhSpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    error,
+                    error.ifBlank { "本轮输入可恢复。" },
                     color = HighRed,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f),
                 )
-                QhTextButton(
-                    enabled = configured && hostState.agentReady && messages.any { it.user },
-                    onClick = {
-                        val lastUser = messages.lastOrNull { it.user }?.text.orEmpty()
-                        if (lastUser.isNotBlank()) {
-                            error = ""
-                            conversationScroll.followLatest()
-                            host.send(lastUser)
-                        }
-                    },
-                ) { Text("重试") }
+                if (!switchingConversation && composerDrafts.canRestore(conversationId)) {
+                    QhTextButton(onClick = {
+                        if (composerDrafts.restore(conversationId)) error = ""
+                    }) { Text("取回输入") }
+                }
             }
         }
         if (selectionMessageId != null) {
@@ -723,9 +771,10 @@ internal fun AgentPage(
         }
         AgentComposer(
             draft = draft,
-            onDraftChange = { draft = it },
+            onDraftChange = { if (!switchingConversation) composerDrafts.edit(conversationId, it) },
             configured = configured,
-            enabled = configured && online && !connecting && hostState.agentReady,
+            enabled = configured && online && !connecting && hostState.agentReady &&
+                !switchingConversation && conversationId.isNotBlank(),
             busy = runStatus != "idle" || hostState.awaitingReply || streaming != null,
             thinkingLabel = "思考·${AgentThinkingLevels.label(effectiveThinking)}",
             onThinkingClick = { thinkingMenuOpen = true },
@@ -735,11 +784,13 @@ internal fun AgentPage(
                 if (focused && conversationActive) conversationScroll.onInputFocused()
             },
             onSend = {
-                error = ""
-                selectionMessageId = null
-                conversationScroll.followLatest()
-                host.send(draft)
-                draft = ""
+                val requestId = java.util.UUID.randomUUID().toString()
+                if (!switchingConversation && host.send(draft, conversationId, requestId)) {
+                    composerDrafts.recordSend(conversationId, requestId, draft)
+                    error = ""
+                    selectionMessageId = null
+                    conversationScroll.followLatest()
+                }
             },
                 onStop = {
                     runStatus = "idle"
@@ -763,6 +814,7 @@ internal fun AgentPage(
                 host.requestHistory()
             },
             onOpen = { conversation ->
+                switchingConversation = true
                 host.openConversation(conversation.id)
                 conversationScroll.followLatest()
                 closePage()

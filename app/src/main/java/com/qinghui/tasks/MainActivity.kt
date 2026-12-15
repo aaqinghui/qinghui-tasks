@@ -366,6 +366,7 @@ private fun QinghuiApp(
     val newTaskDefaultDate = when {
         mainSection == MainSection.Calendar -> selectedDate
         mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
+        mainSection == MainSection.Tasks && taskTab == TaskTab.Upcoming -> LocalDate.now().plusDays(1).toString()
         else -> ""
     }
     var repeatEditChoice by remember { mutableStateOf<Task?>(null) }
@@ -377,6 +378,7 @@ private fun QinghuiApp(
     var managedResult by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var showCompletedTasks by rememberSaveable(workspaceGeneration) { mutableStateOf(false) }
     var agentPageOpen by remember { mutableStateOf(false) }
+    val agentComposerDrafts = remember(workspaceGeneration) { AgentComposerDrafts() }
     var showNewProject by remember { mutableStateOf(false) }
     var showNewCategory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<TaskProject?>(null) }
@@ -1138,7 +1140,7 @@ private fun QinghuiApp(
         navigation = drawerNav,
         // Gestures stay off while any overlay owns the back stack, so a swipe cannot open the drawer
         // underneath a dialog or full-screen child page.
-        gesturesEnabled = !organization.selecting && !searchOpen &&
+        gesturesEnabled = !organization.selecting && !searchOpen && !agentPageOpen &&
             !settingsShellState.navigation.isOpen &&
             !showCompletedTasks &&
             !showManagement && !planning.hasOpenPage && !templates.browsing,
@@ -1364,7 +1366,14 @@ private fun QinghuiApp(
                         onNavigate = drawerNav::open,
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
-                    MainSection.Assistant -> AgentPage(
+                    MainSection.Assistant -> if (showingSearch) {
+                        Column(Modifier.fillMaxSize()) {
+                            PlanningTopBar("搜索", ::closeSearch)
+                            SearchInputAndScope(searchText, true, ::updateSearchText, onScope = null)
+                            workspaceResults()
+                        }
+                    } else AgentPage(
+                        composerDrafts = agentComposerDrafts,
                         modifier = Modifier.consumeWindowInsets(innerPadding),
                         onOpenTask = { taskId ->
                             scope.launch {
@@ -1705,11 +1714,7 @@ private fun QinghuiApp(
 
     TaskEditorHost(
         state = editor, workspaceGeneration = workspaceGeneration,
-        fallbackDate = when {
-            mainSection == MainSection.Calendar -> selectedDate
-            mainSection == MainSection.Tasks && taskTab == TaskTab.Today -> Task.today()
-            else -> ""
-        },
+        fallbackDate = newTaskDefaultDate,
         fallbackProjectId = selectedProjectId.takeIf {
             mainSection == MainSection.Tasks && taskTab == TaskTab.Lists && it != "全部"
         } ?: "inbox",
