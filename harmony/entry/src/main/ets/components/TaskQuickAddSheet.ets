@@ -237,8 +237,13 @@ export struct TaskQuickAddSheet {
     if (this.parsed.dueDate.length > 0 && !this.dateSuppressed) {
       labels.push(formatLongDate(this.parsed.dueDate));
     }
-    if (this.parsed.reminderTime.length > 0 && !this.reminderSuppressed) {
-      labels.push(`${this.parsed.reminderTime} 提醒`);
+    const hasParsedTime = this.parsed.time.length > 0 && !this.dateSuppressed;
+    if (hasParsedTime) { labels.push(`${this.effectiveTime()} 日程`); }
+    if (hasParsedTime || (this.parsed.reminderTime.length > 0 && !this.reminderSuppressed)) {
+      // A clocked schedule is itself an alarm; explicit reminders add distinct times.
+      const times = new Set<string>([this.effectiveReminder(), this.effectiveTime()]);
+      times.delete('');
+      if (times.size > 0) { labels.push(`提醒 ${Array.from(times).join('、')}`); }
     }
     if (this.parsed.advanceIgnored) {
       labels.push('跨天提前提醒未启用');

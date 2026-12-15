@@ -272,7 +272,11 @@ internal fun QuickAddDialog(
             val recognition = buildList {
                 parsedDueDate?.let { add(todayDisplay(it)) }
                 parsedDueTime?.let { add("$it 日程") }
-                parsedReminderTime?.let { add("$it 提醒") }
+                if (parsedDueTime != null || parsedReminderTime != null) {
+                    // A clocked schedule is itself an alarm; keep this preview in sync with the saved slots.
+                    val times = listOf(effectiveReminderTime, effectiveDueTime).filter(String::isNotBlank).distinct()
+                    if (times.isNotEmpty()) add("提醒 ${times.joinToString("、")}")
+                }
                 if (parsedTitle.advanceIgnored) add("跨天提前提醒未启用")
                 parsedPriority?.let { add("${it.label}优先级") }
                 parsedTitle.projectName?.takeUnless { suppressParsedProject }?.let { name ->
