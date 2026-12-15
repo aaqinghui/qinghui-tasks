@@ -17,7 +17,6 @@ export struct QhDrawerHost {
   private motion: QhProgressMotion = new QhProgressMotion();
   private dragging: boolean = false;
   private dragStart: number = 0;
-  private sign: number = 0;
 
   private widthVp(): number { return Math.min(QhControlPolicy.drawerWidth, Math.max(1, this.viewport - QhControl.minTouch)); }
 
@@ -51,7 +50,8 @@ export struct QhDrawerHost {
     if (!finger) { return GestureJudgeResult.REJECT; }
     const x = finger.globalX - offset;
     if (this.open) {
-      return this.stripCanScroll(x, finger.globalY) ? GestureJudgeResult.REJECT : GestureJudgeResult.CONTINUE;
+      return offset < 0 && !this.stripCanScroll(x, finger.globalY)
+        ? GestureJudgeResult.CONTINUE : GestureJudgeResult.REJECT;
     }
     return this.canOpen && (this.progress > 0 || (offset > 0 && (this.anywhere || x <= QhControl.minTouch)))
       ? GestureJudgeResult.CONTINUE : GestureJudgeResult.REJECT;
@@ -59,15 +59,14 @@ export struct QhDrawerHost {
 
   private move(offset: number): void {
     if (!this.dragging) { return; }
-    if (this.sign === 0 && offset !== 0) { this.sign = this.open && offset > 0 ? -1 : 1; }
-    this.progress = Math.max(0, Math.min(1, this.dragStart + this.sign * offset / this.widthVp()));
+    this.progress = Math.max(0, Math.min(1, this.dragStart + offset / this.widthVp()));
   }
 
   private release(event: GestureEvent): void {
     if (!this.dragging) { return; }
     this.move(event.offsetX);
     this.dragging = false;
-    const speed = this.sign * event.velocityX;
+    const speed = event.velocityX;
     const threshold = Math.min(QhControlPolicy.drawerMaxFraction, QhControlPolicy.drawerClose / this.widthVp());
     const target = Math.abs(speed) >= QhControlPolicy.drawerFling ? speed > 0 :
       (this.open ? this.progress > 1 - threshold : this.progress >= threshold);
@@ -102,7 +101,7 @@ export struct QhDrawerHost {
     .onSizeChange((_old, size) => { this.viewport = Number(size.width); })
     .priorityGesture(PanGesture({ direction: PanDirection.Horizontal, distance: QhControlPolicy.drawerSlop }).tag('task-drawer-pan')
       .onActionStart((event: GestureEvent) => {
-        this.motion.cancel(); this.dragStart = this.progress; this.sign = 0; this.dragging = true; this.move(event.offsetX);
+        this.motion.cancel(); this.dragStart = this.progress; this.dragging = true; this.move(event.offsetX);
       })
       .onActionUpdate((event: GestureEvent) => { this.move(event.offsetX); })
       .onActionEnd((event: GestureEvent) => { this.release(event); })

@@ -978,7 +978,25 @@ struct Index {
       return true;
     }
     if (this.managerOrigin !== undefined) { this.returnToFilterManager(); return true; }
+    const root = this.mainSections[0] ?? MainSection.tasks;
+    if (this.activeSection !== root) {
+      this.selectMainSection(root);
+      return true;
+    }
     return false;
+  }
+
+  private selectMainSection(section: string): void {
+    if (this.searchOpen) { this.closeTaskSearch(); }
+    if (section !== this.activeSection) { this.leaveTaskPreview(); }
+    this.activeSection = section;
+    this.drawerOpen = false;
+    this.headerMenuOpen = false;
+    this.calendarDatePickerOpen = false;
+    if (this.contextFilterOpen) { this.closeContextFilter(); }
+    if (section === MainSection.calendar) {
+      this.ensureExternalCalendarWindow(false).catch(() => {});
+    }
   }
 
   // Window listeners are attached once per window; re-attaching would stack keyboard
@@ -3686,21 +3704,7 @@ struct Index {
           sections: this.mainSections,
           selectedSection: this.activeSection,
           dark: this.dark,
-          onSelect: (section: string) => {
-            if (this.searchOpen) { this.closeTaskSearch(); }
-            if (section !== this.activeSection) { this.leaveTaskPreview(); }
-            this.activeSection = section;
-            this.drawerOpen = false;
-            this.headerMenuOpen = false;
-            this.calendarDatePickerOpen = false;
-            if (this.contextFilterOpen) {
-              this.closeContextFilter();
-            }
-            if (section === MainSection.calendar) {
-              this.ensureExternalCalendarWindow(false).catch(() => {
-              });
-            }
-          }
+          onSelect: (section: string) => { this.selectMainSection(section); }
         })
       }
     }

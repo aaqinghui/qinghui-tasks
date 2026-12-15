@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,6 +118,7 @@ internal fun QhTaskRow(
     }
     var actionsExpanded by remember(task.id) { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
+    val rowPressed = rowInteraction.collectIsPressedAsState()
     val style = qhStyle(QhRole.Row)
     val rowBackgroundTarget = when {
         completionTransition -> GreenSoft
@@ -136,8 +139,14 @@ internal fun QhTaskRow(
                 .heightIn(min = QhControl.taskRowMinHeight)
                 .clip(shape)
                 .background(rowBackground)
+                .drawBehind {
+                    if (rowPressed.value && !completionPending) {
+                        drawRect(Blue.copy(alpha = QhOpacity.Pressed))
+                    }
+                }
                 .qhKeyboardFocusRing(shape, checkboxBackground)
                 .combinedClickable(
+                    enabled = !completionPending,
                     interactionSource = rowInteraction,
                     indication = null,
                     onClick = {
@@ -326,16 +335,12 @@ internal fun QhTaskRow(
                             )
                         }
                         if (selectionChecked == null && !completionPending && task.url.isNotBlank()) {
-                            QhIcon(
-                                QhIcons.Filled.Link,
-                                contentDescription = "打开任务链接",
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { openTaskUrl(context, task.url) }
-                                    .padding(QhSpacing.xxs),
-                                tint = Blue,
-                                size = QhIconSize.sm,
-                            )
+                            QhIconButton(onClick = { openTaskUrl(context, task.url) }) {
+                                QhIcon(
+                                    QhIcons.Filled.Link, contentDescription = "打开任务链接",
+                                    tint = Blue, size = QhIconSize.sm,
+                                )
+                            }
                         }
                     }
                 }

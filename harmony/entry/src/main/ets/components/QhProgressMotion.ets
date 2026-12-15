@@ -1,4 +1,5 @@
 import { AnimatorResult, UIContext } from '@kit.ArkUI';
+import { accessibility } from '@kit.AccessibilityKit';
 
 // A direct drag writes its fraction immediately. Only travel after release uses an animator.
 export class QhProgressMotion {
@@ -13,7 +14,10 @@ export class QhProgressMotion {
   settle(ui: UIContext, from: number, to: number, duration: number, easing: string,
     frame: (value: number) => void, finish: () => void = () => {}): void {
     this.cancel();
-    if (from === to || duration <= 0) { frame(to); finish(); return; }
+    // Direct manipulation remains continuous. Reduced motion only skips the post-release travel.
+    if (from === to || duration <= 0 || accessibility.isAnimationReduceEnabledSync()) {
+      frame(to); finish(); return;
+    }
     const run = ui.createAnimator({ begin: from, end: to, duration: Math.ceil(duration * Math.abs(to - from)),
       easing: easing, delay: 0, fill: 'forwards', direction: 'normal', iterations: 1 });
     this.active = run;

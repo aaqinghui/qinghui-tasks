@@ -1142,6 +1142,7 @@ private fun QinghuiApp(
         // underneath a dialog or full-screen child page.
         gesturesEnabled = !organization.selecting && !searchOpen && !agentPageOpen &&
             !settingsShellState.navigation.isOpen &&
+            (mainSection != MainSection.Calendar || calendarViewMode in setOf(CalendarViewMode.List, CalendarViewMode.Year)) &&
             !showCompletedTasks &&
             !showManagement && !planning.hasOpenPage && !templates.browsing,
         drawerContent = {

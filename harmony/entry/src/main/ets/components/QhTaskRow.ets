@@ -23,7 +23,7 @@ import { canonicalBoardColumn, visibleBoardColumns } from '../data/TaskBoardLogi
 import { taskScheduleLabel } from '../data/TaskLogic';
 import { ChecklistItem, decodeChecklistItems } from '../data/TaskJson';
 import { QhIcon } from './QhIcon';
-import { QhTaskCheckbox } from './QhPrimitives';
+import { QhIconButton, QhTaskCheckbox } from './QhPrimitives';
 import { taskDragRowId } from './TaskListReorder';
 import { QhInteractionRules } from '../interaction/QhInteractionRules';
 
@@ -60,6 +60,9 @@ export struct QhTaskRow {
   @Event onRepeatAction: () => void = () => {};
   @Local repeatMenuOpen: boolean = false;
   @Local reduceMotion: boolean = false;
+  @Local rowPressed: boolean = false;
+  private touchX: number = 0;
+  private touchY: number = 0;
   private longPressTriggered: boolean = false;
 
   aboutToAppear(): void {
@@ -307,11 +310,11 @@ export struct QhTaskRow {
                   this.metaText(this.tagText(), qhRoleColors(this.dark, this.appearancePage, 'row').primary)
                 }
                 if (!this.selectionMode && !this.completionPending && this.task.url.trim().length > 0) {
-                  Row() {
-                    QhIcon({ name: 'link', iconSize: QhControl.iconSm,
-                      color: qhRoleColors(this.dark, this.appearancePage, 'row').primary })
-                  }.padding(QhSpacing.xxs).focusable(true).accessibilityRole(AccessibilityRoleType.BUTTON)
-                    .accessibilityText('打开任务链接').onClick(() => { this.openTaskLink(); })
+                  QhIconButton({
+                    icon: 'link', iconSize: QhControl.iconSm, dark: this.dark,
+                    iconColor: qhRoleColors(this.dark, this.appearancePage, 'row').primary,
+                    label: '打开任务链接', onTap: () => { this.openTaskLink(); }
+                  })
                 }
               }
               .width('100%')
@@ -358,6 +361,18 @@ export struct QhTaskRow {
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) {
             this.longPressTriggered = false;
+            const finger = event.touches[0];
+            this.touchX = finger?.x ?? 0;
+            this.touchY = finger?.y ?? 0;
+            this.rowPressed = !this.completionPending && finger !== undefined;
+          } else if (event.type === TouchType.Move && this.rowPressed) {
+            const finger = event.touches[0];
+            if (finger === undefined || Math.abs(finger.x - this.touchX) > QhSpacing.xs ||
+              Math.abs(finger.y - this.touchY) > QhSpacing.xs) {
+              this.rowPressed = false;
+            }
+          } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+            this.rowPressed = false;
           }
         })
         .gesture(
@@ -367,6 +382,7 @@ export struct QhTaskRow {
                 return;
               }
               this.longPressTriggered = true;
+              this.rowPressed = false;
               if (!this.selectionMode) {
                 this.onQuickActions();
               }
@@ -394,7 +410,7 @@ export struct QhTaskRow {
       .width('100%')
       .backgroundColor(this.completionTransition
         ? qhColors(this.dark).greenSoft
-        : (this.selected || this.dragging
+        : (this.selected || this.dragging || this.rowPressed
           ? qhRoleColors(this.dark, this.appearancePage, 'row').primarySoft : qhColors(this.dark).transparent))
       .animation({ duration: this.reduceMotion ? 0 : QhMotion.standardMs, curve: Curve.EaseOut })
       if (this.showDivider && qhAppearance(this.appearancePage).layout('divider') === 'inset') {
