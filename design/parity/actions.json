@@ -73,7 +73,8 @@
         "QhCalendarPageHeader(",
         "QhCalendarWeekRow(",
         "QhSettingsSurface {",
-        "QhTextButton("
+        "QhTextButton(",
+        "QhAgentComposerAction("
       ],
       "harmony": [
         "this.templateForm(",
@@ -93,16 +94,19 @@
         "QhCalendarListView({",
         "QhCalendarAgenda({",
         "QhSettingsSurface({",
-        "QhTextButton({"
+        "QhTextButton({",
+        "QhAgentComposerAction({"
       ]
     },
     "menu": {
       "android": [
         "QhDropdownMenu(",
-        "QhMenu("
+        "QhMenu(",
+        "QhAgentModelMenu("
       ],
       "harmony": [
-        "QhMenu({"
+        "QhMenu({",
+        "QhAgentModelMenu({"
       ]
     },
     "windowPage": {
@@ -183,6 +187,49 @@
     "controls"
   ],
   "actions": {
+    "agent.composer": {
+      "label": "助手会话 → 输入、发送或停止",
+      "scene": "assistant",
+      "presentation": "inline",
+      "android": [
+        ["AgentPage.kt#AgentPage", "AgentComposer("],
+        ["AgentPageSections.kt#AgentComposer", "QhAgentComposerAction("]
+      ],
+      "harmony": [
+        ["components/AgentPage.ets#AgentPage.chatPage", "this.composer()"],
+        ["components/AgentPage.ets#AgentPage.composer", "QhAgentComposerAction({"]
+      ],
+      "guards": {
+        "android": [
+          ["AgentPageSections.kt#AgentComposer", "ImeAction.Send", "if (enabled && !busy && draft.isNotBlank()) onSend()"],
+          ["design/QhAgentComposerAction.kt#QhAgentComposerAction", ".defaultMinSize(minWidth = QhControl.minTouch, minHeight = QhControl.minTouch)", "enabled = active", "role = Role.Button"]
+        ],
+        "harmony": [
+          ["components/AgentPage.ets#AgentPage.composer", "focusId: 'agent-composer'", "isEnabled: this.canSend()"],
+          ["components/QhPrimitives.ets#QhAgentComposerAction.build", ".constraintSize({ minWidth: QhControl.minTouch, minHeight: QhControl.minTouch })", ".enabled(this.active())", ".fontSize(QhType.labelMediumSize)"]
+        ]
+      }
+    },
+    "agent.models": {
+      "label": "助手会话 → 模型菜单继承本页布局",
+      "scene": "assistant",
+      "presentation": "menu",
+      "android": [
+        ["AgentPage.kt#AgentPage", "QhAgentModelMenu("]
+      ],
+      "harmony": [
+        ["components/AgentPage.ets#AgentPage.topBar", "QhAgentModelMenu({"]
+      ],
+      "guards": {
+        "android": [
+          ["design/QhAgentModelMenu.kt#QhAgentModelMenu", "if (qhMenuUsesBottom()) {", "QhAnchoredMenuWindow("]
+        ],
+        "harmony": [
+          ["components/QhAgentModelMenu.ets#QhAgentModelMenu.usesPopup", "qhAppearance(this.appearancePage).layout('menupos')"],
+          ["components/QhAgentModelMenu.ets#QhAgentModelMenu.build", ".bindPopup(", ".bindSheet("]
+        ]
+      }
+    },
     "agent.messageMenu": {
       "label": "助手消息 → 长按复制或选择文本",
       "scene": "assistant",
@@ -207,7 +254,13 @@
           "components/QhDialogWindow.ets#QhDialogWindow.show",
           "openCustomDialog("
         ]
-      ]
+      ],
+      "guards": {
+        "harmony": [
+          ["components/AgentPage.ets#AgentPage.contextMenuPanel", "QhDialogWindowBody({ themePage: this.appearancePage"],
+          ["components/AgentPage.ets#AgentPage.openContextMenu", "this.canOpenAuxiliaryDialog()", "QhDialogResult.Failed"]
+        ]
+      }
     },
     "agent.settings": {
       "label": "助手 → 助手设置",
@@ -363,7 +416,15 @@
           "components/QhDialogWindow.ets#QhDialogWindow.show",
           "openCustomDialog("
         ]
-      ]
+      ],
+      "guards": {
+        "harmony": [
+          ["components/AgentPage.ets#AgentPage.approvalPanel", "QhDialogWindowBody({ themePage: this.appearancePage"],
+          ["components/AgentPage.ets#AgentPage.openApprovalWindow", "this.approvalWindow.isActive()", "QhDialogResult.Failed"],
+          ["components/AgentPage.ets#AgentPage.onApprovalWindowClosed", "this.isCurrentApproval(operationId)", "this.openDeleteWindow(operationId)"],
+          ["components/QhDialogLifecycle.ets#QhDialogLifecycle.show", "attempt.closeRequested", "QhDialogResult.Cancelled", "QhDialogResult.Failed"]
+        ]
+      }
     },
     "template.browse": {
       "label": "清单菜单 → 模板库",

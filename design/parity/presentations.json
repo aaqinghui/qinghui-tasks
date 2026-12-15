@@ -1,5 +1,37 @@
 {
   "version": 1,
+  "appearanceBindings": {
+    "assistant": {
+      "android": [
+        ["main/java/com/qinghui/tasks/MainActivity.kt", "MainSection.Assistant -> \"assistant\""],
+        ["main/java/com/qinghui/tasks/MainActivity.kt", "QhAppearanceScene(sectionScene(activeSection))"],
+        ["main/java/com/qinghui/tasks/design/QhAgentModelMenu.kt", "qhMenuUsesBottom()"]
+      ],
+      "harmony": [
+        ["components/AgentPage.ets", "@Provider('qhAppearancePage') appearancePage: string = 'assistant'"],
+        ["components/QhDialogWindow.ets", "@Require @Param themePage: string"],
+        ["components/QhDialogWindow.ets", "this.appearancePage = this.themePage"],
+        ["components/QhAgentModelMenu.ets", "qhAppearance(this.appearancePage).layout('menupos')"]
+      ]
+    },
+    "editor": {
+      "android": [
+        ["main/java/com/qinghui/tasks/QhTaskEditor.kt", "QhAppearanceScene(\"editor\")"]
+      ],
+      "harmony": [
+        ["pages/TaskEditorPage.ets", "@Provider('qhAppearancePage') appearancePage: string = 'editor'"]
+      ]
+    },
+    "filter": {
+      "android": [
+        ["main/java/com/qinghui/tasks/MainActivity.kt", "QhAppearanceScene(\"filter\")"]
+      ],
+      "harmony": [
+        ["components/ContextFilterSheet.ets", "this.appearancePage = this.showPriority ? 'matrix' : 'calendar'"],
+        ["components/ContextFilterSheet.ets", "page: this.appearancePage"]
+      ]
+    }
+  },
   "presentations": {
     "taskHome": {
       "name": "侧栏日程范围",
@@ -632,12 +664,8 @@
     ]
   },
   "harmonyOverlayTokens": {
-    "scrim": [
-      "components/QhAgentModelMenu.ets",
-      "components/QhDialogWindow.ets",
-      "components/QhMenu.ets",
-      "components/QhModalBackdrop.ets"
-    ]
+    "scrim": [],
+    "drawerScrim": ["components/QhDrawerHost.ets"]
   },
   "singleInstances": {
     "android": [
@@ -672,6 +700,13 @@
         "components/QhModalFrame.ets",
         "components/QhTaskDetailSheet.ets",
         "pages/Gallery.ets"
+      ],
+      "qhScrimColor": [
+        "components/QhAgentModelMenu.ets",
+        "components/QhDialogWindow.ets",
+        "components/QhMenu.ets",
+        "components/QhModalBackdrop.ets",
+        "theme/QinghuiTheme.ets"
       ],
       "QhContentDialog": [
         "components/QhExternalCalendar.ets",

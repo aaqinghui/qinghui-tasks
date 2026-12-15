@@ -40,6 +40,7 @@
 `scrimAlpha(surface)`、`scrimTintsStatusBar(surface)`、`scrimTintsNavigationBar(surface)` 和
 `scrimMillis`。覆盖标记表示该边的背景是否随遮罩变暗。侧栏只覆盖目标页露出的部分。
 Android 使用全屏窗口，鸿蒙以透明系统栏显示同一层窗口遮罩或扩展后的页内背景。图标颜色仍由主题决定。
+鸿蒙页内宿主与原生窗口通过 `qhScrimColor(role)` 消费同一生成值，不另写 rgba 暗度。抽屉使用 `drawer` 角色；任务详情仍以独立的 `taskDetail` 暗度和展开进度绘制，不套普通表单遮罩。
 
 ## 2. 问题与修复结论
 

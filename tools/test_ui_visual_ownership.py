@@ -33,6 +33,26 @@ class QhVisualOwnershipTest(unittest.TestCase):
                 next(iter(current_usage(root)["android"])),
             )
 
+    def test_fully_qualified_android_material_widget_without_an_import_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "app/src/main/java/com/qinghui/tasks/Page.kt"
+            page.parent.mkdir(parents=True)
+            page.write_text(
+                "fun Page() { androidx.compose.material3.Button(onClick = {}) {} }\n", encoding="utf-8",
+            )
+            self.assertEqual({"Button": 1}, next(iter(current_usage(root)["android"].values())))
+
+    def test_harmony_visual_literals_cannot_bypass_theme_roles(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "harmony/entry/src/main/ets/pages/Page.ets"
+            page.parent.mkdir(parents=True)
+            page.write_text("build() { Text('标题').fontColor('#FF4433') }\n", encoding="utf-8")
+            self.assertTrue(any("主题角色" in error for error in hard_rule_errors(root)))
+            page.write_text("build() { Text('标题').fontColor(qhColors(this.dark).ink) }\n", encoding="utf-8")
+            self.assertFalse(hard_rule_errors(root))
+
     def test_loader_must_live_in_qh_spinner(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

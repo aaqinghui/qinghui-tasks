@@ -101,8 +101,6 @@ def android_usage(root):
         for full, symbol, alias in IMPORT.findall(text):
             if symbol in ANDROID_MATERIAL:
                 local_names.add(alias or symbol)
-        if not local_names:
-            continue
         code = clean_code(re.sub(r"^\s*import\s+.*$", "", text, flags=re.MULTILINE))
         found = {}
         for name in local_names:
@@ -114,7 +112,7 @@ def android_usage(root):
                 found[name] = count
         for symbol in ANDROID_MATERIAL:
             count = len(re.findall(
-                r'androidx\.compose\.material3\.' + re.escape(symbol) + r'\s*\(',
+                r'\bandroidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*' + re.escape(symbol) + r'\s*\(',
                 code,
             ))
             if count:
@@ -160,6 +158,16 @@ def hard_rule_errors(root):
             continue
         if re.search(r'\bProgress\s*\(', clean_code(path.read_text(encoding="utf-8"))):
             errors.append(f"{relative(root, path)}：只允许 QhProgress 使用原生 Progress")
+
+    visual_color = re.compile(r"""\.\s*(?:backgroundColor|fontColor|borderColor)\s*\(\s*['"]#[0-9a-fA-F]{6,8}['"]""")
+    for prefix in ("pages", "components"):
+        for path in (harmony_root / prefix).rglob("*.ets"):
+            code = LEXEMES.sub(
+                lambda match: " " if match.group(0).startswith(("//", "/*")) else match.group(0),
+                path.read_text(encoding="utf-8"),
+            )
+            if visual_color.search(code):
+                errors.append(f"{relative(root, path)}：界面前景、背景和描边直接用十六进制颜色，请使用 Qh 主题角色")
 
     owner = root / "app/src/main/java/com/qinghui/tasks/design/QhProgress.kt"
     android_root = root / "app/src/main/java/com/qinghui/tasks"

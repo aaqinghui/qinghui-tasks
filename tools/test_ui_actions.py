@@ -6,7 +6,7 @@ from check_ui_actions import SOURCE_DIRS, function_body, tokens, verify_actions,
 
 
 class ActionWiringTest(unittest.TestCase):
-    def verify(self, source, presentation='formDialog', root_kind='formDialog'):
+    def verify(self, source, presentation='formDialog', root_kind='formDialog', guards=()):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / SOURCE_DIRS['android']
@@ -17,7 +17,8 @@ class ActionWiringTest(unittest.TestCase):
                               'childPage': {'android': ['QhChildPageHost(']}},
                     'actions': {'save': {'label': '保存为模板', 'scene': 'save', 'sceneRoot': True,
                                          'presentation': presentation,
-                                         'android': [['Projects.kt#Projects', 'if (save) {', 'QhAlertDialog(']]}}}
+                                         'android': [['Projects.kt#Projects', 'if (save) {', 'QhAlertDialog(']],
+                                         'guards': {'android': guards}}}}
             return verify_actions(root, 'android', contract, spec)
 
     def test_checks_branch_and_alias(self):
@@ -25,6 +26,12 @@ class ActionWiringTest(unittest.TestCase):
         self.assertEqual(self.verify(code), [])
         self.assertTrue(self.verify(code, root_kind='childPage'))
         self.assertTrue(self.verify(code, presentation='childPage', root_kind='childPage'))
+
+    def test_native_window_call_alone_cannot_satisfy_a_declared_failure_guard(self):
+        code = 'fun Projects() { if (save) { QhAlertDialog() }; onFailure { showRetry() } }'
+        guards = [['Projects.kt#Projects', 'onFailure {', 'showRetry()']]
+        self.assertEqual(self.verify(code, guards=guards), [])
+        self.assertIn('缺少动作保护', self.verify(code.replace('showRetry()', 'showOther()'), guards=guards)[0])
 
     def test_blank_tap_and_system_back_are_independent(self):
         android = tokens('QhBottomFormHost(onDismiss = onDismiss, dismissOnBackdrop = false) { Content() }')

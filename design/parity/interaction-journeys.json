@@ -145,13 +145,19 @@
     },
     "assistant": {
       "scene": "assistant",
-      "actions": ["agent.history", "agent.settings", "agent.prompts", "agent.systemPrompt", "agent.tools"],
+      "actions": ["agent.composer", "agent.models", "agent.messageMenu", "agent.approval", "agent.history",
+        "agent.settings", "agent.prompts", "agent.systemPrompt", "agent.tools"],
       "observations": [
         "列表在尾部时点输入，键盘升起途中和停稳后均可见长回复末尾",
         "向上阅读历史时点输入，键盘升起和收起保持阅读位置",
         "收起键盘使列表已经回到末尾时，再次点输入仍能看到末尾",
         "系统返回收起键盘期间标题栏固定，收起后仍在当前会话且草稿保留",
-        "惯性滚动时进入历史记录或助手设置，返回首帧沿用退出时的位置和草稿"
+        "惯性滚动时进入历史记录或助手设置，返回首帧沿用退出时的位置和草稿",
+        "输入为空时发不了；200% 字号下停止文字仍能读清，两个状态均可被读屏识别",
+        "全局仍用锚定、仅给助手设置底部菜单后，助手模型菜单从底部打开，关闭返回模型按钮",
+        "轻触和滑过回复不弹菜单；长按后只打开一个消息菜单，可复制，关闭不改变列表位置",
+        "审批窗口打不开时保留原操作并可重试或拒绝；删除确认须等审批面板消失，不叠两层；切换页面不留旧窗口",
+        "同一主题的浅色、深色、只覆盖助手三组状态分别核对状态文案对比度、面板遮罩和导航栏边缘"
       ]
     },
     "calendar": {

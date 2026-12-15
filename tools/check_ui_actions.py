@@ -180,6 +180,12 @@ def verify_actions(root, platform, presentations, spec):
                 else:
                     prefix = tokens(expected)[len(tokens(FORM)):]
                     registered_forms.update((filename, args) for args in form_arguments(words) if args[:len(prefix)] == prefix)
+            for guard_unit, *markers in action.get('guards', {}).get(platform, ()):
+                guard_file, guard_name = guard_unit.rsplit('#', 1)
+                body = function_body(base / guard_file, guard_name)
+                for marker in markers:
+                    if not locations(body, marker):
+                        raise ValueError(f'{guard_unit} 缺少动作保护：{marker}')
         except (KeyError, ValueError, IndexError, OSError) as error:
             errors.append(f'{key}（{action.get("label", key)}）：{error}')
     if platform == 'android':

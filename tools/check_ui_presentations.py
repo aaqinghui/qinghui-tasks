@@ -7,7 +7,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from check_ui_actions import verify_actions
+from check_ui_actions import locations, tokens, verify_actions
 from generate_ui_interactions import verify as verify_interaction_rules
 from ui_journeys import load as load_journeys
 
@@ -32,7 +32,7 @@ def invokes(source, symbol):
 
 # A picker or confirm owns its mask. Look only at the preceding sibling's modifiers.
 DUPLICATE_MASK = re.compile(
-    r'\.backgroundColor\(\s*qhColors\([^)]*\)\.scrim\s*\)'
+    r'\.backgroundColor\(\s*(?:qhColors\([^)]*\)\.scrim|qhScrimColor\([^)]*\))\s*\)'
     r'(?:\s*\.\w+\((?:[^(){}]|\([^()]*\)|\{[^{}]*\})*\))*\s*'
     r'Qh(?:DatePickerDialog|TimePickerDialog|Dialog|ContentDialog)\s*\(')
 
@@ -89,6 +89,15 @@ def verify(root, platform, catalog, contract):
             found = invokes(code(path), symbol)
         if not found:
             errors.append(f'{name} 的 {relative} 没有调用 {symbol}')
+
+    for scene, bindings in contract.get('appearanceBindings', {}).items():
+        if scene not in scenes:
+            errors.append(f'外观接线引用了未登记场景 {scene}')
+            continue
+        for relative, marker in bindings.get(platform, ()):
+            path = base / relative
+            if not path.is_file() or not locations(tokens(code(path)), marker):
+                errors.append(f'{scene} 的 {relative} 缺少生产外观接线：{marker}')
 
     if platform == 'harmony':
         pages = {f.name for f in (base / 'pages').glob('*.ets')}
