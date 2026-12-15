@@ -27,6 +27,10 @@ internal data class TaskUiState(
     val selectedDateScope: TaskFilterDateScope = TaskFilterDateScope.All,
     val includeCompleted: Boolean = false,
     val drawerHomeSelected: Boolean = false,
+    val matrixCategoryFilter: String = "",
+    val matrixProjectId: String = "全部",
+    val matrixTagId: String = "全部",
+    val matrixPriority: String = "全部",
 ) {
     fun navigationOrigin() = SearchOrigin(
         restoredMainSection(section), restoredTaskTab(tab),
@@ -82,6 +86,10 @@ internal class TaskUiStateStore(context: Context) {
             calendarCategoryFilter = preferences.getString(KEY_CALENDAR_CATEGORIES, "").orEmpty(),
             calendarProjectId = preferences.getString(KEY_CALENDAR_PROJECT, "全部").orEmpty(),
             calendarTagId = preferences.getString(KEY_CALENDAR_TAG, "全部").orEmpty(),
+            matrixCategoryFilter = preferences.getString(KEY_MATRIX_CATEGORIES, "").orEmpty(),
+            matrixProjectId = preferences.getString(KEY_MATRIX_PROJECT, "全部").orEmpty(),
+            matrixTagId = preferences.getString(KEY_MATRIX_TAG, "全部").orEmpty(),
+            matrixPriority = preferences.getString(KEY_MATRIX_PRIORITY, "全部").orEmpty(),
         )
     }
 
@@ -117,6 +125,10 @@ internal class TaskUiStateStore(context: Context) {
             .putString(KEY_CALENDAR_CATEGORIES, state.calendarCategoryFilter)
             .putString(KEY_CALENDAR_PROJECT, state.calendarProjectId)
             .putString(KEY_CALENDAR_TAG, state.calendarTagId)
+            .putString(KEY_MATRIX_CATEGORIES, state.matrixCategoryFilter)
+            .putString(KEY_MATRIX_PROJECT, state.matrixProjectId)
+            .putString(KEY_MATRIX_TAG, state.matrixTagId)
+            .putString(KEY_MATRIX_PRIORITY, state.matrixPriority)
             .apply()
     }
 
@@ -142,6 +154,10 @@ internal class TaskUiStateStore(context: Context) {
         const val KEY_CALENDAR_CATEGORIES = "calendar_categories"
         const val KEY_CALENDAR_PROJECT = "calendar_project"
         const val KEY_CALENDAR_TAG = "calendar_tag"
+        const val KEY_MATRIX_CATEGORIES = "matrix_categories"
+        const val KEY_MATRIX_PROJECT = "matrix_project"
+        const val KEY_MATRIX_TAG = "matrix_tag"
+        const val KEY_MATRIX_PRIORITY = "matrix_priority"
 
         val taskTabNames = setOf("Inbox", "Today", "Upcoming", "Lists")
         val mainSectionNames = QhControlPolicy.stateRestorableSections.mapNotNull { section ->

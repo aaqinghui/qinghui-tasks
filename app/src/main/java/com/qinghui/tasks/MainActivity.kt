@@ -409,6 +409,10 @@ private fun QinghuiApp(
     var calendarCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.calendarCategoryFilter) }
     var calendarProjectId by rememberSaveable { mutableStateOf(initialUiState.calendarProjectId) }
     var calendarTagId by rememberSaveable { mutableStateOf(initialUiState.calendarTagId) }
+    var matrixCategoryFilter by rememberSaveable { mutableStateOf(initialUiState.matrixCategoryFilter) }
+    var matrixProjectId by rememberSaveable { mutableStateOf(initialUiState.matrixProjectId) }
+    var matrixTagId by rememberSaveable { mutableStateOf(initialUiState.matrixTagId) }
+    var matrixPriority by rememberSaveable { mutableStateOf(initialUiState.matrixPriority) }
     var pendingTaskActionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var bulkTaskActionInFlight by remember { mutableStateOf(false) }
     suspend fun refresh() {
@@ -493,6 +497,7 @@ private fun QinghuiApp(
         calendarCategoryFilter,
         calendarProjectId,
         calendarTagId, selectedPriority, selectedDateScope, includeCompletedFilter,
+        matrixCategoryFilter, matrixProjectId, matrixTagId, matrixPriority,
         drawerHomeSelected, managedResult, globalSearch.origin, workspaceGeneration,
     ) {
         // Search/management temporarily navigate away; saving now would persist their scratch view.
@@ -513,6 +518,10 @@ private fun QinghuiApp(
                 calendarCategoryFilter = calendarCategoryFilter,
                 calendarProjectId = calendarProjectId,
                 calendarTagId = calendarTagId,
+                matrixCategoryFilter = matrixCategoryFilter,
+                matrixProjectId = matrixProjectId,
+                matrixTagId = matrixTagId,
+                matrixPriority = matrixPriority,
                 activeFilterId = activeFilterId, selectedPriority = selectedPriority,
                 selectedDateScope = selectedDateScope, includeCompleted = includeCompletedFilter,
                 drawerHomeSelected = drawerHomeSelected,
@@ -543,7 +552,11 @@ private fun QinghuiApp(
     val calendarCategoryIds = remember(calendarCategoryFilter) {
         calendarCategoryFilter.split(',').map(String::trim).filter(String::isNotBlank).toSet()
     }
-    var matrixPriority by rememberSaveable { mutableStateOf("全部") }
+    val matrixCategoryIds = remember(matrixCategoryFilter) {
+        matrixCategoryFilter.split(',').map(String::trim).filter(String::isNotBlank).toSet()
+    }
+    val matrixFilterActive = matrixCategoryIds.isNotEmpty() || matrixProjectId != "全部" ||
+        matrixTagId != "全部" || matrixPriority != "全部"
     val calendarFilterActive = calendarCategoryIds.isNotEmpty() ||
         calendarProjectId != "全部" ||
         calendarTagId != "全部"
@@ -560,6 +573,17 @@ private fun QinghuiApp(
         val tagProjects = if (calendarProjectId == "全部") projects else projects.filter { it.id == calendarProjectId }
         if (calendarTagId != "全部" && tagProjects.none { project -> project.tags.any { it.id == calendarTagId } }) {
             calendarTagId = "全部"
+        }
+    }
+    LaunchedEffect(categories, projects, projectsLoaded, matrixCategoryFilter, matrixProjectId, matrixTagId) {
+        if (!projectsLoaded) return@LaunchedEffect
+        val validCategoryIds = categories.mapTo(hashSetOf()) { it.id }
+        val normalized = matrixCategoryIds.filter { it in validCategoryIds }
+        if (normalized.size != matrixCategoryIds.size) matrixCategoryFilter = normalized.joinToString(",")
+        if (matrixProjectId != "全部" && projects.none { it.id == matrixProjectId }) matrixProjectId = "全部"
+        val tagProjects = if (matrixProjectId == "全部") projects else projects.filter { it.id == matrixProjectId }
+        if (matrixTagId != "全部" && tagProjects.none { project -> project.tags.any { it.id == matrixTagId } }) {
+            matrixTagId = "全部"
         }
     }
 
@@ -744,7 +768,11 @@ private fun QinghuiApp(
         range: Pair<LocalDate, LocalDate> = calendarRange,
     ): List<Task> = visibleTasksForPage(
         targetTab, workspaceTasks, workspaceProjects, workspaceStatuses, currentFilterCriteria, pageQuery, sort,
-        range, calendarCategoryIds, calendarFilterProject, calendarFilterTag, externalCalendarTasks, todayPlanTasks,
+        range,
+        if (targetTab == TaskTab.Matrix) matrixCategoryIds else calendarCategoryIds,
+        if (targetTab == TaskTab.Matrix) matrixProjectId else calendarFilterProject,
+        if (targetTab == TaskTab.Matrix) matrixTagId else calendarFilterTag,
+        externalCalendarTasks, todayPlanTasks,
         actualTodayDate = today,
     )
     val taskPageTasks = remember(
@@ -804,9 +832,9 @@ private fun QinghuiApp(
         projects,
         kanbanStatuses,
         categories,
-        calendarCategoryIds,
-        calendarProjectId,
-        calendarTagId,
+        matrixCategoryIds,
+        matrixProjectId,
+        matrixTagId,
         matrixPriority,
     ) {
         computeVisibleTasks(TaskTab.Matrix, matrixQuery).let { visible ->
@@ -1510,7 +1538,7 @@ private fun QinghuiApp(
                         MatrixPageHeader(
                             query = searchText,
                             searchOpen = showingSearch,
-                            filterActive = calendarFilterActive || matrixPriority != "全部",
+                            filterActive = matrixFilterActive,
                             onOpenDrawer = drawerNav::open,
                             onToggleSearch = ::toggleSearch,
                             onQueryChange = ::updateSearchText,
@@ -1521,7 +1549,7 @@ private fun QinghuiApp(
                         if (showWorkspaceResults) workspaceResults() else pagePositions.SaveableStateProvider("matrix|${query.isNotBlank()}") {
                             MatrixBoard(
                                 tasks = currentTasks,
-                                contentKey = "$query|$calendarCategoryFilter|$calendarProjectId|$calendarTagId|$matrixPriority",
+                                contentKey = "$query|$matrixCategoryFilter|$matrixProjectId|$matrixTagId|$matrixPriority",
                                 onTaskClick = { requestTaskEdit(it) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -1776,13 +1804,14 @@ private fun QinghuiApp(
         )
     }
     if (showCalendarFilter) QhAppearanceScene(if (mainSection == MainSection.Matrix) "filter" else "calendar") {
+        val filtersMatrix = mainSection == MainSection.Matrix
         CalendarFilterSheet(
             categories = categories,
             projects = projects,
-            selectedCategoryIds = calendarCategoryIds,
-            selectedProjectId = calendarProjectId,
-            selectedTagId = calendarTagId,
-            matrixPriority = matrixPriority.takeIf { mainSection == MainSection.Matrix },
+            selectedCategoryIds = if (filtersMatrix) matrixCategoryIds else calendarCategoryIds,
+            selectedProjectId = if (filtersMatrix) matrixProjectId else calendarProjectId,
+            selectedTagId = if (filtersMatrix) matrixTagId else calendarTagId,
+            matrixPriority = matrixPriority.takeIf { filtersMatrix },
             onPriorityApplied = { matrixPriority = it },
             onDismiss = { showCalendarFilter = false },
             onApply = { categoryIds, projectId, tagId ->
@@ -1794,9 +1823,15 @@ private fun QinghuiApp(
                 } else {
                     categoryIds
                 }
-                calendarCategoryFilter = normalizedCategories.joinToString(",")
-                calendarProjectId = projectId
-                calendarTagId = tagId
+                if (filtersMatrix) {
+                    matrixCategoryFilter = normalizedCategories.joinToString(",")
+                    matrixProjectId = projectId
+                    matrixTagId = tagId
+                } else {
+                    calendarCategoryFilter = normalizedCategories.joinToString(",")
+                    calendarProjectId = projectId
+                    calendarTagId = tagId
+                }
                 showCalendarFilter = false
             },
         )
