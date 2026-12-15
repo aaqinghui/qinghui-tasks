@@ -48,6 +48,7 @@ import {
 } from '../data/TaskJson';
 import {
   decodeRepeatRule,
+  isValidIsoDate,
   repeatOccurrence,
   repeatRuleLabel,
   withRepeatInstanceEdits,
@@ -66,6 +67,8 @@ import {
   QhTextButton
 } from '../components/QhPrimitives';
 
+const REMINDER_DATE_REQUIRED = '请先选择日程日期，再保存提醒。';
+
 @ComponentV2
 export struct TaskEditorPage {
   private scheduleBack: (() => void) | undefined = undefined;
@@ -75,10 +78,12 @@ export struct TaskEditorPage {
   @Param draftTask: Task | undefined = undefined;
   @Param draftTags: TaskTag[] = [];
   @Param draftRequiresDiscard: boolean = true;
+  @Param canReturnToQuickCapture: boolean = false;
   @Param advancedOpen: boolean = false;
   @Param closing: boolean = false;
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
+  @Event onReturnToQuickCapture: () => void = () => {};
   @Event onClosed: () => void = () => {};
   @Event onSaved: (task: Task) => void = (task: Task) => {};
   @Event onDeleted: () => void = () => {};
@@ -86,6 +91,7 @@ export struct TaskEditorPage {
   @Event onAdvancedChange: (open: boolean) => void = (open: boolean) => {};
   @Local loaded: boolean = false;
   @Local loadFailed: boolean = false;
+  @Local loading: boolean = false;
   @Local task: Task = new Task('', '');
   @Local title: string = '';
   @Local note: string = '';
@@ -116,6 +122,7 @@ export struct TaskEditorPage {
   @Local taskOptions: Task[] = [];
   @Local showDeadlinePicker: boolean = false;
   @Local showReminderPicker: boolean = false;
+  @Local showReminderDatePicker: boolean = false;
   @Local headerMenu: string = '';
   @Local headerMenuFocus: boolean = false;
   @Local showCategoryPicker: boolean = false;
@@ -155,12 +162,30 @@ export struct TaskEditorPage {
       // Mounted forms handle their own save guards and nested pickers before the draft.
       if (!this.editorNavigation.dismissLayer(this.editorNavigation.route)) { this.back(); }
     });
-    if (this.draftTask !== undefined) {
-      this.newDraft = true;
-      this.loadDraft(this.draftTask);
-    } else {
-      this.load();
+    this.newDraft = this.draftTask !== undefined;
+    this.loadCurrent();
+  }
+
+  private async loadCurrent(): Promise<void> {
+    if (this.loading || this.closing) { return; }
+    this.loading = true;
+    try {
+      const draft = this.draftTask;
+      if (draft !== undefined) { await this.loadDraft(draft); } else { await this.load(); }
+      if (this.loaded) { this.loadFailed = false; }
+    } finally {
+      this.loading = false;
     }
+  }
+
+  private requireReminderDate(): boolean {
+    if ((this.reminderTimes.length === 0 && this.scheduleTime.length === 0) ||
+      isValidIsoDate(this.scheduleDate)) {
+      return false;
+    }
+    this.saveError = REMINDER_DATE_REQUIRED;
+    this.showReminderDatePicker = true;
+    return true;
   }
 
   private signature(): string {
@@ -255,6 +280,7 @@ export struct TaskEditorPage {
       this.tags = await repository.getTags();
       this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
+      if (this.closing) { return; }
       if (task === undefined) {
         this.loadFailed = true;
         return;
@@ -274,6 +300,7 @@ export struct TaskEditorPage {
       this.tags = (await repository.getTags()).concat(this.draftTags);
       this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
+      if (this.closing) { return; }
       this.editing = true;
       this.loaded = true;
       this.setFieldsFromTask(draft);
@@ -287,7 +314,7 @@ export struct TaskEditorPage {
   // whole series writes the repeat rule itself. Keeping the series id here is what makes
   // the next projection show the edited instance in place.
   private async save(): Promise<void> {
-    if (!canSaveTask(this.title) || this.saving) {
+    if (!canSaveTask(this.title) || this.saving || this.requireReminderDate()) {
       return;
     }
     this.saving = true;
@@ -368,6 +395,7 @@ export struct TaskEditorPage {
     if (this.showDiscardDialog) { this.cancelDiscard(); return; }
     if (this.showDeleteDialog) { this.showDeleteDialog = false; return; }
     if (this.showDeadlinePicker) { this.showDeadlinePicker = false; return; }
+    if (this.showReminderDatePicker) { this.showReminderDatePicker = false; return; }
     if (this.showReminderPicker) { this.showReminderPicker = false; return; }
     if (this.headerMenu) { this.closeHeaderMenu(); return; }
     if (this.showParentPicker) { this.showParentPicker = false; return; }
@@ -967,16 +995,28 @@ export struct TaskEditorPage {
             .justifyContent(FlexAlign.Center)
           } else if (this.loadFailed) {
             Column({ space: QhSpacing.sm }) {
-              Text('任务不存在或读取失败')
+              Text(this.newDraft ? '详细设置加载失败，草稿仍保留' : '任务不存在或读取失败')
                 .fontSize(QhType.titleMediumSize)
                 .fontColor(qhColors(this.dark).ink)
               QhTextButton({
-                label: '返回',
+                label: this.loading ? '正在重试…' : '重试',
+                isEnabled: !this.loading,
                 dark: this.dark,
-                onTap: () => {
-                  this.requestDismiss();
-                }
+                onTap: () => { this.loadCurrent(); }
               })
+              if (this.canReturnToQuickCapture) {
+                QhTextButton({
+                  label: '返回快速新建',
+                  dark: this.dark,
+                  onTap: () => { this.onReturnToQuickCapture(); }
+                })
+              } else {
+                QhTextButton({
+                  label: '返回',
+                  dark: this.dark,
+                  onTap: () => { this.requestDismiss(); }
+                })
+              }
             }
             .layoutWeight(1)
             .justifyContent(FlexAlign.Center)
@@ -1006,6 +1046,22 @@ export struct TaskEditorPage {
 
   @Builder
   dateTimeOverlays() {
+    if (this.showReminderDatePicker) {
+      Stack({ alignContent: Alignment.Center }) {
+        QhDatePickerDialog({
+          dark: this.dark,
+          title: '选择提醒的日程日期',
+          initialDate: todayIso(),
+          onDismiss: () => { this.showReminderDatePicker = false; },
+          onSelect: (date: string) => {
+            this.scheduleDate = date;
+            if (this.saveError === REMINDER_DATE_REQUIRED) { this.saveError = ''; }
+            this.notifyDirty();
+            this.showReminderDatePicker = false;
+          }
+        })
+      }.width('100%').height('100%')
+    }
     if (this.showDeadlinePicker) {
       Stack({ alignContent: Alignment.Center }) {
         QhDatePickerDialog({
@@ -1037,6 +1093,7 @@ export struct TaskEditorPage {
             );
             this.notifyDirty();
             this.showReminderPicker = false;
+            this.requireReminderDate();
           }
         })
       }
@@ -1101,10 +1158,16 @@ export struct TaskEditorPage {
           Text(time).layoutWeight(1).fontColor(qhColors(this.dark).ink)
           QhIconButton({ icon: 'close', label: `移除提醒 ${time}`, dark: this.dark, onTap: () => {
             this.reminderTimes = this.reminderTimes.filter((item: string) => item !== time);
+            if (this.reminderTimes.length === 0 && this.scheduleTime.length === 0 &&
+              this.saveError === REMINDER_DATE_REQUIRED) { this.saveError = ''; }
             this.notifyDirty();
           } })
         }.width('100%')
       }, (time: string) => time)
+      if (this.reminderTimes.length > 0 && !isValidIsoDate(this.scheduleDate)) {
+        QhTextButton({ label: '选择提醒的日程日期', dark: this.dark,
+          onTap: () => { this.showReminderDatePicker = true; } })
+      }
       QhTextButton({ label: '添加提醒', dark: this.dark, onTap: () => { this.showReminderPicker = true; } })
     } else {
       QhTextField({ value: this.linkDraft, placeholder: '网页链接', dark: this.dark,
@@ -1147,11 +1210,13 @@ export struct TaskEditorPage {
           onClear: () => {
             this.scheduleDate = this.isRepeatOccurrence && !this.editWholeSeries ? this.repeatInstanceDate : '';
             this.scheduleTime = ''; this.endDate = ''; this.endTime = ''; this.reminderTimes = [];
+            if (this.saveError === REMINDER_DATE_REQUIRED) { this.saveError = ''; }
             if (!this.isRepeatOccurrence || this.editWholeSeries) { this.repeatJson = ''; }
             this.showSchedule = false; this.notifyDirty();
           },
           onApply: (date: string, time: string, end: string, endTime: string, reminder: string, repeat: string, allDay: boolean) => {
             this.scheduleDate = date; this.scheduleTime = time; this.endDate = end; this.endTime = endTime;
+            if (this.saveError === REMINDER_DATE_REQUIRED && isValidIsoDate(date)) { this.saveError = ''; }
             this.reminderTimes = replacingFirstReminder(this.reminderTimes, reminder);
             if (!this.isRepeatOccurrence || this.editWholeSeries) { this.repeatJson = repeat; }
             this.showSchedule = false; this.notifyDirty(); } })

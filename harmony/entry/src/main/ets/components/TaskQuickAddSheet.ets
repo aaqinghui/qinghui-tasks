@@ -40,6 +40,32 @@ import {
 } from './QhPrimitives';
 import { QhControlPolicy } from '../interaction/QhControlPolicy';
 
+// Kept by the parent only while quick capture hands off to the detail editor.
+export class QuickCaptureDraft {
+  title: string = '';
+  parsed: ParsedQuickAdd = new ParsedQuickAdd();
+  note: string = '';
+  projectId: string = 'inbox';
+  categoryId: string = 'life';
+  scheduleDate: string = '';
+  scheduleTime: string = '';
+  endDate: string = '';
+  endTime: string = '';
+  repeatJson: string = '';
+  allDay: boolean = false;
+  reminderTime: string = '';
+  priority: string = TaskPriority.none;
+  tagIds: string[] = [];
+  checklistItems: ChecklistItem[] = [];
+  dateSuppressed: boolean = false;
+  timeSuppressed: boolean = false;
+  reminderSuppressed: boolean = false;
+  prioritySuppressed: boolean = false;
+  projectSuppressed: boolean = false;
+  clearedTagNames: string[] = [];
+  createdTags: TaskTag[] = [];
+}
+
 @ComponentV2
 export struct TaskQuickAddSheet {
   private scheduleBack: (() => void) | undefined = undefined;
@@ -52,13 +78,15 @@ export struct TaskQuickAddSheet {
   @Param initialTime: string = '';
   @Param initialTitle: string = '';
   @Param initialNote: string = '';
+  @Param restoredDraft: QuickCaptureDraft | undefined = undefined;
   @Param defaultProjectId: string = 'inbox';
   @Param defaultCategoryId: string = 'life';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onSave: (task: Task, draftTags: TaskTag[]) => Promise<void> =
     async (_task: Task, _draftTags: TaskTag[]): Promise<void> => {};
-  @Event onMore: (task: Task, draftTags: TaskTag[]) => void = (_task: Task, _draftTags: TaskTag[]) => {};
+  @Event onMore: (task: Task, draftTags: TaskTag[], capture: QuickCaptureDraft) => void =
+    (_task: Task, _draftTags: TaskTag[], _capture: QuickCaptureDraft) => {};
   @Local title: string = '';
   @Local parsed: ParsedQuickAdd = new ParsedQuickAdd();
   @Local note: string = '';
@@ -128,12 +156,17 @@ export struct TaskQuickAddSheet {
     } catch (error) {
       this.largeFont = false;
     }
-    this.scheduleDate = this.initialDate;
-    this.scheduleTime = this.initialTime;
-    this.projectId = this.defaultProjectId;
-    this.categoryId = this.defaultCategoryId;
-    this.note = this.initialNote;
-    this.reparse(this.initialTitle);
+    const restored = this.restoredDraft;
+    if (restored !== undefined) {
+      this.restoreCapture(restored);
+    } else {
+      this.scheduleDate = this.initialDate;
+      this.scheduleTime = this.initialTime;
+      this.projectId = this.defaultProjectId;
+      this.categoryId = this.defaultCategoryId;
+      this.note = this.initialNote;
+      this.reparse(this.initialTitle);
+    }
     setTimeout(() => {
       try {
         this.getUIContext().getFocusController().requestFocus('quick-add-title');
@@ -141,6 +174,58 @@ export struct TaskQuickAddSheet {
         console.error('QH quick add focus failed');
       }
     }, 0);
+  }
+
+  private captureDraft(): QuickCaptureDraft {
+    const draft = new QuickCaptureDraft();
+    draft.title = this.title;
+    draft.parsed = this.parsed;
+    draft.note = this.note;
+    draft.projectId = this.projectId;
+    draft.categoryId = this.categoryId;
+    draft.scheduleDate = this.scheduleDate;
+    draft.scheduleTime = this.scheduleTime;
+    draft.endDate = this.endDate;
+    draft.endTime = this.endTime;
+    draft.repeatJson = this.repeatJson;
+    draft.allDay = this.allDay;
+    draft.reminderTime = this.reminderTime;
+    draft.priority = this.priority;
+    draft.tagIds = this.tagIds.slice();
+    draft.checklistItems = this.checklistItems.slice();
+    draft.dateSuppressed = this.dateSuppressed;
+    draft.timeSuppressed = this.timeSuppressed;
+    draft.reminderSuppressed = this.reminderSuppressed;
+    draft.prioritySuppressed = this.prioritySuppressed;
+    draft.projectSuppressed = this.projectSuppressed;
+    draft.clearedTagNames = this.clearedTagNames.slice();
+    draft.createdTags = this.createdTags.slice();
+    return draft;
+  }
+
+  private restoreCapture(draft: QuickCaptureDraft): void {
+    this.title = draft.title;
+    this.parsed = draft.parsed;
+    this.note = draft.note;
+    this.projectId = draft.projectId;
+    this.categoryId = draft.categoryId;
+    this.scheduleDate = draft.scheduleDate;
+    this.scheduleTime = draft.scheduleTime;
+    this.endDate = draft.endDate;
+    this.endTime = draft.endTime;
+    this.repeatJson = draft.repeatJson;
+    this.allDay = draft.allDay;
+    this.reminderTime = draft.reminderTime;
+    this.priority = draft.priority;
+    this.tagIds = draft.tagIds.slice();
+    this.checklistItems = draft.checklistItems.slice();
+    this.dateSuppressed = draft.dateSuppressed;
+    this.timeSuppressed = draft.timeSuppressed;
+    this.reminderSuppressed = draft.reminderSuppressed;
+    this.prioritySuppressed = draft.prioritySuppressed;
+    this.projectSuppressed = draft.projectSuppressed;
+    this.clearedTagNames = draft.clearedTagNames.slice();
+    this.createdTags = draft.createdTags.slice();
   }
 
   private reparse(value: string): void {
@@ -343,7 +428,7 @@ export struct TaskQuickAddSheet {
         draftTags.push(tag);
         task.tagIds.push(tag.id);
       }
-      if (details) { this.onMore(task, draftTags); } else { await this.onSave(task, draftTags); }
+      if (details) { this.onMore(task, draftTags, this.captureDraft()); } else { await this.onSave(task, draftTags); }
     } catch (_) { this.saveError = '任务保存失败，请重试。'; }
     finally { this.submitting = false; }
   }

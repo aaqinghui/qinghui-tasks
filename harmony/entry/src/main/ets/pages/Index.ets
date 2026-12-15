@@ -77,7 +77,7 @@ import { QhTaskBatchBar } from '../components/QhTaskBatchBar';
 import { QhChoiceDialog } from '../components/QhChoiceDialog';
 import { TASK_MENU_TRIGGER, TASK_SELECTION_HEADING, TaskPageHeader } from '../components/TaskPageHeader';
 import { TaskFilterSheet } from '../components/TaskFilterSheet';
-import { TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
+import { QuickCaptureDraft, TaskQuickAddSheet } from '../components/TaskQuickAddSheet';
 import { QhPullToRefresh } from '../components/QhPullToRefresh';
 import { GallerySnackbar } from '../data/GalleryData';
 import {
@@ -513,6 +513,9 @@ struct Index {
   @Local quickAddInitialTime: string = '';
   @Local quickAddInitialTitle: string = '';
   @Local quickAddInitialNote: string = '';
+  @Local quickAddRestoredDraft: QuickCaptureDraft | undefined = undefined;
+  @Local editorQuickCapture: QuickCaptureDraft | undefined = undefined;
+  private returnToQuickCapture: boolean = false;
   @Local editorOpen: boolean = false;
   @Local editorClosing: boolean = false;
   @Local editorTaskId: string = '';
@@ -2084,7 +2087,10 @@ struct Index {
 
   private setQuickAddOpen(open: boolean): void {
     this.quickAddOpen = open;
-    if (!open) { this.quickAddBack = undefined; }
+    if (!open) {
+      this.quickAddBack = undefined;
+      this.quickAddRestoredDraft = undefined;
+    }
   }
 
   private setTaskFilterOpen(open: boolean): void {
@@ -2503,20 +2509,25 @@ struct Index {
     this.editorTaskId = taskId;
     this.editorDraftTask = undefined;
     this.editorDraftTags = [];
+    this.editorQuickCapture = undefined;
+    this.returnToQuickCapture = false;
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
     this.editorOpen = true;
   }
 
-  private openQuickAddEditor(task: Task, draftTags: TaskTag[]): void {
+  private openQuickAddEditor(task: Task, draftTags: TaskTag[], capture: QuickCaptureDraft): void {
     this.setQuickAddOpen(false);
-    this.openEditorDraft(task, true, draftTags);
+    this.openEditorDraft(task, true, draftTags, capture);
   }
 
-  private openEditorDraft(task: Task, requiresDiscard: boolean, draftTags: TaskTag[] = []): void {
+  private openEditorDraft(task: Task, requiresDiscard: boolean, draftTags: TaskTag[] = [],
+    capture: QuickCaptureDraft | undefined = undefined): void {
     this.editorTaskId = '';
     this.editorDraftTask = task;
     this.editorDraftTags = draftTags;
+    this.editorQuickCapture = capture;
+    this.returnToQuickCapture = false;
     this.editorDraftRequiresDiscard = requiresDiscard;
     this.editorAdvancedOpen = false;
     this.editorDirty = requiresDiscard;
@@ -2553,21 +2564,29 @@ struct Index {
 
   private finishEditorClose(): void {
     if (!this.editorClosing) { return; }
+    const capture = this.returnToQuickCapture ? this.editorQuickCapture : undefined;
     this.editorOpen = false;
     this.editorBack = undefined;
     this.editorClosing = false;
     this.editorDraftTask = undefined;
     this.editorDraftTags = [];
+    this.editorQuickCapture = undefined;
+    this.returnToQuickCapture = false;
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
     if (this.restoreSearchAfterEditor) {
       this.restoreSearchAfterEditor = false;
       this.searchOpen = true;
     }
+    if (capture !== undefined) {
+      this.quickAddRestoredDraft = capture;
+      this.setQuickAddOpen(true);
+    }
     this.consumePendingLaunches();
   }
 
   private openQuickCapture(date: string, time: string = '', title: string = '', note: string = ''): void {
+    this.quickAddRestoredDraft = undefined;
     this.quickAddInitialDate = date;
     this.quickAddInitialTime = time;
     this.quickAddInitialTitle = title;
@@ -3968,6 +3987,7 @@ struct Index {
           initialTime: this.quickAddInitialTime,
           initialTitle: this.quickAddInitialTitle,
           initialNote: this.quickAddInitialNote,
+          restoredDraft: this.quickAddRestoredDraft,
           defaultProjectId: this.quickAddProjectId(),
           dark: this.dark,
           onClose: () => {
@@ -3975,8 +3995,8 @@ struct Index {
             this.consumePendingLaunches();
           },
           onSave: (task: Task, draftTags: TaskTag[]) => this.saveQuickTask(task, draftTags),
-          onMore: (task: Task, draftTags: TaskTag[]) => {
-            this.openQuickAddEditor(task, draftTags);
+          onMore: (task: Task, draftTags: TaskTag[], capture: QuickCaptureDraft) => {
+            this.openQuickAddEditor(task, draftTags, capture);
           }
         })
       }
@@ -4186,10 +4206,17 @@ struct Index {
           draftTask: this.editorDraftTask,
           draftTags: this.editorDraftTags,
           draftRequiresDiscard: this.editorDraftRequiresDiscard,
+          canReturnToQuickCapture: this.editorQuickCapture !== undefined,
           advancedOpen: this.editorAdvancedOpen,
           dark: this.dark,
           onClose: () => {
             this.closeEditor();
+          },
+          onReturnToQuickCapture: () => {
+            if (this.editorQuickCapture !== undefined && !this.editorClosing) {
+              this.returnToQuickCapture = true;
+              this.closeEditor();
+            }
           },
           onSaved: (task: Task) => {
             this.closeEditor();
