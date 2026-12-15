@@ -111,8 +111,10 @@ class TaskRepository(
             .also { if (it.edits.isNotEmpty()) TaskEvents.notifyChanged(appContext) }
     }
 
-    suspend fun insertMissing(tasks: List<Task>): Int = withContext(Dispatchers.IO) {
-        database.insertMissing(tasks).also { if (it > 0) TaskEvents.notifyChanged(appContext) }
+    internal suspend fun restoreBackup(payload: TaskBackupPayload): TaskBackupRestoreResult = withContext(Dispatchers.IO) {
+        database.restoreBackup(payload).also {
+            if (it.importedTasks.isNotEmpty()) runCatching { TaskEvents.notifyChanged(appContext) }
+        }
     }
 
     /** Publish an HTTP pull page only if every observed row still matches, or throw before checkpointing. */

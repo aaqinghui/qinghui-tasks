@@ -13,15 +13,14 @@ import com.qinghui.tasks.data.ExternalCalendarStore
 import com.qinghui.tasks.data.Task
 import com.qinghui.tasks.data.TaskBackup
 import com.qinghui.tasks.data.TaskBackupPayload
-import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskRepository
 import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.data.TaskWorkspace
 import com.qinghui.tasks.data.OrganizerRepository
 import com.qinghui.tasks.data.markDeleted
-import com.qinghui.tasks.data.mergeSavedFilters
 import com.qinghui.tasks.interaction.QhInteractionRules
 import com.qinghui.tasks.notifications.NotificationScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -875,83 +874,40 @@ internal class SyncController(
         // TaskWorkspace.edit aborts instead of importing into the new workspace.
         val generation = TaskWorkspace.generation.value
         scope.launch {
-            runCatching {
+            val (restored, reminders, reminderUpdatesFailed) = try {
                 TaskWorkspace.edit(generation) {
-                    val existingIds = repository.all(includeDeleted = true)
-                        .mapTo(mutableSetOf()) { it.id }
-                    val newTasks = payload.tasks.filter { it.id !in existingIds }.map { task ->
-                        // Imported tasks start as fresh local edits: server identity and conflict
-                        // state from the exporting device must not leak into this account.
-                        task.copy(
-                            dirty = !task.deleted, serverVersion = 0, serverRevision = 0, restorePending = false,
-                            httpRemoteJson = "", httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
-                        )
+                    val restored = repository.restoreBackup(payload)
+                    val reminders = restored.importedTasks.filter { !it.deleted && it.hasReminderTimeConfiguration }
+                    // Keep the workspace stable until alarms are registered, but never
+                    // classify a post-commit alarm failure as a database restore failure.
+                    val failures = withContext(Dispatchers.IO) {
+                        reminders.count { runCatching { NotificationScheduler.schedule(appContext, it) }.isFailure }
                     }
-                    val importedTasks = repository.insertMissing(newTasks)
-
-                    val storedCategories = categoryStore.all()
-                    val existingCategoryIds = storedCategories.mapTo(mutableSetOf()) { it.id }
-                    val newCategories = payload.categories.filter { it.id !in existingCategoryIds }
-                    val mergedCategories = storedCategories + newCategories
-                    categoryStore.save(mergedCategories, markDirty = newCategories.isNotEmpty())
-
-                    val storedProjects = projectStore.all()
-                    val existingProjectIds = storedProjects.mapTo(mutableSetOf()) { it.id }
-                    val newProjects = payload.projects.filter { it.id !in existingProjectIds }
-                    val mergedProjects = storedProjects + newProjects
-                    projectStore.save(mergedProjects)
-
-                    val storedStatuses = kanbanStatusStore.all()
-                    val existingStatusIds = storedStatuses.mapTo(mutableSetOf()) { it.projectId to it.id }
-                    val newStatuses = payload.kanbanStatuses.filter {
-                        (it.projectId to it.id) !in existingStatusIds
-                    }
-                    val mergedStatuses = (storedStatuses + newStatuses)
-                        .sortedWith(compareBy<TaskKanbanStatus> { it.sort }.thenBy { it.id })
-                    kanbanStatusStore.save(mergedStatuses)
-
-                    val storedFolders = projectFolderStore.all()
-                    val existingFolderIds = storedFolders.mapTo(mutableSetOf()) { it.id }
-                    val newFolders = payload.projectFolders.filter { it.id !in existingFolderIds }
-                    projectFolderStore.save(storedFolders + newFolders)
-
-                    val storedFilters = taskFilterStore.all(includeDeleted = true)
-                    val newFilters = payload.taskFilters.filter { filter ->
-                        storedFilters.none { it.id == filter.id }
-                    }
-                    val mergedFilters = mergeSavedFilters(storedFilters, payload.taskFilters)
-                    taskFilterStore.merge(mergedFilters, markDirty = mergedFilters != storedFilters)
-                    OrganizerRepository(appContext).mergeBackup(payload.organizer)
-
-                    mutableEvents.emit(SyncEvent.DataChanged)
-                    newTasks.filterNot { it.deleted }.forEach {
-                        NotificationScheduler.schedule(appContext, it)
-                    }
-                    // Imported reminders are local alarms; ask for notification permission on the
-                    // first imported task that actually carries a reminder.
-                    newTasks.firstOrNull { !it.deleted && it.hasReminderTimeConfiguration }
-                        ?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
-                    requestSync(manual = false)
-
-                    BackupMergeSummary(
-                        importedTasks = importedTasks,
-                        categories = newCategories.size,
-                        projects = newProjects.size,
-                        kanbanStatuses = newStatuses.size,
-                        filters = newFilters.size,
-                        skippedTasks = payload.tasks.size - importedTasks,
-                    ).description()
+                    Triple(restored, reminders, failures)
                 }
-            }.onSuccess { message ->
-                mutableEvents.emit(SyncEvent.Message(message, long = true))
-            }.onFailure { error ->
-                mutableEvents.emit(
-                    SyncEvent.Message(
-                        backupRestoreFailure(error as? Exception ?: Exception(error)),
-                        long = true,
-                    ),
-                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                mutableEvents.emit(SyncEvent.Message(backupRestoreFailure(error), long = true))
+                return@launch
             }
+            if (generation != TaskWorkspace.generation.value) return@launch
+            mutableEvents.emit(SyncEvent.DataChanged)
+            reminders.firstOrNull()?.let { mutableEvents.emit(SyncEvent.ReminderAccessRequested(it)) }
+            val syncStartFailed = runCatching { requestSync(manual = false) }.isFailure
+            val message = BackupMergeSummary(
+                importedTasks = restored.importedTasks.size,
+                categories = restored.categories,
+                projects = restored.projects,
+                kanbanStatuses = restored.kanbanStatuses,
+                filters = restored.filters,
+                skippedTasks = payload.tasks.size - restored.importedTasks.size,
+            ).description() +
+                if (reminderUpdatesFailed != 0) "有 ${reminderUpdatesFailed} 条任务的提醒未能更新。" else ""
+            mutableEvents.emit(SyncEvent.Message(
+                message + if (syncStartFailed) "自动同步未能启动。" else "",
+                long = true,
+            ))
         }
     }
 

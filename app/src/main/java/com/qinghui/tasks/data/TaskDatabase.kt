@@ -756,22 +756,30 @@ class TaskDatabase(
         }
     }
 
-    /** CONFLICT_IGNORE makes backup merging additive: existing rows, including tombstones, win. */
-    fun insertMissing(tasks: List<Task>): Int {
+    /** Keep existing tasks (including tombstones); commit all imported domains together. */
+    internal fun restoreBackup(payload: TaskBackupPayload): TaskBackupRestoreResult {
         val db = writableDatabase
-        var inserted = 0
+        val metadata = metadata()
+        val organizer = OrganizerStore(db)
         db.beginTransaction()
         try {
-            tasks.forEach { task ->
-                if (db.insertWithOnConflict("tasks", null, task.toValues(), SQLiteDatabase.CONFLICT_IGNORE) != -1L) {
-                    inserted++
+            val existingIds = db.query("tasks", arrayOf("id"), null, null, null, null, null).use { cursor ->
+                buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            val imported = payload.tasks.filterNot { it.id in existingIds }.map { task ->
+                // The imported row is a new local edit, not an identity from another account.
+                task.copy(
+                    dirty = !task.deleted, serverVersion = 0, serverRevision = 0, restorePending = false,
+                    httpRemoteJson = "", httpConflictRemoteJson = "", httpConflictRemoteDeleted = false,
+                ).also { row ->
+                    check(db.insertOrThrow("tasks", null, row.toValues()) != -1L) { "任务导入失败" }
                 }
             }
-            db.setTransactionSuccessful()
+            return mergeBackupMetadata(payload, imported, metadata, organizer)
+                .also { db.setTransactionSuccessful() }
         } finally {
             db.endTransaction()
         }
-        return inserted
     }
 
     // Compare-and-set per row: only rows still equal to the snapshot observed by the sync caller

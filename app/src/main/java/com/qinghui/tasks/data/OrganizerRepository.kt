@@ -38,18 +38,6 @@ internal class OrganizerRepository(context: Context) {
         }
     }
 
-    suspend fun mergeBackup(entries: List<BackupOrganizerEntry>) = read { store ->
-        for (item in entries) {
-            val kind = OrganizerKind.fromWire(item.kind) ?: continue
-            val key = OrganizerKey(kind, item.id)
-            val local = store.row(key)
-            // Old backups have no updatedAt: keep the original "only add missing" behavior.
-            if (local == null || item.updatedAt > local.editedAt) {
-                store.edit(key, JSONObject(item.data))
-            }
-        }
-    }
-
     suspend fun hasPendingEdits(): Boolean = read { store ->
         OrganizerKind.entries.any { kind -> store.rows(kind).any { it.dirty } }
     }
