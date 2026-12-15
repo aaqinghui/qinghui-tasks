@@ -36,7 +36,7 @@ import {
   withTaskProject
 } from '../data/TaskEditorLogic';
 import { Task, TaskCategory, TaskPriority, TaskProject, TaskTag } from '../data/TaskModels';
-import { TaskRepository } from '../data/TaskRepository';
+import { TASK_EDITOR_CONFLICT, TaskRepository } from '../data/TaskRepository';
 import {
   ChecklistItem,
   decodeChecklistItems,
@@ -329,7 +329,8 @@ export struct TaskEditorPage {
       this.onDirtyChange(false);
       this.onSaved(saved);
     } catch (error) {
-      this.saveError = '保存失败，请重试。';
+      this.saveError = (error as Error).message === TASK_EDITOR_CONFLICT
+        ? TASK_EDITOR_CONFLICT : '保存失败，请重试。';
     } finally {
       this.saving = false;
     }

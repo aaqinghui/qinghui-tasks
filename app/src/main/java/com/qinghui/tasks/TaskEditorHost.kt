@@ -17,12 +17,10 @@ import com.qinghui.tasks.data.TaskKanbanStatus
 import com.qinghui.tasks.data.TaskPriority
 import com.qinghui.tasks.data.TaskProject
 import com.qinghui.tasks.data.TaskWorkspace
-import com.qinghui.tasks.data.repeatOccurrence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
 
 internal data class EditorRequest(
     val task: Task? = null,
@@ -103,18 +101,9 @@ internal fun TaskEditorHost(
                     try {
                         val edited = value.editTask(existing, preset?.dueDate ?: request.date)
                         val operation = TaskWorkspace.edit(workspaceGeneration) {
-                            val task = if (existing?.repeatSeriesId != null && existing.repeatInstanceDate != null) {
-                                val series = tasks.firstOrNull { it.id == existing.repeatSeriesId }
-                                    ?: error("找不到重复任务系列，请重新打开任务")
-                                val date = existing.repeatInstanceDate
-                                val latest = series.repeatOccurrence(LocalDate.parse(date))
-                                    ?: error("重复实例已不可用")
-                                val deadline = if (value.deadlineDate == existing.deadlineDate) latest.deadlineDate else value.deadlineDate
-                                val updated = series.withRepeatInstanceEdits(date, edited.copy(deadlineDate = deadline))
-                                if (value.completed != existing.completed) updated.withRepeatInstanceCompletion(date, value.completed) else updated
-                            } else edited
-                            commands.updateTask(task)
+                            commands.saveFromEditor(existing, edited)
                         }
+                        operation.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                         onSave(operation)
                         state.close()
                     } catch (cancelled: CancellationException) {

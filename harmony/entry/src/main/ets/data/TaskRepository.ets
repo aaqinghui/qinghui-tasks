@@ -115,6 +115,8 @@ const TASK_COLUMNS: string[] = [
   'restore_json'
 ];
 
+export const TASK_EDITOR_CONFLICT = '任务已在别处更新。当前修改尚未保存，请先保留需要的内容，再重新打开编辑。';
+
 export class TaskRepository {
   private static instance: TaskRepository | undefined = undefined;
   private store: relationalStore.RdbStore | undefined = undefined;
@@ -2487,7 +2489,8 @@ export class TaskRepository {
     }
   }
 
-  async saveTask(task: Task, isNew: boolean): Promise<Task> {    if (isNew) {
+  async saveTask(task: Task, isNew: boolean): Promise<Task> {
+    if (isNew) {
       const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);
       saved.sortOrder = 0;
@@ -2499,8 +2502,9 @@ export class TaskRepository {
     const saved = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<Task> => {
       this.requireAccount(generation);
       const current = (await this.transactionTasksById(transaction, [task.id]))[0];
-      if (current === undefined || current.version !== task.version || current.conflictJson !== task.conflictJson) {
-        throw new Error('任务已更新，请重新打开编辑');
+      if (current === undefined || current.deleted || current.version !== task.version ||
+        current.conflictJson !== task.conflictJson) {
+        throw new Error(TASK_EDITOR_CONFLICT);
       }
       const next = withLocalTaskEdit(task, current);
       // Sync bookkeeping columns are owned by the repository, not by the editor draft.

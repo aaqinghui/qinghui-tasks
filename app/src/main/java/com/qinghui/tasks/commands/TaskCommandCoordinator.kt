@@ -146,12 +146,28 @@ internal class TaskCommandCoordinator(
         )
     }
 
-    suspend fun updateTask(task: Task): TaskCommandOutcome {
-        NotificationScheduler.cancel(appContext, task.id)
-        repository.save(task)
-        val reminderTask = task.takeIf { !it.completed && it.hasReminderTimeConfiguration }
-        reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
-        return TaskCommandOutcome(reminderAccessTasks = listOfNotNull(reminderTask))
+    suspend fun saveFromEditor(opened: Task?, draft: Task): TaskCommandOutcome {
+        if (opened == null) return createTask(draft)
+        val batch = repository.editTaskRows(setOf(opened.repeatSeriesId ?: opened.id)) { rows ->
+            planTaskEditorSave(opened, draft, rows)
+        }
+        val edit = batch.edits.singleOrNull() ?: return TaskCommandOutcome()
+        val (before, saved) = edit
+        val planChanged = editorChangesReminderPlan(before, saved, opened.repeatInstanceDate)
+        val active = !saved.completed && !saved.isAbandoned && saved.hasReminderTimeConfiguration
+        val reminderTask = saved.takeIf { active && planChanged }
+        val reminderUpdate = runCatching {
+            // Change alarms only after committing. A renamed task can refresh future alarms
+            // without cancelling an existing snooze.
+            if (planChanged) NotificationScheduler.cancel(appContext, saved.id)
+            if (active && (planChanged || opened.title != draft.title)) {
+                NotificationScheduler.schedule(appContext, saved)
+            }
+        }
+        return TaskCommandOutcome(
+            reminderAccessTasks = listOfNotNull(reminderTask),
+            message = "任务已保存，但提醒更新失败".takeIf { reminderUpdate.isFailure },
+        )
     }
 
     suspend fun togglePinned(task: Task): Task {
