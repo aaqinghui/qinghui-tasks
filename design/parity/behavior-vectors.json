@@ -675,6 +675,22 @@
   ],
   "matrix": [
     {
+      "id": "matrix-next-biennial",
+      "referenceDate": "2026-11-15",
+      "priority": "high",
+      "dueOffsetDays": 0,
+      "completed": false,
+      "repeat": {
+        "enabled": true,
+        "type": "yearly",
+        "interval": 2,
+        "endType": "count",
+        "endCount": 2,
+        "instances": { "2026-11-15": { "completed": true } }
+      },
+      "expectedQuadrant": "ImportantNotUrgent"
+    },
+    {
       "id": "matrix-high-urgent",
       "referenceDate": "2026-11-17",
       "priority": "high",

@@ -20,7 +20,12 @@ fun Task.supportsRepeatExpansion(): Boolean {
     return repeat.optBoolean("enabled", false) && repeat.optString("type") in supportedRepeatTypes && dueDate.isNotBlank()
 }
 
-fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstances: Int = QhControlPolicy.repeatMaxInstances): List<Task> {
+fun Task.repeatOccurrences(
+    startDate: LocalDate,
+    endDate: LocalDate,
+    maxInstances: Int = QhControlPolicy.repeatMaxInstances,
+    matrixNextAfter: LocalDate? = null,
+): List<Task> {
     val config = repeatConfiguration ?: return emptyList()
     if (!config.optBoolean("enabled", false) || config.optString("type") !in supportedRepeatTypes) return emptyList()
     val baseDate = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return emptyList()
@@ -38,7 +43,11 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
     val scansFromSeriesStart = endCount > 0
     var cursor = if (scansFromSeriesStart || !baseDate.isBefore(startDate)) baseDate else startDate
     var scannedDays = 0
-    val maxScannedDays = if (scansFromSeriesStart) QhControlPolicy.repeatCountMaxScannedDays else QhControlPolicy.repeatMaxScannedDays
+    val maxScannedDays = when {
+        scansFromSeriesStart -> QhControlPolicy.repeatCountMaxScannedDays
+        matrixNextAfter != null -> QhControlPolicy.repeatMatrixNextMaxScannedDays
+        else -> QhControlPolicy.repeatMaxScannedDays
+    }
     val scannedOriginalDates = mutableSetOf<String>()
 
     while (!cursor.isAfter(endDate) && scannedDays < maxScannedDays && results.size < maxInstances) {
@@ -56,7 +65,14 @@ fun Task.repeatOccurrences(startDate: LocalDate, endDate: LocalDate, maxInstance
                     val occurrenceDate = state.stringOverride("date", originalDate)
                     val resolvedDate = runCatching { LocalDate.parse(occurrenceDate) }.getOrNull()
                     if (resolvedDate != null && !resolvedDate.isBefore(startDate) && !resolvedDate.isAfter(endDate)) {
-                        results += copyAsOccurrence(originalDate, resolvedDate.toString(), state)
+                        val item = copyAsOccurrence(originalDate, resolvedDate.toString(), state)
+                        results += item
+                        // A postponed occurrence can be overtaken. Stop only once the cursor
+                        // reaches an active future date, then still check sparse moves below.
+                        if (matrixNextAfter != null && cursor.isAfter(matrixNextAfter) &&
+                            resolvedDate.isAfter(matrixNextAfter) && !resolvedDate.isAfter(cursor) &&
+                            !item.completed && !item.isAbandoned
+                        ) break
                     }
                 }
                 if (endCount > 0 && generatedCount >= endCount) break

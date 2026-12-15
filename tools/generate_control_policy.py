@@ -34,7 +34,7 @@ def validate(policy):
 
     repeat = policy["repeat"]
     require(all(type(repeat[key]) is int and repeat[key] > 0
-                for key in ("maxInstances", "maxScannedDays", "countMaxScannedDays", "calendarLimit")),
+                for key in ("maxInstances", "maxScannedDays", "countMaxScannedDays", "matrixNextMaxScannedDays", "calendarLimit")),
             "重复上限必须为正整数")
     require(isinstance(repeat["types"], list) and len(set(repeat["types"])) == len(repeat["types"]),
             "重复类型必须唯一")
@@ -239,6 +239,7 @@ internal object QhControlPolicy {{
     const val repeatMaxInstances = {repeat["maxInstances"]}
     const val repeatMaxScannedDays = {repeat["maxScannedDays"]}
     const val repeatCountMaxScannedDays = {repeat["countMaxScannedDays"]}
+    const val repeatMatrixNextMaxScannedDays = {repeat["matrixNextMaxScannedDays"]}
     const val repeatCalendarLimit = {repeat["calendarLimit"]}
     const val repeatEbbinghausIntervalDays = {repeat["ebbinghausIntervalDays"]}
     val repeatTypes = setOf({repeat_types})
@@ -514,6 +515,7 @@ export class QhControlPolicy {{
   static readonly repeatMaxInstances: number = {repeat["maxInstances"]};
   static readonly repeatMaxScannedDays: number = {repeat["maxScannedDays"]};
   static readonly repeatCountMaxScannedDays: number = {repeat["countMaxScannedDays"]};
+  static readonly repeatMatrixNextMaxScannedDays: number = {repeat["matrixNextMaxScannedDays"]};
   static readonly repeatCalendarLimit: number = {repeat["calendarLimit"]};
   static readonly repeatEbbinghausIntervalDays: number = {repeat["ebbinghausIntervalDays"]};
   static readonly repeatTypes: string[] = [{repeat_types}];

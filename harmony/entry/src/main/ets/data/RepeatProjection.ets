@@ -575,7 +575,8 @@ export function repeatOccurrences(
   task: Task,
   startDate: string,
   endDate: string,
-  maxInstances: number = DEFAULT_MAX_INSTANCES
+  maxInstances: number = DEFAULT_MAX_INSTANCES,
+  matrixNextAfter: string = ''
 ): Task[] {
   if (!supportsRepeat(task) || !isValidIsoDate(startDate) || !isValidIsoDate(endDate) ||
     startDate > endDate || task.deleted) {
@@ -603,7 +604,8 @@ export function repeatOccurrences(
   let cursor = endCount > 0 || baseDate >= startDate ? baseDate : startDate;
   let generatedCount = 0;
   let scannedDays = 0;
-  const maxScannedDays = endCount > 0 ? COUNT_MAX_SCANNED_DAYS : DEFAULT_MAX_SCANNED_DAYS;
+  const maxScannedDays = endCount > 0 ? COUNT_MAX_SCANNED_DAYS :
+    (matrixNextAfter.length > 0 ? QhControlPolicy.repeatMatrixNextMaxScannedDays : DEFAULT_MAX_SCANNED_DAYS);
 
   // Scan day by day because weekday, lunar and ebbinghaus rules are not arithmetic; both the
   // requested window and the scan length are capped by the shared control policy.
@@ -621,14 +623,13 @@ export function repeatOccurrences(
           const occurrenceDate = overrideString(state.date, cursor);
           if (isValidIsoDate(occurrenceDate) &&
             occurrenceDate >= startDate && occurrenceDate <= endDate) {
-            results.push(occurrenceFromOriginal(
-              task,
-              config,
-              baseDate,
-              cursor,
-              occurrenceDate,
-              state
-            ));
+            const item = occurrenceFromOriginal(task, config, baseDate, cursor, occurrenceDate, state);
+            results.push(item);
+            // Match Android: a postponed row may be overtaken. Sparse moves still run below.
+            if (matrixNextAfter.length > 0 && cursor > matrixNextAfter && occurrenceDate > matrixNextAfter &&
+              occurrenceDate <= cursor && !item.completed && item.kanbanStatus !== 'abandoned') {
+              break;
+            }
           }
         }
         if (endCount > 0 && generatedCount >= endCount) {

@@ -8,7 +8,7 @@ import {
   addDaysIso,
   repeatOccurrences
 } from '../main/ets/data/RepeatProjection';
-import { matrixQuadrant } from '../main/ets/data/CalendarMatrixLogic';
+import { matrixQuadrant, projectMatrixOccurrences } from '../main/ets/data/CalendarMatrixLogic';
 import {
   calendarAgendaDateLabel,
   todayDisplay
@@ -72,6 +72,7 @@ interface MatrixVector {
   priority: string;
   dueOffsetDays: number | null;
   completed: boolean;
+  repeat?: Object;
   expectedQuadrant: string;
 }
 
@@ -383,7 +384,9 @@ export default function behaviorVectorsTest() {
           vector.priority,
           vector.completed
         );
-        expect(matrixWireName(matrixQuadrant(task, vector.referenceDate)))
+        if (vector.repeat !== undefined) { task.repeatJson = JSON.stringify(vector.repeat); }
+        const candidate = vector.repeat === undefined ? task : projectMatrixOccurrences([task], vector.referenceDate)[0];
+        expect(matrixWireName(matrixQuadrant(candidate, vector.referenceDate)))
           .assertEqual(vector.expectedQuadrant);
       });
       const boundary = ROOT.matrix.find((vector: MatrixVector) =>

@@ -116,7 +116,7 @@ class BehaviorVectorsTest {
             assertEquals(
                 "$id quadrant",
                 vector.getString("expectedQuadrant"),
-                matrixQuadrant(task, referenceDate).name,
+                matrixQuadrant(matrixCandidate(task, vector, referenceDate), referenceDate).name,
             )
         }
     }
@@ -286,6 +286,11 @@ class BehaviorVectorsTest {
                 .put("completedDates", JSONArray(occurrences.filter { it.completed }.map { it.repeatInstanceDate })))
     }
 
+    private fun matrixCandidate(task: Task, vector: JSONObject, date: LocalDate): Task {
+        val repeat = vector.optJSONObject("repeat") ?: return task
+        return requireNotNull(matrixDisplayTask(task.copy(repeatJson = repeat.toString()), date))
+    }
+
     private fun actualMatrix(vector: JSONObject): JSONObject {
         val referenceDate = LocalDate.parse(vector.getString("referenceDate"))
         val offset = if (vector.isNull("dueOffsetDays")) null else vector.getInt("dueOffsetDays")
@@ -298,7 +303,7 @@ class BehaviorVectorsTest {
         )
         return JSONObject()
             .put("id", vector.getString("id"))
-            .put("actual", JSONObject().put("quadrant", matrixQuadrant(task, referenceDate).name))
+            .put("actual", JSONObject().put("quadrant", matrixQuadrant(matrixCandidate(task, vector, referenceDate), referenceDate).name))
     }
 
     private fun actualView(vector: JSONObject): JSONObject {

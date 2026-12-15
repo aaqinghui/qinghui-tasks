@@ -80,7 +80,7 @@ import { readFileSync } from 'node:fs';
 import { Task, TaskPriority, TaskView } from './data/TaskModels.ts';
 import { buildTaskViewData } from './data/TaskLogic.ts';
 import { repeatOccurrences } from './data/RepeatProjection.ts';
-import { matrixQuadrant } from './data/CalendarMatrixLogic.ts';
+import { matrixQuadrant, projectMatrixOccurrences } from './data/CalendarMatrixLogic.ts';
 import { calendarAgendaDateLabel, todayDisplay } from './data/CalendarViewLogic.ts';
 import { parseQuickAdd } from './data/QuickAddParser.ts';
 import { TaskFilterCriteria, matchesTaskFilter } from './data/TaskFilterLogic.ts';
@@ -203,10 +203,12 @@ const results = {
       vector.priority
     );
     task.completed = vector.completed === true;
+    if (vector.repeat) task.repeatJson = JSON.stringify(vector.repeat);
+    const candidate = vector.repeat ? projectMatrixOccurrences([task], vector.referenceDate)[0] : task;
     return {
       id: vector.id,
       actual: {
-        quadrant: matrixWireName(matrixQuadrant(task, vector.referenceDate))
+        quadrant: matrixWireName(matrixQuadrant(candidate, vector.referenceDate))
       }
     };
   }),

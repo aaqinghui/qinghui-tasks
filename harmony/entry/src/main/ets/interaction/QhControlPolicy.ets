@@ -38,6 +38,7 @@ export class QhControlPolicy {
   static readonly repeatMaxInstances: number = 2000;
   static readonly repeatMaxScannedDays: number = 3660;
   static readonly repeatCountMaxScannedDays: number = 100000;
+  static readonly repeatMatrixNextMaxScannedDays: number = 100000;
   static readonly repeatCalendarLimit: number = 2000;
   static readonly repeatEbbinghausIntervalDays: number = 15;
   static readonly repeatTypes: string[] = ["daily", "weekly", "monthly", "yearly", "yearly_lunar", "custom", "ebbinghaus"];
