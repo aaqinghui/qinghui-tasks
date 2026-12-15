@@ -96,7 +96,8 @@ export struct QhTaskRow {
     return qhColors(this.dark).muted;
   }
 
-  private checklistText(): string {
+  @Computed
+  get checklistText(): string {
     const items = decodeChecklistItems(this.task.checklistJson);
     if (items.length === 0) {
       return '';
@@ -105,7 +106,8 @@ export struct QhTaskRow {
     return `${completed}/${items.length}`;
   }
 
-  private tagText(): string {
+  @Computed
+  get tagText(): string {
     if (this.task.tagIds.length === 0) {
       return '';
     }
@@ -123,8 +125,8 @@ export struct QhTaskRow {
       this.task.remindersJson.trim().length > 2 ||
       this.task.repeatJson.length > 0 ||
       this.task.repeatInstanceDate.length > 0 ||
-      this.checklistText().length > 0 ||
-      this.tagText().length > 0 ||
+      this.checklistText.length > 0 ||
+      this.tagText.length > 0 ||
       this.task.url.length > 0 ||
       this.task.pinned;
   }
@@ -290,24 +292,24 @@ export struct QhTaskRow {
                 if (this.kanbanLabel().length > 0) {
                   this.metaText(this.kanbanLabel(), this.kanbanColor())
                 }
-                if (this.checklistText().length > 0) {
+                if (this.checklistText.length > 0) {
                   Row({ space: 2 }) {
                     QhIcon({
                       name: 'checklist',
                       color: qhColors(this.dark).muted,
                       iconSize: 12
                     })
-                    Text(this.checklistText())
+                    Text(this.checklistText)
                       .fontSize(QhType.labelMediumSize)
                       .lineHeight(QhType.labelMediumLine)
                       .fontColor(qhColors(this.dark).muted)
                       .maxLines(1)
                   }
                   .margin({ right: 5, bottom: 2 })
-                  .accessibilityText(`检查项 ${this.checklistText()}`)
+                  .accessibilityText(`检查项 ${this.checklistText}`)
                 }
-                if (this.tagText().length > 0) {
-                  this.metaText(this.tagText(), qhRoleColors(this.dark, this.appearancePage, 'row').primary)
+                if (this.tagText.length > 0) {
+                  this.metaText(this.tagText, qhRoleColors(this.dark, this.appearancePage, 'row').primary)
                 }
                 if (!this.selectionMode && !this.completionPending && this.task.url.trim().length > 0) {
                   QhIconButton({

@@ -83,7 +83,7 @@ export struct TaskListView {
   aboutToAppear(): void {
     this.updateAppearancePage();
     this.shownData = this.data;
-    this.reorder.connect(this.scroller, (id: string): TaskDragRect => {
+    this.reorder.connect(this.scroller, this.getUIContext(), (id: string): TaskDragRect => {
       const context = this.getUIContext();
       const rect = context.getComponentUtils().getRectangleById(id);
       return new TaskDragRect(context.px2vp(rect.windowOffset.y), context.px2vp(rect.size.height));
@@ -622,7 +622,10 @@ struct TaskSectionCard {
             insertBefore: this.reorder.targetId === task.id && this.reorder.insertBefore,
             insertAfter: this.reorder.targetId === task.id && !this.reorder.insertBefore,
             onReorderStart: (event: GestureEvent) => {
-              this.reorder.start(task, this.tasks, event);
+              // Only rows with a mounted drag handle have measurable drop coordinates.
+              const candidates = this.tasks.filter((sibling: Task) =>
+                this.orderData.reorderableIds.has(sibling.id) && this.completingIds.indexOf(sibling.id) < 0);
+              this.reorder.start(task, candidates, event);
             },
             onReorderMove: (event: GestureEvent) => {
               this.reorder.move(event);

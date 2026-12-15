@@ -59,4 +59,18 @@ class MatrixPriorityTest {
             matrixQuadrant(task(TaskPriority.LOW, "2026-11-19"), today),
         )
     }
+
+    @Test
+    fun completedMonthlyOccurrenceDoesNotLeaveItsTemplateInUrgent() {
+        val series = task(TaskPriority.HIGH, "2026-10-01")
+            .copy(repeatJson = """{"enabled":true,"type":"monthly"}""")
+        val before = requireNotNull(matrixDisplayTask(series, today))
+        assertEquals("2026-11-01", before.repeatInstanceDate)
+        assertEquals(MatrixQuadrant.ImportantUrgent, matrixQuadrant(before, today))
+
+        val updated = series.withRepeatInstanceCompletion("2026-11-01", true)
+        val next = requireNotNull(matrixDisplayTask(updated, today))
+        assertEquals("2026-12-01", next.repeatInstanceDate)
+        assertEquals(MatrixQuadrant.ImportantNotUrgent, matrixQuadrant(next, today))
+    }
 }
