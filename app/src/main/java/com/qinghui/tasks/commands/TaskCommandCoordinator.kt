@@ -139,11 +139,14 @@ internal class TaskCommandCoordinator(
 
     suspend fun createTask(task: Task, stagedTags: List<ProjectTag> = emptyList()): TaskCommandOutcome {
         if (stagedTags.isEmpty()) repository.save(task) else repository.insertWithDraftTags(task, stagedTags)
-        task.takeIf { it.hasReminderTimeConfiguration }?.let {
-            NotificationScheduler.schedule(appContext, it)
+        val reminderTask = task.takeIf { it.hasReminderTimeConfiguration }
+        // The row is already committed. A failed alarm is not a failed create.
+        val reminderUpdate = runCatching {
+            reminderTask?.let { NotificationScheduler.schedule(appContext, it) }
         }
         return TaskCommandOutcome(
-            reminderAccessTasks = listOfNotNull(task.takeIf { it.hasReminderTimeConfiguration }),
+            reminderAccessTasks = listOfNotNull(reminderTask),
+            message = "任务已保存，但提醒更新失败".takeIf { reminderUpdate.isFailure },
         )
     }
 

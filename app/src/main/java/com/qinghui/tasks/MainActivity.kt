@@ -73,6 +73,7 @@ import com.qinghui.tasks.data.ExternalEventOccurrence
 import com.qinghui.tasks.data.asCalendarTask
 import com.qinghui.tasks.data.isExternalCalendarTask
 import com.qinghui.tasks.commands.TaskCommandCoordinator
+import com.qinghui.tasks.commands.TaskCommandOutcome
 import com.qinghui.tasks.design.QhBottomBar
 import com.qinghui.tasks.design.QhBottomBarItem
 import com.qinghui.tasks.sync.S3SettingsStore
@@ -82,6 +83,7 @@ import com.qinghui.tasks.sync.TaskCategoryStore
 import com.qinghui.tasks.sync.TaskKanbanStatusStore
 import com.qinghui.tasks.sync.TaskProjectStore
 import com.qinghui.tasks.sync.ProjectFolderStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -592,6 +594,25 @@ private fun QinghuiApp(
     val reminderAccess = rememberReminderAccessController(context, repository, scope)
     fun requestReminderAccess(task: Task) = reminderAccess.request(task)
     fun requestReminderAccess(tasks: List<Task>) = reminderAccess.request(tasks)
+    fun afterTaskSaved(outcome: TaskCommandOutcome, successMessage: String? = null) {
+        val reminderAccessFailed = runCatching { requestReminderAccess(outcome.reminderAccessTasks) }.isFailure
+        val message = outcome.message
+            ?: "任务已保存，但无法打开提醒权限设置".takeIf { reminderAccessFailed }
+            ?: successMessage
+        message?.let {
+            Toast.makeText(context, it, if (message == successMessage) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+        }
+        scope.launch {
+            try {
+                requestSync(manual = false)
+                refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(context, "任务已保存，但列表刷新或同步启动失败。", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     QinghuiSyncLifecycleEffects(
         activity = activity,
@@ -1732,18 +1753,18 @@ private fun QinghuiApp(
                     projectId = draft.projectId,
                 )
                 scope.launch {
-                    try {
-                        val outcome = TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task, draft.stagedTags) }
-                        requestReminderAccess(outcome.reminderAccessTasks)
-                        refresh()
-                        requestSync(manual = false)
-                        showQuickAdd = false
-                        Toast.makeText(context, "已添加任务", Toast.LENGTH_SHORT).show()
+                    val outcome = try {
+                        TaskWorkspace.edit(workspaceGeneration) { taskCommands.createTask(task, draft.stagedTags) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (error: Exception) {
                         Toast.makeText(context, "添加失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+                        return@launch
                     } finally {
                         quickAddSaving = false
                     }
+                    showQuickAdd = false
+                    afterTaskSaved(outcome, "已添加任务")
                 }
             },
             onMore = { draft ->
@@ -1768,11 +1789,7 @@ private fun QinghuiApp(
         }?.let(::listOf).orEmpty()),
         tasks = tasks, projects = projects, categories = categories, kanbanStatuses = kanbanStatuses,
         commands = taskCommands, onProjectTagsChanged = ::saveProjectTags,
-        onSave = { outcome ->
-            requestReminderAccess(outcome.reminderAccessTasks)
-            refresh()
-            requestSync(manual = false)
-        },
+        onSave = { afterTaskSaved(it) },
         onDelete = { deleteTaskNow(it, deleteSeries = false, closeEditor = true) },
     )
 

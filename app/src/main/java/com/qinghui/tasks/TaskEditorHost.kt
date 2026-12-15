@@ -77,7 +77,7 @@ internal fun TaskEditorHost(
     kanbanStatuses: List<TaskKanbanStatus>,
     commands: TaskCommandCoordinator,
     onProjectTagsChanged: (String, List<ProjectTag>) -> Unit,
-    onSave: suspend (TaskCommandOutcome) -> Unit,
+    onSave: (TaskCommandOutcome) -> Unit,
     onDelete: (Task) -> Unit,
 ) {
     val request = state.request ?: return
@@ -118,23 +118,23 @@ internal fun TaskEditorHost(
                 if (state.saving) return@QhTaskEditor
                 state.saving = true
                 scope.launch {
-                    try {
+                    val operation = try {
                         val edited = value.editTask(existing, preset?.dueDate ?: request.date)
-                        val operation = TaskWorkspace.edit(workspaceGeneration) {
+                        TaskWorkspace.edit(workspaceGeneration) {
                             commands.saveFromEditor(
                                 existing, edited, stagedTags.takeIf { preset?.projectId == edited.projectId }.orEmpty(),
                             )
                         }
-                        operation.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                        onSave(operation)
-                        state.close()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
                         Toast.makeText(context, "保存失败：${error.message ?: "请稍后重试"}", Toast.LENGTH_LONG).show()
+                        return@launch
                     } finally {
                         state.saving = false
                     }
+                    state.close()
+                    onSave(operation)
                 }
             },
             onDelete = { if (!state.saving) onDelete(it) },
