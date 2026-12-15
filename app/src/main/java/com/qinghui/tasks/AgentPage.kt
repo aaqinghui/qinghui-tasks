@@ -154,7 +154,7 @@ internal fun AgentPage(
     var streamingTruncated by remember { mutableStateOf(false) }
     var markdownConversationId by remember { mutableStateOf("") }
     var approval by remember { mutableStateOf<AgentApprovalView?>(null) }
-    var deleteConfirm by remember { mutableStateOf<AgentApprovalView?>(null) }
+    var deleteConfirmOperationId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
     var conversationId by remember { mutableStateOf("") }
     var switchingConversation by remember { mutableStateOf(false) }
@@ -240,6 +240,7 @@ internal fun AgentPage(
         messages = emptyList()
         streaming = null
         approval = null
+        deleteConfirmOperationId = null
         error = ""
         runStatus = "idle"
         markdownByMessage = emptyMap()
@@ -248,10 +249,19 @@ internal fun AgentPage(
         toolExpanded = emptySet()
     }
 
-    fun approve(view: AgentApprovalView, allow: Boolean) {
-        host.approveInRuntime(view.operationId, allow)
+    fun showApproval(view: AgentApprovalView) {
+        if (approval?.operationId != view.operationId) deleteConfirmOperationId = null
+        approval = view
+    }
+
+    fun approve(view: AgentApprovalView, allow: Boolean, fromConfirmation: Boolean = false) {
+        if (approval?.operationId != view.operationId ||
+            (deleteConfirmOperationId == view.operationId) != fromConfirmation
+        ) return
+        // Invalidate both callbacks before queuing the runtime decision.
         approval = null
-        deleteConfirm = null
+        deleteConfirmOperationId = null
+        host.approveInRuntime(view.operationId, allow)
     }
 
     // Host events drive the conversation; explicit local resets (for example deleting the
@@ -301,7 +311,7 @@ internal fun AgentPage(
                     // Idle means the runtime dropped the approval; resolve it as rejected locally.
                     approval?.let { host.approveInRuntime(it.operationId, false) }
                     approval = null
-                    deleteConfirm = null
+                    deleteConfirmOperationId = null
                 }
             }
             "agentRun" -> {
@@ -335,13 +345,13 @@ internal fun AgentPage(
                 streamingTruncated = streamingObject?.optBoolean("truncated") == true
             }
             "agentApproval" -> {
-                approval = parseApproval(event)
+                showApproval(parseApproval(event))
             }
             "agentApprovalResolved" -> {
                 val operationId = event.optString("operationId")
                 if (approval?.operationId == operationId) {
                     approval = null
-                    deleteConfirm = null
+                    deleteConfirmOperationId = null
                 }
             }
             "agentModels" -> {
@@ -498,7 +508,7 @@ internal fun AgentPage(
             // applied by the runtime in place.
             connecting = true
             approval = null
-            deleteConfirm = null
+            deleteConfirmOperationId = null
             host.recreateWebView()
         }
     }
@@ -513,7 +523,7 @@ internal fun AgentPage(
         if (previous?.id != profileId) {
             connecting = configured
             approval = null
-            deleteConfirm = null
+            deleteConfirmOperationId = null
             host.recreateWebView()
         }
         return true
@@ -660,7 +670,7 @@ internal fun AgentPage(
                             },
                             onReopenApproval = {
                                 host.lastApproval()?.let { raw ->
-                                    runCatching { parseApproval(JSONObject(raw)) }.getOrNull()?.let { approval = it }
+                                    runCatching { parseApproval(JSONObject(raw)) }.getOrNull()?.let(::showApproval)
                                 }
                             },
                             onLongPress = { contextMessage = it },
@@ -871,7 +881,7 @@ internal fun AgentPage(
                             catalog = null
                             connecting = true
                             approval = null
-                            deleteConfirm = null
+                            deleteConfirmOperationId = null
                             host.recreateWebView()
                         }
                     }
@@ -1057,52 +1067,58 @@ internal fun AgentPage(
     // Approvals only surface while the agent page is active; a background page must not prompt.
     if (pageActive && subPage == null) {
         approval?.let { pending ->
-            AgentApprovalSheet(
-                approval = pending,
-                onAllow = {
-                    if (pending.name in setOf(
+            val operationId = pending.operationId
+            if (deleteConfirmOperationId != operationId) {
+                AgentApprovalSheet(
+                    approval = pending,
+                    onAllow = allow@{
+                        if (approval?.operationId != operationId || deleteConfirmOperationId != null) return@allow
+                        if (pending.name in setOf(
                             "task_delete", "task_purge",
                             "category_delete", "tag_delete", "filter_delete",
-                        )
-                    ) {
-                        deleteConfirm = pending
-                    } else {
-                        approve(pending, true)
-                    }
-                },
-                onReject = { approve(pending, false) },
-                onDismiss = { approve(pending, false) },
-            )
-        }
-
-        deleteConfirm?.let { pending ->
-            val (title, message, label) = when (pending.name) {
-                "task_purge" -> Triple("彻底删除任务？", "彻底删除后无法恢复。", "彻底删除")
-                "category_delete" -> Triple(
-                    "删除分类？",
-                    "仅未使用的分类可以删除；仍有任务使用时会被拒绝，删除后不可恢复。",
-                    "删除分类",
+                        )) {
+                            deleteConfirmOperationId = operationId
+                        } else {
+                            approve(pending, true)
+                        }
+                    },
+                    onReject = { approve(pending, false) },
+                    onDismiss = { approve(pending, false) },
                 )
-                "tag_delete" -> Triple(
-                    "删除标签？",
-                    "任务上的该标签会被移除，删除后不可恢复。",
-                    "删除标签",
+            } else {
+                val (title, message, label) = when (pending.name) {
+                    "task_purge" -> Triple("彻底删除任务？", "彻底删除后无法恢复。", "彻底删除")
+                    "category_delete" -> Triple(
+                        "删除分类？",
+                        "仅未使用的分类可以删除；仍有任务使用时会被拒绝，删除后不可恢复。",
+                        "删除分类",
+                    )
+                    "tag_delete" -> Triple(
+                        "删除标签？",
+                        "任务上的该标签会被移除，删除后不可恢复。",
+                        "删除标签",
+                    )
+                    "filter_delete" -> Triple(
+                        "删除筛选器？",
+                        "保存的筛选条件会被移除。",
+                        "删除筛选器",
+                    )
+                    else -> Triple("删除任务？", "任务会移到最近删除，可在历史记录中恢复。", "删除")
+                }
+                // Replace the approval window; cancelling only changes the visible step.
+                QhConfirmDialog(
+                    title = title,
+                    message = message,
+                    confirmLabel = label,
+                    destructive = true,
+                    onConfirm = { approve(pending, true, fromConfirmation = true) },
+                    onDismiss = {
+                        if (approval?.operationId == operationId && deleteConfirmOperationId == operationId) {
+                            deleteConfirmOperationId = null
+                        }
+                    },
                 )
-                "filter_delete" -> Triple(
-                    "删除筛选器？",
-                    "保存的筛选条件会被移除。",
-                    "删除筛选器",
-                )
-                else -> Triple("删除任务？", "任务会移到最近删除，可在历史记录中恢复。", "删除")
             }
-            QhConfirmDialog(
-                title = title,
-                message = message,
-                confirmLabel = label,
-                destructive = true,
-                onConfirm = { approve(pending, true) },
-                onDismiss = { deleteConfirm = null },
-            )
         }
     }
 }
