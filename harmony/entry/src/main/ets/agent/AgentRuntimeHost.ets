@@ -864,9 +864,10 @@ export class AgentRuntimeHost {
     this.runJs('window.QhAgent && window.QhAgent.history()');
   }
 
-  openConversation(id: string): void {
-    if (id.length === 0 || this.composerSwitching || !this.ready) {
-      return;
+  openConversation(id: string): boolean {
+    // A current-history row is a way back to the chat, not a request to abort its active turn.
+    if (id.length === 0 || id === this.composerConversationId || this.composerSwitching || !this.ready) {
+      return false;
     }
     this.composerSwitching = true;
     this.awaitingReply = false;
@@ -874,7 +875,9 @@ export class AgentRuntimeHost {
     if (!this.runJs(`window.QhAgent && window.QhAgent.openConversation(${JSON.stringify(id)})`)) {
       this.currentConversationId = this.composerConversationId;
       this.composerSwitching = false;
+      return false;
     }
+    return true;
   }
 
   renameConversation(id: string, title: string): void {

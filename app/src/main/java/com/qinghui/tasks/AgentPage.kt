@@ -120,6 +120,7 @@ private fun Modifier.clearFocusOnTap(
 @Composable
 internal fun AgentPage(
     composerDrafts: AgentComposerDrafts,
+    coveredBySearch: Boolean = false,
     onOpenTask: (String) -> Unit = {},
     onTaskChanged: () -> Unit = {},
     onPageOpenChange: (Boolean) -> Unit = {},
@@ -182,7 +183,7 @@ internal fun AgentPage(
     var composerFocused by remember { mutableStateOf(false) }
     var imeWasVisible by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
-    val conversationActive = pageActive && subPage == null
+    val conversationActive = pageActive && subPage == null && !coveredBySearch
 
     fun reloadPrompts() {
         promptItems = promptStore.list().map { AgentPromptItem(it.id, it.label, it.content) }
@@ -528,7 +529,8 @@ internal fun AgentPage(
     }
 
     AgentConversationViewport(
-        visible = subPage == null,
+        // Search hides the viewport, not the event subscriber or its reading anchor.
+        visible = subPage == null && !coveredBySearch,
         active = pageActive,
         scroll = conversationScroll,
         modifier = modifier,
@@ -814,9 +816,10 @@ internal fun AgentPage(
                 host.requestHistory()
             },
             onOpen = { conversation ->
-                switchingConversation = true
-                host.openConversation(conversation.id)
-                conversationScroll.followLatest()
+                if (!conversation.current && !switchingConversation && host.openConversation(conversation.id)) {
+                    switchingConversation = true
+                    conversationScroll.followLatest()
+                }
                 closePage()
             },
             onRename = { conversation, title ->

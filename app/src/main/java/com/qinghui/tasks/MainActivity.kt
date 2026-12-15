@@ -1367,26 +1367,30 @@ private fun QinghuiApp(
                         onNavigate = drawerNav::open,
                         onOpen = { settingsShellState.dispatch(SettingsNavigationAction.OpenHomeItem(it, fromProfile = true)) },
                     )
-                    MainSection.Assistant -> if (showingSearch) {
-                        Column(Modifier.fillMaxSize()) {
-                            PlanningTopBar("搜索", ::closeSearch)
-                            SearchInputAndScope(searchText, true, ::updateSearchText, onScope = null)
-                            workspaceResults()
-                        }
-                    } else AgentPage(
-                        composerDrafts = agentComposerDrafts,
-                        modifier = Modifier.consumeWindowInsets(innerPadding),
-                        onOpenTask = { taskId ->
-                            scope.launch {
-                                val task = tasks.firstOrNull { it.id == taskId }
-                                    ?: repository.all().firstOrNull { it.id == taskId }
-                                if (task != null) requestTaskEdit(task)
+                    MainSection.Assistant -> Box(Modifier.fillMaxSize()) {
+                        AgentPage(
+                            composerDrafts = agentComposerDrafts,
+                            coveredBySearch = showingSearch,
+                            modifier = Modifier.consumeWindowInsets(innerPadding),
+                            onOpenTask = { taskId ->
+                                scope.launch {
+                                    val task = tasks.firstOrNull { it.id == taskId }
+                                        ?: repository.all().firstOrNull { it.id == taskId }
+                                    if (task != null) requestTaskEdit(task)
+                                }
+                            },
+                            onTaskChanged = { syncController.requestSync(manual = false) },
+                            onPageOpenChange = { agentPageOpen = it },
+                            projectNames = projects.associate { it.id to it.name },
+                        )
+                        if (showingSearch) {
+                            Column(Modifier.fillMaxSize()) {
+                                PlanningTopBar("搜索", ::closeSearch)
+                                SearchInputAndScope(searchText, true, ::updateSearchText, onScope = null)
+                                workspaceResults()
                             }
-                        },
-                        onTaskChanged = { syncController.requestSync(manual = false) },
-                        onPageOpenChange = { agentPageOpen = it },
-                        projectNames = projects.associate { it.id to it.name },
-                    )
+                        }
+                    }
                     MainSection.Tasks -> {
                     Column(Modifier.fillMaxSize()) {
                         val ordinaryList = taskTab == TaskTab.Lists && !searchOpen && !organization.selecting && activeSavedFilter == null

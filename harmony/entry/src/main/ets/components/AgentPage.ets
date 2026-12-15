@@ -1988,8 +1988,9 @@ export struct AgentPage {
       error: this.historyError,
       onBack: () => { this.closeSubPage(); },
       onOpen: (conversation: AgentConversationView) => {
-        this.host.openConversation(conversation.id);
-        this.followLatest = true;
+        if (!conversation.current && this.host.openConversation(conversation.id)) {
+          this.followLatest = true;
+        }
         this.closeSubPage();
       },
       onRename: (id: string, title: string) => {

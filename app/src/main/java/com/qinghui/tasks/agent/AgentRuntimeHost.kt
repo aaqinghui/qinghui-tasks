@@ -155,11 +155,13 @@ class AgentRuntimeHost private constructor(context: Context) {
         evaluate("window.QhAgent && window.QhAgent.history()")
     }
 
-    fun openConversation(id: String) {
-        if (id.isBlank()) return
+    fun openConversation(id: String): Boolean {
+        // The runtime aborts a running turn on a genuine switch; reselecting it is not a switch.
+        if (id.isBlank() || id == currentConversationId || !_state.value.agentReady) return false
         _state.update { it.copy(awaitingReply = false) }
         currentConversationId = id
         evaluate("window.QhAgent && window.QhAgent.openConversation(${JSONObject.quote(id)})")
+        return true
     }
 
     fun renameConversation(id: String, title: String) {
