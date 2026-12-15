@@ -84,6 +84,7 @@ data class Task(
         while (keys.hasNext()) {
             val state = instances.optJSONObject(keys.next()) ?: continue
             if (state.has("time") && !state.isNull("time") && state.optString("time").isNotBlank()) return@lazy true
+            if (state.has("endTime") && !state.isNull("endTime") && state.optString("endTime").isNotBlank()) return@lazy true
             if ((state.optJSONArray("reminderTimes")?.length() ?: 0) > 0) return@lazy true
         }
         false

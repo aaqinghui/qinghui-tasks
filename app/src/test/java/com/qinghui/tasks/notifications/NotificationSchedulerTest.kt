@@ -18,7 +18,7 @@ class NotificationSchedulerTest {
             dueTime = "09:00",
             repeatJson = """
                 {"enabled":true,"type":"weekly","interval":1,
-                 "instances":{"2026-11-02":{"date":"2026-11-03"}}}
+                 "instances":{"2026-11-02":{"date":"2026-11-03","title":"本周周会改期"}}}
             """.trimIndent(),
             createdAt = "2026-10-01T00:00:00Z",
         )
@@ -36,6 +36,7 @@ class NotificationSchedulerTest {
                 .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             next?.triggerAt,
         )
+        assertEquals("本周周会改期", next?.title)
     }
 
     @Test

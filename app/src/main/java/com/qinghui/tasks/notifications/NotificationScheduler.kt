@@ -45,12 +45,14 @@ object NotificationScheduler {
                 // Only the next future occurrence per slot is armed; when it fires,
                 // ReminderReceiver schedules the following occurrence.
                 val next = nextRepeatReminder(occurrences, slot, System.currentTimeMillis()) ?: return@repeat
-                scheduleAlarm(context, alarmManager, task, slot, next.originalDate, next.triggerAt)
+                scheduleAlarm(context, alarmManager, task.id, next.title, slot, next.originalDate, next.triggerAt)
             }
         } else {
             reminderTimes(task).forEachIndexed { slot, time ->
                 val triggerAt = triggerAt(task.reminderDate, time) ?: return@forEachIndexed
-                if (triggerAt > System.currentTimeMillis()) scheduleAlarm(context, alarmManager, task, slot, "", triggerAt)
+                if (triggerAt > System.currentTimeMillis()) {
+                    scheduleAlarm(context, alarmManager, task.id, task.title, slot, "", triggerAt)
+                }
             }
         }
     }
@@ -64,10 +66,10 @@ object NotificationScheduler {
         val occurrences = task.repeatOccurrences(today, today.plusDays(QhControlPolicy.reminderWindowDays.toLong()))
         val next = nextRepeatReminder(occurrences, slot, System.currentTimeMillis()) ?: return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        scheduleAlarm(context, alarmManager, task, slot, next.originalDate, next.triggerAt)
+        scheduleAlarm(context, alarmManager, task.id, next.title, slot, next.originalDate, next.triggerAt)
     }
 
-    internal data class RepeatReminder(val originalDate: String, val triggerAt: Long)
+    internal data class RepeatReminder(val originalDate: String, val triggerAt: Long, val title: String)
 
     /**
      * Moved instances can resolve later than occurrences that appear earlier in
@@ -86,6 +88,7 @@ object NotificationScheduler {
             RepeatReminder(
                 originalDate = occurrence.repeatInstanceDate ?: occurrence.dueDate,
                 triggerAt = triggerAt,
+                title = occurrence.title,
             )
         }
         .minByOrNull { it.triggerAt }
@@ -159,12 +162,13 @@ object NotificationScheduler {
     private fun scheduleAlarm(
         context: Context,
         alarmManager: AlarmManager,
-        task: Task,
+        taskId: String,
+        title: String,
         slot: Int,
         occurrenceDate: String,
         triggerAt: Long,
     ) {
-        val pending = pendingIntent(context, task.id, task.title, slot, occurrenceDate)
+        val pending = pendingIntent(context, taskId, title, slot, occurrenceDate)
         try {
             // SCHEDULE_EXACT_ALARM may be denied (Android 12+); fall back to an inexact alarm
             // rather than dropping the reminder.

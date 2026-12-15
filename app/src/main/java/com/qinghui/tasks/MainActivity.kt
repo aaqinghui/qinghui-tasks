@@ -591,7 +591,7 @@ private fun QinghuiApp(
 
     LaunchedEffect(planning, organizerRefresh) { planning.refresh() }
 
-    val reminderAccess = rememberReminderAccessController(context, repository, scope)
+    val reminderAccess = rememberReminderAccessController(context, repository, activity?.resumeVersion ?: 0)
     fun requestReminderAccess(task: Task) = reminderAccess.request(task)
     fun requestReminderAccess(tasks: List<Task>) = reminderAccess.request(tasks)
     fun afterTaskSaved(outcome: TaskCommandOutcome, successMessage: String? = null) {

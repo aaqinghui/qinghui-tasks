@@ -6,17 +6,19 @@
 package com.qinghui.tasks.notifications
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.qinghui.tasks.MainActivity
 import com.qinghui.tasks.R
 import com.qinghui.tasks.data.TaskDatabase
+import com.qinghui.tasks.data.TaskWorkspace
+import com.qinghui.tasks.data.WorkspaceChangedException
 import com.qinghui.tasks.data.supportsRepeatExpansion
 import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.sync.SyncWorkScheduler
@@ -43,13 +45,16 @@ class ReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        NotificationScheduler.ensureChannel(context)
-        // Android 13+ requires the runtime notification permission; the alarm may still fire
-        // before the user granted it, so bail out quietly instead of crashing.
+        if (taskId.isNotBlank() && occurrenceDate.isNotBlank() && intent.action != ACTION_SNOOZE_TRIGGER) {
+            // A muted or revoked notification must not break the one-alarm-per-slot chain.
+            armNextRepeat(context, taskId, slot)
+        }
+        // Permission and channel availability govern the notification, not the alarm chain.
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
 
+        NotificationScheduler.ensureChannel(context)
         val openApp = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_TASK_ID, taskId)
@@ -83,18 +88,30 @@ class ReminderReceiver : BroadcastReceiver() {
             .setOnlyAlertOnce(false)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .build()
-        NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
-        if (occurrenceDate.isNotBlank() && intent.action != ACTION_SNOOZE_TRIGGER) {
-            // A repeating occurrence fired: arm the next occurrence for this slot before the
-            // receiver returns, using goAsync to keep the process alive for the DB read.
-            val pending = goAsync()
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                try {
-                    val task = TaskDatabase(context).byId(taskId)
-                    if (task != null) NotificationScheduler.scheduleNextRepeatSlot(context, task, slot)
-                } finally {
-                    pending.finish()
+        try {
+            NotificationManagerCompat.from(context).notify(NotificationScheduler.notificationId(taskId, slot), notification)
+        } catch (_: SecurityException) {
+            // The user can revoke notifications between the permission check and notify().
+        }
+    }
+
+    private fun armNextRepeat(context: Context, taskId: String, slot: Int) {
+        val generation = TaskWorkspace.generation.value
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                TaskWorkspace.edit(generation) {
+                    TaskDatabase(context).use { database ->
+                        val task = database.byId(taskId) ?: return@use
+                        NotificationScheduler.scheduleNextRepeatSlot(context, task, slot)
+                    }
                 }
+            } catch (_: WorkspaceChangedException) {
+                // An alarm from a signed-out workspace must not be scheduled again.
+            } catch (error: Exception) {
+                Log.w("QinghuiReminder", "Could not schedule next repeat", error)
+            } finally {
+                pending.finish()
             }
         }
     }
