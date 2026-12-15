@@ -10,6 +10,7 @@ import { QhButton, QhIconButton, QhTextField, QhTextButton } from './QhPrimitive
 import { QhSpinner } from './QhSpinner';
 import { QhIcon } from './QhIcon';
 import { QhDialogWindow, QhDialogWindowBody } from './QhDialogWindow';
+import { QhDialogResult } from './QhDialogLifecycle';
 import { QhAgentTypingIndicator } from './QhAgentTypingIndicator';
 import { QhContextAction, QhContextMenu } from './QhContextMenu';
 import { QhMenu, QhMenuItem } from './QhMenu';
@@ -227,6 +228,8 @@ export struct AgentPage {
   @Local catalogError: string = '';
   @Local approval: AgentApprovalView = AgentApprovalView.empty();
   @Local hasApproval: boolean = false;
+  @Local approvalUiError: string = '';
+  @Local dialogUiError: string = '';
   @Local deleteApproval: AgentApprovalView = AgentApprovalView.empty();
   @Local hasDeleteApproval: boolean = false;
   @Local topInset: number = 0;
@@ -236,7 +239,6 @@ export struct AgentPage {
   private deleteWindow: QhDialogWindow = new QhDialogWindow();
   private contextWindow: QhDialogWindow = new QhDialogWindow();
   private thinkingWindow: QhDialogWindow = new QhDialogWindow();
-  private approvalWindowOpen: boolean = false;
   private approvalRejectOnClose: boolean = false;
   private mounted: boolean = false;
   private userScrolling: boolean = false;
@@ -270,6 +272,7 @@ export struct AgentPage {
 
   aboutToDisappear(): void {
     this.mounted = false;
+    this.approvalRejectOnClose = false;
     this.setComposerActive(false);
     this.hostWindow?.off('avoidAreaChange', this.systemInsetsChanged);
     this.hostWindow = undefined;
@@ -372,31 +375,28 @@ export struct AgentPage {
   onApprovalChanged(): void {
     const raw = this.host.approvalJson;
     if (raw.length === 0) {
-      const hadApproval = this.hasApproval;
-      const hadDelete = this.hasDeleteApproval;
       this.hasApproval = false;
       this.hasDeleteApproval = false;
+      this.approvalUiError = '';
       this.approvalRejectOnClose = false;
-      if (hadDelete) {
-        this.deleteWindow.close(this.getUIContext());
-      }
-      if (hadApproval && this.approvalWindowOpen) {
-        this.approvalWindow.close(this.getUIContext());
-      }
+      this.deleteWindow.close(this.getUIContext());
+      this.approvalWindow.close(this.getUIContext());
       return;
     }
     const parsed = this.parseApproval(raw);
     if (parsed.operationId.length === 0) {
       return;
     }
-    if (this.hasApproval && this.approval.operationId === parsed.operationId && this.approvalWindowOpen) {
-      return;
-    }
+    const changed = this.hasApproval && this.approval.operationId !== parsed.operationId;
     this.approval = parsed;
     this.hasApproval = true;
-    if (this.active && this.subPage.length === 0) {
-      this.openApprovalWindow();
+    if (changed) {
+      this.approvalRejectOnClose = false;
+      this.hasDeleteApproval = false;
+      this.deleteWindow.close(this.getUIContext());
+      this.approvalWindow.close(this.getUIContext());
     }
+    this.openApprovalWindow();
   }
 
   @Monitor('active')
@@ -404,14 +404,18 @@ export struct AgentPage {
     if (!this.active) {
       this.userScrolling = false;
       this.setComposerActive(false);
+      this.approvalRejectOnClose = false;
+      this.hasDeleteApproval = false;
+      this.approvalWindow.close(this.getUIContext());
+      this.deleteWindow.close(this.getUIContext());
+      this.contextWindow.close(this.getUIContext());
+      this.thinkingWindow.close(this.getUIContext());
     }
     if (!this.active && this.subPage.length > 0) {
       this.subPage = '';
       this.onPageOpenChange(false);
     }
-    if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
-      this.openApprovalWindow();
-    }
+    this.openApprovalWindow();
     this.scheduleFollow();
   }
 
@@ -1132,6 +1136,8 @@ export struct AgentPage {
   }
 
   private openContextMenu(message: AgentChatMessage): void {
+    if (!this.canOpenAuxiliaryDialog()) { return; }
+    this.dialogUiError = '';
     this.contextMessageId = message.id;
     this.contextMessageUser = message.user;
     this.contextMessageText = message.text;
@@ -1142,9 +1148,36 @@ export struct AgentPage {
       this.getUIContext(),
       this.dark,
       () => { this.contextMenuPanel(); },
-      () => { this.contextMessageId = ''; },
+      () => {
+        this.contextMessageId = '';
+        this.openApprovalWindow();
+      },
       'bottom',
-    );
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed && this.mounted && this.active) {
+        this.contextMessageId = '';
+        this.dialogUiError = '消息菜单暂时无法打开，请再长按一次。';
+      }
+    });
+  }
+
+  private canOpenAuxiliaryDialog(): boolean {
+    return this.mounted && this.active && this.subPage.length === 0 && !this.hasApproval &&
+      !this.approvalWindow.isActive() && !this.contextWindow.isActive() &&
+      !this.thinkingWindow.isActive() && !this.deleteWindow.isActive();
+  }
+
+  private openThinkingWindow(): void {
+    if (!this.canOpenAuxiliaryDialog()) { return; }
+    this.dialogUiError = '';
+    this.thinkingWindow.show(
+      this.getUIContext(), this.dark, () => { this.thinkingPanel(); },
+      () => { this.openApprovalWindow(); },
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed && this.mounted && this.active) {
+        this.dialogUiError = '思考设置暂时无法打开，请重试。';
+      }
+    });
   }
 
   private contextActions(): QhContextAction[] {
@@ -1194,34 +1227,72 @@ export struct AgentPage {
     this.openApprovalWindow();
   }
 
-  // Dismissing this sheet counts as a rejection: approvalRejectOnClose is set before show
-  // and cleared only by an explicit allow/reject, so Back or a scrim tap never leaves the
-  // runtime waiting for an answer. Destructive tools open a second confirmation instead.
+  // Dismissing the mounted sheet with Back or a scrim tap rejects that operation.
+  // A window that failed to mount is not a user decision.
   private openApprovalWindow(): void {
-    this.approvalWindowOpen = true;
+    if (!this.mounted || !this.active || this.subPage.length > 0 || !this.hasApproval ||
+      this.hasDeleteApproval || this.approvalWindow.isActive() || this.deleteWindow.isActive()) { return; }
+    if (this.contextWindow.isActive() || this.thinkingWindow.isActive()) {
+      this.contextWindow.close(this.getUIContext());
+      this.thinkingWindow.close(this.getUIContext());
+      return;
+    }
+    const operationId = this.approval.operationId;
+    this.approvalUiError = '';
     this.approvalRejectOnClose = true;
     this.approvalWindow.show(
       this.getUIContext(),
       this.dark,
       () => { this.approvalPanel(); },
-      () => { this.onApprovalWindowClosed(); },
+      () => { this.onApprovalWindowClosed(operationId); },
       'bottom',
-    );
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed && this.mounted && this.isCurrentApproval(operationId)) {
+        this.approvalRejectOnClose = false;
+        this.approvalUiError = '审批面板暂时无法打开。';
+      }
+    });
   }
 
-  private onApprovalWindowClosed(): void {
-    this.approvalWindowOpen = false;
+  private isCurrentApproval(operationId: string): boolean {
+    return this.hasApproval && this.approval.operationId === operationId &&
+      this.parseApproval(this.host.lastApproval()).operationId === operationId;
+  }
+
+  private onApprovalWindowClosed(operationId: string): void {
     const reject = this.approvalRejectOnClose;
     this.approvalRejectOnClose = false;
-    if (reject && this.hasApproval) {
-      const operationId = this.approval.operationId;
+    if (reject && this.isCurrentApproval(operationId)) {
       this.hasApproval = false;
       this.host.approveInRuntime(operationId, false);
+    } else if (this.hasDeleteApproval && this.deleteApproval.operationId === operationId) {
+      this.openDeleteWindow(operationId);
+    } else {
+      this.openApprovalWindow();
     }
   }
 
+  private openDeleteWindow(operationId: string): void {
+    if (!this.active || !this.mounted || !this.isCurrentApproval(operationId)) {
+      this.hasDeleteApproval = false;
+      return;
+    }
+    this.deleteWindow.show(
+      this.getUIContext(), this.dark, () => { this.deleteConfirmPanel(); },
+      () => {
+        this.hasDeleteApproval = false;
+        this.openApprovalWindow();
+      },
+    ).then((result: QhDialogResult): void => {
+      if (result === QhDialogResult.Failed && this.mounted && this.isCurrentApproval(operationId)) {
+        this.hasDeleteApproval = false;
+        this.approvalUiError = '删除确认暂时无法打开。';
+      }
+    });
+  }
+
   private allowApproval(): void {
-    if (!this.hasApproval) {
+    if (!this.isCurrentApproval(this.approval.operationId)) {
       return;
     }
     const current = this.approval;
@@ -1229,21 +1300,9 @@ export struct AgentPage {
       current.name === 'category_delete' || current.name === 'tag_delete' ||
       current.name === 'filter_delete') {
       this.approvalRejectOnClose = false;
-      this.approvalWindow.close(this.getUIContext());
       this.deleteApproval = current;
       this.hasDeleteApproval = true;
-      this.deleteWindow.show(
-        this.getUIContext(),
-        this.dark,
-        () => { this.deleteConfirmPanel(); },
-        () => {
-          this.hasDeleteApproval = false;
-          if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
-            this.openApprovalWindow();
-          }
-        },
-        'dialog',
-      );
+      this.approvalWindow.close(this.getUIContext());
       return;
     }
     this.approvalRejectOnClose = false;
@@ -1253,18 +1312,19 @@ export struct AgentPage {
   }
 
   private rejectApproval(): void {
-    if (!this.hasApproval) {
+    if (!this.isCurrentApproval(this.approval.operationId)) {
       return;
     }
     const operationId = this.approval.operationId;
     this.approvalRejectOnClose = false;
     this.hasApproval = false;
+    this.approvalUiError = '';
     this.approvalWindow.close(this.getUIContext());
     this.host.approveInRuntime(operationId, false);
   }
 
   private allowDelete(): void {
-    if (!this.hasDeleteApproval) {
+    if (!this.hasDeleteApproval || !this.isCurrentApproval(this.deleteApproval.operationId)) {
       return;
     }
     const operationId = this.deleteApproval.operationId;
@@ -1280,9 +1340,6 @@ export struct AgentPage {
     }
     this.hasDeleteApproval = false;
     this.deleteWindow.close(this.getUIContext());
-    if (this.active && this.subPage.length === 0 && this.hasApproval && !this.approvalWindowOpen) {
-      this.openApprovalWindow();
-    }
   }
 
   // Subpages stay inside this component on purpose: Back closes one first and the
@@ -1323,9 +1380,7 @@ export struct AgentPage {
     if (this.followLatest && !this.isEmpty() && !this.agentScroller.isAtEnd()) {
       this.scheduleFollow();
     }
-    if (this.active && this.hasApproval && !this.approvalWindowOpen) {
-      this.openApprovalWindow();
-    }
+    this.openApprovalWindow();
   }
 
   private async saveProfile(profile: AgentProviderProfile, apiKey: string): Promise<string> {
@@ -1765,15 +1820,7 @@ export struct AgentPage {
           QhAgentThinkingChip({
             label: `思考·${this.thinkingLabel(this.effectiveThinking())}`,
             dark: this.dark,
-            onTap: () => {
-              this.thinkingWindow.show(
-                this.getUIContext(),
-                this.dark,
-                () => { this.thinkingPanel(); },
-                () => {},
-                'dialog',
-              );
-            }
+            onTap: () => { this.openThinkingWindow(); }
           })
           Blank()
           if (this.busy()) {
@@ -2145,6 +2192,22 @@ export struct AgentPage {
           .padding({ left: QhSpacing.md, right: QhSpacing.md })
           .fontSize(QhType.bodySmallSize)
           .fontColor(qhColors(this.dark).amber)
+      }
+      if (this.approvalUiError.length > 0 && this.hasApproval) {
+        Column() {
+          Text(this.approvalUiError).fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).ink)
+          Row() {
+            QhTextButton({ label: '重试', dark: this.dark, onTap: () => { this.openApprovalWindow(); } })
+            QhTextButton({ label: '拒绝', dark: this.dark, onTap: () => { this.rejectApproval(); } })
+          }
+        }
+        .width('100%')
+        .padding({ left: QhSpacing.md, right: QhSpacing.md })
+        .alignItems(HorizontalAlign.Start)
+      } else if (this.dialogUiError.length > 0) {
+        Text(this.dialogUiError).width('100%')
+          .padding({ left: QhSpacing.md, right: QhSpacing.md })
+          .fontSize(QhType.bodySmallSize).fontColor(qhColors(this.dark).ink)
       }
       if (this.host.error.length > 0 || this.canRecoverInput()) {
         Row({ space: QhSpacing.xs }) {

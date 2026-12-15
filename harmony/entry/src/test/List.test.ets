@@ -23,6 +23,7 @@ import agentSessionTimeTest from './AgentSessionTime.test';
 import agentKeyboardSessionTest from './AgentKeyboardSession.test';
 import agentKeyboardHostTest from './AgentKeyboardHost.test';
 import agentKeyboardMotionTest from './AgentKeyboardMotion.test';
+import qhDialogLifecycleTest from './QhDialogLifecycle.test';
 import agentConversationViewportTest from './AgentConversationViewport.test';
 import agentModelConfigTest from './AgentModelConfig.test';
 import agentPromptStoreTest from './AgentPromptStore.test';
@@ -62,6 +63,7 @@ import controlPolicyTest from './QhControlPolicy.test';
 import appearanceRulesTests from './AppearanceRules.test';
 
 export default function testsuite() {
+  qhDialogLifecycleTest();
   androidParityTest();
   returnStackTest();
   appearanceRulesTests();

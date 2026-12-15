@@ -1,5 +1,8 @@
 import { ImmersiveMode, LevelMode, UIContext } from '@kit.ArkUI';
 import { qhColors } from '../theme/QinghuiTheme';
+import { QhDialogLifecycle, QhDialogResult } from './QhDialogLifecycle';
+
+type QhDialogWindowMode = 'dialog' | 'bottom' | 'fullScreen';
 
 @ComponentV2
 export struct QhDialogWindowBody {
@@ -25,28 +28,24 @@ export struct QhDialogWindowBody {
 
 // Host a notice above either the main tab or a child NavDestination.
 export class QhDialogWindow {
-  private id: number = -1;
+  private readonly lifecycle: QhDialogLifecycle = new QhDialogLifecycle();
+
+  isActive(): boolean { return this.lifecycle.isActive(); }
 
   /**
    * `mode`: `dialog` (86% centered), `fullScreen` (window page), `bottom` (full-width sheet).
    * All modes draw the same window-level scrim, including above the main bottom tabs.
    */
-  async show(
+  show(
     ui: UIContext,
     dark: boolean,
-    content: () => void,
+    content: CustomBuilder,
     onClosed: () => void,
-    mode: string = 'dialog',
-  ): Promise<void> {
-    if (this.id !== -1) { return; }
-    this.id = -2;
-    const onDidDisappear = () => {
-      this.id = -1;
-      onClosed();
-    };
-    try {
+    mode: QhDialogWindowMode = 'dialog',
+  ): Promise<QhDialogResult> {
+    return this.lifecycle.show((onDidDisappear: () => void): Promise<number> => {
       if (mode === 'fullScreen') {
-        this.id = await ui.getPromptAction().openCustomDialog({
+        return ui.getPromptAction().openCustomDialog({
           builder: content,
           alignment: DialogAlignment.Center,
           width: '100%',
@@ -62,7 +61,7 @@ export class QhDialogWindow {
           onDidDisappear: onDidDisappear,
         });
       } else if (mode === 'bottom') {
-        this.id = await ui.getPromptAction().openCustomDialog({
+        return ui.getPromptAction().openCustomDialog({
           // Only a compiled @Builder can mount a ViewV2. A plain callback
           // here would invoke its generated class as a function at runtime.
           builder: content,
@@ -82,7 +81,7 @@ export class QhDialogWindow {
           onDidDisappear: onDidDisappear,
         });
       } else {
-        this.id = await ui.getPromptAction().openCustomDialog({
+        return ui.getPromptAction().openCustomDialog({
           builder: content,
           alignment: DialogAlignment.Center,
           width: '86%',
@@ -96,14 +95,10 @@ export class QhDialogWindow {
           onDidDisappear: onDidDisappear,
         });
       }
-    } catch (_) {
-      this.id = -1;
-    }
+    }, async (id: number): Promise<void> => {
+      await ui.getPromptAction().closeCustomDialog(id);
+    }, onClosed);
   }
 
-  close(ui: UIContext): void {
-    if (this.id >= 0) {
-      ui.getPromptAction().closeCustomDialog(this.id);
-    }
-  }
+  close(_ui: UIContext): void { this.lifecycle.close(); }
 }
