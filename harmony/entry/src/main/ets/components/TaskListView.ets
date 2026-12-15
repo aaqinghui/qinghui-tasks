@@ -69,7 +69,6 @@ export struct TaskListView {
   @Local reorder: TaskListReorder = new TaskListReorder();
   @Param scroller: Scroller = new Scroller();
   @Local shownData: TaskViewData = new TaskViewData();
-  @Local rebuildTick: number = 0;
   @Local pendingCompletions: TaskCompletionSnapshot[] = [];
   private completionTimers: Map<string, number> = new Map<string, number>();
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -116,19 +115,24 @@ export struct TaskListView {
   onDataChanged(): void {
     this.reorder.cancel();
     this.shownData = this.data;
-    this.rebuildTick += 1;
     this.notifyCompletionPendingCount();
   }
 
   @Monitor('revision')
   onRevisionChanged(): void {
     this.shownData = this.data;
-    this.rebuildTick += 1;
     this.notifyCompletionPendingCount();
   }
 
   private hasVisibleContent(): boolean {
     return taskViewHasVisibleContent(this.visibleData, this.completedMode);
+  }
+
+  private futureGroupRenderKey(group: FutureTaskGroup): string {
+    // ForEach retains the builder for an unchanged key. Refresh only the day whose rows changed.
+    const active = group.active.map((task: Task) => `${task.id}:${task.version}:${task.updatedAt}`).join(',');
+    const completed = group.completed.map((task: Task) => `${task.id}:${task.version}:${task.updatedAt}`).join(',');
+    return `${group.date}|${group.title}|${active}|${completed}`;
   }
 
   private emptyTitleForView(): string {
@@ -359,7 +363,6 @@ export struct TaskListView {
       today: this.today,
       dark: this.dark,
       largeFont: this.largeFont,
-      revision: this.revision,
       selection: this.selection,
       reorder: this.reorder,
       reorderEnabled: this.reorderEnabled,
@@ -395,7 +398,6 @@ export struct TaskListView {
         today: this.today,
         dark: this.dark,
         largeFont: this.largeFont,
-        revision: this.revision,
         selection: this.selection,
         reorder: this.reorder,
         reorderEnabled: this.reorderEnabled,
@@ -443,7 +445,6 @@ export struct TaskListView {
                   largeFont: this.largeFont,
                   completedMode: this.completedMode,
                   completedExpanded: this.completedExpanded,
-                  revision: this.revision,
                   selection: this.selection,
                   completingIds: this.completingIds(),
                   onToggleTask: (task: Task) => {
@@ -460,7 +461,7 @@ export struct TaskListView {
                   }
                 })
               }
-            }, (group: FutureTaskGroup) => `${group.date}-${this.revision}`)
+            }, (group: FutureTaskGroup) => this.futureGroupRenderKey(group))
           }, (slot: string) => slot)
         } else if (this.page === 'upcoming') {
           ForEach(qhOrder('upcoming'), (slot: string) => {
@@ -485,7 +486,6 @@ export struct TaskListView {
               today: this.today,
               dark: this.dark,
               largeFont: this.largeFont,
-              revision: this.revision,
               selection: this.selection,
               completingIds: this.completingIds(),
               actionLabel: this.selection.active ? '' : '顺延',
@@ -532,7 +532,6 @@ export struct TaskListView {
         top: QhSpacing.xs,
         bottom: 100
       })
-      .accessibilityText(`task-list-${this.rebuildTick}`)
     }
     .width('100%')
     .height('100%')
@@ -564,7 +563,6 @@ struct TaskSectionCard {
   @Param today: string = '';
   @Param dark: boolean = false;
   @Param largeFont: boolean = false;
-  @Param revision: number = 0;
   @Param selection: TaskListSelection = new TaskListSelection();
   @Param completingIds: string[] = [];
   @Param actionLabel: string = '';
@@ -611,6 +609,7 @@ struct TaskSectionCard {
       .padding({ left: 18, right: 18, top: 22, bottom: 22 })
     } else {
       Column() {
+        // Keep unaffected rows mounted when the parent recalculates the list.
         ForEach(this.tasks, (task: Task, index: number) => {
           QhTaskRow({
             task: task,
@@ -653,7 +652,7 @@ struct TaskSectionCard {
               this.onQuickActions(task);
             }
           })
-        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+        }, (task: Task) => `${task.id}-${task.version}-${task.updatedAt}`)
       }
       .width('100%')
     }
@@ -672,7 +671,6 @@ struct FutureGroupCard {
   @Param largeFont: boolean = false;
   @Param completedMode: string = CompletedTasksMode.collapse;
   @Param completedExpanded: boolean = true;
-  @Param revision: number = 0;
   @Param selection: TaskListSelection = new TaskListSelection();
   @Param completingIds: string[] = [];
   @Event onToggleTask: (task: Task) => void = (task: Task) => {};
@@ -716,7 +714,7 @@ struct FutureGroupCard {
             }
           })
         }, (task: Task) =>
-          `${this.group.date}-${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+          `${this.group.date}-${task.id}-${task.version}-${task.updatedAt}`)
       }
       .width('100%')
       if (this.group.completed.length > 0 && this.completedMode !== CompletedTasksMode.hide) {
@@ -762,7 +760,7 @@ struct FutureGroupCard {
                 }
               })
             }, (task: Task) =>
-              `${this.group.date}-done-${task.id}-${task.version}-${task.updatedAt}-${this.revision}`)
+              `${this.group.date}-done-${task.id}-${task.version}-${task.updatedAt}`)
           }
           .width('100%')
         }
