@@ -73,4 +73,19 @@ class MatrixPriorityTest {
         assertEquals("2026-12-01", next.repeatInstanceDate)
         assertEquals(MatrixQuadrant.ImportantNotUrgent, matrixQuadrant(next, today))
     }
+
+    @Test
+    fun countLimitedSeriesBeyondTheNormalWindowShowsItsActualMovedOccurrence() {
+        val series = task(TaskPriority.HIGH, "2028-02-14").copy(repeatJson = """
+            {"enabled":true,"type":"yearly","endType":"count","endCount":1,
+             "instances":{"2028-02-14":{"date":"2028-02-17","title":"更新标题"}}}
+        """.trimIndent())
+
+        val result = requireNotNull(matrixDisplayTask(series, today))
+        assertEquals("2028-02-14", result.repeatInstanceDate)
+        assertEquals("2028-02-17", result.scheduleDate)
+        assertEquals("更新标题", result.title)
+        assertEquals(MatrixQuadrant.ImportantNotUrgent, matrixQuadrant(result, today))
+        assertEquals(null, matrixDisplayTask(series.withRepeatInstanceCompletion("2028-02-14", true), today))
+    }
 }

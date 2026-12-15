@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.FrameLayout
 import com.qinghui.tasks.design.QhIcons as Icons
 import com.qinghui.tasks.appearance.QhAppearanceScene
 import com.qinghui.tasks.design.QhCalendarPageHeader
+import com.qinghui.tasks.design.QhCircularProgressIndicator
 import com.qinghui.tasks.design.QhEditCategoryDialog
 import com.qinghui.tasks.design.QhEditProjectDialog
 import com.qinghui.tasks.design.QhNewCategoryDialog
@@ -782,9 +784,17 @@ private fun QinghuiApp(
     val workspaceStatuses = kanbanStatuses
     val calendarFilterProject = calendarProjectId
     val calendarFilterTag = calendarTagId
-    val matrixProjection = if (mainSection == MainSection.Matrix) remember(tasks, today) {
-        tasks.mapNotNull { matrixDisplayTask(it, today) }
-    } else emptyList()
+    var matrixSnapshot by remember(workspaceGeneration) { mutableStateOf<MatrixProjectionSnapshot?>(null) }
+    val needsMatrix = mainSection == MainSection.Matrix
+    LaunchedEffect(needsMatrix, tasks, today, workspaceGeneration) {
+        if (!needsMatrix) return@LaunchedEffect
+        val previous = matrixSnapshot
+        if (previous == null || previous.date != today || previous.sourceTasks != tasks) {
+            matrixSnapshot = projectMatrixSnapshot(tasks, today, previous)
+        }
+    }
+    val readyMatrix = matrixSnapshot?.takeIf { it.date == today }
+    val matrixProjection = if (needsMatrix) readyMatrix?.displayed.orEmpty() else emptyList()
     fun computeVisibleTasks(
         targetTab: TaskTab,
         pageQuery: String,
@@ -1571,7 +1581,11 @@ private fun QinghuiApp(
                             allLists = globalSearch.allLists,
                             onSearchScope = { globalSearch.allLists = it },
                         )
-                        if (showWorkspaceResults) workspaceResults() else pagePositions.SaveableStateProvider("matrix|${query.isNotBlank()}") {
+                        if (showWorkspaceResults) workspaceResults() else if (readyMatrix == null) {
+                            Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                QhCircularProgressIndicator()
+                            }
+                        } else pagePositions.SaveableStateProvider("matrix|${query.isNotBlank()}") {
                             MatrixBoard(
                                 tasks = currentTasks,
                                 contentKey = "$query|$matrixCategoryFilter|$matrixProjectId|$matrixTagId|$matrixPriority",

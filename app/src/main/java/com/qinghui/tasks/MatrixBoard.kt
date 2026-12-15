@@ -48,6 +48,9 @@ import com.qinghui.tasks.interaction.QhControlPolicy
 import com.qinghui.tasks.design.QhMatrixQuadrant
 import com.qinghui.tasks.design.QhMatrixSection
 import com.qinghui.tasks.design.QhSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal enum class MatrixQuadrant {
@@ -70,22 +73,64 @@ internal fun matrixQuadrant(task: Task, referenceDate: LocalDate): MatrixQuadran
     }
 }
 
+private val matrixScheduleOrder = compareBy<Task> { it.scheduleDate }.thenBy { it.scheduleTime }.thenBy { it.id }
+
 /** A series contributes one current actionable occurrence, not its stale template date. */
 internal fun matrixDisplayTask(task: Task, today: LocalDate): Task? {
     if (task.deleted || task.completed || task.isAbandoned) return null
     if (!task.supportsRepeatExpansion()) return task
     val horizon = QhControlPolicy.filterOverdueLookbackDays.toLong()
-    val schedule = compareBy<Task> { it.scheduleDate }.thenBy { it.scheduleTime }.thenBy { it.id }
-    val previous = task.repeatOccurrences(today.minusDays(QhControlPolicy.filterOverdueRecentDays.toLong()), today)
-        .maxWithOrNull(schedule)
-        ?: task.repeatOccurrences(today.minusDays(horizon), today).maxWithOrNull(schedule)
+    val anchor = runCatching { LocalDate.parse(task.dueDate) }.getOrNull() ?: return null
+    val todayIso = today.toString()
+    val nextDay = today.plusDays(1)
+    val normalEnd = today.plusDays(horizon)
+    // A future series can start beyond the regular window. The recurrence scan jumps to
+    // the anchor, while still considering instances explicitly moved into today's window.
+    val until = if (anchor.isAfter(normalEnd)) anchor.plusDays(horizon) else normalEnd
+    val counted = task.repeatConfiguration?.let {
+        it.optString("endType") == "count" && it.optInt("endCount") > 0
+    } == true
+    // Count-limited recurrence scans from the anchor, so reuse that scan for both sides.
+    val aroundToday = if (counted) task.repeatOccurrences(today.minusDays(horizon), until) else null
+    val previous = if (aroundToday != null) {
+        aroundToday.asSequence().filter { it.scheduleDate <= todayIso }.maxWithOrNull(matrixScheduleOrder)
+    } else {
+        task.repeatOccurrences(today.minusDays(QhControlPolicy.filterOverdueRecentDays.toLong()), today)
+            .maxWithOrNull(matrixScheduleOrder)
+            ?: task.repeatOccurrences(today.minusDays(horizon), today).maxWithOrNull(matrixScheduleOrder)
+    }
     // Once the latest due occurrence is completed, don't resurrect an older missed one in the matrix.
     if (previous != null && !previous.completed && !previous.isAbandoned) return previous
-    val nextDay = today.plusDays(1)
-    val until = today.plusDays(horizon)
-    fun next(limit: Int) = task.repeatOccurrences(nextDay, until, maxInstances = limit)
-        .filter { !it.completed && !it.isAbandoned }.minWithOrNull(schedule)
-    return next(QhControlPolicy.filterOverdueRecentMaxInstances) ?: next(QhControlPolicy.filterOverdueMaxInstances)
+    return (aroundToday ?: task.repeatOccurrences(nextDay, until)).asSequence()
+        .filter { it.scheduleDate > todayIso && !it.completed && !it.isAbandoned }
+        .minWithOrNull(matrixScheduleOrder)
+}
+
+internal data class MatrixProjectionRow(val source: Task, val display: Task?)
+
+internal data class MatrixProjectionSnapshot(
+    val sourceTasks: List<Task>,
+    val date: LocalDate,
+    val cache: Map<String, MatrixProjectionRow>,
+    val displayed: List<Task>,
+)
+
+internal suspend fun projectMatrixSnapshot(
+    tasks: List<Task>,
+    today: LocalDate,
+    previous: MatrixProjectionSnapshot?,
+): MatrixProjectionSnapshot = withContext(Dispatchers.Default) {
+    val reusable = previous?.takeIf { it.date == today }?.cache.orEmpty()
+    val entries = HashMap<String, MatrixProjectionRow>(tasks.size)
+    val displayed = ArrayList<Task>(tasks.size)
+    for (task in tasks) {
+        ensureActive()
+        val row = reusable[task.id]?.takeIf { it.source == task }
+            ?: MatrixProjectionRow(task, matrixDisplayTask(task, today))
+        entries[task.id] = row
+        row.display?.let(displayed::add)
+    }
+    MatrixProjectionSnapshot(tasks, today, entries, displayed)
 }
 
 @Composable
