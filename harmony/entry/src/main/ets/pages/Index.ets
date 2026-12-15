@@ -501,6 +501,7 @@ struct Index {
   @Local editorClosing: boolean = false;
   @Local editorTaskId: string = '';
   @Local editorDraftTask: Task | undefined = undefined;
+  @Local editorDraftTags: TaskTag[] = [];
   @Local editorDraftRequiresDiscard: boolean = true;
   @Local editorAdvancedOpen: boolean = false;
   @Local editorDirty: boolean = false;
@@ -2445,19 +2446,21 @@ struct Index {
   private openEditorById(taskId: string): void {
     this.editorTaskId = taskId;
     this.editorDraftTask = undefined;
+    this.editorDraftTags = [];
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
     this.editorOpen = true;
   }
 
-  private openQuickAddEditor(task: Task): void {
+  private openQuickAddEditor(task: Task, draftTags: TaskTag[]): void {
     this.setQuickAddOpen(false);
-    this.openEditorDraft(task, true);
+    this.openEditorDraft(task, true, draftTags);
   }
 
-  private openEditorDraft(task: Task, requiresDiscard: boolean): void {
+  private openEditorDraft(task: Task, requiresDiscard: boolean, draftTags: TaskTag[] = []): void {
     this.editorTaskId = '';
     this.editorDraftTask = task;
+    this.editorDraftTags = draftTags;
     this.editorDraftRequiresDiscard = requiresDiscard;
     this.editorAdvancedOpen = false;
     this.editorDirty = requiresDiscard;
@@ -2498,6 +2501,7 @@ struct Index {
     this.editorBack = undefined;
     this.editorClosing = false;
     this.editorDraftTask = undefined;
+    this.editorDraftTags = [];
     this.editorAdvancedOpen = false;
     this.editorDirty = false;
     if (this.restoreSearchAfterEditor) {
@@ -2979,8 +2983,8 @@ struct Index {
     this.restoreManagerOrigin();
   }
 
-  private async saveQuickTask(task: Task): Promise<void> {
-    await TaskRepository.shared().saveTask(task, true);
+  private async saveQuickTask(task: Task, draftTags: TaskTag[]): Promise<void> {
+    await TaskRepository.shared().saveTask(task, true, draftTags);
     this.setQuickAddOpen(false);
     await this.reload();
     this.consumePendingLaunches();
@@ -3904,9 +3908,9 @@ struct Index {
             this.setQuickAddOpen(false);
             this.consumePendingLaunches();
           },
-          onSave: (task: Task) => this.saveQuickTask(task),
-          onMore: (task: Task) => {
-            this.openQuickAddEditor(task);
+          onSave: (task: Task, draftTags: TaskTag[]) => this.saveQuickTask(task, draftTags),
+          onMore: (task: Task, draftTags: TaskTag[]) => {
+            this.openQuickAddEditor(task, draftTags);
           }
         })
       }
@@ -4114,6 +4118,7 @@ struct Index {
           closing: this.editorClosing,
           onClosed: () => { this.finishEditorClose(); },
           draftTask: this.editorDraftTask,
+          draftTags: this.editorDraftTags,
           draftRequiresDiscard: this.editorDraftRequiresDiscard,
           advancedOpen: this.editorAdvancedOpen,
           dark: this.dark,

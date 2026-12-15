@@ -73,6 +73,7 @@ export struct TaskEditorPage {
   @Provider('qhAppearancePage') appearancePage: string = 'editor';
   @Param taskId: string = '';
   @Param draftTask: Task | undefined = undefined;
+  @Param draftTags: TaskTag[] = [];
   @Param draftRequiresDiscard: boolean = true;
   @Param advancedOpen: boolean = false;
   @Param closing: boolean = false;
@@ -270,7 +271,7 @@ export struct TaskEditorPage {
       const repository = TaskRepository.shared();
       this.projects = await repository.getProjects();
       this.categories = await repository.getCategories();
-      this.tags = await repository.getTags();
+      this.tags = (await repository.getTags()).concat(this.draftTags);
       this.boardLayouts = await repository.organizerEntities(OrganizerKind.boardColumns);
       this.taskOptions = await repository.getAllTasks();
       this.editing = true;
@@ -323,7 +324,7 @@ export struct TaskEditorPage {
         );
         saved = await TaskRepository.shared().saveTask(series, false);
       } else {
-        saved = await TaskRepository.shared().saveTask(updated, this.newDraft);
+        saved = await TaskRepository.shared().saveTask(updated, this.newDraft, this.draftTags);
       }
       this.lastDirty = false;
       this.onDirtyChange(false);

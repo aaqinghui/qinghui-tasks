@@ -2489,13 +2489,36 @@ export class TaskRepository {
     }
   }
 
-  async saveTask(task: Task, isNew: boolean): Promise<Task> {
+  async saveTask(task: Task, isNew: boolean, draftTags: TaskTag[] = []): Promise<Task> {
     if (isNew) {
       const saved = withLocalTaskEdit(task, task);
       saved.version = Math.max(1, task.version);
       saved.sortOrder = 0;
       if (saved.createdAt === 0) { saved.createdAt = Date.now(); }
-      await this.insertTask(saved);
+      const selected = draftTags.filter((tag: TaskTag) =>
+        tag.projectId === saved.projectId && saved.tagIds.includes(tag.id));
+      if (selected.length === 0) {
+        await this.insertTask(saved);
+      } else {
+        // Resolve draft-only labels and insert the new task as one transaction.
+        const generation = this.generation;
+        await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<void> => {
+          this.requireAccount(generation);
+          await this.targetProjectTags(transaction, saved.projectId);
+          const realIds = new Map<string, string>();
+          for (const tag of selected) {
+            const name = normalizeMetadataName(tag.name.trim().slice(0, 40));
+            if (!name) { throw new Error('请输入标签名称'); }
+            const stored = (await this.tagByName(transaction, saved.projectId, name)) ??
+              await this.insertNamedTag(transaction, saved.projectId, name);
+            realIds.set(tag.id, stored.id);
+          }
+          saved.tagIds = Array.from(new Set<string>(saved.tagIds.map((id: string) => realIds.get(id) ?? id)));
+          this.requireAccount(generation);
+          await transaction.insert('tasks', this.toValues(saved));
+        });
+        this.notifyChanged(saved, 'insert');
+      }
       return saved;
     }
     const generation = this.generation;
@@ -2976,6 +2999,23 @@ export class TaskRepository {
     return items;
   }
 
+  private async tagByName(transaction: relationalStore.Transaction, projectId: string, name: string): Promise<TaskTag | undefined> {
+    const rows = await transaction.querySql(
+      'SELECT id, name, color FROM tags WHERE project_id = ? AND name = ? COLLATE NOCASE LIMIT 1',
+      [projectId, name]
+    );
+    try {
+      return rows.goToNextRow() ? new TaskTag(rows.getString(0), projectId, rows.getString(1), rows.getString(2)) : undefined;
+    } finally { rows.close(); }
+  }
+
+  private async insertNamedTag(transaction: relationalStore.Transaction, projectId: string, name: string): Promise<TaskTag> {
+    const result = new TaskTag(nextMetadataId('tag'), projectId, name);
+    const data: TagOrganizerData = { projectId: projectId, name: name };
+    await OrganizerStore.queue(transaction, OrganizerKind.tag, result.id, data);
+    return result;
+  }
+
   async findOrCreateTag(projectId: string, rawName: string, generation: number = this.generation): Promise<TaskTag> {
     const name = normalizeMetadataName(rawName.trim().slice(0, 40));
     if (!name) { throw new Error('请输入标签名称'); }
@@ -2983,13 +3023,9 @@ export class TaskRepository {
     const tag = await this.taskTransaction(async (transaction: relationalStore.Transaction): Promise<TaskTag> => {
       this.requireAccount(generation);
       await this.targetProjectTags(transaction, projectId);
-      const rows = await transaction.querySql('SELECT id, name, color FROM tags WHERE project_id = ? AND name = ? COLLATE NOCASE LIMIT 1', [projectId, name]);
-      try {
-        if (rows.goToNextRow()) { return new TaskTag(rows.getString(0), projectId, rows.getString(1), rows.getString(2)); }
-      } finally { rows.close(); }
-      const result = new TaskTag(nextMetadataId('tag'), projectId, name);
-      const data: TagOrganizerData = { projectId: projectId, name: name };
-      await OrganizerStore.queue(transaction, OrganizerKind.tag, result.id, data);
+      const existing = await this.tagByName(transaction, projectId, name);
+      if (existing !== undefined) { return existing; }
+      const result = await this.insertNamedTag(transaction, projectId, name);
       created = true;
       return result;
     });

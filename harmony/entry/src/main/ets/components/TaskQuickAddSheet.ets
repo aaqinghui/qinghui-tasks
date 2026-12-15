@@ -3,6 +3,7 @@
 // typing cannot overwrite a user's pick. IME focus moves to the title after mounting.
 // Android mirror: QuickAddDialog.kt + QuickAddTextParser.kt.
 import { QhFormHost } from './QhFormHost';
+import { QhDialog } from './QhFeedback';
 import { qhFormColumn } from './QhFormLayout';
 import { QhCaretDocument } from './QhCaretDocument';
 import { QhChecklistSheet } from './QhChecklistSheet';
@@ -31,7 +32,6 @@ import {
 } from '../data/QuickAddParser';
 import { QhMenu, QhMenuItem } from './QhMenu';
 import { QhProjectTagsDialog } from './QhProjectTagsDialog';
-import { TaskRepository } from '../data/TaskRepository';
 import { QuickAddDateTimeSheet } from './QuickAddDateTimeSheet';
 import { QhTaskToolButton } from './QhTaskToolButton';
 import { QhDatePickerDialog, QhTimePickerDialog } from './QhPickers';
@@ -56,8 +56,9 @@ export struct TaskQuickAddSheet {
   @Param defaultCategoryId: string = 'life';
   @Param dark: boolean = false;
   @Event onClose: () => void = () => {};
-  @Event onSave: (task: Task) => Promise<void> = async (_task: Task): Promise<void> => {};
-  @Event onMore: (task: Task) => void = (task: Task) => {};
+  @Event onSave: (task: Task, draftTags: TaskTag[]) => Promise<void> =
+    async (_task: Task, _draftTags: TaskTag[]): Promise<void> => {};
+  @Event onMore: (task: Task, draftTags: TaskTag[]) => void = (_task: Task, _draftTags: TaskTag[]) => {};
   @Local title: string = '';
   @Local parsed: ParsedQuickAdd = new ParsedQuickAdd();
   @Local note: string = '';
@@ -91,16 +92,26 @@ export struct TaskQuickAddSheet {
   @Local createdTags: TaskTag[] = [];
   @Local saveError: string = '';
   @Local submitting: boolean = false;
+  @Local discardOpen: boolean = false;
   @Event onBindBack: (handler: () => void) => void = () => {};
   @Local showChecklistEditor: boolean = false;
   @Local largeFont: boolean = false;
 
   private dismiss(): void {
-    if (!this.submitting) { this.onClose(); }
+    if (this.submitting) { return; }
+    if (this.title.trim().length > 0 || this.note.trim().length > 0 || this.checklistItems.length > 0 ||
+      this.dateSuppressed || this.timeSuppressed || this.reminderSuppressed || this.tagIds.length > 0 ||
+      this.projectId !== this.defaultProjectId || this.categoryId !== this.defaultCategoryId ||
+      this.priority !== TaskPriority.none) {
+      this.discardOpen = true;
+    } else {
+      this.onClose();
+    }
   }
 
   private back(): void {
     if (this.submitting) { return; }
+    if (this.discardOpen) { this.discardOpen = false; return; }
     if (this.creatingTag) { this.creatingTag = false; return; }
     if (this.showChecklistEditor) { this.showChecklistEditor = false; return; }
     if (this.showDateTimeSheet && this.scheduleBack) { this.scheduleBack(); return; }
@@ -324,13 +335,15 @@ export struct TaskQuickAddSheet {
     try {
       const task = this.draftTask();
       const pending = this.parsed.tagNames.filter((n: string) => !this.clearedTagNames.includes(n.toLowerCase()));
-      const repository = TaskRepository.shared();
-      const generation = repository.accountGeneration;
+      const draftTags: TaskTag[] = [];
       for (const name of pending) {
-        const tag = await repository.findOrCreateTag(task.projectId, name, generation);
-        if (!task.tagIds.includes(tag.id)) { task.tagIds.push(tag.id); }
+        if (this.projectTags().some((tag: TaskTag) => tag.name.toLowerCase() === name.toLowerCase()) ||
+          draftTags.some((tag: TaskTag) => tag.name.toLowerCase() === name.toLowerCase())) { continue; }
+        const tag = new TaskTag(`draft:${task.id}:${draftTags.length}`, task.projectId, name);
+        draftTags.push(tag);
+        task.tagIds.push(tag.id);
       }
-      if (details) { this.onMore(task); } else { await this.onSave(task); }
+      if (details) { this.onMore(task, draftTags); } else { await this.onSave(task, draftTags); }
     } catch (_) { this.saveError = '任务保存失败，请重试。'; }
     finally { this.submitting = false; }
   }
@@ -521,6 +534,15 @@ export struct TaskQuickAddSheet {
     Stack({ alignContent: Alignment.Bottom }) {
       QhFormHost({ presentation: 'sheet', dismissOnBackdrop: true, page: 'today', dark: this.dark, customPanel: true,
         onDismiss: () => { this.dismiss(); }, body: () => { this.sheetPanel() } })
+      if (this.discardOpen) {
+        QhDialog({
+          dark: this.dark, title: '放弃未保存的修改？',
+          body: '当前编辑内容还没有保存，关闭后会丢失。',
+          confirmLabel: '放弃修改', cancelLabel: '继续编辑',
+          onCancel: () => { this.discardOpen = false; },
+          onConfirm: () => { this.discardOpen = false; this.onClose(); }
+        })
+      }
       if (this.showChecklistEditor) {
         QhChecklistSheet({ items: this.checklistItems, dark: this.dark, returnFocusId: 'quick-tool-checklist', onClose: () => { this.showChecklistEditor = false; },
           onApply: (items: ChecklistItem[]) => { this.checklistItems = items; this.showChecklistEditor = false; } })
