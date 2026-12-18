@@ -8,6 +8,18 @@
 
 实施顺序与验收门禁见 [MIGRATION_PLAN.md](MIGRATION_PLAN.md)，实时进度见 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)。
 
+当前可运行的客户端纵切包括：
+
+- 本地 SQLite 任务、子步骤、标签、提醒、回收站和事务 outbox；
+- 中文快速录入、任务编辑、完成撤销、搜索排序、矩阵；
+- 自定义清单、日/周/月/年重复及单次实例完成；
+- 月、周、三日、日、年和日程列表；
+- 个人 JSON 备份、HTTPS 登录、增量同步与冲突选择；
+- Android 本地提醒与今日卡片；Android/iOS 本地通知、完成/稍后收件箱和系统文件选择器；
+- Material 3 主题、四种清辉配色、浅深色、字号和已完成显示偏好。
+
+同步服务器是可选增强，默认无需登录。iOS WidgetKit、鸿蒙原生扩展、外部日历、完整组织器和助手仍按阶段推进。
+
 ## 开发
 
 ```sh

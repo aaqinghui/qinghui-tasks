@@ -87,7 +87,7 @@ Flutter 页面和组件
 - 源码托管在第三方 Git 服务上的分叉依赖应镜像到可控制位置，记录来源、许可证、标签和本地补丁。
 - 插件目录中的 Flutter 版本标签不等于某个 Release 已获充分验证。调研时部分基础适配仍只有较早框架的验证记录；每个关键依赖要登记实际验证的发行物、标签、平台、构建类型和测试证据，不能只按目录勾选升级。
 
-SQLite 先采用“真实 SQLite 打包到三端”的方向，以便共用一套 SQL、迁移和事务语义。调研时有一个具体版本断层：Drift 2.36 使用 `sqlite3` 3.x 和 native assets，而 CPF 当前路线仍给出 `sqlite3_flutter_libs` 的 2.x 原生库，3.x/native assets 仍标为开发中。M1 优先实测的候选是 Drift 2.31 兼容线、`sqlite3` 2.6.x 和固定的鸿蒙 `sqlite3_flutter_libs` 标签；这是待验证组合，不是已锁定版本。只有验证失败且明确接受更高维护成本时，才考虑鸿蒙改用 RelationalStore 的第二套数据实现。依据见 [CPF SQLite 适配](https://gitcode.com/CPF-Flutter/fluttertpc_sqlite3_flutter_libs) 和 [Drift 安装文档](https://drift.simonbinder.eu/setup/)。
+SQLite 采用“真实 SQLite 打包到三端”的方向，以便共用一套 SQL、迁移和事务语义。实际实现直接使用 `sqlite3` 2.9.4 和 `sqlite3_flutter_libs` 0.5.42，不引入 Drift 生成器：官方 Flutter 3.50 的 analyzer 14 与 Drift 2.31 的生成器约束冲突，而 Drift 2.36 使用 `sqlite3` 3.x/native assets，CPF 当前仍是 2.x 路线。决定和后果见 [ADR 0001](docs/adr/0001-direct-sqlite.md)；依据还包括 [CPF SQLite 适配](https://gitcode.com/CPF-Flutter/fluttertpc_sqlite3_flutter_libs)。
 
 ### 3.3 本地数据库、提交与派生状态
 
