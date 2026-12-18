@@ -12,6 +12,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.time.LocalDate
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
@@ -20,7 +22,17 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString(STATE_PENDING_LAUNCH)?.let {
+            LaunchActionInbox.restorePending(it)
+        }
         if (savedInstanceState == null) captureLaunchAction(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        LaunchActionInbox.snapshotPending()?.let {
+            outState.putString(STATE_PENDING_LAUNCH, it)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -139,46 +151,122 @@ class MainActivity : FlutterActivity() {
 
     private fun captureLaunchAction(intent: Intent?): Boolean {
         if (intent == null) return false
-        val payload = JSONObject()
-        val action = when (intent.action) {
-            Intent.ACTION_SEND -> {
-                payload.put(
-                    "text",
-                    intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(),
-                )
-                LAUNCH_QUICK_ADD
+        val fromView = intent.action == Intent.ACTION_VIEW
+        val payload = if (fromView) {
+            parseLaunchUri(intent.data) ?: return false
+        } else {
+            val value = JSONObject()
+            val action = when (intent.action) {
+                Intent.ACTION_SEND -> {
+                    value.put(
+                        "text",
+                        boundedLaunchText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)),
+                    )
+                    LAUNCH_QUICK_ADD
+                }
+                Intent.ACTION_PROCESS_TEXT -> {
+                    value.put(
+                        "text",
+                        boundedLaunchText(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)),
+                    )
+                    LAUNCH_QUICK_ADD
+                }
+                else -> intent.getStringExtra(EXTRA_LAUNCH_ACTION)
+            } ?: return false
+            value.put("action", action)
+            intent.getStringExtra(EXTRA_TASK_ID)?.takeIf(::isValidTaskId)?.let {
+                value.put("taskId", it)
             }
-            Intent.ACTION_PROCESS_TEXT -> {
-                payload.put(
-                    "text",
-                    intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty(),
-                )
-                LAUNCH_QUICK_ADD
+            intent.getStringExtra(EXTRA_OCCURRENCE_DATE)?.takeIf(::isIsoDate)?.let {
+                value.put("occurrenceDate", it)
             }
-            else -> intent.getStringExtra(EXTRA_LAUNCH_ACTION)
-        } ?: return false
-        payload.put("action", action)
-        intent.getStringExtra(EXTRA_TASK_ID)?.let { payload.put("taskId", it) }
-        intent.getStringExtra(EXTRA_OCCURRENCE_DATE)?.let { payload.put("occurrenceDate", it) }
-        intent.getStringExtra(EXTRA_LAUNCH_DATE)?.let { payload.put("date", it) }
-        intent.getStringExtra(EXTRA_LAUNCH_TEXT)?.let { payload.put("text", it) }
-        intent.getStringExtra("data_space_id")?.takeIf { it.isNotEmpty() }?.let {
-            payload.put("dataSpaceId", it)
-            payload.put("writerGeneration", intent.getIntExtra("writer_generation", 0))
+            intent.getStringExtra(EXTRA_LAUNCH_DATE)?.takeIf(::isIsoDate)?.let {
+                value.put("date", it)
+            }
+            intent.getStringExtra(EXTRA_LAUNCH_TEXT)?.let {
+                value.put("text", boundedLaunchText(it))
+            }
+            intent.getStringExtra("data_space_id")?.takeIf {
+                it.isNotEmpty() && it.length <= 200
+            }?.let {
+                value.put("dataSpaceId", it)
+                value.put("writerGeneration", intent.getIntExtra("writer_generation", 0))
+            }
+            intent.getStringExtra("qinghui_launch_view")?.lowercase(Locale.ROOT)?.takeIf {
+                it in ALLOWED_CALENDAR_VIEWS
+            }?.let { value.put("view", it) }
+            value
         }
-        intent.getStringExtra("qinghui_launch_view")?.let { payload.put("view", it) }
+        val action = payload.optString("action")
         if (action == LAUNCH_TASK && payload.optString("taskId").isEmpty()) return false
-        if (action == LAUNCH_QUICK_ADD &&
-            intent.action == Intent.ACTION_MAIN &&
-            !intent.hasExtra(EXTRA_LAUNCH_ACTION)
-        ) {
-            return false
-        }
         val launchId = LaunchActionInbox.append(this, payload) ?: return false
         intent.putExtra("qinghui_launch_id_consumed", launchId)
         intent.removeExtra(EXTRA_LAUNCH_ACTION)
         intent.action = Intent.ACTION_MAIN
+        if (fromView) intent.data = null
         return true
+    }
+
+    private fun parseLaunchUri(data: Uri?): JSONObject? {
+        if (data == null || !data.scheme.equals("qinghui", ignoreCase = true)) return null
+        val payload = JSONObject()
+        when (data.host?.lowercase(Locale.ROOT)) {
+            "today" -> payload.put("action", LAUNCH_TODAY)
+            "quick-add", "quick_add" -> {
+                payload.put("action", LAUNCH_QUICK_ADD)
+                data.getQueryParameter("text")?.takeIf { it.length <= 2000 }?.let {
+                    payload.put("text", it)
+                }
+                data.getQueryParameter("view")?.lowercase(Locale.ROOT)?.takeIf {
+                    it in ALLOWED_CALENDAR_VIEWS
+                }?.let { payload.put("view", it) }
+            }
+            "calendar" -> {
+                payload.put("action", LAUNCH_CALENDAR)
+                data.getQueryParameter("date")?.takeIf(::isIsoDate)?.let {
+                    payload.put("date", it)
+                }
+                data.getQueryParameter("view")?.lowercase(Locale.ROOT)?.takeIf {
+                    it in ALLOWED_CALENDAR_VIEWS
+                }?.let { payload.put("view", it) }
+            }
+            "task" -> {
+                val taskId = data.path?.trim('/').orEmpty()
+                if (!isValidTaskId(taskId)) return null
+                payload.put("action", LAUNCH_TASK)
+                payload.put("taskId", taskId)
+                data.getQueryParameter("occurrence")?.takeIf(::isIsoDate)?.let {
+                    payload.put("occurrenceDate", it)
+                }
+                data.getQueryParameter("space")?.takeIf {
+                    it.isNotEmpty() && it.length <= 200
+                }?.let { payload.put("dataSpaceId", it) }
+                data.getQueryParameter("generation")?.toIntOrNull()?.takeIf {
+                    it >= 0
+                }?.let { payload.put("writerGeneration", it) }
+            }
+            else -> return null
+        }
+        return payload
+    }
+
+    private fun isValidTaskId(value: String): Boolean {
+        return value.isNotEmpty() &&
+            value.length <= 200 &&
+            value.none { it.isWhitespace() || it == '/' || it == '\\' }
+    }
+
+    private fun boundedLaunchText(value: CharSequence?): String {
+        val text = value?.toString().orEmpty()
+        return if (text.length <= MAX_LAUNCH_TEXT_CHARS) {
+            text
+        } else {
+            text.substring(0, MAX_LAUNCH_TEXT_CHARS)
+        }
+    }
+
+    private fun isIsoDate(value: String): Boolean {
+        return runCatching { LocalDate.parse(value) }.isSuccess
     }
 
     @Deprecated("Deprecated in Java")
@@ -263,5 +351,15 @@ class MainActivity : FlutterActivity() {
         const val EXPORT_REQUEST = 7302
         const val IMPORT_REQUEST = 7303
         const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
+        const val MAX_LAUNCH_TEXT_CHARS = 4000
+        const val STATE_PENDING_LAUNCH = "qinghui_pending_launch_actions"
+        val ALLOWED_CALENDAR_VIEWS = setOf(
+            "month",
+            "week",
+            "three_day",
+            "day",
+            "year",
+            "agenda",
+        )
     }
 }

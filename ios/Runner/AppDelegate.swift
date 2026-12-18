@@ -91,18 +91,24 @@ import WidgetKit
       return action
     case "calendar":
       var action: [String: Any] = ["action": "calendar"]
-      if let date = query["date"] { action["date"] = date }
+      if let date = query["date"], Self.isValidIsoDate(date) {
+        action["date"] = date
+      }
       if let view = query["view"], Self.allowedCalendarViews.contains(view) {
         action["view"] = view
       }
       return action
     case "task":
       let taskId = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-      guard !taskId.isEmpty, taskId.count <= 200 else { return nil }
+      guard Self.isValidTaskId(taskId) else { return nil }
       var action: [String: Any] = ["action": "task", "taskId": taskId]
-      if let occurrence = query["occurrence"] { action["occurrenceDate"] = occurrence }
-      if let space = query["space"], !space.isEmpty { action["dataSpaceId"] = space }
-      if let generation = query["generation"].flatMap(Int.init) {
+      if let occurrence = query["occurrence"], Self.isValidIsoDate(occurrence) {
+        action["occurrenceDate"] = occurrence
+      }
+      if let space = query["space"], !space.isEmpty, space.count <= 200 {
+        action["dataSpaceId"] = space
+      }
+      if let generation = query["generation"].flatMap(Int.init), generation >= 0 {
         action["writerGeneration"] = generation
       }
       return action
@@ -114,6 +120,40 @@ import WidgetKit
   private static let allowedCalendarViews: Set<String> = [
     "month", "week", "three_day", "day", "year", "agenda",
   ]
+
+  private static func isValidTaskId(_ value: String) -> Bool {
+    guard !value.isEmpty, value.count <= 200 else { return false }
+    return value.rangeOfCharacter(
+      from: CharacterSet.whitespacesAndNewlines.union(
+        CharacterSet(charactersIn: "/\\")
+      )
+    ) == nil
+  }
+
+  private static func isValidIsoDate(_ value: String) -> Bool {
+    guard value.range(
+      of: "^\\d{4}-\\d{2}-\\d{2}$",
+      options: .regularExpression
+    ) != nil else {
+      return false
+    }
+    let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+    guard parts.count == 3,
+          let year = Int(parts[0]),
+          let month = Int(parts[1]),
+          let day = Int(parts[2]) else {
+      return false
+    }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? TimeZone.current
+    var components = DateComponents()
+    components.year = year
+    components.month = month
+    components.day = day
+    guard let date = calendar.date(from: components) else { return false }
+    let normalized = calendar.dateComponents([.year, .month, .day], from: date)
+    return normalized.year == year && normalized.month == month && normalized.day == day
+  }
 
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
@@ -257,66 +297,6 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
       controller = presented
     }
     return controller
-  }
-}
-
-enum LaunchActionInbox {
-  private static let sequenceKey = "qinghuiLaunchActionSequence"
-
-  private static var directory: URL {
-    let support = FileManager.default.urls(
-      for: .applicationSupportDirectory,
-      in: .userDomainMask
-    )[0]
-    return support.appendingPathComponent("qinghui_launch_actions", isDirectory: true)
-  }
-
-  static func append(_ action: [String: Any]) -> Bool {
-    guard JSONSerialization.isValidJSONObject(action) else { return false }
-    let next = UserDefaults.standard.integer(forKey: sequenceKey) + 1
-    UserDefaults.standard.set(next, forKey: sequenceKey)
-    let launchId = String(format: "%020d", next) + "-" + UUID().uuidString.lowercased()
-    var payload = action
-    payload["launchId"] = launchId
-    guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
-      return false
-    }
-    let target = directory.appendingPathComponent("\(launchId).json")
-    do {
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      try data.write(to: target, options: .atomic)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  static func peek() -> String? {
-    let files = (try? FileManager.default.contentsOfDirectory(
-      at: directory,
-      includingPropertiesForKeys: nil
-    )) ?? []
-    for file in files.filter({ $0.pathExtension == "json" }).sorted(by: {
-      $0.lastPathComponent < $1.lastPathComponent
-    }) {
-      if let data = try? Data(contentsOf: file),
-         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-         object["launchId"] is String,
-         let raw = String(data: data, encoding: .utf8) {
-        return raw
-      }
-      try? FileManager.default.removeItem(at: file)
-    }
-    return nil
-  }
-
-  static func ack(_ launchId: String) {
-    guard launchId.range(of: "^[A-Za-z0-9-]{8,80}$", options: .regularExpression) != nil else {
-      return
-    }
-    try? FileManager.default.removeItem(
-      at: directory.appendingPathComponent("\(launchId).json")
-    )
   }
 }
 

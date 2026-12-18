@@ -20,6 +20,10 @@
 		A1B2C3D4E5F6000000000007 /* QinghuiWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000004 /* QinghuiWidget.swift */; };
 		A1B2C3D4E5F6000000000008 /* QinghuiWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000002 /* QinghuiWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A1B2C3D4E5F6000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000015 /* Assets.xcassets */; };
+		B2C3D4E5F6A7000000000006 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7000000000002 /* ShareViewController.swift */; };
+		B2C3D4E5F6A7000000000007 /* LaunchActionInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7000000000005 /* LaunchActionInbox.swift */; };
+		B2C3D4E5F6A7000000000008 /* QinghuiShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7000000000001 /* QinghuiShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B2C3D4E5F6A7000000000009 /* LaunchActionInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7000000000005 /* LaunchActionInbox.swift */; };
 		C959892B54B3A89840778F5F /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1387D637066BC2D492BCDFCC /* Pods_Runner.framework */; };
 /* End PBXBuildFile section */
 
@@ -37,6 +41,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A1B2C3D4E5F6000000000001;
 			remoteInfo = QinghuiWidgetExtension;
+		};
+		B2C3D4E5F6A7000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B2C3D4E5F6A7000000000015;
+			remoteInfo = QinghuiShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -58,6 +69,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				A1B2C3D4E5F6000000000008 /* QinghuiWidgetExtension.appex in Embed App Extensions */,
+				B2C3D4E5F6A7000000000008 /* QinghuiShare.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -92,6 +104,11 @@
 		A1B2C3D4E5F6000000000006 /* QinghuiWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QinghuiWidget.entitlements; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000013 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B2C3D4E5F6A7000000000001 /* QinghuiShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QinghuiShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B2C3D4E5F6A7000000000002 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6A7000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B2C3D4E5F6A7000000000004 /* QinghuiShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QinghuiShare.entitlements; sourceTree = "<group>"; };
+		B2C3D4E5F6A7000000000005 /* LaunchActionInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchActionInbox.swift; sourceTree = "<group>"; };
 		9BF0958BA0DE3969C3B5D15E /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		BC187D9F06BA83150016D317 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		E5378A71D2AACB4061A10F0C /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
@@ -117,6 +134,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A1B2C3D4E5F600000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2C3D4E5F6A7000000000012 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -161,6 +185,8 @@
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
 				A1B2C3D4E5F6000000000003 /* QinghuiWidget */,
+				B2C3D4E5F6A7000000000013 /* QinghuiShare */,
+				B2C3D4E5F6A7000000000014 /* Shared */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				98D893DB925BC2AF5306884B /* Pods */,
@@ -173,6 +199,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				A1B2C3D4E5F6000000000002 /* QinghuiWidgetExtension.appex */,
+				B2C3D4E5F6A7000000000001 /* QinghuiShare.appex */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 			);
 			name = Products;
@@ -204,6 +231,24 @@
 				A1B2C3D4E5F6000000000015 /* Assets.xcassets */,
 			);
 			path = QinghuiWidget;
+			sourceTree = "<group>";
+		};
+		B2C3D4E5F6A7000000000013 /* QinghuiShare */ = {
+			isa = PBXGroup;
+			children = (
+				B2C3D4E5F6A7000000000002 /* ShareViewController.swift */,
+				B2C3D4E5F6A7000000000003 /* Info.plist */,
+				B2C3D4E5F6A7000000000004 /* QinghuiShare.entitlements */,
+			);
+			path = QinghuiShare;
+			sourceTree = "<group>";
+		};
+		B2C3D4E5F6A7000000000014 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B2C3D4E5F6A7000000000005 /* LaunchActionInbox.swift */,
+			);
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		98D893DB925BC2AF5306884B /* Pods */ = {
@@ -260,6 +305,7 @@
 			);
 			dependencies = (
 				A1B2C3D4E5F6000000000010 /* PBXTargetDependency */,
+				B2C3D4E5F6A7000000000011 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -286,6 +332,23 @@
 			productReference = A1B2C3D4E5F6000000000002 /* QinghuiWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B2C3D4E5F6A7000000000015 /* QinghuiShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2C3D4E5F6A700000000001B /* Build configuration list for PBXNativeTarget "QinghuiShare" */;
+			buildPhases = (
+				B2C3D4E5F6A7000000000017 /* Sources */,
+				B2C3D4E5F6A7000000000012 /* Frameworks */,
+				B2C3D4E5F6A7000000000016 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = QinghuiShare;
+			productName = QinghuiShare;
+			productReference = B2C3D4E5F6A7000000000001 /* QinghuiShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -305,6 +368,9 @@
 						LastSwiftMigration = 1100;
 					};
 					A1B2C3D4E5F6000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					B2C3D4E5F6A7000000000015 = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
@@ -328,6 +394,7 @@
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				A1B2C3D4E5F6000000000001 /* QinghuiWidgetExtension */,
+				B2C3D4E5F6A7000000000015 /* QinghuiShare */,
 			);
 		};
 /* End PBXProject section */
@@ -356,6 +423,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F6000000000014 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2C3D4E5F6A7000000000016 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -472,6 +546,7 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
+				B2C3D4E5F6A7000000000009 /* LaunchActionInbox.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -480,6 +555,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F6000000000007 /* QinghuiWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2C3D4E5F6A7000000000017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B2C3D4E5F6A7000000000006 /* ShareViewController.swift in Sources */,
+				B2C3D4E5F6A7000000000007 /* LaunchActionInbox.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -495,6 +579,11 @@
 			isa = PBXTargetDependency;
 			target = A1B2C3D4E5F6000000000001 /* QinghuiWidgetExtension */;
 			targetProxy = A1B2C3D4E5F6000000000011 /* PBXContainerItemProxy */;
+		};
+		B2C3D4E5F6A7000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B2C3D4E5F6A7000000000015 /* QinghuiShare */;
+			targetProxy = B2C3D4E5F6A7000000000010 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -882,6 +971,84 @@
 			};
 			name = Profile;
 		};
+		B2C3D4E5F6A7000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = QinghuiShare/QinghuiShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QinghuiShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qinghui.tasks.flutter.QinghuiShare;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B2C3D4E5F6A7000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = QinghuiShare/QinghuiShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QinghuiShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qinghui.tasks.flutter.QinghuiShare;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B2C3D4E5F6A700000000001A /* Profile */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = QinghuiShare/QinghuiShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QinghuiShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qinghui.tasks.flutter.QinghuiShare;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -921,6 +1088,16 @@
 				A1B2C3D4E5F600000000000D /* Debug */,
 				A1B2C3D4E5F600000000000E /* Release */,
 				A1B2C3D4E5F600000000000F /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2C3D4E5F6A700000000001B /* Build configuration list for PBXNativeTarget "QinghuiShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B2C3D4E5F6A7000000000018 /* Debug */,
+				B2C3D4E5F6A7000000000019 /* Release */,
+				B2C3D4E5F6A700000000001A /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

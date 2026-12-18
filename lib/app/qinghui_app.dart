@@ -111,11 +111,11 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     final actionSpace = action['dataSpaceId'] as String?;
     final actionGeneration = action['writerGeneration'];
     final type = action['action'] as String?;
-    final hasIdentity =
-        actionSpace != null &&
-        actionSpace.isNotEmpty &&
-        actionGeneration is num;
-    if ((type == 'task' && !hasIdentity) ||
+    final hasSpace = actionSpace != null && actionSpace.isNotEmpty;
+    final hasGeneration = actionGeneration is num;
+    final hasIdentity = hasSpace && hasGeneration;
+    final malformedIdentity = hasSpace != hasGeneration;
+    if (malformedIdentity ||
         (hasIdentity &&
             (actionSpace != identity.dataSpaceId ||
                 actionGeneration.toInt() != identity.writerGeneration))) {
@@ -123,6 +123,11 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         const SnackBar(content: Text('收到旧数据空间的入口，已拒绝')),
       );
       return true;
+    }
+    if (action['volatile'] == true) {
+      rootScaffoldMessengerKey.currentState?.showSnackBar(
+        const SnackBar(content: Text('存储空间不足，本次入口仅在当前进程处理')),
+      );
     }
     switch (type) {
       case 'today':

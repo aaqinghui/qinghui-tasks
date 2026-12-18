@@ -49,6 +49,39 @@
             "resource": "$profile:form_config"
           }
         ]
+      },
+      {
+        "name": "ShareReceiverAbility",
+        "srcEntry": "./ets/share/ShareReceiverAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:icon",
+        "label": "$string:EntryAbility_label",
+        "type": "share",
+        "exported": true,
+        "skills": [
+          {
+            "actions": [
+              "ohos.want.action.sendData"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "utd": "general.text",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "general.hyperlink",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "general.html",
+                "maxFileSupported": 1
+              }
+            ]
+          }
+        ]
       }
     ],
     "requestPermissions": [

@@ -78,6 +78,41 @@ function stringParameter(
   return typeof value === 'string' ? value : '';
 }
 
+function boundedText(value: string): string {
+  if (value.length <= 4000) return value;
+  let end = 4000;
+  const last = value.charCodeAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) end -= 1;
+  return value.substring(0, end);
+}
+
+function isValidTaskId(value: string): boolean {
+  if (value.length === 0 || value.length > 200) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    const char = value.charAt(index);
+    if (code <= 32 || char === '/' || char === '\\') return false;
+  }
+  return true;
+}
+
+function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parts = value.split('-');
+  if (parts.length !== 3) return false;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) ||
+    !Number.isInteger(day)) {
+    return false;
+  }
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() + 1 === month &&
+    date.getUTCDate() === day;
+}
+
 function sequencePrefix(value: number): string {
   let text = `${value}`;
   while (text.length < 20) {
@@ -243,16 +278,18 @@ export class NativeSurfacesHandler {
     const source = stringParameter(parameters, 'qh_form_source');
     const launch: Record<string, Object> = { 'action': action };
     if (taskId.length > 0) {
+      if (!isValidTaskId(taskId)) return;
       launch['taskId'] = taskId;
     }
+    if (action === 'task' && taskId.length === 0) return;
     const occurrenceDate = stringParameter(parameters, 'qh_form_occurrence_date').length > 0
       ? stringParameter(parameters, 'qh_form_occurrence_date')
       : stringParameter(parameters, 'qh_occurrence_date');
-    if (occurrenceDate.length > 0) {
+    if (occurrenceDate.length > 0 && isIsoDate(occurrenceDate)) {
       launch['occurrenceDate'] = occurrenceDate;
     }
     const date = stringParameter(parameters, 'qh_form_date');
-    if (date.length > 0) {
+    if (date.length > 0 && isIsoDate(date)) {
       launch['date'] = date;
     }
     if (action === 'calendar') {
@@ -261,12 +298,16 @@ export class NativeSurfacesHandler {
       launch['view'] = 'week';
     }
     const dataSpaceId = stringParameter(parameters, 'qh_data_space_id');
-    if (dataSpaceId.length > 0) {
+    if (dataSpaceId.length > 0 && dataSpaceId.length <= 200) {
       launch['dataSpaceId'] = dataSpaceId;
       const generationValue = parameters?.['qh_writer_generation'];
-      if (typeof generationValue === 'number') {
+      if (typeof generationValue === 'number' && generationValue >= 0) {
         launch['writerGeneration'] = generationValue;
       }
+    }
+    if (action === 'quick_add') {
+      const text = boundedText(stringParameter(parameters, 'qh_launch_text'));
+      if (text.length > 0) launch['text'] = text;
     }
     this.enqueueLaunchAction(launch).then((): void => {
       this.channel.invokeMethod('launchActionAvailable', null);
