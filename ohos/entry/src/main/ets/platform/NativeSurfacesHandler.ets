@@ -22,6 +22,14 @@ const LAUNCH_SEQUENCE_KEY = 'launch_action_sequence';
 const WIDGET_SNAPSHOT_KEY = 'widget_snapshot';
 const MAX_REMINDERS = 64;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const ALLOWED_CALENDAR_VIEWS: string[] = [
+  'month',
+  'week',
+  'three_day',
+  'day',
+  'year',
+  'agenda'
+];
 const DOMAIN = 0x0000;
 const TAG = 'QinghuiNativeSurfaces';
 
@@ -111,6 +119,109 @@ function isIsoDate(value: string): boolean {
   return date.getUTCFullYear() === year &&
     date.getUTCMonth() + 1 === month &&
     date.getUTCDate() === day;
+}
+
+function queryParameter(raw: string, key: string): string {
+  const queryStart = raw.indexOf('?');
+  if (queryStart < 0) return '';
+  let queryEnd = raw.indexOf('#', queryStart);
+  if (queryEnd < 0) queryEnd = raw.length;
+  const query = raw.substring(queryStart + 1, queryEnd);
+  const pairs = query.split('&');
+  for (let index = 0; index < pairs.length; index += 1) {
+    const pair = pairs[index];
+    if (pair.length === 0) continue;
+    const equals = pair.indexOf('=');
+    const rawKey = equals >= 0 ? pair.substring(0, equals) : pair;
+    const rawValue = equals >= 0 ? pair.substring(equals + 1) : '';
+    try {
+      const name = decodeURIComponent(rawKey);
+      if (name !== key) continue;
+      const value = decodeURIComponent(rawValue);
+      if (value.length > 2000) return '';
+      return value;
+    } catch (error) {
+      continue;
+    }
+  }
+  return '';
+}
+
+function parseLaunchUri(raw: string): Record<string, Object> | undefined {
+  if (!raw.toLowerCase().startsWith('qinghui://')) return undefined;
+  const body = raw.substring('qinghui://'.length);
+  let hostEnd = body.length;
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body.charAt(index);
+    if (char === '/' || char === '?' || char === '#') {
+      hostEnd = index;
+      break;
+    }
+  }
+  const host = body.substring(0, hostEnd).toLowerCase();
+  const launch: Record<string, Object> = {};
+  if (host === 'today') {
+    launch['action'] = 'today';
+    return launch;
+  }
+  if (host === 'quick-add' || host === 'quick_add') {
+    launch['action'] = 'quick_add';
+    const rawText = queryParameter(raw, 'text');
+    const text = boundedText(rawText.length > 2000
+      ? rawText.substring(0, 2000)
+      : rawText);
+    if (text.length > 0) launch['text'] = text;
+    const view = queryParameter(raw, 'view').toLowerCase();
+    if (ALLOWED_CALENDAR_VIEWS.includes(view)) launch['view'] = view;
+    return launch;
+  }
+  if (host === 'calendar') {
+    launch['action'] = 'calendar';
+    const date = queryParameter(raw, 'date');
+    if (isIsoDate(date)) launch['date'] = date;
+    const view = queryParameter(raw, 'view').toLowerCase();
+    if (ALLOWED_CALENDAR_VIEWS.includes(view)) launch['view'] = view;
+    return launch;
+  }
+  if (host === 'task') {
+    const pathStart = body.charAt(hostEnd) === '/' ? hostEnd + 1 : hostEnd;
+    let pathEnd = body.length;
+    for (let index = pathStart; index < body.length; index += 1) {
+      const char = body.charAt(index);
+      if (char === '?' || char === '#') {
+        pathEnd = index;
+        break;
+      }
+    }
+    let rawTaskId = body.substring(pathStart, pathEnd);
+    while (rawTaskId.endsWith('/')) {
+      rawTaskId = rawTaskId.substring(0, rawTaskId.length - 1);
+    }
+    let taskId = '';
+    try {
+      taskId = decodeURIComponent(rawTaskId);
+    } catch (error) {
+      return undefined;
+    }
+    if (!isValidTaskId(taskId)) return undefined;
+    launch['action'] = 'task';
+    launch['taskId'] = taskId;
+    const occurrence = queryParameter(raw, 'occurrence');
+    if (isIsoDate(occurrence)) launch['occurrenceDate'] = occurrence;
+    const space = queryParameter(raw, 'space');
+    if (space.length > 0 && space.length <= 200) {
+      launch['dataSpaceId'] = space;
+    }
+    const rawGeneration = queryParameter(raw, 'generation');
+    if (/^\d+$/.test(rawGeneration)) {
+      const generation = Number(rawGeneration);
+      if (Number.isSafeInteger(generation)) {
+        launch['writerGeneration'] = generation;
+      }
+    }
+    return launch;
+  }
+  return undefined;
 }
 
 function sequencePrefix(value: number): string {
@@ -264,6 +375,14 @@ export class NativeSurfacesHandler {
 
   handleLaunchWant(want: Want): void {
     const parameters = want.parameters;
+    const uri = typeof want.uri === 'string' ? want.uri : '';
+    if (uri.toLowerCase().startsWith('qinghui://')) {
+      const parsed = parseLaunchUri(uri);
+      if (parsed !== undefined) {
+        this.deliverLaunchAction(parsed);
+      }
+      return;
+    }
     let action = stringParameter(parameters, 'qh_form_action');
     const taskId = stringParameter(parameters, 'qh_form_task_id').length > 0
       ? stringParameter(parameters, 'qh_form_task_id')
@@ -309,6 +428,10 @@ export class NativeSurfacesHandler {
       const text = boundedText(stringParameter(parameters, 'qh_launch_text'));
       if (text.length > 0) launch['text'] = text;
     }
+    this.deliverLaunchAction(launch);
+  }
+
+  private deliverLaunchAction(launch: Record<string, Object>): void {
     this.enqueueLaunchAction(launch).then((): void => {
       this.channel.invokeMethod('launchActionAvailable', null);
     }).catch((error: BusinessError): void => {

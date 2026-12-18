@@ -30,6 +30,36 @@
             "actions": [
               "action.system.home"
             ]
+          },
+          {
+            "entities": [
+              "entity.system.browsable"
+            ],
+            "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "uris": [
+              {
+                "scheme": "qinghui",
+                "host": "today"
+              },
+              {
+                "scheme": "qinghui",
+                "host": "quick-add"
+              },
+              {
+                "scheme": "qinghui",
+                "host": "quick_add"
+              },
+              {
+                "scheme": "qinghui",
+                "host": "calendar"
+              },
+              {
+                "scheme": "qinghui",
+                "host": "task"
+              }
+            ]
           }
         ]
       }
