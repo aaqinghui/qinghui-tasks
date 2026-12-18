@@ -312,6 +312,146 @@ void main() {
     expect(repository.findById(task.id)!.status, TaskStatus.open);
   });
 
+  test('reminder echo keeps stable ids and the occurrence guard', () {
+    final task = repository.createTask(
+      TaskDraft(
+        title: '提醒同步回显',
+        dueDate: DateTime(2026, 12, 19),
+        reminders: const [
+          TaskReminder(id: 'stable-reminder-id', minuteOfDay: 9 * 60),
+        ],
+      ),
+    );
+    final before = taskOccurrenceKeyFor(task, '');
+    repository.applyRemotePage([
+      {
+        'entityType': 'task',
+        'entityId': task.id,
+        'entityVersion': 2,
+        'entity': {
+          'id': task.id,
+          'title': task.title,
+          'projectId': 'inbox',
+          'categoryId': 'life',
+          'status': 'open',
+          'priority': 'none',
+          'pinned': false,
+          'dueDate': '2026-12-19',
+          'timezone': 'Asia/Shanghai',
+          'reminderTimes': ['09:00'],
+          'version': 2,
+          'updatedAt': '2026-12-19T01:00:00Z',
+        },
+      },
+    ], 1);
+
+    final echoed = repository.findById(task.id)!;
+    expect(echoed.reminders.single.id, 'stable-reminder-id');
+    expect(taskOccurrenceKeyFor(echoed, ''), before);
+  });
+
+  test('instance override bumps only that occurrence guard', () {
+    final task = repository.createTask(
+      TaskDraft(
+        title: '实例覆盖守卫',
+        dueDate: DateTime(2026, 12, 19),
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+    final oldGuard = taskOccurrenceKeyFor(task, '2026-12-20');
+    final otherGuard = taskOccurrenceKeyFor(task, '2026-12-21');
+
+    final changed = repository.setOccurrenceOverride(
+      task.id,
+      '2026-12-20',
+      const {'title': '仅今天修改'},
+    );
+    final newGuard = taskOccurrenceKeyFor(changed, '2026-12-20');
+    expect(changed.occurrenceRevisions['2026-12-20'], 1);
+    expect(newGuard, isNot(oldGuard));
+    expect(taskOccurrenceKeyFor(changed, '2026-12-21'), otherGuard);
+    final oldCommand = repository.applyNativeCommand(
+      commandId: 'override-old-guard',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-20',
+      definitionKey: oldGuard,
+      expectedVersion: task.version,
+      issuedAt: 300,
+    );
+    expect(oldCommand.status, 'stale');
+  });
+
+  test('completing one occurrence bumps its guard exactly once', () {
+    final task = repository.createTask(
+      TaskDraft(
+        title: '实例完成守卫',
+        dueDate: DateTime(2026, 12, 19),
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+
+    final completed = repository.setOccurrenceCompleted(
+      task.id,
+      '2026-12-20',
+      true,
+    );
+    final repeated = repository.setOccurrenceCompleted(
+      task.id,
+      '2026-12-20',
+      true,
+    );
+
+    expect(completed.occurrenceRevisions['2026-12-20'], 1);
+    expect(repeated.occurrenceRevisions['2026-12-20'], 1);
+    expect(
+      taskOccurrenceKeyFor(repeated, '2026-12-20'),
+      taskOccurrenceKeyFor(completed, '2026-12-20'),
+    );
+  });
+
+  test('reorders active tasks with stable gaps and outbox mutations', () {
+    final first = repository.createTask(const TaskDraft(title: '第一'));
+    final second = repository.createTask(const TaskDraft(title: '第二'));
+    final third = repository.createTask(const TaskDraft(title: '第三'));
+    final before = repository.pendingMutations().length;
+
+    repository.reorderTasks([third.id, first.id, second.id]);
+
+    final ordered = repository.listActive().map((item) => item.title).toList();
+    expect(ordered, ['第三', '第一', '第二']);
+    expect(
+      repository.findById(third.id)!.sortOrder <
+          repository.findById(first.id)!.sortOrder,
+      isTrue,
+    );
+    expect(repository.pendingMutations().length, greaterThan(before));
+  });
+
+  test('moves one task relative to a visible target with sparse ordering', () {
+    final first = repository.createTask(const TaskDraft(title: '第一'));
+    final second = repository.createTask(const TaskDraft(title: '第二'));
+    final third = repository.createTask(const TaskDraft(title: '第三'));
+    repository.reorderTasks([first.id, second.id, third.id]);
+
+    final beforeMove = repository.pendingMutations().length;
+    repository.moveTaskRelative(third.id, first.id, before: true);
+
+    expect(repository.listActive().map((task) => task.id).take(3), [
+      third.id,
+      first.id,
+      second.id,
+    ]);
+    expect(repository.pendingMutations().length, beforeMove + 1);
+
+    repository.moveTaskRelative(first.id, second.id, before: false);
+    expect(repository.listActive().map((task) => task.id).take(3), [
+      third.id,
+      second.id,
+      first.id,
+    ]);
+  });
+
   test(
     'creates projects locally without emitting an unsupported task mutation',
     () {

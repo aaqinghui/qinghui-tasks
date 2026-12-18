@@ -62,9 +62,12 @@ abstract final class ReminderPlanner {
           reminder.minuteOfDay % 60,
         );
         if (!localTrigger.isAfter(now)) continue;
+        final occurrenceKey = task.occurrenceDate ?? 'series';
         entries.add(
           ReminderEntry(
-            id: '${task.id}:${reminder.id}:${date.millisecondsSinceEpoch}',
+            id:
+                '${task.id}:$occurrenceKey:${reminder.id}:'
+                '${date.millisecondsSinceEpoch}',
             taskId: task.id,
             taskVersion: task.version,
             triggerAtUtcMs: localTrigger.toUtc().millisecondsSinceEpoch,

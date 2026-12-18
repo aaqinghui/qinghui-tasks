@@ -113,6 +113,68 @@ void main() {
     );
   });
 
+  test('keeps parent links and enqueues them in the imported mutation', () {
+    final source = QhDatabase.inMemory();
+    final target = QhDatabase.inMemory();
+    addTearDown(source.close);
+    addTearDown(target.close);
+    final sourceRepository = TaskRepository(source);
+    final parent = sourceRepository.createTask(const TaskDraft(title: '父任务'));
+    final child = sourceRepository.createTask(const TaskDraft(title: '子任务'));
+    sourceRepository.saveTask(
+      child.copyWith(parentId: parent.id, updatedAt: DateTime.now()),
+    );
+
+    final encoded = BackupService(sourceRepository).exportJson();
+    final targetRepository = TaskRepository(target);
+    BackupService(targetRepository).importJson(encoded);
+
+    expect(targetRepository.findById(child.id)!.parentId, parent.id);
+    final mutation = targetRepository.pendingMutations().firstWhere(
+      (item) => item['entity_id'] == child.id,
+    );
+    final payload =
+        jsonDecode(mutation['payload'] as String) as Map<String, dynamic>;
+    expect(payload['parentId'], parent.id);
+  });
+
+  test('rolls back every backup section when task validation fails', () {
+    final source = QhDatabase.inMemory();
+    final target = QhDatabase.inMemory();
+    addTearDown(source.close);
+    addTearDown(target.close);
+    final sourceRepository = TaskRepository(source);
+    final first = sourceRepository.createTask(const TaskDraft(title: '甲'));
+    final second = sourceRepository.createTask(const TaskDraft(title: '乙'));
+    final encoded =
+        jsonDecode(BackupService(sourceRepository).exportJson())
+            as Map<String, dynamic>;
+    final tasks = encoded['tasks'] as List<dynamic>;
+    for (final task in tasks.cast<Map<String, dynamic>>()) {
+      if (task['id'] == first.id) task['parentId'] = second.id;
+      if (task['id'] == second.id) task['parentId'] = first.id;
+    }
+    encoded['taskFilters'] = [
+      {'id': 'should-rollback', 'name': '不应残留'},
+    ];
+
+    final targetRepository = TaskRepository(target);
+    final existing = targetRepository.createTask(
+      const TaskDraft(title: '保留任务'),
+    );
+    expect(
+      () => BackupService(targetRepository).importJson(jsonEncode(encoded)),
+      throwsA(anything),
+    );
+
+    expect(targetRepository.listAllForBackup().map((item) => item.id), [
+      existing.id,
+    ]);
+    expect(targetRepository.readBackupExtras(), isEmpty);
+    expect(targetRepository.listConflicts(), isEmpty);
+    expect(targetRepository.pendingMutations(), hasLength(1));
+  });
+
   test(
     'round-trips organizer documents through unified and legacy backup fields',
     () {

@@ -22,10 +22,12 @@ abstract final class RecurrenceProjector {
           result.add(task);
           continue;
         }
-        final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
-        if (due != null &&
-            !due.isBefore(rangeStart) &&
-            !due.isAfter(rangeEnd)) {
+        final rawStart = task.dueDate ?? task.endDate;
+        final start = rawStart == null ? null : dateOnly(rawStart);
+        if (start == null) continue;
+        final rawEnd = task.endDate == null ? start : dateOnly(task.endDate!);
+        final end = rawEnd.isBefore(start) ? start : rawEnd;
+        if (!end.isBefore(rangeStart) && !start.isAfter(rangeEnd)) {
           result.add(task);
         }
         continue;
@@ -33,7 +35,9 @@ abstract final class RecurrenceProjector {
       final anchor = task.dueDate == null ? null : dateOnly(task.dueDate!);
       if (anchor == null) continue;
       if (!_supportsProjection(task.repeatKind)) {
-        if (!anchor.isBefore(rangeStart) && !anchor.isAfter(rangeEnd)) {
+        final rawEnd = task.endDate == null ? anchor : dateOnly(task.endDate!);
+        final end = rawEnd.isBefore(anchor) ? anchor : rawEnd;
+        if (!end.isBefore(rangeStart) && !anchor.isAfter(rangeEnd)) {
           result.add(task);
         }
         continue;
@@ -66,10 +70,29 @@ abstract final class RecurrenceProjector {
       for (final occurrence in dates) {
         final key = isoDate(occurrence);
         if (excluded.contains(key)) continue;
+        final state = _instanceState(task, key);
+        if (_instanceDeleted(state)) continue;
         generatedCount++;
         if (endCount != null && generatedCount > endCount) break;
-        if (occurrence.isBefore(rangeStart)) continue;
-        result.add(_projectOccurrence(task, anchor, occurrence, key));
+        final effective = _instanceDate(state, occurrence);
+        if (effective == null) continue;
+        final projected = _projectOccurrence(
+          task,
+          anchor,
+          effective,
+          key,
+          state: state,
+        );
+        final projectedEnd = projected.endDate == null
+            ? effective
+            : dateOnly(projected.endDate!);
+        final spanEnd = projectedEnd.isBefore(effective)
+            ? effective
+            : projectedEnd;
+        if (spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
+          continue;
+        }
+        result.add(projected);
       }
     }
     return result;
@@ -110,9 +133,14 @@ abstract final class RecurrenceProjector {
     Task task,
     DateTime anchor,
     DateTime occurrence,
-    String key,
-  ) {
-    final completed = task.completed || task.completedOccurrences.contains(key);
+    String key, {
+    Map<String, dynamic>? state,
+  }) {
+    final override = state ?? const <String, dynamic>{};
+    final completed =
+        override['completed'] == true ||
+        task.completed ||
+        task.completedOccurrences.contains(key);
     final originalEnd = task.endDate == null ? null : dateOnly(task.endDate!);
     final endOffsetDays = originalEnd == null
         ? 0
@@ -123,28 +151,146 @@ abstract final class RecurrenceProjector {
     final deadlineOffsetDays = originalDeadline == null
         ? 0
         : _calendarDayDifference(anchor, originalDeadline);
+    final defaultEnd = originalEnd == null
+        ? null
+        : DateTime(
+            occurrence.year,
+            occurrence.month,
+            occurrence.day + endOffsetDays,
+          );
+    final defaultDeadline = originalDeadline == null
+        ? null
+        : DateTime(
+            occurrence.year,
+            occurrence.month,
+            occurrence.day + deadlineOffsetDays,
+          );
+    final endDate = override.containsKey('endDate')
+        ? parseIsoDate(override['endDate'] as String?)
+        : defaultEnd;
+    final deadlineDate = override.containsKey('deadlineDate')
+        ? parseIsoDate(override['deadlineDate'] as String?)
+        : defaultDeadline;
+    final dueTime = override.containsKey('time')
+        ? _parseMinutes(override['time'] as String?)
+        : override.containsKey('dueTime')
+        ? _parseMinutes(override['dueTime'] as String?)
+        : task.dueTimeMinutes;
+    final endTime = override.containsKey('endTime')
+        ? _parseMinutes(override['endTime'] as String?)
+        : task.endTimeMinutes;
+    final reminders = override['reminderTimes'] is List
+        ? [
+            for (
+              var index = 0;
+              index < (override['reminderTimes'] as List).length;
+              index++
+            )
+              if (_parseMinutes(
+                    (override['reminderTimes'] as List)[index]?.toString(),
+                  )
+                  case final minutes?)
+                TaskReminder(
+                  id: '${task.id}:reminder:$index:${minutes ~/ 60}:${minutes % 60}',
+                  minuteOfDay: minutes,
+                  anchor: task.reminders.isEmpty
+                      ? 'scheduled'
+                      : task.reminders[index % task.reminders.length].anchor,
+                ),
+          ]
+        : task.reminders;
+    final labels = switch (override['tagIds'] ?? override['tagNames']) {
+      final List values => values.whereType<String>().toList(growable: false),
+      _ => task.labels,
+    };
+    final checklist = override['checklistItems'] is List
+        ? [
+            for (
+              var index = 0;
+              index < (override['checklistItems'] as List).length;
+              index++
+            )
+              if ((override['checklistItems'] as List)[index]
+                  case final Map item)
+                TaskChecklistItem(
+                  id: item['id'] as String? ?? '${task.id}:check:$index',
+                  title: item['title'] as String? ?? '',
+                  completed: item['completed'] == true,
+                  sortOrder: item['sortOrder'] as int? ?? index,
+                ),
+          ]
+        : task.checklistItems;
+    final kanban = override['kanbanStatus'] is String
+        ? override['kanbanStatus'] as String
+        : null;
     return task.copyWith(
       dueDate: occurrence,
-      endDate: originalEnd == null
-          ? null
-          : DateTime(
-              occurrence.year,
-              occurrence.month,
-              occurrence.day + endOffsetDays,
-            ),
-      deadlineDate: originalDeadline == null
-          ? null
-          : DateTime(
-              occurrence.year,
-              occurrence.month,
-              occurrence.day + deadlineOffsetDays,
-            ),
-      status: completed ? TaskStatus.completed : TaskStatus.open,
+      title: override['title'] is String ? override['title'] as String : null,
+      note: override['note'] is String ? override['note'] as String : null,
+      url: override['url'] is String ? override['url'] as String : null,
+      projectId: override['projectId'] is String
+          ? override['projectId'] as String
+          : null,
+      categoryId: override['categoryId'] is String
+          ? override['categoryId'] as String
+          : null,
+      priority: override['priority'] is String
+          ? TaskPriority.fromWire(override['priority'] as String)
+          : null,
+      dueTimeMinutes: dueTime,
+      endDate: endDate,
+      endTimeMinutes: endTime,
+      deadlineDate: deadlineDate,
+      labels: labels,
+      checklistItems: checklist,
+      reminders: reminders,
+      kanbanColumnId: kanban == 'abandoned' || kanban == 'completed'
+          ? ''
+          : kanban ?? task.kanbanColumnId,
+      status: kanban == 'abandoned'
+          ? TaskStatus.cancelled
+          : completed
+          ? TaskStatus.completed
+          : TaskStatus.open,
       completedAt: completed ? task.completedAt : null,
       occurrenceDate: key,
       definitionBaseKey: task.definitionBaseKey ?? taskDefinitionKey(task),
       updatedAt: task.updatedAt,
     );
+  }
+
+  static Map<String, dynamic>? _instanceState(Task task, String key) {
+    final instances = task.repeatConfig['instances'];
+    if (instances is! Map) return null;
+    final raw = instances[key];
+    return raw is Map ? Map<String, dynamic>.from(raw) : null;
+  }
+
+  static bool _instanceDeleted(Map<String, dynamic>? state) {
+    if (state == null) return false;
+    if (state['deleted'] == true) return true;
+    return state.containsKey('date') && state['date'] == null;
+  }
+
+  static DateTime? _instanceDate(
+    Map<String, dynamic>? state,
+    DateTime scheduled,
+  ) {
+    if (state == null || !state.containsKey('date')) return scheduled;
+    final raw = state['date'];
+    if (raw is! String || raw.isEmpty) return null;
+    return parseIsoDate(raw);
+  }
+
+  static int? _parseMinutes(String? value) {
+    if (value == null || value.isEmpty) return null;
+    final parts = value.split(':');
+    if (parts.length != 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return hour * 60 + minute;
   }
 
   static List<DateTime> _solarOccurrenceDates(

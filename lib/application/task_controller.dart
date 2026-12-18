@@ -107,8 +107,33 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  Task setOccurrenceOverride(
+    String id,
+    String occurrenceDate,
+    Map<String, Object?> patch,
+  ) {
+    final task = _repository.setOccurrenceOverride(id, occurrenceDate, patch);
+    state = _read();
+    return task;
+  }
+
   Task setPinned(String id, bool pinned) {
     final task = _repository.setPinned(id, pinned);
+    state = _read();
+    return task;
+  }
+
+  void reorderTasks(Iterable<String> orderedIds) {
+    _repository.reorderTasks(orderedIds);
+    state = _read();
+  }
+
+  Task moveTaskRelative(
+    String taskId,
+    String targetId, {
+    required bool before,
+  }) {
+    final task = _repository.moveTaskRelative(taskId, targetId, before: before);
     state = _read();
     return task;
   }

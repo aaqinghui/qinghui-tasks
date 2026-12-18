@@ -103,34 +103,36 @@ class BackupService {
     if (!save) {
       return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
     }
-    _repository.saveBackupExtras(decoded.extras);
-    for (final category in decoded.metadata.categories) {
-      _repository.ensureCategoryMetadata(
-        id: category.id,
-        name: category.name,
-        color: category.color,
-        icon: category.icon,
-      );
-    }
-    for (final project in decoded.metadata.projects) {
-      final inserted = _repository.ensureProjectMetadata(
-        id: project.id,
-        name: project.name,
-        color: project.color,
-        sortOrder: project.sortOrder,
-        archived: project.archived,
-      );
-      if (inserted) _repository.enqueueImportedProject(project);
-    }
-    for (final entry in decoded.organizer) {
-      _repository.importOrganizerDocument(
-        kind: entry.kind,
-        id: entry.id,
-        data: entry.data,
-        updatedAtMs: entry.updatedAt,
-      );
-    }
-    return _repository.importTasks(decoded.tasks);
+    return _repository.runInTransaction(() {
+      _repository.saveBackupExtras(decoded.extras);
+      for (final category in decoded.metadata.categories) {
+        _repository.ensureCategoryMetadata(
+          id: category.id,
+          name: category.name,
+          color: category.color,
+          icon: category.icon,
+        );
+      }
+      for (final project in decoded.metadata.projects) {
+        final inserted = _repository.ensureProjectMetadata(
+          id: project.id,
+          name: project.name,
+          color: project.color,
+          sortOrder: project.sortOrder,
+          archived: project.archived,
+        );
+        if (inserted) _repository.enqueueImportedProject(project);
+      }
+      for (final entry in decoded.organizer) {
+        _repository.importOrganizerDocument(
+          kind: entry.kind,
+          id: entry.id,
+          data: entry.data,
+          updatedAtMs: entry.updatedAt,
+        );
+      }
+      return _repository.importTasks(decoded.tasks);
+    });
   }
 
   BackupDecodeResult decode(String raw) {

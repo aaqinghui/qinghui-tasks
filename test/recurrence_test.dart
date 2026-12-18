@@ -126,6 +126,41 @@ void main() {
     ]);
   });
 
+  test('projects tasks overlapping the range by their end date', () {
+    final single = Task(
+      id: 'span-single',
+      title: '跨日项目',
+      dueDate: DateTime(2026, 3, 18),
+      endDate: DateTime(2026, 3, 21),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final repeating = Task(
+      id: 'span-repeat',
+      title: '跨日每日站会',
+      dueDate: DateTime(2026, 3, 18),
+      endDate: DateTime(2026, 3, 20),
+      repeatKind: TaskRepeatKind.daily,
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+
+    final occurrences = RecurrenceProjector.projectRange(
+      [single, repeating],
+      start: DateTime(2026, 3, 19),
+      end: DateTime(2026, 3, 19),
+    );
+
+    expect(occurrences.map((task) => task.id), [
+      'span-single',
+      'span-repeat',
+      'span-repeat',
+    ]);
+    expect(occurrences[1].occurrenceDate, '2026-03-18');
+    expect(occurrences[1].endDate, DateTime(2026, 3, 20));
+    expect(occurrences[2].occurrenceDate, '2026-03-19');
+  });
+
   test('calendar day labels and helpers do not drift across DST', () {
     final start = DateTime(2026, 10, 31);
     expect(
@@ -222,5 +257,51 @@ void main() {
       '2026-12-01',
       '2026-12-03',
     ]);
+  });
+
+  test('projects per-instance overrides and skips deleted instances', () {
+    final task = Task(
+      id: 'override-series',
+      title: '每日复盘',
+      note: '系列备注',
+      dueDate: DateTime(2026, 12, 19),
+      dueTimeMinutes: 9 * 60,
+      deadlineDate: DateTime(2026, 12, 20),
+      repeatKind: TaskRepeatKind.daily,
+      repeatConfig: const {
+        'instances': {
+          '2026-12-20': {
+            'title': '周复盘',
+            'note': '本周总结',
+            'date': '2026-12-21',
+            'time': '14:30',
+            'deadlineDate': '2026-12-25',
+          },
+          '2026-12-22': {'deleted': true},
+        },
+      },
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+
+    final occurrences = RecurrenceProjector.projectRange(
+      [task],
+      start: DateTime(2026, 12, 19),
+      end: DateTime(2026, 12, 23),
+    );
+
+    expect(occurrences.map((item) => item.occurrenceDate), [
+      '2026-12-19',
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-23',
+    ]);
+    final moved = occurrences[1];
+    expect(moved.title, '周复盘');
+    expect(moved.note, '本周总结');
+    expect(moved.dueDate, DateTime(2026, 12, 21));
+    expect(moved.dueTimeMinutes, 14 * 60 + 30);
+    expect(moved.deadlineDate, DateTime(2026, 12, 25));
+    expect(moved.definitionBaseKey, isNotEmpty);
   });
 }

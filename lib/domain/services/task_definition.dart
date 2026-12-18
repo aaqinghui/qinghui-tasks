@@ -7,6 +7,11 @@ String taskDefinitionKey(Task task) {
   if (task.definitionBaseKey != null) return task.definitionBaseKey!;
   final config = Map<String, dynamic>.from(task.repeatConfig)
     ..remove('instances');
+  final reminders = [...task.reminders]
+    ..sort((left, right) {
+      final minute = left.minuteOfDay.compareTo(right.minuteOfDay);
+      return minute != 0 ? minute : left.anchor.compareTo(right.anchor);
+    });
   final canonical = _canonical({
     'title': task.title,
     'note': task.note,
@@ -40,12 +45,8 @@ String taskDefinitionKey(Task task) {
         },
     ],
     'reminders': [
-      for (final reminder in task.reminders)
-        {
-          'id': reminder.id,
-          'minuteOfDay': reminder.minuteOfDay,
-          'anchor': reminder.anchor,
-        },
+      for (final reminder in reminders)
+        {'minuteOfDay': reminder.minuteOfDay, 'anchor': reminder.anchor},
     ],
   });
   final bytes = utf8.encode(jsonEncode(canonical));

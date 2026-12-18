@@ -25,6 +25,8 @@ class TaskRepository {
 
   Database get _db => _database.raw;
 
+  T runInTransaction<T>(T Function() action) => _database.transaction(action);
+
   static const organizerKinds = {'dayPlan', 'listTemplate', 'boardColumns'};
 
   List<Task> listActive() {
@@ -422,6 +424,7 @@ class TaskRepository {
     var skipped = 0;
     _database.transaction(() {
       final pendingParents = <Task>[];
+      final importedTasks = <Task>[];
       for (final source in tasks) {
         if (findById(source.id) != null) {
           skipped++;
@@ -434,6 +437,7 @@ class TaskRepository {
           note: source.note,
           projectId: source.projectId,
           categoryId: source.categoryId,
+          parentId: source.parentId,
           priority: source.priority,
           pinned: source.pinned,
           dueDate: source.dueDate,
@@ -508,18 +512,29 @@ class TaskRepository {
             );
           }
         }
-        if (!task.deleted && !task.purged) {
-          _enqueue(task, operation: 'upsert', baseVersion: 0);
-        }
+        importedTasks.add(task);
         if (source.parentId != null) pendingParents.add(source);
         imported++;
       }
       for (final source in pendingParents) {
-        if (findById(source.parentId!) == null) continue;
+        final parent = findById(source.parentId!);
+        if (parent == null || parent.deleted || parent.purged) {
+          _db.execute('UPDATE tasks SET parent_id = NULL WHERE id = ?', [
+            source.id,
+          ]);
+          continue;
+        }
         _db.execute('UPDATE tasks SET parent_id = ? WHERE id = ?', [
           source.parentId,
           source.id,
         ]);
+      }
+      for (final task in importedTasks) {
+        final stored = findById(task.id);
+        if (stored != null && !stored.deleted && !stored.purged) {
+          _validateRelations(stored, allowArchivedProject: true);
+          _enqueue(stored, operation: 'upsert', baseVersion: 0);
+        }
       }
     });
     return BackupImportResult(imported: imported, skipped: skipped);
@@ -659,10 +674,13 @@ class TaskRepository {
           updated.id,
         ],
       );
+      for (final date in _changedOccurrenceDates(existing, updated)) {
+        _bumpOccurrenceRevision(updated.id, date);
+      }
       _replaceRelations(updated);
       _enqueue(updated, operation: operation, baseVersion: existing.version);
     });
-    return updated;
+    return findById(updated.id) ?? updated;
   }
 
   Task setCompleted(String id, bool completed) {
@@ -734,9 +752,138 @@ class TaskRepository {
     });
   }
 
+  Task setOccurrenceOverride(
+    String taskId,
+    String occurrenceDate,
+    Map<String, Object?> patch,
+  ) {
+    final task = _requireTask(taskId);
+    if (!task.repeats || !_isIsoDate(occurrenceDate)) {
+      throw const TaskValidationException('重复实例参数无效');
+    }
+    final config = task.repeatConfig.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(
+            jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+          );
+    final rawInstances = config['instances'];
+    final instances = rawInstances is Map
+        ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawInstances)) as Map)
+        : <String, dynamic>{};
+    final rawCurrent = instances[occurrenceDate];
+    final current = rawCurrent is Map
+        ? Map<String, dynamic>.from(rawCurrent)
+        : <String, dynamic>{};
+    for (final entry in patch.entries) {
+      if (entry.value == null) {
+        current.remove(entry.key);
+      } else {
+        current[entry.key] = entry.value;
+      }
+    }
+    if (current.isEmpty) {
+      instances.remove(occurrenceDate);
+    } else {
+      instances[occurrenceDate] = current;
+    }
+    config['instances'] = instances;
+    return _saveTask(
+      task.copyWith(repeatConfig: config, updatedAt: _clock().toUtc()),
+    );
+  }
+
   Task setPinned(String id, bool pinned) {
     final task = _requireTask(id);
     return saveTask(task.copyWith(pinned: pinned, updatedAt: _clock().toUtc()));
+  }
+
+  void reorderTasks(Iterable<String> orderedIds) {
+    final ids = <String>[];
+    for (final id in orderedIds) {
+      if (id.isNotEmpty && !ids.contains(id)) ids.add(id);
+    }
+    if (ids.isEmpty) return;
+    _database.transaction(() {
+      var order = 1024;
+      for (final id in ids) {
+        final task = findById(id);
+        if (task == null || task.deleted || task.purged) continue;
+        _saveTask(task.copyWith(sortOrder: order, updatedAt: _clock().toUtc()));
+        order += 1024;
+      }
+    });
+  }
+
+  Task moveTaskRelative(
+    String taskId,
+    String targetId, {
+    required bool before,
+  }) {
+    final moved = _requireTask(taskId);
+    if (taskId == targetId) return moved;
+    final target = _requireTask(targetId);
+    if (moved.deleted || moved.purged || target.deleted || target.purged) {
+      throw const TaskValidationException('不能在已删除任务之间排序');
+    }
+    if (moved.projectId != target.projectId) {
+      throw const TaskValidationException('只能在同一个清单内排序');
+    }
+    return _database.transaction(() {
+      final rows = _db.select(
+        'SELECT * FROM tasks WHERE deleted_at IS NULL AND purged_at IS NULL '
+        'AND project_id = ?',
+        [moved.projectId],
+      );
+      final ordered = List<Task>.of(_withRelations(rows))
+        ..sort((left, right) {
+          final leftOrder = left.sortOrder == 0 ? 1 << 62 : left.sortOrder;
+          final rightOrder = right.sortOrder == 0 ? 1 << 62 : right.sortOrder;
+          final order = leftOrder.compareTo(rightOrder);
+          if (order != 0) return order;
+          final created = right.createdAt.compareTo(left.createdAt);
+          if (created != 0) return created;
+          return left.id.compareTo(right.id);
+        });
+      ordered.removeWhere((task) => task.id == moved.id);
+      final targetIndex = ordered.indexWhere((task) => task.id == target.id);
+      if (targetIndex < 0) return moved;
+      final insertAt = before ? targetIndex : targetIndex + 1;
+      final previous = insertAt > 0 ? ordered[insertAt - 1] : null;
+      final next = insertAt < ordered.length ? ordered[insertAt] : null;
+      int? sparseOrder;
+      if (previous == null && next != null && next.sortOrder > 1) {
+        sparseOrder = next.sortOrder ~/ 2;
+      } else if (previous == null && next == null) {
+        sparseOrder = 1024;
+      } else if (previous != null && next == null && previous.sortOrder > 0) {
+        sparseOrder = previous.sortOrder + 1024;
+      } else if (previous != null && next != null) {
+        if (previous.sortOrder > 0 && next.sortOrder > previous.sortOrder + 1) {
+          sparseOrder =
+              previous.sortOrder + (next.sortOrder - previous.sortOrder) ~/ 2;
+        } else if (previous.sortOrder > 0 && next.sortOrder == 0) {
+          sparseOrder = previous.sortOrder + 1024;
+        }
+      }
+      if (sparseOrder != null) {
+        return _saveTask(
+          moved.copyWith(sortOrder: sparseOrder, updatedAt: _clock().toUtc()),
+        );
+      }
+      final normalized = [...ordered]..insert(insertAt, moved);
+      final now = _clock().toUtc();
+      var order = 1024;
+      for (final task in normalized) {
+        if (task.sortOrder != order) {
+          _saveTask(
+            task.copyWith(sortOrder: order, updatedAt: now),
+            operation: 'upsert',
+          );
+        }
+        order += 1024;
+      }
+      return findById(moved.id) ?? moved;
+    });
   }
 
   Task moveToTrash(String id) {
@@ -1466,14 +1613,29 @@ class TaskRepository {
       labels.addAll(rawTags.whereType<String>());
     }
     final reminders = <TaskReminder>[];
+    final reusableReminderIds = <String, List<String>>{};
+    for (final reminder in existing?.reminders ?? const <TaskReminder>[]) {
+      final key = '${reminder.minuteOfDay}:${reminder.anchor}';
+      (reusableReminderIds[key] ??= []).add(reminder.id);
+    }
     final rawReminders = entity['reminderTimes'];
     if (rawReminders is List) {
       var index = 0;
       for (final value in rawReminders.whereType<String>()) {
         final minutes = _parseWallTime(value);
         if (minutes == null) continue;
+        final anchor =
+            entity['reminderAnchors'] is List &&
+                index < (entity['reminderAnchors'] as List).length &&
+                (entity['reminderAnchors'] as List)[index] is String
+            ? (entity['reminderAnchors'] as List)[index] as String
+            : 'scheduled';
+        final reusable = reusableReminderIds['$minutes:$anchor'];
+        final reminderId = reusable != null && reusable.isNotEmpty
+            ? reusable.removeAt(0)
+            : '$id:reminder:$index:$value';
         reminders.add(
-          TaskReminder(id: '$id:reminder:$index:$value', minuteOfDay: minutes),
+          TaskReminder(id: reminderId, minuteOfDay: minutes, anchor: anchor),
         );
         index++;
       }
@@ -1670,9 +1832,11 @@ class TaskRepository {
     }
   }
 
-  void _validateRelations(Task task) {
+  void _validateRelations(Task task, {bool allowArchivedProject = false}) {
     final projectExists = _db.select(
-      'SELECT 1 FROM projects WHERE id = ? AND archived = 0',
+      allowArchivedProject
+          ? 'SELECT 1 FROM projects WHERE id = ?'
+          : 'SELECT 1 FROM projects WHERE id = ? AND archived = 0',
       [task.projectId],
     ).isNotEmpty;
     if (!projectExists) {
@@ -1691,6 +1855,19 @@ class TaskRepository {
       final parent = findById(task.parentId!);
       if (parent == null || parent.deleted || parent.purged) {
         throw const TaskValidationException('父任务不存在');
+      }
+      final seen = <String>{task.id};
+      var cursor = parent;
+      while (cursor.parentId != null) {
+        if (!seen.add(cursor.id)) {
+          throw const TaskValidationException('任务父子关系不能形成循环');
+        }
+        final next = findById(cursor.parentId!);
+        if (next == null) break;
+        cursor = next;
+      }
+      if (!seen.add(cursor.id)) {
+        throw const TaskValidationException('任务父子关系不能形成循环');
       }
     }
   }
@@ -1843,6 +2020,9 @@ class TaskRepository {
       'tagNames': task.labels,
       'reminderTimes': task.reminders
           .map((item) => formatWallTime(item.minuteOfDay))
+          .toList(growable: false),
+      'reminderAnchors': task.reminders
+          .map((item) => item.anchor)
           .toList(growable: false),
       'repeat': _repeatPayload(task),
       'checklistItems': task.checklistItems

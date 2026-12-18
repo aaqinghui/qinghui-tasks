@@ -74,4 +74,46 @@ void main() {
     expect(states.single.dataSpaceId, 'space-1');
     expect(states.single.writerGeneration, 2);
   });
+
+  test('keeps distinct reminder ids when instances move onto the same day', () {
+    final now = DateTime(2026, 12, 19);
+    final task = Task(
+      id: 'moved-series',
+      title: '重复提醒',
+      dueDate: DateTime(2026, 12, 19),
+      reminders: const [TaskReminder(id: 'morning', minuteOfDay: 9 * 60)],
+      repeatKind: TaskRepeatKind.daily,
+      repeatUntil: DateTime(2026, 12, 22),
+      repeatConfig: const {
+        'instances': {
+          '2026-12-20': {'date': '2026-12-21'},
+        },
+      },
+      createdAt: now,
+      updatedAt: now,
+    );
+    final expectedTrigger = DateTime(
+      2026,
+      12,
+      21,
+      9,
+    ).toUtc().millisecondsSinceEpoch;
+
+    final plan = ReminderPlanner.upcoming(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    );
+    final sameDay = plan
+        .where((entry) => entry.triggerAtUtcMs == expectedTrigger)
+        .toList();
+
+    expect(sameDay, hasLength(2));
+    expect(sameDay.map((entry) => entry.id).toSet(), hasLength(2));
+    expect(sameDay.map((entry) => entry.occurrenceDate).toSet(), {
+      '2026-12-20',
+      '2026-12-21',
+    });
+  });
 }
