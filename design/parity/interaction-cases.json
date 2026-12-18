@@ -1,0 +1,212 @@
+{
+  "agentAwaitsApproval": [
+    ["matched write awaits consent", ["pending", true, true], true],
+    ["approval can arrive during execution", ["running", true, true], true],
+    ["queue alone never requests consent", ["pending", true, false], false],
+    ["reads never request consent", ["pending", false, true], false],
+    ["success beats late consent", ["done", true, true], false],
+    ["failure beats late consent", ["failed", true, true], false],
+    ["rejection beats late consent", ["rejected", true, true], false],
+    ["cancellation beats late consent", ["cancelled", true, true], false]
+  ],
+  "agentFollowLatest": [
+    ["keyboard shrink preserves following", [true, false, 256], true],
+    ["keyboard expansion preserves history reading", [false, false, 0], false],
+    ["input focus preserves latest following", [true, false, 0], true],
+    ["input focus preserves history reading", [false, false, 12], false],
+    ["user scroll stops outside the tail threshold", [true, true, 9], false],
+    ["user scroll returns within the tail threshold", [false, true, 8], true],
+    ["user scroll returns to the end", [false, true, 0], true]
+  ],
+  "scheduleEndAfterStart": [
+    ["same-day moves backwards", ["2026-11-26", "2026-11-26", "2026-11-25"], "2026-11-25"],
+    ["same-day moves forwards", ["2026-11-26", "2026-11-26", "2026-11-30"], "2026-11-30"],
+    ["multi-day end stays fixed", ["2026-11-26", "2026-11-29", "2026-11-25"], "2026-11-29"],
+    ["end clamps after start moves beyond it", ["2026-11-26", "2026-11-29", "2026-12-01"], "2026-12-01"]
+  ],
+  "scheduleRangeAllowed": [
+    ["same-day ends after start", ["2026-11-26", "09:00", "2026-11-26", "10:00", false], true],
+    ["same-day ends at start", ["2026-11-26", "09:00", "2026-11-26", "09:00", false], false],
+    ["overnight range", ["2026-11-26", "23:00", "2026-11-27", "01:00", false], true],
+    ["reversed all-day range", ["2026-11-26", "", "2026-11-25", "", true], false],
+    ["empty clock in a timed range", ["2026-11-26", "", "2026-11-27", "09:00", false], false],
+    ["all-day leap date", ["2028-02-29", "", "2028-02-29", "", true], true]
+  ],
+  "scheduleToolLabel": [
+    ["no date returns the supplied clock", ["", "13:00", "", "", false, "2026-11-27", "2026-11-28"], "13:00"],
+    ["today with a start clock", ["2026-11-27", "13:00", "", "", false, "2026-11-27", "2026-11-28"], "今天, 13:00"],
+    ["tomorrow without a clock", ["2026-11-28", "", "", "", false, "2026-11-27", "2026-11-28"], "明天"],
+    ["single-day clock range", ["2026-11-26", "09:00", "2026-11-26", "10:00", false, "2026-11-27", "2026-11-28"], "11月26日, 09:00-10:00"],
+    ["timed range across a year", ["2026-12-31", "23:00", "2027-01-01", "01:00", false, "2026-12-31", "2027-01-01"], "今天–1月1日, 23:00-01:00"],
+    ["all-day range ends on a leap date", ["2028-02-28", "", "2028-02-29", "", true, "2028-02-28", "2028-02-29"], "今天–2月29日, 全天"]
+  ],
+  "expandedMonthDate": [
+    ["first day opens", ["2026-10", "", "2026-10-15", true], "2026-10-15"],
+    ["same day closes", ["2026-10", "2026-10-15", "2026-10-15", true], ""],
+    ["adjacent cell selects without opening", ["2026-10", "2026-10-15", "2026-09-28", true], ""],
+    ["simple month does not open a panel", ["2026-10", "", "2026-10-15", false], ""]
+  ],
+  "monthExpansionAnchor": [
+    ["first opening anchors to its date", ["2026-10-03", "", "2026-10-15"], "2026-10-15"],
+    ["changing weeks keeps the first anchor", ["2026-10-11", "2026-10-11", "2026-10-18"], "2026-10-11"],
+    ["closing animation retains anchor", ["2026-10-11", "2026-10-18", ""], "2026-10-11"]
+  ],
+  "calendarMonthTaskLimit": [
+    ["below supported range uses the minimum", [2], 3],
+    ["six remains six", [6], 6],
+    ["above supported range uses the maximum", [10], 6]
+  ],
+  "calendarMonthCellSlotCount": [
+    ["one task still reserves the daily cap", [1, 6], 6],
+    ["two tasks still reserve the daily cap", [2, 6], 6],
+    ["a full day reserves the daily cap", [6, 6], 6],
+    ["overflow still uses the daily cap", [7, 6], 6],
+    ["empty day has no slots", [0, 6], 0]
+  ],
+  "calendarMonthTitleChars": [
+    ["four remains four", [4], 4],
+    ["six remains six", [6], 6],
+    ["eight remains eight", [8], 8],
+    ["legacy ten falls back to eight", [10], 8],
+    ["legacy sixteen falls back to eight", [16], 8]
+  ],
+  "calendarMonthVisibleTaskCount": [
+    ["three tasks under a five-task cap all show", [3, 5], 3],
+    ["five tasks at a five-task cap all show", [5, 5], 5],
+    ["six tasks at a five-task cap show five and overflow by one", [6, 5], 5],
+    ["seven tasks at a six-task cap show six and overflow by one", [7, 6], 6]
+  ],
+  "calendarMonthOverflowCount": [
+    ["three tasks under a five-task cap do not overflow", [3, 5], 0],
+    ["five tasks at a five-task cap do not overflow", [5, 5], 0],
+    ["six tasks at a five-task cap overflow by one", [6, 5], 1],
+    ["seven tasks at a six-task cap overflow by one", [7, 6], 1]
+  ],
+  "calendarMonthShowsTaskBars": [
+    ["collapsed month shows task bars", [false], true],
+    ["expanded month uses compact dots", [true], false]
+  ],
+  "calendarMonthCellSlotHeight": [
+    ["five slots share a fifty-six unit area", [56.0, 5, 1.0], 10.4],
+    ["six slots share a fifty unit area", [50.0, 6, 1.0], 7.5],
+    ["empty cell has no slots", [0.0, 5, 1.0], 0.0]
+  ],
+  "calendarMonthTitleFontSize": [
+    ["six characters fit a wide slot", [9.0, 48.0, 6, 10.0, 5.5], 6.6667],
+    ["eight characters shrink further", [9.0, 48.0, 8, 10.0, 5.5], 6.0],
+    ["narrow slot respects the minimum", [9.0, 30.0, 6, 10.0, 5.5], 5.5],
+    ["short title keeps the preferred size", [9.0, 48.0, 4, 20.0, 5.5], 9.0]
+  ],
+  "calendarMonthEntrySortKey": [
+    ["incomplete entries sort before completed", [false, "09:00", "B"], "0|09:00|B"],
+    ["empty time uses midnight", [true, "", "A"], "1|00:00|A"],
+    ["title breaks a time tie", [false, "09:00", "A"], "0|09:00|A"]
+  ],
+  "completionTarget": [
+    ["normal task targets its id", ["task-a", "", ""], ["task-a", ""]],
+    ["repeat occurrence targets its original date", ["task-a-2026-11-26", "task-a", "2026-11-26"], ["task-a", "2026-11-26"]]
+  ],
+  "taskDetailScrimAlpha": [
+    ["closed detail leaves the source unchanged", [0.0, 0.0], 0.0],
+    ["settled reading sheet uses the Android reference shade", [1.0, 0.0], 0.28],
+    ["halfway entrance uses half the shade", [0.5, 0.0], 0.14],
+    ["halfway expanded reading sheet reveals the background", [1.0, 0.5], 0.14],
+    ["fullscreen leaves no scrim", [1.0, 1.0], 0.0]
+  ],
+  "scrimAlpha": [
+    ["bottom sheet uses the modal overlay", ["bottomSheet"], 0.32],
+    ["centered dialog uses the modal overlay", ["dialog"], 0.32],
+    ["task detail uses the reading shade", ["taskDetail"], 0.28],
+    ["drawer uses the modal overlay", ["drawer"], 0.32],
+    ["bottom menu uses the modal overlay", ["bottomMenu"], 0.32],
+    ["system dialog uses the modal overlay", ["systemDialog"], 0.32]
+  ],
+  "scrimTintsStatusBar": [
+    ["bottom sheet dims the status bar", ["bottomSheet"], true],
+    ["centered dialog dims the status bar", ["dialog"], true],
+    ["task detail dims the status bar", ["taskDetail"], true],
+    ["drawer shades only the exposed status bar strip", ["drawer"], true],
+    ["bottom menu dims the status bar", ["bottomMenu"], true],
+    ["system dialog dims the status bar", ["systemDialog"], true]
+  ],
+  "scrimTintsNavigationBar": [
+    ["bottom sheet keeps the panel-coloured navigation bar", ["bottomSheet"], false],
+    ["centered dialog dims the navigation bar", ["dialog"], true],
+    ["task detail keeps the panel-coloured navigation bar", ["taskDetail"], false],
+    ["drawer shades only the exposed navigation bar strip", ["drawer"], true],
+    ["bottom menu keeps the panel-coloured navigation bar", ["bottomMenu"], false],
+    ["system dialog dims the navigation bar", ["systemDialog"], true]
+  ],
+  "taskDetailCompactCap": [
+    ["compact reading uses total window height", [844, 39, true], 658.32],
+    ["compact draft uses total window height", [844, 39, false], 801.8],
+    ["status bar limits draft on a short window", [240, 40, false], 200],
+    ["status bar occupies the available window", [40, 44, true], 0]
+  ],
+  "settingsCompletedModeTitle": [
+    ["show title", ["show"], "展开"],
+    ["collapse title", ["collapse"], "折叠"],
+    ["hide title", ["hide"], "隐藏"]
+  ],
+  "settingsCompletedModeDescription": [
+    ["show copy", ["show"], "已完成任务始终显示在列表中"],
+    ["collapse copy", ["collapse"], "仅显示已完成数量，点击后展开"],
+    ["hide copy", ["hide"], "从任务和日历列表中隐藏，数据仍然保留"]
+  ],
+  "settingsShortcutGridColumns": [
+    ["preference shortcuts use three columns", [4], 3],
+    ["account shortcuts use three columns", [3], 3],
+    ["incomplete final row keeps its available cells", [2], 2]
+  ],
+  "settingsHomeLabel": [
+    ["appearance page label", ["appearance"], "外观"],
+    ["bottom tab page label", ["mainTabs"], "底栏页面"],
+    ["month display page label", ["calendarDisplay"], "月视图显示"],
+    ["completed options page label", ["completedOptions"], "已完成任务"],
+    ["recently deleted options page label", ["recentlyDeletedOptions"], "最近删除"],
+    ["sync page label", ["sync"], "同步与备份"],
+    ["external calendar page label", ["externalCalendars"], "外部日历订阅"],
+    ["about page label", ["about"], "关于清辉清单"]
+  ],
+  "trashRetentionLabel": [
+    ["seven days", [7], "7 天"],
+    ["thirty days", [30], "30 天"],
+    ["ninety days", [90], "90 天"],
+    ["forever", [0], "永久"],
+    ["unknown falls back to the default", [42], "30 天"]
+  ],
+  "trashRestoreSuccess": [
+    ["restores into a project", ["购买牛奶", "生活"], "已恢复「购买牛奶」到生活"],
+    ["title text is not formatted again", ["100% {project}", "工作"], "已恢复「100% {project}」到工作"]
+  ],
+  "settingsHomeSectionTitle": [
+    ["preferences section title", ["display"], "偏好设置"],
+    ["account section title", ["account"], "账号与数据"]
+  ],
+  "accountIdentityChanges": [
+    ["first login does not require account switch", ["", "", "owner@example.com", "https://tasks.example.com"], false],
+    ["same account and server keep the current session", ["owner@example.com", "https://tasks.example.com/", "OWNER@example.com", "https://tasks.example.com"], false],
+    ["different account requires switch", ["owner@example.com", "https://tasks.example.com", "other@example.com", "https://tasks.example.com"], true],
+    ["different server requires switch", ["owner@example.com", "https://old.example.com", "owner@example.com", "https://tasks.example.com"], true]
+  ],
+  "accountSyncRequiresRiskConfirmation": [
+    ["clean sync can continue without risk confirmation", [false, 0, false], false],
+    ["network failure requires risk confirmation", [true, 0, false], true],
+    ["conflicts require risk confirmation", [false, 1, false], true],
+    ["unsynced edits require risk confirmation", [false, 0, true], true]
+  ],
+  "accountOfflineWarning": [
+    ["logout risk names the destructive action", ["退出"], "当前账号的服务器无法连接或仍有未同步数据。仍然退出会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。"],
+    ["switch risk names the destructive action", ["切换"], "当前账号的服务器无法连接或仍有未同步数据。仍然切换会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。"]
+  ],
+  "accountOfflineMessage": [
+    ["logout message includes the failure reason", ["退出", "旧服务器已停止服务"], "旧账号未同步：旧服务器已停止服务。可确认清除本机旧账号数据后退出。"],
+    ["switch message uses the shared fallback reason", ["切换", ""], "旧账号未同步：旧服务器暂时无法连接。可确认清除本机旧账号数据后切换。"],
+    ["conflict message names pending data", ["退出", "仍有未同步数据或冲突"], "旧账号未同步：仍有未同步数据或冲突。可确认清除本机旧账号数据后退出。"]
+  ],
+  "completedInCurrentWeek": [
+    ["completion at week start belongs to current week", [1764000000000, 1764000000000], true],
+    ["completion after week start belongs to current week", [1764086400000, 1764000000000], true],
+    ["completion before week start belongs to earlier", [1763913600000, 1764000000000], false]
+  ]
+}

@@ -1,0 +1,52 @@
+# Flutter 客户端架构
+
+## 方向
+
+```text
+features / widgets
+        ↓
+application commands and queries
+        ↓
+domain rules and pure projections
+        ↑ implemented by
+repositories, SQLite, HTTP/S3, native capability ports
+```
+
+页面和 Riverpod 只保存交互状态与依赖组合。领域层不依赖 Flutter、Drift、平台插件或 HTTP 类型。SQLite 行、API DTO 和页面模型分别定义。
+
+## 模块
+
+```text
+lib/
+  app/          启动、主题、路由、主导航
+  core/         时钟、标识、错误和通用工具
+  domain/       任务、提醒、重复、日期、命令与查询
+  data/         SQLite schema、Repository、备份和同步
+  features/     任务、日历、矩阵、设置和助手页面
+  platform/     纯 Dart 能力接口与版本化 DTO
+```
+
+只有真实复用的契约才拆包。一个 Flutter 应用只有一个依赖图；若两套 SDK 必须解析不同插件，使用共享业务包和各自薄宿主，不用平台条件覆盖全局依赖。
+
+## 提交边界
+
+- 写命令校验数据集身份和当前版本，在同一 SQLite 事务写实体、待同步记录、命令回执或操作账本，再提交页面投影。
+- 系统提醒登记和卡片刷新不参与数据库事务，由可重建的期望状态收敛。
+- 本地命令从提交起拥有稳定 `mutationId`；后台同步租约带 fencing token，旧执行者不能推进游标。
+- 原生入口只写意图。目标是明确结果和观察到的版本，不写“切换完成”。
+- 卡片快照、命令和提醒计划带结构版本、数据空间和写入者代次；退出或切换后迟到动作被拒绝。
+- 助手由宿主生成提议和操作 ID。业务写入和账本同一事务，模型给出的 ID 不承担幂等。
+
+## 时间和数据
+
+- 全天任务使用本地日期；墙上时间保存 IANA 时区；创建、完成和同步使用 UTC 时刻。
+- 外部日历保存独立只读 DTO 和缓存，不进入任务表、统计或同步日志。
+- 删除使用现有软删除与清除语义，同步保留版本和 tombstone。重复规则与单次实例覆盖分开。
+- 本地偏好不参与跨设备同步。凭据只进系统安全存储。
+- 新 Flutter 应用使用自己的 `deviceId`，不复制旧应用待发送队列。个人数据交接优先由服务端同步完成。
+
+## 工具链
+
+- Flutter 官方 SDK 负责 Android/iOS。鸿蒙发行物固定 CPF 正式标签及其 commit；候选分支只做独立试验。
+- M1 先直接使用 `sqlite3` 2.9.x 与 `sqlite3_flutter_libs` 0.5.42，保留真实 SQLite 的事务和查询语义。当前官方 Flutter 3.50 的 analyzer 14 与 Drift 2.31 的生成器约束冲突，而 Drift 2.36 又切到鸿蒙尚不适配的 sqlite3 3.x；因此不用 ORM 代码生成，自行维护范围很小的 SQL 和迁移。见 [ADR 0001](adr/0001-direct-sqlite.md)。不得因 pub 默认更新而无意切到 native-assets 3.x。
+- 关键原生能力放在内部接口后，适配器可替换。Material 3 和成熟组件库是默认 UI 基础。

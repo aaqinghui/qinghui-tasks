@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>清辉清单 · 界面设计手册</title>
+  <style>
+    /* 产品示例采用 design/tokens.json 的清辉蓝浅色与深色角色。 */
+    :root {
+      --brand: #4d6ef5;
+      --brand-soft: #edf1ff;
+      --ink: #182033;
+      --caption: #465369;
+      --outline: #6f778a;
+      --line: #e8ebf2;
+      --canvas: #f7f8fb;
+      --surface: #ffffff;
+      --red: #e26966;
+      --red-soft: #fff1f0;
+      --amber: #e0a23e;
+      --amber-soft: #fff7e8;
+      --green: #4faf91;
+      --green-soft: #eaf7f2;
+      font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      line-height: 1.48;
+    }
+    .profile-demo,.swatch-demo { display:grid; grid-template-columns:1fr 1fr; gap:12px 6px; padding:8px 0; }
+    .profile-demo span,.swatch-demo span { display:flex; align-items:center; gap:5px; font-size:12px; }
+    .profile-demo img { width:17px; height:17px; }
+    .swatch-demo i { display:grid; place-items:center; width:19px; height:19px; color:white; border-radius:100%; font-style:normal; }
+    .demo-managed { display:flex; align-items:center; gap:8px; min-height:40px; font-size:14px; }
+    .demo-managed > :first-child { flex:1; }
+    .demo-managed small { display:block; color:var(--caption); font-size:11px; }
+    .demo-toggle { width:29px; height:17px; display:inline-flex; align-items:center; padding:2px; background:var(--outline); border-radius:12px; }
+    .demo-toggle.on { justify-content:flex-end; background:var(--brand); }
+    .demo-toggle::after { content:""; width:13px; height:13px; border-radius:50%; background:white; }
+    .demo-empty { padding:56px 10px; text-align:center; }
+    .demo-empty strong { font-size:16px; }
+    .demo-empty p { margin-top:9px; color:var(--caption); font-size:12px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e3e6ec; }
+    .sheet {
+      width: 180mm;
+      min-height: 235mm;
+      margin: 24px auto;
+      padding: 32px 38px 24px;
+      display: flex;
+      flex-direction: column;
+      background: white;
+      box-shadow: 0 2px 15px #18203319;
+    }
+    header { margin-bottom: 22px; }
+    .mast, footer { display: flex; align-items: center; justify-content: space-between; }
+    .mast { color: var(--caption); font-size: 12px; margin-bottom: 15px; }
+    .mark { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; color: var(--ink); }
+    .mark i {
+      display: inline-grid; place-items: center; width: 19px; height: 19px;
+      border-radius: 6px; background: var(--brand); color: white;
+      font-size: 13px; font-style: normal; line-height: 1;
+    }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1 { font-size: 34px; letter-spacing: -1px; line-height: 1.23; }
+    h2 { margin-bottom: 8px; font-size: 19px; }
+    h3 { font-size: 15px; }
+    header > p { margin-top: 9px; color: var(--caption); font-size: 15px; line-height: 1.65; }
+    .section { margin-top: 20px; }
+    .pair { display: grid; grid-template-columns: 1.06fr .94fr; align-items: start; gap: 20px; }
+    .pair.equal { grid-template-columns: 1fr 1fr; }
+    .rules { margin: 0; padding: 0; }
+    .rules > div { border-top: 1px solid var(--line); padding: 12px 0; }
+    .rules > div:first-child { border-top: 3px solid var(--brand); }
+    .rules dt { font-size: 15px; font-weight: 700; }
+    .rules dd, .body-text, .guide-table td { font-size: 13px; color: var(--caption); }
+    .rules dd { margin: 4px 0 0; line-height: 1.62; }
+    figcaption { margin-top: 6px; font-size: 11px; color: var(--caption); line-height: 1.48; }
+    .surface {
+      color: var(--ink); background: var(--canvas); border: 1px solid var(--outline);
+      border-radius: 17px; overflow: hidden; position: relative;
+    }
+    .night {
+      --brand: #4d6ef5; --brand-soft: #232c4c; --ink: #e7ebf5; --caption: #bcc5d5;
+      --outline: #929cb1; --line: #2a3040; --canvas: #0e1118; --surface: #171b24;
+      --red: #ff8f8c; --red-soft: #3b2022; --amber: #f0b65a; --amber-soft: #3b2e1a;
+      --green: #66c7ab; --green-soft: #17362e;
+      background: var(--canvas); color: var(--ink);
+    }
+    .bar, .nav, .panel { background: var(--surface); }
+    .bar {
+      display: flex; align-items: center; gap: 10px; min-height: 50px;
+      padding: 10px 12px; border-bottom: 1px solid var(--line);
+    }
+    .bar strong { font-size: 19px; flex: 1; }
+    .bar .sub { display: block; margin-top: 1px; font-size: 11px; font-weight: 400; color: var(--caption); }
+    .ic { display: inline-block; width: 18px; height: 18px; vertical-align: middle; flex: none; }
+    .night .ic { filter: invert(1); }
+    .content { padding: 12px; }
+    .group-label { margin: 7px 0 6px; font-size: 13px; font-weight: 650; color: var(--ink); }
+    .card {
+      background: var(--surface); border-radius: 11px;
+      padding: 10px 12px; color: var(--ink);
+    }
+    .content .card.row { border-radius: 0; }
+    .content .card.row:has(+ .card.row) { border-radius: 11px 11px 0 0; }
+    .content .card.row:last-child, .content .card.row + .card.row { border-radius: 0 0 11px 11px; }
+    .content .card.row + .group-label { margin-top: 15px; }
+    .v2-demo { padding: 12px 14px; }
+    .v2-demo .bar { gap: 6px; margin: -12px -14px 12px; }
+    .v2-demo .bar .button { min-height: 30px; font-size: 11px; }
+    .v2-demo h3 { font-size: 15px; }
+    .v2-demo p { margin: 5px 0 10px; font-size: 12px; color: var(--caption); }
+    .v2-demo .property { padding: 8px 0; font-size: 12px; color: var(--ink); }
+    .v2-demo .action { margin-top: 12px; }
+    .v2-demo .summary { background: var(--surface); padding: 8px 11px; border-radius: 10px; }
+    .v2-demo.tight .property + .property { border-top: 1px solid var(--line); }
+    .row { display: flex; gap: 9px; align-items: center; }
+    .row .copy { flex: 1; min-width: 0; }
+    .copy b, .copy small { display: block; }
+    .copy b { font-size: 14px; }
+    .copy small { margin-top: 2px; font-size: 11px; color: var(--caption); }
+    .check { display: inline-block; width: 17px; height: 17px; border: 1.5px solid var(--outline); border-radius: 50%; flex: none; }
+    .nav { display: flex; align-items: center; justify-content: space-around; border-top: 1px solid var(--line); padding: 8px; color: var(--caption); font-size: 11px; }
+    .nav span { text-align: center; }
+    .nav .ic { display: block; margin: 0 auto 2px; width: 17px; height: 17px; }
+    .nav .on { color: var(--ink); font-weight: 700; padding: 2px 12px; background: var(--brand-soft); border-radius: 10px; }
+    .fab { margin: 8px 0 0 auto; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--brand); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 10px; }
+    .quadrant { border-radius: 13px; min-height: 120px; padding: 10px; border: 1px solid var(--line); }
+    .quadrant.red { background: var(--red-soft); --accent: var(--red); }
+    .quadrant.blue { background: var(--brand-soft); --accent: var(--brand); }
+    .quadrant.amber { background: var(--amber-soft); --accent: var(--amber); }
+    .quadrant.green { background: var(--green-soft); --accent: var(--green); }
+    .quadrant h3 { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+    .quantity { min-width: 20px; text-align: center; border-radius: 10px; background: var(--surface); font-size: 11px; color: var(--ink); }
+    .quadrant > p { margin: 3px 0 8px; font-size: 11px; color: var(--caption); }
+    .quad-task { display: flex; align-items: stretch; gap: 7px; padding: 7px 8px; border-radius: 8px; }
+    .quad-task::before { content: ""; width: 3px; background: var(--accent); border-radius: 2px; flex: none; }
+    .quad-task b { font-size: 12px; }
+    .quad-task small { font-size: 10px; }
+    .empty { padding: 12px 0; text-align: center; color: var(--caption); font-size: 12px; }
+    .search-field, .button, .scope > span { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .search-field { background: var(--surface); border: 1.5px solid var(--brand); border-radius: 12px; padding: 10px; }
+    .search-field .term { flex: 1; }
+    .scope { display: flex; gap: 3px; padding: 3px; margin: 9px 0 12px; border-radius: 12px; background: var(--line); }
+    .scope > span { flex: 1; min-height: 35px; justify-content: center; padding: 5px; border-radius: 10px; background: transparent; }
+    .scope .chosen { font-weight: 650; background: var(--surface); color: var(--ink); }
+    .scope .ic { width: 14px; height: 14px; }
+    .button { justify-content: center; min-height: 36px; font-weight: 600; border-radius: 10px; padding: 6px 12px; white-space: nowrap; }
+    .primary { background: #3d5ddc; color: white; border: 0; }
+    .secondary { background: transparent; color: var(--caption); }
+    .link { color: #344faa; }
+    .focus { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .disabled { background: #e8ebf2; color: #687389; border: 1px solid #c5cad4; }
+    .guide-table { border-collapse: collapse; width: 100%; }
+    .guide-table th, .guide-table td { border-top: 1px solid var(--line); padding: 9px 8px; text-align: left; vertical-align: top; }
+    .guide-table th { padding-left: 0; color: var(--ink); font-size: 13px; width: 24%; }
+    .guide-table td { line-height: 1.56; }
+    .guide-table code, .source { font: 11px ui-monospace, Menlo, monospace; color: var(--caption); }
+    .callout { padding: 11px 14px; background: var(--brand-soft); border-left: 3px solid var(--brand); font-size: 13px; }
+    .state-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .state { padding: 10px; background: var(--canvas); border-radius: 10px; }
+    .state small { display: block; margin-top: 7px; font-size: 11px; line-height: 1.45; color: var(--caption); }
+    .color-pair { display: flex; border-radius: 12px; overflow: hidden; border: 1px solid #c6ccd7; }
+    .color-pair > div { flex: 1; padding: 12px; }
+    .swatches { display: flex; gap: 5px; margin: 7px 0; }
+    .swatches i { flex: 1; height: 17px; border: 1px solid var(--line); border-radius: 4px; }
+    .menu-area { min-height: 231px; }
+    .menu {
+      margin: 4px 11px 14px auto; max-width: 190px; padding: 5px;
+      border-radius: 14px; background: var(--surface); box-shadow: 0 5px 18px #18203323;
+    }
+    .menu div { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 5px 8px; color: var(--ink); font-size: 13px; border-radius: 7px; }
+    .menu .active { background: var(--brand-soft); }
+    .sheet-scene { height: 231px; display: flex; flex-direction: column; justify-content: flex-end; background: #b7bcc7; }
+    .bottom-sheet { padding: 7px 13px 12px; border-radius: 17px 17px 0 0; background: var(--surface); }
+    .handle { width: 32px; height: 3px; margin: 0 auto 8px; border-radius: 2px; background: var(--outline); }
+    .form-line { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0; }
+    .form-line .ic { width: 14px; height: 14px; }
+    .example { padding: 16px; background: var(--canvas); border-radius: 12px; }
+    .example p + p { margin-top: 8px; }
+    .sheet-actions { display: flex; gap: 7px; margin-top: 7px; }
+    .sheet-actions .button { flex: 1; }
+    .confirm { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-top: 12px; }
+    .confirm .copy { flex: 1; }
+    .confirm .danger { color: #8c302e; background: var(--red-soft); }
+    .handoff-journey { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .handoff-screen, .handoff-dialog-scene { min-height: 143px; border-radius: 13px; overflow: hidden; }
+    .handoff-screen { background: var(--canvas); padding: 5px 12px 10px; }
+    .handoff-bar, .handoff-place { display: flex; align-items: center; gap: 8px; }
+    .handoff-bar { min-height: 38px; }
+    .handoff-bar strong, .handoff-place span { flex: 1; }
+    .handoff-bar b { color: #344faa; font-size: 12px; }
+    .handoff-place { padding: 7px 10px; background: var(--surface); font-weight: 600; font-size: 13px; }
+    .handoff-place:nth-child(2) { border-radius: 9px 9px 0 0; }
+    .handoff-place:last-child { border-radius: 0 0 9px 9px; }
+    .handoff-place small { display: block; color: var(--caption); font-weight: 400; font-size: 11px; }
+    .handoff-dialog-scene { display: grid; place-items: center; background: #e4e7ee; padding: 12px; }
+    .handoff-dialog { width: 94%; padding: 12px 14px; background: var(--surface); border-radius: 14px; }
+    .handoff-dialog p { font-size: 12px; color: var(--caption); margin: 4px 0 12px; }
+    .handoff-dialog div { display: flex; justify-content: flex-end; gap: 22px; font-size: 12px; }
+    .handoff-dialog b { color: #963c38; }
+    .handoff .section { margin-top: 17px; }
+    .handoff .guide-table th, .handoff .guide-table td { width: auto; padding: 6px 4px 6px 0; }
+    .handoff .guide-table thead th { color: var(--caption); font-weight: 500; }
+    .handoff .guide-table code { font-size: 12px; }
+    .handoff-decisions { margin: 0; }
+    .handoff-decisions div { display: grid; grid-template-columns: 88px 1fr; gap: 8px; margin: 7px 0; }
+    .handoff-decisions dt { font-weight: 650; font-size: 13px; }
+    .handoff-decisions dd, .handoff-source { color: var(--caption); font-size: 13px; margin: 0; }
+    .handoff-source { margin-top: 14px; }
+    @media screen and (max-width: 540px) {
+      .handoff-journey { grid-template-columns: 1fr; }
+      .handoff .guide-table code { overflow-wrap: anywhere; }
+    }
+    .stamp { padding-left: 8px; border-left: 3px solid var(--brand); font-size: 12px; color: var(--caption); }
+    footer { border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; font-size: 11px; color: var(--caption); }
+    main { margin-bottom: 17px; }
+    a { color: #273f96; }
+
+    .motion-sequence { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px; }
+    .motion-viewport { position:relative; isolation:isolate; height:134px; overflow:hidden; border-radius:12px; background:var(--canvas); box-shadow:inset 0 0 0 1px var(--line); }
+    .motion-panel { position:absolute; inset:0; padding:12px; background:#edf1f9; }
+    .motion-panel > b { display:block; margin-bottom:10px; font-size:14px; }
+    .motion-panel > span { display:block; padding:6px 8px; margin-top:5px; background:white; border-radius:6px; font-size:11px; white-space:nowrap; }
+    .motion-child { background:#fff; box-shadow:-1px 0 0 var(--line); }
+    .motion-child > span { background:var(--canvas); }
+    .motion-start .motion-child { transform:translateX(100%); }
+    .motion-mid .motion-parent { transform:translateX(-13.75%); }
+    .motion-mid .motion-child { transform:translateX(45%); }
+    .motion-end .motion-parent { transform:translateX(-25%); }
+    .motion-live { display:grid; grid-template-columns:minmax(150px,1.1fr) 1fr; align-items:center; gap:16px; margin-top:15px; }
+    .motion-live .motion-viewport { touch-action:pan-y; user-select:none; }
+    .motion-live .motion-panel { transition:transform 260ms ease-in-out; }
+    .motion-live .dragging .motion-panel { transition:none; }
+    .motion-live button { font:inherit; font-size:13px; border:0; border-radius:8px; padding:9px 14px; color:white; background:#3857c9; cursor:pointer; }
+    .motion-live button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+    @media (prefers-reduced-motion:reduce) { .motion-live .motion-panel { transition:none; } }
+    @media print { .motion-live { display:none; } }
+    @media screen and (max-width:540px) {
+      .motion-sequence { gap:6px; }
+      .motion-panel { padding:8px 5px; }
+      .motion-panel > span { padding:5px 3px; }
+    }
+    @page { size: 180mm 235mm; margin: 0; }
+    @media print {
+      html, body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .sheet { width: 180mm; height: 235mm; margin: 0; box-shadow: none; break-after: page; }
+      .sheet:last-child { break-after: auto; }
+      a { text-decoration: none; }
+    }
+    @media screen and (max-width: 690px) {
+      .sheet { width: 100%; min-height: auto; margin: 0 0 12px; padding: 24px 16px; }
+      .pair, .pair.equal { grid-template-columns: 1fr; gap: 12px; }
+      .state-board { grid-template-columns: repeat(2, 1fr); }
+      footer { margin-top: 12px; }
+    }
+  </style>
+</head>
+<body>
+<section class="sheet" aria-labelledby="p1">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>产品设计 · 安卓与鸿蒙</span></div>
+    <h1 id="p1">界面设计手册</h1>
+    <p>图中「今天」采用清爽分组，第 7 页展示安卓设置首页和品牌色选择。<a href="layout-preview-v2.html">打开可操作设计稿</a>。</p>
+  </header>
+  <main>
+    <div class="pair">
+      <figure>
+        <div class="surface">
+          <div class="bar"><img class="ic" src="icons/svg/menu.svg" alt="侧栏"><strong>今天<small class="sub">11月26日 周四</small></strong><img class="ic" src="icons/svg/search.svg" alt="搜索"><img class="ic" src="icons/svg/more_vertical.svg" alt="更多"></div>
+          <div class="content">
+            <p class="group-label">已安排</p>
+            <div class="card row"><span class="check"></span><div class="copy"><b>整理周会材料</b><small>09:30 · 工作清单</small></div></div>
+            <div class="card row"><span class="check"></span><div class="copy"><b>准备活动清单</b><small>生活清单</small></div></div>
+            <div class="fab"><img class="ic" src="icons/svg/add.svg" alt="新建任务"></div>
+          </div>
+          <div class="nav"><span class="on"><img class="ic" src="icons/svg/checklist.svg" alt="">任务</span><span><img class="ic" src="icons/svg/matrix.svg" alt="">矩阵</span><span><img class="ic" src="icons/svg/calendar.svg" alt="">日历</span></div>
+        </div>
+        <figcaption>页面结构示意。示例任务均为合成数据。</figcaption>
+      </figure>
+      <dl class="rules">
+        <div><dt>顶栏归属当前页</dt><dd>清爽布局标题靠左，紧凑布局标题居中。工具栏与状态栏底色连续，按钮避开系统图标。</dd></div>
+        <div><dt>内容按关系分组</dt><dd>标题和来源归同一行。用一致的对齐和行距组织同组条目，换组时拉开间距。</dd></div>
+        <div><dt>导航与主操作分开</dt><dd>底栏负责换分区，加号负责新建。最后一条内容、键盘和底部操作之间均留出空间。</dd></div>
+      </dl>
+    </div>
+    <div class="section">
+      <h2>尺寸与颜色的分工</h2>
+      <table class="guide-table">
+        <tr><th>页面骨架</th><td>基准页边距 16，顶栏 56，底栏 64。安卓用 dp、鸿蒙用 vp。顶层页面优先沿用同一根布局。</td></tr>
+        <tr><th>信息层级</th><td>页标题 21，分组标题 16，主要正文 15，辅助说明 12。字号增大时允许换行，容器随内容增高。</td></tr>
+        <tr><th>底色与强调</th><td>Canvas 承载页面，Surface 承载内容。品牌色提示选中和主要操作，象限、逾期、优先级使用业务语义色。</td></tr>
+      </table>
+    </div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册　2026.11.26</span><span>布局　1 / 10</span></footer>
+</section>
+
+<section class="sheet" aria-labelledby="p2">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>页面设计 / 矩阵</span></div>
+    <h1 id="p2">四个象限，四块语义底色</h1>
+    <p>颜色覆盖整个象限。即使某格没有任务，用户仍能凭位置、标题和底色认出它。</p>
+  </header>
+  <main>
+    <figure>
+      <div class="surface">
+        <div class="bar"><img class="ic" src="icons/svg/menu.svg" alt="侧栏"><strong>矩阵</strong><img class="ic" src="icons/svg/search.svg" alt="搜索"><img class="ic" src="icons/svg/filter.svg" alt="筛选"></div>
+        <div class="grid">
+          <div class="quadrant red"><h3>重要且紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>确认交付时间</b><small>今天</small></div></div></div>
+          <div class="quadrant blue"><h3>重要不紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>整理下周安排</b><small>下周一</small></div></div></div>
+          <div class="quadrant amber"><h3>不重要但紧急 <span class="quantity">1</span></h3><div class="card quad-task"><div class="copy"><b>取活动物料</b><small>今天</small></div></div></div>
+          <div class="quadrant green"><h3>不重要不紧急 <span class="quantity">0</span></h3></div>
+        </div>
+      </div>
+      <figcaption>默认清辉蓝。清爽布局用四格，紧凑布局纵向分组。点击任务卡打开详情。</figcaption>
+    </figure>
+    <div class="section pair equal">
+      <div><h2>象限与卡片</h2><p class="body-text">象限是分组容器，任务是可操作对象。组头显示组名和计数。短任务占一张 48dp 的卡，有排期时在标题下显示日期，大字体时卡片自然增高。用卡面、色条和留白标明归属。</p></div>
+      <div><h2>换主题时</h2><p class="body-text">「重要不紧急」沿用当前品牌浅底，其余三格分别取红、琥珀和绿的明暗令牌。深色模式同步切换面板、卡片、文字和边界。</p></div>
+    </div>
+    <div class="section color-pair">
+      <div><b>浅色四象限</b><div class="swatches"><i style="background:var(--red-soft)"></i><i style="background:var(--brand-soft)"></i><i style="background:var(--amber-soft)"></i><i style="background:var(--green-soft)"></i></div></div>
+      <div class="night"><b>深色四象限</b><div class="swatches"><i style="background:var(--red-soft)"></i><i style="background:var(--brand-soft)"></i><i style="background:var(--amber-soft)"></i><i style="background:var(--green-soft)"></i></div></div>
+    </div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>四象限　2 / 10</span></footer>
+</section>
+
+<section class="sheet" aria-labelledby="p3">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>页面设计 / 搜索</span></div>
+    <h1 id="p3">搜索范围与分组结果</h1>
+    <p>搜索词、查找范围和结果有不同的操作。用户能看出当前选中了什么，也能看出哪段文字属于同一条任务。</p>
+  </header>
+  <main>
+    <div class="pair">
+      <figure>
+        <div class="surface">
+          <div class="bar"><strong>今天</strong><img class="ic" src="icons/svg/close.svg" alt="关闭搜索"></div>
+          <div class="content">
+            <div class="search-field"><img class="ic" src="icons/svg/search.svg" alt=""><span class="term">周会</span><img class="ic" src="icons/svg/close.svg" alt="清空"></div>
+            <div class="scope"><span>当前范围</span><span class="chosen"><img class="ic" src="icons/svg/check.svg" alt="已选">全部清单</span></div>
+            <div class="group-label">任务</div>
+            <div class="card row"><div class="copy"><b>准备周会议程</b><small>工作清单</small></div></div>
+            <div class="card row"><div class="copy"><b>归档周会材料</b><small>收集箱</small></div></div>
+            <div class="group-label">清单</div>
+            <div class="card row"><div class="copy"><b>周会跟进</b></div></div>
+          </div>
+        </div>
+        <figcaption>标题和来源在同一触控区。分组标题左对齐，组间留白。</figcaption>
+      </figure>
+      <dl class="rules">
+        <div><dt>搜索范围</dt><dd>默认「全部清单」。两项共用浅底轨道，选中项加勾。切换只更新下方结果，标题、输入框、光标和底栏留在原位。</dd></div>
+        <div><dt>结果边界</dt><dd>同组结果共用表面。标题、次行来源和按压反馈属于同一个可点区域。</dd></div>
+        <div><dt>搜索与返回</dt><dd>完整标题和连续片段均可查，忽略首尾空格。「当前范围」沿用进入时的筛选。从详情返回保留输入、范围和位置。</dd></div>
+      </dl>
+    </div>
+    <div class="section pair equal">
+      <div class="surface night"><div class="content"><div class="scope"><span>当前范围</span><span class="chosen"><img class="ic" src="icons/svg/check.svg" alt="已选">全部清单</span></div><div class="group-label">任务</div><div class="card"><div class="copy"><b>准备周会议程</b><small>工作清单</small></div></div></div></div>
+      <div><h2>空态与单条结果</h2><p class="body-text">输入框写明能查的对象。没有命中时在原位置显示空态，保留查询和范围。单条命中也显示标题和来源。</p></div>
+    </div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>搜索　3 / 10</span></footer>
+</section>
+
+<section class="sheet" aria-labelledby="p4">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>组件设计 / 操作与内容</span></div>
+    <h1 id="p4">按钮、输入与卡片</h1>
+    <p>先定控件负责的动作，再定形状、文字和颜色。相同的动作在不同页面使用相同的组件状态。</p>
+  </header>
+  <main>
+    <h2>操作层级与状态</h2>
+    <div class="state-board">
+      <div class="state"><span class="button primary">保存任务</span><small>主操作<br>同一表单一个主要提交动作。</small></div>
+      <div class="state"><span class="button link">取消</span><small>次操作<br>取消用文字，必要时可用淡底。</small></div>
+      <div class="state"><span class="button link">查看详情</span><small>文字操作<br>用于上下文明确的辅助动作。</small></div>
+      <div class="state"><span class="button secondary focus">搜索任务</span><small>键盘焦点<br>外圈与选中状态可同时识别。</small></div>
+      <div class="state"><span class="button secondary" style="background:var(--brand-soft)"><img class="ic" src="icons/svg/check.svg" alt="">全部清单</span><small>选中<br>勾选、文字与强调底共同表达。</small></div>
+      <div class="state"><span class="button disabled">保存任务</span><small>不可用<br>空标题时禁用提交并给出原因。</small></div>
+    </div>
+    <div class="section">
+      <h2>边界与手势</h2>
+      <table class="guide-table">
+        <tr><th>任务与卡片</th><td>同一对象的标题、来源与状态放进同一触控区。同组行对齐，组间留白。紧凑布局需要时可用缩进浅线。</td></tr>
+        <tr><th>输入框</th><td>常态以中性背景标出输入区，聚焦时显示品牌轮廓和光标。错误时写出原因。清空输入与返回是两个独立动作。</td></tr>
+        <tr><th>反馈</th><td>按下只改变当前控件；抬起后恢复或进入选中态。切换、删除和保存保留读屏名称、状态、键盘或返回焦点。</td></tr>
+        <tr><th>触控与对比</th><td>主操作触控区至少 48 × 48 个逻辑单位。普通文字对背景至少 4.5:1，识别可点击区域所依赖的轮廓至少 3:1。按实际明暗底色核对。</td></tr>
+      </table>
+    </div>
+    <div class="section callout">长标题和 200% 字号时先允许文字换行，再增高容器。操作名称和所属清单不能因固定高度而消失。</div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>组件状态　4 / 10</span></footer>
+</section>
+
+<section class="sheet" aria-labelledby="p5">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>组件设计 / 浮层</span></div>
+    <h1 id="p5">菜单与弹窗各有位置</h1>
+    <p>三个点展开短命令。需要多选、编辑或确认后再提交的操作，使用能承载完整内容的面板。</p>
+  </header>
+  <main>
+    <div class="pair equal">
+      <figure><div class="surface menu-area">
+        <div class="bar"><strong>日历</strong><img class="ic" src="icons/svg/more_vertical.svg" alt="更多"></div>
+        <div class="menu"><div>选择日期<img class="ic" src="icons/svg/calendar.svg" alt=""></div><div>搜索任务<img class="ic" src="icons/svg/search.svg" alt=""></div><div>筛选<img class="ic" src="icons/svg/filter.svg" alt=""></div><div class="active">视图与显示<img class="ic" src="icons/svg/chevron_right.svg" alt="子菜单"></div></div>
+      </div><figcaption>锚定菜单示意。窄屏贴住触发位置，宽度随文字调整。</figcaption></figure>
+      <figure><div class="surface sheet-scene"><div class="bottom-sheet"><div class="handle"></div><h3>筛选</h3><div class="group-label">清单</div><div class="form-line"><img class="ic" src="icons/svg/check.svg" alt="已选">工作清单</div><div class="form-line"><span class="check"></span>生活清单</div><div class="sheet-actions"><span class="button secondary">清除筛选</span><span class="button primary">应用</span></div></div></div><figcaption>底部面板示意。筛选条件和本次应用动作属于同一层。</figcaption></figure>
+    </div>
+    <div class="section">
+      <table class="guide-table">
+        <tr><th>三点菜单</th><td>页面菜单随预设锚定或用底部操作表。编辑里的清单、优先级和更多都是短选单。再点原按钮收起，点另一个切换，操作行至少 48。</td></tr>
+        <tr><th>底部面板</th><td>筛选、录入、编辑日期使用底部面板。标题、正文、提交栏属于同一表面；键盘出现时正文可滚动，提交动作始终可达。</td></tr>
+        <tr><th>确认对话框</th><td>删除、修改整个重复系列或发生冲突时说明对象与后果。按钮写实际动作，如「取消」「删除任务」。完成后按功能提供撤销或恢复。</td></tr>
+        <tr><th>返回与读屏</th><td>先退子菜单或最上层弹窗，再回来源页面。关闭后焦点回到触发处；菜单打开筛选或编辑时，焦点交给新面板的标题或首个字段。</td></tr>
+      </table>
+      <div class="card confirm"><div class="copy"><b>删除任务？</b><small>「准备周会」将移到最近删除。</small></div><span class="button secondary">取消</span><span class="button danger">删除任务</span></div>
+    </div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>菜单与弹窗　5 / 10</span></footer>
+</section>
+
+<section class="sheet handoff" aria-labelledby="p6">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>跨端设计 / 新页面开工</span></div>
+    <h1 id="p6">新页面，先选哪块组件？</h1>
+    <p>假设要做一个「常用地点」。用户从「我的」进入，能添加、编辑和移除地点。同一条路径可以用现有组件搭出来。</p>
+  </header>
+  <main>
+    <div class="handoff-journey">
+      <figure>
+        <div class="handoff-screen">
+          <div class="handoff-bar"><img class="ic" src="icons/svg/arrow_back.svg" alt="返回"><strong>常用地点</strong><b>添加</b></div>
+          <div class="handoff-place"><span>办公室<small>科创路 12 号</small></span><img class="ic" src="icons/svg/more_vertical.svg" alt="办公室的更多操作"></div>
+          <div class="handoff-place"><span>图书馆<small>书院路 8 号</small></span><img class="ic" src="icons/svg/more_vertical.svg" alt="图书馆的更多操作"></div>
+        </div>
+        <figcaption>点整行进入编辑，点更多只操作这一条。</figcaption>
+      </figure>
+      <figure>
+        <div class="handoff-dialog-scene">
+          <div class="handoff-dialog"><strong>移除办公室？</strong><p>将从常用地点列表移除「办公室」。</p><div><span>取消</span><b>移除</b></div></div>
+        </div>
+        <figcaption>点菜单里的「移除」才显示确认框。</figcaption>
+      </figure>
+    </div>
+    <section class="section">
+      <h2>地点页面怎么选组件</h2>
+      <table class="guide-table"><thead><tr><th>用户动作</th><th>Android</th><th>HarmonyOS</th></tr></thead><tbody>
+        <tr><th>在弹窗里填写名称</th><td><code>QhAlertDialog</code> + 输入框</td><td><code>QhFormHost</code> · dialog</td></tr>
+        <tr><th>打开一条记录的菜单</th><td><code>QhMenu</code></td><td><code>QhMenu</code></td></tr>
+        <tr><th>从列表或搜索查看详情</th><td><code>QhAlertDialog</code></td><td><code>QhContentDialog</code></td></tr>
+        <tr><th>确认移除</th><td><code>QhConfirmDialog</code></td><td><code>QhDialog</code></td></tr>
+      </tbody></table>
+    </section>
+    <section class="section">
+      <h2>缺的是组件，还是页面里的组合？</h2>
+      <dl class="handoff-decisions">
+        <div><dt>直接取用</dt><dd>输入、菜单、确认框已有实现。页面传地点、文案与回调，取消回到触发它的那一行。</dd></div>
+        <div><dt>本页组合</dt><dd>地点行把名称、地址和更多按钮排在一起。先放在地点功能里，行和菜单有各自的点击目标。</dd></div>
+        <div><dt>补进公共库</dt><dd>多个入口要用同一种新交互时，先定内容槽、状态与返回行为，再补公共实现、展示样例和生产调用。</dd></div>
+      </dl>
+    </section>
+    <p class="handoff-source">把「保存为模板」和「打开模板库」分别登记到动作表。取消时回原入口。<a href="../docs/UI_BUILD_GUIDE.md#interaction-ownership">按动作选组件与动效</a>。</p>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>新页面选件　6 / 10</span></footer>
+</section>
+<section class="sheet" aria-labelledby="p7">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>全局布局 v2 / 外观设置</span></div>
+    <h1 id="p7">我的与外观</h1>
+    <p>底栏「我的」和侧栏「设置」打开同一组入口。显示设置点选即生效，导入主题可先预览。</p>
+  </header>
+  <main>
+    <div class="pair equal">
+      <figure><div class="surface v2-demo"><div class="bar"><strong>我的</strong></div><h3>本机工作区</h3><div class="group-label">偏好设置</div>
+        <div class="profile-demo"><span><img src="icons/svg/palette.svg" alt="">外观</span><span><img src="icons/svg/list.svg" alt="">底栏页面</span><span><img src="icons/svg/calendar.svg" alt="">月视图显示</span><span><img src="icons/svg/completed.svg" alt="">已完成任务</span></div>
+        <div class="group-label">账号与数据</div><div class="property">同步与备份　　外部日历订阅</div></div><figcaption>常用入口有图标和名称，具体设置在详情页。</figcaption></figure>
+      <figure><div class="surface v2-demo"><div class="bar"><strong>外观</strong></div><div class="group-label">显示模式</div><div class="property">✓ 跟随系统　　浅色　　深色</div><div class="group-label">字体大小</div><div class="property">紧凑　　✓ 标准　　大号</div><div class="group-label">品牌配色</div>
+        <div class="swatch-demo"><span><i style="background:#4d6ef5">✓</i>清辉蓝</span><span><i style="background:#0f7c83"></i>海松青</span><span><i style="background:#b86a18"></i>琥珀橙</span><span><i style="background:#c65567"></i>暮云红</span></div>
+        </div><figcaption>四种品牌沿用生产配色。勾选标明当前选择。</figcaption></figure>
+    </div>
+    <div class="section"><h2>页面与规则</h2><table class="guide-table">
+      <tr><th>切换入口</th><td>退出设置回到打开侧栏时所在的页面。再次主动打开侧栏，保留浏览位置。</td></tr>
+      <tr><th>调节显示</th><td>点模式、字号或色样，当前界面立刻更新并记住选择。大字号时选项换行。</td></tr>
+      <tr><th>调整布局</th><td>安卓内置清爽布局。现有页面例外和 v2 主题导入继续可用，文字大小独立设置。</td></tr>
+      <tr><th>交换主题</th><td>先导入草稿，可预览、应用或返回放弃。后续的规则目录与用户主题计划见路线图。</td></tr>
+    </table></div>
+    <div class="section callout">场景、控件及可移动区块见 <a href="layout-v2.json">布局目录</a>。<a href="layout-preview-v2.html">历史主题规则对照</a>可用于检查旧主题。</div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>全局外观　7 / 10</span></footer>
+</section>
+<section class="sheet" aria-labelledby="p8">
+  <header>
+    <div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>任务 / 筛选器</span></div>
+    <h1 id="p8">保存筛选器，再回到它</h1>
+    <p>从管理页点名称查看结果，点铅笔编辑条件。打开同一个筛选器时，标题、结果与保存的条件要能对得上。</p>
+  </header>
+  <main>
+    <div class="pair equal">
+      <figure><div class="surface v2-demo">
+        <div class="bar"><strong>筛选器</strong><span class="button link">新建</span></div>
+        <div class="group-label">自定义筛选器</div>
+        <div class="demo-managed"><div><b>周末要办</b><small>生活 · 高</small></div><img class="ic" src="icons/svg/edit.svg" alt="编辑"><i class="demo-toggle on" aria-label="侧栏显示"></i></div>
+        <div class="group-label">系统筛选器</div>
+        <div class="demo-managed"><b>今天</b><i class="demo-toggle on" aria-label="侧栏显示"></i></div>
+        <div class="demo-managed"><b>未来 7 天</b><i class="demo-toggle" aria-label="侧栏隐藏"></i></div>
+      </div><figcaption>开关只控制侧栏是否显示。隐藏后仍可在管理页找到。</figcaption></figure>
+      <figure><div class="surface v2-demo">
+        <div class="bar"><strong>周末要办</strong><img class="ic" src="icons/svg/more_vertical.svg" alt="更多操作"></div>
+        <div class="demo-empty"><strong>这里暂时没有待办</strong><p>点「＋」记一件事，或换个筛选条件看看。</p></div>
+      </div><figcaption>筛选结果为空时，告诉用户眼下可以做什么。</figcaption></figure>
+    </div>
+    <div class="section"><h2>查看、编辑与返回</h2><table class="guide-table">
+      <tr><th>系统筛选器</th><td>今天、未来 7 天、收集箱、所有任务和分类都可作主页。已完成、最近删除单列在「历史记录」。</td></tr>
+      <tr><th>自定义筛选器</th><td>管理页支持新建、查看结果、改名、修改条件、隐藏和删除。删除前显示名称并请用户确认。</td></tr>
+      <tr><th>从结果编辑</th><td>更多菜单内显示「编辑筛选器」及原条件。保存后在原页显示新名称和结果，取消则保留原值。</td></tr>
+      <tr><th>临时筛选</th><td>在收集箱，把「筛选 · 收集箱」放在同一个可点控件里。普通清单从更多菜单调整临时条件。</td></tr>
+    </table></div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>筛选器管理　8 / 10</span></footer>
+</section>
+<section class="sheet" aria-labelledby="p9">
+  <header><div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>任务 / 详情</span></div>
+    <h1 id="p9">点开先读，需要时再写</h1>
+    <p>同一个入口，短任务扫一眼就能关上，长记录可以展开连续阅读。</p></header>
+  <main><div class="pair equal">
+    <figure><div class="surface sheet-scene"><div class="bottom-sheet"><div class="handle"></div><div class="group-label">收集箱</div><h3>给阳台的薄荷浇水</h3><p class="body-text">等表土干了再浇透。</p><div class="group-label">待办　·　明天 09:00　·　标签</div></div></div><figcaption>短描述面板。点标题或正文，进入对应文字的编辑位置。</figcaption></figure>
+    <figure><div class="surface v2-demo"><div class="bar"><strong>周末计划</strong><img src="icons/svg/more_vertical.svg" class="ic" alt="更多"></div><h3>果园观察记录</h3><p class="body-text">上午沿东侧小径查看了三棵果树。向阳的一侧已经转色，背阴处还需要些时间。</p><p class="body-text">下周再来时带上记录本，对照同一枝上的变化。</p><div class="group-label">待办</div><div class="form-line"><span class="check"></span>给东侧果树拍照</div></div><figcaption>向上拖，顶缘随手指移动。全屏后继续滚动正文，键盘保持收起。</figcaption></figure>
+  </div><div class="section"><h2>动作与反馈</h2><table class="guide-table">
+    <tr><th>打开任务</th><td>面板从底部滑入，按内容定高。上拖、停住、回拖时，顶缘跟随手指。松手后展开或收回，点把手也可全屏。</td></tr>
+    <tr><th>修改与返回</th><td>点中哪一行，就在那一行编辑。键盘升起时，面板展开、保存栏出现、正文同步让位。键盘停住后，文字也停住。</td></tr>
+    <tr><th>日期与时间</th><td>新建和编辑共用同一面板。单点选时间，时间段选起止或全天，也可设提醒和重复。勾选带回草稿。</td></tr>
+    <tr><th>更多属性</th><td>分类、截止日及多条提醒沿用设置页分组。任务已有关联时才显示上级任务、看板列或网页链接。</td></tr>
+  </table></div></main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>任务详情　9 / 10</span></footer>
+</section>
+
+<section class="sheet" aria-labelledby="p10">
+  <header><div class="mast"><span class="mark"><i>✓</i>清辉清单</span><span>导航 / 页面转场</span></div>
+    <h1 id="p10">页面怎样进入和返回</h1>
+    <p>以「设置 → 外观」为例。管理、计划和归档沿用这组进退方式。切换搜索范围时，结果在原页更新。</p></header>
+  <main>
+    <div class="motion-sequence"><figure><div aria-hidden="true" class="motion-viewport motion-start"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>起点 · 设置页</figcaption></figure><figure><div aria-hidden="true" class="motion-viewport motion-mid"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>中间 · 两页同时移动</figcaption></figure><figure><div aria-hidden="true" class="motion-viewport motion-end"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div><figcaption>终点 · 外观页</figcaption></figure></div>
+    <div class="motion-live">
+      <div id="motion-demo" class="motion-viewport" aria-hidden="true"><div class="motion-parent motion-panel"><b>设置</b><span>外观</span><span>底栏页面</span></div><div class="motion-child motion-panel"><b>‹　外观</b><span>显示模式</span><span>品牌色</span></div></div>
+      <div><button id="motion-action" type="button">打开外观</button><p class="body-text" style="margin-top:8px">也可以在外观页向右拖动，停在半途或拉回。</p></div>
+    </div>
+    <div class="section"><h2>两页如何一起移动</h2><dl class="rules">
+      <div><dt>进入与返回</dt><dd>子页从右侧进入，父页同时向左退让约四分之一屏。点返回时，两页沿原路复位。通过底栏「我的」进入时，返回「我的」。</dd></div>
+      <div><dt>手势与取消</dt><dd>支持系统边缘返回进度时，手指控制两页位置。中途撤回，原表单和滚动位置保留。关闭系统动画时直接抵达目的页。</dd></div>
+    </dl></div>
+    <div class="section"><h2>新页面如何选择</h2><table class="guide-table">
+      <tr><th>父子页</th><td>已完成、最近删除和设置从当前页进入，箭头或系统返回回到来源。</td></tr>
+      <tr><th>主分区与日期</th><td>侧栏所选日程主页直接返回桌面，再开恢复。底栏即时切换，日历按日期分页。</td></tr>
+      <tr><th>详情与录入</th><td>面板从底部升起，关闭时向下退。可展开的任务详情支持停住、回拖和吸附。</td></tr>
+      <tr><th>菜单与确认</th><td>菜单贴近发起按钮，确认框原位淡入淡出，关闭后焦点交回发起控件。</td></tr>
+    </table></div>
+  </main>
+  <footer><span>清辉清单 · 界面设计手册</span><span>整屏转场　10 / 10</span></footer>
+</section>
+
+<script>
+(() => {
+  const demo = document.getElementById('motion-demo');
+  const action = document.getElementById('motion-action');
+  const parent = demo.querySelector('.motion-parent');
+  const child = demo.querySelector('.motion-child');
+  let shown = false, progress = 0, startX = null, startProgress = 0;
+  function render(value) {
+    progress = Math.max(0, Math.min(1, value));
+    parent.style.transform = 'translateX(' + (-25 * progress) + '%)';
+    child.style.transform = 'translateX(' + (100 * (1 - progress)) + '%)';
+  }
+  function settle(open) {
+    shown = open;
+    startX = null;
+    demo.classList.remove('dragging');
+    render(open ? 1 : 0);
+    action.textContent = open ? '返回设置' : '打开外观';
+  }
+  action.addEventListener('click', () => settle(!shown));
+  demo.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || !shown || event.button !== 0) return;
+    startProgress = 1 - new DOMMatrixReadOnly(getComputedStyle(child).transform).m41 / demo.clientWidth;
+    startX = event.clientX;
+    demo.setPointerCapture(event.pointerId);
+    demo.classList.add('dragging');
+    render(startProgress);
+  });
+  demo.addEventListener('pointermove', (event) => {
+    if (event.isPrimary && startX !== null) render(startProgress - (event.clientX - startX) / demo.clientWidth);
+  });
+  demo.addEventListener('pointerup', (event) => {
+    if (event.isPrimary && startX !== null) settle(progress >= 0.5);
+  });
+  demo.addEventListener('pointercancel', () => { if (startX !== null) settle(true); });
+  settle(false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "themes": {
+    "grouped": {"version": 2, "preset": "calm"},
+    "mixed": {
+      "version": 2,
+      "preset": "compact",
+      "mode": "system",
+      "style": {"rhythm": "roomy", "radius": 8},
+      "components": {"button": {"radius": 12}},
+      "layout": {"menupos": "anchor"},
+      "pages": {
+        "editor": {
+          "style": {"rhythm": "regular"},
+          "components": {"button": {"radius": 20}},
+          "layout": {"actions": "bottom"},
+          "orders": {"editor": ["tags", "schedule", "checklist"]}
+        },
+        "matrix": {"orders": {"filter": ["priority", "tag", "project"]}}
+      }
+    }
+  },
+  "resolve": [
+    {"theme": "grouped", "scene": "calendar", "layout": {"month": "centre", "timeline": "regular"}},
+    {"theme": "mixed", "scene": "editor", "role": "button", "style": {"radius": 20, "rhythm": "regular"}, "layout": {"actions": "bottom"}, "order": ["tags", "schedule", "checklist"]},
+    {"theme": "mixed", "scene": "date", "role": "button", "style": {"radius": 20, "rhythm": "regular"}, "layout": {"actions": "bottom"}},
+    {"theme": "mixed", "scene": "templates", "role": "button", "style": {"radius": 12, "rhythm": "roomy"}, "layout": {"actions": "top"}},
+    {"theme": "mixed", "scene": "menu", "role": "menu", "style": {"radius": 8}, "layout": {"menupos": "anchor"}},
+    {"theme": "mixed", "scene": "filter", "layout": {"options": "rows", "matrix": "sections"}, "order": ["priority", "tag", "project"]}
+  ],
+  "rejectAndKeepActive": [
+    {"version": 3},
+    {"version": 2, "pages": {"ghost": {}}},
+    {"version": 2, "layout": {"menupos": "floating"}},
+    {"version": 2, "style": {"radius": 33}},
+    {"version": 2, "style": {"accent": "#FFF"}},
+    {"version": 2, "pages": {"matrix": {"orders": {"editor": ["tags", "schedule", "checklist"]}}}},
+    {"version": 2, "pages": {"matrix": {"orders": {"filter": ["project", "tag", "tag"]}}}}
+  ],
+  "legacy": {
+    "input": ":root { --qh-accent: #0F7C83; --qh-card-radius: 12px; --qh-button-radius: 8px; --qh-sheet-radius: 22px; --qh-row-density: compact; --qh-list-divider: none; }",
+    "expected": {"style": {"accent": "#0F7C83", "rhythm": "compact"}, "components": {"card": {"radius": 12}, "button": {"radius": 8}, "sheet": {"radius": 22}}, "layout": {"divider": "none"}}
+  }
+}

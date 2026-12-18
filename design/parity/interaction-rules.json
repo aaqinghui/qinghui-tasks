@@ -1,0 +1,678 @@
+{
+  "version": 1,
+  "schedule": {
+    "moveSameDayEndWithStart": true
+  },
+  "month": {
+    "expandAdjacentDate": false,
+    "keepExpansionAnchor": true
+  },
+  "calendarMonth": {
+    "taskLimitMin": 3,
+    "taskLimitMax": 6,
+    "taskLimitDefault": 5,
+    "titleChars": [
+      4,
+      6,
+      8
+    ],
+    "barGap": 1,
+    "barPadding": 1.5,
+    "barStripe": 1.5,
+    "barCorner": 3,
+    "stripeCorner": 1,
+    "overflowBadgeWidth": 16,
+    "overflowBadgeAlpha": 0.1,
+    "titleMinFont": 5.5,
+    "titleLineFactor": 1.2,
+    "titleVerticalInset": 2,
+    "titlePreferredFont": 9,
+    "cellDateReserve": 34,
+    "cellPadding": 2,
+    "titleInset": 3,
+    "dotSize": 5,
+    "dotSpacing": 3,
+    "dotGap": 9,
+    "maxDots": 3
+  },
+  "feedback": {
+    "shortMillis": 4000,
+    "completionMillis": 1500,
+    "completionHoldMillis": 420,
+    "completionTimeoutMillis": 3000,
+    "completionBusyLabel": "正在完成"
+  },
+  "pullRefresh": {
+    "indicatorHeight": 32,
+    "triggerDistance": 48,
+    "maxDistance": 96,
+    "resistance": 0.65
+  },
+  "spinner": {
+    "diameter": 18,
+    "strokeWidth": 2,
+    "sweepDegrees": 250,
+    "cycleMillis": 900
+  },
+  "agentWait": {
+    "delayMillis": 150,
+    "cycleMillis": 900,
+    "stepMillis": 300
+  },
+  "taskDetail": {
+    "readingCap": 0.78,
+    "draftCap": 0.95
+  },
+  "scrim": {
+    "surfaces": {
+      "bottomSheet": { "statusBar": true, "navigationBar": false, "alpha": "overlay" },
+      "dialog": { "statusBar": true, "navigationBar": true, "alpha": "overlay" },
+      "taskDetail": { "statusBar": true, "navigationBar": false, "alpha": "taskDetail" },
+      "drawer": { "statusBar": true, "navigationBar": true, "alpha": "overlay" },
+      "bottomMenu": { "statusBar": true, "navigationBar": false, "alpha": "overlay" },
+      "systemDialog": { "statusBar": true, "navigationBar": true, "alpha": "overlay" }
+    }
+  },
+  "settings": {
+    "home": {
+      "preferencesTitle": "偏好设置",
+      "dataTitle": "账号与数据",
+      "pages": {
+        "appearance": "外观",
+        "mainTabs": "底栏页面",
+        "calendarDisplay": "月视图显示",
+        "completedOptions": "已完成任务",
+        "recentlyDeletedOptions": "最近删除",
+        "sync": "同步与备份",
+        "externalCalendars": "外部日历订阅",
+        "about": "关于清辉清单"
+      }
+    },
+    "completedModes": {
+      "show": {
+        "title": "展开",
+        "description": "已完成任务始终显示在列表中"
+      },
+      "collapse": {
+        "title": "折叠",
+        "description": "仅显示已完成数量，点击后展开"
+      },
+      "hide": {
+        "title": "隐藏",
+        "description": "从任务和日历列表中隐藏，数据仍然保留"
+      }
+    }
+  },
+  "accountSync": {
+    "switchEntry": "切换账号",
+    "logoutEntry": "退出登录",
+    "switchConfirmTitle": "切换清辉账号？",
+    "switchConfirmBody": "切换前会先尝试同步当前账号；只有同步成功且没有冲突时才会清理本机旧账号数据。若旧服务器无法连接，可取消并先导出备份，或再次确认强制切换。",
+    "switchConfirmAction": "同步并切换",
+    "logoutConfirmTitle": "退出并清理本机数据？",
+    "logoutConfirmBody": "会先尝试同步当前账号；成功后退出会话并清理本机旧账号任务、筛选器和元数据。若服务器无法连接，可取消并先导出备份，或再次确认强制退出。",
+    "logoutConfirmAction": "同步并退出",
+    "offlineLogoutTitle": "旧账号无法同步",
+    "offlineSwitchTitle": "覆盖本机旧账号数据并切换？",
+    "offlineWarningTemplate": "当前账号的服务器无法连接或仍有未同步数据。仍然{action}会清除本机旧账号的任务、待同步编辑和缓存，且无法恢复。若数据仍需保留，请取消并先导出备份。",
+    "offlineLogoutAction": "仍然退出",
+    "offlineSwitchAction": "仍然切换",
+    "offlineMessageTemplate": "旧账号未同步：{detail}。可确认清除本机旧账号数据后{action}。",
+    "offlineDefaultDetail": "旧服务器暂时无法连接",
+    "offlinePendingDetail": "仍有未同步数据或冲突",
+    "logoutSuccess": "已退出并清理本机旧账号数据",
+    "forcedLogoutSuccess": "旧账号未完成同步；已退出并清理本机旧账号数据",
+    "offlineLogoutCancelled": "已取消退出，本机数据未改变",
+    "offlineSwitchCancelled": "已取消切换，本机数据未改变",
+    "switchProgress": "正在同步旧账号并切换…",
+    "logoutProgress": "正在退出账号…",
+    "forcedLogoutProgress": "正在清理本机旧账号数据…",
+    "forcedSwitchProgress": "正在清理本机旧账号数据并切换…"
+  },
+  "trashLifecycle": {
+    "retentionTitle": "保留时间",
+    "retentionDescription": "超过保留时间后，任务会从最近删除中移除。",
+    "defaultRetentionDays": 30,
+    "retentionOptions": [
+      {
+        "days": 7,
+        "label": "7 天"
+      },
+      {
+        "days": 30,
+        "label": "30 天"
+      },
+      {
+        "days": 90,
+        "label": "90 天"
+      },
+      {
+        "days": 0,
+        "label": "永久"
+      }
+    ],
+    "deleteAction": "删除",
+    "deleteTitle": "删除这条任务？",
+    "deleteBodyTemplate": "「%s」将从最近删除中移除，之后无法恢复。",
+    "deletedMessageTemplate": "已删除「%s」",
+    "undoAction": "撤销",
+    "undoFailed": "任务已同步，无法撤销",
+    "loadingText": "正在读取最近删除…",
+    "emptyText": "没有最近删除的任务。",
+    "originalMissing": "原清单已移除",
+    "restoringLabel": "恢复中…",
+    "deletingLabel": "删除中…",
+    "restoreSuccessTemplate": "已恢复「{title}」到{project}",
+    "restoreFailure": "无法恢复到该清单，请选择仍可用的清单。",
+    "deleteFailure": "删除失败，请重试。",
+    "restorePickerTitle": "选择恢复到的清单",
+    "readError": "无法读取最近删除，请重试。",
+    "retryRead": "重试读取",
+    "showMore": "显示更多",
+    "pendingSyncTemplate": "%d 项还原待同步",
+    "syncNow": "立即同步",
+    "selectAction": "多选",
+    "exitSelection": "退出多选",
+    "selectedCountTemplate": "已选 %d 项",
+    "selectAll": "全选",
+    "deselectAll": "取消全选",
+    "batchDeleteTitleTemplate": "删除选中的 %d 项任务？",
+    "batchDeleteActionTemplate": "删除 %d 项",
+    "batchDeleteBody": "这些任务将从最近删除中移除，之后无法恢复。",
+    "batchDeletedMessageTemplate": "已删除 %d 项任务",
+    "batchDeletingLabel": "正在删除…"
+  },
+  "forbiddenCalls": {
+    "harmony": [
+      [
+        "components/QhNavigation.ets#QhBottomBar.item",
+        ".animation(",
+        ".animateTo("
+      ]
+    ]
+  },
+  "consumers": {
+    "android": [
+      [
+        "AgentConversationViewport.kt#observeViewport",
+        "QhInteractionRules.agentFollowLatest("
+      ],
+      [
+        "QhTaskDetailSheet.kt#QhTaskDetailSheet",
+        "QhInteractionRules.taskDetailCompactCap(",
+        "QhInteractionRules.taskDetailScrimAlpha(scrimReveal.value, progress)"
+      ],
+      [
+        "SettingsHome.kt#SettingsShortcutGrid",
+        "QhInteractionRules.settingsShortcutGridColumns("
+      ],
+      [
+        "SettingsHome.kt",
+        "QhInteractionRules.settingsHomeLabel("
+      ],
+      [
+        "SettingsHome.kt#SettingsHome",
+        "QhInteractionRules.settingsHomeSectionTitle("
+      ],
+      [
+        "appearance/AppearanceSettingsScreen.kt",
+        "QhInteractionRules.settingsHomeLabel(\"appearance\")"
+      ],
+      [
+        "ExternalCalendarScreen.kt",
+        "QhInteractionRules.settingsHomeLabel(\"externalCalendars\")"
+      ],
+      [
+        "SettingsShellHost.kt",
+        "QhInteractionRules.settingsHomeLabel(\"about\")"
+      ],
+      [
+        "AppPreferences.kt",
+        "QhInteractionRules.settingsCompletedModeTitle(",
+        "QhInteractionRules.settingsCompletedModeDescription("
+      ],
+      [
+        "CalendarDisplay.kt",
+        "QhInteractionRules.calendarMonthTaskLimit(",
+        "QhInteractionRules.calendarMonthTitleChars("
+      ],
+      [
+        "design/QhCalendarMonthGrid.kt#QhCalendarTaskMarks",
+        "QhInteractionRules.calendarMonthCellSlotCount(",
+        "QhInteractionRules.calendarMonthVisibleTaskCount(",
+        "QhInteractionRules.calendarMonthOverflowCount(",
+        "QhInteractionRules.calendarMonthShowsTaskBars(",
+        "QhInteractionRules.calendarOverflowBadgeWidth",
+        "QhInteractionRules.calendarOverflowBadgeAlpha",
+        "QhInteractionRules.calendarMonthTitleFontSize("
+      ],
+      [
+        "CalendarMonthView.kt#calendarMonthCellSlotHeight",
+        "QhInteractionRules.calendarMonthCellSlotHeight("
+      ],
+      [
+        "CalendarProjection.kt#projectMonthTasks",
+        "QhInteractionRules.calendarMonthEntrySortKey("
+      ],
+      [
+        "QuickDateTimeSheet.kt#QuickDateTimeSheet",
+        "QhInteractionRules.scheduleEndAfterStart(",
+        "QhInteractionRules.scheduleRangeAllowed(",
+        "onSelect = ::selectStart",
+        "else selectStart(it)"
+      ],
+      [
+        "QuickAddDialog.kt#quickScheduleValue",
+        "QhInteractionRules.scheduleToolLabel("
+      ],
+      [
+        "QuickAddDialog.kt#QuickAddDialog",
+        "Modifier.widthIn(max = QhControl.taskScheduleToolMaxWidth)"
+      ],
+      [
+        "QhTaskEditor.kt#QhTaskEditor",
+        "value = quickScheduleValue(date, time, endTime, rangeAllDay, endDate)"
+      ],
+      [
+        "design/QhCalendarMonthPager.kt#QhCalendarMonthPager",
+        "QhInteractionRules.expandedMonthDate(",
+        "QhInteractionRules.monthExpansionAnchor("
+      ],
+      [
+        "QhBottomFormHost.kt#QhBottomFormHost",
+        "QhControlPolicy.formEnterMillis"
+      ],
+      [
+        "design/QhPullToRefresh.kt",
+        "QhInteractionRules.pullRefreshIndicatorHeight",
+        "QhInteractionRules.pullRefreshTriggerDistance",
+        "QhInteractionRules.pullRefreshMaxDistance",
+        "QhInteractionRules.pullRefreshResistance"
+      ],
+      [
+        "design/QhProgress.kt",
+        "QhInteractionRules.spinnerDiameter",
+        "QhInteractionRules.spinnerStrokeWidth",
+        "QhInteractionRules.spinnerSweepDegrees",
+        "QhInteractionRules.spinnerCycleMillis"
+      ],
+      [
+        "commands/TaskCommandPlanner.kt#planTaskCompletion",
+        "QhInteractionRules.completionTarget("
+      ],
+      [
+        "CompletedTasksArchiveScreen.kt#CompletedTasksArchiveScreen",
+        "QhInteractionRules.completedInCurrentWeek("
+      ],
+      [
+        "TaskPage.kt#TaskPageContent",
+        "QhInteractionRules.completionTimeoutMillis"
+      ],
+      [
+        "TaskCompletionMotion.kt",
+        "QhInteractionRules.completionHoldMillis"
+      ],
+      [
+        "design/QhTaskRow.kt",
+        "QhInteractionRules.completionBusyLabel"
+      ],
+      [
+        "RecentlyDeletedScreen.kt#RecentlyDeletedScreen",
+        "QhInteractionRules.trashRestoreSuccess("
+      ],
+      [
+        "design/QhSyncSettings.kt",
+        "QhInteractionRules.accountSwitchEntry",
+        "QhInteractionRules.accountSwitchConfirmTitle",
+        "QhInteractionRules.accountLogoutConfirmTitle",
+        "QhInteractionRules.accountOfflineWarning("
+      ],
+      [
+        "sync/SyncController.kt",
+        "QhInteractionRules.accountIdentityChanges(",
+        "QhInteractionRules.accountSyncRequiresRiskConfirmation("
+      ],
+      [
+        "sync/SyncPresentation.kt",
+        "QhInteractionRules.accountOfflineMessage("
+      ]
+    ],
+    "harmony": [
+      [
+        "components/AgentPage.ets#AgentPage.messageList",
+        "QhInteractionRules.agentFollowLatest("
+      ],
+      [
+        "pages/Index.ets#Index.updateKeyboardAvoidMode",
+        "KeyboardAvoidMode.NONE :"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.messageList",
+        "this.listViewportHeight = height"
+      ],
+      [
+        "pages/Index.ets#Index.onBackPress",
+        "this.agentComposerActive"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.composer",
+        "stopBackPress: false"
+      ],
+      [
+        "pages/Index.ets",
+        "!(this.activeSection === MainSection.assistant && this.agentPageOpen)"
+      ],
+      [
+        "pages/Index.ets",
+        "keyboardHeightPx: this.assistantComposerOwnsKeyboard()"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.messageList",
+        ".stackFromEnd(this.followLatest)"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentConversationViewport.keyboardInset",
+        "rawKeyboardHeightVp"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentConversationViewport.contentOverflows",
+        "return scrollOffsetVp > 0.5 || startIndex > 0 || endIndex < lastIndex"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentReadingAnchor.capture",
+        "this.indexValue = index"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentReadingAnchor.resolveIndex",
+        "return messageIds.indexOf(this.idValue)"
+      ],
+      [
+        "agent/AgentConversationViewport.ets#AgentReadingAnchor.extraOffsetVp",
+        "return -this.offsetValue"
+      ],
+      [
+        "components/AgentPage.ets#AgentPage.restoreReadingAnchor",
+        "LengthMetrics.vp(this.readingAnchor.extraOffsetVp())"
+      ],
+      [
+        "pages/Index.ets#Index.requestKeyboardHide",
+        "this.scheduleKeyboardFinishFallback()"
+      ],
+      [
+        "components/QhNavigation.ets#QhBottomBar.item",
+        "QhBottomSelection("
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.detailScrimAlpha",
+        "QhInteractionRules.taskDetailScrimAlpha("
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.compactCap",
+        "QhInteractionRules.taskDetailCompactCap("
+      ],
+      [
+        "components/QhSettingsHome.ets#QhSettingsHome.group",
+        "QhInteractionRules.settingsShortcutGridColumns("
+      ],
+      [
+        "components/QhSettingsHome.ets",
+        "QhInteractionRules.settingsHomeLabel(",
+        "QhInteractionRules.settingsHomeSectionTitle("
+      ],
+      [
+        "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.optionsPageTitle",
+        "QhInteractionRules.settingsHomeLabel("
+      ],
+      [
+        "data/AppPreferences.ets",
+        "QhInteractionRules.calendarMonthTitleChars("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.slotCount",
+        "QhInteractionRules.calendarMonthCellSlotCount("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.taskBar",
+        "QhInteractionRules.calendarOverflowBadgeWidth",
+        "QhInteractionRules.calendarOverflowBadgeAlpha"
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.visibleCount",
+        "QhInteractionRules.calendarMonthVisibleTaskCount("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.overflowCount",
+        "QhInteractionRules.calendarMonthOverflowCount("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.showTaskBars",
+        "QhInteractionRules.calendarMonthShowsTaskBars("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.slotHeight",
+        "QhInteractionRules.calendarMonthCellSlotHeight("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.taskFontSize",
+        "QhInteractionRules.calendarMonthTitleFontSize("
+      ],
+      [
+        "data/CalendarViewLogic.ets",
+        "QhInteractionRules.calendarMonthEntrySortKey("
+      ],
+      [
+        "pages/AppearancePage.ets",
+        "QhInteractionRules.settingsHomeLabel('appearance')"
+      ],
+      [
+        "pages/ExternalCalendarPage.ets",
+        "QhInteractionRules.settingsHomeLabel('externalCalendars')"
+      ],
+      [
+        "pages/SyncSettingsPage.ets#SyncSettingsPage.build",
+        "QhInteractionRules.settingsHomeLabel('sync')"
+      ],
+      [
+        "pages/Index.ets#Index.aboutNotice",
+        "QhInteractionRules.settingsHomeLabel('about')"
+      ],
+      [
+        "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.completedLabel",
+        "QhInteractionRules.settingsCompletedModeTitle("
+      ],
+      [
+        "pages/SettingsPlaceholderPage.ets#SettingsPlaceholderPage.completedDescription",
+        "QhInteractionRules.settingsCompletedModeDescription("
+      ],
+      [
+        "components/QhContentDialog.ets#QhContentDialog.card",
+        ".scrollBar(BarState.Off)",
+        "QhButton("
+      ],
+      [
+        "pages/Index.ets#Index.inlineSearch",
+        ".id('qh-inline-search-overlay')",
+        "sourceRevision: this.searchSourceRevision",
+        ".visibility(this.searchOpen ? Visibility.Visible : Visibility.Hidden)"
+      ],
+      [
+        "pages/TaskSearchPage.ets#TaskSearchPage.onSourceReloaded",
+        "this.load();"
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",
+        ".opacity(this.detailScrimAlpha())"
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.start",
+        "this.dragging = this.allowExpansion && this.dragEnabled"
+      ],
+      [
+        "components/QhPullToRefresh.ets",
+        "QhInteractionRules.pullRefreshIndicatorHeight",
+        "QhInteractionRules.pullRefreshTriggerDistance",
+        "QhInteractionRules.pullRefreshMaxDistance",
+        "QhInteractionRules.pullRefreshResistance"
+      ],
+      [
+        "components/QhSpinner.ets",
+        "QhInteractionRules.spinnerDiameter",
+        "QhInteractionRules.spinnerStrokeWidth",
+        "QhInteractionRules.spinnerSweepDegrees",
+        "QhInteractionRules.spinnerCycleMillis"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.build",
+        "ready: this.loaded || this.loadFailed"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.build",
+        "allowExpansion: !this.newDraft, dragEnabled: this.headerMenu.length === 0"
+      ],
+      [
+        "components/QhTaskDetailSheet.ets#QhTaskDetailSheet.build",
+        ".focusable(true).focusOnTouch(false).defaultFocus(true)"
+      ],
+      [
+        "components/QhCaretDocument.ets#QhCaretDocument.build",
+        ".focusOnTouch(this.editing).enableKeyboardOnFocus(this.editing)"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.editorHeaderMenu",
+        "initialFocus: this.headerMenuFocus"
+      ],
+      [
+        "components/QhMenu.ets#QhFieldMenuOverlay.focusFirstItem",
+        "if (!this.initialFocus) { return; }"
+      ],
+      [
+        "components/QhPrimitives.ets#QhIconButton.build",
+        "this.onTap(event.source)"
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.toggleHeaderMenu",
+        "source === SourceType.KEY || source === SourceType.JOYSTICK"
+      ],
+      [
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.selectStartDate",
+        "QhInteractionRules.scheduleEndAfterStart("
+      ],
+      [
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.updateDate",
+        "this.selectStartDate("
+      ],
+      [
+        "components/QuickAddDateTimeSheet.ets#QuickAddDateTimeSheet.build",
+        "else { this.selectStartDate(date); }"
+      ],
+      [
+        "data/TaskScheduleDraft.ets",
+        "QhInteractionRules.scheduleRangeAllowed("
+      ],
+      [
+        "data/TaskScheduleDraft.ets",
+        "QhInteractionRules.scheduleToolLabel("
+      ],
+      [
+        "pages/TaskEditorPage.ets#TaskEditorPage.editorToolbar",
+        "QhTaskToolButton(",
+        "this.scheduleToolValue"
+      ],
+      [
+        "components/TaskQuickAddSheet.ets#TaskQuickAddSheet.toolRow",
+        "QhTaskToolButton(",
+        "this.dateTimeToolLabel",
+        "maxWidth: QhControl.taskScheduleToolMaxWidth",
+        "FlexWrap.Wrap"
+      ],
+      [
+        "pages/Index.ets#Index.selectCalendarDate",
+        "QhInteractionRules.expandedMonthDate("
+      ],
+      [
+        "components/QhCalendarMonthGrid.ets#QhCalendarMonthGrid.animateSelection",
+        "QhInteractionRules.monthExpansionAnchor("
+      ],
+      [
+        "components/QhModalFrame.ets#QhModalFrame.scheduleReveal",
+        "QhControlPolicy.formEnterMillis",
+        "QhInteractionRules.standardMillis"
+      ],
+      [
+        "pages/Index.ets#Index.toggleTask",
+        "QhInteractionRules.completionTarget(",
+        "setCompletionForTarget("
+      ],
+      [
+        "pages/Index.ets#Index.taskListContent",
+        "onToggleTask: (task: Task) => {",
+        "else { this.toggleTask(task, true); }"
+      ],
+      [
+        "pages/Index.ets#Index.calendarPage",
+        "onToggleTask: (task: Task) => { this.toggleTask(task); }"
+      ],
+      [
+        "pages/Index.ets#Index.inlineSearch",
+        "onToggleTask: (task: Task) => { this.toggleTask(task); }"
+      ],
+      [
+        "pages/TaskSearchPage.ets#TaskSearchPage.scopedResults",
+        "onToggle: () => { this.onToggleTask(task); }"
+      ],
+      [
+        "pages/Index.ets#Index.childContent",
+        "onToggleTask: (task: Task) => { this.toggleTask(task); }"
+      ],
+      [
+        "pages/CompletedArchivePage.ets#CompletedArchivePage.build",
+        "onToggle: () => { this.onToggleTask(task); }"
+      ],
+      [
+        "pages/Index.ets#Index.undoCompletion",
+        "setCompletionForTarget(undo.target, false, undo.generation, undo.version)"
+      ],
+      [
+        "pages/Index.ets#Index.showSnackbar",
+        "QhInteractionRules.shortFeedbackMillis"
+      ],
+      [
+        "pages/CompletedArchivePage.ets#CompletedArchivePage.archiveGroups",
+        "QhInteractionRules.completedInCurrentWeek("
+      ],
+      [
+        "components/TaskListView.ets",
+        "QhInteractionRules.completionHoldMillis",
+        "QhInteractionRules.completionTimeoutMillis"
+      ],
+      [
+        "pages/Index.ets",
+        "QhInteractionRules.completionHoldMillis"
+      ],
+      [
+        "components/QhTaskRow.ets",
+        "QhInteractionRules.completionBusyLabel"
+      ],
+      [
+        "pages/RecentlyDeletedPage.ets#RecentlyDeletedPage.restore",
+        "QhInteractionRules.trashRestoreSuccess("
+      ],
+      [
+        "pages/SyncSettingsPage.ets",
+        "QhInteractionRules.accountSwitchEntry",
+        "QhInteractionRules.accountSwitchConfirmTitle",
+        "QhInteractionRules.accountLogoutConfirmTitle",
+        "QhInteractionRules.accountOfflineWarning("
+      ],
+      [
+        "data/SyncEngine.ets",
+        "QhInteractionRules.accountIdentityChanges(",
+        "QhInteractionRules.accountSyncRequiresRiskConfirmation(",
+        "QhInteractionRules.accountOfflineMessage("
+      ]
+    ]
+  },
+  "agentScroll": {
+    "followThresholdDp": 8
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "dateStrategy": "relative",
+  "baseDate": "today",
+  "projects": [
+    {
+      "id": "inbox",
+      "name": "收集箱",
+      "color": "#4D6EF5",
+      "tags": [
+        {"id": "tag_week", "name": "本周", "color": "#4D6EF5"},
+        {"id": "tag_review", "name": "复盘", "color": "#4FAF91"}
+      ]
+    },
+    {
+      "id": "project_release",
+      "name": "产品发布",
+      "color": "#E26966",
+      "tags": [
+        {"id": "tag_week", "name": "本周", "color": "#4D6EF5"},
+        {"id": "tag_design", "name": "设计", "color": "#7B6DD8"},
+        {"id": "tag_review", "name": "复盘", "color": "#4FAF91"}
+      ]
+    }
+  ],
+  "categories": [
+    {"id": "work", "name": "工作", "color": "#E26966", "icon": "🎯"},
+    {"id": "study", "name": "学习", "color": "#4D6EF5", "icon": "📖"},
+    {"id": "life", "name": "生活", "color": "#4FAF91", "icon": "☘️"},
+    {"id": "finance", "name": "财务", "color": "#E0A23E", "icon": "💰"}
+  ],
+  "tasks": [
+    {
+      "id": "golden_overdue",
+      "title": "提交上季度报销",
+      "note": "财务收集截止到昨天",
+      "projectId": "inbox",
+      "categoryId": "finance",
+      "tagIds": ["tag_week"],
+      "dueOffsetDays": -1,
+      "time": "",
+      "priority": "high",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_today",
+      "title": "整理本周项目计划",
+      "note": "把本周要交付的页面和接口列清楚。",
+      "projectId": "project_release",
+      "categoryId": "work",
+      "tagIds": ["tag_week", "tag_design"],
+      "dueOffsetDays": 0,
+      "time": "18:00",
+      "priority": "medium",
+      "completed": false,
+      "checklist": [
+        {"id": "golden-check-1", "title": "列出页面与接口", "completed": true},
+        {"id": "golden-check-2", "title": "补充设备截图", "completed": false},
+        {"id": "golden-check-3", "title": "同步鸿蒙参考端", "completed": false}
+      ],
+      "repeat": null,
+      "url": "https://example.com/qh"
+    },
+    {
+      "id": "golden_harmony",
+      "title": "补充鸿蒙组件验收",
+      "note": "等预览确认后再合并。",
+      "projectId": "inbox",
+      "categoryId": "study",
+      "tagIds": ["tag_review"],
+      "dueOffsetDays": 0,
+      "time": "15:00",
+      "priority": "medium",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_completed",
+      "title": "预约牙科复诊",
+      "note": "已完成",
+      "projectId": "inbox",
+      "categoryId": "life",
+      "tagIds": [],
+      "dueOffsetDays": 0,
+      "time": "11:00",
+      "priority": "none",
+      "completed": true,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_inbox",
+      "title": "归档本周会议记录",
+      "note": "按分类和标签快速清理",
+      "projectId": "inbox",
+      "categoryId": "work",
+      "tagIds": ["tag_week"],
+      "dueOffsetDays": null,
+      "time": "",
+      "priority": "none",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_matrix_urgent_important",
+      "title": "上线前回归检查",
+      "note": "明天完成主路径",
+      "projectId": "project_release",
+      "categoryId": "work",
+      "tagIds": [],
+      "dueOffsetDays": 1,
+      "time": "",
+      "priority": "high",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_matrix_important",
+      "title": "规划下季度路线并整理跨端组件验收计划",
+      "note": "下两周安排",
+      "projectId": "project_release",
+      "categoryId": "study",
+      "tagIds": [],
+      "dueOffsetDays": 14,
+      "time": "",
+      "priority": "medium",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_matrix_urgent",
+      "title": "回复合作方邮件",
+      "note": "两天内确认",
+      "projectId": "inbox",
+      "categoryId": "work",
+      "tagIds": [],
+      "dueOffsetDays": 2,
+      "time": "",
+      "priority": "low",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_matrix_normal",
+      "title": "整理阅读清单",
+      "note": "没有明确期限",
+      "projectId": "inbox",
+      "categoryId": "life",
+      "tagIds": [],
+      "dueOffsetDays": null,
+      "time": "",
+      "priority": "none",
+      "completed": false,
+      "checklist": [],
+      "repeat": null,
+      "url": ""
+    },
+    {
+      "id": "golden_repeat",
+      "title": "每周复盘项目进度",
+      "note": "记录本周完成、风险和下周计划。",
+      "projectId": "project_release",
+      "categoryId": "study",
+      "tagIds": ["tag_review"],
+      "dueOffsetDays": 1,
+      "time": "20:00",
+      "priority": "medium",
+      "completed": false,
+      "checklist": [
+        {"id": "golden-check-1", "title": "列出页面与接口", "completed": true},
+        {"id": "golden-check-2", "title": "补充设备截图", "completed": false},
+        {"id": "golden-check-3", "title": "同步鸿蒙参考端", "completed": false}
+      ],
+      "repeat": {
+        "enabled": true,
+        "type": "weekly",
+        "interval": 1,
+        "weekDays": [2],
+        "endType": "never"
+      },
+      "url": ""
+    }
+  ],
+  "screens": {
+    "today": ["golden_overdue", "golden_today", "golden_harmony", "golden_completed"],
+    "inbox": ["golden_inbox", "golden_overdue"],
+    "quickAdd": ["golden_today"],
+    "editor": ["golden_repeat"],
+    "calendar": ["golden_overdue", "golden_today", "golden_harmony", "golden_completed", "golden_repeat"],
+    "matrix": [
+      "golden_matrix_urgent_important",
+      "golden_matrix_important",
+      "golden_matrix_urgent",
+      "golden_matrix_normal"
+    ],
+    "settings": []
+  }
+}
