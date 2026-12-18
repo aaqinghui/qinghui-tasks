@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
+import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -29,6 +30,90 @@ import UserNotifications
       completion()
     }
   }
+
+  override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    if handleLaunchURL(url) { return true }
+    return super.application(app, open: url, options: options)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    completionHandler(handleShortcut(shortcutItem))
+  }
+
+  func handleLaunchURL(_ url: URL) -> Bool {
+    guard let action = Self.launchAction(from: url) else { return false }
+    return deliverLaunchAction(action)
+  }
+
+  func handleShortcut(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
+    if shortcutItem.type == "com.qinghui.tasks.flutter.quick_add" {
+      return deliverLaunchAction(["action": "quick_add"])
+    }
+    if shortcutItem.type == "com.qinghui.tasks.flutter.today" {
+      return deliverLaunchAction(["action": "today"])
+    }
+    return false
+  }
+
+  private func deliverLaunchAction(_ action: [String: Any]) -> Bool {
+    guard LaunchActionInbox.append(action) else { return false }
+    surfacesHandler?.notifyLaunchActionAvailable()
+    return true
+  }
+
+  private static func launchAction(from url: URL) -> [String: Any]? {
+    guard url.scheme?.lowercased() == "qinghui" else { return nil }
+    let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    var query: [String: String] = [:]
+    for item in components?.queryItems ?? [] {
+      guard query[item.name] == nil,
+            let value = item.value,
+            value.count <= 2000 else { continue }
+      query[item.name] = value
+    }
+    switch url.host?.lowercased() {
+    case "today":
+      return ["action": "today"]
+    case "quick-add", "quick_add":
+      var action: [String: Any] = ["action": "quick_add"]
+      if let text = query["text"] { action["text"] = text }
+      if let view = query["view"], Self.allowedCalendarViews.contains(view) {
+        action["view"] = view
+      }
+      return action
+    case "calendar":
+      var action: [String: Any] = ["action": "calendar"]
+      if let date = query["date"] { action["date"] = date }
+      if let view = query["view"], Self.allowedCalendarViews.contains(view) {
+        action["view"] = view
+      }
+      return action
+    case "task":
+      let taskId = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+      guard !taskId.isEmpty, taskId.count <= 200 else { return nil }
+      var action: [String: Any] = ["action": "task", "taskId": taskId]
+      if let occurrence = query["occurrence"] { action["occurrenceDate"] = occurrence }
+      if let space = query["space"], !space.isEmpty { action["dataSpaceId"] = space }
+      if let generation = query["generation"].flatMap(Int.init) {
+        action["writerGeneration"] = generation
+      }
+      return action
+    default:
+      return nil
+    }
+  }
+
+  private static let allowedCalendarViews: Set<String> = [
+    "month", "week", "three_day", "day", "year", "agenda",
+  ]
 
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
@@ -175,6 +260,66 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
   }
 }
 
+enum LaunchActionInbox {
+  private static let sequenceKey = "qinghuiLaunchActionSequence"
+
+  private static var directory: URL {
+    let support = FileManager.default.urls(
+      for: .applicationSupportDirectory,
+      in: .userDomainMask
+    )[0]
+    return support.appendingPathComponent("qinghui_launch_actions", isDirectory: true)
+  }
+
+  static func append(_ action: [String: Any]) -> Bool {
+    guard JSONSerialization.isValidJSONObject(action) else { return false }
+    let next = UserDefaults.standard.integer(forKey: sequenceKey) + 1
+    UserDefaults.standard.set(next, forKey: sequenceKey)
+    let launchId = String(format: "%020d", next) + "-" + UUID().uuidString.lowercased()
+    var payload = action
+    payload["launchId"] = launchId
+    guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
+      return false
+    }
+    let target = directory.appendingPathComponent("\(launchId).json")
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try data.write(to: target, options: .atomic)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  static func peek() -> String? {
+    let files = (try? FileManager.default.contentsOfDirectory(
+      at: directory,
+      includingPropertiesForKeys: nil
+    )) ?? []
+    for file in files.filter({ $0.pathExtension == "json" }).sorted(by: {
+      $0.lastPathComponent < $1.lastPathComponent
+    }) {
+      if let data = try? Data(contentsOf: file),
+         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+         object["launchId"] is String,
+         let raw = String(data: data, encoding: .utf8) {
+        return raw
+      }
+      try? FileManager.default.removeItem(at: file)
+    }
+    return nil
+  }
+
+  static func ack(_ launchId: String) {
+    guard launchId.range(of: "^[A-Za-z0-9-]{8,80}$", options: .regularExpression) != nil else {
+      return
+    }
+    try? FileManager.default.removeItem(
+      at: directory.appendingPathComponent("\(launchId).json")
+    )
+  }
+}
+
 final class NativeSurfacesHandler {
   private let channel: FlutterMethodChannel
   private let commandDirectory: URL
@@ -182,8 +327,10 @@ final class NativeSurfacesHandler {
   private static let snoozeAction = "QH_SNOOZE"
 
   init(messenger: FlutterBinaryMessenger) {
-    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    commandDirectory = support.appendingPathComponent("qinghui_native_commands", isDirectory: true)
+    let container = FileManager.default.containerURL(
+      forSecurityApplicationGroupIdentifier: WidgetSnapshotBridge.appGroup
+    ) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    commandDirectory = container.appendingPathComponent("QinghuiCommands", isDirectory: true)
     try? FileManager.default.createDirectory(at: commandDirectory, withIntermediateDirectories: true)
     channel = FlutterMethodChannel(name: "qinghui/native_surfaces", binaryMessenger: messenger)
     configureNotifications()
@@ -196,8 +343,14 @@ final class NativeSurfacesHandler {
       case "syncReminders":
         let arguments = call.arguments as? [String: Any]
         let plan = arguments?["plan"] as? String ?? "[]"
+        let taskStates = arguments?["taskStates"] as? String ?? "[]"
         let requestPermission = arguments?["requestPermission"] as? Bool ?? false
-        self.syncReminders(plan: plan, requestPermission: requestPermission, result: result)
+        self.syncReminders(
+          plan: plan,
+          taskStates: taskStates,
+          requestPermission: requestPermission,
+          result: result
+        )
       case "consumeTaskCommands":
         result(self.readCommands())
       case "ackTaskCommand":
@@ -206,11 +359,23 @@ final class NativeSurfacesHandler {
         }
         result(nil)
       case "syncWidgetSnapshot":
-        result(false)
+        let snapshot = (call.arguments as? [String: Any])?["snapshot"] as? String
+        result(snapshot.map(WidgetSnapshotBridge.save) ?? false)
+      case "consumeLaunchAction":
+        result(LaunchActionInbox.peek())
+      case "ackLaunchAction":
+        if let id = (call.arguments as? [String: Any])?["launchId"] as? String {
+          LaunchActionInbox.ack(id)
+        }
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  func notifyLaunchActionAvailable() {
+    channel.invokeMethod("launchActionAvailable", arguments: nil)
   }
 
   private func configureNotifications() {
@@ -233,22 +398,51 @@ final class NativeSurfacesHandler {
     UNUserNotificationCenter.current().setNotificationCategories([category])
   }
 
-  private func syncReminders(plan: String, requestPermission: Bool, result: @escaping FlutterResult) {
+  private func syncReminders(
+    plan: String,
+    taskStates: String,
+    requestPermission: Bool,
+    result: @escaping FlutterResult
+  ) {
     let data = Data(plan.utf8)
-    let objects = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+    guard let parsed = try? JSONSerialization.jsonObject(with: data),
+          let objects = parsed as? [[String: Any]] else {
+      result("{\"scheduled\":0,\"failed\":0,\"error\":\"invalid_plan\"}")
+      return
+    }
+    let stateData = Data(taskStates.utf8)
+    let rawStates = (try? JSONSerialization.jsonObject(with: stateData)) as? [[String: Any]] ?? []
+    var taskStateByKey: [String: [String: Any]] = [:]
+    for state in rawStates {
+      guard let taskId = state["taskId"] as? String, !taskId.isEmpty else { continue }
+      let occurrenceDate = state["occurrenceDate"] as? String ?? ""
+      taskStateByKey["\(taskId)|\(occurrenceDate)"] = state
+    }
     let center = UNUserNotificationCenter.current()
     center.getPendingNotificationRequests { requests in
       let old = requests.map(\.identifier).filter { $0.hasPrefix("qinghui.reminder.") }
-      center.removePendingNotificationRequests(withIdentifiers: old)
       let now = Date().timeIntervalSince1970 * 1000
-      let activeTaskIds = Set(objects.compactMap { $0["taskId"] as? String })
       let staleSnoozes = requests.filter {
-        $0.identifier.hasPrefix("qinghui.snooze.") &&
-          !activeTaskIds.contains(($0.content.userInfo["taskId"] as? String) ?? "")
+        guard $0.identifier.hasPrefix("qinghui.snooze.") else { return false }
+        let taskId = ($0.content.userInfo["taskId"] as? String) ?? ""
+        let occurrenceDate = ($0.content.userInfo["occurrenceDate"] as? String) ?? ""
+        let state = taskStateByKey["\(taskId)|\(occurrenceDate)"]
+        let definitionKey = ($0.content.userInfo["definitionKey"] as? String) ?? ""
+        let dataSpaceId = ($0.content.userInfo["dataSpaceId"] as? String) ?? ""
+        let writerGeneration = ($0.content.userInfo["writerGeneration"] as? NSNumber)?.intValue ?? 0
+        let stillValid = state != nil &&
+          (state?["definitionKey"] as? String) == definitionKey &&
+          (state?["dataSpaceId"] as? String) == dataSpaceId &&
+          ((state?["writerGeneration"] as? NSNumber)?.intValue ?? -1) == writerGeneration
+        return !stillValid
       }.map(\.identifier)
-      center.removePendingNotificationRequests(withIdentifiers: staleSnoozes)
 
       let finish: (Bool) -> Void = { authorized in
+        guard authorized else {
+          center.removePendingNotificationRequests(withIdentifiers: old + staleSnoozes)
+          result("{\"scheduled\":0,\"failed\":0,\"notificationsAllowed\":false}")
+          return
+        }
         let candidates = objects.compactMap { object -> (String, [String: Any], Double)? in
           guard let id = object["id"] as? String,
                 (object["taskId"] as? String)?.isEmpty == false,
@@ -256,6 +450,8 @@ final class NativeSurfacesHandler {
                 triggerAt > now else { return nil }
           return (id, object, triggerAt)
         }.sorted { $0.2 < $1.2 }.prefix(64)
+        let desired = Set(candidates.map { "qinghui.reminder.\($0.0)" })
+        let obsolete = old.filter { !desired.contains($0) }
         let group = DispatchGroup()
         let lock = NSLock()
         var scheduled = 0
@@ -274,6 +470,8 @@ final class NativeSurfacesHandler {
             "body": content.body,
             "dataSpaceId": object["dataSpaceId"] as? String ?? "",
             "writerGeneration": (object["writerGeneration"] as? NSNumber)?.intValue ?? 0,
+            "occurrenceDate": object["occurrenceDate"] as? String ?? "",
+            "definitionKey": object["definitionKey"] as? String ?? "",
           ]
           let seconds = max(1, (triggerAt - now) / 1000)
           let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
@@ -292,6 +490,7 @@ final class NativeSurfacesHandler {
           }
         }
         group.notify(queue: .main) {
+          center.removePendingNotificationRequests(withIdentifiers: obsolete + staleSnoozes)
           result(
             "{\"scheduled\":\(scheduled),\"failed\":\(failed),\"notificationsAllowed\":\(authorized)}"
           )
@@ -304,7 +503,8 @@ final class NativeSurfacesHandler {
       } else {
         center.getNotificationSettings { settings in
           let allowed = settings.authorizationStatus == .authorized ||
-            settings.authorizationStatus == .provisional
+            settings.authorizationStatus == .provisional ||
+            settings.authorizationStatus == .ephemeral
           finish(allowed)
         }
       }
@@ -318,13 +518,19 @@ final class NativeSurfacesHandler {
     let title = info["title"] as? String ?? "清辉清单"
     let dataSpaceId = info["dataSpaceId"] as? String ?? ""
     let writerGeneration = (info["writerGeneration"] as? NSNumber)?.intValue ?? 0
+    let occurrenceDate = (info["occurrenceDate"] as? String)?.isEmpty == false
+      ? info["occurrenceDate"] as? String
+      : nil
+    let definitionKey = info["definitionKey"] as? String ?? ""
     if response.actionIdentifier == Self.completeAction {
       _ = appendCommand(
         type: "complete",
         taskId: taskId,
         expectedVersion: version,
         dataSpaceId: dataSpaceId,
-        writerGeneration: writerGeneration
+        writerGeneration: writerGeneration,
+        occurrenceDate: occurrenceDate,
+        definitionKey: definitionKey
       )
     } else if response.actionIdentifier == Self.snoozeAction {
       let saved = appendCommand(
@@ -332,7 +538,9 @@ final class NativeSurfacesHandler {
         taskId: taskId,
         expectedVersion: version,
         dataSpaceId: dataSpaceId,
-        writerGeneration: writerGeneration
+        writerGeneration: writerGeneration,
+        occurrenceDate: occurrenceDate,
+        definitionKey: definitionKey
       )
       if saved {
         scheduleSnooze(
@@ -340,7 +548,9 @@ final class NativeSurfacesHandler {
           version: version,
           title: title,
           dataSpaceId: dataSpaceId,
-          writerGeneration: writerGeneration
+          writerGeneration: writerGeneration,
+          occurrenceDate: occurrenceDate,
+          definitionKey: definitionKey
         )
       }
     }
@@ -351,14 +561,16 @@ final class NativeSurfacesHandler {
     version: Int?,
     title: String,
     dataSpaceId: String,
-    writerGeneration: Int
+    writerGeneration: Int,
+    occurrenceDate: String?,
+    definitionKey: String
   ) {
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = "稍后提醒"
     content.sound = .default
     content.categoryIdentifier = "QH_TASK"
-    content.userInfo = [
+    var userInfo: [String: Any] = [
       "taskId": taskId,
       "taskVersion": version ?? 0,
       "title": title,
@@ -366,6 +578,9 @@ final class NativeSurfacesHandler {
       "dataSpaceId": dataSpaceId,
       "writerGeneration": writerGeneration,
     ]
+    if let occurrenceDate { userInfo["occurrenceDate"] = occurrenceDate }
+    if !definitionKey.isEmpty { userInfo["definitionKey"] = definitionKey }
+    content.userInfo = userInfo
     let request = UNNotificationRequest(
       identifier: "qinghui.snooze.\(UUID().uuidString)",
       content: content,
@@ -379,7 +594,9 @@ final class NativeSurfacesHandler {
     taskId: String,
     expectedVersion: Int?,
     dataSpaceId: String,
-    writerGeneration: Int
+    writerGeneration: Int,
+    occurrenceDate: String?,
+    definitionKey: String
   ) -> Bool {
     let commandId = UUID().uuidString.lowercased()
     var payload: [String: Any] = [
@@ -391,6 +608,8 @@ final class NativeSurfacesHandler {
       "writerGeneration": writerGeneration,
     ]
     if let expectedVersion { payload["expectedVersion"] = expectedVersion }
+    if let occurrenceDate { payload["occurrenceDate"] = occurrenceDate }
+    if !definitionKey.isEmpty { payload["definitionKey"] = definitionKey }
     guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return false }
     let target = commandDirectory.appendingPathComponent("\(commandId).json")
     do {
@@ -400,7 +619,8 @@ final class NativeSurfacesHandler {
       var fallback = UserDefaults.standard.array(forKey: "qinghuiNativeCommandFallback") as? [[String: Any]] ?? []
       fallback.append(payload)
       UserDefaults.standard.set(fallback, forKey: "qinghuiNativeCommandFallback")
-      return true
+      let persisted = UserDefaults.standard.array(forKey: "qinghuiNativeCommandFallback") as? [[String: Any]]
+      return persisted?.contains { ($0["commandId"] as? String) == commandId } == true
     }
   }
 
@@ -429,9 +649,65 @@ final class NativeSurfacesHandler {
   private func acknowledgeCommand(_ id: String) {
     guard id.range(of: "^[A-Za-z0-9-]{8,80}$", options: .regularExpression) != nil else { return }
     try? FileManager.default.removeItem(at: commandDirectory.appendingPathComponent("\(id).json"))
+    if let defaults = UserDefaults(suiteName: WidgetSnapshotBridge.appGroup),
+       var pending = defaults.dictionary(forKey: "qinghuiWidgetPending") {
+      pending.removeValue(forKey: id)
+      defaults.set(pending, forKey: "qinghuiWidgetPending")
+      WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshotBridge.widgetKind)
+      WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshotBridge.weekWidgetKind)
+    }
     if var fallback = UserDefaults.standard.array(forKey: "qinghuiNativeCommandFallback") as? [[String: Any]] {
       fallback.removeAll { ($0["commandId"] as? String) == id }
       UserDefaults.standard.set(fallback, forKey: "qinghuiNativeCommandFallback")
     }
+  }
+}
+
+enum WidgetSnapshotBridge {
+  static let appGroup = "group.com.qinghui.tasks.flutter"
+  static let activeGeneratedAtKey = "qinghuiWidgetActiveGeneratedAt"
+  static let activeFileKey = "qinghuiWidgetActiveFile"
+  static let widgetKind = "QinghuiTodayWidget"
+  static let weekWidgetKind = "QinghuiWeekWidget"
+  static let schemaVersion = 2
+
+  static func save(_ raw: String) -> Bool {
+    guard let data = raw.data(using: .utf8),
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          (object["version"] as? NSNumber)?.intValue == schemaVersion,
+          let generatedAt = (object["generatedAt"] as? NSNumber)?.intValue,
+          generatedAt > 0,
+          let expiresAt = (object["expiresAt"] as? NSNumber)?.intValue,
+          expiresAt > generatedAt,
+          object["utcOffsetMinutes"] is NSNumber,
+          let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroup
+          ),
+          let defaults = UserDefaults(suiteName: appGroup) else {
+      return false
+    }
+    let directory = container.appendingPathComponent("WidgetSnapshots", isDirectory: true)
+    let target = directory.appendingPathComponent(
+      "snapshot-\(generatedAt)-\(UUID().uuidString).json"
+    )
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try data.write(to: target, options: .atomic)
+    } catch {
+      return false
+    }
+    defaults.set(generatedAt, forKey: activeGeneratedAtKey)
+    defaults.set(target.lastPathComponent, forKey: activeFileKey)
+    if let files = try? FileManager.default.contentsOfDirectory(
+      at: directory,
+      includingPropertiesForKeys: nil
+    ) {
+      for file in files where file.lastPathComponent != target.lastPathComponent {
+        try? FileManager.default.removeItem(at: file)
+      }
+    }
+    WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
+    WidgetCenter.shared.reloadTimelines(ofKind: weekWidgetKind)
+    return true
   }
 }

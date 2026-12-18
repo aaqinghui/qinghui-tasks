@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/week_task_title"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:layout_marginTop="3dp"
+    android:background="@drawable/qinghui_widget_task_background"
+    android:ellipsize="end"
+    android:gravity="start|center_vertical"
+    android:maxLines="3"
+    android:paddingStart="3dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="3dp"
+    android:paddingBottom="2dp"
+    android:textColor="@color/widget_ink"
+    android:textSize="10sp" />

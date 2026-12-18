@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/task.dart';
 import 'local_date.dart';
 import 'lunar_calendar.dart';
+import 'task_definition.dart';
 
 abstract final class RecurrenceProjector {
   static List<Task> projectRange(
@@ -141,6 +142,7 @@ abstract final class RecurrenceProjector {
       status: completed ? TaskStatus.completed : TaskStatus.open,
       completedAt: completed ? task.completedAt : null,
       occurrenceDate: key,
+      definitionBaseKey: task.definitionBaseKey ?? taskDefinitionKey(task),
       updatedAt: task.updatedAt,
     );
   }

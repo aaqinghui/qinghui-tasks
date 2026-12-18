@@ -137,6 +137,8 @@ class TaskController extends Notifier<TaskStoreState> {
     required String taskId,
     required int? expectedVersion,
     required int issuedAt,
+    String? occurrenceDate,
+    String definitionKey = '',
   }) {
     final result = _repository.applyNativeCommand(
       commandId: commandId,
@@ -144,6 +146,8 @@ class TaskController extends Notifier<TaskStoreState> {
       taskId: taskId,
       expectedVersion: expectedVersion,
       issuedAt: issuedAt,
+      occurrenceDate: occurrenceDate,
+      definitionKey: definitionKey,
     );
     state = _read();
     return result;

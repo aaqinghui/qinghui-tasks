@@ -3,12 +3,15 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/task_controller.dart';
+import '../application/navigation_controller.dart';
 import '../design/qh_theme.dart';
 import '../domain/services/reminder_planner.dart';
 import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
 import '../platform/native_identity.dart';
 import '../data/repositories/task_repository.dart';
+import '../features/tasks/quick_add_sheet.dart';
+import '../features/tasks/task_editor_sheet.dart';
 import 'app_preferences.dart';
 import 'router.dart';
 
@@ -30,20 +33,29 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   bool _surfaceSyncDirty = false;
   bool _consumeRunning = false;
   bool _consumeDirty = false;
+  bool _launchActionRunning = false;
+  bool _launchActionDirty = false;
+  late NativeSurfaces _nativeSurfaces;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _nativeSurfaces = ref.read(nativeSurfacesProvider);
+    _nativeSurfaces.setLaunchActionListener(_requestLaunchAction);
+    _nativeSurfaces.setSurfaceSyncListener(_requestSurfaceSync);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _requestCommandConsume();
       _requestSurfaceSync();
+      _requestLaunchAction();
     });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _nativeSurfaces.setLaunchActionListener(null);
+    _nativeSurfaces.setSurfaceSyncListener(null);
     super.dispose();
   }
 
@@ -52,7 +64,141 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     if (state == AppLifecycleState.resumed) {
       _requestCommandConsume();
       _requestSurfaceSync();
+      _requestLaunchAction();
     }
+  }
+
+  void _requestLaunchAction() {
+    _launchActionDirty = true;
+    if (!_launchActionRunning) _drainLaunchActions();
+  }
+
+  Future<void> _drainLaunchActions() async {
+    _launchActionRunning = true;
+    try {
+      while (mounted) {
+        _launchActionDirty = false;
+        final action = await ref
+            .read(nativeSurfacesProvider)
+            .consumeLaunchAction();
+        if (action == null) {
+          if (_launchActionDirty) continue;
+          break;
+        }
+        final handled = await _handleLaunchAction(action);
+        if (!handled) {
+          if (mounted) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _requestLaunchAction();
+            });
+          }
+          break;
+        }
+        await ref
+            .read(nativeSurfacesProvider)
+            .ackLaunchAction(action['launchId'] as String?);
+      }
+    } finally {
+      _launchActionRunning = false;
+      if (_launchActionDirty && mounted) _drainLaunchActions();
+    }
+  }
+
+  Future<bool> _handleLaunchAction(Map<String, dynamic> action) async {
+    final context = rootNavigatorKey.currentState?.overlay?.context;
+    if (context == null) return false;
+    final identity = ref.read(nativeIdentityProvider);
+    final actionSpace = action['dataSpaceId'] as String?;
+    final actionGeneration = action['writerGeneration'];
+    final type = action['action'] as String?;
+    final hasIdentity =
+        actionSpace != null &&
+        actionSpace.isNotEmpty &&
+        actionGeneration is num;
+    if ((type == 'task' && !hasIdentity) ||
+        (hasIdentity &&
+            (actionSpace != identity.dataSpaceId ||
+                actionGeneration.toInt() != identity.writerGeneration))) {
+      rootScaffoldMessengerKey.currentState?.showSnackBar(
+        const SnackBar(content: Text('收到旧数据空间的入口，已拒绝')),
+      );
+      return true;
+    }
+    switch (type) {
+      case 'today':
+        ref.read(mainTabProvider.notifier).select(MainTab.tasks);
+        ref
+            .read(taskLocationProvider.notifier)
+            .select(const TaskLocation.today());
+        return true;
+      case 'quick_add':
+        final view = _calendarView(action['view'] as String?);
+        if (view == CalendarTargetView.week) {
+          ref.read(mainTabProvider.notifier).select(MainTab.calendar);
+          ref
+              .read(calendarFocusProvider.notifier)
+              .focus(DateTime.now(), view: CalendarTargetView.week);
+        } else {
+          ref.read(mainTabProvider.notifier).select(MainTab.tasks);
+          ref
+              .read(taskLocationProvider.notifier)
+              .select(const TaskLocation.today());
+        }
+        await showQuickAddSheet(
+          context,
+          initialText: (action['text'] as String? ?? '').trim(),
+        );
+        return true;
+      case 'task':
+        final taskId = action['taskId'] as String?;
+        if (taskId == null || taskId.isEmpty) return true;
+        final exists = ref
+            .read(taskControllerProvider)
+            .tasks
+            .any((task) => task.id == taskId);
+        if (!exists) {
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            const SnackBar(content: Text('对应任务已不存在')),
+          );
+          return true;
+        }
+        final occurrenceDate = action['occurrenceDate'] as String?;
+        if (occurrenceDate != null && occurrenceDate.isNotEmpty) {
+          await showTaskOccurrenceActions(
+            context,
+            taskId: taskId,
+            occurrenceDate: occurrenceDate,
+          );
+        } else {
+          await showTaskEditor(context, taskId);
+        }
+        return true;
+      case 'calendar':
+        ref.read(mainTabProvider.notifier).select(MainTab.calendar);
+        final rawDate = action['date'] as String?;
+        final date = rawDate == null ? null : DateTime.tryParse(rawDate);
+        final view =
+            _calendarView(action['view'] as String?) ??
+            CalendarTargetView.month;
+        ref
+            .read(calendarFocusProvider.notifier)
+            .focus(date ?? DateTime.now(), view: view);
+        return true;
+      default:
+        return true;
+    }
+  }
+
+  CalendarTargetView? _calendarView(String? value) {
+    return switch (value) {
+      'month' => CalendarTargetView.month,
+      'week' => CalendarTargetView.week,
+      'three_day' => CalendarTargetView.threeDay,
+      'day' => CalendarTargetView.day,
+      'year' => CalendarTargetView.year,
+      'agenda' => CalendarTargetView.agenda,
+      _ => null,
+    };
   }
 
   void _requestCommandConsume() {
@@ -78,6 +224,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
             rootScaffoldMessengerKey.currentState?.showSnackBar(
               const SnackBar(content: Text('收到旧数据空间的通知动作，已拒绝')),
             );
+            _requestSurfaceSync();
             continue;
           }
           try {
@@ -89,6 +236,8 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
                   taskId: command.taskId,
                   expectedVersion: command.expectedVersion,
                   issuedAt: command.issuedAtMs,
+                  occurrenceDate: command.occurrenceDate,
+                  definitionKey: command.definitionKey,
                 );
             await ref
                 .read(nativeSurfacesProvider)
@@ -104,6 +253,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
                 ),
               );
             }
+            _requestSurfaceSync();
           } on NativeCommandConflictException {
             await ref
                 .read(nativeSurfacesProvider)
@@ -114,6 +264,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
             );
           } on Exception {
             // Keep the failed entry durable, but do not block later commands.
+            _requestSurfaceSync();
             continue;
           }
         }
@@ -145,9 +296,19 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
           dataSpaceId: identity.dataSpaceId,
           writerGeneration: identity.writerGeneration,
         );
+        final taskStates = ReminderPlanner.taskStates(
+          tasks,
+          now: now,
+          dataSpaceId: identity.dataSpaceId,
+          writerGeneration: identity.writerGeneration,
+        );
         await ref
             .read(nativeSurfacesProvider)
-            .syncReminders(plan, requestPermission: plan.isNotEmpty);
+            .syncReminders(
+              plan,
+              taskStates: taskStates,
+              requestPermission: plan.isNotEmpty,
+            );
         final snapshot = WidgetSnapshotPlanner.build(
           tasks,
           now: now,

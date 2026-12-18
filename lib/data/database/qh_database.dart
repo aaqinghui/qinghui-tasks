@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   final Database raw;
   final String location;
@@ -59,6 +59,9 @@ class QhDatabase {
       }
       if (current < 6) {
         _migrateToVersionSix();
+      }
+      if (current < 7) {
+        _migrateToVersionSeven();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -347,6 +350,18 @@ class QhDatabase {
     raw.execute(
       'ALTER TABLE sync_state ADD COLUMN organizer_cursor INTEGER NOT NULL DEFAULT 0',
     );
+  }
+
+  void _migrateToVersionSeven() {
+    raw.execute('''
+      CREATE TABLE task_occurrence_revisions (
+        task_id TEXT NOT NULL,
+        occurrence_date TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+        PRIMARY KEY(task_id, occurrence_date),
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
   }
 
   void _seedDefaults() {

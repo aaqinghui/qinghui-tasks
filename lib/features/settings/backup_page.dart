@@ -7,6 +7,7 @@ import '../../data/backup/backup_service.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import '../../platform/document_gateway.dart';
+import '../../platform/native_identity.dart';
 
 class BackupPage extends ConsumerStatefulWidget {
   const BackupPage({super.key});
@@ -105,6 +106,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         return;
       }
       final result = service.importJson(raw);
+      if (result.imported > 0) {
+        ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
+      }
       ref.read(taskControllerProvider.notifier).refresh();
       if (!mounted) return;
       setState(() {

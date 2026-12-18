@@ -49,3 +49,32 @@ final taskLocationProvider =
     NotifierProvider<TaskLocationController, TaskLocation>(
       TaskLocationController.new,
     );
+
+enum CalendarTargetView { month, week, threeDay, day, year, agenda }
+
+class CalendarFocus {
+  const CalendarFocus({required this.date, required this.view});
+
+  final DateTime date;
+  final CalendarTargetView view;
+}
+
+class CalendarFocusController extends Notifier<CalendarFocus?> {
+  @override
+  CalendarFocus? build() => null;
+
+  void focus(
+    DateTime date, {
+    CalendarTargetView view = CalendarTargetView.month,
+  }) => state = CalendarFocus(
+    date: DateTime(date.year, date.month, date.day),
+    view: view,
+  );
+
+  void clear() => state = null;
+}
+
+final calendarFocusProvider =
+    NotifierProvider<CalendarFocusController, CalendarFocus?>(
+      CalendarFocusController.new,
+    );

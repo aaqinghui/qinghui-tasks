@@ -22,6 +22,8 @@ object NativeCommandInbox {
         issuedAtMs: Long,
         dataSpaceId: String,
         writerGeneration: Int,
+        occurrenceDate: String? = null,
+        definitionKey: String? = null,
     ): String? {
         val commandId = UUID.randomUUID().toString()
         val command = JSONObject()
@@ -32,6 +34,8 @@ object NativeCommandInbox {
             .put("dataSpaceId", dataSpaceId)
             .put("writerGeneration", writerGeneration)
         if (expectedVersion != null) command.put("expectedVersion", expectedVersion)
+        if (occurrenceDate != null) command.put("occurrenceDate", occurrenceDate)
+        if (!definitionKey.isNullOrEmpty()) command.put("definitionKey", definitionKey)
         return runCatching {
             val directory = directory(context)
             val temporary = File(directory, "$commandId.tmp")

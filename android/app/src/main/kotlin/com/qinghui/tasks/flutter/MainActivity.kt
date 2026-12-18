@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
@@ -15,40 +16,81 @@ import java.io.ByteArrayOutputStream
 class MainActivity : FlutterActivity() {
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
     private var pendingImport: MethodChannel.Result? = null
+    private var surfaceChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) captureLaunchAction(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (captureLaunchAction(intent)) {
+            surfaceChannel?.invokeMethod("launchActionAvailable", null)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "syncReminders" -> {
-                        val plan = call.argument<String>("plan") ?: "[]"
-                        if (call.argument<Boolean>("requestPermission") == true) {
-                            requestNotificationPermissionIfNeeded()
-                        }
-                        val syncResult = JSONObject(ReminderNative.sync(this, plan))
-                            .put("notificationsAllowed", notificationsAllowed())
+        surfaceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        surfaceChannel!!.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "syncReminders" -> {
+                    val plan = call.argument<String>("plan") ?: "[]"
+                    val taskStates = call.argument<String>("taskStates") ?: "[]"
+                    val requestPermission = call.argument<Boolean>("requestPermission") == true
+                    val allowedBeforeRequest = notificationsAllowed()
+                    if (requestPermission && !allowedBeforeRequest) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                    if (!notificationsAllowed()) {
+                        ReminderNative.invalidateForRecompute(this)
+                        val pending = JSONObject()
+                            .put("scheduled", 0)
+                            .put("notificationsAllowed", false)
+                            .put("permissionRequested", requestPermission)
                             .toString()
-                        result.success(syncResult)
+                        result.success(pending)
+                        return@setMethodCallHandler
                     }
-                    "consumeTaskCommands" -> result.success(NativeCommandInbox.read(this))
-                    "ackTaskCommand" -> {
-                        val commandId = call.argument<String>("commandId")
-                        if (commandId.isNullOrBlank()) {
-                            result.error("bad_command", "Missing commandId", null)
-                        } else {
-                            NativeCommandInbox.ack(this, commandId)
-                            result.success(null)
-                        }
-                    }
-                    "syncWidgetSnapshot" -> {
-                        val snapshot = call.argument<String>("snapshot") ?: "{}"
-                        WidgetSnapshotStore.save(this, snapshot)
-                        result.success(true)
-                    }
-                    else -> result.notImplemented()
+                    val syncResult = JSONObject(
+                        ReminderNative.sync(this, plan, taskStates),
+                    )
+                        .put("notificationsAllowed", notificationsAllowed())
+                        .toString()
+                    result.success(syncResult)
                 }
+                "consumeTaskCommands" -> result.success(NativeCommandInbox.read(this))
+                "ackTaskCommand" -> {
+                    val commandId = call.argument<String>("commandId")
+                    if (commandId.isNullOrBlank()) {
+                        result.error("bad_command", "Missing commandId", null)
+                    } else {
+                        NativeCommandInbox.ack(this, commandId)
+                        WidgetSnapshotStore.clearPending(this, commandId)
+                        result.success(null)
+                    }
+                }
+                "syncWidgetSnapshot" -> {
+                    val snapshot = call.argument<String>("snapshot") ?: "{}"
+                    result.success(WidgetSnapshotStore.save(this, snapshot))
+                }
+                "consumeLaunchAction" -> {
+                    result.success(LaunchActionInbox.peek(this))
+                }
+                "ackLaunchAction" -> {
+                    val launchId = call.argument<String>("launchId")
+                    if (launchId.isNullOrBlank()) {
+                        result.error("bad_launch_action", "Missing launchId", null)
+                    } else {
+                        LaunchActionInbox.ack(this, launchId)
+                        result.success(null)
+                    }
+                }
+                else -> result.notImplemented()
             }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOCUMENT_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -93,6 +135,50 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun captureLaunchAction(intent: Intent?): Boolean {
+        if (intent == null) return false
+        val payload = JSONObject()
+        val action = when (intent.action) {
+            Intent.ACTION_SEND -> {
+                payload.put(
+                    "text",
+                    intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(),
+                )
+                LAUNCH_QUICK_ADD
+            }
+            Intent.ACTION_PROCESS_TEXT -> {
+                payload.put(
+                    "text",
+                    intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty(),
+                )
+                LAUNCH_QUICK_ADD
+            }
+            else -> intent.getStringExtra(EXTRA_LAUNCH_ACTION)
+        } ?: return false
+        payload.put("action", action)
+        intent.getStringExtra(EXTRA_TASK_ID)?.let { payload.put("taskId", it) }
+        intent.getStringExtra(EXTRA_OCCURRENCE_DATE)?.let { payload.put("occurrenceDate", it) }
+        intent.getStringExtra(EXTRA_LAUNCH_DATE)?.let { payload.put("date", it) }
+        intent.getStringExtra(EXTRA_LAUNCH_TEXT)?.let { payload.put("text", it) }
+        intent.getStringExtra("data_space_id")?.takeIf { it.isNotEmpty() }?.let {
+            payload.put("dataSpaceId", it)
+            payload.put("writerGeneration", intent.getIntExtra("writer_generation", 0))
+        }
+        intent.getStringExtra("qinghui_launch_view")?.let { payload.put("view", it) }
+        if (action == LAUNCH_TASK && payload.optString("taskId").isEmpty()) return false
+        if (action == LAUNCH_QUICK_ADD &&
+            intent.action == Intent.ACTION_MAIN &&
+            !intent.hasExtra(EXTRA_LAUNCH_ACTION)
+        ) {
+            return false
+        }
+        val launchId = LaunchActionInbox.append(this, payload) ?: return false
+        intent.putExtra("qinghui_launch_id_consumed", launchId)
+        intent.removeExtra(EXTRA_LAUNCH_ACTION)
+        intent.action = Intent.ACTION_MAIN
+        return true
     }
 
     @Deprecated("Deprecated in Java")
@@ -142,6 +228,17 @@ class MainActivity : FlutterActivity() {
                 }.onSuccess(result::success)
                     .onFailure { result.error("read_failed", it.message, null) }
             }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7301) {
+            surfaceChannel?.invokeMethod("surfaceSyncRequested", null)
         }
     }
 

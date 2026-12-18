@@ -11,6 +11,38 @@
     {
       "name": "EntryAbility_label",
       "value": "清辉清单"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "清辉今日、清辉周历与快速添加桌面卡片"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "清辉清单卡片"
+    },
+    {
+      "name": "form_today_title",
+      "value": "清辉今日"
+    },
+    {
+      "name": "form_today_desc",
+      "value": "查看今天与逾期的待办"
+    },
+    {
+      "name": "form_week_title",
+      "value": "清辉周历"
+    },
+    {
+      "name": "form_week_desc",
+      "value": "查看从今天起五天的安排"
+    },
+    {
+      "name": "form_quick_title",
+      "value": "快速添加"
+    },
+    {
+      "name": "form_quick_desc",
+      "value": "在桌面快速打开任务录入"
     }
   ]
 }

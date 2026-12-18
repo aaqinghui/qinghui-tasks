@@ -10,19 +10,130 @@ import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 
-Future<bool?> showTaskEditor(BuildContext context, String taskId) {
+Future<bool?> showTaskEditor(
+  BuildContext context,
+  String taskId, {
+  String? occurrenceDate,
+}) {
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => TaskEditorSheet(taskId: taskId),
+    builder: (_) =>
+        TaskEditorSheet(taskId: taskId, occurrenceDate: occurrenceDate),
   );
 }
 
-class TaskEditorSheet extends ConsumerStatefulWidget {
-  const TaskEditorSheet({super.key, required this.taskId});
+Future<void> showTaskOccurrenceActions(
+  BuildContext context, {
+  required String taskId,
+  required String occurrenceDate,
+}) async {
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    builder: (context) =>
+        _TaskOccurrenceSheet(taskId: taskId, occurrenceDate: occurrenceDate),
+  );
+  if (!context.mounted || choice == null) return;
+  if (choice == 'edit') {
+    await showTaskEditor(context, taskId, occurrenceDate: occurrenceDate);
+    return;
+  }
+  final task = ProviderScope.containerOf(context, listen: false)
+      .read(taskControllerProvider)
+      .tasks
+      .where((item) => item.id == taskId)
+      .firstOrNull;
+  if (task == null) return;
+  ProviderScope.containerOf(context, listen: false)
+      .read(taskControllerProvider.notifier)
+      .setOccurrenceCompleted(taskId, occurrenceDate, choice == 'complete');
+}
+
+class _TaskOccurrenceSheet extends ConsumerWidget {
+  const _TaskOccurrenceSheet({
+    required this.taskId,
+    required this.occurrenceDate,
+  });
 
   final String taskId;
+  final String occurrenceDate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final task = ref
+        .watch(taskControllerProvider)
+        .tasks
+        .where((item) => item.id == taskId)
+        .firstOrNull;
+    final palette = QhPalette.of(context);
+    final completed =
+        task != null &&
+        (task.completed || task.completedOccurrences.contains(occurrenceDate));
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          QhSpacing.lg,
+          QhSpacing.md,
+          QhSpacing.lg,
+          QhSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              task?.title ?? '重复任务',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: QhSpacing.xs),
+            Text(
+              '实例日期 $occurrenceDate',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+            ),
+            const SizedBox(height: QhSpacing.md),
+            if (task != null && !task.completed)
+              ListTile(
+                leading: Icon(
+                  completed
+                      ? Symbols.undo_rounded
+                      : Symbols.check_circle_rounded,
+                  color: palette.green,
+                ),
+                title: Text(completed ? '恢复本次' : '完成本次'),
+                onTap: () => Navigator.of(
+                  context,
+                ).pop(completed ? 'reopen' : 'complete'),
+              ),
+            ListTile(
+              leading: Icon(
+                Symbols.edit_calendar_rounded,
+                color: palette.primary,
+              ),
+              title: const Text('编辑整个重复系列'),
+              subtitle: const Text('修改会作用于全部重复日期'),
+              onTap: () => Navigator.of(context).pop('edit'),
+            ),
+            ListTile(
+              leading: Icon(Symbols.close_rounded, color: palette.mutedStrong),
+              title: const Text('取消'),
+              onTap: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TaskEditorSheet extends ConsumerStatefulWidget {
+  const TaskEditorSheet({super.key, required this.taskId, this.occurrenceDate});
+
+  final String taskId;
+  final String? occurrenceDate;
 
   @override
   ConsumerState<TaskEditorSheet> createState() => _TaskEditorSheetState();
@@ -409,6 +520,22 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                       QhSpacing.xxl,
                     ),
                     children: [
+                      if (widget.occurrenceDate != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(QhSpacing.sm),
+                          decoration: BoxDecoration(
+                            color: palette.primarySoft,
+                            borderRadius: BorderRadius.circular(QhRadii.md),
+                          ),
+                          child: Text(
+                            '正在编辑整个重复系列；本次实例日期为 '
+                            '${widget.occurrenceDate}。',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: palette.primary),
+                          ),
+                        ),
+                        const SizedBox(height: QhSpacing.sm),
+                      ],
                       TextField(
                         key: const ValueKey('task-editor-title'),
                         controller: _titleController,

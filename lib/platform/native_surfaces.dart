@@ -12,6 +12,8 @@ class ReminderEntry {
     required this.body,
     required this.dataSpaceId,
     required this.writerGeneration,
+    this.occurrenceDate,
+    this.definitionKey = '',
   });
 
   final String id;
@@ -22,8 +24,10 @@ class ReminderEntry {
   final String body;
   final String dataSpaceId;
   final int writerGeneration;
+  final String? occurrenceDate;
+  final String definitionKey;
 
-  Map<String, Object> toJson() => {
+  Map<String, Object?> toJson() => {
     'id': id,
     'taskId': taskId,
     'taskVersion': taskVersion,
@@ -32,6 +36,8 @@ class ReminderEntry {
     'body': body,
     'dataSpaceId': dataSpaceId,
     'writerGeneration': writerGeneration,
+    if (occurrenceDate != null) 'occurrenceDate': occurrenceDate,
+    'definitionKey': definitionKey,
   };
 }
 
@@ -44,6 +50,8 @@ class NativeTaskCommand {
     required this.issuedAtMs,
     this.dataSpaceId = '',
     this.writerGeneration = 0,
+    this.occurrenceDate,
+    this.definitionKey = '',
   });
 
   factory NativeTaskCommand.fromJson(Map<String, dynamic> json) {
@@ -55,6 +63,8 @@ class NativeTaskCommand {
       issuedAtMs: json['issuedAtMs'] as int? ?? 0,
       dataSpaceId: json['dataSpaceId'] as String? ?? '',
       writerGeneration: json['writerGeneration'] as int? ?? 0,
+      occurrenceDate: json['occurrenceDate'] as String?,
+      definitionKey: json['definitionKey'] as String? ?? '',
     );
   }
 
@@ -65,21 +75,72 @@ class NativeTaskCommand {
   final int issuedAtMs;
   final String dataSpaceId;
   final int writerGeneration;
+  final String? occurrenceDate;
+  final String definitionKey;
+}
+
+class ReminderTaskState {
+  const ReminderTaskState({
+    required this.taskId,
+    required this.definitionKey,
+    required this.dataSpaceId,
+    required this.writerGeneration,
+    this.occurrenceDate,
+  });
+
+  final String taskId;
+  final String? occurrenceDate;
+  final String definitionKey;
+  final String dataSpaceId;
+  final int writerGeneration;
+
+  String get key => '$taskId|${occurrenceDate ?? ''}';
+
+  Map<String, Object?> toJson() => {
+    'taskId': taskId,
+    if (occurrenceDate != null) 'occurrenceDate': occurrenceDate,
+    'definitionKey': definitionKey,
+    'dataSpaceId': dataSpaceId,
+    'writerGeneration': writerGeneration,
+  };
 }
 
 class NativeSurfaces {
   NativeSurfaces({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('qinghui/native_surfaces');
+    : _channel = channel ?? const MethodChannel('qinghui/native_surfaces') {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'launchActionAvailable') {
+        _onLaunchActionAvailable?.call();
+      } else if (call.method == 'surfaceSyncRequested') {
+        _onSurfaceSyncRequested?.call();
+      }
+      return null;
+    });
+  }
 
   final MethodChannel _channel;
+  void Function()? _onLaunchActionAvailable;
+  void Function()? _onSurfaceSyncRequested;
+
+  void setLaunchActionListener(void Function()? listener) {
+    _onLaunchActionAvailable = listener;
+  }
+
+  void setSurfaceSyncListener(void Function()? listener) {
+    _onSurfaceSyncRequested = listener;
+  }
 
   Future<Map<String, dynamic>> syncReminders(
     List<ReminderEntry> plan, {
     bool requestPermission = false,
+    List<ReminderTaskState> taskStates = const [],
   }) async {
     try {
       final result = await _channel.invokeMethod<String>('syncReminders', {
         'plan': jsonEncode(plan.map((entry) => entry.toJson()).toList()),
+        'taskStates': jsonEncode(
+          taskStates.map((state) => state.toJson()).toList(),
+        ),
         'requestPermission': requestPermission,
       });
       if (result == null) return const {'scheduled': 0};
@@ -133,6 +194,33 @@ class NativeSurfaces {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> consumeLaunchAction() async {
+    try {
+      final raw = await _channel.invokeMethod<String>('consumeLaunchAction');
+      if (raw == null || raw.isEmpty) return null;
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> ackLaunchAction(String? launchId) async {
+    if (launchId == null || launchId.isEmpty) return;
+    try {
+      await _channel.invokeMethod<void>('ackLaunchAction', {
+        'launchId': launchId,
+      });
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
     }
   }
 }

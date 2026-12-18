@@ -8,6 +8,7 @@ import '../../domain/models/task_draft.dart';
 import '../../domain/models/sync_state.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/task_definition.dart';
 import '../database/qh_database.dart';
 
 class TaskRepository {
@@ -685,6 +686,10 @@ class TaskRepository {
     if (!task.repeats) {
       return setCompleted(taskId, completed);
     }
+    final previouslyCompleted = task.completedOccurrences.contains(
+      occurrenceDate,
+    );
+    if (previouslyCompleted == completed) return task;
     return _database.transaction(() {
       if (completed) {
         _db.execute(
@@ -697,8 +702,21 @@ class TaskRepository {
           [taskId, occurrenceDate],
         );
       }
+      _db.execute(
+        '''
+        INSERT INTO task_occurrence_revisions(task_id, occurrence_date, revision)
+        VALUES (?, ?, 1)
+        ON CONFLICT(task_id, occurrence_date) DO UPDATE SET
+          revision = revision + 1
+        ''',
+        [taskId, occurrenceDate],
+      );
       final rows = _db.select(
         'SELECT occurrence_date FROM task_occurrence_completions WHERE task_id = ?',
+        [taskId],
+      );
+      final revisions = _db.select(
+        'SELECT occurrence_date, revision FROM task_occurrence_revisions WHERE task_id = ?',
         [taskId],
       );
       return _saveTask(
@@ -706,6 +724,10 @@ class TaskRepository {
           completedOccurrences: rows
               .map((row) => row['occurrence_date'] as String)
               .toSet(),
+          occurrenceRevisions: {
+            for (final row in revisions)
+              row['occurrence_date'] as String: row['revision'] as int,
+          },
           updatedAt: _clock().toUtc(),
         ),
       );
@@ -755,8 +777,11 @@ class TaskRepository {
     required String taskId,
     required int? expectedVersion,
     required int issuedAt,
+    String? occurrenceDate,
+    String definitionKey = '',
   }) {
-    final payloadHash = '$type:$taskId:$expectedVersion:$issuedAt';
+    final payloadHash =
+        '$type:$taskId:$occurrenceDate:$definitionKey:$expectedVersion:$issuedAt';
     return _database.transaction(() {
       final existing = _db.select(
         'SELECT payload_hash, result_json FROM command_receipts WHERE command_id = ?',
@@ -779,17 +804,60 @@ class TaskRepository {
           status: 'rejected',
           reason: '任务已删除或不存在',
         );
-      } else if (expectedVersion != null && task.version != expectedVersion) {
-        result = const NativeCommandResult(status: 'stale', reason: '任务已经变化');
       } else if (type == 'complete') {
-        final updated = task.completed ? task : setCompleted(task.id, true);
-        result = NativeCommandResult(
-          status: 'applied',
-          taskId: updated.id,
-          version: updated.version,
-        );
+        if (task.repeats && occurrenceDate == null) {
+          result = const NativeCommandResult(
+            status: 'rejected',
+            reason: '重复任务缺少实例日期',
+          );
+        } else if (task.repeats &&
+            (occurrenceDate == null || !_isIsoDate(occurrenceDate))) {
+          result = const NativeCommandResult(
+            status: 'rejected',
+            reason: '重复实例参数无效',
+          );
+        } else if (task.repeats && definitionKey.isEmpty) {
+          result = const NativeCommandResult(
+            status: 'stale',
+            reason: '旧提醒缺少任务规则版本',
+          );
+        } else if (task.repeats &&
+            definitionKey != taskOccurrenceKeyFor(task, occurrenceDate)) {
+          result = const NativeCommandResult(
+            status: 'stale',
+            reason: '重复任务规则已经变化',
+          );
+        } else if (task.repeats) {
+          final date = occurrenceDate!;
+          final alreadyDone =
+              task.completed || task.completedOccurrences.contains(date);
+          final updated = alreadyDone
+              ? task
+              : setOccurrenceCompleted(task.id, date, true);
+          result = NativeCommandResult(
+            status: 'applied',
+            taskId: updated.id,
+            version: updated.version,
+          );
+        } else if (occurrenceDate != null) {
+          result = const NativeCommandResult(
+            status: 'rejected',
+            reason: '非重复任务不接受实例日期',
+          );
+        } else if (expectedVersion != null && task.version != expectedVersion) {
+          result = const NativeCommandResult(status: 'stale', reason: '任务已经变化');
+        } else {
+          final updated = task.completed ? task : setCompleted(task.id, true);
+          result = NativeCommandResult(
+            status: 'applied',
+            taskId: updated.id,
+            version: updated.version,
+          );
+        }
       } else if (type == 'snooze') {
-        result = NativeCommandResult(status: 'applied', taskId: task.id);
+        result = expectedVersion != null && task.version != expectedVersion
+            ? const NativeCommandResult(status: 'stale', reason: '任务已经变化')
+            : NativeCommandResult(status: 'applied', taskId: task.id);
       } else {
         result = const NativeCommandResult(
           status: 'rejected',
@@ -808,6 +876,12 @@ class TaskRepository {
       );
       return result;
     });
+  }
+
+  bool _isIsoDate(String value) {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+    final parsed = DateTime.tryParse(value);
+    return parsed != null && isoDate(parsed) == value;
   }
 
   List<Map<String, Object?>> pendingMutations() {
@@ -1502,6 +1576,10 @@ class TaskRepository {
         ..._taskParameters(task).sublist(23),
       ],
     );
+    final changedOccurrences = _changedOccurrenceDates(existing, task);
+    for (final date in changedOccurrences) {
+      _bumpOccurrenceRevision(task.id, date);
+    }
     _replaceRelations(task);
     _db.execute('DELETE FROM task_occurrence_completions WHERE task_id = ?', [
       task.id,
@@ -1869,6 +1947,15 @@ class TaskRepository {
       final taskId = row['task_id'] as String;
       (completions[taskId] ??= {}).add(row['occurrence_date'] as String);
     }
+    final occurrenceRevisions = <String, Map<String, int>>{};
+    for (final row in _db.select(
+      'SELECT task_id, occurrence_date, revision FROM task_occurrence_revisions WHERE task_id IN ($marks)',
+      taskIds,
+    )) {
+      final taskId = row['task_id'] as String;
+      (occurrenceRevisions[taskId] ??= {})[row['occurrence_date'] as String] =
+          row['revision'] as int;
+    }
     final repeatConfigs = <String, Map<String, dynamic>>{};
     for (final row in _db.select(
       'SELECT task_id, config_json FROM task_repeat_configs WHERE task_id IN ($marks)',
@@ -1902,6 +1989,7 @@ class TaskRepository {
             reminders: reminders[row['id']] ?? const [],
             labels: labels[row['id']] ?? const [],
             completedOccurrences: completions[row['id']] ?? const {},
+            occurrenceRevisions: occurrenceRevisions[row['id']] ?? const {},
             repeatConfig: repeatConfigs[row['id']] ?? const {},
             deadlineDate: deadlines[row['id']],
           ),
@@ -1915,6 +2003,7 @@ class TaskRepository {
     required List<TaskReminder> reminders,
     required List<String> labels,
     required Set<String> completedOccurrences,
+    required Map<String, int> occurrenceRevisions,
     required Map<String, dynamic> repeatConfig,
     required DateTime? deadlineDate,
   }) {
@@ -1943,6 +2032,7 @@ class TaskRepository {
       repeatUntil: parseIsoDate(row['repeat_until'] as String?),
       repeatConfig: repeatConfig,
       completedOccurrences: completedOccurrences,
+      occurrenceRevisions: occurrenceRevisions,
       deadlineDate: deadlineDate,
       createdAt: utcMillis(row['created_at'])!,
       updatedAt: utcMillis(row['updated_at'])!,
@@ -1955,6 +2045,50 @@ class TaskRepository {
       checklistItems: checklistItems,
       reminders: reminders,
       url: row['url'] as String? ?? '',
+    );
+  }
+
+  Set<String> _changedOccurrenceDates(Task? previous, Task next) {
+    final changed = <String>{};
+    final oldCompleted = previous?.completedOccurrences ?? const <String>{};
+    final allDates = {...oldCompleted, ...next.completedOccurrences};
+    for (final date in allDates) {
+      if (oldCompleted.contains(date) !=
+          next.completedOccurrences.contains(date)) {
+        changed.add(date);
+      }
+    }
+    Map<String, Object?> overrideMap(Task? task) {
+      final raw = task?.repeatConfig['instances'];
+      if (raw is! Map) return const {};
+      return {
+        for (final entry in raw.entries)
+          if (entry.value is Map)
+            entry.key.toString(): Map<String, dynamic>.from(entry.value as Map)
+              ..remove('completed'),
+      };
+    }
+
+    final oldOverrides = overrideMap(previous);
+    final newOverrides = overrideMap(next);
+    final keys = {...oldOverrides.keys, ...newOverrides.keys};
+    for (final date in keys) {
+      if (jsonEncode(oldOverrides[date]) != jsonEncode(newOverrides[date])) {
+        changed.add(date);
+      }
+    }
+    return changed;
+  }
+
+  void _bumpOccurrenceRevision(String taskId, String occurrenceDate) {
+    _db.execute(
+      '''
+      INSERT INTO task_occurrence_revisions(task_id, occurrence_date, revision)
+      VALUES (?, ?, 1)
+      ON CONFLICT(task_id, occurrence_date) DO UPDATE SET
+        revision = revision + 1
+      ''',
+      [taskId, occurrenceDate],
     );
   }
 

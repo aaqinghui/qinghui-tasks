@@ -23,11 +23,14 @@ data class StoredReminder(
     val body: String,
     val dataSpaceId: String,
     val writerGeneration: Int,
+    val occurrenceDate: String?,
+    val definitionKey: String,
 )
 
 object ReminderNative {
     private const val PREFS = "qinghui_native_reminders"
     private const val PLAN_KEY = "plan"
+    private const val TASK_STATES_KEY = "task_states"
     private const val IDS_KEY = "scheduled_ids"
     private const val SNOOZE_KEY = "snoozes"
     const val EXTRA_ID = "reminder_id"
@@ -37,6 +40,8 @@ object ReminderNative {
     const val EXTRA_BODY = "body"
     const val EXTRA_DATA_SPACE = "data_space_id"
     const val EXTRA_GENERATION = "writer_generation"
+    const val EXTRA_OCCURRENCE_DATE = "occurrence_date"
+    const val EXTRA_DEFINITION_KEY = "definition_key"
     const val ACTION_FIRE = "com.qinghui.tasks.flutter.action.REMINDER_FIRE"
     const val ACTION_COMPLETE = "com.qinghui.tasks.flutter.action.REMINDER_COMPLETE"
     const val ACTION_SNOOZE = "com.qinghui.tasks.flutter.action.REMINDER_SNOOZE"
@@ -44,7 +49,11 @@ object ReminderNative {
     private const val MAX_REMINDERS = 64
 
     @Synchronized
-    fun sync(context: Context, planJson: String): String {
+    fun sync(
+        context: Context,
+        planJson: String,
+        taskStatesJson: String = "[]",
+    ): String {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousIds = preferences.getStringSet(IDS_KEY, emptySet()).orEmpty().toSet()
         val parsed = runCatching { parsePlan(planJson) }.getOrElse {
@@ -59,11 +68,13 @@ object ReminderNative {
             .sortedBy { it.triggerAtMs }
             .take(MAX_REMINDERS)
         val scheduledIds = scheduled.map { it.id }.toSet()
+        val taskStates = parseTaskStates(taskStatesJson)
         val persisted = preferences.edit()
             .putString(PLAN_KEY, JSONArray().apply {
                 scheduled.forEach { put(it.toJson()) }
             }.toString())
             .putStringSet(IDS_KEY, scheduledIds)
+            .putString(TASK_STATES_KEY, taskStatesJson)
             .commit()
         if (!persisted) {
             return JSONObject()
@@ -78,11 +89,16 @@ object ReminderNative {
         scheduled.forEach { reminder ->
             exact = schedule(context, reminder) && exact
         }
-        val activeTaskIds = scheduled.map { it.taskId }.toSet()
         val snoozes = readSnoozes(context)
         val retainedSnoozes = mutableListOf<StoredReminder>()
         snoozes.forEach { snooze ->
-            if (snooze.taskId in activeTaskIds && snooze.triggerAtMs > now) {
+            val key = "${snooze.taskId}|${snooze.occurrenceDate.orEmpty()}"
+            val state = taskStates[key]
+            val stillValid = state != null &&
+                state.optString("definitionKey") == snooze.definitionKey &&
+                state.optString("dataSpaceId") == snooze.dataSpaceId &&
+                state.optInt("writerGeneration", 0) == snooze.writerGeneration
+            if (stillValid && snooze.triggerAtMs > now) {
                 retainedSnoozes += snooze
                 exact = schedule(context, snooze) && exact
             } else {
@@ -99,12 +115,19 @@ object ReminderNative {
 
     @Synchronized
     fun rescheduleStored(context: Context) {
-        val plan = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(PLAN_KEY, "[]")
-            .orEmpty()
-        sync(context, plan)
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val plan = preferences.getString(PLAN_KEY, "[]").orEmpty()
+        val taskStates = preferences.getString(TASK_STATES_KEY, "[]").orEmpty()
+        sync(context, plan, taskStates)
     }
 
+    @Synchronized
+    fun removeSnooze(context: Context, id: String) {
+        val remaining = readSnoozes(context).filter { it.id != id }
+        writeSnoozes(context, remaining)
+    }
+
+    @Synchronized
     fun scheduleSnooze(context: Context, reminder: StoredReminder, minutes: Int) {
         val snooze = reminder.copy(
             id = "snooze:${reminder.taskId}:${System.currentTimeMillis()}",
@@ -212,6 +235,8 @@ object ReminderNative {
             putExtra(EXTRA_BODY, reminder.body)
             putExtra(EXTRA_DATA_SPACE, reminder.dataSpaceId)
             putExtra(EXTRA_GENERATION, reminder.writerGeneration)
+            reminder.occurrenceDate?.let { putExtra(EXTRA_OCCURRENCE_DATE, it) }
+            putExtra(EXTRA_DEFINITION_KEY, reminder.definitionKey)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -249,6 +274,8 @@ object ReminderNative {
                 putExtra(EXTRA_BODY, reminder.body)
                 putExtra(EXTRA_DATA_SPACE, reminder.dataSpaceId)
                 putExtra(EXTRA_GENERATION, reminder.writerGeneration)
+                reminder.occurrenceDate?.let { putExtra(EXTRA_OCCURRENCE_DATE, it) }
+                putExtra(EXTRA_DEFINITION_KEY, reminder.definitionKey)
             }
         }
         return PendingIntent.getBroadcast(
@@ -272,8 +299,25 @@ object ReminderNative {
                 body = value.optString("body"),
                 dataSpaceId = value.optString("dataSpaceId"),
                 writerGeneration = value.optInt("writerGeneration", 0),
+                occurrenceDate = value.optString("occurrenceDate").takeIf { it.isNotEmpty() },
+                definitionKey = value.optString("definitionKey"),
             )
         }
+    }
+
+    private fun parseTaskStates(json: String): Map<String, JSONObject> {
+        return runCatching {
+            val array = JSONArray(json)
+            buildMap {
+                for (index in 0 until array.length()) {
+                    val value = array.optJSONObject(index) ?: continue
+                    val taskId = value.optString("taskId")
+                    if (taskId.isEmpty()) continue
+                    val occurrenceDate = value.optString("occurrenceDate")
+                    put("$taskId|$occurrenceDate", value)
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 
     private fun StoredReminder.toJson(): JSONObject = JSONObject()
@@ -285,6 +329,10 @@ object ReminderNative {
         .put("body", body)
         .put("dataSpaceId", dataSpaceId)
         .put("writerGeneration", writerGeneration)
+        .put("definitionKey", definitionKey)
+        .apply {
+            if (occurrenceDate != null) put("occurrenceDate", occurrenceDate)
+        }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
@@ -298,9 +346,16 @@ class ReminderReceiver : BroadcastReceiver() {
             body = intent.getStringExtra(ReminderNative.EXTRA_BODY).orEmpty(),
             dataSpaceId = intent.getStringExtra(ReminderNative.EXTRA_DATA_SPACE).orEmpty(),
             writerGeneration = intent.getIntExtra(ReminderNative.EXTRA_GENERATION, 0),
+            occurrenceDate = intent.getStringExtra(ReminderNative.EXTRA_OCCURRENCE_DATE),
+            definitionKey = intent.getStringExtra(ReminderNative.EXTRA_DEFINITION_KEY).orEmpty(),
         )
         when (intent.action) {
-            ReminderNative.ACTION_FIRE -> ReminderNative.showNotification(context, reminder)
+            ReminderNative.ACTION_FIRE -> {
+                ReminderNative.showNotification(context, reminder)
+                if (reminder.id.startsWith("snooze:")) {
+                    ReminderNative.removeSnooze(context, reminder.id)
+                }
+            }
             ReminderNative.ACTION_COMPLETE -> {
                 val commandId = NativeCommandInbox.append(
                     context,
@@ -310,6 +365,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     System.currentTimeMillis(),
                     reminder.dataSpaceId,
                     reminder.writerGeneration,
+                    reminder.occurrenceDate,
+                    reminder.definitionKey,
                 )
                 if (commandId != null) {
                     ReminderNative.cancel(context, reminder.id)
@@ -326,6 +383,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     System.currentTimeMillis(),
                     reminder.dataSpaceId,
                     reminder.writerGeneration,
+                    reminder.occurrenceDate,
+                    reminder.definitionKey,
                 )
                 if (commandId != null) {
                     ReminderNative.cancel(context, reminder.id)

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../app/app_preferences.dart';
+import '../../application/navigation_controller.dart';
 import '../../application/external_calendar_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -112,6 +113,25 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
+    final focused = ref.watch(calendarFocusProvider);
+    if (focused != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _selectedDate = dateOnly(focused.date);
+          _visibleMonth = DateTime(focused.date.year, focused.date.month);
+          _mode = switch (focused.view) {
+            CalendarTargetView.month => _CalendarMode.month,
+            CalendarTargetView.week => _CalendarMode.week,
+            CalendarTargetView.threeDay => _CalendarMode.threeDay,
+            CalendarTargetView.day => _CalendarMode.day,
+            CalendarTargetView.year => _CalendarMode.year,
+            CalendarTargetView.agenda => _CalendarMode.agenda,
+          };
+        });
+        ref.read(calendarFocusProvider.notifier).clear();
+      });
+    }
     final store = ref.watch(taskControllerProvider);
     _events = ref.watch(externalEventsProvider).events;
     final today = dateOnly(DateTime.now());

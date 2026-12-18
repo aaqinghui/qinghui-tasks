@@ -1,0 +1,32 @@
+{
+  "color": [
+    {
+      "name": "qh_form_surface",
+      "value": "#171B24"
+    },
+    {
+      "name": "qh_form_ink",
+      "value": "#E7EBF5"
+    },
+    {
+      "name": "qh_form_muted",
+      "value": "#BCC5D5"
+    },
+    {
+      "name": "qh_form_line",
+      "value": "#2A3040"
+    },
+    {
+      "name": "qh_form_primary",
+      "value": "#8FA6FF"
+    },
+    {
+      "name": "qh_form_on_primary",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "qh_form_task",
+      "value": "#24384D"
+    }
+  ]
+}

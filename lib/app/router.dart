@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:flutter/widgets.dart';
 
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
@@ -9,7 +10,10 @@ import '../features/planning/day_plan_page.dart';
 import '../features/templates/list_templates_page.dart';
 import 'app_shell.dart';
 
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final appRouter = GoRouter(
+  navigatorKey: rootNavigatorKey,
   initialLocation: '/',
   routes: [
     GoRoute(path: '/', builder: (context, state) => const AppShell()),

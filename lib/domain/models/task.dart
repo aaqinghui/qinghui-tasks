@@ -84,6 +84,8 @@ class Task {
     this.repeatConfig = const {},
     this.occurrenceDate,
     this.completedOccurrences = const {},
+    this.occurrenceRevisions = const {},
+    this.definitionBaseKey,
     required this.createdAt,
     required this.updatedAt,
     this.completedAt,
@@ -126,6 +128,8 @@ class Task {
   /// Set only on a projected repeating occurrence; never persisted as the series due date.
   final String? occurrenceDate;
   final Set<String> completedOccurrences;
+  final Map<String, int> occurrenceRevisions;
+  final String? definitionBaseKey;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? completedAt;
@@ -168,6 +172,8 @@ class Task {
     Map<String, dynamic>? repeatConfig,
     Object? occurrenceDate = _unset,
     Set<String>? completedOccurrences,
+    Map<String, int>? occurrenceRevisions,
+    Object? definitionBaseKey = _unset,
     Object? completedAt = _unset,
     Object? deletedAt = _unset,
     Object? purgedAt = _unset,
@@ -215,6 +221,10 @@ class Task {
           ? this.occurrenceDate
           : occurrenceDate as String?,
       completedOccurrences: completedOccurrences ?? this.completedOccurrences,
+      occurrenceRevisions: occurrenceRevisions ?? this.occurrenceRevisions,
+      definitionBaseKey: identical(definitionBaseKey, _unset)
+          ? this.definitionBaseKey
+          : definitionBaseKey as String?,
       createdAt: createdAt,
       updatedAt: updatedAt,
       completedAt: identical(completedAt, _unset)

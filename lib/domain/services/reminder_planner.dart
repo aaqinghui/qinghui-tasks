@@ -2,8 +2,38 @@ import '../../platform/native_surfaces.dart';
 import '../models/task.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
+import 'task_definition.dart';
 
 abstract final class ReminderPlanner {
+  static List<ReminderTaskState> taskStates(
+    Iterable<Task> tasks, {
+    required DateTime now,
+    required String dataSpaceId,
+    required int writerGeneration,
+  }) {
+    final today = dateOnly(now);
+    final projected = RecurrenceProjector.projectRange(
+      tasks,
+      start: addCalendarDays(today, -1),
+      end: addCalendarDays(today, 60),
+    );
+    return projected
+        .where(
+          (task) =>
+              task.isOpen && task.dueDate != null && task.reminders.isNotEmpty,
+        )
+        .map(
+          (task) => ReminderTaskState(
+            taskId: task.id,
+            occurrenceDate: task.occurrenceDate,
+            definitionKey: taskOccurrenceKey(task),
+            dataSpaceId: dataSpaceId,
+            writerGeneration: writerGeneration,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   static List<ReminderEntry> upcoming(
     Iterable<Task> tasks, {
     required DateTime now,
@@ -42,6 +72,8 @@ abstract final class ReminderPlanner {
             body: task.note.isEmpty ? '点击完成或稍后提醒' : task.note,
             dataSpaceId: dataSpaceId,
             writerGeneration: writerGeneration,
+            occurrenceDate: task.occurrenceDate,
+            definitionKey: taskOccurrenceKey(task),
           ),
         );
       }

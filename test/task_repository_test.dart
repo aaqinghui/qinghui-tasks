@@ -7,6 +7,8 @@ import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/services/recurrence.dart';
+import 'package:qinghui_tasks/domain/services/task_definition.dart';
 
 void main() {
   late QhDatabase database;
@@ -154,6 +156,160 @@ void main() {
       ),
       throwsA(isA<NativeCommandConflictException>()),
     );
+  });
+
+  test('native completion targets one repeating occurrence only', () {
+    final task = repository.createTask(
+      TaskDraft(
+        title: '每日站会',
+        dueDate: DateTime(2026, 12, 19),
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+    final definitionKey = taskOccurrenceKey(
+      task.copyWith(occurrenceDate: '2026-12-19', updatedAt: task.updatedAt),
+    );
+
+    final result = repository.applyNativeCommand(
+      commandId: 'occurrence-command-1',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-19',
+      definitionKey: definitionKey,
+      expectedVersion: task.version,
+      issuedAt: 100,
+    );
+    final updated = repository.findById(task.id)!;
+    expect(result.status, 'applied');
+    expect(updated.status, TaskStatus.open);
+    expect(updated.completedOccurrences, {'2026-12-19'});
+    expect(updated.occurrenceRevisions, {'2026-12-19': 1});
+    expect(updated.version, 2);
+
+    final replay = repository.applyNativeCommand(
+      commandId: 'occurrence-command-1',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-19',
+      definitionKey: definitionKey,
+      expectedVersion: task.version,
+      issuedAt: 100,
+    );
+    expect(replay.status, 'applied');
+    expect(replay.version, 2);
+
+    final duplicate = repository.applyNativeCommand(
+      commandId: 'occurrence-command-2',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-19',
+      definitionKey: definitionKey,
+      expectedVersion: updated.version,
+      issuedAt: 101,
+    );
+    expect(duplicate.status, 'stale');
+    expect(repository.findById(task.id)!.version, 2);
+
+    final restored = repository.setOccurrenceCompleted(
+      task.id,
+      '2026-12-19',
+      false,
+    );
+    expect(restored.completedOccurrences, isEmpty);
+    expect(restored.occurrenceRevisions, {'2026-12-19': 2});
+    final oldAfterRestore = repository.applyNativeCommand(
+      commandId: 'occurrence-command-restored',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-19',
+      definitionKey: definitionKey,
+      expectedVersion: restored.version,
+      issuedAt: 102,
+    );
+    expect(oldAfterRestore.status, 'stale');
+    expect(repository.findById(task.id)!.completedOccurrences, isEmpty);
+
+    final freshGuard = taskOccurrenceKey(
+      restored.copyWith(
+        occurrenceDate: '2026-12-19',
+        updatedAt: restored.updatedAt,
+      ),
+    );
+    final invalid = repository.applyNativeCommand(
+      commandId: 'occurrence-command-3',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: 'not-a-date',
+      definitionKey: freshGuard,
+      expectedVersion: restored.version,
+      issuedAt: 103,
+    );
+    expect(invalid.status, 'rejected');
+
+    final completedAgain = repository.applyNativeCommand(
+      commandId: 'occurrence-command-4',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-19',
+      definitionKey: freshGuard,
+      expectedVersion: restored.version,
+      issuedAt: 104,
+    );
+    expect(completedAgain.status, 'applied');
+
+    final nextOccurrence = repository.applyNativeCommand(
+      commandId: 'occurrence-command-5',
+      type: 'complete',
+      taskId: task.id,
+      occurrenceDate: '2026-12-20',
+      definitionKey: definitionKey,
+      expectedVersion: task.version,
+      issuedAt: 105,
+    );
+    expect(nextOccurrence.status, 'applied');
+    expect(repository.findById(task.id)!.completedOccurrences, {
+      '2026-12-19',
+      '2026-12-20',
+    });
+
+    final legacy = repository.applyNativeCommand(
+      commandId: 'occurrence-command-6',
+      type: 'complete',
+      taskId: task.id,
+      expectedVersion: repository.findById(task.id)!.version,
+      issuedAt: 106,
+    );
+    expect(legacy.status, 'rejected');
+    expect(repository.findById(task.id)!.status, TaskStatus.open);
+  });
+
+  test('planner occurrence guard matches the persisted series definition', () {
+    final task = repository.createTask(
+      TaskDraft(
+        title: '跨日重复规则',
+        dueDate: DateTime(2026, 12, 19),
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+    final projected = RecurrenceProjector.projectRange(
+      [task],
+      start: DateTime(2026, 12, 19),
+      end: DateTime(2026, 12, 20),
+    ).singleWhere((item) => item.occurrenceDate == '2026-12-20');
+
+    final result = repository.applyNativeCommand(
+      commandId: 'projected-occurrence-1',
+      type: 'complete',
+      taskId: projected.id,
+      occurrenceDate: projected.occurrenceDate,
+      definitionKey: taskOccurrenceKey(projected),
+      expectedVersion: projected.version,
+      issuedAt: 200,
+    );
+
+    expect(result.status, 'applied');
+    expect(repository.findById(task.id)!.completedOccurrences, {'2026-12-20'});
+    expect(repository.findById(task.id)!.status, TaskStatus.open);
   });
 
   test(
