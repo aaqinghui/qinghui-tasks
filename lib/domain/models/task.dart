@@ -288,6 +288,10 @@ class TaskCategory {
     required this.color,
     required this.icon,
     this.sortOrder = 0,
+    this.version = 1,
+    this.updatedAt = 0,
+    this.deletedAt,
+    this.dirty = false,
   });
 
   final String id;
@@ -295,6 +299,37 @@ class TaskCategory {
   final String color;
   final String icon;
   final int sortOrder;
+  final int version;
+  final int updatedAt;
+  final int? deletedAt;
+  final bool dirty;
+
+  bool get deleted => deletedAt != null && deletedAt! > 0;
+
+  TaskCategory copyWith({
+    String? name,
+    String? color,
+    String? icon,
+    int? sortOrder,
+    int? version,
+    int? updatedAt,
+    Object? deletedAt = _unset,
+    bool? dirty,
+  }) {
+    return TaskCategory(
+      id: id,
+      name: name ?? this.name,
+      color: color ?? this.color,
+      icon: icon ?? this.icon,
+      sortOrder: sortOrder ?? this.sortOrder,
+      version: version ?? this.version,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: identical(deletedAt, _unset)
+          ? this.deletedAt
+          : deletedAt as int?,
+      dirty: dirty ?? this.dirty,
+    );
+  }
 }
 
 class TaskProject {
@@ -305,6 +340,11 @@ class TaskProject {
     this.icon = '',
     this.sortOrder = 0,
     this.archived = false,
+    this.folderId = '',
+    this.version = 1,
+    this.updatedAt = 0,
+    this.dirty = false,
+    this.folderDirty = false,
   });
 
   final String id;
@@ -313,4 +353,36 @@ class TaskProject {
   final String icon;
   final int sortOrder;
   final bool archived;
+  final String folderId;
+  final int version;
+  final int updatedAt;
+  final bool dirty;
+  final bool folderDirty;
+
+  TaskProject copyWith({
+    String? name,
+    String? color,
+    String? icon,
+    int? sortOrder,
+    bool? archived,
+    String? folderId,
+    int? version,
+    int? updatedAt,
+    bool? dirty,
+    bool? folderDirty,
+  }) {
+    return TaskProject(
+      id: id,
+      name: name ?? this.name,
+      color: color ?? this.color,
+      icon: icon ?? this.icon,
+      sortOrder: sortOrder ?? this.sortOrder,
+      archived: archived ?? this.archived,
+      folderId: folderId ?? this.folderId,
+      version: version ?? this.version,
+      updatedAt: updatedAt ?? this.updatedAt,
+      dirty: dirty ?? this.dirty,
+      folderDirty: folderDirty ?? this.folderDirty,
+    );
+  }
 }

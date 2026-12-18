@@ -37,11 +37,25 @@ class SyncPushResult {
     required this.revision,
     required this.accepted,
     required this.duplicates,
+    this.entity,
   });
 
   final int revision;
   final List<String> accepted;
   final List<String> duplicates;
+  final Map<String, dynamic>? entity;
+}
+
+class SyncMetadataSnapshot {
+  const SyncMetadataSnapshot({
+    required this.revision,
+    required this.categoryWrites,
+    required this.raw,
+  });
+
+  final int revision;
+  final bool categoryWrites;
+  final Map<String, dynamic> raw;
 }
 
 class SyncConflictException implements Exception {
@@ -310,6 +324,39 @@ class QinghuiSyncClient {
     );
   }
 
+  Future<SyncMetadataSnapshot> fetchMetadata({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _get(
+      Uri.parse('$base/v1/metadata'),
+      token: token,
+      deviceId: deviceId,
+    );
+    return SyncMetadataSnapshot(
+      revision: response['revision'] as int? ?? 0,
+      categoryWrites: response['categoryWrites'] == true,
+      raw: response,
+    );
+  }
+
+  Future<Map<String, dynamic>> syncFilters({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required List<Map<String, dynamic>> filters,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    return _post(
+      Uri.parse('$base/v1/filters/sync'),
+      {'filters': filters},
+      token: token,
+      deviceId: deviceId,
+    );
+  }
+
   Future<SyncPushResult> upsertOrganizer({
     required String serverUrl,
     required String token,
@@ -338,6 +385,13 @@ class QinghuiSyncClient {
       allowConflict: true,
     );
     if (response['error'] is Map) {
+      final error = response['error'] as Map;
+      if (error['code'] != 'CONFLICT') {
+        throw SyncApiException(
+          error['message'] as String? ?? '组织数据写入失败',
+          statusCode: 409,
+        );
+      }
       throw SyncConflictException(
         revision: response['revision'] as int? ?? 0,
         conflicts: [
@@ -354,6 +408,9 @@ class QinghuiSyncClient {
       revision: response['revision'] as int? ?? 0,
       accepted: [mutationId],
       duplicates: const [],
+      entity: response['entity'] is Map
+          ? Map<String, dynamic>.from(response['entity'] as Map)
+          : null,
     );
   }
 

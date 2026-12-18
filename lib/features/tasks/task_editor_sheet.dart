@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
@@ -491,6 +493,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   TaskRepeatKind _repeatKind = TaskRepeatKind.none;
   int _repeatInterval = 1;
   DateTime? _repeatUntil;
+  String _repeatEndType = 'never';
+  int _repeatEndCount = 1;
+  Set<int> _repeatWeekDays = const {};
+  List<String> _excludeDates = const [];
   Map<String, dynamic> _repeatConfig = const {};
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
@@ -536,6 +542,24 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _repeatInterval = task.repeatInterval;
       _repeatUntil = task.repeatUntil;
       _repeatConfig = Map<String, dynamic>.from(task.repeatConfig);
+      _repeatEndType =
+          _repeatConfig['endType'] as String? ??
+          (task.repeatUntil != null ? 'date' : 'never');
+      _repeatEndCount = _repeatConfig['endCount'] is num
+          ? (_repeatConfig['endCount'] as num).toInt().clamp(1, 9999)
+          : 1;
+      _repeatWeekDays = {
+        if (_repeatConfig['weekDays'] is List)
+          for (final value
+              in (_repeatConfig['weekDays'] as List).whereType<num>())
+            if (value.toInt() >= 0 && value.toInt() <= 6) value.toInt(),
+      };
+      _excludeDates = [
+        if (_repeatConfig['excludeDates'] is List)
+          for (final value
+              in (_repeatConfig['excludeDates'] as List).whereType<String>())
+            if (value.isNotEmpty) value,
+      ];
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
       _reminders = List.of(task.reminders);
@@ -665,11 +689,76 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       lastDate: DateTime(2100),
     );
     if (picked != null) {
+      final date = dateOnly(picked);
       setState(() {
-        _repeatUntil = dateOnly(picked);
+        _repeatUntil = date;
+        _repeatEndType = 'date';
+        _repeatConfig = {
+          ..._repeatConfig,
+          'endType': 'date',
+          'endDate': isoDate(date),
+        }..remove('endCount');
         _dirty = true;
       });
     }
+  }
+
+  Future<void> _pickExcludeDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDate ?? DateTime.now(),
+      firstDate: _dueDate ?? DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    final value = isoDate(dateOnly(picked));
+    if (_excludeDates.contains(value)) return;
+    setState(() {
+      _excludeDates = [..._excludeDates, value]..sort();
+      _dirty = true;
+    });
+  }
+
+  void _selectRepeatKind(TaskRepeatKind repeat) {
+    setState(() {
+      _repeatKind = repeat;
+      if (repeat != TaskRepeatKind.none && _dueDate == null) {
+        _dueDate = dateOnly(DateTime.now());
+      }
+      if (repeat == TaskRepeatKind.none) {
+        _repeatUntil = null;
+        _repeatEndType = 'never';
+        _repeatEndCount = 1;
+        _repeatWeekDays = const {};
+        _repeatConfig = const {};
+      } else {
+        final anchor = _dueDate ?? dateOnly(DateTime.now());
+        final config = Map<String, dynamic>.from(_repeatConfig)
+          ..['enabled'] = true
+          ..['type'] = repeat.wireValue;
+        if (repeat == TaskRepeatKind.weekly ||
+            repeat == TaskRepeatKind.custom) {
+          if (_repeatWeekDays.isEmpty) {
+            _repeatWeekDays = {anchor.weekday % 7};
+          }
+          config['weekDays'] = _repeatWeekDays.toList()..sort();
+        }
+        if (repeat == TaskRepeatKind.ebbinghaus) {
+          config['ebbinghausPattern'] = const [1, 2, 4, 7, 15];
+          config['interval'] ??= 15;
+        }
+        if (repeat == TaskRepeatKind.monthly) {
+          config['monthDays'] = [anchor.day];
+        }
+        if (repeat == TaskRepeatKind.yearly) {
+          config['months'] = [anchor.month];
+          config['monthDays'] = [anchor.day];
+          config['monthlyRepeatMode'] = 'date';
+        }
+        _repeatConfig = config;
+      }
+      _dirty = true;
+    });
   }
 
   Future<String?> _promptText({
@@ -798,9 +887,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               reminders: _reminders,
               repeatKind: _repeatKind,
               repeatInterval: _repeatInterval,
-              repeatUntil: _repeatKind == TaskRepeatKind.none
-                  ? null
-                  : _repeatUntil,
+              repeatUntil:
+                  _repeatKind != TaskRepeatKind.none && _repeatEndType == 'date'
+                  ? _repeatUntil ?? _dueDate
+                  : null,
               repeatConfig: repeatConfig,
               updatedAt: DateTime.now(),
             ),
@@ -812,15 +902,56 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   }
 
   Map<String, dynamic> _resolvedRepeatConfig() {
-    final config = Map<String, dynamic>.from(_repeatConfig);
+    if (_repeatKind == TaskRepeatKind.none) return const {};
+    final config = Map<String, dynamic>.from(_repeatConfig)
+      ..['enabled'] = true
+      ..['type'] = _repeatKind.wireValue
+      ..['interval'] = _repeatKind == TaskRepeatKind.ebbinghaus
+          ? (_repeatConfig['interval'] is int ? _repeatConfig['interval'] : 15)
+          : _repeatInterval;
+    final anchor = _dueDate ?? dateOnly(DateTime.now());
+    config['endType'] = _repeatEndType;
+    if (_repeatEndType == 'date') {
+      final end = _repeatUntil ?? anchor;
+      config['endDate'] = isoDate(end);
+      config.remove('endCount');
+    } else if (_repeatEndType == 'count') {
+      config['endCount'] = _repeatEndCount;
+      config.remove('endDate');
+    } else {
+      config.remove('endDate');
+      config.remove('endCount');
+    }
+    if (_excludeDates.isEmpty) {
+      config.remove('excludeDates');
+    } else {
+      final sorted = [..._excludeDates]..sort();
+      config['excludeDates'] = sorted;
+    }
+    if (_repeatKind == TaskRepeatKind.weekly ||
+        _repeatKind == TaskRepeatKind.custom) {
+      config['weekDays'] =
+          (_repeatWeekDays.isEmpty ? {anchor.weekday % 7} : _repeatWeekDays)
+              .toList()
+            ..sort();
+    }
+    if (_repeatKind == TaskRepeatKind.monthly) {
+      config['monthDays'] ??= [anchor.day];
+    }
+    if (_repeatKind == TaskRepeatKind.yearly) {
+      config['months'] = [anchor.month];
+      config['monthDays'] = [anchor.day];
+    }
     if (_repeatKind == TaskRepeatKind.yearlyLunar) {
-      final anchor = _dueDate ?? dateOnly(DateTime.now());
       final lunar = LunarCalendar.fromSolar(anchor);
       if (lunar != null) {
         config['lunarMonth'] = lunar.month;
         config['lunarDay'] = lunar.day;
         config['lunarLeap'] = lunar.isLeapMonth;
       }
+    }
+    if (_repeatKind == TaskRepeatKind.ebbinghaus) {
+      config['ebbinghausPattern'] ??= const [1, 2, 4, 7, 15];
     }
     return config;
   }
@@ -874,6 +1005,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final state = ref.watch(taskControllerProvider);
+    final organizer = ref.watch(organizerControllerProvider);
     final task = _task;
     final height = MediaQuery.sizeOf(context).height;
     final viewInsets = MediaQuery.viewInsetsOf(context);
@@ -887,6 +1019,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         state.projects.any((project) => project.id == _projectId)
         ? state.projects
         : [state.project(_projectId), ...state.projects];
+    final projectTags = organizer.tags
+        .where((tag) => tag.projectId == _projectId && !tag.deleted)
+        .toList(growable: false);
+    final tagNames = {for (final tag in projectTags) tag.id: tag.name};
     return AnimatedPadding(
       duration: const Duration(milliseconds: QhMotionMs.quickMs),
       curve: Curves.easeOutCubic,
@@ -1110,25 +1246,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         spacing: QhSpacing.xs,
                         runSpacing: QhSpacing.xs,
                         children: [
-                          for (final repeat in TaskRepeatKind.values.where(
-                            (value) => value.index < 6 || value == _repeatKind,
-                          ))
+                          for (final repeat in TaskRepeatKind.values)
                             ChoiceChip(
                               label: Text(repeat.label),
                               selected: _repeatKind == repeat,
-                              onSelected: (_) {
-                                setState(() {
-                                  _repeatKind = repeat;
-                                  if (repeat != TaskRepeatKind.none &&
-                                      _dueDate == null) {
-                                    _dueDate = dateOnly(DateTime.now());
-                                  }
-                                  if (repeat == TaskRepeatKind.none) {
-                                    _repeatUntil = null;
-                                  }
-                                  _dirty = true;
-                                });
-                              },
+                              onSelected: (_) => _selectRepeatKind(repeat),
                             ),
                         ],
                       ),
@@ -1154,49 +1276,219 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         const SizedBox(height: QhSpacing.xs),
                         Row(
                           children: [
-                            Expanded(
-                              child: DropdownButtonFormField<int>(
-                                initialValue: _repeatInterval,
-                                isExpanded: true,
-                                items: const [1, 2, 3]
-                                    .map(
-                                      (value) => DropdownMenuItem(
-                                        value: value,
-                                        child: Text('间隔 $value'),
-                                      ),
-                                    )
-                                    .toList(growable: false),
+                            Text(
+                              _repeatKind == TaskRepeatKind.ebbinghaus
+                                  ? '之后每'
+                                  : '间隔',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(width: QhSpacing.xs),
+                            SizedBox(
+                              width: 76,
+                              child: TextFormField(
+                                initialValue:
+                                    _repeatKind == TaskRepeatKind.ebbinghaus &&
+                                        _repeatConfig['interval'] is int
+                                    ? '${_repeatConfig['interval']}'
+                                    : '$_repeatInterval',
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  suffixText:
+                                      _repeatKind == TaskRepeatKind.ebbinghaus
+                                      ? '天'
+                                      : null,
+                                ),
                                 onChanged: (value) {
-                                  if (value == null) return;
+                                  final parsed = int.tryParse(value);
+                                  if (parsed == null ||
+                                      parsed < 1 ||
+                                      parsed > 99) {
+                                    return;
+                                  }
                                   setState(() {
-                                    _repeatInterval = value;
+                                    _repeatInterval = parsed;
+                                    if (_repeatKind ==
+                                        TaskRepeatKind.ebbinghaus) {
+                                      _repeatConfig = {
+                                        ..._repeatConfig,
+                                        'interval': parsed,
+                                      };
+                                    }
                                     _dirty = true;
                                   });
                                 },
                               ),
                             ),
-                            const SizedBox(width: QhSpacing.xs),
-                            OutlinedButton(
-                              onPressed: _pickRepeatUntil,
-                              child: Text(
-                                _repeatUntil == null
-                                    ? '永不结束'
-                                    : '至 ${_repeatUntil!.month}月${_repeatUntil!.day}日',
+                          ],
+                        ),
+                        if (_repeatKind == TaskRepeatKind.custom) ...[
+                          const SizedBox(height: QhSpacing.sm),
+                          Text(
+                            '星期',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: QhSpacing.xs),
+                          Wrap(
+                            spacing: QhSpacing.xs,
+                            runSpacing: QhSpacing.xs,
+                            children: [
+                              for (var day = 0; day < 7; day++)
+                                FilterChip(
+                                  label: Text(
+                                    '周${const ['日', '一', '二', '三', '四', '五', '六'][day]}',
+                                  ),
+                                  selected: _repeatWeekDays.contains(day),
+                                  onSelected: (selected) {
+                                    final next = {..._repeatWeekDays};
+                                    if (selected) {
+                                      next.add(day);
+                                    } else if (next.length > 1) {
+                                      next.remove(day);
+                                    }
+                                    setState(() {
+                                      _repeatWeekDays = next;
+                                      _repeatConfig = {
+                                        ..._repeatConfig,
+                                        'weekDays': next.toList()..sort(),
+                                      };
+                                      _dirty = true;
+                                    });
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (_repeatKind == TaskRepeatKind.ebbinghaus)
+                          Padding(
+                            padding: const EdgeInsets.only(top: QhSpacing.xs),
+                            child: Text(
+                              '从任务日期起按 1、2、4、7、15 天复习；最后一次复习后按上方间隔继续。',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: palette.mutedStrong),
+                            ),
+                          ),
+                        const SizedBox(height: QhSpacing.sm),
+                        Text(
+                          '结束条件',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Wrap(
+                          spacing: QhSpacing.xs,
+                          runSpacing: QhSpacing.xs,
+                          children: [
+                            for (final entry in const [
+                              ('never', '永不结束'),
+                              ('date', '指定日期'),
+                              ('count', '重复次数'),
+                            ])
+                              ChoiceChip(
+                                label: Text(entry.$2),
+                                selected: _repeatEndType == entry.$1,
+                                onSelected: (_) => setState(() {
+                                  _repeatEndType = entry.$1;
+                                  if (entry.$1 == 'never') {
+                                    _repeatUntil = null;
+                                    _repeatConfig =
+                                        {..._repeatConfig, 'endType': 'never'}
+                                          ..remove('endDate')
+                                          ..remove('endCount');
+                                  } else if (entry.$1 == 'date') {
+                                    _repeatUntil ??= _dueDate;
+                                    if (_repeatUntil != null) {
+                                      _repeatConfig = {
+                                        ..._repeatConfig,
+                                        'endType': 'date',
+                                        'endDate': isoDate(_repeatUntil!),
+                                      }..remove('endCount');
+                                    }
+                                  } else {
+                                    _repeatConfig = {
+                                      ..._repeatConfig,
+                                      'endType': 'count',
+                                      'endCount': _repeatEndCount,
+                                    }..remove('endDate');
+                                  }
+                                  _dirty = true;
+                                }),
                               ),
+                          ],
+                        ),
+                        if (_repeatEndType == 'date') ...[
+                          const SizedBox(height: QhSpacing.xs),
+                          OutlinedButton(
+                            onPressed: _pickRepeatUntil,
+                            child: Text(
+                              _repeatUntil == null
+                                  ? '选择结束日期'
+                                  : '至 ${_repeatUntil!.year}年${_repeatUntil!.month}月${_repeatUntil!.day}日',
+                            ),
+                          ),
+                        ],
+                        if (_repeatEndType == 'count') ...[
+                          const SizedBox(height: QhSpacing.xs),
+                          Row(
+                            children: [
+                              Text(
+                                '共',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              const SizedBox(width: QhSpacing.xs),
+                              SizedBox(
+                                width: 88,
+                                child: TextFormField(
+                                  initialValue: '$_repeatEndCount',
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    suffixText: '次',
+                                  ),
+                                  onChanged: (value) {
+                                    final parsed = int.tryParse(value);
+                                    if (parsed == null ||
+                                        parsed < 1 ||
+                                        parsed > 9999) {
+                                      return;
+                                    }
+                                    setState(() {
+                                      _repeatEndCount = parsed;
+                                      _repeatConfig = {
+                                        ..._repeatConfig,
+                                        'endCount': parsed,
+                                      };
+                                      _dirty = true;
+                                    });
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: QhSpacing.sm),
+                        Wrap(
+                          spacing: QhSpacing.xs,
+                          runSpacing: QhSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (final date in _excludeDates)
+                              InputChip(
+                                label: Text('排除 $date'),
+                                onDeleted: () => setState(() {
+                                  _excludeDates = _excludeDates
+                                      .where((item) => item != date)
+                                      .toList();
+                                  _dirty = true;
+                                }),
+                              ),
+                            ActionChip(
+                              avatar: const Icon(
+                                Symbols.event_busy_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('排除日期'),
+                              onPressed: _pickExcludeDate,
                             ),
                           ],
                         ),
-                        if (_repeatUntil != null)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: () => setState(() {
-                                _repeatUntil = null;
-                                _dirty = true;
-                              }),
-                              child: const Text('清除结束日期'),
-                            ),
-                          ),
                         if (instanceEntries.isNotEmpty) ...[
                           const SizedBox(height: QhSpacing.sm),
                           Text(
@@ -1374,7 +1666,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         children: [
                           ..._labels.map(
                             (label) => InputChip(
-                              label: Text('#$label'),
+                              label: Text('#${tagNames[label] ?? label}'),
                               onDeleted: () {
                                 setState(() {
                                   _labels = _labels
@@ -1390,6 +1682,27 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                             label: const Text('添加标签'),
                             onPressed: _addLabel,
                           ),
+                          for (final tag in projectTags)
+                            if (!_labels.contains(tag.id) &&
+                                !_labels.any(
+                                  (label) =>
+                                      label.toLowerCase() ==
+                                      tag.name.toLowerCase(),
+                                ))
+                              ActionChip(
+                                avatar: Icon(
+                                  Symbols.tag_rounded,
+                                  size: 16,
+                                  color: colorFromHex(tag.color),
+                                ),
+                                label: Text('#${tag.name}'),
+                                onPressed: () {
+                                  setState(() {
+                                    _labels = [..._labels, tag.id];
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
                         ],
                       ),
                       const SizedBox(height: QhSpacing.lg),

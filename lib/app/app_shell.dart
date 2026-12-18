@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../application/navigation_controller.dart';
+import '../application/organizer_controller.dart';
 import '../application/task_controller.dart';
 import '../design/generated/qh_tokens.dart';
 import '../design/qh_theme.dart';
@@ -101,6 +102,7 @@ class _QinghuiDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(taskControllerProvider);
+    final organizer = ref.watch(organizerControllerProvider);
     final location = ref.watch(taskLocationProvider);
     final palette = QhPalette.of(context);
     final today = dateOnly(DateTime.now());
@@ -124,6 +126,13 @@ class _QinghuiDrawer extends ConsumerWidget {
               !task.dueDate!.isAfter(addCalendarDays(today, 7)),
         )
         .length;
+    final visibleProjects = store.projects
+        .where((project) => project.id != 'inbox')
+        .toList(growable: false);
+    final folderIds = organizer.folders.map((folder) => folder.id).toSet();
+    final unfiledProjects = visibleProjects
+        .where((project) => !folderIds.contains(project.folderId))
+        .toList(growable: false);
     void select(TaskLocation next) {
       ref.read(taskLocationProvider.notifier).select(next);
       ref.read(mainTabProvider.notifier).select(MainTab.tasks);
@@ -240,9 +249,76 @@ class _QinghuiDrawer extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  for (final project in store.projects.where(
-                    (project) => project.id != 'inbox',
-                  ))
+                  if (organizer.filters.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.lg,
+                        QhSpacing.md,
+                        QhSpacing.lg,
+                        QhSpacing.xs,
+                      ),
+                      child: Text(
+                        '我的筛选器',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: palette.mutedStrong),
+                      ),
+                    ),
+                    for (final filter in organizer.filters)
+                      _DrawerEntry(
+                        icon: Symbols.filter_alt_rounded,
+                        label: filter.name,
+                        selected:
+                            location.view == TaskView.filter &&
+                            location.filterId == filter.id,
+                        onTap: () => select(TaskLocation.filter(filter.id)),
+                      ),
+                  ],
+                  for (final folder in organizer.folders) ...[
+                    ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      leading: Icon(
+                        folder.collapsed
+                            ? Symbols.folder_rounded
+                            : Symbols.folder_open_rounded,
+                        size: 21,
+                      ),
+                      title: Text(
+                        folder.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        tooltip: folder.collapsed ? '展开文件夹' : '收起文件夹',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => ref
+                            .read(organizerControllerProvider.notifier)
+                            .setFolderCollapsed(folder.id, !folder.collapsed),
+                        icon: Icon(
+                          folder.collapsed
+                              ? Symbols.chevron_right_rounded
+                              : Symbols.expand_more_rounded,
+                          size: 20,
+                        ),
+                      ),
+                      onTap: () => ref
+                          .read(organizerControllerProvider.notifier)
+                          .setFolderCollapsed(folder.id, !folder.collapsed),
+                    ),
+                    if (!folder.collapsed)
+                      for (final project in visibleProjects.where(
+                        (project) => project.folderId == folder.id,
+                      ))
+                        _DrawerEntry(
+                          icon: Symbols.folder_rounded,
+                          label: project.name,
+                          selected:
+                              location.view == TaskView.project &&
+                              location.projectId == project.id,
+                          onTap: () => select(TaskLocation.project(project.id)),
+                        ),
+                  ],
+                  for (final project in unfiledProjects)
                     _DrawerEntry(
                       icon: Symbols.folder_rounded,
                       label: project.name,

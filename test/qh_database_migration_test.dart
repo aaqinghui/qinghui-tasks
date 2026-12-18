@@ -28,7 +28,16 @@ void main() {
     raw.execute('DROP TABLE external_events_cache');
     raw.execute('DROP TABLE organizer_documents');
     raw.execute('DROP TABLE organizer_outbox');
+    raw.execute('DROP TABLE project_folders');
+    raw.execute('DROP TABLE saved_task_filters');
+    raw.execute('DROP TABLE metadata_outbox');
     raw.execute('ALTER TABLE tasks DROP COLUMN kanban_column_id');
+    raw.execute('ALTER TABLE projects DROP COLUMN folder_id');
+    raw.execute('ALTER TABLE projects DROP COLUMN folder_dirty');
+    raw.execute('ALTER TABLE categories DROP COLUMN version');
+    raw.execute('ALTER TABLE categories DROP COLUMN updated_at');
+    raw.execute('ALTER TABLE categories DROP COLUMN deleted_at');
+    raw.execute('ALTER TABLE categories DROP COLUMN dirty');
     raw.execute('ALTER TABLE sync_state DROP COLUMN organizer_cursor');
     raw.execute('PRAGMA user_version = 4');
     raw.dispose();

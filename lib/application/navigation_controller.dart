@@ -2,29 +2,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum MainTab { tasks, matrix, calendar, mine, assistant }
 
-enum TaskView { today, inbox, upcoming, all, project }
+enum TaskView { today, inbox, upcoming, all, project, filter }
 
 class TaskLocation {
-  const TaskLocation(this.view, {this.projectId});
+  const TaskLocation(this.view, {this.projectId, this.filterId});
 
   const TaskLocation.today() : this(TaskView.today);
   const TaskLocation.inbox() : this(TaskView.inbox);
   const TaskLocation.upcoming() : this(TaskView.upcoming);
   const TaskLocation.all() : this(TaskView.all);
   const TaskLocation.project(String id) : this(TaskView.project, projectId: id);
+  const TaskLocation.filter(String id) : this(TaskView.filter, filterId: id);
 
   final TaskView view;
   final String? projectId;
+  final String? filterId;
 
   @override
   bool operator ==(Object other) {
     return other is TaskLocation &&
         other.view == view &&
-        other.projectId == projectId;
+        other.projectId == projectId &&
+        other.filterId == filterId;
   }
 
   @override
-  int get hashCode => Object.hash(view, projectId);
+  int get hashCode => Object.hash(view, projectId, filterId);
 }
 
 class MainTabController extends Notifier<MainTab> {

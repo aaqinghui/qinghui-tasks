@@ -288,4 +288,156 @@ void main() {
       ),
     );
   });
+
+  test('reads metadata and synchronizes saved filters with receipts', () async {
+    final requests = <http.Request>[];
+    final client = QinghuiSyncClient(
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/v1/metadata') {
+          return http.Response(
+            jsonEncode({
+              'revision': 12,
+              'categoryWrites': true,
+              'categories': [
+                {'id': 'work', 'name': '工作', 'color': '#E74C3C'},
+              ],
+              'folders': [
+                {'id': 'folder-1', 'name': '年度', 'version': 2},
+              ],
+              'filters': [
+                {
+                  'id': 'filter-1',
+                  'name': '高优先级',
+                  'criteria': {'priority': 'high'},
+                  'updatedAt': 100,
+                  'version': 1,
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'revision': 13,
+            'filters': [
+              {
+                'id': 'filter-1',
+                'name': '高优先级',
+                'criteria': {'priority': 'high'},
+                'updatedAt': 101,
+                'version': 2,
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+
+    final snapshot = await client.fetchMetadata(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+    );
+    expect(snapshot.revision, 12);
+    expect(snapshot.categoryWrites, isTrue);
+    expect((snapshot.raw['folders'] as List).single['name'], '年度');
+
+    final result = await client.syncFilters(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+      filters: [
+        {'id': 'filter-1', 'name': '高优先级', 'mutationId': 'filter-edit-1'},
+      ],
+    );
+    expect(result['revision'], 13);
+    expect(requests.last.method, 'POST');
+    expect(requests.last.url.path, '/v1/filters/sync');
+    expect(
+      (jsonDecode(requests.last.body) as Map)['filters'][0]['mutationId'],
+      'filter-edit-1',
+    );
+  });
+
+  test(
+    'category write keeps server entity and code-specific conflict',
+    () async {
+      var call = 0;
+      final client = QinghuiSyncClient(
+        client: MockClient((request) async {
+          call += 1;
+          if (call == 1) {
+            return http.Response(
+              jsonEncode({
+                'revision': 5,
+                'entity': {
+                  'kind': 'category',
+                  'id': 'category-1',
+                  'version': 1,
+                  'data': {'name': '阅读', 'deleted': false},
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'CATEGORY_IN_USE',
+                'message': 'Category has tasks',
+              },
+            }),
+            409,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      final saved = await client.upsertOrganizer(
+        serverUrl: 'https://tasks.example.com',
+        token: 'secret',
+        deviceId: 'device-1',
+        kind: 'category',
+        documentId: 'category-1',
+        baseVersion: 0,
+        mutationId: 'category-create-1',
+        data: const {
+          'name': '阅读',
+          'color': '#4D6EF5',
+          'icon': '📚',
+          'deleted': false,
+        },
+      );
+      expect(saved.entity?['version'], 1);
+      expect(
+        () => client.upsertOrganizer(
+          serverUrl: 'https://tasks.example.com',
+          token: 'secret',
+          deviceId: 'device-1',
+          kind: 'category',
+          documentId: 'category-1',
+          baseVersion: 1,
+          mutationId: 'category-delete-1',
+          data: const {
+            'name': '阅读',
+            'color': '#4D6EF5',
+            'icon': '📚',
+            'deleted': true,
+          },
+        ),
+        throwsA(
+          isA<SyncApiException>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            409,
+          ),
+        ),
+      );
+    },
+  );
 }

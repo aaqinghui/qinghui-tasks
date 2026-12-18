@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 import '../repositories/task_repository.dart';
@@ -33,10 +34,19 @@ class BackupOrganizerEntry {
 }
 
 class BackupMetadata {
-  const BackupMetadata({required this.categories, required this.projects});
+  const BackupMetadata({
+    required this.categories,
+    required this.projects,
+    required this.folders,
+    required this.filters,
+    required this.tags,
+  });
 
   final List<TaskCategory> categories;
   final List<TaskProject> projects;
+  final List<ProjectFolder> folders;
+  final List<SavedTaskFilter> filters;
+  final List<TaskTag> tags;
 }
 
 class BackupService {
@@ -46,6 +56,7 @@ class BackupService {
   static const version = 1;
   static const maxBytes = 25 * 1024 * 1024;
   static const maxTasks = 100000;
+  static const _reservedBackupKeys = {'projectFolders', 'taskFilters'};
 
   final TaskRepository _repository;
 
@@ -54,19 +65,27 @@ class BackupService {
     if (tasks.length > maxTasks) {
       throw const BackupException('任务数量超过备份支持范围');
     }
+    final extras = _repository.readBackupExtras();
+    final savedFilters = _repository.listSavedFilters(includeDeleted: true);
+    final projectFolders = _repository.listProjectFolders();
+    final legacyFolders = extras['projectFolders'];
+    final legacyFilters = extras['taskFilters'];
     final root = <String, Object?>{
       'format': format,
       'version': version,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'tasks': tasks.map(_taskToBackup).toList(growable: false),
       'categories': _repository
-          .listCategories()
+          .listCategories(includeDeleted: true)
           .map(
             (category) => {
               'id': category.id,
               'name': category.name,
               'color': category.color,
               'icon': category.icon,
+              'version': category.version,
+              'updatedAt': category.updatedAt,
+              'deletedAt': category.deletedAt,
             },
           )
           .toList(growable: false),
@@ -79,15 +98,58 @@ class BackupService {
               'color': project.color,
               'icon': project.icon,
               'sort': project.sortOrder,
+              'folderId': project.folderId,
               'archived': project.archived,
+              'modifiedAt': project.updatedAt,
+              'tags': _repository
+                  .listTags(projectId: project.id)
+                  .map(
+                    (tag) => {
+                      'id': tag.id,
+                      'name': tag.name,
+                      'color': tag.color,
+                    },
+                  )
+                  .toList(growable: false),
             },
           )
           .toList(growable: false),
       'kanbanStatuses': const [],
-      'projectFolders': const [],
-      'taskFilters': const [],
+      'projectFolders': projectFolders.isNotEmpty
+          ? projectFolders
+                .map(
+                  (folder) => {
+                    'id': folder.id,
+                    'name': folder.name,
+                    'sort': folder.sortOrder,
+                    'parentId': folder.parentId,
+                    'icon': folder.icon,
+                    'collapsed': folder.collapsed,
+                  },
+                )
+                .toList(growable: false)
+          : legacyFolders is List
+          ? legacyFolders
+          : const [],
+      'taskFilters': savedFilters.isNotEmpty
+          ? savedFilters
+                .map(
+                  (filter) => {
+                    'id': filter.id,
+                    'name': filter.name,
+                    'criteria': filter.criteria.toJson(),
+                    'updatedAt': filter.updatedAt,
+                    'version': filter.version,
+                    'deleted': filter.deleted,
+                  },
+                )
+                .toList(growable: false)
+          : legacyFilters is List
+          ? legacyFilters
+          : const [],
     };
-    for (final entry in _repository.readBackupExtras().entries) {
+    for (final entry in extras.entries) {
+      if (_reservedBackupKeys.contains(entry.key)) continue;
       root[entry.key] = entry.value;
     }
     _overlayOrganizer(root);
@@ -106,12 +168,16 @@ class BackupService {
     return _repository.runInTransaction(() {
       _repository.saveBackupExtras(decoded.extras);
       for (final category in decoded.metadata.categories) {
-        _repository.ensureCategoryMetadata(
-          id: category.id,
-          name: category.name,
-          color: category.color,
-          icon: category.icon,
-        );
+        _repository.importCategory(category);
+      }
+      for (final folder in decoded.metadata.folders) {
+        _repository.importProjectFolder(folder);
+      }
+      for (final filter in decoded.metadata.filters) {
+        _repository.importSavedFilter(filter);
+      }
+      for (final tag in decoded.metadata.tags) {
+        _repository.importTagMetadata(tag);
       }
       for (final project in decoded.metadata.projects) {
         final inserted = _repository.ensureProjectMetadata(
@@ -120,6 +186,7 @@ class BackupService {
           color: project.color,
           sortOrder: project.sortOrder,
           archived: project.archived,
+          folderId: project.folderId,
         );
         if (inserted) _repository.enqueueImportedProject(project);
       }
@@ -170,13 +237,14 @@ class BackupService {
       metadata: BackupMetadata(
         categories: _categoriesFromBackup(decoded['categories']),
         projects: _projectsFromBackup(decoded['projects']),
+        folders: _foldersFromBackup(decoded['projectFolders']),
+        filters: _filtersFromBackup(decoded['taskFilters']),
+        tags: _tagsFromProjects(decoded['projects']),
       ),
       organizer: _organizerFromBackup(decoded),
       extras: {
         for (final key in const [
           'kanbanStatuses',
-          'projectFolders',
-          'taskFilters',
           'organizer',
           'dayPlans',
           'listTemplates',
@@ -502,6 +570,9 @@ class BackupService {
           name: name,
           color: data['color'] as String? ?? '#4D6EF5',
           icon: data['icon'] as String? ?? '',
+          version: _intValue(data['version']) ?? 1,
+          updatedAt: _intValue(data['updatedAt']) ?? 0,
+          deletedAt: _intValue(data['deletedAt']),
         ),
       );
     }
@@ -525,8 +596,98 @@ class BackupService {
           icon: data['icon'] as String? ?? '',
           sortOrder: _intValue(data['sort'] ?? data['sortOrder']) ?? 0,
           archived: data['archived'] == true,
+          folderId: data['folderId'] is String
+              ? data['folderId'] as String
+              : '',
+          updatedAt: _intValue(data['modifiedAt']) ?? 0,
         ),
       );
+    }
+    return result;
+  }
+
+  List<ProjectFolder> _foldersFromBackup(Object? raw) {
+    if (raw is! List) return const [];
+    final result = <ProjectFolder>[];
+    final seen = <String>{};
+    for (final value in raw) {
+      if (value is! Map) continue;
+      final data = Map<String, dynamic>.from(value);
+      final id = data['id'] as String? ?? '';
+      final name = (data['name'] as String? ?? '').trim();
+      if (id.isEmpty || name.isEmpty || !seen.add(id)) continue;
+      final rawIcon = (data['icon'] as String? ?? '').trim();
+      result.add(
+        ProjectFolder(
+          id: id,
+          name: name,
+          parentId: data['parentId'] is String
+              ? data['parentId'] as String
+              : '',
+          icon: rawIcon.isEmpty ? '📂' : rawIcon,
+          sortOrder: _intValue(data['sort'] ?? data['sortOrder']) ?? 0,
+          collapsed: data['collapsed'] == true,
+          version: _intValue(data['version']) ?? 1,
+          updatedAt: _intValue(data['updatedAt']) ?? 0,
+        ),
+      );
+    }
+    return result;
+  }
+
+  List<SavedTaskFilter> _filtersFromBackup(Object? raw) {
+    if (raw is! List) return const [];
+    final result = <SavedTaskFilter>[];
+    final seen = <String>{};
+    for (final value in raw) {
+      if (value is! Map) continue;
+      final data = Map<String, dynamic>.from(value);
+      final id = data['id'] as String? ?? '';
+      final name = (data['name'] as String? ?? '').trim();
+      if (id.isEmpty || name.isEmpty || !seen.add(id)) continue;
+      final rawCriteria = data['criteria'];
+      result.add(
+        SavedTaskFilter(
+          id: id,
+          name: name,
+          criteria: rawCriteria is Map
+              ? TaskFilterCriteria.fromJson(
+                  Map<String, dynamic>.from(rawCriteria),
+                )
+              : const TaskFilterCriteria(),
+          updatedAt: _intValue(data['updatedAt']) ?? 0,
+          version: _intValue(data['version']) ?? 1,
+          deleted: data['deleted'] == true,
+        ),
+      );
+    }
+    return result;
+  }
+
+  List<TaskTag> _tagsFromProjects(Object? raw) {
+    if (raw is! List) return const [];
+    final result = <TaskTag>[];
+    final seen = <String>{};
+    for (final value in raw.whereType<Map>()) {
+      final project = Map<String, dynamic>.from(value);
+      final projectId = project['id'] as String? ?? '';
+      final tags = project['tags'];
+      if (projectId.isEmpty || tags is! List) continue;
+      for (final tagValue in tags.whereType<Map>()) {
+        final tag = Map<String, dynamic>.from(tagValue);
+        final id = tag['id'] as String? ?? '';
+        final name = (tag['name'] as String? ?? '').trim();
+        if (id.isEmpty || name.isEmpty || !seen.add(id)) continue;
+        result.add(
+          TaskTag(
+            id: id,
+            projectId: projectId,
+            name: name,
+            color: tag['color'] as String? ?? '#4D6EF5',
+            deleted: tag['deleted'] == true,
+          ),
+        );
+      }
     }
     return result;
   }

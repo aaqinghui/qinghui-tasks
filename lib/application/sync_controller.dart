@@ -73,6 +73,7 @@ class SyncController extends Notifier<SyncViewState> {
   late TaskRepository _repository;
   late SharedPreferences _preferences;
   late QinghuiSyncClient _client;
+  bool _categoryWrites = false;
 
   @override
   SyncViewState build() {
@@ -175,12 +176,15 @@ class SyncController extends Notifier<SyncViewState> {
     }
     state = state.copyWith(syncing: true, message: '正在同步', error: '');
     try {
+      final metadataFirstPull = await _pullMetadata(token);
       final firstPull = await _pullAll(token);
       final organizerFirstPull = await _pullOrganizerAll(token);
       final pushed = await _pushPending(token);
       final organizerPushed = await _pushOrganizer(token);
+      final metadataPushed = await _pushMetadata(token);
       final secondPull = await _pullAll(token);
       final organizerSecondPull = await _pullOrganizerAll(token);
+      final metadataSecondPull = await _pullMetadata(token);
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
@@ -189,8 +193,8 @@ class SyncController extends Notifier<SyncViewState> {
         syncState: syncState,
         conflicts: _repository.listConflicts(),
         message:
-            '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull} 项，'
-            '推送 ${pushed.accepted + organizerPushed} 项'
+            '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull + metadataFirstPull + metadataSecondPull} 项，'
+            '推送 ${pushed.accepted + organizerPushed + metadataPushed} 项'
             '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}',
       );
     } on SyncConflictException catch (conflict) {
@@ -261,6 +265,33 @@ class SyncController extends Notifier<SyncViewState> {
       }
     }
     throw const SyncApiException('organizer 拉取分页超过安全上限');
+  }
+
+  Future<int> _pullMetadata(String token) async {
+    try {
+      final snapshot = await _client.fetchMetadata(
+        serverUrl: state.serverUrl,
+        token: token,
+        deviceId: state.deviceId,
+      );
+      _categoryWrites = snapshot.categoryWrites;
+      _repository.applyRemoteMetadata(snapshot.raw);
+      var count = 0;
+      for (final key in const [
+        'projects',
+        'categories',
+        'categoryTombstones',
+        'folders',
+        'filters',
+      ]) {
+        final value = snapshot.raw[key];
+        if (value is List) count += value.length;
+      }
+      return count;
+    } on SyncApiException catch (error) {
+      if (error.statusCode == 404 || error.statusCode == 405) return 0;
+      rethrow;
+    }
   }
 
   Future<_PushCounts> _pushPending(String token) async {
@@ -349,7 +380,7 @@ class SyncController extends Notifier<SyncViewState> {
           ? Map<String, dynamic>.from(payload)
           : <String, dynamic>{};
       try {
-        await _client.upsertOrganizer(
+        final result = await _client.upsertOrganizer(
           serverUrl: state.serverUrl,
           token: token,
           deviceId: state.deviceId,
@@ -360,6 +391,9 @@ class SyncController extends Notifier<SyncViewState> {
           data: data,
         );
         _repository.markOrganizerMutationsDone([mutationId]);
+        if (result.entity != null) {
+          _repository.applyRemoteOrganizerEntity(result.entity!);
+        }
         accepted++;
       } on SyncConflictException catch (conflict) {
         _repository.markOrganizerConflict(
@@ -368,6 +402,75 @@ class SyncController extends Notifier<SyncViewState> {
         );
         rethrow;
       }
+    }
+    return accepted;
+  }
+
+  Future<int> _pushMetadata(String token) async {
+    var accepted = 0;
+    if (_categoryWrites) {
+      for (final row in _repository.pendingMetadataMutations(
+        entityType: 'category',
+      )) {
+        try {
+          final data = row.payload;
+          final result = await _client.upsertOrganizer(
+            serverUrl: state.serverUrl,
+            token: token,
+            deviceId: state.deviceId,
+            kind: 'category',
+            documentId: row.entityId,
+            baseVersion: row.baseVersion,
+            mutationId: row.mutationId,
+            data: {
+              'name': data['name'] as String? ?? '',
+              'color': data['color'] as String? ?? '#4D6EF5',
+              'icon': data['icon'] as String? ?? '',
+              'deleted': data['deleted'] == true,
+            },
+          );
+          _repository.markMetadataMutationsDone([row.mutationId]);
+          if (result.entity != null) {
+            _repository.applyRemoteCategory(
+              result.entity!,
+              deleted: data['deleted'] == true,
+            );
+          }
+          accepted++;
+        } on SyncConflictException catch (conflict) {
+          _repository.markMetadataConflict(
+            row.mutationId,
+            conflict.conflicts.firstOrNull?['serverEntity'],
+          );
+          rethrow;
+        }
+      }
+    }
+    final pendingFilters = _repository.pendingMetadataMutations(
+      entityType: 'filter',
+    );
+    if (pendingFilters.isNotEmpty) {
+      final response = await _client.syncFilters(
+        serverUrl: state.serverUrl,
+        token: token,
+        deviceId: state.deviceId,
+        filters: [
+          for (final row in pendingFilters)
+            {...row.payload, 'mutationId': row.mutationId},
+        ],
+      );
+      _repository.markMetadataMutationsDone(
+        pendingFilters.map((row) => row.mutationId),
+      );
+      final rawFilters = response['filters'];
+      if (rawFilters is List) {
+        _repository.applyRemoteFilters(
+          rawFilters.whereType<Map>().map(
+            (value) => Map<String, dynamic>.from(value),
+          ),
+        );
+      }
+      accepted += pendingFilters.length;
     }
     return accepted;
   }

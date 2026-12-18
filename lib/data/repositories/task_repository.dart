@@ -28,6 +28,13 @@ class TaskRepository {
   T runInTransaction<T>(T Function() action) => _database.transaction(action);
 
   static const organizerKinds = {'dayPlan', 'listTemplate', 'boardColumns'};
+  static const organizerSyncKinds = {
+    'dayPlan',
+    'listTemplate',
+    'boardColumns',
+    'tag',
+  };
+  static const organizerStoredKinds = {...organizerKinds, 'tag'};
 
   List<Task> listActive() {
     final rows = _db.select('''
@@ -79,14 +86,22 @@ class TaskRepository {
             icon: row['icon'] as String? ?? '',
             sortOrder: row['sort_order'] as int,
             archived: (row['archived'] as int) == 1,
+            folderId: row['folder_id'] as String? ?? '',
+            version: row['version'] as int? ?? 1,
+            updatedAt: row['updated_at'] as int? ?? 0,
+            dirty: (row['dirty'] as int? ?? 0) == 1,
+            folderDirty: (row['folder_dirty'] as int? ?? 0) == 1,
           ),
         )
         .toList(growable: false);
   }
 
-  List<TaskCategory> listCategories() {
+  List<TaskCategory> listCategories({bool includeDeleted = false}) {
     final rows = _db.select(
-      'SELECT * FROM categories ORDER BY sort_order ASC, name ASC',
+      includeDeleted
+          ? 'SELECT * FROM categories ORDER BY sort_order ASC, name ASC'
+          : 'SELECT * FROM categories WHERE deleted_at IS NULL '
+                'ORDER BY sort_order ASC, name ASC',
     );
     return rows
         .map(
@@ -96,19 +111,552 @@ class TaskRepository {
             color: row['color'] as String,
             icon: row['icon'] as String,
             sortOrder: row['sort_order'] as int,
+            version: row['version'] as int? ?? 1,
+            updatedAt: row['updated_at'] as int? ?? 0,
+            deletedAt: row['deleted_at'] as int?,
+            dirty: (row['dirty'] as int? ?? 0) == 1,
           ),
         )
         .toList(growable: false);
+  }
+
+  List<ProjectFolder> listProjectFolders({bool includeDeleted = false}) {
+    final rows = _db.select(
+      includeDeleted
+          ? 'SELECT * FROM project_folders ORDER BY sort_order ASC, name ASC, id ASC'
+          : 'SELECT * FROM project_folders WHERE deleted_at IS NULL '
+                'ORDER BY sort_order ASC, name ASC, id ASC',
+    );
+    return rows
+        .map(
+          (row) => ProjectFolder(
+            id: row['id'] as String,
+            name: row['name'] as String,
+            parentId: row['parent_id'] as String? ?? '',
+            icon: row['icon'] as String? ?? '📂',
+            sortOrder: row['sort_order'] as int? ?? 0,
+            collapsed: (row['collapsed'] as int? ?? 0) == 1,
+            version: row['version'] as int? ?? 1,
+            updatedAt: row['updated_at'] as int? ?? 0,
+            dirty: (row['dirty'] as int? ?? 0) == 1,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  List<TaskTag> listTags({String? projectId, bool includeDeleted = false}) {
+    final result = <TaskTag>[];
+    for (final document in listOrganizerDocuments(
+      'tag',
+      includeDeleted: includeDeleted,
+    )) {
+      final data = document.data;
+      final id = data['id'] is String ? data['id'] as String : document.id;
+      final name = (data['name'] as String? ?? '').trim();
+      final tagProjectId = data['projectId'] as String? ?? '';
+      if (id.isEmpty || name.isEmpty || tagProjectId.isEmpty) continue;
+      if (projectId != null && tagProjectId != projectId) continue;
+      result.add(
+        TaskTag(
+          id: id,
+          projectId: tagProjectId,
+          name: name,
+          color: data['color'] as String? ?? '#4D6EF5',
+          version: document.version,
+          deleted: document.deleted || data['deleted'] == true,
+        ),
+      );
+    }
+    result.sort((left, right) {
+      final byName = left.name.toLowerCase().compareTo(
+        right.name.toLowerCase(),
+      );
+      return byName != 0 ? byName : left.id.compareTo(right.id);
+    });
+    return result;
+  }
+
+  List<SavedTaskFilter> listSavedFilters({bool includeDeleted = false}) {
+    final rows = _db.select(
+      includeDeleted
+          ? 'SELECT * FROM saved_task_filters ORDER BY name COLLATE NOCASE ASC, id ASC'
+          : 'SELECT * FROM saved_task_filters WHERE deleted = 0 '
+                'ORDER BY name COLLATE NOCASE ASC, id ASC',
+    );
+    final result = <SavedTaskFilter>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row['criteria_json'] as String);
+        if (decoded is! Map) continue;
+        result.add(
+          SavedTaskFilter(
+            id: row['id'] as String,
+            name: row['name'] as String,
+            criteria: TaskFilterCriteria.fromJson(
+              Map<String, dynamic>.from(decoded),
+            ),
+            updatedAt: row['updated_at'] as int,
+            version: row['version'] as int? ?? 1,
+            deleted: (row['deleted'] as int? ?? 0) == 1,
+            dirty: (row['dirty'] as int? ?? 0) == 1,
+          ),
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+    return result;
+  }
+
+  ProjectFolder? findProjectFolder(String id, {bool includeDeleted = false}) {
+    final rows = _db.select(
+      includeDeleted
+          ? 'SELECT * FROM project_folders WHERE id = ?'
+          : 'SELECT * FROM project_folders WHERE id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    return listProjectFolders(
+      includeDeleted: includeDeleted,
+    ).where((folder) => folder.id == id).firstOrNull;
+  }
+
+  ProjectFolder saveProjectFolder({
+    String? id,
+    required String name,
+    String parentId = '',
+    String icon = '📂',
+    int? sortOrder,
+    bool? collapsed,
+  }) {
+    final normalized = name.trim();
+    if (normalized.isEmpty || normalized.runes.length > 80) {
+      throw const TaskValidationException('文件夹名称需为 1 到 80 个字符');
+    }
+    final normalizedIcon = icon.trim().isEmpty ? '📂' : icon.trim();
+    final existing = id == null ? null : findProjectFolder(id);
+    final folderId = existing?.id ?? id ?? _uuid.v4();
+    if (id != null && existing == null) {
+      throw const TaskValidationException('文件夹不存在');
+    }
+    final nextParent = parentId.trim();
+    if (nextParent == folderId) {
+      throw const TaskValidationException('文件夹不能包含自身');
+    }
+    if (nextParent.isNotEmpty) {
+      final parent = findProjectFolder(nextParent);
+      if (parent == null) {
+        throw const TaskValidationException('上级文件夹不存在');
+      }
+      var cursor = parent;
+      final visited = <String>{};
+      while (cursor.parentId.isNotEmpty && visited.add(cursor.id)) {
+        if (cursor.parentId == folderId) {
+          throw const TaskValidationException('文件夹不能移动到自己的子文件夹');
+        }
+        final ancestor = findProjectFolder(cursor.parentId);
+        if (ancestor == null) break;
+        cursor = ancestor;
+      }
+    }
+    final duplicate = listProjectFolders().any(
+      (folder) =>
+          folder.id != folderId &&
+          folder.parentId == nextParent &&
+          folder.name.toLowerCase() == normalized.toLowerCase(),
+    );
+    if (duplicate) throw const TaskValidationException('同一层级已有同名文件夹');
+    final nextSort =
+        sortOrder ??
+        existing?.sortOrder ??
+        (_db
+                    .select(
+                      'SELECT coalesce(max(sort_order), 0) AS value FROM project_folders',
+                    )
+                    .single['value']
+                as int) +
+            10;
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    _db.execute(
+      '''
+      INSERT INTO project_folders(
+        id, parent_id, name, icon, sort_order, collapsed, version,
+        updated_at, dirty, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL)
+      ON CONFLICT(id) DO UPDATE SET
+        parent_id = excluded.parent_id,
+        name = excluded.name,
+        icon = excluded.icon,
+        sort_order = excluded.sort_order,
+        collapsed = excluded.collapsed,
+        version = excluded.version,
+        updated_at = excluded.updated_at,
+        dirty = 1,
+        deleted_at = NULL
+      ''',
+      [
+        folderId,
+        nextParent,
+        normalized,
+        normalizedIcon,
+        nextSort,
+        (collapsed ?? existing?.collapsed ?? false) ? 1 : 0,
+        (existing?.version ?? 0) + 1,
+        now,
+      ],
+    );
+    return ProjectFolder(
+      id: folderId,
+      name: normalized,
+      parentId: nextParent,
+      icon: normalizedIcon,
+      sortOrder: nextSort,
+      collapsed: collapsed ?? existing?.collapsed ?? false,
+      version: (existing?.version ?? 0) + 1,
+      updatedAt: now,
+      dirty: true,
+    );
+  }
+
+  void deleteProjectFolder(String id) {
+    final existing = findProjectFolder(id);
+    if (existing == null) return;
+    _database.transaction(() {
+      _db.execute(
+        "UPDATE project_folders SET parent_id = '' WHERE parent_id = ?",
+        [id],
+      );
+      _db.execute(
+        "UPDATE projects SET folder_id = '', folder_dirty = 1 WHERE folder_id = ?",
+        [id],
+      );
+      _db.execute('DELETE FROM project_folders WHERE id = ?', [id]);
+    });
+  }
+
+  ProjectFolder toggleProjectFolderCollapsed(String id, bool collapsed) {
+    final existing = findProjectFolder(id);
+    if (existing == null) {
+      throw const TaskValidationException('文件夹不存在');
+    }
+    _db.execute(
+      'UPDATE project_folders SET collapsed = ?, dirty = 1, updated_at = ? WHERE id = ?',
+      [collapsed ? 1 : 0, _clock().toUtc().millisecondsSinceEpoch, id],
+    );
+    return existing.copyWith(collapsed: collapsed, dirty: true);
+  }
+
+  TaskCategory createCategory({
+    required String name,
+    String color = '#4D6EF5',
+    String icon = '📌',
+  }) {
+    final normalized = _validateCategoryName(name);
+    _validateColor(color, '分类颜色格式无效');
+    final normalizedIcon = icon.trim();
+    if (normalizedIcon.runes.length > 16) {
+      throw const TaskValidationException('分类图标最多 16 个字符');
+    }
+    final duplicate = listCategories().any(
+      (category) => category.name.toLowerCase() == normalized.toLowerCase(),
+    );
+    if (duplicate) throw const TaskValidationException('已有同名分类');
+    final id = _uuid.v4();
+    final sortOrder =
+        (_db
+                .select(
+                  'SELECT coalesce(max(sort_order), 0) AS value FROM categories',
+                )
+                .single['value']
+            as int) +
+        10;
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final category = TaskCategory(
+      id: id,
+      name: normalized,
+      color: color,
+      icon: normalizedIcon,
+      sortOrder: sortOrder,
+      version: 1,
+      updatedAt: now,
+      dirty: true,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        INSERT INTO categories(
+          id, name, color, icon, sort_order, version, updated_at, dirty
+        ) VALUES (?, ?, ?, ?, ?, 1, ?, 1)
+        ''',
+        [id, normalized, color, normalizedIcon, sortOrder, now],
+      );
+      _enqueueCategoryMutation(category, deleted: false);
+    });
+    return category;
+  }
+
+  TaskCategory updateCategory(
+    String id, {
+    String? name,
+    String? color,
+    String? icon,
+  }) {
+    final existing = listCategories(
+      includeDeleted: true,
+    ).where((category) => category.id == id && !category.deleted).firstOrNull;
+    if (existing == null) {
+      throw const TaskValidationException('分类不存在');
+    }
+    final normalized = _validateCategoryName(name ?? existing.name);
+    final nextColor = color ?? existing.color;
+    _validateColor(nextColor, '分类颜色格式无效');
+    final normalizedIcon = (icon ?? existing.icon).trim();
+    if (normalizedIcon.runes.length > 16) {
+      throw const TaskValidationException('分类图标最多 16 个字符');
+    }
+    final duplicate = listCategories().any(
+      (category) =>
+          category.id != id &&
+          category.name.toLowerCase() == normalized.toLowerCase(),
+    );
+    if (duplicate) throw const TaskValidationException('已有同名分类');
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final updated = existing.copyWith(
+      name: normalized,
+      color: nextColor,
+      icon: normalizedIcon,
+      version: existing.version + 1,
+      updatedAt: now,
+      dirty: true,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        UPDATE categories
+        SET name = ?, color = ?, icon = ?, version = ?, updated_at = ?,
+            dirty = 1, deleted_at = NULL
+        WHERE id = ?
+        ''',
+        [normalized, nextColor, normalizedIcon, updated.version, now, id],
+      );
+      _enqueueCategoryMutation(updated, deleted: false);
+    });
+    return updated;
+  }
+
+  TaskCategory deleteCategory(String id) {
+    final existing = listCategories(
+      includeDeleted: true,
+    ).where((category) => category.id == id && !category.deleted).firstOrNull;
+    if (existing == null) {
+      throw const TaskValidationException('分类不存在');
+    }
+    final inUse = _db.select(
+      'SELECT 1 FROM tasks WHERE category_id = ? AND deleted_at IS NULL LIMIT 1',
+      [id],
+    ).isNotEmpty;
+    if (inUse) {
+      throw const TaskValidationException('仍有任务使用此分类，请先调整任务分类');
+    }
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final deleted = existing.copyWith(
+      version: existing.version + 1,
+      updatedAt: now,
+      deletedAt: now,
+      dirty: true,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        UPDATE categories
+        SET version = ?, updated_at = ?, deleted_at = ?, dirty = 1
+        WHERE id = ?
+        ''',
+        [deleted.version, now, now, id],
+      );
+      _enqueueCategoryMutation(deleted, deleted: true);
+    });
+    return deleted;
+  }
+
+  SavedTaskFilter saveSavedFilter({
+    String? id,
+    required String name,
+    required TaskFilterCriteria criteria,
+  }) {
+    final normalized = name.trim();
+    if (normalized.isEmpty || normalized.runes.length > 120) {
+      throw const TaskValidationException('筛选器名称需为 1 到 120 个字符');
+    }
+    final existing = id == null
+        ? null
+        : listSavedFilters(
+            includeDeleted: true,
+          ).where((filter) => filter.id == id).firstOrNull;
+    if (id != null && (existing == null || existing.deleted)) {
+      throw const TaskValidationException('筛选器不存在');
+    }
+    final filterId = existing?.id ?? id ?? 'filter_${_uuid.v4()}';
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final updatedAt = now > (existing?.updatedAt ?? 0)
+        ? now
+        : (existing?.updatedAt ?? 0) + 1;
+    final filter = SavedTaskFilter(
+      id: filterId,
+      name: normalized,
+      criteria: criteria,
+      updatedAt: updatedAt,
+      version: (existing?.version ?? 0) + 1,
+      dirty: true,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        INSERT INTO saved_task_filters(
+          id, name, criteria_json, updated_at, version, deleted, dirty
+        ) VALUES (?, ?, ?, ?, ?, 0, 1)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          criteria_json = excluded.criteria_json,
+          updated_at = excluded.updated_at,
+          version = excluded.version,
+          deleted = 0,
+          dirty = 1
+        ''',
+        [
+          filter.id,
+          filter.name,
+          jsonEncode(criteria.toJson()),
+          filter.updatedAt,
+          filter.version,
+        ],
+      );
+      _enqueueFilterMutation(filter);
+    });
+    return filter;
+  }
+
+  SavedTaskFilter deleteSavedFilter(String id) {
+    final existing = listSavedFilters(
+      includeDeleted: true,
+    ).where((filter) => filter.id == id && !filter.deleted).firstOrNull;
+    if (existing == null) {
+      throw const TaskValidationException('筛选器不存在');
+    }
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final deleted = existing.copyWith(
+      updatedAt: now > existing.updatedAt ? now : existing.updatedAt + 1,
+      version: existing.version + 1,
+      deleted: true,
+      dirty: true,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        UPDATE saved_task_filters
+        SET name = ?, criteria_json = ?, updated_at = ?, version = ?,
+            deleted = 1, dirty = 1
+        WHERE id = ?
+        ''',
+        [
+          deleted.name,
+          jsonEncode(deleted.criteria.toJson()),
+          deleted.updatedAt,
+          deleted.version,
+          id,
+        ],
+      );
+      _enqueueFilterMutation(deleted);
+    });
+    return deleted;
+  }
+
+  TaskTag saveTag({
+    String? id,
+    required String projectId,
+    required String name,
+    String color = '#4D6EF5',
+  }) {
+    final normalized = name.trim();
+    if (normalized.isEmpty || normalized.runes.length > 120) {
+      throw const TaskValidationException('标签名称需为 1 到 120 个字符');
+    }
+    _validateColor(color, '标签颜色格式无效');
+    final projectExists = _db.select('SELECT 1 FROM projects WHERE id = ?', [
+      projectId,
+    ]).isNotEmpty;
+    if (!projectExists) throw const TaskValidationException('所属清单不存在');
+    final existing = id == null
+        ? null
+        : findOrganizerDocument('tag', id, includeDeleted: true);
+    if (id != null && existing == null) {
+      throw const TaskValidationException('标签不存在');
+    }
+    final duplicate = listTags(projectId: projectId).any(
+      (tag) =>
+          tag.id != (id ?? '') &&
+          tag.name.toLowerCase() == normalized.toLowerCase(),
+    );
+    if (duplicate) throw const TaskValidationException('该清单已有同名标签');
+    final tagId = id ?? _uuid.v4();
+    final data = <String, dynamic>{
+      'projectId': projectId,
+      'name': normalized,
+      'color': color,
+      'deleted': false,
+    };
+    final saved = saveOrganizerDocument(
+      kind: 'tag',
+      id: tagId,
+      data: data,
+      deleted: false,
+    );
+    return TaskTag(
+      id: tagId,
+      projectId: projectId,
+      name: normalized,
+      color: color,
+      version: saved.version,
+    );
+  }
+
+  TaskTag deleteTag(String id) {
+    final existing = findOrganizerDocument('tag', id, includeDeleted: true);
+    final data = existing?.data;
+    if (existing == null || data == null || data['deleted'] == true) {
+      throw const TaskValidationException('标签不存在');
+    }
+    final deletedData = {...data, 'deleted': true};
+    final saved = saveOrganizerDocument(
+      kind: 'tag',
+      id: id,
+      data: deletedData,
+      deleted: true,
+    );
+    return TaskTag(
+      id: id,
+      projectId: data['projectId'] as String? ?? '',
+      name: data['name'] as String? ?? '',
+      color: data['color'] as String? ?? '#4D6EF5',
+      version: saved.version,
+      deleted: true,
+    );
   }
 
   TaskProject createProject({
     required String name,
     String color = '#4D6EF5',
     String icon = '',
+    String folderId = '',
   }) {
     final normalized = name.trim();
     if (normalized.isEmpty) {
       throw const TaskValidationException('清单名称不能为空');
+    }
+    final normalizedFolderId = folderId.trim();
+    if (normalizedFolderId.isNotEmpty &&
+        findProjectFolder(normalizedFolderId) == null) {
+      throw const TaskValidationException('所选文件夹不存在');
     }
     final duplicate = _db.select(
       'SELECT 1 FROM projects WHERE lower(name) = lower(?) AND archived = 0',
@@ -130,12 +678,19 @@ class TaskRepository {
       color: color,
       icon: icon,
       sortOrder: maxOrder + 10,
+      folderId: normalizedFolderId,
+      folderDirty: normalizedFolderId.isNotEmpty,
     );
     final now = _clock().toUtc().millisecondsSinceEpoch;
     final mutationId = _uuid.v4();
     _database.transaction(() {
       _db.execute(
-        'INSERT INTO projects(id, name, color, icon, sort_order, archived, version, dirty, updated_at) VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?)',
+        '''
+        INSERT INTO projects(
+          id, name, color, icon, sort_order, archived, version, dirty,
+          updated_at, folder_id, folder_dirty
+        ) VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?, ?, ?)
+        ''',
         [
           project.id,
           project.name,
@@ -143,6 +698,8 @@ class TaskRepository {
           project.icon,
           project.sortOrder,
           now,
+          project.folderId,
+          project.folderDirty ? 1 : 0,
         ],
       );
       _db.execute(
@@ -175,6 +732,7 @@ class TaskRepository {
     String? name,
     String? color,
     bool? archived,
+    String? folderId,
   }) {
     final rows = _db.select('SELECT * FROM projects WHERE id = ?', [id]);
     if (rows.isEmpty) {
@@ -201,6 +759,14 @@ class TaskRepository {
       throw const TaskValidationException('清单颜色格式无效');
     }
     final nextArchived = archived ?? ((row['archived'] as int) == 1);
+    final currentFolderId = row['folder_id'] as String? ?? '';
+    final nextFolderId = folderId?.trim() ?? currentFolderId;
+    if (nextFolderId.isNotEmpty && findProjectFolder(nextFolderId) == null) {
+      throw const TaskValidationException('所选文件夹不存在');
+    }
+    final folderChanged = nextFolderId != currentFolderId;
+    final nextFolderDirty =
+        (row['folder_dirty'] as int? ?? 0) == 1 || folderChanged;
     if (!nextArchived) {
       final duplicate = _db.select(
         'SELECT 1 FROM projects WHERE lower(name) = lower(?) '
@@ -211,6 +777,31 @@ class TaskRepository {
     }
     final baseVersion = row['version'] as int;
     final now = _clock().toUtc().millisecondsSinceEpoch;
+    final remoteContentChanged =
+        normalizedName != (row['name'] as String) ||
+        nextColor != (row['color'] as String) ||
+        nextArchived != ((row['archived'] as int) == 1);
+    if (!remoteContentChanged) {
+      if (folderChanged) {
+        _db.execute(
+          'UPDATE projects SET folder_id = ?, folder_dirty = 1 WHERE id = ?',
+          [nextFolderId, id],
+        );
+      }
+      return TaskProject(
+        id: id,
+        name: normalizedName,
+        color: nextColor,
+        icon: row['icon'] as String? ?? '',
+        sortOrder: row['sort_order'] as int,
+        archived: nextArchived,
+        folderId: nextFolderId,
+        version: baseVersion,
+        updatedAt: row['updated_at'] as int? ?? 0,
+        dirty: (row['dirty'] as int? ?? 0) == 1,
+        folderDirty: nextFolderDirty,
+      );
+    }
     final mutationId = _uuid.v4();
     final payload = {
       'id': id,
@@ -226,7 +817,7 @@ class TaskRepository {
         '''
         UPDATE projects
         SET name = ?, color = ?, archived = ?, version = ?, dirty = 1,
-            updated_at = ?
+            updated_at = ?, folder_id = ?, folder_dirty = ?
         WHERE id = ?
         ''',
         [
@@ -235,6 +826,8 @@ class TaskRepository {
           nextArchived ? 1 : 0,
           baseVersion + 1,
           now,
+          nextFolderId,
+          nextFolderDirty ? 1 : 0,
           id,
         ],
       );
@@ -254,6 +847,11 @@ class TaskRepository {
       icon: row['icon'] as String? ?? '',
       sortOrder: row['sort_order'] as int,
       archived: nextArchived,
+      folderId: nextFolderId,
+      version: baseVersion + 1,
+      updatedAt: now,
+      dirty: true,
+      folderDirty: nextFolderDirty,
     );
   }
 
@@ -263,6 +861,7 @@ class TaskRepository {
     String color = '#4772FA',
     int sortOrder = 0,
     bool archived = false,
+    String folderId = '',
   }) {
     if (id.isEmpty || name.trim().isEmpty) return false;
     final existed = _db.select('SELECT 1 FROM projects WHERE id = ?', [
@@ -270,15 +869,19 @@ class TaskRepository {
     ]).isNotEmpty;
     _db.execute(
       '''
-      INSERT INTO projects(id, name, color, icon, sort_order, archived)
-      VALUES (?, ?, ?, '', ?, ?)
+      INSERT INTO projects(
+        id, name, color, icon, sort_order, archived, folder_id
+      )
+      VALUES (?, ?, ?, '', ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = CASE WHEN projects.name = projects.id THEN excluded.name ELSE projects.name END,
         color = CASE WHEN projects.name = projects.id THEN excluded.color ELSE projects.color END,
         sort_order = CASE WHEN projects.id = 'inbox' THEN projects.sort_order ELSE excluded.sort_order END,
-        archived = CASE WHEN projects.id = 'inbox' THEN 0 ELSE excluded.archived END
+        archived = CASE WHEN projects.id = 'inbox' THEN 0 ELSE excluded.archived END,
+        folder_id = CASE WHEN projects.id = 'inbox' OR projects.folder_dirty = 1
+          THEN projects.folder_id ELSE excluded.folder_id END
       ''',
-      [id, name.trim(), color, sortOrder, archived ? 1 : 0],
+      [id, name.trim(), color, sortOrder, archived ? 1 : 0, folderId],
     );
     return !existed;
   }
@@ -334,6 +937,506 @@ class TaskRepository {
       VALUES (?, ?, ?, ?, 99)
       ''',
       [id, name.trim(), color, icon],
+    );
+  }
+
+  void importProjectFolder(ProjectFolder folder) {
+    if (folder.id.isEmpty || folder.name.trim().isEmpty) return;
+    _db.execute(
+      '''
+      INSERT INTO project_folders(
+        id, parent_id, name, icon, sort_order, collapsed, version,
+        updated_at, dirty, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL)
+      ON CONFLICT(id) DO NOTHING
+      ''',
+      [
+        folder.id,
+        folder.parentId,
+        folder.name.trim(),
+        folder.icon.trim().isEmpty ? '📂' : folder.icon.trim(),
+        folder.sortOrder,
+        folder.collapsed ? 1 : 0,
+        folder.version,
+        folder.updatedAt,
+      ],
+    );
+  }
+
+  void importCategory(TaskCategory category) {
+    if (category.id.isEmpty || category.name.trim().isEmpty) return;
+    final rows = _db.select('SELECT * FROM categories WHERE id = ?', [
+      category.id,
+    ]);
+    if (rows.isNotEmpty) {
+      final row = rows.single;
+      final locallyEdited =
+          (row['dirty'] as int? ?? 0) == 1 ||
+          (row['updated_at'] as int? ?? 0) > 0;
+      if (locallyEdited) return;
+    }
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final imported = category.copyWith(
+      updatedAt: category.updatedAt > 0 ? category.updatedAt : now,
+      dirty: true,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        INSERT INTO categories(
+          id, name, color, icon, sort_order, version, updated_at, deleted_at,
+          dirty
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          color = excluded.color,
+          icon = excluded.icon,
+          version = excluded.version,
+          updated_at = excluded.updated_at,
+          deleted_at = excluded.deleted_at,
+          dirty = excluded.dirty
+        ''',
+        [
+          imported.id,
+          imported.name.trim(),
+          imported.color,
+          imported.icon,
+          imported.sortOrder,
+          imported.version < 1 ? 1 : imported.version,
+          imported.updatedAt,
+          imported.deletedAt,
+          imported.deleted ? 0 : 1,
+        ],
+      );
+      if (!imported.deleted) {
+        _enqueueCategoryMutation(imported, deleted: false);
+      }
+    });
+  }
+
+  void importSavedFilter(SavedTaskFilter filter) {
+    if (filter.id.isEmpty || filter.name.trim().isEmpty) return;
+    final existing = _db.select(
+      'SELECT 1 FROM saved_task_filters WHERE id = ?',
+      [filter.id],
+    ).isNotEmpty;
+    if (existing) return;
+    _database.transaction(() {
+      _db.execute(
+        '''
+        INSERT INTO saved_task_filters(
+          id, name, criteria_json, updated_at, version, deleted, dirty
+        ) VALUES (?, ?, ?, ?, ?, ?, 1)
+        ''',
+        [
+          filter.id,
+          filter.name.trim(),
+          jsonEncode(filter.criteria.toJson()),
+          filter.updatedAt > 0
+              ? filter.updatedAt
+              : _clock().toUtc().millisecondsSinceEpoch,
+          filter.version < 1 ? 1 : filter.version,
+          filter.deleted ? 1 : 0,
+        ],
+      );
+      if (!filter.deleted) _enqueueFilterMutation(filter);
+    });
+  }
+
+  void importTagMetadata(TaskTag tag) {
+    if (tag.id.isEmpty || tag.projectId.isEmpty || tag.name.trim().isEmpty) {
+      return;
+    }
+    if (findOrganizerDocument('tag', tag.id, includeDeleted: true) != null) {
+      return;
+    }
+    saveOrganizerDocument(
+      kind: 'tag',
+      id: tag.id,
+      data: {
+        'projectId': tag.projectId,
+        'name': tag.name.trim(),
+        'color': tag.color,
+        'deleted': tag.deleted,
+      },
+      deleted: tag.deleted,
+    );
+  }
+
+  void applyRemoteMetadata(Map<String, dynamic> metadata) {
+    _database.transaction(() {
+      final projects = metadata['projects'];
+      if (projects is List) {
+        for (final raw in projects.whereType<Map>()) {
+          final project = Map<String, dynamic>.from(raw);
+          _applyRemoteProjectMetadata(project);
+          final tags = project['tags'];
+          if (tags is List) {
+            for (final tagRaw in tags.whereType<Map>()) {
+              _applyRemoteTagMetadata(
+                Map<String, dynamic>.from(tagRaw),
+                projectId: project['id'] as String? ?? '',
+              );
+            }
+          }
+        }
+      }
+      final categories = metadata['categories'];
+      if (categories is List) {
+        for (final raw in categories.whereType<Map>()) {
+          _applyRemoteCategory(Map<String, dynamic>.from(raw), deleted: false);
+        }
+      }
+      final tombstones = metadata['categoryTombstones'];
+      if (tombstones is List) {
+        for (final raw in tombstones.whereType<Map>()) {
+          _applyRemoteCategory(Map<String, dynamic>.from(raw), deleted: true);
+        }
+      }
+      final folders = metadata['folders'];
+      if (folders is List) {
+        for (final raw in folders.whereType<Map>()) {
+          _applyRemoteFolder(Map<String, dynamic>.from(raw));
+        }
+      }
+      final filters = metadata['filters'];
+      if (filters is List) {
+        for (final raw in filters.whereType<Map>()) {
+          _applyRemoteFilter(Map<String, dynamic>.from(raw));
+        }
+      }
+    });
+  }
+
+  void applyRemoteCategory(
+    Map<String, dynamic> entity, {
+    required bool deleted,
+  }) {
+    _database.transaction(() => _applyRemoteCategory(entity, deleted: deleted));
+  }
+
+  void applyRemoteFilters(Iterable<Map<String, dynamic>> filters) {
+    _database.transaction(() {
+      for (final filter in filters) {
+        _applyRemoteFilter(filter);
+      }
+    });
+  }
+
+  void _applyRemoteProjectMetadata(Map<String, dynamic> entity) {
+    final id = entity['id'] as String? ?? '';
+    final name = (entity['name'] as String? ?? '').trim();
+    if (id.isEmpty || name.isEmpty) return;
+    final pending = _db.select(
+      "SELECT 1 FROM project_outbox WHERE project_id = ? "
+      "AND state IN ('pending', 'conflict') LIMIT 1",
+      [id],
+    ).isNotEmpty;
+    if (pending) return;
+    final existingRows = _db.select('SELECT * FROM projects WHERE id = ?', [
+      id,
+    ]);
+    final remoteModifiedAt = entity['modifiedAt'] is num
+        ? (entity['modifiedAt'] as num).toInt()
+        : _clock().toUtc().millisecondsSinceEpoch;
+    final remoteVersion = entity['version'] is num
+        ? (entity['version'] as num).toInt()
+        : 1;
+    final color = _normalizedColor(entity['color'] as String?, '#4772FA');
+    final archived = entity['archived'] == true;
+    final remoteFolder = entity['folderId'] is String
+        ? entity['folderId'] as String
+        : '';
+    final remoteSort = entity['sort'] is num
+        ? (entity['sort'] as num).toInt()
+        : null;
+    if (existingRows.isEmpty) {
+      final maxOrder =
+          _db
+                  .select(
+                    'SELECT coalesce(max(sort_order), 0) AS value FROM projects',
+                  )
+                  .single['value']
+              as int;
+      _db.execute(
+        '''
+        INSERT INTO projects(
+          id, name, color, icon, sort_order, archived, version, dirty,
+          updated_at, folder_id, folder_dirty
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0)
+        ''',
+        [
+          id,
+          name,
+          color,
+          entity['icon'] as String? ?? '',
+          remoteSort ?? maxOrder + 10,
+          archived ? 1 : 0,
+          remoteVersion,
+          remoteModifiedAt,
+          remoteFolder,
+        ],
+      );
+      return;
+    }
+    final row = existingRows.single;
+    final localUpdatedAt = row['updated_at'] as int? ?? 0;
+    final localVersion = row['version'] as int? ?? 0;
+    if (localUpdatedAt > remoteModifiedAt ||
+        (localUpdatedAt == remoteModifiedAt && localVersion > remoteVersion)) {
+      return;
+    }
+    final keepFolder = (row['folder_dirty'] as int? ?? 0) == 1;
+    _db.execute(
+      '''
+      UPDATE projects
+      SET name = ?, color = ?, icon = ?, sort_order = ?, archived = ?,
+          version = ?, updated_at = ?, dirty = 0,
+          folder_id = CASE WHEN ? = 1 THEN folder_id ELSE ? END
+      WHERE id = ?
+      ''',
+      [
+        name,
+        color,
+        entity['icon'] as String? ?? row['icon'] as String? ?? '',
+        id == 'inbox'
+            ? row['sort_order'] as int
+            : remoteSort ?? row['sort_order'] as int,
+        id == 'inbox' ? 0 : (archived ? 1 : 0),
+        remoteVersion,
+        remoteModifiedAt,
+        keepFolder ? 1 : 0,
+        remoteFolder,
+        id,
+      ],
+    );
+  }
+
+  void _applyRemoteTagMetadata(
+    Map<String, dynamic> entity, {
+    required String projectId,
+  }) {
+    final id = entity['id'] as String? ?? '';
+    final name = (entity['name'] as String? ?? '').trim();
+    if (id.isEmpty || projectId.isEmpty || name.isEmpty) return;
+    final pending = _db.select(
+      "SELECT 1 FROM organizer_outbox WHERE kind = 'tag' AND document_id = ? "
+      "AND state IN ('pending', 'conflict') LIMIT 1",
+      [id],
+    ).isNotEmpty;
+    if (pending) return;
+    final version = entity['version'] is num
+        ? (entity['version'] as num).toInt()
+        : 1;
+    final modifiedAt = entity['modifiedAt'] is num
+        ? (entity['modifiedAt'] as num).toInt()
+        : _clock().toUtc().millisecondsSinceEpoch;
+    final existing = findOrganizerDocument('tag', id, includeDeleted: true);
+    if (existing != null) {
+      final existingAt = existing.updatedAt.millisecondsSinceEpoch;
+      if (existingAt > modifiedAt ||
+          (existingAt == modifiedAt && existing.version > version)) {
+        return;
+      }
+    }
+    final data = {
+      'id': id,
+      'projectId': projectId,
+      'name': name,
+      'color': _normalizedColor(entity['color'] as String?, '#4D6EF5'),
+      'deleted': entity['deleted'] == true,
+    };
+    _db.execute(
+      '''
+      INSERT INTO organizer_documents(
+        kind, id, data_json, version, updated_at, dirty, deleted
+      ) VALUES ('tag', ?, ?, ?, ?, 0, ?)
+      ON CONFLICT(kind, id) DO UPDATE SET
+        data_json = excluded.data_json,
+        version = excluded.version,
+        updated_at = excluded.updated_at,
+        dirty = 0,
+        deleted = excluded.deleted
+      ''',
+      [
+        id,
+        jsonEncode(data),
+        version,
+        modifiedAt,
+        entity['deleted'] == true ? 1 : 0,
+      ],
+    );
+  }
+
+  void _applyRemoteCategory(
+    Map<String, dynamic> entity, {
+    required bool deleted,
+  }) {
+    final id = entity['id'] as String? ?? '';
+    if (id.isEmpty) return;
+    final pending = _db.select(
+      "SELECT 1 FROM metadata_outbox WHERE entity_type = 'category' "
+      "AND entity_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+      [id],
+    ).isNotEmpty;
+    if (pending) return;
+    final existing = listCategories(
+      includeDeleted: true,
+    ).where((category) => category.id == id).firstOrNull;
+    final remoteVersion = entity['version'] is num
+        ? (entity['version'] as num).toInt()
+        : 1;
+    final remoteUpdatedAt = entity['updatedAt'] is num
+        ? (entity['updatedAt'] as num).toInt()
+        : entity['deletedAt'] is num
+        ? (entity['deletedAt'] as num).toInt()
+        : _clock().toUtc().millisecondsSinceEpoch;
+    if (existing != null &&
+        (existing.updatedAt > remoteUpdatedAt ||
+            (existing.updatedAt == remoteUpdatedAt &&
+                existing.version > remoteVersion))) {
+      return;
+    }
+    final name = (entity['name'] as String? ?? existing?.name ?? '').trim();
+    if (name.isEmpty) return;
+    final color = _normalizedColor(
+      entity['color'] as String?,
+      existing?.color ?? '#4D6EF5',
+    );
+    final icon = entity['icon'] as String? ?? existing?.icon ?? '';
+    final deletedAtValue = deleted
+        ? (entity['deletedAt'] is num
+              ? (entity['deletedAt'] as num).toInt()
+              : remoteUpdatedAt)
+        : null;
+    final sortOrder = existing?.sortOrder ?? 99;
+    _db.execute(
+      '''
+      INSERT INTO categories(
+        id, name, color, icon, sort_order, version, updated_at, deleted_at,
+        dirty
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        color = excluded.color,
+        icon = excluded.icon,
+        version = excluded.version,
+        updated_at = excluded.updated_at,
+        deleted_at = excluded.deleted_at,
+        dirty = 0
+      ''',
+      [
+        id,
+        name,
+        color,
+        icon,
+        sortOrder,
+        remoteVersion,
+        remoteUpdatedAt,
+        deletedAtValue,
+      ],
+    );
+  }
+
+  void _applyRemoteFolder(Map<String, dynamic> entity) {
+    final id = entity['id'] as String? ?? '';
+    final name = (entity['name'] as String? ?? '').trim();
+    if (id.isEmpty || name.isEmpty) return;
+    final existing = findProjectFolder(id, includeDeleted: true);
+    if (existing?.dirty == true) return;
+    final remoteVersion = entity['version'] is num
+        ? (entity['version'] as num).toInt()
+        : 1;
+    final remoteUpdatedAt = entity['modifiedAt'] is num
+        ? (entity['modifiedAt'] as num).toInt()
+        : _clock().toUtc().millisecondsSinceEpoch;
+    if (existing != null &&
+        (existing.updatedAt > remoteUpdatedAt ||
+            (existing.updatedAt == remoteUpdatedAt &&
+                existing.version > remoteVersion))) {
+      return;
+    }
+    _db.execute(
+      '''
+      INSERT INTO project_folders(
+        id, parent_id, name, icon, sort_order, collapsed, version,
+        updated_at, dirty, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
+      ON CONFLICT(id) DO UPDATE SET
+        parent_id = excluded.parent_id,
+        name = excluded.name,
+        icon = excluded.icon,
+        sort_order = excluded.sort_order,
+        collapsed = excluded.collapsed,
+        version = excluded.version,
+        updated_at = excluded.updated_at,
+        dirty = 0,
+        deleted_at = NULL
+      ''',
+      [
+        id,
+        entity['parentId'] as String? ?? '',
+        name,
+        entity['icon'] as String? ?? '📂',
+        entity['sort'] is num ? (entity['sort'] as num).toInt() : 0,
+        entity['collapsed'] == true ? 1 : 0,
+        remoteVersion,
+        remoteUpdatedAt,
+      ],
+    );
+  }
+
+  void _applyRemoteFilter(Map<String, dynamic> entity) {
+    final id = entity['id'] as String? ?? '';
+    final name = (entity['name'] as String? ?? '').trim();
+    if (id.isEmpty || name.isEmpty) return;
+    final pending = _db.select(
+      "SELECT 1 FROM metadata_outbox WHERE entity_type = 'filter' "
+      "AND entity_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+      [id],
+    ).isNotEmpty;
+    if (pending) return;
+    final existing = listSavedFilters(
+      includeDeleted: true,
+    ).where((filter) => filter.id == id).firstOrNull;
+    final remoteVersion = entity['version'] is num
+        ? (entity['version'] as num).toInt()
+        : 1;
+    final remoteUpdatedAt = entity['updatedAt'] is num
+        ? (entity['updatedAt'] as num).toInt()
+        : _clock().toUtc().millisecondsSinceEpoch;
+    if (existing != null &&
+        (existing.updatedAt > remoteUpdatedAt ||
+            (existing.updatedAt == remoteUpdatedAt &&
+                existing.version > remoteVersion))) {
+      return;
+    }
+    final criteriaRaw = entity['criteria'];
+    final criteria = criteriaRaw is Map
+        ? TaskFilterCriteria.fromJson(Map<String, dynamic>.from(criteriaRaw))
+        : const TaskFilterCriteria();
+    final deleted = entity['deleted'] == true;
+    _db.execute(
+      '''
+      INSERT INTO saved_task_filters(
+        id, name, criteria_json, updated_at, version, deleted, dirty
+      ) VALUES (?, ?, ?, ?, ?, ?, 0)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        criteria_json = excluded.criteria_json,
+        updated_at = excluded.updated_at,
+        version = excluded.version,
+        deleted = excluded.deleted,
+        dirty = 0
+      ''',
+      [
+        id,
+        name,
+        jsonEncode(criteria.toJson()),
+        remoteUpdatedAt,
+        remoteVersion,
+        deleted ? 1 : 0,
+      ],
     );
   }
 
@@ -419,6 +1522,7 @@ class TaskRepository {
     required String kind,
     required String id,
     required Map<String, dynamic> data,
+    bool deleted = false,
   }) {
     _requireOrganizerKind(kind);
     if (id.trim().isEmpty) {
@@ -433,15 +1537,22 @@ class TaskRepository {
         '''
         INSERT INTO organizer_documents(
           kind, id, data_json, version, updated_at, dirty, deleted
-        ) VALUES (?, ?, ?, ?, ?, 1, 0)
+        ) VALUES (?, ?, ?, ?, ?, 1, ?)
         ON CONFLICT(kind, id) DO UPDATE SET
           data_json = excluded.data_json,
           version = excluded.version,
           updated_at = excluded.updated_at,
           dirty = 1,
-          deleted = 0
+          deleted = excluded.deleted
         ''',
-        [kind, id, jsonEncode(data), version, now.millisecondsSinceEpoch],
+        [
+          kind,
+          id,
+          jsonEncode(data),
+          version,
+          now.millisecondsSinceEpoch,
+          deleted ? 1 : 0,
+        ],
       );
       _db.execute(
         '''
@@ -467,6 +1578,7 @@ class TaskRepository {
       version: version,
       updatedAt: now,
       dirty: true,
+      deleted: deleted,
     );
   }
 
@@ -976,6 +2088,60 @@ class TaskRepository {
     });
   }
 
+  void reorderTaskGroup(Iterable<String> orderedIds) {
+    final ids = <String>[];
+    for (final id in orderedIds) {
+      if (id.isNotEmpty && !ids.contains(id)) ids.add(id);
+    }
+    if (ids.length < 2) return;
+    final first = _requireTask(ids.first);
+    if (first.deleted || first.purged) {
+      throw const TaskValidationException('不能在已删除任务之间排序');
+    }
+    for (final id in ids) {
+      final task = _requireTask(id);
+      if (task.deleted || task.purged) {
+        throw const TaskValidationException('不能在已删除任务之间排序');
+      }
+      if (task.projectId != first.projectId) {
+        throw const TaskValidationException('只能在同一个清单内排序');
+      }
+      if (task.pinned != first.pinned) {
+        throw const TaskValidationException('不能跨越置顶分组排序');
+      }
+    }
+    var current = _orderedTaskIds(first.projectId, first.pinned);
+    if (!ids.every(current.contains)) {
+      throw const TaskValidationException('排序任务已发生变化，请重试');
+    }
+    for (var index = 0; index < ids.length; index++) {
+      final desired = ids[index];
+      if (index >= current.length || current[index] == desired) continue;
+      final anchor = current[index];
+      moveTaskRelative(desired, anchor, before: true);
+      current = _orderedTaskIds(first.projectId, first.pinned);
+    }
+  }
+
+  List<String> _orderedTaskIds(String projectId, bool pinned) {
+    final rows = _db.select(
+      'SELECT * FROM tasks WHERE deleted_at IS NULL AND purged_at IS NULL '
+      'AND project_id = ? AND pinned = ?',
+      [projectId, pinned ? 1 : 0],
+    );
+    final tasks = List<Task>.of(_withRelations(rows))
+      ..sort((left, right) {
+        final leftOrder = left.sortOrder == 0 ? 1 << 62 : left.sortOrder;
+        final rightOrder = right.sortOrder == 0 ? 1 << 62 : right.sortOrder;
+        final order = leftOrder.compareTo(rightOrder);
+        if (order != 0) return order;
+        final created = right.createdAt.compareTo(left.createdAt);
+        if (created != 0) return created;
+        return left.id.compareTo(right.id);
+      });
+    return tasks.map((task) => task.id).toList(growable: false);
+  }
+
   Task moveToTrash(String id) {
     final task = _requireTask(id);
     return _saveTask(
@@ -1149,6 +2315,111 @@ class TaskRepository {
         .toList(growable: false);
   }
 
+  List<MetadataOutboxRow> pendingMetadataMutations({String? entityType}) {
+    final rows = _db.select(
+      entityType == null
+          ? "SELECT * FROM metadata_outbox WHERE state = 'pending' "
+                'ORDER BY created_at ASC, rowid ASC'
+          : "SELECT * FROM metadata_outbox WHERE state = 'pending' "
+                'AND entity_type = ? ORDER BY created_at ASC, rowid ASC',
+      entityType == null ? const [] : [entityType],
+    );
+    final result = <MetadataOutboxRow>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row['payload'] as String);
+        if (decoded is! Map) continue;
+        result.add(
+          MetadataOutboxRow(
+            mutationId: row['mutation_id'] as String,
+            entityType: row['entity_type'] as String,
+            entityId: row['entity_id'] as String,
+            operation: row['operation'] as String,
+            baseVersion: row['base_version'] as int,
+            payload: Map<String, dynamic>.from(decoded),
+            createdAt: row['created_at'] as int,
+          ),
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+    return result;
+  }
+
+  void markMetadataMutationsDone(Iterable<String> mutationIds) {
+    final ids = mutationIds.toList(growable: false);
+    if (ids.isEmpty) return;
+    _database.transaction(() {
+      for (final id in ids) {
+        final rows = _db.select(
+          'SELECT entity_type, entity_id FROM metadata_outbox WHERE mutation_id = ?',
+          [id],
+        );
+        _db.execute(
+          "UPDATE metadata_outbox SET state = 'done' WHERE mutation_id = ?",
+          [id],
+        );
+        if (rows.isEmpty) continue;
+        final entityType = rows.single['entity_type'] as String;
+        final entityId = rows.single['entity_id'] as String;
+        final pending = _db.select(
+          "SELECT 1 FROM metadata_outbox WHERE entity_type = ? AND entity_id = ? "
+          "AND state IN ('pending', 'conflict') LIMIT 1",
+          [entityType, entityId],
+        ).isNotEmpty;
+        if (pending) continue;
+        if (entityType == 'category') {
+          _db.execute('UPDATE categories SET dirty = 0 WHERE id = ?', [
+            entityId,
+          ]);
+        } else if (entityType == 'filter') {
+          _db.execute('UPDATE saved_task_filters SET dirty = 0 WHERE id = ?', [
+            entityId,
+          ]);
+        }
+      }
+    });
+  }
+
+  void markMetadataConflict(String mutationId, Object? serverEntity) {
+    _database.transaction(() {
+      final rows = _db.select(
+        'SELECT entity_type, entity_id, base_version FROM metadata_outbox WHERE mutation_id = ?',
+        [mutationId],
+      );
+      if (rows.isEmpty) return;
+      final row = rows.single;
+      _db.execute(
+        '''
+        UPDATE metadata_outbox
+        SET state = 'conflict', attempt_count = attempt_count + 1
+        WHERE mutation_id = ?
+        ''',
+        [mutationId],
+      );
+      _db.execute(
+        '''
+        INSERT INTO sync_conflicts(
+          entity_type, entity_id, mutation_id, local_version, server_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(entity_type, entity_id, mutation_id) DO UPDATE SET
+          local_version = excluded.local_version,
+          server_json = excluded.server_json,
+          created_at = excluded.created_at
+        ''',
+        [
+          row['entity_type'],
+          row['entity_id'],
+          mutationId,
+          row['base_version'],
+          jsonEncode(serverEntity ?? const <String, Object?>{}),
+          _clock().toUtc().millisecondsSinceEpoch,
+        ],
+      );
+    });
+  }
+
   void markOrganizerMutationsDone(Iterable<String> mutationIds) {
     _database.transaction(() {
       for (final id in mutationIds) {
@@ -1219,54 +2490,63 @@ class TaskRepository {
       for (final change in changes) {
         final raw = change['entity'];
         if (raw is! Map) continue;
-        final entity = Map<String, dynamic>.from(raw);
-        final kind = entity['kind'] as String?;
-        final id = entity['id'] as String?;
-        if (kind == null ||
-            id == null ||
-            !organizerKinds.contains(kind) ||
-            id.isEmpty) {
-          continue;
-        }
-        final pending = _db.select(
-          "SELECT 1 FROM organizer_outbox WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
-          [kind, id],
-        ).isNotEmpty;
-        if (pending) continue;
-        final rawData = entity['data'];
-        final data = rawData is Map
-            ? Map<String, dynamic>.from(rawData)
-            : <String, dynamic>{};
-        final version = entity['version'] as int? ?? 1;
-        final modifiedAt =
-            entity['modifiedAt'] as int? ??
-            _clock().toUtc().millisecondsSinceEpoch;
-        _db.execute(
-          '''
-          INSERT INTO organizer_documents(
-            kind, id, data_json, version, updated_at, dirty, deleted
-          ) VALUES (?, ?, ?, ?, ?, 0, ?)
-          ON CONFLICT(kind, id) DO UPDATE SET
-            data_json = excluded.data_json,
-            version = excluded.version,
-            updated_at = excluded.updated_at,
-            dirty = 0,
-            deleted = excluded.deleted
-          ''',
-          [
-            kind,
-            id,
-            jsonEncode(data),
-            version,
-            modifiedAt,
-            data['deleted'] == true ? 1 : 0,
-          ],
-        );
+        _applyRemoteOrganizerEntity(Map<String, dynamic>.from(raw));
       }
       _db.execute('UPDATE sync_state SET organizer_cursor = ? WHERE id = 1', [
         cursor,
       ]);
     });
+  }
+
+  void applyRemoteOrganizerEntity(Map<String, dynamic> entity) {
+    _database.transaction(() => _applyRemoteOrganizerEntity(entity));
+  }
+
+  void _applyRemoteOrganizerEntity(Map<String, dynamic> entity) {
+    final kind = entity['kind'] as String?;
+    final id = entity['id'] as String?;
+    if (kind == null ||
+        id == null ||
+        !organizerSyncKinds.contains(kind) ||
+        id.isEmpty) {
+      return;
+    }
+    final pending = _db.select(
+      "SELECT 1 FROM organizer_outbox WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+      [kind, id],
+    ).isNotEmpty;
+    if (pending) return;
+    final rawData = entity['data'];
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : <String, dynamic>{};
+    final version = entity['version'] is num
+        ? (entity['version'] as num).toInt()
+        : 1;
+    final modifiedAt = entity['modifiedAt'] is num
+        ? (entity['modifiedAt'] as num).toInt()
+        : _clock().toUtc().millisecondsSinceEpoch;
+    _db.execute(
+      '''
+      INSERT INTO organizer_documents(
+        kind, id, data_json, version, updated_at, dirty, deleted
+      ) VALUES (?, ?, ?, ?, ?, 0, ?)
+      ON CONFLICT(kind, id) DO UPDATE SET
+        data_json = excluded.data_json,
+        version = excluded.version,
+        updated_at = excluded.updated_at,
+        dirty = 0,
+        deleted = excluded.deleted
+      ''',
+      [
+        kind,
+        id,
+        jsonEncode(data),
+        version,
+        modifiedAt,
+        data['deleted'] == true ? 1 : 0,
+      ],
+    );
   }
 
   void markProjectMutationsDone(Iterable<String> mutationIds) {
@@ -1478,7 +2758,41 @@ class TaskRepository {
         }
         return;
       }
-      if (organizerKinds.contains(row['entity_type'])) {
+      if (row['entity_type'] == 'category' || row['entity_type'] == 'filter') {
+        final entityType = row['entity_type'] as String;
+        _db.execute(
+          '''
+          UPDATE metadata_outbox SET state = 'done'
+          WHERE entity_type = ? AND entity_id = ?
+            AND state IN ('pending', 'conflict')
+          ''',
+          [entityType, entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [entityType, entityId],
+        );
+        if (entityType == 'category') {
+          _db.execute('UPDATE categories SET dirty = 0 WHERE id = ?', [
+            entityId,
+          ]);
+        } else {
+          _db.execute('UPDATE saved_task_filters SET dirty = 0 WHERE id = ?', [
+            entityId,
+          ]);
+        }
+        final server = jsonDecode(row['server_json'] as String);
+        if (server is Map) {
+          final payload = Map<String, dynamic>.from(server);
+          if (entityType == 'category') {
+            _applyRemoteCategory(payload, deleted: payload['deleted'] == true);
+          } else {
+            _applyRemoteFilter(payload);
+          }
+        }
+        return;
+      }
+      if (organizerSyncKinds.contains(row['entity_type'])) {
         final kind = row['entity_type'] as String;
         _db.execute(
           "UPDATE organizer_outbox SET state = 'done' WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict')",
@@ -1544,7 +2858,79 @@ class TaskRepository {
       if (row['entity_type'] == 'project') {
         throw StateError('项目冲突只能采用服务端快照');
       }
-      if (organizerKinds.contains(row['entity_type'])) {
+      if (row['entity_type'] == 'category' || row['entity_type'] == 'filter') {
+        final entityType = row['entity_type'] as String;
+        final server = jsonDecode(row['server_json'] as String);
+        final serverVersion = server is Map
+            ? server['version'] as int? ?? 0
+            : 0;
+        final now = _clock().toUtc().millisecondsSinceEpoch;
+        if (entityType == 'category') {
+          final current = listCategories(
+            includeDeleted: true,
+          ).where((category) => category.id == entityId).firstOrNull;
+          if (current == null) return;
+          _db.execute(
+            '''
+            UPDATE metadata_outbox SET state = 'done'
+            WHERE entity_type = 'category' AND entity_id = ?
+              AND state IN ('pending', 'conflict')
+            ''',
+            [entityId],
+          );
+          _db.execute(
+            'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+            [entityType, entityId],
+          );
+          final updated = current.copyWith(
+            version: serverVersion + 1,
+            updatedAt: now > current.updatedAt ? now : current.updatedAt + 1,
+            dirty: true,
+          );
+          _db.execute(
+            '''
+            UPDATE categories
+            SET version = ?, updated_at = ?, dirty = 1
+            WHERE id = ?
+            ''',
+            [updated.version, updated.updatedAt, entityId],
+          );
+          _enqueueCategoryMutation(updated, deleted: updated.deleted);
+          return;
+        }
+        final current = listSavedFilters(
+          includeDeleted: true,
+        ).where((filter) => filter.id == entityId).firstOrNull;
+        if (current == null) return;
+        _db.execute(
+          '''
+          UPDATE metadata_outbox SET state = 'done'
+          WHERE entity_type = 'filter' AND entity_id = ?
+            AND state IN ('pending', 'conflict')
+          ''',
+          [entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [entityType, entityId],
+        );
+        final updated = current.copyWith(
+          version: serverVersion + 1,
+          updatedAt: now > current.updatedAt ? now : current.updatedAt + 1,
+          dirty: true,
+        );
+        _db.execute(
+          '''
+          UPDATE saved_task_filters
+          SET version = ?, updated_at = ?, dirty = 1
+          WHERE id = ?
+          ''',
+          [updated.version, updated.updatedAt, entityId],
+        );
+        _enqueueFilterMutation(updated);
+        return;
+      }
+      if (organizerSyncKinds.contains(row['entity_type'])) {
         final kind = row['entity_type'] as String;
         final server = jsonDecode(row['server_json'] as String);
         final serverVersion = server is Map
@@ -1928,8 +3314,93 @@ class TaskRepository {
     return task;
   }
 
+  String _validateCategoryName(String value) {
+    final normalized = value.trim();
+    if (normalized.isEmpty || normalized.runes.length > 120) {
+      throw const TaskValidationException('分类名称需为 1 到 120 个字符');
+    }
+    return normalized;
+  }
+
+  void _validateColor(String value, String message) {
+    if (!RegExp(r'^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$').hasMatch(value.trim())) {
+      throw TaskValidationException(message);
+    }
+  }
+
+  String _normalizedColor(String? value, String fallback) {
+    final candidate = value?.trim() ?? '';
+    return RegExp(r'^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$').hasMatch(candidate)
+        ? candidate
+        : fallback;
+  }
+
+  void _enqueueCategoryMutation(
+    TaskCategory category, {
+    required bool deleted,
+  }) {
+    _enqueueMetadataMutation(
+      entityType: 'category',
+      entityId: category.id,
+      operation: deleted ? 'delete' : 'upsert',
+      baseVersion: category.version - 1,
+      payload: {
+        'id': category.id,
+        'name': category.name,
+        'color': category.color,
+        'icon': category.icon,
+        'deleted': deleted,
+      },
+    );
+  }
+
+  void _enqueueFilterMutation(SavedTaskFilter filter) {
+    _enqueueMetadataMutation(
+      entityType: 'filter',
+      entityId: filter.id,
+      operation: filter.deleted ? 'delete' : 'upsert',
+      baseVersion: filter.version - 1,
+      payload: {
+        'id': filter.id,
+        'name': filter.name,
+        'criteria': filter.criteria.toJson(),
+        'updatedAt': filter.updatedAt,
+        'version': filter.version,
+        'deleted': filter.deleted,
+      },
+    );
+  }
+
+  void _enqueueMetadataMutation({
+    required String entityType,
+    required String entityId,
+    required String operation,
+    required int baseVersion,
+    required Map<String, dynamic> payload,
+  }) {
+    final mutationId = _uuid.v4();
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    _db.execute(
+      '''
+      INSERT INTO metadata_outbox(
+        mutation_id, entity_type, entity_id, operation, base_version,
+        payload, created_at, state
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+      ''',
+      [
+        mutationId,
+        entityType,
+        entityId,
+        operation,
+        baseVersion,
+        jsonEncode(payload),
+        now,
+      ],
+    );
+  }
+
   void _requireOrganizerKind(String kind) {
-    if (!organizerKinds.contains(kind)) {
+    if (!organizerStoredKinds.contains(kind)) {
       throw TaskValidationException('不支持的组织数据类型：$kind');
     }
   }

@@ -14,6 +14,7 @@ import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/day_plan.dart';
 import '../../domain/services/recurrence.dart';
+import '../../domain/services/task_filter.dart';
 import '../templates/list_templates_page.dart';
 import 'quick_add_sheet.dart';
 import 'project_board.dart';
@@ -74,10 +75,23 @@ class _TaskPageState extends ConsumerState<TaskPage> {
             date: today,
           )
         : const <Task>[];
-    final scopedTasks = _mergePlanned(
+    final tappedScopedTasks = _mergePlanned(
       _scopeTasks(store.tasks, location, today),
       plannedTasks,
     );
+    final activeFilter = location.view == TaskView.filter
+        ? organizer.filters
+              .where((filter) => filter.id == location.filterId)
+              .firstOrNull
+        : null;
+    final scopedTasks = activeFilter == null
+        ? tappedScopedTasks
+        : TaskFilterProjector.project(
+            tappedScopedTasks,
+            activeFilter.criteria,
+            today: today,
+            tagNames: {for (final tag in organizer.tags) tag.id: tag.name},
+          );
     final planOrder = {
       for (var index = 0; index < plannedTasks.length; index++)
         _taskKey(plannedTasks[index]): index,
@@ -88,6 +102,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       TaskView.upcoming => '未来7天',
       TaskView.all => '所有任务',
       TaskView.project => store.project(location.projectId ?? 'inbox').name,
+      TaskView.filter => activeFilter?.name ?? '筛选器',
     };
     final pendingCount = scopedTasks.where((task) => task.isOpen).length;
     final scoped = _filterAndSort(
@@ -344,6 +359,21 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     required bool showCompleted,
     required bool completedExpanded,
   }) {
+    ValueChanged<List<String>>? reorderFor(List<Task> items) {
+      if (_sort != _TaskSort.manual ||
+          _query.isNotEmpty ||
+          location.view == TaskView.filter ||
+          items.length < 2 ||
+          items.any((task) => task.occurrenceDate != null) ||
+          items.map((task) => task.projectId).toSet().length != 1 ||
+          items.map((task) => task.pinned).toSet().length != 1) {
+        return null;
+      }
+      return (orderedIds) => ref
+          .read(taskControllerProvider.notifier)
+          .reorderTaskGroup(orderedIds);
+    }
+
     if (open.isEmpty && (!showCompleted || completed.isEmpty)) {
       return QhEmptyState(
         icon: Symbols.task_alt_rounded,
@@ -365,6 +395,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     if (open.isNotEmpty) {
       if (location.view == TaskView.upcoming ||
           location.view == TaskView.all ||
+          location.view == TaskView.filter ||
           _query.isNotEmpty) {
         final groups = <DateTime?, List<Task>>{};
         for (final task in open) {
@@ -389,6 +420,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               onToggle: _toggleTask,
               onDelete: _deleteTask,
               onLongPress: _showTaskActions,
+              onReorder: reorderFor(groups[key]!),
               showDate: false,
             ),
           );
@@ -414,6 +446,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               onToggle: _toggleTask,
               onDelete: _deleteTask,
               onLongPress: _showTaskActions,
+              onReorder: reorderFor(overdue),
             ),
           );
         }
@@ -429,6 +462,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               onToggle: _toggleTask,
               onDelete: _deleteTask,
               onLongPress: _showTaskActions,
+              onReorder: reorderFor(current),
               showDate: location.view == TaskView.inbox,
             ),
           );
@@ -448,6 +482,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
           onToggle: _toggleTask,
           onDelete: _deleteTask,
           onLongPress: _showTaskActions,
+          onReorder: reorderFor(completedExpanded ? completed : const <Task>[]),
           onToggleExpanded: () {
             setState(() => _completedExpanded = !_completedExpanded);
           },
@@ -725,6 +760,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   Object _visibleSectionKey(TaskLocation location, DateTime today, Task task) {
     if (location.view == TaskView.upcoming ||
         location.view == TaskView.all ||
+        location.view == TaskView.filter ||
         _query.isNotEmpty) {
       return task.dueDate == null
           ? 'unscheduled'
@@ -782,6 +818,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         TaskView.upcoming => false,
         TaskView.all => !task.completed || due != null,
         TaskView.project => task.projectId == location.projectId,
+        TaskView.filter => true,
       };
     }).toList();
   }
@@ -878,6 +915,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       TaskView.all => '待完成',
       TaskView.upcoming => '未来',
       TaskView.project => store.project(location.projectId ?? 'inbox').name,
+      TaskView.filter => '筛选结果',
     };
   }
 
@@ -888,6 +926,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       TaskView.upcoming => '未来七天没有安排',
       TaskView.all => '还没有任务',
       TaskView.project => '这个清单还没有任务',
+      TaskView.filter => '没有匹配的任务',
     };
   }
 
@@ -916,6 +955,7 @@ class _TaskGroupCard extends StatelessWidget {
     required this.onToggle,
     required this.onDelete,
     required this.onLongPress,
+    this.onReorder,
     this.countOverride,
     this.onToggleExpanded,
     this.showDate = true,
@@ -930,26 +970,29 @@ class _TaskGroupCard extends StatelessWidget {
   final ValueChanged<Task> onToggle;
   final ValueChanged<Task> onDelete;
   final ValueChanged<Task> onLongPress;
+  final ValueChanged<List<String>>? onReorder;
   final int? countOverride;
   final VoidCallback? onToggleExpanded;
   final bool showDate;
 
   @override
   Widget build(BuildContext context) {
-    final rows = tasks
-        .map(
-          (task) => TaskRow(
-            task: task,
-            category: store.category(task.categoryId),
-            today: today,
-            onTap: () => onTap(task),
-            onToggle: () => onToggle(task),
-            onDelete: () => onDelete(task),
-            onLongPress: () => onLongPress(task),
-            showDate: showDate,
-          ),
-        )
-        .toList(growable: false);
+    Widget rowFor(Task task, {bool draggable = false, int? index}) {
+      final row = TaskRow(
+        task: task,
+        category: store.category(task.categoryId),
+        today: today,
+        onTap: () => onTap(task),
+        onToggle: () => onToggle(task),
+        onDelete: () => onDelete(task),
+        onLongPress: () => onLongPress(task),
+        showDate: showDate,
+      );
+      return draggable && index != null
+          ? ReorderableDelayedDragStartListener(index: index, child: row)
+          : row;
+    }
+
     final heading = InkWell(
       onTap: onToggleExpanded,
       child: QhGroupHeading(
@@ -982,15 +1025,46 @@ class _TaskGroupCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             heading,
-            if (rows.isNotEmpty)
-              for (var index = 0; index < rows.length; index++) ...[
+            if (tasks.isNotEmpty && onReorder != null)
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: tasks.length,
+                onReorder: (oldIndex, newIndex) {
+                  if (newIndex > oldIndex) newIndex -= 1;
+                  if (oldIndex == newIndex) return;
+                  final ids = tasks.map((task) => task.id).toList();
+                  final moved = ids.removeAt(oldIndex);
+                  ids.insert(newIndex, moved);
+                  onReorder!(ids);
+                },
+                itemBuilder: (context, index) {
+                  final task = tasks[index];
+                  return Column(
+                    key: ValueKey('reorder-task-${task.id}'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (index > 0)
+                        Divider(
+                          height: 1,
+                          indent: 64,
+                          color: QhPalette.of(context).line,
+                        ),
+                      rowFor(task, draggable: true, index: index),
+                    ],
+                  );
+                },
+              )
+            else if (tasks.isNotEmpty)
+              for (var index = 0; index < tasks.length; index++) ...[
                 if (index > 0)
                   Divider(
                     height: 1,
                     indent: 64,
                     color: QhPalette.of(context).line,
                   ),
-                rows[index],
+                rowFor(tasks[index]),
               ],
           ],
         ),

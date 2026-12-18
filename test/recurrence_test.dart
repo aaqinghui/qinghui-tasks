@@ -171,7 +171,7 @@ void main() {
     expect(taskDateLabel(DateTime(2026, 11, 2), DateTime(2026, 11, 1)), '明天');
   });
 
-  test('unsupported repeat kinds are preserved without invented dates', () {
+  test('projects custom weekday rules and keeps them bounded', () {
     final custom = Task(
       id: 'custom-repeat',
       title: '自定义重复',
@@ -180,26 +180,58 @@ void main() {
       repeatConfig: const {
         'type': 'custom',
         'weekDays': [1, 3],
+        'endType': 'count',
+        'endCount': 4,
       },
       createdAt: DateTime(2026),
       updatedAt: DateTime(2026),
     );
-    final nearAnchor = RecurrenceProjector.projectRange(
+    final occurrences = RecurrenceProjector.projectRange(
       [custom],
       start: DateTime(2026, 12, 1),
-      end: DateTime(2026, 12, 31),
+      end: DateTime(2027, 1, 31),
     );
-    expect(nearAnchor.single.occurrenceDate, isNull);
-    expect(nearAnchor.single.dueDate, DateTime(2026, 12, 20));
-    expect(nearAnchor.single.repeatKind, TaskRepeatKind.custom);
+    expect(occurrences.map((item) => item.occurrenceDate), [
+      '2026-12-21',
+      '2026-12-23',
+      '2026-12-28',
+      '2026-12-30',
+    ]);
     expect(
-      RecurrenceProjector.projectRange(
-        [custom],
-        start: DateTime(2027, 1, 1),
-        end: DateTime(2027, 12, 31),
-      ),
-      isEmpty,
+      occurrences.every((item) => item.repeatKind == TaskRepeatKind.custom),
+      isTrue,
     );
+  });
+
+  test('projects ebbinghaus review offsets and continues at the interval', () {
+    final task = Task(
+      id: 'ebbinghaus',
+      title: '记忆复习',
+      dueDate: DateTime(2026, 12, 1),
+      repeatKind: TaskRepeatKind.ebbinghaus,
+      repeatConfig: const {
+        'type': 'ebbinghaus',
+        'ebbinghausPattern': [1, 2, 4, 7, 15],
+        'interval': 15,
+      },
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final occurrences = RecurrenceProjector.projectRange(
+      [task],
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2027, 1, 16),
+    );
+    expect(occurrences.map((item) => item.occurrenceDate), [
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-05',
+      '2026-12-08',
+      '2026-12-16',
+      '2026-12-31',
+      '2027-01-15',
+    ]);
   });
 
   test('projects yearly lunar rules with occurrence offsets', () {

@@ -21,11 +21,17 @@ class OrganizerStoreState {
     required this.dayPlans,
     required this.templates,
     required this.boardColumns,
+    required this.folders,
+    required this.tags,
+    required this.filters,
   });
 
   final List<OrganizerDocument> dayPlans;
   final List<OrganizerDocument> templates;
   final List<OrganizerDocument> boardColumns;
+  final List<ProjectFolder> folders;
+  final List<TaskTag> tags;
+  final List<SavedTaskFilter> filters;
 
   List<DayPlanItem> dayPlanFor(DateTime date) {
     final id = isoDate(date);
@@ -72,6 +78,9 @@ class OrganizerController extends Notifier<OrganizerStoreState> {
       dayPlans: _repository.listOrganizerDocuments('dayPlan'),
       templates: _repository.listOrganizerDocuments('listTemplate'),
       boardColumns: _repository.listOrganizerDocuments('boardColumns'),
+      folders: _repository.listProjectFolders(),
+      tags: _repository.listTags(),
+      filters: _repository.listSavedFilters(),
     );
   }
 
@@ -147,6 +156,81 @@ class OrganizerController extends Notifier<OrganizerStoreState> {
       },
     );
     state = _read();
+  }
+
+  ProjectFolder saveFolder({
+    String? id,
+    required String name,
+    String parentId = '',
+    String icon = '📂',
+  }) {
+    final folder = _repository.saveProjectFolder(
+      id: id,
+      name: name,
+      parentId: parentId,
+      icon: icon,
+    );
+    state = _read();
+    return folder;
+  }
+
+  void deleteFolder(String id) {
+    _repository.deleteProjectFolder(id);
+    ref.read(taskControllerProvider.notifier).refresh();
+    state = _read();
+  }
+
+  void setFolderCollapsed(String id, bool collapsed) {
+    _repository.toggleProjectFolderCollapsed(id, collapsed);
+    state = _read();
+  }
+
+  List<TaskTag> tagsFor(String projectId) {
+    return state.tags
+        .where((tag) => tag.projectId == projectId && !tag.deleted)
+        .toList(growable: false);
+  }
+
+  TaskTag saveTag({
+    String? id,
+    required String projectId,
+    required String name,
+    String color = '#4D6EF5',
+  }) {
+    final tag = _repository.saveTag(
+      id: id,
+      projectId: projectId,
+      name: name,
+      color: color,
+    );
+    state = _read();
+    return tag;
+  }
+
+  TaskTag deleteTag(String id) {
+    final tag = _repository.deleteTag(id);
+    state = _read();
+    return tag;
+  }
+
+  SavedTaskFilter saveFilter({
+    String? id,
+    required String name,
+    required TaskFilterCriteria criteria,
+  }) {
+    final filter = _repository.saveSavedFilter(
+      id: id,
+      name: name,
+      criteria: criteria,
+    );
+    state = _read();
+    return filter;
+  }
+
+  SavedTaskFilter deleteFilter(String id) {
+    final filter = _repository.deleteSavedFilter(id);
+    state = _read();
+    return filter;
   }
 }
 

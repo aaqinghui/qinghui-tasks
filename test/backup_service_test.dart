@@ -83,8 +83,8 @@ void main() {
       [task.id],
     );
     expect(targetRepository.pendingProjectMutations(), hasLength(1));
+    expect(targetRepository.listSavedFilters().single.name, '重要工作');
     final extras = targetRepository.readBackupExtras();
-    expect((extras['taskFilters'] as List).single['name'], '重要工作');
     expect((extras['organizer'] as List).single['id'], 'tpl-1');
 
     final duplicate = BackupService(targetRepository).importJson(encoded);

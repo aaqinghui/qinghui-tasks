@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 8;
+  static const schemaVersion = 9;
 
   final Database raw;
   final String location;
@@ -65,6 +65,9 @@ class QhDatabase {
       }
       if (current < 8) {
         _migrateToVersionEight();
+      }
+      if (current < 9) {
+        _migrateToVersionNine();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -397,6 +400,67 @@ class QhDatabase {
     ''');
     raw.execute(
       'CREATE INDEX external_events_time_idx ON external_events_cache(start_date, end_date)',
+    );
+  }
+
+  void _migrateToVersionNine() {
+    raw.execute(
+      "ALTER TABLE projects ADD COLUMN folder_id TEXT NOT NULL DEFAULT ''",
+    );
+    raw.execute(
+      'ALTER TABLE projects ADD COLUMN folder_dirty INTEGER NOT NULL DEFAULT 0 CHECK(folder_dirty IN (0, 1))',
+    );
+    raw.execute(
+      'ALTER TABLE categories ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0)',
+    );
+    raw.execute(
+      'ALTER TABLE categories ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+    );
+    raw.execute('ALTER TABLE categories ADD COLUMN deleted_at INTEGER');
+    raw.execute(
+      'ALTER TABLE categories ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0 CHECK(dirty IN (0, 1))',
+    );
+    raw.execute('''
+      CREATE TABLE project_folders (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT '📂',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        collapsed INTEGER NOT NULL DEFAULT 0 CHECK(collapsed IN (0, 1)),
+        version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 0 CHECK(dirty IN (0, 1)),
+        deleted_at INTEGER
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE saved_task_filters (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        criteria_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0, 1)),
+        dirty INTEGER NOT NULL DEFAULT 0 CHECK(dirty IN (0, 1))
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE metadata_outbox (
+        mutation_id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL CHECK(entity_type IN ('category', 'filter')),
+        entity_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK(operation IN ('upsert', 'delete')),
+        base_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(state IN ('pending', 'done', 'conflict')),
+        attempt_count INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX metadata_outbox_pending_idx ON metadata_outbox(state, created_at)',
     );
   }
 
