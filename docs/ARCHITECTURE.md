@@ -9,7 +9,7 @@ application commands and queries
         ↓
 domain rules and pure projections
         ↑ implemented by
-repositories, SQLite, HTTP/S3, native capability ports
+repositories, SQLite, HTTP sync, native capability ports
 ```
 
 页面和 Riverpod 只保存交互状态与依赖组合。领域层不依赖 Flutter、Drift、平台插件或 HTTP 类型。SQLite 行、API DTO 和页面模型分别定义。
@@ -32,7 +32,7 @@ lib/
 
 - 写命令校验数据集身份和当前版本，在同一 SQLite 事务写实体、待同步记录、命令回执或操作账本，再提交页面投影。
 - 系统提醒登记和卡片刷新不参与数据库事务，由可重建的期望状态收敛。
-- 本地命令从提交起拥有稳定 `mutationId`；后台同步租约带 fencing token，旧执行者不能推进游标。
+- 本地命令从提交起拥有稳定 `mutationId`；本轮仅前台 HTTP 同步，后台租约与 fencing token 留给后续后台实现，不能把未实现能力写成已验收。
 - 原生入口只写意图。目标是明确结果和观察到的版本，不写“切换完成”。
 - 卡片快照、命令和提醒计划带结构版本、数据空间和写入者代次；退出或切换后迟到动作被拒绝。
 - 助手由宿主生成提议和操作 ID。业务写入和账本同一事务，模型给出的 ID 不承担幂等。
@@ -42,7 +42,7 @@ lib/
 - 全天任务使用本地日期；墙上时间保存 IANA 时区；创建、完成和同步使用 UTC 时刻。
 - 外部日历保存独立只读 DTO 和缓存，不进入任务表、统计或同步日志。
 - 删除使用现有软删除与清除语义，同步保留版本和 tombstone。重复规则与单次实例覆盖分开。
-- 本地偏好不参与跨设备同步。凭据只进系统安全存储。
+- 本地偏好不参与跨设备同步。凭据只进系统安全存储；当前 HTTP 会话只驻留进程内存，不落盘。S3 与后台无头同步按 [ADR 0005](adr/0005-personal-sync-scope.md) 暂缓，旧端 S3 条件写协议保持兼容。
 - 新 Flutter 应用使用自己的 `deviceId`，不复制旧应用待发送队列。个人数据交接优先由服务端同步完成。
 
 ## 工具链

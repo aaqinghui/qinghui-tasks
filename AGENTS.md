@@ -32,6 +32,7 @@
 ## 4. 工具链与验证
 
 - 使用固定工具链；不要随手执行全局 Flutter 升级。当前官方工具以 `flutter --version` 和锁文件为准。鸿蒙正式基线只能是 CPF 稳定标签，不跟预览分支。
+- 鸿蒙未签名 HAP 用 `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/build-ohos.sh` 验证；iOS 固定使用 CocoaPods，构建前先 `pod install`，见 [ADR 0004](docs/adr/0004-ios-cocoapods.md)。
 - 受支持的最低 SDK 决定语言和依赖上限。当前使用直接 SQLite：`sqlite3` 2.x 与 `sqlite3_flutter_libs` 2.x，不用 Drift 代码生成；升级前必须核对鸿蒙原生库支持，不直接随 pub 更新到 3.x/current。原因见 [ADR 0001](docs/adr/0001-direct-sqlite.md)。
 - 每次实现后运行 `./scripts/check.sh`。UI 变化另检查受控字体金图或 Widget 测试；数据/同步变化必须覆盖崩溃重放、重复回执、冲突和切号。不能用 Widget 测试代替真机系统验收。
 - 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。
