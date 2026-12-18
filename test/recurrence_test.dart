@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
+import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:qinghui_tasks/domain/services/recurrence.dart';
 
 void main() {
@@ -53,5 +54,117 @@ void main() {
       '2026-12-21',
       '2027-01-04',
     ]);
+  });
+
+  test('daily and weekly rules stay on calendar dates across DST', () {
+    final daily = Task(
+      id: 'daily-dst',
+      title: '跨夏令时每日任务',
+      dueDate: DateTime(2026, 10, 31),
+      repeatKind: TaskRepeatKind.daily,
+      repeatUntil: DateTime(2026, 11, 4),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final dailyOccurrences = RecurrenceProjector.projectRange(
+      [daily],
+      start: DateTime(2026, 10, 30),
+      end: DateTime(2026, 11, 5),
+    );
+    expect(dailyOccurrences.map((item) => item.occurrenceDate), [
+      '2026-10-31',
+      '2026-11-01',
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+    ]);
+
+    final weekly = Task(
+      id: 'weekly-dst',
+      title: '跨夏令时每周任务',
+      dueDate: DateTime(2026, 10, 26),
+      repeatKind: TaskRepeatKind.weekly,
+      repeatUntil: DateTime(2026, 11, 9),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final weeklyOccurrences = RecurrenceProjector.projectRange(
+      [weekly],
+      start: DateTime(2026, 10, 20),
+      end: DateTime(2026, 11, 10),
+    );
+    expect(weeklyOccurrences.map((item) => item.occurrenceDate), [
+      '2026-10-26',
+      '2026-11-02',
+      '2026-11-09',
+    ]);
+  });
+
+  test('multi-day occurrence spans keep calendar-day length across DST', () {
+    final task = Task(
+      id: 'span-dst',
+      title: '跨夏令时多日任务',
+      dueDate: DateTime(2026, 3, 7),
+      endDate: DateTime(2026, 3, 9),
+      repeatKind: TaskRepeatKind.daily,
+      repeatUntil: DateTime(2026, 3, 8),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final occurrences = RecurrenceProjector.projectRange(
+      [task],
+      start: DateTime(2026, 3, 1),
+      end: DateTime(2026, 3, 12),
+    );
+    expect(occurrences.map((item) => item.occurrenceDate), [
+      '2026-03-07',
+      '2026-03-08',
+    ]);
+    expect(occurrences.map((item) => isoDate(item.endDate!)), [
+      '2026-03-09',
+      '2026-03-10',
+    ]);
+  });
+
+  test('calendar day labels and helpers do not drift across DST', () {
+    final start = DateTime(2026, 10, 31);
+    expect(
+      List.generate(4, (index) => isoDate(addCalendarDays(start, index))),
+      ['2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03'],
+    );
+    expect(taskDateLabel(DateTime(2026, 3, 8), DateTime(2026, 3, 7)), '明天');
+    expect(taskDateLabel(DateTime(2026, 11, 2), DateTime(2026, 11, 1)), '明天');
+  });
+
+  test('unsupported repeat kinds are preserved without invented dates', () {
+    final lunar = Task(
+      id: 'lunar',
+      title: '农历生日',
+      dueDate: DateTime(2026, 12, 20),
+      repeatKind: TaskRepeatKind.yearlyLunar,
+      repeatConfig: const {
+        'type': 'yearly_lunar',
+        'lunarMonth': 11,
+        'lunarDay': 12,
+      },
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final nearAnchor = RecurrenceProjector.projectRange(
+      [lunar],
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 31),
+    );
+    expect(nearAnchor.single.occurrenceDate, isNull);
+    expect(nearAnchor.single.dueDate, DateTime(2026, 12, 20));
+    expect(nearAnchor.single.repeatKind, TaskRepeatKind.yearlyLunar);
+    expect(
+      RecurrenceProjector.projectRange(
+        [lunar],
+        start: DateTime(2027, 1, 1),
+        end: DateTime(2027, 12, 31),
+      ),
+      isEmpty,
+    );
   });
 }

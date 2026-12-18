@@ -164,19 +164,68 @@ class TaskRepository {
     return project;
   }
 
-  void ensureProjectMetadata({
+  bool ensureProjectMetadata({
     required String id,
     required String name,
     String color = '#4772FA',
+    int sortOrder = 0,
+    bool archived = false,
   }) {
-    if (id.isEmpty || name.trim().isEmpty) return;
+    if (id.isEmpty || name.trim().isEmpty) return false;
+    final existed = _db.select('SELECT 1 FROM projects WHERE id = ?', [
+      id,
+    ]).isNotEmpty;
     _db.execute(
       '''
-      INSERT OR IGNORE INTO projects(id, name, color, icon, sort_order, archived)
-      VALUES (?, ?, ?, '', 0, 0)
+      INSERT INTO projects(id, name, color, icon, sort_order, archived)
+      VALUES (?, ?, ?, '', ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = CASE WHEN projects.name = projects.id THEN excluded.name ELSE projects.name END,
+        color = CASE WHEN projects.name = projects.id THEN excluded.color ELSE projects.color END,
+        sort_order = CASE WHEN projects.id = 'inbox' THEN projects.sort_order ELSE excluded.sort_order END,
+        archived = CASE WHEN projects.id = 'inbox' THEN 0 ELSE excluded.archived END
       ''',
-      [id, name.trim(), color],
+      [id, name.trim(), color, sortOrder, archived ? 1 : 0],
     );
+    return !existed;
+  }
+
+  void enqueueImportedProject(TaskProject project) {
+    if (project.id == 'inbox') return;
+    final pending = _db.select(
+      "SELECT 1 FROM project_outbox WHERE project_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+      [project.id],
+    ).isNotEmpty;
+    if (pending) return;
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final mutationId = _uuid.v4();
+    _database.transaction(() {
+      _db.execute(
+        'UPDATE projects SET dirty = 1, updated_at = ?, version = 1 WHERE id = ?',
+        [now, project.id],
+      );
+      _db.execute(
+        '''
+        INSERT INTO project_outbox(
+          mutation_id, project_id, operation, base_version, payload, created_at
+        ) VALUES (?, ?, 'create', 0, ?, ?)
+        ''',
+        [
+          mutationId,
+          project.id,
+          jsonEncode({
+            'id': project.id,
+            'name': project.name,
+            'color': project.color,
+            'archived': project.archived,
+            'mutationId': mutationId,
+            'baseVersion': 0,
+            'updatedAt': now,
+          }),
+          now,
+        ],
+      );
+    });
   }
 
   void ensureCategoryMetadata({
@@ -193,6 +242,30 @@ class TaskRepository {
       ''',
       [id, name.trim(), color, icon],
     );
+  }
+
+  Map<String, Object?> readBackupExtras() {
+    final result = <String, Object?>{};
+    for (final row in _db.select('SELECT key, value_json FROM backup_extras')) {
+      try {
+        result[row['key'] as String] = jsonDecode(row['value_json'] as String);
+      } on FormatException {
+        // Ignore an unreadable optional legacy collection on export.
+      }
+    }
+    return result;
+  }
+
+  void saveBackupExtras(Map<String, Object?> extras) {
+    if (extras.isEmpty) return;
+    _database.transaction(() {
+      for (final entry in extras.entries) {
+        _db.execute(
+          'INSERT OR REPLACE INTO backup_extras(key, value_json) VALUES (?, ?)',
+          [entry.key, jsonEncode(entry.value)],
+        );
+      }
+    });
   }
 
   BackupImportResult importTasks(List<Task> tasks) {
@@ -218,11 +291,13 @@ class TaskRepository {
           dueTimeMinutes: source.dueTimeMinutes,
           endDate: source.endDate,
           endTimeMinutes: source.endTimeMinutes,
+          deadlineDate: source.deadlineDate,
           timezone: source.timezone,
           sortOrder: source.sortOrder,
           repeatKind: source.repeatKind,
           repeatInterval: source.repeatInterval,
           repeatUntil: source.repeatUntil,
+          repeatConfig: source.repeatConfig,
           completedOccurrences: source.completedOccurrences,
           createdAt: source.createdAt,
           updatedAt: source.updatedAt,
@@ -281,13 +356,9 @@ class TaskRepository {
             );
           }
         }
-        _enqueue(
-          task,
-          operation: task.deletedAt != null && task.purgedAt == null
-              ? 'delete'
-              : 'upsert',
-          baseVersion: 0,
-        );
+        if (!task.deleted && !task.purged) {
+          _enqueue(task, operation: 'upsert', baseVersion: 0);
+        }
         if (source.parentId != null) pendingParents.add(source);
         imported++;
       }
@@ -545,17 +616,8 @@ class TaskRepository {
           status: 'rejected',
           reason: '任务已删除或不存在',
         );
-      } else if (expectedVersion != null && task.version > expectedVersion) {
-        if (type == 'complete' && !task.completed) {
-          setCompleted(task.id, true);
-          result = NativeCommandResult(
-            status: 'applied',
-            taskId: task.id,
-            version: task.version + 1,
-          );
-        } else {
-          result = const NativeCommandResult(status: 'stale', reason: '任务已经变化');
-        }
+      } else if (expectedVersion != null && task.version != expectedVersion) {
+        result = const NativeCommandResult(status: 'stale', reason: '任务已经变化');
       } else if (type == 'complete') {
         final updated = task.completed ? task : setCompleted(task.id, true);
         result = NativeCommandResult(
@@ -671,16 +733,31 @@ class TaskRepository {
 
   void configureSync({required String serverUrl, required String workspaceId}) {
     final current = readSyncState();
+    final bound =
+        current.serverUrl.isNotEmpty && current.workspaceId.isNotEmpty;
     final sameWorkspace =
         current.serverUrl == serverUrl && current.workspaceId == workspaceId;
-    _db.execute(
-      '''
-      UPDATE sync_state
-      SET server_url = ?, workspace_id = ?, last_revision = ?, last_error = ''
-      WHERE id = 1
-      ''',
-      [serverUrl, workspaceId, sameWorkspace ? current.lastRevision : 0],
-    );
+    if (bound && !sameWorkspace) {
+      throw const SyncDataSpaceMismatchException(
+        '本机已绑定其他账号或服务器。请先导出个人备份，再在新安装中登录目标工作区。',
+      );
+    }
+    _database.transaction(() {
+      _db.execute(
+        '''
+        UPDATE sync_state
+        SET server_url = ?, workspace_id = ?, last_revision = ?, last_error = ''
+        WHERE id = 1
+        ''',
+        [serverUrl, workspaceId, sameWorkspace ? current.lastRevision : 0],
+      );
+      if (!bound) {
+        _db.execute(
+          "UPDATE sync_outbox SET workspace_id = ? WHERE workspace_id = 'local'",
+          [workspaceId],
+        );
+      }
+    });
   }
 
   void recordSyncSuccess(int revision) {
@@ -776,7 +853,7 @@ class TaskRepository {
       final entityId = row['entity_id'] as String;
       if (row['entity_type'] == 'project') {
         _db.execute(
-          "UPDATE project_outbox SET state = 'done' WHERE project_id = ? AND state = 'conflict'",
+          "UPDATE project_outbox SET state = 'done' WHERE project_id = ? AND state IN ('pending', 'conflict')",
           [entityId],
         );
         _db.execute(
@@ -790,7 +867,7 @@ class TaskRepository {
         return;
       }
       _db.execute(
-        "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state = 'conflict'",
+        "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state IN ('pending', 'conflict')",
         [entityId],
       );
       _db.execute(
@@ -814,19 +891,26 @@ class TaskRepository {
       if (rows.isEmpty) return;
       final row = rows.single;
       final entityId = row['entity_id'] as String;
+      if (row['entity_type'] == 'project') {
+        throw StateError('项目冲突只能采用服务端快照');
+      }
       final server = jsonDecode(row['server_json'] as String);
       final serverVersion = server is Map ? server['version'] as int? ?? 0 : 0;
       final local = findById(entityId);
       if (local == null) return;
       _db.execute(
-        "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state = 'conflict'",
+        "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state IN ('pending', 'conflict')",
         [entityId],
       );
       _db.execute(
         "DELETE FROM sync_conflicts WHERE entity_type = 'task' AND entity_id = ?",
         [entityId],
       );
-      _enqueue(local, operation: 'upsert', baseVersion: serverVersion);
+      _db.execute('UPDATE tasks SET version = ?, dirty = 1 WHERE id = ?', [
+        serverVersion,
+        entityId,
+      ]);
+      _saveTask(findById(entityId)!);
     });
   }
 
@@ -966,6 +1050,7 @@ class TaskRepository {
       dueTimeMinutes: _parseWallTime(entity['dueTime'] as String?),
       endDate: parseIsoDate(entity['endDate'] as String?),
       endTimeMinutes: _parseWallTime(entity['endTime'] as String?),
+      deadlineDate: parseIsoDate(entity['deadlineDate'] as String?),
       timezone: entity['timezone'] as String? ?? 'Asia/Shanghai',
       sortOrder: entity['sortOrder'] as int? ?? 0,
       repeatKind: repeatKind,
@@ -973,6 +1058,7 @@ class TaskRepository {
       repeatUntil: parseIsoDate(
         repeat['until'] as String? ?? repeat['untilDate'] as String?,
       ),
+      repeatConfig: repeat,
       completedOccurrences: completedOccurrences,
       createdAt:
           _parseServerTime(entity['createdAt']) ?? existing?.createdAt ?? now,
@@ -1196,6 +1282,24 @@ class TaskRepository {
         label,
       ]);
     }
+    if (task.repeatConfig.isEmpty) {
+      _db.execute('DELETE FROM task_repeat_configs WHERE task_id = ?', [
+        task.id,
+      ]);
+    } else {
+      _db.execute(
+        'INSERT OR REPLACE INTO task_repeat_configs(task_id, config_json) VALUES (?, ?)',
+        [task.id, jsonEncode(task.repeatConfig)],
+      );
+    }
+    if (task.deadlineDate == null) {
+      _db.execute('DELETE FROM task_extras WHERE task_id = ?', [task.id]);
+    } else {
+      _db.execute(
+        'INSERT OR REPLACE INTO task_extras(task_id, deadline_date) VALUES (?, ?)',
+        [task.id, isoDate(task.deadlineDate!)],
+      );
+    }
   }
 
   void _enqueue(
@@ -1250,6 +1354,9 @@ class TaskRepository {
       'endTime': task.endTimeMinutes == null
           ? null
           : formatWallTime(task.endTimeMinutes!),
+      'deadlineDate': task.deadlineDate == null
+          ? null
+          : isoDate(task.deadlineDate!),
       'timezone': task.timezone,
       'allDay': task.allDay,
       'sortOrder': task.sortOrder,
@@ -1260,20 +1367,7 @@ class TaskRepository {
       'reminderTimes': task.reminders
           .map((item) => formatWallTime(item.minuteOfDay))
           .toList(growable: false),
-      'repeat': task.repeats
-          ? {
-              'enabled': true,
-              'type': task.repeatKind.wireValue,
-              'interval': task.repeatInterval,
-              'until': task.repeatUntil == null
-                  ? null
-                  : isoDate(task.repeatUntil!),
-              'instances': {
-                for (final date in task.completedOccurrences)
-                  date: {'completed': true},
-              },
-            }
-          : null,
+      'repeat': _repeatPayload(task),
       'checklistItems': task.checklistItems
           .map(
             (item) => {
@@ -1286,6 +1380,45 @@ class TaskRepository {
           .toList(growable: false),
       'url': task.url,
     };
+  }
+
+  Map<String, dynamic>? _repeatPayload(Task task) {
+    if (!task.repeats) return null;
+    final config = task.repeatConfig.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(
+            jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+          );
+    config['enabled'] = true;
+    config['type'] = task.repeatKind.wireValue;
+    config['interval'] = task.repeatInterval;
+    config['until'] = task.repeatUntil == null
+        ? null
+        : isoDate(task.repeatUntil!);
+    final existing = config['instances'];
+    final instances = existing is Map
+        ? Map<String, dynamic>.from(jsonDecode(jsonEncode(existing)) as Map)
+        : <String, dynamic>{};
+    final keys = instances.keys.toList(growable: false);
+    for (final date in keys) {
+      final value = instances[date];
+      if (value is! Map) continue;
+      final entry = Map<String, dynamic>.from(value)..remove('completed');
+      if (entry.isEmpty) {
+        instances.remove(date);
+      } else {
+        instances[date] = entry;
+      }
+    }
+    for (final date in task.completedOccurrences) {
+      final current = instances[date];
+      instances[date] = {
+        if (current is Map) ...Map<String, dynamic>.from(current),
+        'completed': true,
+      };
+    }
+    config['instances'] = instances;
+    return config;
   }
 
   List<Task> _withRelations(ResultSet rows) {
@@ -1337,6 +1470,31 @@ class TaskRepository {
       final taskId = row['task_id'] as String;
       (completions[taskId] ??= {}).add(row['occurrence_date'] as String);
     }
+    final repeatConfigs = <String, Map<String, dynamic>>{};
+    for (final row in _db.select(
+      'SELECT task_id, config_json FROM task_repeat_configs WHERE task_id IN ($marks)',
+      taskIds,
+    )) {
+      try {
+        final value = jsonDecode(row['config_json'] as String);
+        if (value is Map) {
+          repeatConfigs[row['task_id'] as String] = Map<String, dynamic>.from(
+            value,
+          );
+        }
+      } on FormatException {
+        // Corrupt derived repeat metadata degrades to the typed rule columns.
+      }
+    }
+    final deadlines = <String, DateTime?>{};
+    for (final row in _db.select(
+      'SELECT task_id, deadline_date FROM task_extras WHERE task_id IN ($marks)',
+      taskIds,
+    )) {
+      deadlines[row['task_id'] as String] = parseIsoDate(
+        row['deadline_date'] as String?,
+      );
+    }
     return rows
         .map(
           (row) => _taskFromRow(
@@ -1345,6 +1503,8 @@ class TaskRepository {
             reminders: reminders[row['id']] ?? const [],
             labels: labels[row['id']] ?? const [],
             completedOccurrences: completions[row['id']] ?? const {},
+            repeatConfig: repeatConfigs[row['id']] ?? const {},
+            deadlineDate: deadlines[row['id']],
           ),
         )
         .toList(growable: false);
@@ -1356,6 +1516,8 @@ class TaskRepository {
     required List<TaskReminder> reminders,
     required List<String> labels,
     required Set<String> completedOccurrences,
+    required Map<String, dynamic> repeatConfig,
+    required DateTime? deadlineDate,
   }) {
     DateTime? utcMillis(Object? value) => value == null
         ? null
@@ -1379,7 +1541,9 @@ class TaskRepository {
       repeatKind: TaskRepeatKind.fromWire(row['repeat_kind'] as String?),
       repeatInterval: row['repeat_interval'] as int? ?? 1,
       repeatUntil: parseIsoDate(row['repeat_until'] as String?),
+      repeatConfig: repeatConfig,
       completedOccurrences: completedOccurrences,
+      deadlineDate: deadlineDate,
       createdAt: utcMillis(row['created_at'])!,
       updatedAt: utcMillis(row['updated_at'])!,
       completedAt: utcMillis(row['completed_at']),
@@ -1466,4 +1630,13 @@ class BackupImportResult {
 
   final int imported;
   final int skipped;
+}
+
+class SyncDataSpaceMismatchException implements Exception {
+  const SyncDataSpaceMismatchException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

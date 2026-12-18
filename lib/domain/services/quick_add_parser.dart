@@ -1,4 +1,5 @@
 import '../models/task.dart';
+import 'local_date.dart';
 
 class QuickAddResult {
   const QuickAddResult({
@@ -163,7 +164,7 @@ abstract final class QuickAddParser {
         var date = _safeDate(year ?? today.year, month, day);
         if (date != null &&
             year == null &&
-            date.isBefore(today.subtract(const Duration(days: 31)))) {
+            date.isBefore(addCalendarDays(today, -31))) {
           date = _safeDate(today.year + 1, month, day);
         }
         if (date != null) {
@@ -258,15 +259,15 @@ abstract final class QuickAddParser {
         '六' => 6,
         _ => 7,
       };
-      final monday = today.subtract(Duration(days: today.weekday - 1));
-      var date = monday.add(Duration(days: target - 1));
+      final monday = addCalendarDays(today, -(today.weekday - 1));
+      var date = addCalendarDays(monday, target - 1);
       final prefix = weekday[1];
       if (prefix == '下') {
-        date = date.add(const Duration(days: 7));
+        date = addCalendarDays(date, 7);
       } else if (prefix == '下下') {
-        date = date.add(const Duration(days: 14));
+        date = addCalendarDays(date, 14);
       } else if (prefix == null && date.isBefore(today)) {
-        date = date.add(const Duration(days: 7));
+        date = addCalendarDays(date, 7);
       }
       matches.add(_DateMatch(weekday.start, weekday.end, date));
     }
@@ -274,8 +275,8 @@ abstract final class QuickAddParser {
     final weekend = _weekendDate.firstMatch(input);
     if (weekend != null) {
       final untilSunday = (7 - today.weekday) % 7;
-      var date = today.add(Duration(days: untilSunday));
-      if (weekend[1] == '下') date = date.add(const Duration(days: 7));
+      var date = addCalendarDays(today, untilSunday);
+      if (weekend[1] == '下') date = addCalendarDays(date, 7);
       matches.add(_DateMatch(weekend.start, weekend.end, date));
     }
 

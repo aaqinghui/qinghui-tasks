@@ -16,7 +16,7 @@ void main() {
     final sourceRepository = TaskRepository(source);
     final targetRepository = TaskRepository(target);
     final project = sourceRepository.createProject(name: '个人项目');
-    final task = sourceRepository.createTask(
+    final created = sourceRepository.createTask(
       TaskDraft(
         title: '备份往返',
         projectId: project.id,
@@ -29,32 +29,67 @@ void main() {
         reminders: const [TaskReminder(id: 'rem-1', minuteOfDay: 14 * 60 + 30)],
       ),
     );
+    final task = sourceRepository.saveTask(
+      created.copyWith(
+        deadlineDate: DateTime(2026, 12, 22),
+        updatedAt: DateTime.now(),
+      ),
+    );
+    sourceRepository.saveBackupExtras({
+      'taskFilters': [
+        {'id': 'filter-1', 'name': '重要工作'},
+      ],
+      'organizer': [
+        {
+          'kind': 'listTemplate',
+          'id': 'tpl-1',
+          'data': {'name': '周报模板'},
+        },
+      ],
+    });
     final deleted = sourceRepository.createTask(
       const TaskDraft(title: '回收站任务'),
     );
     sourceRepository.moveToTrash(deleted.id);
+    final purged = sourceRepository.createTask(
+      const TaskDraft(title: '已彻底清除任务'),
+    );
+    sourceRepository.moveToTrash(purged.id);
+    sourceRepository.purgeFromTrash(purged.id);
 
     final encoded = BackupService(sourceRepository).exportJson();
     expect(encoded, isNot(contains('secret')));
     expect(encoded, isNot(contains('password')));
     final result = BackupService(targetRepository).importJson(encoded);
 
-    expect(result.imported, 2);
+    expect(result.imported, 3);
     expect(result.skipped, 0);
     final restored = targetRepository.findById(task.id)!;
     expect(restored.title, '备份往返');
     expect(restored.projectId, project.id);
     expect(restored.priority, TaskPriority.high);
     expect(restored.dueTimeMinutes, 15 * 60);
+    expect(restored.deadlineDate, DateTime(2026, 12, 22));
     expect(restored.labels, ['备份', '重要']);
     expect(restored.checklistItems.single.completed, isFalse);
     expect(restored.reminders.single.minuteOfDay, 14 * 60 + 30);
     expect(targetRepository.findById(deleted.id)!.deleted, isTrue);
-    expect(targetRepository.pendingMutations(), hasLength(2));
+    expect(targetRepository.findById(purged.id)!.purged, isTrue);
+    expect(targetRepository.pendingMutations(), hasLength(1));
+    expect(
+      targetRepository.pendingMutations().map(
+        (mutation) => mutation['entity_id'],
+      ),
+      [task.id],
+    );
+    expect(targetRepository.pendingProjectMutations(), hasLength(1));
+    final extras = targetRepository.readBackupExtras();
+    expect((extras['taskFilters'] as List).single['name'], '重要工作');
+    expect((extras['organizer'] as List).single['id'], 'tpl-1');
 
     final duplicate = BackupService(targetRepository).importJson(encoded);
     expect(duplicate.imported, 0);
-    expect(duplicate.skipped, 2);
+    expect(duplicate.skipped, 3);
   });
 
   test('rejects unrelated or unsupported files', () {

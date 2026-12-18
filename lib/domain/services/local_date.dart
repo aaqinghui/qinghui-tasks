@@ -21,6 +21,20 @@ DateTime dateOnly(DateTime value) {
   return DateTime(local.year, local.month, local.day);
 }
 
+DateTime addCalendarDays(DateTime value, int days) {
+  final local = value.toLocal();
+  return DateTime(
+    local.year,
+    local.month,
+    local.day + days,
+    local.hour,
+    local.minute,
+    local.second,
+    local.millisecond,
+    local.microsecond,
+  );
+}
+
 String formatWallTime(int minutes) {
   final hour = minutes ~/ 60;
   final minute = minutes % 60;
@@ -30,7 +44,15 @@ String formatWallTime(int minutes) {
 String taskDateLabel(DateTime date, DateTime today) {
   final normalizedToday = dateOnly(today);
   final normalized = dateOnly(date);
-  final delta = normalized.difference(normalizedToday).inDays;
+  final delta = DateTime.utc(normalized.year, normalized.month, normalized.day)
+      .difference(
+        DateTime.utc(
+          normalizedToday.year,
+          normalizedToday.month,
+          normalizedToday.day,
+        ),
+      )
+      .inDays;
   if (delta == 0) return '今天';
   if (delta == 1) return '明天';
   if (delta == 2) return '后天';

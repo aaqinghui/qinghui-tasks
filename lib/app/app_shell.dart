@@ -121,7 +121,7 @@ class _QinghuiDrawer extends ConsumerWidget {
               task.isOpen &&
               task.dueDate != null &&
               task.dueDate!.isAfter(today) &&
-              !task.dueDate!.isAfter(today.add(const Duration(days: 7))),
+              !task.dueDate!.isAfter(addCalendarDays(today, 7)),
         )
         .length;
     void select(TaskLocation next) {

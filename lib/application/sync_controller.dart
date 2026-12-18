@@ -119,12 +119,12 @@ class SyncController extends Notifier<SyncViewState> {
         deviceId: state.deviceId,
         register: register,
       );
-      await _preferences.setString(_serverUrlKey, normalized);
-      await _preferences.setString(_emailKey, email.trim());
       _repository.configureSync(
         serverUrl: normalized,
         workspaceId: session.workspaceId,
       );
+      await _preferences.setString(_serverUrlKey, normalized);
+      await _preferences.setString(_emailKey, email.trim());
       state = state.copyWith(
         token: session.token,
         workspaceId: session.workspaceId,

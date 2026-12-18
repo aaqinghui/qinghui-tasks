@@ -5,10 +5,15 @@ import '../../domain/services/local_date.dart';
 import '../repositories/task_repository.dart';
 
 class BackupDecodeResult {
-  const BackupDecodeResult({required this.tasks, required this.metadata});
+  const BackupDecodeResult({
+    required this.tasks,
+    required this.metadata,
+    required this.extras,
+  });
 
   final List<Task> tasks;
   final BackupMetadata metadata;
+  final Map<String, Object?> extras;
 }
 
 class BackupMetadata {
@@ -66,6 +71,9 @@ class BackupService {
       'projectFolders': const [],
       'taskFilters': const [],
     };
+    for (final entry in _repository.readBackupExtras().entries) {
+      root[entry.key] = entry.value;
+    }
     final encoded = const JsonEncoder.withIndent('  ').convert(root);
     if (utf8.encode(encoded).length > maxBytes) {
       throw const BackupException('备份文件将超过 25 MB');
@@ -78,6 +86,7 @@ class BackupService {
     if (!save) {
       return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
     }
+    _repository.saveBackupExtras(decoded.extras);
     for (final category in decoded.metadata.categories) {
       _repository.ensureCategoryMetadata(
         id: category.id,
@@ -87,11 +96,14 @@ class BackupService {
       );
     }
     for (final project in decoded.metadata.projects) {
-      _repository.ensureProjectMetadata(
+      final inserted = _repository.ensureProjectMetadata(
         id: project.id,
         name: project.name,
         color: project.color,
+        sortOrder: project.sortOrder,
+        archived: project.archived,
       );
+      if (inserted) _repository.enqueueImportedProject(project);
     }
     return _repository.importTasks(decoded.tasks);
   }
@@ -132,6 +144,18 @@ class BackupService {
         categories: _categoriesFromBackup(decoded['categories']),
         projects: _projectsFromBackup(decoded['projects']),
       ),
+      extras: {
+        for (final key in const [
+          'kanbanStatuses',
+          'projectFolders',
+          'taskFilters',
+          'organizer',
+          'dayPlans',
+          'listTemplates',
+          'boardColumns',
+        ])
+          if (decoded.containsKey(key)) key: decoded[key],
+      },
     );
   }
 
@@ -155,7 +179,9 @@ class BackupService {
             ),
       'tagIdsJson': task.labels.isEmpty ? '' : jsonEncode(task.labels),
       'dueDate': task.dueDate == null ? '' : isoDate(task.dueDate!),
-      'deadlineDate': null,
+      'deadlineDate': task.deadlineDate == null
+          ? null
+          : isoDate(task.deadlineDate!),
       'dueTime': task.dueTimeMinutes == null
           ? ''
           : formatWallTime(task.dueTimeMinutes!),
@@ -173,22 +199,9 @@ class BackupService {
                   .map((reminder) => formatWallTime(reminder.minuteOfDay))
                   .toList(growable: false),
             ),
-      'repeatJson': task.repeats
-          ? jsonEncode({
-              'enabled': true,
-              'type': task.repeatKind.wireValue,
-              'interval': task.repeatInterval,
-              'until': task.repeatUntil == null
-                  ? null
-                  : isoDate(task.repeatUntil!),
-              'instances': {
-                for (final date in task.completedOccurrences)
-                  date: {'completed': true},
-              },
-            })
-          : '',
+      'repeatJson': task.repeats ? jsonEncode(_repeatConfig(task)) : '',
       'priority': task.priority.wireValue,
-      'kanbanStatus': '',
+      'kanbanStatus': task.status == TaskStatus.cancelled ? 'abandoned' : '',
       'categoryId': task.categoryId,
       'projectId': task.projectId,
       'parentId': task.parentId,
@@ -292,13 +305,18 @@ class BackupService {
       parentId: (json['parentId'] as String?)?.trim().isNotEmpty == true
           ? json['parentId'] as String
           : null,
-      status: completed ? TaskStatus.completed : TaskStatus.open,
+      status: json['kanbanStatus'] == 'abandoned'
+          ? TaskStatus.cancelled
+          : completed
+          ? TaskStatus.completed
+          : TaskStatus.open,
       priority: TaskPriority.fromWire(json['priority'] as String?),
       pinned: json['pinned'] == true,
       dueDate: parseIsoDate(json['dueDate'] as String?),
       dueTimeMinutes: _parseWallTime(json['dueTime']),
       endDate: parseIsoDate(json['endDate'] as String?),
       endTimeMinutes: _parseWallTime(json['endTime']),
+      deadlineDate: parseIsoDate(json['deadlineDate'] as String?),
       timezone: (json['timezone'] as String?)?.isNotEmpty == true
           ? json['timezone'] as String
           : 'Asia/Shanghai',
@@ -310,6 +328,7 @@ class BackupService {
       repeatUntil: parseIsoDate(
         repeat['until'] as String? ?? repeat['untilDate'] as String?,
       ),
+      repeatConfig: repeat,
       completedOccurrences: completedOccurrences,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -388,6 +407,43 @@ class BackupService {
     } on FormatException {
       return const {};
     }
+  }
+
+  Map<String, dynamic> _repeatConfig(Task task) {
+    final config = task.repeatConfig.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(
+            jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+          );
+    config['enabled'] = true;
+    config['type'] = task.repeatKind.wireValue;
+    config['interval'] = task.repeatInterval;
+    config['until'] = task.repeatUntil == null
+        ? null
+        : isoDate(task.repeatUntil!);
+    final existing = config['instances'];
+    final instances = existing is Map
+        ? Map<String, dynamic>.from(jsonDecode(jsonEncode(existing)) as Map)
+        : <String, dynamic>{};
+    for (final date in instances.keys.toList(growable: false)) {
+      final value = instances[date];
+      if (value is! Map) continue;
+      final entry = Map<String, dynamic>.from(value)..remove('completed');
+      if (entry.isEmpty) {
+        instances.remove(date);
+      } else {
+        instances[date] = entry;
+      }
+    }
+    for (final date in task.completedOccurrences) {
+      final current = instances[date];
+      instances[date] = {
+        if (current is Map) ...Map<String, dynamic>.from(current),
+        'completed': true,
+      };
+    }
+    config['instances'] = instances;
+    return config;
   }
 
   int? _parseWallTime(Object? value) {

@@ -443,7 +443,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         spacing: QhSpacing.xs,
                         runSpacing: QhSpacing.xs,
                         children: [
-                          for (final repeat in TaskRepeatKind.values)
+                          for (final repeat in TaskRepeatKind.values.take(5))
                             ChoiceChip(
                               label: Text(repeat.label),
                               selected: _repeatKind == repeat,

@@ -255,9 +255,11 @@ void main() {
     'resolves conflicts by keeping local or applying the server snapshot',
     () {
       final local = repository.createTask(const TaskDraft(title: '本地版本'));
-      final mutationId =
-          repository.pendingMutations().single['mutation_id'] as String;
-      repository.markMutationConflict(mutationId, {
+      repository.saveTask(
+        local.copyWith(title: '本地第二版', updatedAt: DateTime.now()),
+      );
+      final pending = repository.pendingMutations();
+      final serverSnapshot = {
         'id': local.id,
         'title': '服务端版本',
         'projectId': 'inbox',
@@ -268,10 +270,18 @@ void main() {
         'timezone': 'Asia/Shanghai',
         'version': 4,
         'updatedAt': '2026-12-19T02:00:00Z',
-      });
-      final conflict = repository.listConflicts().single;
+      };
+      for (final mutation in pending) {
+        repository.markMutationConflict(
+          mutation['mutation_id'] as String,
+          serverSnapshot,
+        );
+      }
+      expect(repository.listConflicts(), hasLength(pending.length));
+      final conflict = repository.listConflicts().first;
       repository.resolveConflictKeepingLocal(conflict.id);
-      expect(repository.findById(local.id)!.title, '本地版本');
+      expect(repository.findById(local.id)!.title, '本地第二版');
+      expect(repository.findById(local.id)!.version, 5);
       expect(repository.pendingMutations().single['base_version'], 4);
       expect(repository.listConflicts(), isEmpty);
 
@@ -322,5 +332,83 @@ void main() {
     expect(((payload['repeat'] as Map)['instances'] as Map)['2026-12-21'], {
       'completed': true,
     });
+  });
+
+  test('refuses to bind one local database to a different sync workspace', () {
+    repository.createTask(const TaskDraft(title: '账号 A 的本地任务'));
+    repository.configureSync(
+      serverUrl: 'https://a.example.com',
+      workspaceId: 'workspace-a',
+    );
+    expect(repository.pendingMutations().single['workspace_id'], 'workspace-a');
+    expect(
+      () => repository.configureSync(
+        serverUrl: 'https://b.example.com',
+        workspaceId: 'workspace-b',
+      ),
+      throwsA(isA<SyncDataSpaceMismatchException>()),
+    );
+    expect(repository.readSyncState().workspaceId, 'workspace-a');
+    expect(repository.pendingMutations().single['workspace_id'], 'workspace-a');
+  });
+
+  test('preserves unknown repeat settings and instance overrides on edit', () {
+    repository.applyRemotePage([
+      {
+        'entityType': 'task',
+        'entityId': 'repeat-extra',
+        'entityVersion': 3,
+        'entity': {
+          'id': 'repeat-extra',
+          'title': '农历生日',
+          'projectId': 'inbox',
+          'status': 'open',
+          'dueDate': '2026-12-20',
+          'timezone': 'Asia/Shanghai',
+          'version': 3,
+          'repeat': {
+            'enabled': true,
+            'type': 'yearly_lunar',
+            'endCount': 20,
+            'excludeDates': ['2027-03-01'],
+            'instances': {
+              '2026-12-20': {'title': '改成农历生日提醒', 'deadlineDate': '2026-12-25'},
+            },
+          },
+        },
+      },
+    ], 1);
+
+    repository.setOccurrenceCompleted('repeat-extra', '2026-12-20', true);
+    final payload =
+        jsonDecode(repository.pendingMutations().single['payload'] as String)
+            as Map<String, dynamic>;
+    final repeat = payload['repeat'] as Map<String, dynamic>;
+    expect(repeat['type'], 'yearly_lunar');
+    expect(repeat['endCount'], 20);
+    expect(repeat['excludeDates'], ['2027-03-01']);
+    final instance =
+        (repeat['instances'] as Map)['2026-12-20'] as Map<String, dynamic>;
+    expect(instance['title'], '改成农历生日提醒');
+    expect(instance['deadlineDate'], '2026-12-25');
+    expect(instance['completed'], isTrue);
+  });
+
+  test('rejects an old completion action after the task was reopened', () {
+    final task = repository.createTask(const TaskDraft(title: '重新打开'));
+    repository.setCompleted(task.id, true);
+    repository.setCompleted(task.id, false);
+
+    final result = repository.applyNativeCommand(
+      commandId: 'old-notification-command',
+      type: 'complete',
+      taskId: task.id,
+      expectedVersion: task.version,
+      issuedAt: 100,
+    );
+
+    expect(result.status, 'stale');
+    expect(repository.findById(task.id)!.status, TaskStatus.open);
+    expect(repository.findById(task.id)!.version, 3);
   });
 }

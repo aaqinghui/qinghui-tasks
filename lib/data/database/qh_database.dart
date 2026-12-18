@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   final Database raw;
   final String location;
@@ -53,6 +53,9 @@ class QhDatabase {
       }
       if (current < 4) {
         _migrateToVersionFour();
+      }
+      if (current < 5) {
+        _migrateToVersionFive();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -279,6 +282,29 @@ class QhDatabase {
         created_at INTEGER NOT NULL,
         state TEXT NOT NULL DEFAULT 'pending'
           CHECK(state IN ('pending', 'done', 'conflict'))
+      )
+    ''');
+  }
+
+  void _migrateToVersionFive() {
+    raw.execute('''
+      CREATE TABLE task_repeat_configs (
+        task_id TEXT PRIMARY KEY,
+        config_json TEXT NOT NULL,
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE task_extras (
+        task_id TEXT PRIMARY KEY,
+        deadline_date TEXT,
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE backup_extras (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL
       )
     ''');
   }

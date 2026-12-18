@@ -77,25 +77,23 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     };
     if (days == 0) return;
     setState(() {
-      _selectedDate = _selectedDate.add(Duration(days: days));
+      _selectedDate = addCalendarDays(_selectedDate, days);
       _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     });
   }
 
   String _periodLabel() {
-    final monday = _selectedDate.subtract(
-      Duration(days: _selectedDate.weekday - 1),
-    );
+    final monday = addCalendarDays(_selectedDate, -(_selectedDate.weekday - 1));
     return switch (_mode) {
       _CalendarMode.month => '${_visibleMonth.year}年${_visibleMonth.month}月',
       _CalendarMode.week =>
         '${monday.month}月${monday.day}日 - '
-            '${monday.add(const Duration(days: 6)).month}月'
-            '${monday.add(const Duration(days: 6)).day}日',
+            '${addCalendarDays(monday, 6).month}月'
+            '${addCalendarDays(monday, 6).day}日',
       _CalendarMode.threeDay =>
         '${_selectedDate.month}月${_selectedDate.day}日 - '
-            '${_selectedDate.add(const Duration(days: 2)).month}月'
-            '${_selectedDate.add(const Duration(days: 2)).day}日',
+            '${addCalendarDays(_selectedDate, 2).month}月'
+            '${addCalendarDays(_selectedDate, 2).day}日',
       _CalendarMode.day || _CalendarMode.agenda =>
         '${_selectedDate.year}年${_selectedDate.month}月${_selectedDate.day}日',
       _CalendarMode.year => '${_visibleMonth.year}年',
@@ -120,16 +118,17 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     switch (_mode) {
       case _CalendarMode.month:
         final first = DateTime(_visibleMonth.year, _visibleMonth.month);
-        rangeStart = first.subtract(Duration(days: first.weekday - 1));
-        rangeEnd = rangeStart.add(const Duration(days: 41));
+        rangeStart = addCalendarDays(first, -(first.weekday - 1));
+        rangeEnd = addCalendarDays(rangeStart, 41);
       case _CalendarMode.week:
-        rangeStart = _selectedDate.subtract(
-          Duration(days: _selectedDate.weekday - 1),
+        rangeStart = addCalendarDays(
+          _selectedDate,
+          -(_selectedDate.weekday - 1),
         );
-        rangeEnd = rangeStart.add(const Duration(days: 6));
+        rangeEnd = addCalendarDays(rangeStart, 6);
       case _CalendarMode.threeDay:
         rangeStart = _selectedDate;
-        rangeEnd = _selectedDate.add(const Duration(days: 2));
+        rangeEnd = addCalendarDays(_selectedDate, 2);
       case _CalendarMode.day:
         rangeStart = _selectedDate;
         rangeEnd = _selectedDate;
@@ -137,8 +136,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         rangeStart = DateTime(_visibleMonth.year, 1, 1);
         rangeEnd = DateTime(_visibleMonth.year, 12, 31);
       case _CalendarMode.agenda:
-        rangeStart = today.subtract(const Duration(days: 7));
-        rangeEnd = today.add(const Duration(days: 45));
+        rangeStart = addCalendarDays(today, -7);
+        rangeEnd = addCalendarDays(today, 45);
     }
     final projected = RecurrenceProjector.projectRange(
       store.tasks,
@@ -249,8 +248,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   }) {
     final palette = QhPalette.of(context);
     final first = DateTime(_visibleMonth.year, _visibleMonth.month);
-    final start = first.subtract(Duration(days: first.weekday - 1));
-    final days = List.generate(42, (index) => start.add(Duration(days: index)));
+    final start = addCalendarDays(first, -(first.weekday - 1));
+    final days = List.generate(42, (index) => addCalendarDays(start, index));
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -494,12 +493,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     required Map<DateTime, List<Task>> tasksByDate,
   }) {
     final palette = QhPalette.of(context);
-    final monday = _selectedDate.subtract(
-      Duration(days: _selectedDate.weekday - 1),
-    );
+    final monday = addCalendarDays(_selectedDate, -(_selectedDate.weekday - 1));
     final days = List.generate(
       7,
-      (index) => dateOnly(monday.add(Duration(days: index))),
+      (index) => dateOnly(addCalendarDays(monday, index)),
     );
     final tasks = tasksByDate[_selectedDate] ?? const <Task>[];
     return ListView(
@@ -591,7 +588,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   }) {
     final days = List.generate(
       3,
-      (index) => _selectedDate.add(Duration(days: index)),
+      (index) => addCalendarDays(_selectedDate, index),
     );
     return Column(
       children: [
@@ -810,8 +807,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     required Map<DateTime, List<Task>> tasksByDate,
   }) {
     final palette = QhPalette.of(context);
-    final start = today.subtract(const Duration(days: 7));
-    final end = today.add(const Duration(days: 45));
+    final start = addCalendarDays(today, -7);
+    final end = addCalendarDays(today, 45);
     final dates =
         tasksByDate.keys
             .where((date) => !date.isBefore(start) && !date.isAfter(end))
@@ -1037,11 +1034,11 @@ class _MiniMonth extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final first = DateTime(year, month);
-    final start = first.subtract(Duration(days: first.weekday - 1));
+    final start = addCalendarDays(first, -(first.weekday - 1));
     final weeks = List.generate(
       6,
       (week) =>
-          List.generate(7, (day) => start.add(Duration(days: week * 7 + day))),
+          List.generate(7, (day) => addCalendarDays(start, week * 7 + day)),
     );
     return Material(
       color: palette.surface,

@@ -26,8 +26,7 @@ class MatrixPage extends ConsumerWidget {
           task.priority == TaskPriority.high ||
           task.priority == TaskPriority.medium;
       final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
-      final urgent =
-          due != null && !due.isAfter(today.add(const Duration(days: 3)));
+      final urgent = due != null && !due.isAfter(addCalendarDays(today, 3));
       final quadrant = switch ((important, urgent)) {
         (true, true) => _Quadrant.importantUrgent,
         (true, false) => _Quadrant.importantLater,

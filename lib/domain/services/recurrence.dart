@@ -30,6 +30,12 @@ abstract final class RecurrenceProjector {
       }
       final anchor = task.dueDate == null ? null : dateOnly(task.dueDate!);
       if (anchor == null) continue;
+      if (!_supportsProjection(task.repeatKind)) {
+        if (!anchor.isBefore(rangeStart) && !anchor.isAfter(rangeEnd)) {
+          result.add(task);
+        }
+        continue;
+      }
       final until = task.repeatUntil == null
           ? null
           : dateOnly(task.repeatUntil!);
@@ -51,13 +57,18 @@ abstract final class RecurrenceProjector {
         final originalEnd = task.endDate == null
             ? null
             : dateOnly(task.endDate!);
+        final endOffsetDays = originalEnd == null
+            ? 0
+            : _calendarDayDifference(anchor, originalEnd);
         result.add(
           task.copyWith(
             dueDate: occurrence,
             endDate: originalEnd == null
                 ? null
-                : occurrence.add(
-                    Duration(days: originalEnd.difference(anchor).inDays),
+                : DateTime(
+                    occurrence.year,
+                    occurrence.month,
+                    occurrence.day + endOffsetDays,
                   ),
             status: completed ? TaskStatus.completed : TaskStatus.open,
             completedAt: completed ? task.completedAt : null,
@@ -74,6 +85,7 @@ abstract final class RecurrenceProjector {
   static DateTime nextOccurrenceAfter(Task task, DateTime reference) {
     final anchor = task.dueDate == null ? null : dateOnly(task.dueDate!);
     if (anchor == null || !task.repeats) return reference;
+    if (!_supportsProjection(task.repeatKind)) return reference;
     final interval = math.max(1, task.repeatInterval);
     final until = task.repeatUntil == null ? null : dateOnly(task.repeatUntil!);
     for (var index = 0; index < 5000; index++) {
@@ -99,11 +111,32 @@ abstract final class RecurrenceProjector {
   ) {
     final step = interval * index;
     return switch (kind) {
-      TaskRepeatKind.daily => anchor.add(Duration(days: step)),
-      TaskRepeatKind.weekly => anchor.add(Duration(days: step * 7)),
+      TaskRepeatKind.daily => DateTime(
+        anchor.year,
+        anchor.month,
+        anchor.day + step,
+      ),
+      TaskRepeatKind.weekly => DateTime(
+        anchor.year,
+        anchor.month,
+        anchor.day + step * 7,
+      ),
       TaskRepeatKind.monthly => _addMonths(anchor, step),
       TaskRepeatKind.yearly => _addMonths(anchor, step * 12),
-      TaskRepeatKind.none => anchor,
+      TaskRepeatKind.none ||
+      TaskRepeatKind.yearlyLunar ||
+      TaskRepeatKind.custom ||
+      TaskRepeatKind.ebbinghaus => anchor,
+    };
+  }
+
+  static bool _supportsProjection(TaskRepeatKind kind) {
+    return switch (kind) {
+      TaskRepeatKind.daily ||
+      TaskRepeatKind.weekly ||
+      TaskRepeatKind.monthly ||
+      TaskRepeatKind.yearly => true,
+      _ => false,
     };
   }
 
@@ -115,5 +148,13 @@ abstract final class RecurrenceProjector {
       monthStart.month,
       math.min(anchor.day, lastDay),
     );
+  }
+
+  static int _calendarDayDifference(DateTime start, DateTime end) {
+    return DateTime.utc(
+      end.year,
+      end.month,
+      end.day,
+    ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
   }
 }

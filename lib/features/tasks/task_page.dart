@@ -550,12 +550,12 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     TaskLocation location,
     DateTime today,
   ) {
-    final tomorrow = today.add(const Duration(days: 1));
-    final horizon = today.add(const Duration(days: 7));
+    final tomorrow = addCalendarDays(today, 1);
+    final horizon = addCalendarDays(today, 7);
     if (location.view == TaskView.today) {
       final projected = RecurrenceProjector.projectRange(
         tasks,
-        start: today.subtract(const Duration(days: 30)),
+        start: addCalendarDays(today, -30),
         end: today,
       );
       final nonRepeating = <Task>[];

@@ -41,7 +41,10 @@ enum TaskRepeatKind {
   daily('daily', '每天'),
   weekly('weekly', '每周'),
   monthly('monthly', '每月'),
-  yearly('yearly', '每年');
+  yearly('yearly', '每年'),
+  yearlyLunar('yearly_lunar', '农历每年'),
+  custom('custom', '自定义'),
+  ebbinghaus('ebbinghaus', '艾宾浩斯');
 
   const TaskRepeatKind(this.wireValue, this.label);
 
@@ -71,11 +74,13 @@ class Task {
     this.dueTimeMinutes,
     this.endDate,
     this.endTimeMinutes,
+    this.deadlineDate,
     this.timezone = 'Asia/Shanghai',
     this.sortOrder = 0,
     this.repeatKind = TaskRepeatKind.none,
     this.repeatInterval = 1,
     this.repeatUntil,
+    this.repeatConfig = const {},
     this.occurrenceDate,
     this.completedOccurrences = const {},
     required this.createdAt,
@@ -108,11 +113,13 @@ class Task {
   final int? dueTimeMinutes;
   final DateTime? endDate;
   final int? endTimeMinutes;
+  final DateTime? deadlineDate;
   final String timezone;
   final int sortOrder;
   final TaskRepeatKind repeatKind;
   final int repeatInterval;
   final DateTime? repeatUntil;
+  final Map<String, dynamic> repeatConfig;
 
   /// Set only on a projected repeating occurrence; never persisted as the series due date.
   final String? occurrenceDate;
@@ -132,7 +139,7 @@ class Task {
   bool get completed => status == TaskStatus.completed;
   bool get deleted => deletedAt != null;
   bool get purged => purgedAt != null;
-  bool get isOpen => status == TaskStatus.open && !deleted;
+  bool get isOpen => status == TaskStatus.open && !deleted && !purged;
   bool get allDay => dueTimeMinutes == null && endTimeMinutes == null;
   bool get repeats => repeatKind != TaskRepeatKind.none;
 
@@ -149,11 +156,13 @@ class Task {
     Object? dueTimeMinutes = _unset,
     Object? endDate = _unset,
     Object? endTimeMinutes = _unset,
+    Object? deadlineDate = _unset,
     String? timezone,
     int? sortOrder,
     TaskRepeatKind? repeatKind,
     int? repeatInterval,
     Object? repeatUntil = _unset,
+    Map<String, dynamic>? repeatConfig,
     Object? occurrenceDate = _unset,
     Set<String>? completedOccurrences,
     Object? completedAt = _unset,
@@ -187,6 +196,9 @@ class Task {
       endTimeMinutes: identical(endTimeMinutes, _unset)
           ? this.endTimeMinutes
           : endTimeMinutes as int?,
+      deadlineDate: identical(deadlineDate, _unset)
+          ? this.deadlineDate
+          : deadlineDate as DateTime?,
       timezone: timezone ?? this.timezone,
       sortOrder: sortOrder ?? this.sortOrder,
       repeatKind: repeatKind ?? this.repeatKind,
@@ -194,6 +206,7 @@ class Task {
       repeatUntil: identical(repeatUntil, _unset)
           ? this.repeatUntil
           : repeatUntil as DateTime?,
+      repeatConfig: repeatConfig ?? this.repeatConfig,
       occurrenceDate: identical(occurrenceDate, _unset)
           ? this.occurrenceDate
           : occurrenceDate as String?,
