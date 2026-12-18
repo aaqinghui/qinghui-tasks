@@ -29,8 +29,8 @@ Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、�
 
 ## 已执行门禁
 
-- `./scripts/check.sh`：生成物、格式、analyze、37 个主机测试与隐私路径检查。
+- `./scripts/check.sh`：生成物、格式、analyze、64 个主机测试与隐私路径检查。
 - `TZ=America/New_York flutter test test/recurrence_test.dart test/quick_add_parser_test.dart`：跨夏令时用例通过。
-- `FLUTTER_OHOS=<path> OHOS_COMMAND_LINE_TOOLS=<path> ./scripts/check-ohos.sh`：CPF `3.44.9+ohos-1.0.0` 的 analyze/test 通过；HAP 构建仍需签名配置。
-- `flutter build apk --debug` 与 `flutter build ios --simulator --no-codesign`：通过。
+- `FLUTTER_OHOS=<path> OHOS_COMMAND_LINE_TOOLS=<path> ./scripts/check-ohos.sh`：CPF `3.44.9+ohos-1.0.0` 的 analyze/test 通过；HAP 的 ArkTS 编译通过，最终签名仍需本机调试证书配置。
+- `flutter build apk --debug` 与 `flutter build ios --simulator --no-codesign --no-pub`：通过；iOS 产物包含 WidgetKit 今日/周历扩展。
 - `flutter build apk --release`：没有 `android/key.properties` 时在 Gradle 阶段明确失败。
