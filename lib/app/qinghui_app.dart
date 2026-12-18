@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/task_controller.dart';
 import '../design/qh_theme.dart';
 import '../domain/services/reminder_planner.dart';
+import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
 import 'app_preferences.dart';
 import 'router.dart';
@@ -82,10 +83,15 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     _syncingReminders = true;
     try {
       final tasks = ref.read(taskControllerProvider).tasks;
-      final plan = ReminderPlanner.upcoming(tasks, now: DateTime.now());
+      final now = DateTime.now();
+      final plan = ReminderPlanner.upcoming(tasks, now: now);
       await ref
           .read(nativeSurfacesProvider)
           .syncReminders(plan, requestPermission: plan.isNotEmpty);
+      final snapshot = WidgetSnapshotPlanner.build(tasks, now: now);
+      await ref
+          .read(nativeSurfacesProvider)
+          .syncWidgetSnapshot(snapshot.encode());
     } finally {
       _syncingReminders = false;
     }

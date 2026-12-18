@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/qinghui_widget_background"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="清辉今日"
+            android:textColor="@color/widget_ink"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_muted"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp"
+        android:text="今天没有待办"
+        android:textColor="@color/widget_muted"
+        android:textSize="13sp" />
+
+    <LinearLayout android:id="@+id/widget_row_1" style="@style/QhWidgetRow">
+        <ImageView android:id="@+id/widget_check_1" style="@style/QhWidgetCheck" />
+        <TextView android:id="@+id/widget_title_1" style="@style/QhWidgetTitle" />
+        <TextView android:id="@+id/widget_time_1" style="@style/QhWidgetTime" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/widget_row_2" style="@style/QhWidgetRow">
+        <ImageView android:id="@+id/widget_check_2" style="@style/QhWidgetCheck" />
+        <TextView android:id="@+id/widget_title_2" style="@style/QhWidgetTitle" />
+        <TextView android:id="@+id/widget_time_2" style="@style/QhWidgetTime" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/widget_row_3" style="@style/QhWidgetRow">
+        <ImageView android:id="@+id/widget_check_3" style="@style/QhWidgetCheck" />
+        <TextView android:id="@+id/widget_title_3" style="@style/QhWidgetTitle" />
+        <TextView android:id="@+id/widget_time_3" style="@style/QhWidgetTime" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/widget_row_4" style="@style/QhWidgetRow">
+        <ImageView android:id="@+id/widget_check_4" style="@style/QhWidgetCheck" />
+        <TextView android:id="@+id/widget_title_4" style="@style/QhWidgetTitle" />
+        <TextView android:id="@+id/widget_time_4" style="@style/QhWidgetTime" />
+    </LinearLayout>
+</LinearLayout>

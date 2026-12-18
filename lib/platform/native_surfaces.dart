@@ -109,4 +109,16 @@ class NativeSurfaces {
       return;
     }
   }
+
+  Future<void> syncWidgetSnapshot(String snapshotJson) async {
+    try {
+      await _channel.invokeMethod<void>('syncWidgetSnapshot', {
+        'snapshot': snapshotJson,
+      });
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
 }

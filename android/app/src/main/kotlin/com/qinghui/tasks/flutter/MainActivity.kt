@@ -37,6 +37,11 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                     }
+                    "syncWidgetSnapshot" -> {
+                        val snapshot = call.argument<String>("snapshot") ?: "{}"
+                        WidgetSnapshotStore.save(this, snapshot)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
