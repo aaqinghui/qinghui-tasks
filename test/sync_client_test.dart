@@ -101,4 +101,56 @@ void main() {
       ),
     );
   });
+
+  test('reads expanded read-only external events', () async {
+    late Uri captured;
+    final client = QinghuiSyncClient(
+      client: MockClient((request) async {
+        captured = request.url;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'events': [
+                {
+                  'id': 'event-1',
+                  'subscriptionId': 'sub-1',
+                  'calendarName': '项目日历',
+                  'title': '评审',
+                  'startDate': '2026-12-20',
+                  'endDate': '2026-12-20',
+                  'startTime': '09:00',
+                  'endTime': '10:00',
+                  'allDay': false,
+                  'calendarColor': '#5479D4',
+                  'location': '会议室 A',
+                },
+              ],
+              'from': '2026-12-01',
+              'to': '2026-12-31',
+            }),
+          ),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+
+    final events = await client.fetchExternalEvents(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(captured.path, '/v1/external-events');
+    expect(captured.queryParameters, {
+      'from': '2026-12-01',
+      'to': '2026-12-31',
+    });
+    expect(events.single.title, '评审');
+    expect(events.single.covers(DateTime(2026, 12, 20)), isTrue);
+    expect(events.single.covers(DateTime(2026, 12, 21)), isFalse);
+    expect(events.single.startTimeMinutes, 9 * 60);
+  });
 }

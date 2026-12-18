@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../../domain/models/external_event.dart';
+import '../../domain/services/local_date.dart';
+
 class SyncAuthSession {
   const SyncAuthSession({
     required this.token,
@@ -239,6 +242,80 @@ class QinghuiSyncClient {
     );
   }
 
+  Future<void> createExternalCalendar({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String kind,
+    required String name,
+    required String url,
+    String username = '',
+    String password = '',
+    String color = '#7B6DD8',
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    await _post(
+      Uri.parse('$base/v1/external-calendars'),
+      {
+        'kind': kind,
+        'name': name.trim(),
+        'url': url.trim(),
+        'username': username.trim(),
+        'password': password,
+        'color': color,
+        'enabled': true,
+      },
+      token: token,
+      deviceId: deviceId,
+    );
+  }
+
+  Future<List<ExternalEvent>> fetchExternalEvents({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _get(
+      Uri.parse(
+        '$base/v1/external-events',
+      ).replace(queryParameters: {'from': isoDate(from), 'to': isoDate(to)}),
+      token: token,
+      deviceId: deviceId,
+    );
+    final values = response['events'];
+    if (values is! List) return const [];
+    final events = <ExternalEvent>[];
+    for (final value in values.whereType<Map>()) {
+      final data = Map<String, dynamic>.from(value);
+      final start = parseIsoDate(data['startDate'] as String?);
+      if (start == null) continue;
+      final end = parseIsoDate(data['endDate'] as String?) ?? start;
+      events.add(
+        ExternalEvent(
+          id: data['id'] as String? ?? '',
+          subscriptionId: data['subscriptionId'] as String? ?? '',
+          calendarName:
+              data['calendarName'] as String? ??
+              data['sourceName'] as String? ??
+              '外部日历',
+          title: data['title'] as String? ?? '未命名日程',
+          startDate: start,
+          endDate: end.isBefore(start) ? start : end,
+          startTimeMinutes: _timeMinutes(data['startTime']),
+          endTimeMinutes: _timeMinutes(data['endTime']),
+          allDay: data['allDay'] != false,
+          color: data['calendarColor'] as String? ?? '#7B6DD8',
+          location: data['location'] as String? ?? '',
+          description: data['description'] as String? ?? '',
+        ),
+      );
+    }
+    return events;
+  }
+
   Future<Map<String, dynamic>> _post(
     Uri uri,
     Map<String, Object?> body, {
@@ -284,6 +361,56 @@ class QinghuiSyncClient {
       }
       throw SyncApiException('同步请求失败：$error');
     }
+  }
+
+  Future<Map<String, dynamic>> _get(
+    Uri uri, {
+    required String token,
+    required String deviceId,
+  }) async {
+    try {
+      final response = await _client
+          .get(
+            uri,
+            headers: {
+              HttpHeaders.acceptHeader: 'application/json',
+              HttpHeaders.authorizationHeader: 'Bearer $token',
+              'X-Device-Id': deviceId,
+            },
+          )
+          .timeout(const Duration(seconds: 25));
+      final decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return decoded;
+      }
+      final error = decoded['error'];
+      throw SyncApiException(
+        error is Map
+            ? error['message'] as String? ?? '请求失败'
+            : '服务器返回 ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    } on SyncApiException {
+      rethrow;
+    } on SocketException {
+      throw const SyncApiException('无法连接服务器，请检查网络和地址');
+    } on FormatException {
+      throw const SyncApiException('服务器返回了无法识别的内容');
+    } on Exception catch (error) {
+      throw SyncApiException('读取外部日历失败：$error');
+    }
+  }
+
+  static int? _timeMinutes(Object? value) {
+    if (value is! String || value.isEmpty) return null;
+    final parts = value.split(':');
+    if (parts.length < 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return hour * 60 + minute;
   }
 
   List<String> _stringList(Object? value) {

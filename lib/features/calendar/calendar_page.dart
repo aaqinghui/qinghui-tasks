@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../application/external_calendar_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/models/external_event.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/recurrence.dart';
@@ -26,6 +29,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   late DateTime _selectedDate;
   late DateTime _visibleMonth;
   _CalendarMode _mode = _CalendarMode.month;
+  List<ExternalEvent> _events = const [];
 
   @override
   void initState() {
@@ -102,9 +106,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     return '${date.year}年${date.month}月${date.day}日 ';
   }
 
+  List<ExternalEvent> _eventsOn(DateTime date) {
+    return _events.where((event) => event.covers(date)).toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(taskControllerProvider);
+    _events = ref.watch(externalEventsProvider).events;
     final today = dateOnly(DateTime.now());
     late DateTime rangeStart;
     late DateTime rangeEnd;
@@ -157,6 +166,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         QhPageHeader(
           title: '日历',
           actions: [
+            IconButton(
+              tooltip: '外部日历',
+              onPressed: () => context.push('/external-calendars'),
+              icon: const Icon(Symbols.calendar_add_on_rounded),
+            ),
             IconButton(
               tooltip: '回到今天',
               onPressed: _goToday,
@@ -302,6 +316,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               final selected = date == _selectedDate;
               final isToday = date == today;
               final taskCount = tasksByDate[date]?.length ?? 0;
+              final eventCount = _eventsOn(date).length;
               return Semantics(
                 button: true,
                 selected: selected,
@@ -344,7 +359,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          for (var dot = 0; dot < taskCount.clamp(0, 3); dot++)
+                          for (
+                            var dot = 0;
+                            dot < (taskCount + eventCount).clamp(0, 3);
+                            dot++
+                          )
                             Container(
                               width: 5,
                               height: 5,
@@ -355,7 +374,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                                 shape: BoxShape.circle,
                                 color: selected
                                     ? palette.primary
-                                    : palette.green,
+                                    : dot < taskCount
+                                    ? palette.green
+                                    : palette.violet,
                               ),
                             ),
                         ],
@@ -395,7 +416,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             ),
           ),
         ),
-        if (selectedTasks.isEmpty)
+        if (selectedTasks.isEmpty && _eventsOn(_selectedDate).isEmpty)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: QhSpacing.xl),
@@ -415,6 +436,18 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               store: store,
               today: today,
               showDate: false,
+            ),
+          ),
+        for (final event in _eventsOn(_selectedDate))
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.md,
+                QhSpacing.xs,
+                QhSpacing.md,
+                0,
+              ),
+              child: _ExternalEventCard(event: event),
             ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 112)),
@@ -484,6 +517,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     selected: days[index] == _selectedDate,
                     today: days[index] == today,
                     hasTasks: tasksByDate[days[index]]?.isNotEmpty == true,
+                    hasEvents: _eventsOn(days[index]).isNotEmpty,
                     onTap: () => setState(() => _selectedDate = days[index]),
                   ),
                 ),
@@ -517,7 +551,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             ],
           ),
         ),
-        if (tasks.isEmpty)
+        if (tasks.isEmpty && _eventsOn(_selectedDate).isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: QhSpacing.xl),
             child: Text(
@@ -534,6 +568,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             store: store,
             today: today,
             showDate: false,
+          ),
+        for (final event in _eventsOn(_selectedDate))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              QhSpacing.xs,
+              QhSpacing.md,
+              0,
+            ),
+            child: _ExternalEventCard(event: event),
           ),
       ],
     );
@@ -608,7 +652,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                                     task: task,
                                     store: store,
                                   ),
-                                if ((tasksByDate[day] ?? const []).isEmpty)
+                                for (final event in _eventsOn(day))
+                                  _CompactExternalEvent(event: event),
+                                if ((tasksByDate[day] ?? const []).isEmpty &&
+                                    _eventsOn(day).isEmpty)
                                   Padding(
                                     padding: const EdgeInsets.all(QhSpacing.md),
                                     child: Text(
@@ -677,7 +724,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             ],
           ),
         ),
-        if (tasks.isEmpty)
+        if (tasks.isEmpty && _eventsOn(_selectedDate).isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: QhSpacing.xxl),
             child: Text(
@@ -694,6 +741,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             store: store,
             today: today,
             showDate: false,
+          ),
+        for (final event in _eventsOn(_selectedDate))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              QhSpacing.xs,
+              QhSpacing.md,
+              0,
+            ),
+            child: _ExternalEventCard(event: event),
           ),
       ],
     );
@@ -730,6 +787,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 selectedDate: _selectedDate,
                 today: today,
                 tasksByDate: tasksByDate,
+                eventsOn: _eventsOn,
                 onSelect: (date) {
                   setState(() {
                     _visibleMonth = DateTime(date.year, date.month);
@@ -794,6 +852,39 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         ),
       );
     }
+    final external =
+        _events
+            .where(
+              (event) =>
+                  !event.startDate.isBefore(start) &&
+                  !event.startDate.isAfter(end),
+            )
+            .toList()
+          ..sort((left, right) => left.startDate.compareTo(right.startDate));
+    for (final event in external) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            QhSpacing.md,
+            QhSpacing.sm,
+            QhSpacing.md,
+            QhSpacing.xs,
+          ),
+          child: Text(
+            '${taskDateLabel(event.startDate, today)} · 外部日历',
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(color: palette.violet),
+          ),
+        ),
+      );
+      children.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+          child: _ExternalEventCard(event: event),
+        ),
+      );
+    }
     return ListView(
       padding: const EdgeInsets.only(bottom: 112),
       children: children,
@@ -807,6 +898,7 @@ class _WeekDayButton extends StatelessWidget {
     required this.selected,
     required this.today,
     required this.hasTasks,
+    required this.hasEvents,
     required this.onTap,
   });
 
@@ -814,6 +906,7 @@ class _WeekDayButton extends StatelessWidget {
   final bool selected;
   final bool today;
   final bool hasTasks;
+  final bool hasEvents;
   final VoidCallback onTap;
 
   @override
@@ -857,7 +950,11 @@ class _WeekDayButton extends StatelessWidget {
               width: 5,
               height: 5,
               decoration: BoxDecoration(
-                color: hasTasks ? palette.green : Colors.transparent,
+                color: hasTasks
+                    ? palette.green
+                    : hasEvents
+                    ? palette.violet
+                    : Colors.transparent,
                 shape: BoxShape.circle,
               ),
             ),
@@ -924,6 +1021,7 @@ class _MiniMonth extends StatelessWidget {
     required this.selectedDate,
     required this.today,
     required this.tasksByDate,
+    required this.eventsOn,
     required this.onSelect,
   });
 
@@ -932,6 +1030,7 @@ class _MiniMonth extends StatelessWidget {
   final DateTime selectedDate;
   final DateTime today;
   final Map<DateTime, List<Task>> tasksByDate;
+  final List<ExternalEvent> Function(DateTime) eventsOn;
   final ValueChanged<DateTime> onSelect;
 
   @override
@@ -1008,7 +1107,8 @@ class _MiniMonth extends StatelessWidget {
                                         shape: BoxShape.circle,
                                         color:
                                             tasksByDate[date]?.isNotEmpty ==
-                                                true
+                                                    true ||
+                                                eventsOn(date).isNotEmpty
                                             ? palette.green
                                             : Colors.transparent,
                                       ),
@@ -1025,6 +1125,107 @@ class _MiniMonth extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ExternalEventCard extends StatelessWidget {
+  const _ExternalEventCard({required this.event});
+
+  final ExternalEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final color = colorFromHex(event.color, fallback: palette.violet);
+    return Material(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(QhRadii.md),
+      child: Padding(
+        padding: const EdgeInsets.all(QhSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 4,
+              height: 42,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: QhSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event.title,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${event.allDay || event.startTimeMinutes == null ? '全天' : formatWallTime(event.startTimeMinutes!)}'
+                    ' · ${event.calendarName}'
+                    '${event.location.isEmpty ? '' : ' · ${event.location}'}',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                  ),
+                  Text(
+                    '只读外部日程',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelSmall?.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactExternalEvent extends StatelessWidget {
+  const _CompactExternalEvent({required this.event});
+
+  final ExternalEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final color = colorFromHex(event.color, fallback: palette.violet);
+    return Container(
+      margin: const EdgeInsets.only(bottom: QhSpacing.xs),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(QhRadii.sm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            event.allDay || event.startTimeMinutes == null
+                ? '全天'
+                : formatWallTime(event.startTimeMinutes!),
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: color),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            event.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
       ),
     );
   }

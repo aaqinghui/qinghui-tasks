@@ -68,7 +68,9 @@ abstract final class WidgetSnapshotPlanner {
         latestOccurrence[task.id] = task;
       }
     }
-    final candidates = [...nonRepeating, ...latestOccurrence.values].where((task) {
+    final candidates = [...nonRepeating, ...latestOccurrence.values].where((
+      task,
+    ) {
       if (task.dueDate == null) return false;
       return !dateOnly(task.dueDate!).isAfter(today);
     }).toList();
