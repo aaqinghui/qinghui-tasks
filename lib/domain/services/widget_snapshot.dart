@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/task.dart';
 import 'local_date.dart';
+import 'recurrence.dart';
 
 class WidgetSnapshot {
   const WidgetSnapshot({
@@ -51,10 +52,23 @@ class WidgetTaskSnapshot {
 abstract final class WidgetSnapshotPlanner {
   static WidgetSnapshot build(Iterable<Task> tasks, {required DateTime now}) {
     final today = dateOnly(now);
-    final candidates = tasks.where((task) {
-      if (!task.isOpen || task.occurrenceDate != null || task.repeats) {
-        return false;
+    final projected = RecurrenceProjector.projectRange(
+      tasks,
+      start: today.subtract(const Duration(days: 30)),
+      end: today,
+    );
+    final nonRepeating = projected.where(
+      (task) => task.isOpen && task.occurrenceDate == null,
+    );
+    final latestOccurrence = <String, Task>{};
+    for (final task in projected) {
+      if (!task.isOpen || task.occurrenceDate == null) continue;
+      final previous = latestOccurrence[task.id];
+      if (previous == null || task.dueDate!.isAfter(previous.dueDate!)) {
+        latestOccurrence[task.id] = task;
       }
+    }
+    final candidates = [...nonRepeating, ...latestOccurrence.values].where((task) {
       if (task.dueDate == null) return false;
       return !dateOnly(task.dueDate!).isAfter(today);
     }).toList();
