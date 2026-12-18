@@ -20,20 +20,29 @@ object NativeCommandInbox {
         taskId: String,
         expectedVersion: Int?,
         issuedAtMs: Long,
-    ): String {
+        dataSpaceId: String,
+        writerGeneration: Int,
+    ): String? {
         val commandId = UUID.randomUUID().toString()
         val command = JSONObject()
             .put("commandId", commandId)
             .put("type", type)
             .put("taskId", taskId)
             .put("issuedAtMs", issuedAtMs)
+            .put("dataSpaceId", dataSpaceId)
+            .put("writerGeneration", writerGeneration)
         if (expectedVersion != null) command.put("expectedVersion", expectedVersion)
-        val directory = directory(context)
-        val temporary = File(directory, "$commandId.tmp")
-        val target = File(directory, "$commandId.json")
-        temporary.writeText(command.toString())
-        check(temporary.renameTo(target)) { "Unable to persist native command" }
-        return commandId
+        return runCatching {
+            val directory = directory(context)
+            val temporary = File(directory, "$commandId.tmp")
+            val target = File(directory, "$commandId.json")
+            temporary.writeText(command.toString())
+            if (!temporary.renameTo(target)) {
+                temporary.delete()
+                return@runCatching null
+            }
+            commandId
+        }.getOrNull()
     }
 
     @Synchronized

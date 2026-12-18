@@ -17,16 +17,23 @@ private const val ACTION_WIDGET_COMPLETE =
     "com.qinghui.tasks.flutter.action.WIDGET_COMPLETE"
 private const val EXTRA_TASK_ID = "task_id"
 private const val EXTRA_TASK_VERSION = "task_version"
+private const val EXTRA_WIDGET_DATA_SPACE = "data_space_id"
+private const val EXTRA_WIDGET_GENERATION = "writer_generation"
 
 object WidgetSnapshotStore {
     private const val PREFS = "qinghui_widget_snapshot"
     private const val KEY = "snapshot"
+    private const val ACTIVE_KEY = "active_generated_at"
 
     @Synchronized
     fun save(context: Context, snapshot: String) {
+        val parsed = runCatching { JSONObject(snapshot) }.getOrNull() ?: return
+        val generatedAt = parsed.optLong("generatedAt", 0L)
+        if (generatedAt <= 0L) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY, snapshot)
+            .putLong(ACTIVE_KEY, generatedAt)
             .commit()
         TodayTasksWidgetProvider.updateAll(context)
     }
@@ -36,21 +43,32 @@ object WidgetSnapshotStore {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, null)
             ?: return null
-        return runCatching { JSONObject(raw) }.getOrNull()
+        val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val active = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(ACTIVE_KEY, 0L)
+        if (active <= 0L || parsed.optLong("generatedAt", 0L) != active) return null
+        if (parsed.optLong("expiresAt", 0L) in 1 until System.currentTimeMillis()) {
+            return null
+        }
+        return parsed
     }
 
     @Synchronized
-    fun markCompleted(context: Context, taskId: String) {
+    fun markPending(context: Context, taskId: String) {
         val snapshot = read(context) ?: return
         val tasks = snapshot.optJSONArray("tasks") ?: return
         for (index in 0 until tasks.length()) {
             val task = tasks.optJSONObject(index) ?: continue
             if (task.optString("taskId") == taskId) {
-                task.put("completed", true).put("timeLabel", "已完成")
+                task.put("pending", true).put("timeLabel", "处理中")
             }
         }
         snapshot.put("tasks", tasks)
-        save(context, snapshot.toString())
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY, snapshot.toString())
+            .commit()
+        TodayTasksWidgetProvider.updateAll(context)
     }
 }
 
@@ -111,6 +129,10 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
                 R.id.widget_date,
                 snapshot?.optString("dateLabel").orEmpty(),
             )
+            views.setTextViewText(
+                R.id.widget_empty,
+                if (snapshot == null) "打开应用更新今日待办" else "今天没有待办",
+            )
             views.setViewVisibility(
                 R.id.widget_empty,
                 if (tasks.length() == 0) View.VISIBLE else View.GONE,
@@ -135,17 +157,22 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
                 val taskId = task.optString("taskId")
                 val title = task.optString("title")
                 val completed = task.optBoolean("completed", false)
+                val pending = task.optBoolean("pending", false)
                 views.setViewVisibility(ROW_IDS[index], View.VISIBLE)
                 views.setTextViewText(
                     TITLE_IDS[index],
-                    if (completed) "✓ $title" else title,
+                    when {
+                        completed -> "✓ $title"
+                        pending -> "… $title"
+                        else -> title
+                    },
                 )
                 views.setTextViewText(
                     TIME_IDS[index],
                     if (completed) "已完成" else task.optString("timeLabel"),
                 )
                 views.setOnClickPendingIntent(ROW_IDS[index], open)
-                val checkTarget = if (completed) {
+                val checkTarget = if (completed || pending) {
                     open
                 } else {
                     val intent = Intent(context, WidgetActionReceiver::class.java).apply {
@@ -153,6 +180,14 @@ class TodayTasksWidgetProvider : AppWidgetProvider() {
                         data = Uri.parse("qinghui://widget/complete/${Uri.encode(taskId)}")
                         putExtra(EXTRA_TASK_ID, taskId)
                         putExtra(EXTRA_TASK_VERSION, task.optInt("version", 0))
+                        putExtra(
+                            EXTRA_WIDGET_DATA_SPACE,
+                            snapshot?.optString("dataSpaceId").orEmpty(),
+                        )
+                        putExtra(
+                            EXTRA_WIDGET_GENERATION,
+                            snapshot?.optInt("writerGeneration", 0) ?: 0,
+                        )
                     }
                     PendingIntent.getBroadcast(
                         context,
@@ -173,13 +208,23 @@ class WidgetActionReceiver : BroadcastReceiver() {
         if (intent.action != ACTION_WIDGET_COMPLETE) return
         val taskId = intent.getStringExtra(EXTRA_TASK_ID) ?: return
         val taskVersion = intent.getIntExtra(EXTRA_TASK_VERSION, 0)
-        NativeCommandInbox.append(
+        val commandId = NativeCommandInbox.append(
             context,
             "complete",
             taskId,
             taskVersion,
             System.currentTimeMillis(),
+            intent.getStringExtra(EXTRA_WIDGET_DATA_SPACE).orEmpty(),
+            intent.getIntExtra(EXTRA_WIDGET_GENERATION, 0),
         )
-        WidgetSnapshotStore.markCompleted(context, taskId)
+        if (commandId != null) {
+            WidgetSnapshotStore.markPending(context, taskId)
+        } else {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                },
+            )
+        }
     }
 }

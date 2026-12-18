@@ -21,17 +21,22 @@ data class StoredReminder(
     val triggerAtMs: Long,
     val title: String,
     val body: String,
+    val dataSpaceId: String,
+    val writerGeneration: Int,
 )
 
 object ReminderNative {
     private const val PREFS = "qinghui_native_reminders"
     private const val PLAN_KEY = "plan"
     private const val IDS_KEY = "scheduled_ids"
+    private const val SNOOZE_KEY = "snoozes"
     const val EXTRA_ID = "reminder_id"
     const val EXTRA_TASK_ID = "task_id"
     const val EXTRA_TASK_VERSION = "task_version"
     const val EXTRA_TITLE = "title"
     const val EXTRA_BODY = "body"
+    const val EXTRA_DATA_SPACE = "data_space_id"
+    const val EXTRA_GENERATION = "writer_generation"
     const val ACTION_FIRE = "com.qinghui.tasks.flutter.action.REMINDER_FIRE"
     const val ACTION_COMPLETE = "com.qinghui.tasks.flutter.action.REMINDER_COMPLETE"
     const val ACTION_SNOOZE = "com.qinghui.tasks.flutter.action.REMINDER_SNOOZE"
@@ -42,26 +47,53 @@ object ReminderNative {
     fun sync(context: Context, planJson: String): String {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousIds = preferences.getStringSet(IDS_KEY, emptySet()).orEmpty().toSet()
-        previousIds.forEach { id -> cancel(context, id) }
-
-        val parsed = runCatching { parsePlan(planJson) }.getOrDefault(emptyList())
+        val parsed = runCatching { parsePlan(planJson) }.getOrElse {
+            return JSONObject()
+                .put("scheduled", 0)
+                .put("error", "invalid_plan")
+                .toString()
+        }
         val now = System.currentTimeMillis()
         val scheduled = parsed
             .filter { it.triggerAtMs > now }
             .sortedBy { it.triggerAtMs }
             .take(MAX_REMINDERS)
         val scheduledIds = scheduled.map { it.id }.toSet()
-        scheduled.forEach { reminder -> schedule(context, reminder) }
-
-        preferences.edit()
+        val persisted = preferences.edit()
             .putString(PLAN_KEY, JSONArray().apply {
                 scheduled.forEach { put(it.toJson()) }
             }.toString())
             .putStringSet(IDS_KEY, scheduledIds)
             .commit()
+        if (!persisted) {
+            return JSONObject()
+                .put("scheduled", 0)
+                .put("error", "persist_failed")
+                .toString()
+        }
+        previousIds.filter { it !in scheduledIds }.forEach { id ->
+            cancelAlarm(context, id)
+        }
+        var exact = true
+        scheduled.forEach { reminder ->
+            exact = schedule(context, reminder) && exact
+        }
+        val activeTaskIds = scheduled.map { it.taskId }.toSet()
+        val snoozes = readSnoozes(context)
+        val retainedSnoozes = mutableListOf<StoredReminder>()
+        snoozes.forEach { snooze ->
+            if (snooze.taskId in activeTaskIds && snooze.triggerAtMs > now) {
+                retainedSnoozes += snooze
+                exact = schedule(context, snooze) && exact
+            } else {
+                cancel(context, snooze.id)
+            }
+        }
+        writeSnoozes(context, retainedSnoozes)
         return JSONObject()
             .put("scheduled", scheduled.size)
             .put("skipped", max(0, parsed.size - scheduled.size))
+            .put("exact", exact)
             .toString()
     }
 
@@ -74,24 +106,57 @@ object ReminderNative {
     }
 
     fun scheduleSnooze(context: Context, reminder: StoredReminder, minutes: Int) {
-        schedule(
-            context,
-            reminder.copy(
-                id = "${reminder.id}:snooze:${System.currentTimeMillis()}",
-                triggerAtMs = System.currentTimeMillis() + minutes * 60_000L,
-                title = reminder.title,
-                body = "稍后提醒",
-            ),
-            track = false,
+        val snooze = reminder.copy(
+            id = "snooze:${reminder.taskId}:${System.currentTimeMillis()}",
+            triggerAtMs = System.currentTimeMillis() + minutes * 60_000L,
+            title = reminder.title,
+            body = "稍后提醒",
         )
+        val existing = readSnoozes(context)
+            .filter { it.id != snooze.id && it.triggerAtMs > System.currentTimeMillis() }
+        writeSnoozes(context, existing + snooze)
+        schedule(context, snooze)
     }
 
     @Synchronized
     fun cancel(context: Context, id: String) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(alarmIntent(context, id, null))
+        cancelAlarm(context, id)
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.cancel(id.hashCode())
+    }
+
+    fun cancelAlarm(context: Context, id: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(alarmIntent(context, id, null))
+    }
+
+    @Synchronized
+    fun invalidateForRecompute(context: Context) {
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        preferences.getStringSet(IDS_KEY, emptySet()).orEmpty().forEach { id ->
+            cancelAlarm(context, id)
+        }
+        readSnoozes(context).forEach { cancelAlarm(context, it.id) }
+        preferences.edit()
+            .putString(PLAN_KEY, "[]")
+            .putStringSet(IDS_KEY, emptySet())
+            .putString(SNOOZE_KEY, "[]")
+            .commit()
+    }
+
+    private fun readSnoozes(context: Context): List<StoredReminder> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(SNOOZE_KEY, "[]").orEmpty()
+        return runCatching { parsePlan(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun writeSnoozes(context: Context, values: List<StoredReminder>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(SNOOZE_KEY, JSONArray().apply {
+                values.forEach { put(it.toJson()) }
+            }.toString())
+            .commit()
     }
 
     fun showNotification(context: Context, reminder: StoredReminder) {
@@ -145,6 +210,8 @@ object ReminderNative {
             putExtra(EXTRA_TASK_VERSION, reminder.taskVersion)
             putExtra(EXTRA_TITLE, reminder.title)
             putExtra(EXTRA_BODY, reminder.body)
+            putExtra(EXTRA_DATA_SPACE, reminder.dataSpaceId)
+            putExtra(EXTRA_GENERATION, reminder.writerGeneration)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -154,7 +221,7 @@ object ReminderNative {
         )
     }
 
-    private fun schedule(context: Context, reminder: StoredReminder, track: Boolean = true) {
+    private fun schedule(context: Context, reminder: StoredReminder): Boolean {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = alarmIntent(context, reminder.id, reminder)
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
@@ -163,7 +230,7 @@ object ReminderNative {
         } else {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.triggerAtMs, pendingIntent)
         }
-        if (!track) return
+        return exact
     }
 
     private fun alarmIntent(
@@ -180,6 +247,8 @@ object ReminderNative {
                 putExtra(EXTRA_TASK_VERSION, reminder.taskVersion)
                 putExtra(EXTRA_TITLE, reminder.title)
                 putExtra(EXTRA_BODY, reminder.body)
+                putExtra(EXTRA_DATA_SPACE, reminder.dataSpaceId)
+                putExtra(EXTRA_GENERATION, reminder.writerGeneration)
             }
         }
         return PendingIntent.getBroadcast(
@@ -201,6 +270,8 @@ object ReminderNative {
                 triggerAtMs = value.getLong("triggerAtUtcMs"),
                 title = value.getString("title"),
                 body = value.optString("body"),
+                dataSpaceId = value.optString("dataSpaceId"),
+                writerGeneration = value.optInt("writerGeneration", 0),
             )
         }
     }
@@ -212,6 +283,8 @@ object ReminderNative {
         .put("triggerAtUtcMs", triggerAtMs)
         .put("title", title)
         .put("body", body)
+        .put("dataSpaceId", dataSpaceId)
+        .put("writerGeneration", writerGeneration)
 }
 
 class ReminderReceiver : BroadcastReceiver() {
@@ -223,43 +296,63 @@ class ReminderReceiver : BroadcastReceiver() {
             triggerAtMs = System.currentTimeMillis(),
             title = intent.getStringExtra(ReminderNative.EXTRA_TITLE) ?: "清辉清单",
             body = intent.getStringExtra(ReminderNative.EXTRA_BODY).orEmpty(),
+            dataSpaceId = intent.getStringExtra(ReminderNative.EXTRA_DATA_SPACE).orEmpty(),
+            writerGeneration = intent.getIntExtra(ReminderNative.EXTRA_GENERATION, 0),
         )
         when (intent.action) {
             ReminderNative.ACTION_FIRE -> ReminderNative.showNotification(context, reminder)
             ReminderNative.ACTION_COMPLETE -> {
-                NativeCommandInbox.append(
+                val commandId = NativeCommandInbox.append(
                     context,
                     "complete",
                     reminder.taskId,
                     reminder.taskVersion,
                     System.currentTimeMillis(),
+                    reminder.dataSpaceId,
+                    reminder.writerGeneration,
                 )
-                ReminderNative.cancel(context, reminder.id)
+                if (commandId != null) {
+                    ReminderNative.cancel(context, reminder.id)
+                } else {
+                    openApp(context)
+                }
             }
             ReminderNative.ACTION_SNOOZE -> {
-                NativeCommandInbox.append(
+                val commandId = NativeCommandInbox.append(
                     context,
                     "snooze",
                     reminder.taskId,
                     reminder.taskVersion,
                     System.currentTimeMillis(),
+                    reminder.dataSpaceId,
+                    reminder.writerGeneration,
                 )
-                ReminderNative.cancel(context, reminder.id)
-                ReminderNative.scheduleSnooze(context, reminder, 10)
+                if (commandId != null) {
+                    ReminderNative.cancel(context, reminder.id)
+                    ReminderNative.scheduleSnooze(context, reminder, 10)
+                } else {
+                    openApp(context)
+                }
             }
         }
+    }
+
+    private fun openApp(context: Context) {
+        context.startActivity(
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+        )
     }
 }
 
 class ReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (
-            intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-            intent.action == Intent.ACTION_TIME_CHANGED ||
-            intent.action == Intent.ACTION_TIMEZONE_CHANGED
-        ) {
-            ReminderNative.rescheduleStored(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> ReminderNative.rescheduleStored(context)
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> ReminderNative.invalidateForRecompute(context)
         }
     }
 }

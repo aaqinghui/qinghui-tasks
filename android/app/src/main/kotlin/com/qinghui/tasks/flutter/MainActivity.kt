@@ -9,6 +9,7 @@ import android.os.Build
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
@@ -25,7 +26,10 @@ class MainActivity : FlutterActivity() {
                         if (call.argument<Boolean>("requestPermission") == true) {
                             requestNotificationPermissionIfNeeded()
                         }
-                        result.success(ReminderNative.sync(this, plan))
+                        val syncResult = JSONObject(ReminderNative.sync(this, plan))
+                            .put("notificationsAllowed", notificationsAllowed())
+                            .toString()
+                        result.success(syncResult)
                     }
                     "consumeTaskCommands" -> result.success(NativeCommandInbox.read(this))
                     "ackTaskCommand" -> {
@@ -40,7 +44,7 @@ class MainActivity : FlutterActivity() {
                     "syncWidgetSnapshot" -> {
                         val snapshot = call.argument<String>("snapshot") ?: "{}"
                         WidgetSnapshotStore.save(this, snapshot)
-                        result.success(null)
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
@@ -148,6 +152,12 @@ class MainActivity : FlutterActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
         }
+    }
+
+    private fun notificationsAllowed(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
     }
 
     private companion object {

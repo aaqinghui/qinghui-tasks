@@ -10,6 +10,8 @@ class ReminderEntry {
     required this.triggerAtUtcMs,
     required this.title,
     required this.body,
+    required this.dataSpaceId,
+    required this.writerGeneration,
   });
 
   final String id;
@@ -18,6 +20,8 @@ class ReminderEntry {
   final int triggerAtUtcMs;
   final String title;
   final String body;
+  final String dataSpaceId;
+  final int writerGeneration;
 
   Map<String, Object> toJson() => {
     'id': id,
@@ -26,6 +30,8 @@ class ReminderEntry {
     'triggerAtUtcMs': triggerAtUtcMs,
     'title': title,
     'body': body,
+    'dataSpaceId': dataSpaceId,
+    'writerGeneration': writerGeneration,
   };
 }
 
@@ -36,6 +42,8 @@ class NativeTaskCommand {
     required this.taskId,
     this.expectedVersion,
     required this.issuedAtMs,
+    this.dataSpaceId = '',
+    this.writerGeneration = 0,
   });
 
   factory NativeTaskCommand.fromJson(Map<String, dynamic> json) {
@@ -45,6 +53,8 @@ class NativeTaskCommand {
       taskId: json['taskId'] as String,
       expectedVersion: json['expectedVersion'] as int?,
       issuedAtMs: json['issuedAtMs'] as int? ?? 0,
+      dataSpaceId: json['dataSpaceId'] as String? ?? '',
+      writerGeneration: json['writerGeneration'] as int? ?? 0,
     );
   }
 
@@ -53,6 +63,8 @@ class NativeTaskCommand {
   final String taskId;
   final int? expectedVersion;
   final int issuedAtMs;
+  final String dataSpaceId;
+  final int writerGeneration;
 }
 
 class NativeSurfaces {
@@ -110,15 +122,17 @@ class NativeSurfaces {
     }
   }
 
-  Future<void> syncWidgetSnapshot(String snapshotJson) async {
+  Future<bool> syncWidgetSnapshot(String snapshotJson) async {
     try {
-      await _channel.invokeMethod<void>('syncWidgetSnapshot', {
-        'snapshot': snapshotJson,
-      });
+      final supported = await _channel.invokeMethod<bool>(
+        'syncWidgetSnapshot',
+        {'snapshot': snapshotJson},
+      );
+      return supported ?? false;
     } on MissingPluginException {
-      return;
+      return false;
     } on PlatformException {
-      return;
+      return false;
     }
   }
 }

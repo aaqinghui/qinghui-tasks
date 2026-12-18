@@ -7,6 +7,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var documentHandler: DocumentChannelHandler?
   private var surfacesHandler: NativeSurfacesHandler?
+  private var pendingNotificationResponses: [(UNNotificationResponse, () -> Void)] = []
 
   override func application(
     _ application: UIApplication,
@@ -21,6 +22,12 @@ import UserNotifications
     let messenger = engineBridge.applicationRegistrar.messenger()
     documentHandler = DocumentChannelHandler(messenger: messenger)
     surfacesHandler = NativeSurfacesHandler(messenger: messenger)
+    let pending = pendingNotificationResponses
+    pendingNotificationResponses = []
+    pending.forEach { response, completion in
+      surfacesHandler?.handleNotificationResponse(response)
+      completion()
+    }
   }
 
   override func userNotificationCenter(
@@ -28,8 +35,12 @@ import UserNotifications
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    surfacesHandler?.handleNotificationResponse(response)
-    completionHandler()
+    if let surfacesHandler {
+      surfacesHandler.handleNotificationResponse(response)
+      completionHandler()
+    } else {
+      pendingNotificationResponses.append((response, completionHandler))
+    }
   }
 }
 
@@ -195,10 +206,7 @@ final class NativeSurfacesHandler {
         }
         result(nil)
       case "syncWidgetSnapshot":
-        if let snapshot = (call.arguments as? [String: Any])?["snapshot"] as? String {
-          UserDefaults.standard.set(snapshot, forKey: "qinghuiWidgetSnapshot")
-        }
-        result(nil)
+        result(false)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -232,41 +240,73 @@ final class NativeSurfacesHandler {
     center.getPendingNotificationRequests { requests in
       let old = requests.map(\.identifier).filter { $0.hasPrefix("qinghui.reminder.") }
       center.removePendingNotificationRequests(withIdentifiers: old)
-      var scheduled = 0
       let now = Date().timeIntervalSince1970 * 1000
-      for object in objects {
-        guard let id = object["id"] as? String,
-              let taskId = object["taskId"] as? String,
-              let triggerAt = object["triggerAtUtcMs"] as? Double,
-              triggerAt > now else { continue }
-        let content = UNMutableNotificationContent()
-        content.title = object["title"] as? String ?? "清辉清单"
-        content.body = object["body"] as? String ?? "点击完成或稍后提醒"
-        content.sound = .default
-        content.categoryIdentifier = "QH_TASK"
-        content.userInfo = [
-          "taskId": taskId,
-          "taskVersion": object["taskVersion"] as? Int ?? 0,
-          "reminderId": id,
-          "title": content.title,
-          "body": content.body,
-        ]
-        let seconds = max(1, (triggerAt - now) / 1000)
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
-        center.add(
-          UNNotificationRequest(
-            identifier: "qinghui.reminder.\(id)",
-            content: content,
-            trigger: trigger
+      let activeTaskIds = Set(objects.compactMap { $0["taskId"] as? String })
+      let staleSnoozes = requests.filter {
+        $0.identifier.hasPrefix("qinghui.snooze.") &&
+          !activeTaskIds.contains(($0.content.userInfo["taskId"] as? String) ?? "")
+      }.map(\.identifier)
+      center.removePendingNotificationRequests(withIdentifiers: staleSnoozes)
+
+      let finish: (Bool) -> Void = { authorized in
+        let candidates = objects.compactMap { object -> (String, [String: Any], Double)? in
+          guard let id = object["id"] as? String,
+                (object["taskId"] as? String)?.isEmpty == false,
+                let triggerAt = (object["triggerAtUtcMs"] as? NSNumber)?.doubleValue,
+                triggerAt > now else { return nil }
+          return (id, object, triggerAt)
+        }.sorted { $0.2 < $1.2 }.prefix(64)
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var scheduled = 0
+        var failed = 0
+        for (id, object, triggerAt) in candidates {
+          let content = UNMutableNotificationContent()
+          content.title = object["title"] as? String ?? "清辉清单"
+          content.body = object["body"] as? String ?? "点击完成或稍后提醒"
+          content.sound = .default
+          content.categoryIdentifier = "QH_TASK"
+          content.userInfo = [
+            "taskId": object["taskId"] as? String ?? "",
+            "taskVersion": (object["taskVersion"] as? NSNumber)?.intValue ?? 0,
+            "reminderId": id,
+            "title": content.title,
+            "body": content.body,
+            "dataSpaceId": object["dataSpaceId"] as? String ?? "",
+            "writerGeneration": (object["writerGeneration"] as? NSNumber)?.intValue ?? 0,
+          ]
+          let seconds = max(1, (triggerAt - now) / 1000)
+          let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+          group.enter()
+          center.add(
+            UNNotificationRequest(
+              identifier: "qinghui.reminder.\(id)",
+              content: content,
+              trigger: trigger
+            )
+          ) { error in
+            lock.lock()
+            if error == nil { scheduled += 1 } else { failed += 1 }
+            lock.unlock()
+            group.leave()
+          }
+        }
+        group.notify(queue: .main) {
+          result(
+            "{\"scheduled\":\(scheduled),\"failed\":\(failed),\"notificationsAllowed\":\(authorized)}"
           )
-        )
-        scheduled += 1
+        }
       }
-      if requestPermission && !objects.isEmpty {
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-      }
-      DispatchQueue.main.async {
-        result("{\"scheduled\":\(scheduled)}")
+      if requestPermission {
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+          finish(granted)
+        }
+      } else {
+        center.getNotificationSettings { settings in
+          let allowed = settings.authorizationStatus == .authorized ||
+            settings.authorizationStatus == .provisional
+          finish(allowed)
+        }
       }
     }
   }
@@ -274,17 +314,45 @@ final class NativeSurfacesHandler {
   func handleNotificationResponse(_ response: UNNotificationResponse) {
     let info = response.notification.request.content.userInfo
     guard let taskId = info["taskId"] as? String else { return }
-    let version = info["taskVersion"] as? Int
+    let version = (info["taskVersion"] as? NSNumber)?.intValue
     let title = info["title"] as? String ?? "清辉清单"
+    let dataSpaceId = info["dataSpaceId"] as? String ?? ""
+    let writerGeneration = (info["writerGeneration"] as? NSNumber)?.intValue ?? 0
     if response.actionIdentifier == Self.completeAction {
-      appendCommand(type: "complete", taskId: taskId, expectedVersion: version)
+      _ = appendCommand(
+        type: "complete",
+        taskId: taskId,
+        expectedVersion: version,
+        dataSpaceId: dataSpaceId,
+        writerGeneration: writerGeneration
+      )
     } else if response.actionIdentifier == Self.snoozeAction {
-      appendCommand(type: "snooze", taskId: taskId, expectedVersion: version)
-      scheduleSnooze(taskId: taskId, version: version, title: title)
+      let saved = appendCommand(
+        type: "snooze",
+        taskId: taskId,
+        expectedVersion: version,
+        dataSpaceId: dataSpaceId,
+        writerGeneration: writerGeneration
+      )
+      if saved {
+        scheduleSnooze(
+          taskId: taskId,
+          version: version,
+          title: title,
+          dataSpaceId: dataSpaceId,
+          writerGeneration: writerGeneration
+        )
+      }
     }
   }
 
-  private func scheduleSnooze(taskId: String, version: Int?, title: String) {
+  private func scheduleSnooze(
+    taskId: String,
+    version: Int?,
+    title: String,
+    dataSpaceId: String,
+    writerGeneration: Int
+  ) {
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = "稍后提醒"
@@ -295,6 +363,8 @@ final class NativeSurfacesHandler {
       "taskVersion": version ?? 0,
       "title": title,
       "body": "稍后提醒",
+      "dataSpaceId": dataSpaceId,
+      "writerGeneration": writerGeneration,
     ]
     let request = UNNotificationRequest(
       identifier: "qinghui.snooze.\(UUID().uuidString)",
@@ -304,18 +374,34 @@ final class NativeSurfacesHandler {
     UNUserNotificationCenter.current().add(request)
   }
 
-  private func appendCommand(type: String, taskId: String, expectedVersion: Int?) {
+  private func appendCommand(
+    type: String,
+    taskId: String,
+    expectedVersion: Int?,
+    dataSpaceId: String,
+    writerGeneration: Int
+  ) -> Bool {
     let commandId = UUID().uuidString.lowercased()
     var payload: [String: Any] = [
       "commandId": commandId,
       "type": type,
       "taskId": taskId,
       "issuedAtMs": Int(Date().timeIntervalSince1970 * 1000),
+      "dataSpaceId": dataSpaceId,
+      "writerGeneration": writerGeneration,
     ]
     if let expectedVersion { payload["expectedVersion"] = expectedVersion }
-    guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+    guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return false }
     let target = commandDirectory.appendingPathComponent("\(commandId).json")
-    try? data.write(to: target, options: .atomic)
+    do {
+      try data.write(to: target, options: .atomic)
+      return true
+    } catch {
+      var fallback = UserDefaults.standard.array(forKey: "qinghuiNativeCommandFallback") as? [[String: Any]] ?? []
+      fallback.append(payload)
+      UserDefaults.standard.set(fallback, forKey: "qinghuiNativeCommandFallback")
+      return true
+    }
   }
 
   private func readCommands() -> String {
@@ -330,6 +416,9 @@ final class NativeSurfacesHandler {
         commands.append(object)
       }
     }
+    if let fallback = UserDefaults.standard.array(forKey: "qinghuiNativeCommandFallback") as? [[String: Any]] {
+      commands.append(contentsOf: fallback)
+    }
     guard let data = try? JSONSerialization.data(withJSONObject: commands),
           let result = String(data: data, encoding: .utf8) else {
       return "[]"
@@ -340,5 +429,9 @@ final class NativeSurfacesHandler {
   private func acknowledgeCommand(_ id: String) {
     guard id.range(of: "^[A-Za-z0-9-]{8,80}$", options: .regularExpression) != nil else { return }
     try? FileManager.default.removeItem(at: commandDirectory.appendingPathComponent("\(id).json"))
+    if var fallback = UserDefaults.standard.array(forKey: "qinghuiNativeCommandFallback") as? [[String: Any]] {
+      fallback.removeAll { ($0["commandId"] as? String) == id }
+      UserDefaults.standard.set(fallback, forKey: "qinghuiNativeCommandFallback")
+    }
   }
 }

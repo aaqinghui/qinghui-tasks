@@ -7,19 +7,28 @@ import 'recurrence.dart';
 class WidgetSnapshot {
   const WidgetSnapshot({
     required this.generatedAt,
+    required this.expiresAt,
     required this.dateLabel,
     required this.tasks,
+    required this.dataSpaceId,
+    required this.writerGeneration,
   });
 
   final int generatedAt;
+  final int expiresAt;
   final String dateLabel;
   final List<WidgetTaskSnapshot> tasks;
+  final String dataSpaceId;
+  final int writerGeneration;
 
   Map<String, Object?> toJson() => {
     'version': 1,
     'generatedAt': generatedAt,
+    'expiresAt': expiresAt,
     'dateLabel': dateLabel,
     'tasks': tasks.map((task) => task.toJson()).toList(growable: false),
+    'dataSpaceId': dataSpaceId,
+    'writerGeneration': writerGeneration,
   };
 
   String encode() => jsonEncode(toJson());
@@ -50,11 +59,16 @@ class WidgetTaskSnapshot {
 }
 
 abstract final class WidgetSnapshotPlanner {
-  static WidgetSnapshot build(Iterable<Task> tasks, {required DateTime now}) {
+  static WidgetSnapshot build(
+    Iterable<Task> tasks, {
+    required DateTime now,
+    required String dataSpaceId,
+    required int writerGeneration,
+  }) {
     final today = dateOnly(now);
     final projected = RecurrenceProjector.projectRange(
       tasks,
-      start: today.subtract(const Duration(days: 30)),
+      start: addCalendarDays(today, -30),
       end: today,
     );
     final nonRepeating = projected.where(
@@ -88,7 +102,13 @@ abstract final class WidgetSnapshotPlanner {
     const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
     return WidgetSnapshot(
       generatedAt: now.toUtc().millisecondsSinceEpoch,
+      expiresAt: now
+          .add(const Duration(hours: 36))
+          .toUtc()
+          .millisecondsSinceEpoch,
       dateLabel: '${now.month}月${now.day}日 周${weekdays[now.weekday - 1]}',
+      dataSpaceId: dataSpaceId,
+      writerGeneration: writerGeneration,
       tasks: candidates
           .take(4)
           .map((task) {

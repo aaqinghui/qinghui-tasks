@@ -7,12 +7,15 @@ import '../design/qh_theme.dart';
 import '../domain/services/reminder_planner.dart';
 import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
+import '../platform/native_identity.dart';
+import '../data/repositories/task_repository.dart';
 import 'app_preferences.dart';
 import 'router.dart';
 
 final nativeSurfacesProvider = Provider<NativeSurfaces>(
   (ref) => NativeSurfaces(),
 );
+final rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class QinghuiApp extends ConsumerStatefulWidget {
   const QinghuiApp({super.key});
@@ -23,16 +26,18 @@ class QinghuiApp extends ConsumerStatefulWidget {
 
 class _QinghuiAppState extends ConsumerState<QinghuiApp>
     with WidgetsBindingObserver {
-  bool _syncingReminders = false;
-  bool _consumingCommands = false;
+  bool _surfaceSyncRunning = false;
+  bool _surfaceSyncDirty = false;
+  bool _consumeRunning = false;
+  bool _consumeDirty = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _consumeNativeCommands();
-      _syncReminders();
+      _requestCommandConsume();
+      _requestSurfaceSync();
     });
   }
 
@@ -45,55 +50,119 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _consumeNativeCommands();
-      _syncReminders();
+      _requestCommandConsume();
+      _requestSurfaceSync();
     }
   }
 
-  Future<void> _consumeNativeCommands() async {
-    if (_consumingCommands) return;
-    _consumingCommands = true;
+  void _requestCommandConsume() {
+    _consumeDirty = true;
+    if (!_consumeRunning) _drainNativeCommands();
+  }
+
+  Future<void> _drainNativeCommands() async {
+    _consumeRunning = true;
     try {
-      final commands = await ref
-          .read(nativeSurfacesProvider)
-          .consumeTaskCommands();
-      for (final command in commands) {
-        ref
-            .read(taskControllerProvider.notifier)
-            .applyNativeCommand(
-              commandId: command.commandId,
-              type: command.type,
-              taskId: command.taskId,
-              expectedVersion: command.expectedVersion,
-              issuedAt: command.issuedAtMs,
-            );
-        await ref
+      while (_consumeDirty && mounted) {
+        _consumeDirty = false;
+        final commands = await ref
             .read(nativeSurfacesProvider)
-            .ackTaskCommand(command.commandId);
+            .consumeTaskCommands();
+        final identity = ref.read(nativeIdentityProvider);
+        for (final command in commands) {
+          if (command.dataSpaceId != identity.dataSpaceId ||
+              command.writerGeneration != identity.writerGeneration) {
+            await ref
+                .read(nativeSurfacesProvider)
+                .ackTaskCommand(command.commandId);
+            rootScaffoldMessengerKey.currentState?.showSnackBar(
+              const SnackBar(content: Text('收到旧数据空间的通知动作，已拒绝')),
+            );
+            continue;
+          }
+          try {
+            final result = ref
+                .read(taskControllerProvider.notifier)
+                .applyNativeCommand(
+                  commandId: command.commandId,
+                  type: command.type,
+                  taskId: command.taskId,
+                  expectedVersion: command.expectedVersion,
+                  issuedAt: command.issuedAtMs,
+                );
+            await ref
+                .read(nativeSurfacesProvider)
+                .ackTaskCommand(command.commandId);
+            if (result.status != 'applied') {
+              rootScaffoldMessengerKey.currentState?.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    result.reason == null
+                        ? '旧通知动作已过期，未修改任务'
+                        : '通知动作未执行：${result.reason}',
+                  ),
+                ),
+              );
+            }
+          } on NativeCommandConflictException {
+            await ref
+                .read(nativeSurfacesProvider)
+                .ackTaskCommand(command.commandId);
+            _requestSurfaceSync();
+            rootScaffoldMessengerKey.currentState?.showSnackBar(
+              const SnackBar(content: Text('一条旧原生命令内容不一致，已隔离')),
+            );
+          } on Exception {
+            // Keep the failed entry durable, but do not block later commands.
+            continue;
+          }
+        }
       }
     } catch (_) {
       // Native commands remain durable at the source when reconciliation fails.
     } finally {
-      _consumingCommands = false;
+      _consumeRunning = false;
+      if (_consumeDirty && mounted) _drainNativeCommands();
     }
   }
 
-  Future<void> _syncReminders() async {
-    if (_syncingReminders || !mounted) return;
-    _syncingReminders = true;
+  void _requestSurfaceSync() {
+    _surfaceSyncDirty = true;
+    if (!_surfaceSyncRunning) _drainSurfaceSync();
+  }
+
+  Future<void> _drainSurfaceSync() async {
+    _surfaceSyncRunning = true;
     try {
-      final tasks = ref.read(taskControllerProvider).tasks;
-      final now = DateTime.now();
-      final plan = ReminderPlanner.upcoming(tasks, now: now);
-      await ref
-          .read(nativeSurfacesProvider)
-          .syncReminders(plan, requestPermission: plan.isNotEmpty);
-      final snapshot = WidgetSnapshotPlanner.build(tasks, now: now);
-      await ref
-          .read(nativeSurfacesProvider)
-          .syncWidgetSnapshot(snapshot.encode());
+      while (_surfaceSyncDirty && mounted) {
+        _surfaceSyncDirty = false;
+        final tasks = ref.read(taskControllerProvider).tasks;
+        final now = DateTime.now();
+        final identity = ref.read(nativeIdentityProvider);
+        final plan = ReminderPlanner.upcoming(
+          tasks,
+          now: now,
+          dataSpaceId: identity.dataSpaceId,
+          writerGeneration: identity.writerGeneration,
+        );
+        await ref
+            .read(nativeSurfacesProvider)
+            .syncReminders(plan, requestPermission: plan.isNotEmpty);
+        final snapshot = WidgetSnapshotPlanner.build(
+          tasks,
+          now: now,
+          dataSpaceId: identity.dataSpaceId,
+          writerGeneration: identity.writerGeneration,
+        );
+        await ref
+            .read(nativeSurfacesProvider)
+            .syncWidgetSnapshot(snapshot.encode());
+      }
+    } catch (_) {
+      // Reminder and widget projections are rebuildable; retry on the next change.
     } finally {
-      _syncingReminders = false;
+      _surfaceSyncRunning = false;
+      if (_surfaceSyncDirty && mounted) _drainSurfaceSync();
     }
   }
 
@@ -102,11 +171,12 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     final preferences = ref.watch(appPreferencesProvider);
     ref.listen(taskControllerProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _syncReminders();
+        _requestSurfaceSync();
       });
     });
     return MaterialApp.router(
       title: '清辉清单',
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
       routerConfig: appRouter,
       theme: QhTheme.light(palette: preferences.palette),

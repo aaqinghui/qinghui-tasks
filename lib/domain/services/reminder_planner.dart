@@ -7,13 +7,15 @@ abstract final class ReminderPlanner {
   static List<ReminderEntry> upcoming(
     Iterable<Task> tasks, {
     required DateTime now,
+    required String dataSpaceId,
+    required int writerGeneration,
     int limit = 64,
   }) {
     final today = dateOnly(now);
     final projected = RecurrenceProjector.projectRange(
       tasks,
       start: today,
-      end: today.add(const Duration(days: 60)),
+      end: addCalendarDays(today, 60),
     );
     final entries = <ReminderEntry>[];
     for (final task in projected) {
@@ -38,6 +40,8 @@ abstract final class ReminderPlanner {
             triggerAtUtcMs: localTrigger.toUtc().millisecondsSinceEpoch,
             title: task.title,
             body: task.note.isEmpty ? '点击完成或稍后提醒' : task.note,
+            dataSpaceId: dataSpaceId,
+            writerGeneration: writerGeneration,
           ),
         );
       }

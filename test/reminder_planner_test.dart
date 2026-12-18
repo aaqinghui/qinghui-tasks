@@ -22,7 +22,12 @@ void main() {
       updatedAt: now,
     );
 
-    final plan = ReminderPlanner.upcoming([task, completed], now: now);
+    final plan = ReminderPlanner.upcoming(
+      [task, completed],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    );
 
     expect(plan, hasLength(1));
     expect(plan.single.id, contains(':future:'));
