@@ -6,6 +6,15 @@ if [ -d tool ]; then
   files="$files tool"
 fi
 
+backup="$(mktemp)"
+cp pubspec.lock "$backup"
+restore() {
+  cp "$backup" pubspec.lock
+  rm -f "$backup"
+}
+trap restore EXIT INT TERM
+
+./scripts/check-toolchain.sh
 dart run tool/generate_design.dart --check
 dart format --output=none --set-exit-if-changed $files
 flutter analyze

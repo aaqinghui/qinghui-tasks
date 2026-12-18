@@ -2,7 +2,10 @@
 
 ## 默认门禁
 
-`./scripts/check.sh` 运行格式检查、静态分析和全部主机测试。代码生成后用 `dart run build_runner build --delete-conflicting-outputs` 更新生成文件。
+`./scripts/check.sh` 运行格式检查、静态分析和全部主机测试。设计令牌生成物用 `dart run tool/generate_design.dart` 更新。
+
+两份锁文件中的 hosted URL 统一为 `https://pub.dev`。使用镜像环境运行包命令后若看到
+`pub.flutter-io.cn` 差异，不要提交该噪声；`check.sh` 和 `check-ohos.sh` 会恢复锁文件。
 
 ## 测试层级
 
@@ -23,3 +26,11 @@ Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、�
 - 断网仍可本地操作，恢复后最终同步且不重复创建。
 
 真机与模拟器操作只在任务当轮明确授权后进行。
+
+## 已执行门禁
+
+- `./scripts/check.sh`：生成物、格式、analyze、37 个主机测试与隐私路径检查。
+- `TZ=America/New_York flutter test test/recurrence_test.dart test/quick_add_parser_test.dart`：跨夏令时用例通过。
+- `FLUTTER_OHOS=<path> OHOS_COMMAND_LINE_TOOLS=<path> ./scripts/check-ohos.sh`：CPF `3.44.9+ohos-1.0.0` 的 analyze/test 通过；HAP 构建仍需签名配置。
+- `flutter build apk --debug` 与 `flutter build ios --simulator --no-codesign`：通过。
+- `flutter build apk --release`：没有 `android/key.properties` 时在 Gradle 阶段明确失败。

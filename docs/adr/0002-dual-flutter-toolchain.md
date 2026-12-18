@@ -12,9 +12,11 @@
 
 ## 锁文件
 
-两套 SDK 自己固定不同的传递依赖，例如 `intl` 分别是 0.20.3 / 0.20.2，测试工具也会有不同版本。因此提交的 `pubspec.lock` 由官方 Flutter 生成；CPF 检查会在自己的工具链中重解 SDK 固定的传递依赖。不能把这种差异误判为业务依赖漂移。
+两套 SDK 自己固定不同的传递依赖，例如 `intl` 分别是 0.20.3 / 0.20.2，测试工具也会有不同版本。因此提交的 `pubspec.lock` 由官方 Flutter 生成，`pubspec.lock.ohos` 由 CPF Flutter 生成。不能把这种差异误判为业务依赖漂移。
 
-`scripts/check-ohos.sh` 在运行 CPF 检查前备份锁文件，结束后恢复，防止本地工具链改动污染默认锁文件。新增直接依赖必须同时在两套 SDK 上解析成功。
+`scripts/check-toolchain.sh` 校验官方 SDK 版本。`scripts/check-ohos.sh` 校验 CPF 标签和
+commit，切换到 `pubspec.lock.ohos` 后使用 `--enforce-lockfile` 解析，结束后恢复默认
+锁文件。新增直接依赖必须同时在两套 SDK 上解析成功，并重新生成两份锁文件。
 
 ## 结论
 

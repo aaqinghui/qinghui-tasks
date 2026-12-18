@@ -10,8 +10,9 @@ command -v dart >/dev/null 2>&1 || {
   exit 1
 }
 
+./scripts/check-toolchain.sh
 flutter --version
 flutter pub get
 if [ "${1:-}" = "--generate" ]; then
-  dart run build_runner build --delete-conflicting-outputs
+  dart run tool/generate_design.dart
 fi

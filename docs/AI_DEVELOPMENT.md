@@ -8,7 +8,7 @@
   - `qinghui-flutter-implementation`：读契约、落代码、跑门禁。
   - `qinghui-ui-parity`：从 Android 入口追到状态和返回。
   - `qinghui-review-gate`：功能收口前做只读反查。
-- `scripts/bootstrap.sh` 固定依赖并生成代码；`scripts/check.sh` 运行格式、分析和测试。
+- `scripts/bootstrap.sh` 获取锁定依赖，可选运行 `dart run tool/generate_design.dart`；`scripts/check.sh` 运行生成物检查、格式、分析和测试。
 - `design/parity/*.json` 与 `docs/reference/legacy/` 是上游项目迁入的独立验收预言。
 
 MCP 的设备列表、启动应用和截屏工具默认不用。读取上游截图或源码不等于真机验收。
