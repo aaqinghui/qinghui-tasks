@@ -8,7 +8,7 @@ import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
-  test('migrates a version 4 database to version 5 without losing data', () {
+  test('migrates a version 4 database to current schema without losing data', () {
     final directory = Directory.systemTemp.createTempSync('qinghui_migration_');
     addTearDown(() => directory.deleteSync(recursive: true));
     final path = p.join(directory.path, 'tasks.db');
@@ -23,6 +23,10 @@ void main() {
     raw.execute('DROP TABLE task_repeat_configs');
     raw.execute('DROP TABLE task_extras');
     raw.execute('DROP TABLE backup_extras');
+    raw.execute('DROP TABLE organizer_documents');
+    raw.execute('DROP TABLE organizer_outbox');
+    raw.execute('ALTER TABLE tasks DROP COLUMN kanban_column_id');
+    raw.execute('ALTER TABLE sync_state DROP COLUMN organizer_cursor');
     raw.execute('PRAGMA user_version = 4');
     raw.dispose();
 
@@ -33,12 +37,19 @@ void main() {
     final tables = upgraded.raw
         .select(
           "SELECT name FROM sqlite_master WHERE type = 'table' "
-          "AND name IN ('task_repeat_configs', 'task_extras', 'backup_extras') "
+          "AND name IN ('task_repeat_configs', 'task_extras', 'backup_extras', "
+          "'organizer_documents', 'organizer_outbox') "
           'ORDER BY name',
         )
         .map((row) => row['name'] as String)
         .toList();
-    expect(tables, ['backup_extras', 'task_extras', 'task_repeat_configs']);
+    expect(tables, [
+      'backup_extras',
+      'organizer_documents',
+      'organizer_outbox',
+      'task_extras',
+      'task_repeat_configs',
+    ]);
     final repository = TaskRepository(upgraded);
     expect(repository.findById(created.id)!.title, '升级前任务');
 

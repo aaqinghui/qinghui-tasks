@@ -3,6 +3,7 @@ class SyncState {
     required this.serverUrl,
     required this.workspaceId,
     required this.lastRevision,
+    this.organizerCursor = 0,
     this.lastSyncAt,
     this.lastError = '',
   });
@@ -10,6 +11,7 @@ class SyncState {
   final String serverUrl;
   final String workspaceId;
   final int lastRevision;
+  final int organizerCursor;
   final DateTime? lastSyncAt;
   final String lastError;
 
@@ -17,6 +19,7 @@ class SyncState {
     String? serverUrl,
     String? workspaceId,
     int? lastRevision,
+    int? organizerCursor,
     DateTime? lastSyncAt,
     String? lastError,
   }) {
@@ -24,6 +27,7 @@ class SyncState {
       serverUrl: serverUrl ?? this.serverUrl,
       workspaceId: workspaceId ?? this.workspaceId,
       lastRevision: lastRevision ?? this.lastRevision,
+      organizerCursor: organizerCursor ?? this.organizerCursor,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
       lastError: lastError ?? this.lastError,
     );

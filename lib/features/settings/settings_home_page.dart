@@ -161,6 +161,13 @@ class SettingsHomePage extends ConsumerWidget {
               _SettingsGroup(
                 children: [
                   ListTile(
+                    leading: const Icon(Symbols.folder_copy_rounded),
+                    title: const Text('清单模板'),
+                    subtitle: const Text('保存并复用清单结构与相对日期'),
+                    trailing: const Icon(Symbols.chevron_right_rounded),
+                    onTap: () => context.push('/templates'),
+                  ),
+                  ListTile(
                     leading: const Icon(Symbols.backup_rounded),
                     title: const Text('个人备份'),
                     subtitle: const Text('导出或导入本机 JSON 文件'),

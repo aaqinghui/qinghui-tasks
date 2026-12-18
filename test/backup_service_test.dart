@@ -112,4 +112,75 @@ void main() {
       throwsA(isA<BackupException>()),
     );
   });
+
+  test(
+    'round-trips organizer documents through unified and legacy backup fields',
+    () {
+      final source = QhDatabase.inMemory();
+      final target = QhDatabase.inMemory();
+      addTearDown(source.close);
+      addTearDown(target.close);
+      final sourceRepository = TaskRepository(source);
+      final targetRepository = TaskRepository(target);
+      sourceRepository.saveOrganizerDocument(
+        kind: 'dayPlan',
+        id: '2026-12-20',
+        data: const {
+          'items': [
+            {'taskId': 'task-1'},
+          ],
+        },
+      );
+      sourceRepository.saveOrganizerDocument(
+        kind: 'listTemplate',
+        id: 'template-1',
+        data: const {
+          'name': '周报模板',
+          'items': [
+            {'key': 'a', 'title': '整理本周进展'},
+          ],
+        },
+      );
+      sourceRepository.saveOrganizerDocument(
+        kind: 'boardColumns',
+        id: 'project-1',
+        data: const {
+          'columns': [
+            {'id': 'waiting', 'name': '等回复', 'sort': 10},
+          ],
+        },
+      );
+
+      final encoded = BackupService(sourceRepository).exportJson();
+      final decoded = jsonDecode(encoded) as Map<String, dynamic>;
+      expect(decoded['organizer'], isA<List>());
+      expect((decoded['dayPlans'] as List).single['id'], '2026-12-20');
+      expect(BackupService(targetRepository).importJson(encoded).imported, 0);
+
+      final plan = targetRepository.findOrganizerDocument(
+        'dayPlan',
+        '2026-12-20',
+      );
+      expect(plan?.data['items'], [
+        {'taskId': 'task-1'},
+      ]);
+      expect(
+        targetRepository
+            .findOrganizerDocument('listTemplate', 'template-1')
+            ?.data['name'],
+        '周报模板',
+      );
+      expect(
+        (targetRepository
+                    .findOrganizerDocument('boardColumns', 'project-1')
+                    ?.data['columns']
+                as List)
+            .single['name'],
+        '等回复',
+      );
+      expect(targetRepository.pendingOrganizerMutations(), hasLength(3));
+      BackupService(targetRepository).importJson(encoded);
+      expect(targetRepository.pendingOrganizerMutations(), hasLength(3));
+    },
+  );
 }

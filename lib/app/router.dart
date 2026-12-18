@@ -5,6 +5,8 @@ import '../features/settings/backup_page.dart';
 import '../features/settings/sync_page.dart';
 import '../features/calendar/external_calendars_page.dart';
 import '../features/review/weekly_review_page.dart';
+import '../features/planning/day_plan_page.dart';
+import '../features/templates/list_templates_page.dart';
 import 'app_shell.dart';
 
 final appRouter = GoRouter(
@@ -15,6 +17,14 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/weekly-review',
       builder: (context, state) => const WeeklyReviewPage(),
+    ),
+    GoRoute(
+      path: '/day-plan',
+      builder: (context, state) => const DayPlanPage(),
+    ),
+    GoRoute(
+      path: '/templates',
+      builder: (context, state) => const ListTemplatesPage(),
     ),
     GoRoute(path: '/sync', builder: (context, state) => const SyncPage()),
     GoRoute(path: '/backup', builder: (context, state) => const BackupPage()),

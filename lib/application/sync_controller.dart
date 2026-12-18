@@ -8,6 +8,7 @@ import '../app/app_preferences.dart';
 import '../data/repositories/task_repository.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../domain/models/sync_state.dart';
+import 'organizer_controller.dart';
 import 'task_controller.dart';
 
 final syncClientProvider = Provider<QinghuiSyncClient>(
@@ -150,12 +151,14 @@ class SyncController extends Notifier<SyncViewState> {
   void resolveConflictWithServer(int conflictId) {
     _repository.resolveConflictWithServer(conflictId);
     ref.read(taskControllerProvider.notifier).refresh();
+    ref.read(organizerControllerProvider.notifier).refresh();
     state = state.copyWith(conflicts: _repository.listConflicts());
   }
 
   Future<void> resolveConflictKeepingLocal(int conflictId) async {
     _repository.resolveConflictKeepingLocal(conflictId);
     ref.read(taskControllerProvider.notifier).refresh();
+    ref.read(organizerControllerProvider.notifier).refresh();
     state = state.copyWith(
       conflicts: _repository.listConflicts(),
       message: '已保留本地版本，准备重新推送',
@@ -173,20 +176,26 @@ class SyncController extends Notifier<SyncViewState> {
     state = state.copyWith(syncing: true, message: '正在同步', error: '');
     try {
       final firstPull = await _pullAll(token);
+      final organizerFirstPull = await _pullOrganizerAll(token);
       final pushed = await _pushPending(token);
+      final organizerPushed = await _pushOrganizer(token);
       final secondPull = await _pullAll(token);
+      final organizerSecondPull = await _pullOrganizerAll(token);
       ref.read(taskControllerProvider.notifier).refresh();
+      ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
       state = state.copyWith(
         syncing: false,
         syncState: syncState,
         conflicts: _repository.listConflicts(),
         message:
-            '同步完成：拉取 ${firstPull + secondPull} 项，推送 ${pushed.accepted} 项'
+            '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull} 项，'
+            '推送 ${pushed.accepted + organizerPushed} 项'
             '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}',
       );
     } on SyncConflictException catch (conflict) {
       ref.read(taskControllerProvider.notifier).refresh();
+      ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
       state = state.copyWith(
         syncing: false,
@@ -232,6 +241,26 @@ class SyncController extends Notifier<SyncViewState> {
       }
     }
     throw const SyncApiException('拉取分页超过安全上限');
+  }
+
+  Future<int> _pullOrganizerAll(String token) async {
+    var count = 0;
+    for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+      final current = _repository.readSyncState();
+      final page = await _client.pullOrganizer(
+        serverUrl: state.serverUrl,
+        token: token,
+        deviceId: state.deviceId,
+        sinceCursor: current.organizerCursor,
+      );
+      _repository.applyRemoteOrganizerPage(page.changes, page.revision);
+      count += page.changes.length;
+      if (!page.hasMore) return count;
+      if (page.revision <= current.organizerCursor) {
+        throw const SyncApiException('服务器 organizer 分页游标没有前进');
+      }
+    }
+    throw const SyncApiException('organizer 拉取分页超过安全上限');
   }
 
   Future<_PushCounts> _pushPending(String token) async {
@@ -294,6 +323,41 @@ class SyncController extends Notifier<SyncViewState> {
       }
     }
     return _PushCounts(accepted: accepted, duplicates: duplicates);
+  }
+
+  Future<int> _pushOrganizer(String token) async {
+    var accepted = 0;
+    final pending = _repository.pendingOrganizerMutations();
+    for (final row in pending) {
+      final mutationId = row['mutation_id'] as String;
+      final kind = row['kind'] as String;
+      final documentId = row['document_id'] as String;
+      final payload = jsonDecode(row['payload'] as String);
+      final data = payload is Map
+          ? Map<String, dynamic>.from(payload)
+          : <String, dynamic>{};
+      try {
+        await _client.upsertOrganizer(
+          serverUrl: state.serverUrl,
+          token: token,
+          deviceId: state.deviceId,
+          kind: kind,
+          documentId: documentId,
+          baseVersion: row['base_version'] as int,
+          mutationId: mutationId,
+          data: data,
+        );
+        _repository.markOrganizerMutationsDone([mutationId]);
+        accepted++;
+      } on SyncConflictException catch (conflict) {
+        _repository.markOrganizerConflict(
+          mutationId,
+          conflict.conflicts.firstOrNull?['serverEntity'],
+        );
+        rethrow;
+      }
+    }
+    return accepted;
   }
 }
 

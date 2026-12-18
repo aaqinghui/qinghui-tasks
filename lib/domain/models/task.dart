@@ -77,6 +77,7 @@ class Task {
     this.deadlineDate,
     this.timezone = 'Asia/Shanghai',
     this.sortOrder = 0,
+    this.kanbanColumnId = '',
     this.repeatKind = TaskRepeatKind.none,
     this.repeatInterval = 1,
     this.repeatUntil,
@@ -116,6 +117,7 @@ class Task {
   final DateTime? deadlineDate;
   final String timezone;
   final int sortOrder;
+  final String kanbanColumnId;
   final TaskRepeatKind repeatKind;
   final int repeatInterval;
   final DateTime? repeatUntil;
@@ -159,6 +161,7 @@ class Task {
     Object? deadlineDate = _unset,
     String? timezone,
     int? sortOrder,
+    String? kanbanColumnId,
     TaskRepeatKind? repeatKind,
     int? repeatInterval,
     Object? repeatUntil = _unset,
@@ -201,6 +204,7 @@ class Task {
           : deadlineDate as DateTime?,
       timezone: timezone ?? this.timezone,
       sortOrder: sortOrder ?? this.sortOrder,
+      kanbanColumnId: kanbanColumnId ?? this.kanbanColumnId,
       repeatKind: repeatKind ?? this.repeatKind,
       repeatInterval: repeatInterval ?? this.repeatInterval,
       repeatUntil: identical(repeatUntil, _unset)

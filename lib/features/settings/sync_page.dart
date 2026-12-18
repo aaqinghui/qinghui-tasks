@@ -222,6 +222,13 @@ class _SyncPageState extends ConsumerState<SyncPage> {
 
   Future<void> _resolveConflict(SyncConflictRecord conflict) async {
     final isProject = conflict.entityType == 'project';
+    final organizerLabel = switch (conflict.entityType) {
+      'dayPlan' => '每日安排',
+      'listTemplate' => '清单模板',
+      'boardColumns' => '看板列',
+      _ => '',
+    };
+    final isOrganizer = organizerLabel.isNotEmpty;
     final local = ref
         .read(taskControllerProvider)
         .tasks
@@ -232,6 +239,15 @@ class _SyncPageState extends ConsumerState<SyncPage> {
       final server = jsonDecode(conflict.serverJson);
       if (server is Map && (server['title'] ?? server['name']) is String) {
         serverTitle = (server['title'] ?? server['name']) as String;
+      } else if (server is Map && server['data'] is Map) {
+        final data = server['data'] as Map;
+        if (data['name'] is String) {
+          serverTitle = data['name'] as String;
+        } else if (data['items'] is List) {
+          serverTitle = '${(data['items'] as List).length} 项安排';
+        } else if (data['columns'] is List) {
+          serverTitle = '${(data['columns'] as List).length} 个看板列';
+        }
       }
     } on FormatException {
       // Keep the fallback label when the preserved server payload is malformed.
@@ -245,13 +261,21 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(isProject ? '本地：自定义清单' : '本地：${local?.title ?? '任务已不存在'}'),
+            Text(
+              isProject
+                  ? '本地：自定义清单'
+                  : isOrganizer
+                  ? '本地：$organizerLabel'
+                  : '本地：${local?.title ?? '任务已不存在'}',
+            ),
             const SizedBox(height: QhSpacing.xs),
             Text('服务端：$serverTitle'),
             const SizedBox(height: QhSpacing.sm),
             Text(
               isProject
                   ? '当前阶段请采用服务端清单快照解决项目冲突；本地清单仍保留在本机。'
+                  : isOrganizer
+                  ? '选择服务端会替换本地$organizerLabel；保留本地会基于服务端版本重新排队推送。'
                   : '选择服务端会替换本地任务；保留本地会基于服务端版本重新排队推送。',
             ),
           ],

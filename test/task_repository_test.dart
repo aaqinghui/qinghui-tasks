@@ -411,4 +411,139 @@ void main() {
     expect(repository.findById(task.id)!.status, TaskStatus.open);
     expect(repository.findById(task.id)!.version, 3);
   });
+
+  test(
+    'organizer documents use outbox, remote cursor and local precedence',
+    () {
+      final saved = repository.saveOrganizerDocument(
+        kind: 'dayPlan',
+        id: '2026-12-20',
+        data: const {
+          'items': [
+            {'taskId': 'task-1'},
+          ],
+        },
+      );
+      expect(saved.version, 1);
+      expect(saved.dirty, isTrue);
+      expect(repository.pendingOrganizerMutations(), hasLength(1));
+
+      final mutationId =
+          repository.pendingOrganizerMutations().single['mutation_id']
+              as String;
+      repository.markOrganizerMutationsDone([mutationId]);
+      expect(
+        repository.findOrganizerDocument('dayPlan', '2026-12-20')!.dirty,
+        isFalse,
+      );
+
+      repository.applyRemoteOrganizerPage([
+        {
+          'revision': 7,
+          'entity': {
+            'kind': 'listTemplate',
+            'id': 'template-remote',
+            'version': 3,
+            'modifiedAt': 1000,
+            'data': {'name': '远程模板', 'items': []},
+          },
+        },
+      ], 7);
+      expect(repository.readSyncState().organizerCursor, 7);
+      final remote = repository.findOrganizerDocument(
+        'listTemplate',
+        'template-remote',
+      )!;
+      expect(remote.version, 3);
+      expect(remote.dirty, isFalse);
+
+      repository.saveOrganizerDocument(
+        kind: 'dayPlan',
+        id: '2026-12-20',
+        data: const {
+          'items': [
+            {'taskId': 'local-task'},
+          ],
+        },
+      );
+      repository.applyRemoteOrganizerPage([
+        {
+          'revision': 8,
+          'entity': {
+            'kind': 'dayPlan',
+            'id': '2026-12-20',
+            'version': 9,
+            'modifiedAt': 2000,
+            'data': {
+              'items': [
+                {'taskId': 'remote-task'},
+              ],
+            },
+          },
+        },
+      ], 8);
+      final kept = repository.findOrganizerDocument('dayPlan', '2026-12-20')!;
+      expect(kept.version, 2);
+      expect((kept.data['items'] as List).single['taskId'], 'local-task');
+    },
+  );
+
+  test('organizer conflict resolution replaces all pending mutations', () {
+    repository.saveOrganizerDocument(
+      kind: 'dayPlan',
+      id: '2026-12-21',
+      data: const {
+        'items': [
+          {'taskId': 'first'},
+        ],
+      },
+    );
+    repository.saveOrganizerDocument(
+      kind: 'dayPlan',
+      id: '2026-12-21',
+      data: const {
+        'items': [
+          {'taskId': 'second'},
+        ],
+      },
+    );
+    final pending = repository.pendingOrganizerMutations();
+    expect(pending, hasLength(2));
+    final serverEntity = {
+      'kind': 'dayPlan',
+      'id': '2026-12-21',
+      'version': 5,
+      'modifiedAt': 3000,
+      'data': {
+        'items': [
+          {'taskId': 'server'},
+        ],
+      },
+    };
+    for (final mutation in pending) {
+      repository.markOrganizerConflict(
+        mutation['mutation_id'] as String,
+        serverEntity,
+      );
+    }
+    expect(repository.listConflicts(), hasLength(2));
+
+    repository.resolveConflictKeepingLocal(repository.listConflicts().first.id);
+    final next = repository.pendingOrganizerMutations();
+    expect(next, hasLength(1));
+    expect(next.single['base_version'], 5);
+    final kept = repository.findOrganizerDocument('dayPlan', '2026-12-21')!;
+    expect(kept.version, 6);
+    expect((kept.data['items'] as List).single['taskId'], 'second');
+
+    repository.markOrganizerConflict(
+      next.single['mutation_id'] as String,
+      serverEntity,
+    );
+    repository.resolveConflictWithServer(repository.listConflicts().single.id);
+    expect(repository.pendingOrganizerMutations(), isEmpty);
+    final server = repository.findOrganizerDocument('dayPlan', '2026-12-21')!;
+    expect(server.version, 5);
+    expect((server.data['items'] as List).single['taskId'], 'server');
+  });
 }

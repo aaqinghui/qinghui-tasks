@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/task.dart';
 import '../../domain/models/task_draft.dart';
 import '../../domain/models/sync_state.dart';
+import '../../domain/models/organizer.dart';
 import '../../domain/services/local_date.dart';
 import '../database/qh_database.dart';
 
@@ -22,6 +23,8 @@ class TaskRepository {
   final DateTime Function() _clock;
 
   Database get _db => _database.raw;
+
+  static const organizerKinds = {'dayPlan', 'listTemplate', 'boardColumns'};
 
   List<Task> listActive() {
     final rows = _db.select('''
@@ -268,6 +271,151 @@ class TaskRepository {
     });
   }
 
+  List<OrganizerDocument> listOrganizerDocuments(
+    String kind, {
+    bool includeDeleted = false,
+  }) {
+    _requireOrganizerKind(kind);
+    final rows = _db.select(
+      includeDeleted
+          ? 'SELECT * FROM organizer_documents WHERE kind = ? ORDER BY id ASC'
+          : 'SELECT * FROM organizer_documents WHERE kind = ? AND deleted = 0 ORDER BY id ASC',
+      [kind],
+    );
+    final result = <OrganizerDocument>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row['data_json'] as String);
+        if (decoded is! Map) continue;
+        result.add(
+          OrganizerDocument.fromRow(
+            Map<String, Object?>.from(row),
+            Map<String, dynamic>.from(decoded),
+          ),
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+    return result;
+  }
+
+  OrganizerDocument? findOrganizerDocument(
+    String kind,
+    String id, {
+    bool includeDeleted = false,
+  }) {
+    _requireOrganizerKind(kind);
+    final rows = _db.select(
+      includeDeleted
+          ? 'SELECT * FROM organizer_documents WHERE kind = ? AND id = ?'
+          : 'SELECT * FROM organizer_documents WHERE kind = ? AND id = ? AND deleted = 0',
+      [kind, id],
+    );
+    if (rows.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(rows.single['data_json'] as String);
+      if (decoded is! Map) return null;
+      return OrganizerDocument.fromRow(
+        Map<String, Object?>.from(rows.single),
+        Map<String, dynamic>.from(decoded),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  OrganizerDocument saveOrganizerDocument({
+    required String kind,
+    required String id,
+    required Map<String, dynamic> data,
+  }) {
+    _requireOrganizerKind(kind);
+    if (id.trim().isEmpty) {
+      throw const TaskValidationException('组织文档 ID 不能为空');
+    }
+    final existing = findOrganizerDocument(kind, id, includeDeleted: true);
+    final version = (existing?.version ?? 0) + 1;
+    final now = _clock().toUtc();
+    final mutationId = _uuid.v4();
+    _database.transaction(() {
+      _db.execute(
+        '''
+        INSERT INTO organizer_documents(
+          kind, id, data_json, version, updated_at, dirty, deleted
+        ) VALUES (?, ?, ?, ?, ?, 1, 0)
+        ON CONFLICT(kind, id) DO UPDATE SET
+          data_json = excluded.data_json,
+          version = excluded.version,
+          updated_at = excluded.updated_at,
+          dirty = 1,
+          deleted = 0
+        ''',
+        [kind, id, jsonEncode(data), version, now.millisecondsSinceEpoch],
+      );
+      _db.execute(
+        '''
+        INSERT INTO organizer_outbox(
+          mutation_id, kind, document_id, base_version, payload,
+          created_at, state
+        ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
+        ''',
+        [
+          mutationId,
+          kind,
+          id,
+          existing?.version ?? 0,
+          jsonEncode(data),
+          now.millisecondsSinceEpoch,
+        ],
+      );
+    });
+    return OrganizerDocument(
+      kind: kind,
+      id: id,
+      data: data,
+      version: version,
+      updatedAt: now,
+      dirty: true,
+    );
+  }
+
+  bool importOrganizerDocument({
+    required String kind,
+    required String id,
+    required Map<String, dynamic> data,
+    required int updatedAtMs,
+  }) {
+    _requireOrganizerKind(kind);
+    if (id.trim().isEmpty) return false;
+    if (findOrganizerDocument(kind, id, includeDeleted: true) != null) {
+      return false;
+    }
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+    final updatedAt = updatedAtMs > 0 ? updatedAtMs : now;
+    final mutationId = _uuid.v4();
+    _database.transaction(() {
+      _db.execute(
+        '''
+        INSERT INTO organizer_documents(
+          kind, id, data_json, version, updated_at, dirty, deleted
+        ) VALUES (?, ?, ?, 1, ?, 1, 0)
+        ''',
+        [kind, id, jsonEncode(data), updatedAt],
+      );
+      _db.execute(
+        '''
+        INSERT INTO organizer_outbox(
+          mutation_id, kind, document_id, base_version, payload,
+          created_at, state
+        ) VALUES (?, ?, ?, 0, ?, ?, 'pending')
+        ''',
+        [mutationId, kind, id, jsonEncode(data), now],
+      );
+    });
+    return true;
+  }
+
   BackupImportResult importTasks(List<Task> tasks) {
     var imported = 0;
     var skipped = 0;
@@ -294,6 +442,7 @@ class TaskRepository {
           deadlineDate: source.deadlineDate,
           timezone: source.timezone,
           sortOrder: source.sortOrder,
+          kanbanColumnId: source.kanbanColumnId,
           repeatKind: source.repeatKind,
           repeatInterval: source.repeatInterval,
           repeatUntil: source.repeatUntil,
@@ -322,8 +471,9 @@ class TaskRepository {
             id, title, note, project_id, category_id, parent_id, status, priority,
             pinned, due_date, due_time, end_date, end_time, timezone, sort_order,
             created_at, updated_at, completed_at, deleted_at, purged_at,
-            version, dirty, url, repeat_kind, repeat_interval, repeat_until
-          ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)
+            version, dirty, url, repeat_kind, repeat_interval, repeat_until,
+            kanban_column_id
+          ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?)
           ''',
           _taskParameters(task).sublist(0, 5) +
               [
@@ -345,6 +495,7 @@ class TaskRepository {
                 task.repeatKind.wireValue,
                 task.repeatInterval,
                 task.repeatUntil == null ? null : isoDate(task.repeatUntil!),
+                task.kanbanColumnId,
               ],
         );
         _replaceRelations(task);
@@ -395,6 +546,9 @@ class TaskRepository {
       dueTimeMinutes: draft.dueTimeMinutes,
       endDate: draft.endDate == null ? null : dateOnly(draft.endDate!),
       endTimeMinutes: draft.endTimeMinutes,
+      deadlineDate: draft.deadlineDate == null
+          ? null
+          : dateOnly(draft.deadlineDate!),
       labels: _cleanLabels(draft.labels),
       checklistItems: _cleanChecklist(draft.checklistItems),
       reminders: draft.reminders,
@@ -404,6 +558,7 @@ class TaskRepository {
       repeatUntil: draft.repeatUntil == null
           ? null
           : dateOnly(draft.repeatUntil!),
+      kanbanColumnId: draft.kanbanColumnId,
       createdAt: now,
       updatedAt: now,
       version: 1,
@@ -416,8 +571,9 @@ class TaskRepository {
           id, title, note, project_id, category_id, parent_id, status, priority,
           pinned, due_date, due_time, end_date, end_time, timezone, sort_order,
           created_at, updated_at, completed_at, deleted_at, purged_at,
-          version, dirty, url, repeat_kind, repeat_interval, repeat_until
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          version, dirty, url, repeat_kind, repeat_interval, repeat_until,
+          kanban_column_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', _taskParameters(task));
       _replaceRelations(task);
       _enqueue(task, operation: 'upsert', baseVersion: 0);
@@ -426,6 +582,12 @@ class TaskRepository {
   }
 
   Task saveTask(Task task) => _saveTask(task);
+
+  List<Task> createTasksWithIds(List<(String, TaskDraft)> items) {
+    return _database.transaction(() {
+      return [for (final item in items) createTask(item.$2, id: item.$1)];
+    });
+  }
 
   Task _saveTask(Task task, {String operation = 'upsert'}) {
     final existing = findById(task.id);
@@ -464,7 +626,7 @@ class TaskRepository {
           end_date = ?, end_time = ?, timezone = ?, sort_order = ?,
           updated_at = ?, completed_at = ?, deleted_at = ?, purged_at = ?,
           version = ?, dirty = ?, url = ?, repeat_kind = ?,
-          repeat_interval = ?, repeat_until = ?
+          repeat_interval = ?, repeat_until = ?, kanban_column_id = ?
         WHERE id = ?
         ''',
         [
@@ -492,6 +654,7 @@ class TaskRepository {
           updated.repeatKind.wireValue,
           updated.repeatInterval,
           updated.repeatUntil == null ? null : isoDate(updated.repeatUntil!),
+          updated.kanbanColumnId,
           updated.id,
         ],
       );
@@ -666,6 +829,135 @@ class TaskRepository {
         .toList(growable: false);
   }
 
+  List<Map<String, Object?>> pendingOrganizerMutations() {
+    return _db
+        .select(
+          "SELECT * FROM organizer_outbox WHERE state = 'pending' ORDER BY created_at ASC, rowid ASC",
+        )
+        .map((row) => Map<String, Object?>.from(row))
+        .toList(growable: false);
+  }
+
+  void markOrganizerMutationsDone(Iterable<String> mutationIds) {
+    _database.transaction(() {
+      for (final id in mutationIds) {
+        final rows = _db.select(
+          'SELECT kind, document_id FROM organizer_outbox WHERE mutation_id = ?',
+          [id],
+        );
+        _db.execute(
+          "UPDATE organizer_outbox SET state = 'done' WHERE mutation_id = ?",
+          [id],
+        );
+        if (rows.isEmpty) continue;
+        final kind = rows.single['kind'] as String;
+        final documentId = rows.single['document_id'] as String;
+        final pending = _db.select(
+          "SELECT 1 FROM organizer_outbox WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+          [kind, documentId],
+        ).isNotEmpty;
+        if (!pending) {
+          _db.execute(
+            'UPDATE organizer_documents SET dirty = 0 WHERE kind = ? AND id = ?',
+            [kind, documentId],
+          );
+        }
+      }
+    });
+  }
+
+  void markOrganizerConflict(String mutationId, Object? serverEntity) {
+    _database.transaction(() {
+      final rows = _db.select(
+        'SELECT kind, document_id, base_version FROM organizer_outbox WHERE mutation_id = ?',
+        [mutationId],
+      );
+      if (rows.isEmpty) return;
+      final row = rows.single;
+      _db.execute(
+        "UPDATE organizer_outbox SET state = 'conflict', attempt_count = attempt_count + 1 WHERE mutation_id = ?",
+        [mutationId],
+      );
+      _db.execute(
+        '''
+        INSERT INTO sync_conflicts(
+          entity_type, entity_id, mutation_id, local_version, server_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(entity_type, entity_id, mutation_id) DO UPDATE SET
+          local_version = excluded.local_version,
+          server_json = excluded.server_json,
+          created_at = excluded.created_at
+        ''',
+        [
+          row['kind'],
+          row['document_id'],
+          mutationId,
+          row['base_version'],
+          jsonEncode(serverEntity ?? const <String, Object?>{}),
+          _clock().toUtc().millisecondsSinceEpoch,
+        ],
+      );
+    });
+  }
+
+  void applyRemoteOrganizerPage(
+    List<Map<String, dynamic>> changes,
+    int cursor,
+  ) {
+    _database.transaction(() {
+      for (final change in changes) {
+        final raw = change['entity'];
+        if (raw is! Map) continue;
+        final entity = Map<String, dynamic>.from(raw);
+        final kind = entity['kind'] as String?;
+        final id = entity['id'] as String?;
+        if (kind == null ||
+            id == null ||
+            !organizerKinds.contains(kind) ||
+            id.isEmpty) {
+          continue;
+        }
+        final pending = _db.select(
+          "SELECT 1 FROM organizer_outbox WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+          [kind, id],
+        ).isNotEmpty;
+        if (pending) continue;
+        final rawData = entity['data'];
+        final data = rawData is Map
+            ? Map<String, dynamic>.from(rawData)
+            : <String, dynamic>{};
+        final version = entity['version'] as int? ?? 1;
+        final modifiedAt =
+            entity['modifiedAt'] as int? ??
+            _clock().toUtc().millisecondsSinceEpoch;
+        _db.execute(
+          '''
+          INSERT INTO organizer_documents(
+            kind, id, data_json, version, updated_at, dirty, deleted
+          ) VALUES (?, ?, ?, ?, ?, 0, ?)
+          ON CONFLICT(kind, id) DO UPDATE SET
+            data_json = excluded.data_json,
+            version = excluded.version,
+            updated_at = excluded.updated_at,
+            dirty = 0,
+            deleted = excluded.deleted
+          ''',
+          [
+            kind,
+            id,
+            jsonEncode(data),
+            version,
+            modifiedAt,
+            data['deleted'] == true ? 1 : 0,
+          ],
+        );
+      }
+      _db.execute('UPDATE sync_state SET organizer_cursor = ? WHERE id = 1', [
+        cursor,
+      ]);
+    });
+  }
+
   void markProjectMutationsDone(Iterable<String> mutationIds) {
     _database.transaction(() {
       for (final id in mutationIds) {
@@ -721,6 +1013,7 @@ class TaskRepository {
       serverUrl: row['server_url'] as String? ?? '',
       workspaceId: row['workspace_id'] as String? ?? '',
       lastRevision: row['last_revision'] as int? ?? 0,
+      organizerCursor: row['organizer_cursor'] as int? ?? 0,
       lastSyncAt: row['last_sync_at'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(
@@ -866,6 +1159,44 @@ class TaskRepository {
         }
         return;
       }
+      if (organizerKinds.contains(row['entity_type'])) {
+        final kind = row['entity_type'] as String;
+        _db.execute(
+          "UPDATE organizer_outbox SET state = 'done' WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict')",
+          [kind, entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [kind, entityId],
+        );
+        final server = jsonDecode(row['server_json'] as String);
+        if (server is Map) {
+          final data = server['data'];
+          _db.execute(
+            '''
+            INSERT INTO organizer_documents(
+              kind, id, data_json, version, updated_at, dirty, deleted
+            ) VALUES (?, ?, ?, ?, ?, 0, ?)
+            ON CONFLICT(kind, id) DO UPDATE SET
+              data_json = excluded.data_json,
+              version = excluded.version,
+              updated_at = excluded.updated_at,
+              dirty = 0,
+              deleted = excluded.deleted
+            ''',
+            [
+              kind,
+              entityId,
+              jsonEncode(data is Map ? data : <String, Object?>{}),
+              server['version'] as int? ?? 1,
+              server['modifiedAt'] as int? ??
+                  _clock().toUtc().millisecondsSinceEpoch,
+              data is Map && data['deleted'] == true ? 1 : 0,
+            ],
+          );
+        }
+        return;
+      }
       _db.execute(
         "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state IN ('pending', 'conflict')",
         [entityId],
@@ -893,6 +1224,50 @@ class TaskRepository {
       final entityId = row['entity_id'] as String;
       if (row['entity_type'] == 'project') {
         throw StateError('项目冲突只能采用服务端快照');
+      }
+      if (organizerKinds.contains(row['entity_type'])) {
+        final kind = row['entity_type'] as String;
+        final server = jsonDecode(row['server_json'] as String);
+        final serverVersion = server is Map
+            ? server['version'] as int? ?? 0
+            : 0;
+        final document = findOrganizerDocument(kind, entityId);
+        if (document == null) return;
+        _db.execute(
+          "UPDATE organizer_outbox SET state = 'done' WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict')",
+          [kind, entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [kind, entityId],
+        );
+        final now = _clock().toUtc();
+        final mutationId = _uuid.v4();
+        _db.execute(
+          '''
+          UPDATE organizer_documents
+          SET version = ?, updated_at = ?, dirty = 1, deleted = 0
+          WHERE kind = ? AND id = ?
+          ''',
+          [serverVersion + 1, now.millisecondsSinceEpoch, kind, entityId],
+        );
+        _db.execute(
+          '''
+          INSERT INTO organizer_outbox(
+            mutation_id, kind, document_id, base_version, payload,
+            created_at, state
+          ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
+          ''',
+          [
+            mutationId,
+            kind,
+            entityId,
+            serverVersion,
+            jsonEncode(document.data),
+            now.millisecondsSinceEpoch,
+          ],
+        );
+        return;
       }
       final server = jsonDecode(row['server_json'] as String);
       final serverVersion = server is Map ? server['version'] as int? ?? 0 : 0;
@@ -979,10 +1354,21 @@ class TaskRepository {
     }
     final completed =
         entity['completed'] as bool? ?? (entity['status'] == 'completed');
+    final rawKanban = entity['kanbanStatus'];
+    final cancelled = rawKanban == 'abandoned';
     final status = TaskStatus.fromWire(
-      entity['status'] as String? ??
-          (completed ? TaskStatus.completed.wireValue : null),
+      cancelled
+          ? TaskStatus.cancelled.wireValue
+          : entity['status'] as String? ??
+                (completed ? TaskStatus.completed.wireValue : null),
     );
+    final kanbanColumnId =
+        rawKanban is String &&
+            rawKanban.isNotEmpty &&
+            rawKanban != 'abandoned' &&
+            rawKanban != 'completed'
+        ? rawKanban
+        : '';
     final checklist = <TaskChecklistItem>[];
     final rawChecklist = entity['checklistItems'];
     if (rawChecklist is List) {
@@ -1053,6 +1439,7 @@ class TaskRepository {
       deadlineDate: parseIsoDate(entity['deadlineDate'] as String?),
       timezone: entity['timezone'] as String? ?? 'Asia/Shanghai',
       sortOrder: entity['sortOrder'] as int? ?? 0,
+      kanbanColumnId: kanbanColumnId,
       repeatKind: repeatKind,
       repeatInterval: repeat['interval'] as int? ?? 1,
       repeatUntil: parseIsoDate(
@@ -1079,8 +1466,9 @@ class TaskRepository {
         id, title, note, project_id, category_id, parent_id, status, priority,
         pinned, due_date, due_time, end_date, end_time, timezone, sort_order,
         created_at, updated_at, completed_at, deleted_at, purged_at,
-        version, dirty, url, repeat_kind, repeat_interval, repeat_until
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+        version, dirty, url, repeat_kind, repeat_interval, repeat_until,
+        kanban_column_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         title = excluded.title,
         note = excluded.note,
@@ -1105,7 +1493,8 @@ class TaskRepository {
         url = excluded.url,
         repeat_kind = excluded.repeat_kind,
         repeat_interval = excluded.repeat_interval,
-        repeat_until = excluded.repeat_until
+        repeat_until = excluded.repeat_until,
+        kanban_column_id = excluded.kanban_column_id
       ''',
       [
         ..._taskParameters(task).sublist(0, 21),
@@ -1197,6 +1586,12 @@ class TaskRepository {
     return task;
   }
 
+  void _requireOrganizerKind(String kind) {
+    if (!organizerKinds.contains(kind)) {
+      throw TaskValidationException('不支持的组织数据类型：$kind');
+    }
+  }
+
   void _validateRelations(Task task) {
     final projectExists = _db.select(
       'SELECT 1 FROM projects WHERE id = ? AND archived = 0',
@@ -1250,6 +1645,7 @@ class TaskRepository {
       task.repeatKind.wireValue,
       task.repeatInterval,
       task.repeatUntil == null ? null : isoDate(task.repeatUntil!),
+      task.kanbanColumnId,
     ];
   }
 
@@ -1361,6 +1757,9 @@ class TaskRepository {
       'allDay': task.allDay,
       'sortOrder': task.sortOrder,
       'sortOrderExplicit': true,
+      'kanbanStatus': task.status == TaskStatus.cancelled
+          ? 'abandoned'
+          : task.kanbanColumnId,
       'createdAt': task.createdAt.toUtc().toIso8601String(),
       'completedAt': task.completedAt?.toUtc().toIso8601String(),
       'tagNames': task.labels,
@@ -1538,6 +1937,7 @@ class TaskRepository {
       endTimeMinutes: row['end_time'] as int?,
       timezone: row['timezone'] as String,
       sortOrder: row['sort_order'] as int,
+      kanbanColumnId: row['kanban_column_id'] as String? ?? '',
       repeatKind: TaskRepeatKind.fromWire(row['repeat_kind'] as String?),
       repeatInterval: row['repeat_interval'] as int? ?? 1,
       repeatUntil: parseIsoDate(row['repeat_until'] as String?),

@@ -5,20 +5,31 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../app/app_preferences.dart';
 import '../../application/navigation_controller.dart';
+import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/day_plan.dart';
 import '../../domain/services/recurrence.dart';
+import '../templates/list_templates_page.dart';
 import 'quick_add_sheet.dart';
+import 'project_board.dart';
 import 'task_editor_sheet.dart';
 import 'task_row.dart';
 
 enum _TaskSort { manual, date, priority }
 
-enum _TaskMenuAction { weeklyReview, sort, toggleCompleted, clearCompleted }
+enum _TaskMenuAction {
+  weeklyReview,
+  templates,
+  saveTemplate,
+  sort,
+  toggleCompleted,
+  clearCompleted,
+}
 
 class TaskPage extends ConsumerStatefulWidget {
   const TaskPage({super.key});
@@ -33,6 +44,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   String _query = '';
   _TaskSort _sort = _TaskSort.manual;
   bool _completedExpanded = false;
+  bool _projectBoard = false;
 
   @override
   void dispose() {
@@ -51,9 +63,25 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(taskControllerProvider);
+    final organizer = ref.watch(organizerControllerProvider);
     final location = ref.watch(taskLocationProvider);
     final preferences = ref.watch(appPreferencesProvider);
     final today = dateOnly(DateTime.now());
+    final plannedTasks = location.view == TaskView.today
+        ? resolveDayPlanTasks(
+            items: organizer.dayPlanFor(today),
+            tasks: store.tasks,
+            date: today,
+          )
+        : const <Task>[];
+    final scopedTasks = _mergePlanned(
+      _scopeTasks(store.tasks, location, today),
+      plannedTasks,
+    );
+    final planOrder = {
+      for (var index = 0; index < plannedTasks.length; index++)
+        _taskKey(plannedTasks[index]): index,
+    };
     final title = switch (location.view) {
       TaskView.today => '今天',
       TaskView.inbox => '收集箱',
@@ -61,15 +89,12 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       TaskView.all => '所有任务',
       TaskView.project => store.project(location.projectId ?? 'inbox').name,
     };
-    final pendingCount = _scopeTasks(
-      store.tasks,
-      location,
-      today,
-    ).where((task) => task.isOpen).length;
+    final pendingCount = scopedTasks.where((task) => task.isOpen).length;
     final scoped = _filterAndSort(
-      _scopeTasks(store.tasks, location, today),
+      scopedTasks,
       query: _query,
       sort: _sort,
+      planOrder: location.view == TaskView.today ? planOrder : null,
     );
     final open = scoped
         .where((task) => task.status == TaskStatus.open)
@@ -82,6 +107,10 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final expanded =
         preferences.completedMode == CompletedDisplayMode.show ||
         _completedExpanded;
+    final isProjectView =
+        location.view == TaskView.project &&
+        (location.projectId ?? 'inbox') != 'inbox';
+    final boardMode = isProjectView && _projectBoard;
 
     return Column(
       children: [
@@ -115,6 +144,13 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                 switch (action) {
                   case _TaskMenuAction.weeklyReview:
                     context.push('/weekly-review');
+                  case _TaskMenuAction.templates:
+                    context.push('/templates');
+                  case _TaskMenuAction.saveTemplate:
+                    final projectId = location.projectId;
+                    if (projectId != null) {
+                      showSaveProjectTemplateDialog(context, ref, projectId);
+                    }
                   case _TaskMenuAction.sort:
                     _showSortSheet();
                   case _TaskMenuAction.toggleCompleted:
@@ -132,6 +168,28 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                         Icon(Symbols.calendar_month_rounded, size: 20),
                         SizedBox(width: QhSpacing.sm),
                         Text('每周回顾'),
+                      ],
+                    ),
+                  ),
+                if (isProjectView)
+                  const PopupMenuItem(
+                    value: _TaskMenuAction.templates,
+                    child: Row(
+                      children: [
+                        Icon(Symbols.folder_copy_rounded, size: 20),
+                        SizedBox(width: QhSpacing.sm),
+                        Text('清单模板'),
+                      ],
+                    ),
+                  ),
+                if (isProjectView)
+                  const PopupMenuItem(
+                    value: _TaskMenuAction.saveTemplate,
+                    child: Row(
+                      children: [
+                        Icon(Symbols.save_rounded, size: 20),
+                        SizedBox(width: QhSpacing.sm),
+                        Text('保存为模板'),
                       ],
                     ),
                   ),
@@ -191,8 +249,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      showQuickAddSheet(context, initialText: '今天 '),
+                  onPressed: () => context.push('/day-plan'),
                   child: const Text('安排今天'),
                 ),
               ],
@@ -228,16 +285,51 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               onChanged: (value) => setState(() => _query = value),
             ),
           ),
-        Expanded(
-          child: _buildBody(
-            store: store,
-            location: location,
-            today: today,
-            open: open,
-            completed: completed,
-            showCompleted: showCompleted,
-            completedExpanded: expanded,
+        if (isProjectView)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              0,
+              QhSpacing.md,
+              QhSpacing.xs,
+            ),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Symbols.list_rounded, size: 18),
+                  label: Text('列表'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Symbols.view_kanban_rounded, size: 18),
+                  label: Text('看板'),
+                ),
+              ],
+              selected: {boardMode},
+              onSelectionChanged: (selection) {
+                setState(() => _projectBoard = selection.first);
+              },
+            ),
           ),
+        Expanded(
+          child: boardMode
+              ? ProjectBoard(
+                  projectId: location.projectId!,
+                  tasks: scoped,
+                  store: store,
+                  today: today,
+                  onOpen: _openTask,
+                )
+              : _buildBody(
+                  store: store,
+                  location: location,
+                  today: today,
+                  open: open,
+                  completed: completed,
+                  showCompleted: showCompleted,
+                  completedExpanded: expanded,
+                ),
         ),
       ],
     );
@@ -614,6 +706,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     List<Task> tasks, {
     required String query,
     required _TaskSort sort,
+    Map<String, int>? planOrder,
   }) {
     final normalized = query.trim().toLowerCase();
     final filtered = normalized.isEmpty
@@ -629,7 +722,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       if (left.pinned != right.pinned) return left.pinned ? -1 : 1;
       if (left.completed != right.completed) return left.completed ? 1 : -1;
       final primary = switch (sort) {
-        _TaskSort.manual => _compareManual(left, right),
+        _TaskSort.manual => _compareManual(left, right, planOrder),
         _TaskSort.date => _compareDate(left, right),
         _TaskSort.priority => _comparePriority(left, right),
       };
@@ -639,13 +732,33 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     return filtered;
   }
 
-  int _compareManual(Task left, Task right) {
+  int _compareManual(Task left, Task right, Map<String, int>? planOrder) {
+    if (planOrder != null) {
+      final leftPlan = planOrder[_taskKey(left)];
+      final rightPlan = planOrder[_taskKey(right)];
+      if (leftPlan != null && rightPlan != null) {
+        return leftPlan.compareTo(rightPlan);
+      }
+      if (leftPlan != null) return -1;
+      if (rightPlan != null) return 1;
+    }
     final leftOrder = left.sortOrder == 0 ? 1 << 62 : left.sortOrder;
     final rightOrder = right.sortOrder == 0 ? 1 << 62 : right.sortOrder;
     final order = leftOrder.compareTo(rightOrder);
     if (order != 0) return order;
     return right.createdAt.compareTo(left.createdAt);
   }
+
+  List<Task> _mergePlanned(List<Task> scoped, List<Task> planned) {
+    if (planned.isEmpty) return scoped;
+    final seen = planned.map(_taskKey).toSet();
+    return [
+      ...planned,
+      ...scoped.where((task) => !seen.contains(_taskKey(task))),
+    ];
+  }
+
+  String _taskKey(Task task) => '${task.id}:${task.occurrenceDate ?? ''}';
 
   int _compareDate(Task left, Task right) {
     if (left.dueDate == null && right.dueDate == null) {

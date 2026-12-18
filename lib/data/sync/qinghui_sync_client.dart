@@ -242,6 +242,80 @@ class QinghuiSyncClient {
     );
   }
 
+  Future<SyncPullPage> pullOrganizer({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int sinceCursor,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _get(
+      Uri.parse(
+        '$base/v1/organizer/changes',
+      ).replace(queryParameters: {'since': '$sinceCursor', 'limit': '200'}),
+      token: token,
+      deviceId: deviceId,
+    );
+    final rawChanges = response['changes'];
+    return SyncPullPage(
+      changes: rawChanges is List
+          ? rawChanges
+                .whereType<Map>()
+                .map((value) => Map<String, dynamic>.from(value))
+                .toList(growable: false)
+          : const [],
+      revision: response['nextCursor'] as int? ?? sinceCursor,
+      hasMore: response['hasMore'] == true,
+    );
+  }
+
+  Future<SyncPushResult> upsertOrganizer({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String kind,
+    required String documentId,
+    required int baseVersion,
+    required String mutationId,
+    required Map<String, dynamic> data,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _put(
+      Uri.parse(
+        '$base/v1/organizer/${Uri.encodeComponent(kind)}/'
+        '${Uri.encodeComponent(documentId)}',
+      ),
+      {
+        'mutationId': mutationId,
+        'baseVersion': baseVersion,
+        'updatedAt': DateTime.now().toUtc().millisecondsSinceEpoch,
+        'updatedBy': deviceId,
+        'data': data,
+      },
+      token: token,
+      deviceId: deviceId,
+      allowConflict: true,
+    );
+    if (response['error'] is Map) {
+      throw SyncConflictException(
+        revision: response['revision'] as int? ?? 0,
+        conflicts: [
+          {
+            'mutationId': mutationId,
+            'entityType': kind,
+            'entityId': documentId,
+            'serverEntity': response['entity'],
+          },
+        ],
+      );
+    }
+    return SyncPushResult(
+      revision: response['revision'] as int? ?? 0,
+      accepted: [mutationId],
+      duplicates: const [],
+    );
+  }
+
   Future<void> createExternalCalendar({
     required String serverUrl,
     required String token,
@@ -359,6 +433,51 @@ class QinghuiSyncClient {
       if (error.toString().contains('TimeoutException')) {
         throw const SyncApiException('连接服务器超时');
       }
+      throw SyncApiException('同步请求失败：$error');
+    }
+  }
+
+  Future<Map<String, dynamic>> _put(
+    Uri uri,
+    Map<String, Object?> body, {
+    required String token,
+    required String deviceId,
+    bool allowConflict = false,
+  }) async {
+    try {
+      final response = await _client
+          .put(
+            uri,
+            headers: {
+              HttpHeaders.contentTypeHeader: 'application/json',
+              HttpHeaders.acceptHeader: 'application/json',
+              HttpHeaders.authorizationHeader: 'Bearer $token',
+              'X-Device-Id': deviceId,
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 25));
+      final decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return decoded;
+      }
+      if (allowConflict && response.statusCode == 409) {
+        return decoded;
+      }
+      final error = decoded['error'];
+      final message = error is Map
+          ? error['message'] as String? ?? '同步请求失败'
+          : '服务器返回 ${response.statusCode}';
+      throw SyncApiException(message, statusCode: response.statusCode);
+    } on SyncApiException {
+      rethrow;
+    } on SocketException {
+      throw const SyncApiException('无法连接服务器，请检查网络和地址');
+    } on FormatException {
+      throw const SyncApiException('服务器返回了无法识别的内容');
+    } on Exception catch (error) {
       throw SyncApiException('同步请求失败：$error');
     }
   }

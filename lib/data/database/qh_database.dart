@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   final Database raw;
   final String location;
@@ -56,6 +56,9 @@ class QhDatabase {
       }
       if (current < 5) {
         _migrateToVersionFive();
+      }
+      if (current < 6) {
+        _migrateToVersionSix();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -307,6 +310,43 @@ class QhDatabase {
         value_json TEXT NOT NULL
       )
     ''');
+  }
+
+  void _migrateToVersionSix() {
+    raw.execute(
+      "ALTER TABLE tasks ADD COLUMN kanban_column_id TEXT NOT NULL DEFAULT ''",
+    );
+    raw.execute('''
+      CREATE TABLE organizer_documents (
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL,
+        dirty INTEGER NOT NULL DEFAULT 0 CHECK(dirty IN (0, 1)),
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0, 1)),
+        PRIMARY KEY(kind, id)
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE organizer_outbox (
+        mutation_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        document_id TEXT NOT NULL,
+        base_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(state IN ('pending', 'done', 'conflict')),
+        attempt_count INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX organizer_outbox_pending_idx ON organizer_outbox(state, created_at)',
+    );
+    raw.execute(
+      'ALTER TABLE sync_state ADD COLUMN organizer_cursor INTEGER NOT NULL DEFAULT 0',
+    );
   }
 
   void _seedDefaults() {

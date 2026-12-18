@@ -8,12 +8,28 @@ class BackupDecodeResult {
   const BackupDecodeResult({
     required this.tasks,
     required this.metadata,
+    required this.organizer,
     required this.extras,
   });
 
   final List<Task> tasks;
   final BackupMetadata metadata;
+  final List<BackupOrganizerEntry> organizer;
   final Map<String, Object?> extras;
+}
+
+class BackupOrganizerEntry {
+  const BackupOrganizerEntry({
+    required this.kind,
+    required this.id,
+    required this.data,
+    required this.updatedAt,
+  });
+
+  final String kind;
+  final String id;
+  final Map<String, dynamic> data;
+  final int updatedAt;
 }
 
 class BackupMetadata {
@@ -74,6 +90,7 @@ class BackupService {
     for (final entry in _repository.readBackupExtras().entries) {
       root[entry.key] = entry.value;
     }
+    _overlayOrganizer(root);
     final encoded = const JsonEncoder.withIndent('  ').convert(root);
     if (utf8.encode(encoded).length > maxBytes) {
       throw const BackupException('备份文件将超过 25 MB');
@@ -104,6 +121,14 @@ class BackupService {
         archived: project.archived,
       );
       if (inserted) _repository.enqueueImportedProject(project);
+    }
+    for (final entry in decoded.organizer) {
+      _repository.importOrganizerDocument(
+        kind: entry.kind,
+        id: entry.id,
+        data: entry.data,
+        updatedAtMs: entry.updatedAt,
+      );
     }
     return _repository.importTasks(decoded.tasks);
   }
@@ -144,6 +169,7 @@ class BackupService {
         categories: _categoriesFromBackup(decoded['categories']),
         projects: _projectsFromBackup(decoded['projects']),
       ),
+      organizer: _organizerFromBackup(decoded),
       extras: {
         for (final key in const [
           'kanbanStatuses',
@@ -157,6 +183,109 @@ class BackupService {
           if (decoded.containsKey(key)) key: decoded[key],
       },
     );
+  }
+
+  void _overlayOrganizer(Map<String, Object?> root) {
+    final organizerByKey = <String, Map<String, Object?>>{};
+    final existing = root['organizer'];
+    if (existing is List) {
+      for (final value in existing.whereType<Map>()) {
+        final kind = value['kind'] as String?;
+        final id = value['id'] as String?;
+        if (kind == null || id == null || kind.isEmpty || id.isEmpty) continue;
+        final data = value['data'];
+        if (data is! Map) continue;
+        organizerByKey['$kind:$id'] = {
+          'kind': kind,
+          'id': id,
+          'updatedAt': value['updatedAt'] is int ? value['updatedAt'] : 0,
+          'data': Map<String, dynamic>.from(data),
+        };
+      }
+    }
+    const legacyKeys = {
+      'dayPlan': 'dayPlans',
+      'listTemplate': 'listTemplates',
+      'boardColumns': 'boardColumns',
+    };
+    for (final entry in legacyKeys.entries) {
+      final kind = entry.key;
+      final legacyKey = entry.value;
+      final legacyById = <String, Map<String, Object?>>{};
+      final previous = root[legacyKey];
+      if (previous is List) {
+        for (final value in previous.whereType<Map>()) {
+          final id = value['id'] as String?;
+          final data = value['data'];
+          if (id == null || id.isEmpty || data is! Map) continue;
+          legacyById[id] = {'id': id, 'data': Map<String, dynamic>.from(data)};
+        }
+      }
+      for (final document in _repository.listOrganizerDocuments(kind)) {
+        final entryValue = {
+          'kind': kind,
+          'id': document.id,
+          'updatedAt': document.updatedAt.millisecondsSinceEpoch,
+          'data': document.data,
+        };
+        organizerByKey['$kind:${document.id}'] = entryValue;
+        legacyById[document.id] = {'id': document.id, 'data': document.data};
+      }
+      if (legacyById.isNotEmpty) {
+        final values = legacyById.entries.toList()
+          ..sort((left, right) => left.key.compareTo(right.key));
+        root[legacyKey] = values.map((entry) => entry.value).toList();
+      }
+    }
+    if (organizerByKey.isNotEmpty) {
+      final values = organizerByKey.entries.toList()
+        ..sort((left, right) => left.key.compareTo(right.key));
+      root['organizer'] = values.map((entry) => entry.value).toList();
+    }
+  }
+
+  List<BackupOrganizerEntry> _organizerFromBackup(Map<String, dynamic> root) {
+    final byKey = <String, BackupOrganizerEntry>{};
+    void add(String? kind, Object? raw) {
+      if (kind == null ||
+          !TaskRepository.organizerKinds.contains(kind) ||
+          raw is! Map) {
+        return;
+      }
+      final id = raw['id'] as String?;
+      final data = raw['data'];
+      if (id == null || id.isEmpty || data is! Map) return;
+      byKey.putIfAbsent(
+        '$kind:$id',
+        () => BackupOrganizerEntry(
+          kind: kind,
+          id: id,
+          data: Map<String, dynamic>.from(data),
+          updatedAt: raw['updatedAt'] is int ? raw['updatedAt'] as int : 0,
+        ),
+      );
+    }
+
+    final organizer = root['organizer'];
+    if (organizer is List) {
+      for (final value in organizer) {
+        if (value is! Map) continue;
+        add(value['kind'] as String?, value);
+      }
+    }
+    for (final entry in const {
+      'dayPlans': 'dayPlan',
+      'listTemplates': 'listTemplate',
+      'boardColumns': 'boardColumns',
+    }.entries) {
+      final values = root[entry.key];
+      if (values is! List) continue;
+      for (final value in values) {
+        if (value is! Map) continue;
+        add(entry.value, value);
+      }
+    }
+    return byKey.values.toList(growable: false);
   }
 
   Map<String, Object?> _taskToBackup(Task task) {
@@ -201,7 +330,9 @@ class BackupService {
             ),
       'repeatJson': task.repeats ? jsonEncode(_repeatConfig(task)) : '',
       'priority': task.priority.wireValue,
-      'kanbanStatus': task.status == TaskStatus.cancelled ? 'abandoned' : '',
+      'kanbanStatus': task.status == TaskStatus.cancelled
+          ? 'abandoned'
+          : task.kanbanColumnId,
       'categoryId': task.categoryId,
       'projectId': task.projectId,
       'parentId': task.parentId,
@@ -277,6 +408,10 @@ class BackupService {
     }
     final completed = json['completed'] == true;
     final deleted = json['deleted'] == true;
+    final rawKanban = json['kanbanStatus'] is String
+        ? json['kanbanStatus'] as String
+        : '';
+    final cancelled = rawKanban == 'abandoned';
     final repeat = _decodeRepeat(json['repeatJson']);
     final completedOccurrences = <String>{};
     final instances = repeat['instances'];
@@ -305,7 +440,7 @@ class BackupService {
       parentId: (json['parentId'] as String?)?.trim().isNotEmpty == true
           ? json['parentId'] as String
           : null,
-      status: json['kanbanStatus'] == 'abandoned'
+      status: cancelled
           ? TaskStatus.cancelled
           : completed
           ? TaskStatus.completed
@@ -321,6 +456,12 @@ class BackupService {
           ? json['timezone'] as String
           : 'Asia/Shanghai',
       sortOrder: _intValue(json['sortOrder'] ?? json['sort']) ?? 0,
+      kanbanColumnId:
+          rawKanban.isEmpty ||
+              rawKanban == 'abandoned' ||
+              rawKanban == 'completed'
+          ? ''
+          : rawKanban,
       repeatKind: TaskRepeatKind.fromWire(
         repeat['type'] as String? ?? repeat['frequency'] as String?,
       ),
