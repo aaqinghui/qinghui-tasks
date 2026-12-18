@@ -190,7 +190,7 @@ HMAC 后的设备码和用户码。
 mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤销“从最近删除移除”。
 旧服务端不返回 `purgedAt` 时，客户端把本地隐藏状态视为本机兼容状态，不因字段缺失
 永久保持 dirty；新服务端会将该状态同步到同一工作区的其他设备。
-独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](adr/0002-personal-planning.md)。
+独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](https://github.com/aaqinghui/qinghui-tasks/blob/main/docs/adr/0002-personal-planning.md)。
 
 #### 最近删除、恢复和彻底删除
 

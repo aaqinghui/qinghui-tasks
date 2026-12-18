@@ -1,13 +1,15 @@
 # 三端体验一致性验收
 
-本目录是 Android、HarmonyOS、iOS 的页面与组件一致性验收协议。它不是新的
-设计源文件；颜色、尺寸、字体和动效仍以 `design/tokens.json` 为准。
+本目录保存从上游项目迁入的页面与组件一致性验收协议。它不是新的设计源文件；颜色、
+尺寸、字体和动效仍以 `design/tokens.json` 为准。协议里的旧平台路径和脚本是上游
+原生实现的历史登记；本仓库的 Flutter 门禁以 `./scripts/check.sh`、行为向量和
+`docs/TESTING.md` 为准。
 
 验收协议只证明实现符合已经定义的共同体验，不能替代体验设计。开工前先按
-[体验一致性](../../docs/EXPERIENCE_CONSISTENCY.md)写入口、结构、状态、反馈、
+[Android 视觉与交互参照](../../docs/UI_PARITY.md)写入口、结构、状态、反馈、
 业务结果和返回的共同契约；如果契约本身允许两端不同，验收通过也不算完成。
 
-新功能需要选按钮、弹层或列表结构时，从[新页面设计与组件选用指南](../../docs/UI_BUILD_GUIDE.md)查各端实现和补库步骤。
+新功能需要选按钮、弹层或列表结构时，从 [Android 视觉与交互参照](../../docs/UI_PARITY.md)查组件策略和对比方法。
 
 组件可见结构以 `ANATOMY.md` 为准；`components.json` 只负责组件清单、变体和
 状态，不替代结构规范。一个组件只有一套可见结构；平台原生手势、滚动和加载
@@ -15,9 +17,9 @@
 
 ## 产品入口检查
 
-`presentations.json` 给每个外观场景指定呈现形式和两端的调用点。另列共用详情、二级设置等入口、鸿蒙导航栈目的地和关键宿主。跨工作树核对时运行 `python3 tools/check_ui_presentations.py android --root <安卓工作树> --design-root .`，再换为 `harmony` 和鸿蒙工作树。平台构建也读取同一份文件。检查可以抓到调用方回退到私有组件、新页漏登、重复宿主等结构问题；停住拖动、整段触控和返回后的显示要用设备观察。
+`presentations.json` 给每个外观场景指定呈现形式和上游两端调用点。另列共用详情、二级设置等入口、鸿蒙导航栈目的地和关键宿主。上游脚本不随 Flutter 仓库运行；本仓库用 `presentations.json` 做页面和路由核对，停住拖动、整段触控和返回后的显示要用设备观察。
 
-[动作接线](actions.json)补充同一页里的不同用户动作。两端的构建检查把范围限制在登记的函数和分支，并追到对应宿主；新增鸿蒙公共表单调用时同步登记来源。测试命令为 `python3 -B -m unittest discover -s tools -p 'test_ui_*.py'`。本地任务选择、云端数据写入结果、触屏手感以正常生产入口的功能回归记录为准。
+[动作接线](actions.json)补充同一页里的不同用户动作。本地任务选择、云端数据写入结果、触屏手感以正常生产入口的功能回归记录为准。
 
 ## 原生可视控件归属
 
@@ -38,13 +40,12 @@
 构建用 `--check` 拒绝漂移。页面布局和组件仍可各写各的，但不得在平台代码里另写一套数值。
 
 跨语言算法（快速添加、重复展开、矩阵、视图计数、日期文案、筛选匹配）由
-`behavior-vectors.json` 的同一组输入和期望锁定。改行为时先改向量，再让两端生产和
-`tools/behavior_vectors_compare.py` 同时通过。审计与剩余项见
-[共享控制层审计](../../docs/SHARED_CONTROL_AUDIT.md)。
+`behavior-vectors.json` 的同一组输入和期望锁定。改行为时先改向量，再让 Flutter
+实现和自动测试同时通过；验证层级与命令见 [docs/TESTING.md](../../docs/TESTING.md)。
 
 ## 参考视口
 
-共享运行规则由 `interaction-rules.json` 和 `tokens.json` 生成原生代码。独立期望在 `interaction-cases.json`。从 `interaction-journeys.json` 查询已认可安卓版本和实际观察阶段，方式见[双端界面基础](../../docs/UI_FOUNDATION.md)。
+共享运行规则由 `interaction-rules.json` 和 `tokens.json` 约束 Flutter 实现。独立期望在 `interaction-cases.json`。从 `interaction-journeys.json` 查询已认可安卓版本和实际观察阶段，设备验收入口见 [Android 视觉与交互参照](../../docs/UI_PARITY.md)。
 
 - 设计基准宽度：`390` 逻辑单位。
 - 基准高度：`844` 逻辑单位。
@@ -112,7 +113,7 @@ python3 tools/parity_compare.py android.png harmony.png out.png --diff
 
 品牌可见的按钮、加载指示、提示、文案、布局、状态和业务反馈不属于允许差异。
 需求方确认某一端更好时，把它写成两端共同规则，而不是把差异挂在“平台”名下。
-历史复盘或旧验收记录里的差异不自动进入本清单；使用时必须按[体验一致性](../../docs/EXPERIENCE_CONSISTENCY.md)重新判断。
+历史复盘或旧验收记录里的差异不自动进入本清单；使用时必须按 [Android 视觉与交互参照](../../docs/UI_PARITY.md)重新判断。
 
 ## 失败判定
 

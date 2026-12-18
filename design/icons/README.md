@@ -48,10 +48,12 @@ design/icons/
   负责 16/20/24/28dp 尺寸和 tint。
 - HarmonyOS：按 SVG 生成 `.svg` media 资源，使用 `Image` 组件和 tint。
 - iOS：按 SVG 生成 asset catalog，保留 `currentColor` 对应的 template mode。
+- 启动图标：`tool/generate_app_icons.py` 从同一清辉卡片与对勾母版生成 Android、
+  iOS 和鸿蒙的位图资源；Android 自适应前景与背景见 `android/app/src/main/res/`。
 
 ## 审核状态
 
-- 共享源按 [icons.json](icons.json) 的语义名与 `svg/` 逐项对应。各端导出进度见[跨端复盘](../../docs/archive/UI_REVIEW_2026-11-26.md)。
+- 共享源按 [icons.json](icons.json) 的语义名与 `svg/` 逐项对应。平台资源应从同一语义源导出，未经真机核对不宣称各端导出完成。
 - `QhIcons.kt` 内部临时 Material 映射为 0。
 - `tools/qh_usage_audit.sh` 继续分别统计页面层直接 Material Icons 导入和
   QhIcon 内部临时映射，防止后续回退。

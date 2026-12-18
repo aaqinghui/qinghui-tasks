@@ -94,7 +94,7 @@ workspace -> sync_change (oplog)
 拉取采用服务端值，旧服务端缺失时回退推导。Android SQLite v20 与鸿蒙 RDB v15 为旧行补空
 时区和未知 `all_day` 哨兵，读取时按旧时间推导，升级不丢数据。JSON 备份和 S3 读写这两个字段。
 
-可选交付日期 `deadlineDate`、每日计划有序引用、模板相对日和恢复语义见[个人计划与清单整理](adr/0002-personal-planning.md)。
+可选交付日期 `deadlineDate`、每日计划有序引用、模板相对日和恢复语义见[个人计划与清单整理](https://github.com/aaqinghui/qinghui-tasks/blob/main/docs/adr/0002-personal-planning.md)。
 
 ### 鸿蒙旧数据的排序与外观
 
@@ -489,7 +489,7 @@ CREATE TABLE sync_changes (
 
 ## 10. Android 本地迁移方向
 
-以下是早期规划。元数据和 HTTP 待推送记录已被 v21/v22 及[生产写入路径](ARCHITECTURE.md#4-核心写路径)取代。以下表名不可当作当前库结构，也不构成新迁移要求。
+以下是早期规划。元数据和 HTTP 待推送记录已被 v21/v22 及[生产写入路径](https://github.com/aaqinghui/qinghui-tasks/blob/main/docs/ARCHITECTURE.md#4-核心写路径)取代。以下表名不可当作当前库结构，也不构成新迁移要求。
 
 - `projects`, `project_folders`, `categories`, `tags`, `kanban_columns`
 - `checklist_items`（先从 JSON 双写迁移，再读结构化表）
