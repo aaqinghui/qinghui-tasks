@@ -12,13 +12,26 @@ if [ -n "${OHOS_COMMAND_LINE_TOOLS:-}" ]; then
 fi
 
 expected_version="3.44.9+ohos-1.0.0"
-expected_revision="fda3a43c32"
-version_output="$("$FLUTTER_OHOS" --version 2>/dev/null)"
-actual_version="$(printf '%s\n' "$version_output" | awk 'NR == 1 { print $2 }')"
-actual_revision="$(printf '%s\n' "$version_output" | awk '/^Framework/ { print $4; exit }')"
+expected_revision="fda3a43c32421c5cba9bcd5488b82903575e448d"
+expected_dart="3.12.2"
+machine="$("$FLUTTER_OHOS" --version --machine 2>/dev/null)"
+value() {
+  printf '%s\n' "$machine" |
+    sed -n "s/^[[:space:]]*\"$1\": \"\\([^\"]*\\)\".*/\\1/p" |
+    head -n 1
+}
+actual_version="$(value frameworkVersion)"
+actual_revision="$(value frameworkRevision)"
+actual_dart="$(value dartSdkVersion)"
 if [ "$actual_version" != "$expected_version" ] ||
-  [ "$actual_revision" != "$expected_revision" ]; then
-  echo "Expected CPF Flutter $expected_version ($expected_revision), found ${actual_version:-unknown} (${actual_revision:-unknown})." >&2
+  [ "$actual_revision" != "$expected_revision" ] ||
+  [ "$actual_dart" != "$expected_dart" ]; then
+  echo "Expected CPF Flutter $expected_version ($expected_revision, Dart $expected_dart)." >&2
+  echo "Found ${actual_version:-unknown} (${actual_revision:-unknown}, Dart ${actual_dart:-unknown})." >&2
+  exit 1
+fi
+if [ -n "${OHOS_COMMAND_LINE_TOOLS:-}" ] && [ ! -x "$OHOS_COMMAND_LINE_TOOLS/bin/hvigorw" ]; then
+  echo "hvigorw is missing under OHOS_COMMAND_LINE_TOOLS/bin." >&2
   exit 1
 fi
 if [ ! -f pubspec.lock.ohos ]; then
