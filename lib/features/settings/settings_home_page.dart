@@ -114,6 +114,32 @@ class SettingsHomePage extends ConsumerWidget {
                   ),
                 ],
               ),
+              const _SectionTitle('月视图显示'),
+              _SettingsGroup(
+                children: [
+                  SwitchListTile(
+                    secondary: const Icon(Symbols.calendar_month_rounded),
+                    title: const Text('农历与节气'),
+                    value: preferences.showLunar,
+                    onChanged: preferencesController.setShowLunar,
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Symbols.celebration_rounded),
+                    title: const Text('节假日'),
+                    value: preferences.showHolidays,
+                    onChanged: preferencesController.setShowHolidays,
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Symbols.event_rounded),
+                    title: const Text('纪念日'),
+                    subtitle: const Text('需先开启节假日'),
+                    value: preferences.showObservances,
+                    onChanged: preferences.showHolidays
+                        ? preferencesController.setShowObservances
+                        : null,
+                  ),
+                ],
+              ),
               const _SectionTitle('品牌配色'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),

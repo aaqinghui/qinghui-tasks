@@ -137,34 +137,90 @@ void main() {
   });
 
   test('unsupported repeat kinds are preserved without invented dates', () {
-    final lunar = Task(
-      id: 'lunar',
-      title: '农历生日',
+    final custom = Task(
+      id: 'custom-repeat',
+      title: '自定义重复',
       dueDate: DateTime(2026, 12, 20),
-      repeatKind: TaskRepeatKind.yearlyLunar,
+      repeatKind: TaskRepeatKind.custom,
       repeatConfig: const {
-        'type': 'yearly_lunar',
-        'lunarMonth': 11,
-        'lunarDay': 12,
+        'type': 'custom',
+        'weekDays': [1, 3],
       },
       createdAt: DateTime(2026),
       updatedAt: DateTime(2026),
     );
     final nearAnchor = RecurrenceProjector.projectRange(
-      [lunar],
+      [custom],
       start: DateTime(2026, 12, 1),
       end: DateTime(2026, 12, 31),
     );
     expect(nearAnchor.single.occurrenceDate, isNull);
     expect(nearAnchor.single.dueDate, DateTime(2026, 12, 20));
-    expect(nearAnchor.single.repeatKind, TaskRepeatKind.yearlyLunar);
+    expect(nearAnchor.single.repeatKind, TaskRepeatKind.custom);
     expect(
       RecurrenceProjector.projectRange(
-        [lunar],
+        [custom],
         start: DateTime(2027, 1, 1),
         end: DateTime(2027, 12, 31),
       ),
       isEmpty,
     );
+  });
+
+  test('projects yearly lunar rules with occurrence offsets', () {
+    final lunar = Task(
+      id: 'lunar-birthday',
+      title: '农历生日',
+      dueDate: DateTime(2026, 12, 13),
+      endDate: DateTime(2026, 12, 14),
+      deadlineDate: DateTime(2026, 12, 15),
+      repeatKind: TaskRepeatKind.yearlyLunar,
+      repeatConfig: const {
+        'type': 'yearly_lunar',
+        'lunarMonth': 11,
+        'lunarDay': 5,
+        'lunarLeap': false,
+        'excludeDates': ['2027-12-02'],
+      },
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final occurrences = RecurrenceProjector.projectRange(
+      [lunar],
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2028, 12, 31),
+    );
+    expect(occurrences.map((item) => item.occurrenceDate), [
+      '2026-12-13',
+      '2028-12-20',
+    ]);
+    expect(occurrences.last.dueDate, DateTime(2028, 12, 20));
+    expect(occurrences.last.endDate, DateTime(2028, 12, 21));
+    expect(occurrences.last.deadlineDate, DateTime(2028, 12, 22));
+  });
+
+  test('honors repeat count limits without counting excluded dates', () {
+    final task = Task(
+      id: 'counted',
+      title: '限次重复',
+      dueDate: DateTime(2026, 12, 1),
+      repeatKind: TaskRepeatKind.daily,
+      repeatConfig: const {
+        'endType': 'count',
+        'endCount': 2,
+        'excludeDates': ['2026-12-02'],
+      },
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final occurrences = RecurrenceProjector.projectRange(
+      [task],
+      start: DateTime(2026, 12, 1),
+      end: DateTime(2026, 12, 10),
+    );
+    expect(occurrences.map((item) => item.occurrenceDate), [
+      '2026-12-01',
+      '2026-12-03',
+    ]);
   });
 }

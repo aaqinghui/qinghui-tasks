@@ -15,4 +15,5 @@ flutter --version
 flutter pub get
 if [ "${1:-}" = "--generate" ]; then
   dart run tool/generate_design.dart
+  dart run tool/generate_lunar_calendar.dart
 fi

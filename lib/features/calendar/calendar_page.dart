@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../app/app_preferences.dart';
 import '../../application/external_calendar_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -11,6 +12,7 @@ import '../../design/qh_theme.dart';
 import '../../domain/models/external_event.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
 import '../tasks/quick_add_sheet.dart';
 import '../tasks/task_editor_sheet.dart';
@@ -250,6 +252,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final first = DateTime(_visibleMonth.year, _visibleMonth.month);
     final start = addCalendarDays(first, -(first.weekday - 1));
     final days = List.generate(42, (index) => addCalendarDays(start, index));
+    final preferences = ref.watch(appPreferencesProvider);
+    final annotatedHeading = preferences.showLunar || preferences.showHolidays;
+    final annotations = LunarCalendar.annotations(
+      days,
+      showLunar: preferences.showLunar,
+      showHolidays: preferences.showHolidays,
+      showObservances: preferences.showHolidays && preferences.showObservances,
+    );
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -305,12 +315,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
           sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
-              mainAxisExtent: 70,
+              mainAxisExtent: annotatedHeading ? 82 : 70,
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final date = days[index];
+              final annotation = annotations[date];
+              final secondary = annotation?.secondary ?? '';
+              final badge = annotation?.badge;
+              final badgeLabel = switch (badge) {
+                LunarDayBadge.rest => '休',
+                LunarDayBadge.work => '班',
+                null => '',
+              };
               final inMonth = date.month == _visibleMonth.month;
               final selected = date == _selectedDate;
               final isToday = date == today;
@@ -320,68 +338,120 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 button: true,
                 selected: selected,
                 label:
-                    '${date.month}月${date.day}日${isToday ? '，今天' : ''}${taskCount > 0 ? '，$taskCount 项任务' : ''}',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(QhRadii.sm),
-                  onTap: () => setState(() => _selectedDate = date),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: selected
-                              ? palette.primary
-                              : Colors.transparent,
-                          border: isToday && !selected
-                              ? Border.all(color: palette.primary, width: 1.5)
-                              : null,
-                        ),
-                        child: Text(
-                          '${date.day}',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                color: selected
-                                    ? Colors.white
-                                    : inMonth
-                                    ? date.weekday >= 6
-                                          ? palette.holidayRed
-                                          : palette.ink
-                                    : palette.muted.withValues(alpha: 0.55),
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
+                    '${date.month}月${date.day}日'
+                    '${isToday ? '，今天' : ''}'
+                    '${secondary.isEmpty ? '' : '，$secondary'}'
+                    '${badgeLabel.isEmpty ? '' : '，$badgeLabel'}'
+                    '，${taskCount + eventCount} 项日程',
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(QhRadii.sm),
+                      onTap: () => setState(() => _selectedDate = date),
+                      child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          for (
-                            var dot = 0;
-                            dot < (taskCount + eventCount).clamp(0, 3);
-                            dot++
-                          )
-                            Container(
-                              width: 5,
-                              height: 5,
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: selected
-                                    ? palette.primary
-                                    : dot < taskCount
-                                    ? palette.green
-                                    : palette.violet,
-                              ),
+                          Container(
+                            width: annotatedHeading ? 36 : 42,
+                            height: annotatedHeading ? 36 : 42,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: selected
+                                  ? palette.primary
+                                  : Colors.transparent,
+                              border: isToday && !selected
+                                  ? Border.all(
+                                      color: palette.primary,
+                                      width: 1.5,
+                                    )
+                                  : null,
                             ),
+                            child: Text(
+                              '${date.day}',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: selected
+                                        ? Colors.white
+                                        : inMonth
+                                        ? date.weekday >= 6
+                                              ? palette.holidayRed
+                                              : palette.ink
+                                        : palette.muted.withValues(alpha: 0.55),
+                                  ),
+                            ),
+                          ),
+                          if (secondary.isNotEmpty)
+                            Text(
+                              secondary,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 10,
+                                height: 1.2,
+                                fontWeight:
+                                    annotation?.holidayName.isNotEmpty == true
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: !inMonth
+                                    ? palette.muted.withValues(alpha: 0.7)
+                                    : annotation?.statutoryHoliday == true
+                                    ? palette.holidayRed
+                                    : annotation?.holidayName.isNotEmpty == true
+                                    ? palette.ink
+                                    : palette.mutedStrong,
+                              ),
+                            )
+                          else if (annotatedHeading)
+                            const SizedBox(height: 12),
+                          const SizedBox(height: 3),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (
+                                var dot = 0;
+                                dot < (taskCount + eventCount).clamp(0, 3);
+                                dot++
+                              )
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: selected
+                                        ? palette.primary
+                                        : dot < taskCount
+                                        ? palette.green
+                                        : palette.violet,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    if (badgeLabel.isNotEmpty)
+                      Positioned(
+                        top: 3,
+                        right: 4,
+                        child: Text(
+                          badgeLabel,
+                          style: TextStyle(
+                            fontSize: 9,
+                            height: 1,
+                            fontWeight: FontWeight.w600,
+                            color: badge == LunarDayBadge.rest
+                                ? palette.holidayRed
+                                : palette.mutedStrong,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               );
             }, childCount: days.length),

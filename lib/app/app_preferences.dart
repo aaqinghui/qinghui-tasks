@@ -25,24 +25,36 @@ class AppPreferences {
     this.palette = QhPaletteName.qinghui,
     this.textSize = QhTextSize.standard,
     this.completedMode = CompletedDisplayMode.collapse,
+    this.showLunar = false,
+    this.showHolidays = false,
+    this.showObservances = false,
   });
 
   final ThemeMode themeMode;
   final QhPaletteName palette;
   final QhTextSize textSize;
   final CompletedDisplayMode completedMode;
+  final bool showLunar;
+  final bool showHolidays;
+  final bool showObservances;
 
   AppPreferences copyWith({
     ThemeMode? themeMode,
     QhPaletteName? palette,
     QhTextSize? textSize,
     CompletedDisplayMode? completedMode,
+    bool? showLunar,
+    bool? showHolidays,
+    bool? showObservances,
   }) {
     return AppPreferences(
       themeMode: themeMode ?? this.themeMode,
       palette: palette ?? this.palette,
       textSize: textSize ?? this.textSize,
       completedMode: completedMode ?? this.completedMode,
+      showLunar: showLunar ?? this.showLunar,
+      showHolidays: showHolidays ?? this.showHolidays,
+      showObservances: showObservances ?? this.showObservances,
     );
   }
 }
@@ -68,6 +80,9 @@ class AppPreferencesController extends Notifier<AppPreferences> {
       palette: _palette(_preferences.getString(_paletteKey)),
       textSize: _textSize(_preferences.getString(_textSizeKey)),
       completedMode: _completedMode(_preferences.getString(_completedModeKey)),
+      showLunar: _preferences.getBool(_showLunarKey) ?? false,
+      showHolidays: _preferences.getBool(_showHolidaysKey) ?? false,
+      showObservances: _preferences.getBool(_showObservancesKey) ?? false,
     );
   }
 
@@ -90,6 +105,21 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     state = state.copyWith(completedMode: value);
     _preferences.setString(_completedModeKey, value.name);
   }
+
+  void setShowLunar(bool value) {
+    state = state.copyWith(showLunar: value);
+    _preferences.setBool(_showLunarKey, value);
+  }
+
+  void setShowHolidays(bool value) {
+    state = state.copyWith(showHolidays: value);
+    _preferences.setBool(_showHolidaysKey, value);
+  }
+
+  void setShowObservances(bool value) {
+    state = state.copyWith(showObservances: value);
+    _preferences.setBool(_showObservancesKey, value);
+  }
 }
 
 final appPreferencesProvider =
@@ -101,6 +131,9 @@ const _themeModeKey = 'appearance.theme_mode';
 const _paletteKey = 'appearance.palette';
 const _textSizeKey = 'appearance.text_size';
 const _completedModeKey = 'tasks.completed_mode';
+const _showLunarKey = 'calendar.show_lunar';
+const _showHolidaysKey = 'calendar.show_holidays';
+const _showObservancesKey = 'calendar.show_observances';
 
 ThemeMode _themeMode(String? value) {
   return switch (value) {

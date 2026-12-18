@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/task.dart';
 import 'local_date.dart';
+import 'lunar_calendar.dart';
 
 abstract final class RecurrenceProjector {
   static List<Task> projectRange(
@@ -42,41 +43,32 @@ abstract final class RecurrenceProjector {
       final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
       if (anchor.isAfter(last)) continue;
       final interval = math.max(1, task.repeatInterval);
-      for (var index = 0; index < maxPerTask; index++) {
-        final occurrence = _occurrenceAt(
-          anchor,
-          task.repeatKind,
-          interval,
-          index,
-        );
-        if (occurrence.isAfter(last)) break;
-        if (occurrence.isBefore(rangeStart)) continue;
+      final dates = task.repeatKind == TaskRepeatKind.yearlyLunar
+          ? _lunarOccurrenceDates(
+              task,
+              anchor,
+              interval,
+              until: until,
+              rangeEnd: last,
+              maxOccurrences: maxPerTask,
+            )
+          : _solarOccurrenceDates(
+              anchor,
+              task.repeatKind,
+              interval,
+              last,
+              maxPerTask,
+            );
+      final excluded = _excludedDates(task);
+      final endCount = _endCount(task);
+      var generatedCount = 0;
+      for (final occurrence in dates) {
         final key = isoDate(occurrence);
-        final completed =
-            task.completed || task.completedOccurrences.contains(key);
-        final originalEnd = task.endDate == null
-            ? null
-            : dateOnly(task.endDate!);
-        final endOffsetDays = originalEnd == null
-            ? 0
-            : _calendarDayDifference(anchor, originalEnd);
-        result.add(
-          task.copyWith(
-            dueDate: occurrence,
-            endDate: originalEnd == null
-                ? null
-                : DateTime(
-                    occurrence.year,
-                    occurrence.month,
-                    occurrence.day + endOffsetDays,
-                  ),
-            status: completed ? TaskStatus.completed : TaskStatus.open,
-            completedAt: completed ? task.completedAt : null,
-            occurrenceDate: key,
-            updatedAt: task.updatedAt,
-          ),
-        );
-        if (occurrence == last) break;
+        if (excluded.contains(key)) continue;
+        generatedCount++;
+        if (endCount != null && generatedCount > endCount) break;
+        if (occurrence.isBefore(rangeStart)) continue;
+        result.add(_projectOccurrence(task, anchor, occurrence, key));
       }
     }
     return result;
@@ -88,19 +80,130 @@ abstract final class RecurrenceProjector {
     if (!_supportsProjection(task.repeatKind)) return reference;
     final interval = math.max(1, task.repeatInterval);
     final until = task.repeatUntil == null ? null : dateOnly(task.repeatUntil!);
-    for (var index = 0; index < 5000; index++) {
-      final occurrence = _occurrenceAt(
-        anchor,
-        task.repeatKind,
-        interval,
-        index,
-      );
-      if (occurrence.isAfter(reference)) {
-        if (until != null && occurrence.isAfter(until)) return reference;
-        return occurrence;
-      }
+    final rangeEnd = DateTime(2100, 12, 31);
+    final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
+    if (anchor.isAfter(last)) return reference;
+    final excluded = _excludedDates(task);
+    final endCount = _endCount(task);
+    final dates = task.repeatKind == TaskRepeatKind.yearlyLunar
+        ? _lunarOccurrenceDates(
+            task,
+            anchor,
+            interval,
+            until: until,
+            rangeEnd: last,
+            maxOccurrences: 5000,
+          )
+        : _solarOccurrenceDates(anchor, task.repeatKind, interval, last, 5000);
+    var generatedCount = 0;
+    for (final occurrence in dates) {
+      if (excluded.contains(isoDate(occurrence))) continue;
+      generatedCount++;
+      if (endCount != null && generatedCount > endCount) return reference;
+      if (occurrence.isAfter(reference)) return occurrence;
     }
     return reference;
+  }
+
+  static Task _projectOccurrence(
+    Task task,
+    DateTime anchor,
+    DateTime occurrence,
+    String key,
+  ) {
+    final completed = task.completed || task.completedOccurrences.contains(key);
+    final originalEnd = task.endDate == null ? null : dateOnly(task.endDate!);
+    final endOffsetDays = originalEnd == null
+        ? 0
+        : _calendarDayDifference(anchor, originalEnd);
+    final originalDeadline = task.deadlineDate == null
+        ? null
+        : dateOnly(task.deadlineDate!);
+    final deadlineOffsetDays = originalDeadline == null
+        ? 0
+        : _calendarDayDifference(anchor, originalDeadline);
+    return task.copyWith(
+      dueDate: occurrence,
+      endDate: originalEnd == null
+          ? null
+          : DateTime(
+              occurrence.year,
+              occurrence.month,
+              occurrence.day + endOffsetDays,
+            ),
+      deadlineDate: originalDeadline == null
+          ? null
+          : DateTime(
+              occurrence.year,
+              occurrence.month,
+              occurrence.day + deadlineOffsetDays,
+            ),
+      status: completed ? TaskStatus.completed : TaskStatus.open,
+      completedAt: completed ? task.completedAt : null,
+      occurrenceDate: key,
+      updatedAt: task.updatedAt,
+    );
+  }
+
+  static List<DateTime> _solarOccurrenceDates(
+    DateTime anchor,
+    TaskRepeatKind kind,
+    int interval,
+    DateTime last,
+    int limit,
+  ) {
+    final dates = <DateTime>[];
+    for (var index = 0; index < limit; index++) {
+      final occurrence = _occurrenceAt(anchor, kind, interval, index);
+      if (occurrence.isAfter(last)) break;
+      dates.add(occurrence);
+    }
+    return dates;
+  }
+
+  static List<DateTime> _lunarOccurrenceDates(
+    Task task,
+    DateTime anchor,
+    int interval, {
+    required DateTime? until,
+    required DateTime rangeEnd,
+    required int maxOccurrences,
+  }) {
+    final anchorLunar = LunarCalendar.fromSolar(anchor);
+    if (anchorLunar == null) return const [];
+    final rawMonth = task.repeatConfig['lunarMonth'];
+    final rawDay = task.repeatConfig['lunarDay'];
+    final rawLeap = task.repeatConfig['lunarLeap'];
+    final lunarMonth = rawMonth is int && rawMonth >= 1 && rawMonth <= 12
+        ? rawMonth
+        : anchorLunar.month;
+    final lunarDay = rawDay is int && rawDay >= 1 && rawDay <= 30
+        ? rawDay
+        : anchorLunar.day;
+    final lunarLeap = rawLeap is bool ? rawLeap : anchorLunar.isLeapMonth;
+    return LunarCalendar.lunarRepeatDates(
+      anchor: anchor,
+      lunarMonth: lunarMonth,
+      lunarDay: lunarDay,
+      lunarLeap: lunarLeap,
+      interval: interval,
+      until: until,
+      rangeStart: anchor,
+      rangeEnd: rangeEnd,
+      maxOccurrences: maxOccurrences,
+    );
+  }
+
+  static Set<String> _excludedDates(Task task) {
+    final raw = task.repeatConfig['excludeDates'];
+    if (raw is! List) return const {};
+    return raw.whereType<String>().toSet();
+  }
+
+  static int? _endCount(Task task) {
+    if (task.repeatConfig['endType'] != 'count') return null;
+    final raw = task.repeatConfig['endCount'];
+    return raw is int && raw > 0 ? raw : null;
   }
 
   static DateTime _occurrenceAt(
@@ -135,7 +238,8 @@ abstract final class RecurrenceProjector {
       TaskRepeatKind.daily ||
       TaskRepeatKind.weekly ||
       TaskRepeatKind.monthly ||
-      TaskRepeatKind.yearly => true,
+      TaskRepeatKind.yearly ||
+      TaskRepeatKind.yearlyLunar => true,
       _ => false,
     };
   }

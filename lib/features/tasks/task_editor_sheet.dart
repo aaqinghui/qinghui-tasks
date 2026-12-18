@@ -8,6 +8,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/lunar_calendar.dart';
 
 Future<bool?> showTaskEditor(BuildContext context, String taskId) {
   return showModalBottomSheet<bool>(
@@ -37,9 +38,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late bool _pinned;
   DateTime? _dueDate;
   int? _dueTimeMinutes;
+  DateTime? _deadlineDate;
   TaskRepeatKind _repeatKind = TaskRepeatKind.none;
   int _repeatInterval = 1;
   DateTime? _repeatUntil;
+  Map<String, dynamic> _repeatConfig = const {};
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
   String? _error;
@@ -75,9 +78,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _pinned = task.pinned;
       _dueDate = task.dueDate;
       _dueTimeMinutes = task.dueTimeMinutes;
+      _deadlineDate = task.deadlineDate;
       _repeatKind = task.repeatKind;
       _repeatInterval = task.repeatInterval;
       _repeatUntil = task.repeatUntil;
+      _repeatConfig = Map<String, dynamic>.from(task.repeatConfig);
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
     }
@@ -136,6 +141,22 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     if (picked != null) {
       setState(() {
         _dueTimeMinutes = picked.hour * 60 + picked.minute;
+        _dirty = true;
+      });
+    }
+  }
+
+  Future<void> _pickDeadlineDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _deadlineDate ?? _dueDate ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      setState(() {
+        _deadlineDate = dateOnly(picked);
         _dirty = true;
       });
     }
@@ -227,6 +248,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       return;
     }
     try {
+      final repeatConfig = _resolvedRepeatConfig();
       ref
           .read(taskControllerProvider.notifier)
           .saveTask(
@@ -240,6 +262,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               pinned: _pinned,
               dueDate: _dueDate,
               dueTimeMinutes: _dueTimeMinutes,
+              deadlineDate: _deadlineDate,
               labels: _labels,
               checklistItems: _checklist,
               repeatKind: _repeatKind,
@@ -247,6 +270,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               repeatUntil: _repeatKind == TaskRepeatKind.none
                   ? null
                   : _repeatUntil,
+              repeatConfig: repeatConfig,
               updatedAt: DateTime.now(),
             ),
           );
@@ -254,6 +278,20 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     } on Exception catch (error) {
       setState(() => _error = error.toString());
     }
+  }
+
+  Map<String, dynamic> _resolvedRepeatConfig() {
+    final config = Map<String, dynamic>.from(_repeatConfig);
+    if (_repeatKind == TaskRepeatKind.yearlyLunar) {
+      final anchor = _dueDate ?? dateOnly(DateTime.now());
+      final lunar = LunarCalendar.fromSolar(anchor);
+      if (lunar != null) {
+        config['lunarMonth'] = lunar.month;
+        config['lunarDay'] = lunar.day;
+        config['lunarLeap'] = lunar.isLeapMonth;
+      }
+    }
+    return config;
   }
 
   Future<void> _delete() async {
@@ -419,6 +457,27 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                                   }
                                 : _pickTime,
                           ),
+                          _DateAction(
+                            icon: Symbols.flag_rounded,
+                            label: _deadlineDate == null
+                                ? '截止日'
+                                : '截止 ${taskDateLabel(_deadlineDate!, DateTime.now())}',
+                            onTap: _pickDeadlineDate,
+                          ),
+                          if (_deadlineDate != null)
+                            ActionChip(
+                              avatar: const Icon(
+                                Symbols.close_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('清除截止日'),
+                              onPressed: () {
+                                setState(() {
+                                  _deadlineDate = null;
+                                  _dirty = true;
+                                });
+                              },
+                            ),
                           if (_dueDate != null || _dueTimeMinutes != null)
                             ActionChip(
                               avatar: const Icon(
@@ -443,7 +502,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         spacing: QhSpacing.xs,
                         runSpacing: QhSpacing.xs,
                         children: [
-                          for (final repeat in TaskRepeatKind.values.take(5))
+                          for (final repeat in TaskRepeatKind.values.where(
+                            (value) => value.index < 6 || value == _repeatKind,
+                          ))
                             ChoiceChip(
                               label: Text(repeat.label),
                               selected: _repeatKind == repeat,
@@ -463,6 +524,24 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                             ),
                         ],
                       ),
+                      if (_repeatKind == TaskRepeatKind.yearlyLunar &&
+                          _dueDate != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: QhSpacing.xs),
+                          child: Builder(
+                            builder: (context) {
+                              final lunar = LunarCalendar.fromSolar(_dueDate!);
+                              if (lunar == null) return const SizedBox.shrink();
+                              return Text(
+                                '${LunarCalendar.repeatLabel(lunar.month, lunar.day, isLeapMonth: lunar.isLeapMonth)}；修改任务日期可同步调整',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: QhPalette.of(context).mutedStrong,
+                                    ),
+                              );
+                            },
+                          ),
+                        ),
                       if (_repeatKind != TaskRepeatKind.none) ...[
                         const SizedBox(height: QhSpacing.xs),
                         Row(

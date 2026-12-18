@@ -54,4 +54,45 @@ void main() {
     expect(find.textContaining('已完成“整理方案”'), findsOneWidget);
     expect(find.text('撤销'), findsOneWidget);
   });
+
+  testWidgets('toggles lunar calendar display settings in preferences', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    final lunarSwitch = find.widgetWithText(SwitchListTile, '农历与节气');
+    await tester.tap(lunarSwitch);
+    await tester.pumpAndSettle();
+    expect(preferences.getBool('calendar.show_lunar'), isTrue);
+
+    final holidaysSwitch = find.widgetWithText(SwitchListTile, '节假日');
+    await tester.tap(holidaysSwitch);
+    await tester.pumpAndSettle();
+    expect(preferences.getBool('calendar.show_holidays'), isTrue);
+
+    final observancesSwitch = find.widgetWithText(SwitchListTile, '纪念日');
+    await tester.tap(observancesSwitch);
+    await tester.pumpAndSettle();
+    expect(preferences.getBool('calendar.show_observances'), isTrue);
+  });
 }
