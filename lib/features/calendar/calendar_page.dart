@@ -21,6 +21,16 @@ import '../tasks/task_row.dart';
 
 enum _CalendarMode { month, week, threeDay, day, year, agenda }
 
+enum _CalendarMenuAction {
+  month,
+  weekGrid,
+  weekList,
+  threeDay,
+  day,
+  year,
+  agenda,
+}
+
 class CalendarPage extends ConsumerStatefulWidget {
   const CalendarPage({super.key});
 
@@ -32,7 +42,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   late DateTime _selectedDate;
   late DateTime _visibleMonth;
   _CalendarMode _mode = _CalendarMode.month;
+  bool _weekGrid = true;
+  DateTime? _threeDayAnchor;
   List<ExternalEvent> _events = const [];
+  final _timelineController = ScrollController();
 
   @override
   void initState() {
@@ -42,11 +55,19 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     _visibleMonth = DateTime(now.year, now.month);
   }
 
+  @override
+  void dispose() {
+    _timelineController.dispose();
+    super.dispose();
+  }
+
   void _goToday() {
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     setState(() {
-      _selectedDate = DateTime(now.year, now.month, now.day);
+      _selectedDate = today;
       _visibleMonth = DateTime(now.year, now.month);
+      _threeDayAnchor = today;
     });
   }
 
@@ -72,9 +93,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       });
       return;
     }
+    if (_mode == _CalendarMode.threeDay) {
+      final start = addCalendarDays(
+        _threeDayAnchor ?? _selectedDate,
+        3 * direction,
+      );
+      setState(() {
+        _threeDayAnchor = start;
+        _selectedDate = start;
+        _visibleMonth = DateTime(start.year, start.month);
+      });
+      return;
+    }
     final days = switch (_mode) {
       _CalendarMode.week => 7 * direction,
-      _CalendarMode.threeDay => 3 * direction,
       _CalendarMode.day => direction,
       _ => 0,
     };
@@ -87,6 +119,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   String _periodLabel() {
     final monday = addCalendarDays(_selectedDate, -(_selectedDate.weekday - 1));
+    final threeStart = _threeDayAnchor ?? _selectedDate;
     return switch (_mode) {
       _CalendarMode.month => '${_visibleMonth.year}年${_visibleMonth.month}月',
       _CalendarMode.week =>
@@ -94,9 +127,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             '${addCalendarDays(monday, 6).month}月'
             '${addCalendarDays(monday, 6).day}日',
       _CalendarMode.threeDay =>
-        '${_selectedDate.month}月${_selectedDate.day}日 - '
-            '${addCalendarDays(_selectedDate, 2).month}月'
-            '${addCalendarDays(_selectedDate, 2).day}日',
+        '${threeStart.month}月${threeStart.day}日 - '
+            '${addCalendarDays(threeStart, 2).month}月'
+            '${addCalendarDays(threeStart, 2).day}日',
       _CalendarMode.day || _CalendarMode.agenda =>
         '${_selectedDate.year}年${_selectedDate.month}月${_selectedDate.day}日',
       _CalendarMode.year => '${_visibleMonth.year}年',
@@ -118,8 +151,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
-          _selectedDate = dateOnly(focused.date);
+          final requested = dateOnly(focused.date);
+          _selectedDate = requested;
           _visibleMonth = DateTime(focused.date.year, focused.date.month);
+          if (focused.view == CalendarTargetView.threeDay) {
+            _threeDayAnchor = requested;
+          }
           _mode = switch (focused.view) {
             CalendarTargetView.month => _CalendarMode.month,
             CalendarTargetView.week => _CalendarMode.week,
@@ -149,8 +186,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         );
         rangeEnd = addCalendarDays(rangeStart, 6);
       case _CalendarMode.threeDay:
-        rangeStart = _selectedDate;
-        rangeEnd = addCalendarDays(_selectedDate, 2);
+        final start = _threeDayAnchor ?? _selectedDate;
+        rangeStart = start;
+        rangeEnd = addCalendarDays(start, 2);
       case _CalendarMode.day:
         rangeStart = _selectedDate;
         rangeEnd = _selectedDate;
@@ -168,9 +206,15 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     );
     final tasksByDate = <DateTime, List<Task>>{};
     for (final task in projected) {
-      if (task.completed || task.dueDate == null) continue;
-      final date = dateOnly(task.dueDate!);
-      (tasksByDate[date] ??= []).add(task);
+      if (task.completed) continue;
+      final start = task.dueDate ?? task.endDate;
+      if (start == null) continue;
+      final first = dateOnly(start);
+      final rawEnd = task.endDate == null ? first : dateOnly(task.endDate!);
+      final last = rawEnd.isBefore(first) ? first : rawEnd;
+      for (var day = first; !day.isAfter(last); day = addCalendarDays(day, 1)) {
+        (tasksByDate[day] ??= []).add(task);
+      }
     }
     for (final tasks in tasksByDate.values) {
       tasks.sort((left, right) {
@@ -197,20 +241,67 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               onPressed: _goToday,
               icon: const Icon(Symbols.today_rounded),
             ),
-            PopupMenuButton<_CalendarMode>(
+            PopupMenuButton<_CalendarMenuAction>(
               tooltip: '切换日历视图',
-              initialValue: _mode,
-              onSelected: (mode) => setState(() => _mode = mode),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: _CalendarMode.month, child: Text('月视图')),
-                PopupMenuItem(value: _CalendarMode.week, child: Text('周视图')),
-                PopupMenuItem(
-                  value: _CalendarMode.threeDay,
-                  child: Text('三日视图'),
+              onSelected: (action) => setState(() {
+                switch (action) {
+                  case _CalendarMenuAction.month:
+                    _mode = _CalendarMode.month;
+                  case _CalendarMenuAction.weekGrid:
+                    _mode = _CalendarMode.week;
+                    _weekGrid = true;
+                  case _CalendarMenuAction.weekList:
+                    _mode = _CalendarMode.week;
+                    _weekGrid = false;
+                  case _CalendarMenuAction.threeDay:
+                    _mode = _CalendarMode.threeDay;
+                    _threeDayAnchor = _selectedDate;
+                  case _CalendarMenuAction.day:
+                    _mode = _CalendarMode.day;
+                  case _CalendarMenuAction.year:
+                    _mode = _CalendarMode.year;
+                  case _CalendarMenuAction.agenda:
+                    _mode = _CalendarMode.agenda;
+                }
+              }),
+              itemBuilder: (context) => [
+                _calendarModeItem(
+                  _CalendarMenuAction.month,
+                  _CalendarMode.month,
+                  '月视图',
                 ),
-                PopupMenuItem(value: _CalendarMode.day, child: Text('日视图')),
-                PopupMenuItem(value: _CalendarMode.year, child: Text('年视图')),
-                PopupMenuItem(value: _CalendarMode.agenda, child: Text('日程列表')),
+                _calendarModeItem(
+                  _CalendarMenuAction.weekGrid,
+                  _CalendarMode.week,
+                  '周网格',
+                  selected: _weekGrid,
+                ),
+                _calendarModeItem(
+                  _CalendarMenuAction.weekList,
+                  _CalendarMode.week,
+                  '周列表',
+                  selected: !_weekGrid,
+                ),
+                _calendarModeItem(
+                  _CalendarMenuAction.threeDay,
+                  _CalendarMode.threeDay,
+                  '三日视图',
+                ),
+                _calendarModeItem(
+                  _CalendarMenuAction.day,
+                  _CalendarMode.day,
+                  '日视图',
+                ),
+                _calendarModeItem(
+                  _CalendarMenuAction.year,
+                  _CalendarMode.year,
+                  '年视图',
+                ),
+                _calendarModeItem(
+                  _CalendarMenuAction.agenda,
+                  _CalendarMode.agenda,
+                  '日程列表',
+                ),
               ],
               icon: const Icon(Symbols.calendar_view_month_rounded),
             ),
@@ -225,12 +316,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               tasksByDate: tasksByDate,
               selectedTasks: selectedTasks,
             ),
-            _CalendarMode.week => _buildWeek(
-              context,
-              store: store,
-              today: today,
-              tasksByDate: tasksByDate,
-            ),
+            _CalendarMode.week =>
+              _weekGrid
+                  ? _buildWeekGrid(
+                      context,
+                      store: store,
+                      today: today,
+                      tasksByDate: tasksByDate,
+                    )
+                  : _buildWeek(
+                      context,
+                      store: store,
+                      today: today,
+                      tasksByDate: tasksByDate,
+                    ),
             _CalendarMode.threeDay => _buildThreeDays(
               context,
               store: store,
@@ -258,6 +357,29 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           },
         ),
       ],
+    );
+  }
+
+  PopupMenuItem<_CalendarMenuAction> _calendarModeItem(
+    _CalendarMenuAction action,
+    _CalendarMode mode,
+    String label, {
+    bool? selected,
+  }) {
+    final active = selected ?? _mode == mode;
+    return PopupMenuItem<_CalendarMenuAction>(
+      key: ValueKey('calendar-action-${action.name}'),
+      value: action,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 24,
+            child: active ? const Icon(Symbols.check_rounded, size: 18) : null,
+          ),
+          const SizedBox(width: 8),
+          Text(label),
+        ],
+      ),
     );
   }
 
@@ -670,103 +792,67 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     );
   }
 
+  Widget _buildWeekGrid(
+    BuildContext context, {
+    required TaskStoreState store,
+    required DateTime today,
+    required Map<DateTime, List<Task>> tasksByDate,
+  }) {
+    final monday = addCalendarDays(_selectedDate, -(_selectedDate.weekday - 1));
+    final days = List.generate(
+      7,
+      (index) => dateOnly(addCalendarDays(monday, index)),
+    );
+    return Column(
+      children: [
+        _periodBar(context),
+        Expanded(
+          child: _CalendarTimeline(
+            days: days,
+            tasksByDate: tasksByDate,
+            eventsByDate: {for (final day in days) day: _eventsOn(day)},
+            today: today,
+            store: store,
+            scrollController: _timelineController,
+            onOpenTask: (task) => showTaskEntry(context, task),
+            onAddSlot: _openSlotQuickAdd,
+            onSelectDay: (day) => setState(() => _selectedDate = day),
+            onExternalTap: (event) => showQhMessage(
+              ScaffoldMessenger.of(context),
+              '外部日历“${event.calendarName}”为只读日程',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildThreeDays(
     BuildContext context, {
     required TaskStoreState store,
     required DateTime today,
     required Map<DateTime, List<Task>> tasksByDate,
   }) {
-    final days = List.generate(
-      3,
-      (index) => addCalendarDays(_selectedDate, index),
-    );
+    final start = _threeDayAnchor ?? _selectedDate;
+    final days = List.generate(3, (index) => addCalendarDays(start, index));
     return Column(
       children: [
         _periodBar(context),
         Expanded(
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              0,
-              QhSpacing.md,
-              112,
+          child: _CalendarTimeline(
+            days: days,
+            tasksByDate: tasksByDate,
+            eventsByDate: {for (final day in days) day: _eventsOn(day)},
+            today: today,
+            store: store,
+            scrollController: _timelineController,
+            onOpenTask: (task) => showTaskEntry(context, task),
+            onAddSlot: _openSlotQuickAdd,
+            onSelectDay: (day) => setState(() => _selectedDate = day),
+            onExternalTap: (event) => showQhMessage(
+              ScaffoldMessenger.of(context),
+              '外部日历“${event.calendarName}”为只读日程',
             ),
-            children: [
-              for (final day in days)
-                SizedBox(
-                  width: MediaQuery.sizeOf(context).width * 0.62,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: QhSpacing.sm),
-                    child: Material(
-                      color: QhPalette.of(context).surface,
-                      borderRadius: BorderRadius.circular(QhRadii.lg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(QhSpacing.sm),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    taskDateLabel(day, today),
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleMedium,
-                                  ),
-                                ),
-                                Text(
-                                  '${day.day}日',
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(
-                                        color: QhPalette.of(
-                                          context,
-                                        ).mutedStrong,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Divider(height: 1, color: QhPalette.of(context).line),
-                          Expanded(
-                            child: ListView(
-                              padding: const EdgeInsets.all(QhSpacing.xs),
-                              children: [
-                                for (final task
-                                    in tasksByDate[day] ?? const <Task>[])
-                                  _CompactCalendarTask(
-                                    task: task,
-                                    store: store,
-                                  ),
-                                for (final event in _eventsOn(day))
-                                  _CompactExternalEvent(event: event),
-                                if ((tasksByDate[day] ?? const []).isEmpty &&
-                                    _eventsOn(day).isEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.all(QhSpacing.md),
-                                    child: Text(
-                                      '暂无安排',
-                                      textAlign: TextAlign.center,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: QhPalette.of(
-                                              context,
-                                            ).mutedStrong,
-                                          ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
           ),
         ),
       ],
@@ -780,9 +866,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     required Map<DateTime, List<Task>> tasksByDate,
   }) {
     final tasks = tasksByDate[_selectedDate] ?? const <Task>[];
-    final palette = QhPalette.of(context);
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 112),
+    return Column(
       children: [
         _periodBar(context),
         Padding(
@@ -811,35 +895,30 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             ],
           ),
         ),
-        if (tasks.isEmpty && _eventsOn(_selectedDate).isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: QhSpacing.xxl),
-            child: Text(
-              '这一天没有安排',
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
-            ),
-          )
-        else
-          _CalendarTaskCard(
-            tasks: tasks,
-            store: store,
+        Expanded(
+          child: _CalendarTimeline(
+            days: [_selectedDate],
+            tasksByDate: {_selectedDate: tasks},
+            eventsByDate: {_selectedDate: _eventsOn(_selectedDate)},
             today: today,
-            showDate: false,
-          ),
-        for (final event in _eventsOn(_selectedDate))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              QhSpacing.xs,
-              QhSpacing.md,
-              0,
+            store: store,
+            scrollController: _timelineController,
+            onOpenTask: (task) => showTaskEntry(context, task),
+            onAddSlot: _openSlotQuickAdd,
+            onExternalTap: (event) => showQhMessage(
+              ScaffoldMessenger.of(context),
+              '外部日历“${event.calendarName}”为只读日程',
             ),
-            child: _ExternalEventCard(event: event),
           ),
+        ),
       ],
+    );
+  }
+
+  Future<void> _openSlotQuickAdd(DateTime date, int minutes) async {
+    await showQuickAddSheet(
+      context,
+      initialText: '${_quickAddPrefix(date)}${formatWallTime(minutes)} ',
     );
   }
 
@@ -1052,55 +1131,6 @@ class _WeekDayButton extends StatelessWidget {
   }
 }
 
-class _CompactCalendarTask extends StatelessWidget {
-  const _CompactCalendarTask({required this.task, required this.store});
-
-  final Task task;
-  final TaskStoreState store;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final category = store.category(task.categoryId);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-      child: Material(
-        color: colorFromHex(category.color).withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(QhRadii.sm),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(QhRadii.sm),
-          onTap: () => showTaskEditor(context, task.id),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  task.dueTimeMinutes == null
-                      ? '全天'
-                      : formatWallTime(task.dueTimeMinutes!),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelMedium?.copyWith(color: palette.mutedStrong),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  task.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _MiniMonth extends StatelessWidget {
   const _MiniMonth({
     required this.year,
@@ -1276,46 +1306,452 @@ class _ExternalEventCard extends StatelessWidget {
   }
 }
 
-class _CompactExternalEvent extends StatelessWidget {
-  const _CompactExternalEvent({required this.event});
+class _CalendarTimeline extends StatelessWidget {
+  const _CalendarTimeline({
+    required this.days,
+    required this.tasksByDate,
+    required this.eventsByDate,
+    required this.today,
+    required this.store,
+    required this.scrollController,
+    required this.onOpenTask,
+    required this.onAddSlot,
+    this.onSelectDay,
+    required this.onExternalTap,
+  });
 
-  final ExternalEvent event;
+  static const _hourHeight = 56.0;
+  static const _timeGutter = 48.0;
+
+  final List<DateTime> days;
+  final Map<DateTime, List<Task>> tasksByDate;
+  final Map<DateTime, List<ExternalEvent>> eventsByDate;
+  final DateTime today;
+  final TaskStoreState store;
+  final ScrollController scrollController;
+  final ValueChanged<Task> onOpenTask;
+  final void Function(DateTime date, int minutes) onAddSlot;
+  final ValueChanged<DateTime>? onSelectDay;
+  final ValueChanged<ExternalEvent> onExternalTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    final color = colorFromHex(event.color, fallback: palette.violet);
-    return Container(
-      margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(QhRadii.sm),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dayWidth = days.length == 1
+            ? (constraints.maxWidth - _timeGutter)
+                  .clamp(160.0, 640.0)
+                  .toDouble()
+            : 150.0;
+        final gridWidth = _timeGutter + days.length * dayWidth;
+        return Scrollbar(
+          controller: scrollController,
+          child: SingleChildScrollView(
+            controller: scrollController,
+            padding: const EdgeInsets.only(bottom: 112),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: gridWidth,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(width: _timeGutter),
+                        for (final day in days)
+                          SizedBox(
+                            width: dayWidth,
+                            child: _timelineDayHeader(
+                              context,
+                              day,
+                              isToday: day == today,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(
+                          width: _timeGutter,
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 6, right: 6),
+                            child: Text(
+                              '全天',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ),
+                        for (final day in days)
+                          SizedBox(
+                            width: dayWidth,
+                            child: _allDayRow(
+                              context,
+                              day,
+                              tasksByDate[day] ?? const <Task>[],
+                              eventsByDate[day] ?? const <ExternalEvent>[],
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: 24 * _hourHeight,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: _timeGutter,
+                            child: Column(
+                              children: [
+                                for (var hour = 0; hour < 24; hour++)
+                                  SizedBox(
+                                    height: _hourHeight,
+                                    child: Align(
+                                      alignment: Alignment.topRight,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 6,
+                                        ),
+                                        child: Text(
+                                          hour == 0
+                                              ? ''
+                                              : '${hour.toString().padLeft(2, '0')}:00',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: palette.mutedStrong,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          for (final day in days)
+                            _TimelineDayColumn(
+                              day: day,
+                              width: dayWidth,
+                              hourHeight: _hourHeight,
+                              tasks: tasksByDate[day] ?? const <Task>[],
+                              events:
+                                  eventsByDate[day] ?? const <ExternalEvent>[],
+                              today: today,
+                              store: store,
+                              onOpenTask: onOpenTask,
+                              onAddSlot: onAddSlot,
+                              onExternalTap: onExternalTap,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _timelineDayHeader(
+    BuildContext context,
+    DateTime day, {
+    required bool isToday,
+  }) {
+    final palette = QhPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onSelectDay == null ? null : () => onSelectDay!(day),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            taskDateLabel(day, today),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: isToday ? palette.primary : palette.ink,
+            ),
+          ),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  Widget _allDayRow(
+    BuildContext context,
+    DateTime day,
+    List<Task> tasks,
+    List<ExternalEvent> events,
+  ) {
+    final allDayTasks = tasks.where((task) => !_isTimedOnDay(task, day));
+    final allDayEvents = events.where(
+      (event) => event.allDay || !_eventStartsOn(event, day),
+    );
+    final values = [...allDayTasks, ...allDayEvents];
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 32),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        child: values.isEmpty
+            ? const SizedBox(height: 28)
+            : Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final task in allDayTasks)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(task.title, overflow: TextOverflow.ellipsis),
+                      onPressed: () => onOpenTask(task),
+                    ),
+                  for (final event in allDayEvents)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: CircleAvatar(
+                        radius: 4,
+                        backgroundColor: colorFromHex(event.color),
+                      ),
+                      label: Text(event.title, overflow: TextOverflow.ellipsis),
+                      onPressed: () => onExternalTap(event),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  static bool _isTimedOnDay(Task task, DateTime day) {
+    final start = task.dueDate ?? task.endDate;
+    return task.dueTimeMinutes != null &&
+        start != null &&
+        dateOnly(start) == day;
+  }
+
+  static bool _eventStartsOn(ExternalEvent event, DateTime day) {
+    return !event.allDay &&
+        event.startTimeMinutes != null &&
+        event.startDate == day &&
+        event.endDate == day;
+  }
+}
+
+class _TimelineDayColumn extends StatelessWidget {
+  const _TimelineDayColumn({
+    required this.day,
+    required this.width,
+    required this.hourHeight,
+    required this.tasks,
+    required this.events,
+    required this.today,
+    required this.store,
+    required this.onOpenTask,
+    required this.onAddSlot,
+    required this.onExternalTap,
+  });
+
+  final DateTime day;
+  final double width;
+  final double hourHeight;
+  final List<Task> tasks;
+  final List<ExternalEvent> events;
+  final DateTime today;
+  final TaskStoreState store;
+  final ValueChanged<Task> onOpenTask;
+  final void Function(DateTime date, int minutes) onAddSlot;
+  final ValueChanged<ExternalEvent> onExternalTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final blocks = _placedBlocks();
+    final now = DateTime.now();
+    final showNow = day == dateOnly(now);
+    final nowOffset = (now.hour * 60 + now.minute) / 60 * hourHeight;
+    return SizedBox(
+      key: ValueKey('timeline-day-${isoDate(day)}'),
+      width: width,
+      height: 24 * hourHeight,
+      child: Stack(
         children: [
-          Text(
-            event.allDay || event.startTimeMinutes == null
-                ? '全天'
-                : formatWallTime(event.startTimeMinutes!),
-            style: Theme.of(
-              context,
-            ).textTheme.labelMedium?.copyWith(color: color),
+          Positioned.fill(
+            child: Column(
+              children: [
+                for (var hour = 0; hour < 24; hour++)
+                  Container(
+                    height: hourHeight,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: palette.line, width: 0.7),
+                        left: BorderSide(color: palette.line, width: 0.7),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            event.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          Positioned.fill(
+            child: GestureDetector(
+              key: ValueKey('timeline-slot-${isoDate(day)}'),
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onTapUp: (details) {
+                final raw = (details.localPosition.dy / hourHeight * 60)
+                    .floor()
+                    .clamp(0, 1439);
+                onAddSlot(day, (raw ~/ 30) * 30);
+              },
+            ),
           ),
+          if (showNow)
+            Positioned(
+              top: nowOffset,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Container(height: 1.5, color: palette.highRed),
+              ),
+            ),
+          for (final block in blocks)
+            Positioned(
+              top: block.start / 60 * hourHeight,
+              left: 2 + (width - 4) * block.column / block.maxColumns,
+              width:
+                  (width - 4) / block.maxColumns -
+                  (block.maxColumns > 1 ? 1 : 0),
+              height: ((block.end - block.start) / 60 * hourHeight)
+                  .clamp(28.0, 24 * hourHeight)
+                  .toDouble(),
+              child: Material(
+                color: block.task != null
+                    ? colorFromHex(
+                        store.category(block.task!.categoryId).color,
+                      ).withValues(alpha: 0.2)
+                    : colorFromHex(block.event!.color).withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(5),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => block.task != null
+                      ? onOpenTask(block.task!)
+                      : onExternalTap(block.event!),
+                  child: ClipRect(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 3, 4, 2),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          block.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: palette.ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
+
+  List<_TimelineBlock> _placedBlocks() {
+    final blocks = <_TimelineBlock>[];
+    for (final task in tasks) {
+      if (!_CalendarTimeline._isTimedOnDay(task, day)) continue;
+      final start = task.dueTimeMinutes!;
+      final endsOnStartDay =
+          task.endDate == null || dateOnly(task.endDate!) == day;
+      final end =
+          endsOnStartDay &&
+              task.endTimeMinutes != null &&
+              task.endTimeMinutes! > start
+          ? task.endTimeMinutes!
+          : (start + 30).clamp(start, 1440);
+      blocks.add(
+        _TimelineBlock(start: start, end: end, title: task.title, task: task),
+      );
+    }
+    for (final event in events) {
+      if (!_CalendarTimeline._eventStartsOn(event, day)) continue;
+      final start = event.startTimeMinutes!;
+      final end = event.endTimeMinutes != null && event.endTimeMinutes! > start
+          ? event.endTimeMinutes!
+          : (start + 30).clamp(start, 1440);
+      blocks.add(
+        _TimelineBlock(
+          start: start,
+          end: end,
+          title: event.title,
+          event: event,
+        ),
+      );
+    }
+    blocks.sort((left, right) {
+      final start = left.start.compareTo(right.start);
+      if (start != 0) return start;
+      final end = right.end.compareTo(left.end);
+      return end != 0 ? end : left.title.compareTo(right.title);
+    });
+    var cursor = 0;
+    while (cursor < blocks.length) {
+      final clusterStart = cursor;
+      var clusterEnd = blocks[cursor].end;
+      cursor++;
+      while (cursor < blocks.length && blocks[cursor].start < clusterEnd) {
+        if (blocks[cursor].end > clusterEnd) clusterEnd = blocks[cursor].end;
+        cursor++;
+      }
+      final cluster = blocks.sublist(clusterStart, cursor);
+      final columnEnds = <int>[];
+      var maxColumns = 1;
+      for (final block in cluster) {
+        var column = 0;
+        while (column < columnEnds.length && columnEnds[column] > block.start) {
+          column++;
+        }
+        if (column == columnEnds.length) {
+          columnEnds.add(block.end);
+        } else {
+          columnEnds[column] = block.end;
+        }
+        block.column = column;
+        maxColumns = maxColumns < column + 1 ? column + 1 : maxColumns;
+      }
+      for (final block in cluster) {
+        block.maxColumns = maxColumns;
+      }
+    }
+    return blocks;
+  }
+}
+
+class _TimelineBlock {
+  _TimelineBlock({
+    required this.start,
+    required this.end,
+    required this.title,
+    this.task,
+    this.event,
+  });
+
+  final int start;
+  final int end;
+  final String title;
+  final Task? task;
+  final ExternalEvent? event;
+  int column = 0;
+  int maxColumns = 1;
 }
 
 class _CalendarTaskCard extends ConsumerWidget {
@@ -1352,7 +1788,7 @@ class _CalendarTaskCard extends ConsumerWidget {
                 category: store.category(tasks[index].categoryId),
                 today: today,
                 showDate: showDate,
-                onTap: () => showTaskEditor(context, tasks[index].id),
+                onTap: () => showTaskEntry(context, tasks[index]),
                 onToggle: () {
                   final task = tasks[index];
                   final completed = !task.completed;
@@ -1408,7 +1844,7 @@ class _CalendarTaskCard extends ConsumerWidget {
                     },
                   );
                 },
-                onLongPress: () => showTaskEditor(context, tasks[index].id),
+                onLongPress: () => showTaskEntry(context, tasks[index]),
               ),
             ],
           ],
