@@ -470,6 +470,145 @@ void main() {
     },
   );
 
+  test(
+    'updates project metadata through outbox and keeps archived tasks editable',
+    () {
+      final project = repository.createProject(name: '旧清单');
+      final task = repository.createTask(
+        TaskDraft(title: '归档中的任务', projectId: project.id),
+      );
+      final createdMutation = repository.pendingProjectMutations().single;
+
+      final updated = repository.updateProject(
+        id: project.id,
+        name: '新清单',
+        color: '#E67E22',
+        archived: true,
+      );
+
+      expect(updated.name, '新清单');
+      expect(updated.color, '#E67E22');
+      expect(updated.archived, isTrue);
+      expect(
+        repository.listProjects().map((item) => item.id),
+        isNot(contains(project.id)),
+      );
+      expect(
+        repository
+            .listProjects(includeArchived: true)
+            .singleWhere((item) => item.id == project.id)
+            .archived,
+        isTrue,
+      );
+      final mutations = repository.pendingProjectMutations();
+      expect(mutations, hasLength(2));
+      expect(mutations.last['operation'], 'update');
+      expect(mutations.last['base_version'], 1);
+      final payload =
+          jsonDecode(mutations.last['payload'] as String)
+              as Map<String, dynamic>;
+      expect(payload['name'], '新清单');
+      expect(payload['color'], '#E67E22');
+      expect(payload['archived'], true);
+
+      final versionWhilePending =
+          database.raw.select('SELECT dirty FROM projects WHERE id = ?', [
+                project.id,
+              ]).single['dirty']
+              as int;
+      expect(versionWhilePending, 1);
+      repository.markProjectMutationsDone([
+        createdMutation['mutation_id'] as String,
+      ]);
+      final stillDirty =
+          database.raw.select('SELECT dirty FROM projects WHERE id = ?', [
+                project.id,
+              ]).single['dirty']
+              as int;
+      expect(stillDirty, 1);
+      repository.markProjectMutationsDone([
+        mutations.last['mutation_id'] as String,
+      ]);
+      final clean =
+          database.raw.select('SELECT dirty FROM projects WHERE id = ?', [
+                project.id,
+              ]).single['dirty']
+              as int;
+      expect(clean, 0);
+
+      final edited = repository.saveTask(
+        task.copyWith(title: '归档后仍可编辑', updatedAt: DateTime.now()),
+      );
+      expect(edited.title, '归档后仍可编辑');
+      expect(
+        () => repository.createTask(
+          TaskDraft(title: '不能新建', projectId: project.id),
+        ),
+        throwsA(isA<TaskValidationException>()),
+      );
+      expect(
+        () => repository.updateProject(id: 'inbox', name: '不允许'),
+        throwsA(isA<TaskValidationException>()),
+      );
+
+      final conflicted = repository.createProject(name: '冲突清单');
+      final conflictMutation = repository.pendingProjectMutations().last;
+      repository.markProjectMutationConflict(
+        conflictMutation['mutation_id'] as String,
+        {
+          'id': conflicted.id,
+          'name': '服务端冲突清单',
+          'color': '#4D6EF5',
+          'archived': false,
+          'version': 1,
+        },
+      );
+      expect(
+        () => repository.updateProject(id: conflicted.id, name: '冲突后改名'),
+        throwsA(isA<TaskValidationException>()),
+      );
+      repository.resolveConflictWithServer(
+        repository
+            .listConflicts()
+            .firstWhere((conflict) => conflict.entityId == conflicted.id)
+            .id,
+      );
+      final afterResolve = repository.updateProject(
+        id: conflicted.id,
+        name: '解决后改名',
+      );
+      expect(afterResolve.name, '解决后改名');
+
+      repository.applyRemotePage([
+        {
+          'entityType': 'project',
+          'entityId': project.id,
+          'entity': {
+            'id': project.id,
+            'name': '远端恢复',
+            'color': '#27AE60',
+            'archived': false,
+            'version': 4,
+            'modifiedAt': 1790000000123,
+          },
+        },
+      ], 4);
+      final remote = repository
+          .listProjects(includeArchived: true)
+          .singleWhere((item) => item.id == project.id);
+      expect(remote.name, '远端恢复');
+      expect(remote.color, '#27AE60');
+      expect(remote.archived, isFalse);
+      expect(
+        database.raw.select(
+          'SELECT version, updated_at FROM projects WHERE id = ?',
+          [project.id],
+        ).single['updated_at'],
+        1790000000123,
+      );
+    },
+  );
+
   test('applies remote task pages without creating outbox mutations', () {
     repository.applyRemotePage([
       {

@@ -18,19 +18,24 @@ class TaskStoreState {
     required this.tasks,
     required this.trash,
     required this.projects,
+    required this.archivedProjects,
     required this.categories,
   });
 
   final List<Task> tasks;
   final List<Task> trash;
   final List<TaskProject> projects;
+  final List<TaskProject> archivedProjects;
   final List<TaskCategory> categories;
 
   TaskProject project(String id) {
     return projects.firstWhere(
       (project) => project.id == id,
-      orElse: () =>
-          const TaskProject(id: 'inbox', name: '收集箱', color: '#4772FA'),
+      orElse: () => archivedProjects.firstWhere(
+        (project) => project.id == id,
+        orElse: () =>
+            const TaskProject(id: 'inbox', name: '收集箱', color: '#4772FA'),
+      ),
     );
   }
 
@@ -57,10 +62,14 @@ class TaskController extends Notifier<TaskStoreState> {
   }
 
   TaskStoreState _read() {
+    final allProjects = _repository.listProjects(includeArchived: true);
     return TaskStoreState(
       tasks: _repository.listActive(),
       trash: _repository.listTrash(),
-      projects: _repository.listProjects(),
+      projects: allProjects.where((project) => !project.archived).toList(),
+      archivedProjects: allProjects
+          .where((project) => project.archived)
+          .toList(growable: false),
       categories: _repository.listCategories(),
     );
   }
@@ -75,8 +84,24 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
-  TaskProject createProject(String name) {
-    final project = _repository.createProject(name: name);
+  TaskProject createProject(String name, {String color = '#4D6EF5'}) {
+    final project = _repository.createProject(name: name, color: color);
+    state = _read();
+    return project;
+  }
+
+  TaskProject updateProject(
+    String id, {
+    String? name,
+    String? color,
+    bool? archived,
+  }) {
+    final project = _repository.updateProject(
+      id: id,
+      name: name,
+      color: color,
+      archived: archived,
+    );
     state = _read();
     return project;
   }

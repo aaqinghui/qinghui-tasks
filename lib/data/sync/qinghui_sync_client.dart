@@ -242,6 +242,47 @@ class QinghuiSyncClient {
     );
   }
 
+  Future<SyncPushResult> updateProject({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int baseRevision,
+    required Map<String, Object?> mutation,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final id = mutation['id'] as String? ?? '';
+    if (id.isEmpty) {
+      throw const SyncApiException('清单 ID 不能为空');
+    }
+    final response = await _sendJson(
+      'PATCH',
+      Uri.parse('$base/v1/projects/${Uri.encodeComponent(id)}'),
+      mutation,
+      token: token,
+      deviceId: deviceId,
+      allowConflict: true,
+    );
+    if (response['error'] is Map) {
+      throw SyncConflictException(
+        revision: response['revision'] as int? ?? baseRevision,
+        conflicts: [
+          {
+            'mutationId': mutation['mutationId'],
+            'entityType': 'project',
+            'entityId': id,
+            'serverEntity': response['project'],
+          },
+        ],
+      );
+    }
+    final mutationId = mutation['mutationId'] as String;
+    return SyncPushResult(
+      revision: response['revision'] as int? ?? baseRevision,
+      accepted: [mutationId],
+      duplicates: const [],
+    );
+  }
+
   Future<SyncPullPage> pullOrganizer({
     required String serverUrl,
     required String token,
@@ -586,6 +627,7 @@ class QinghuiSyncClient {
     Map<String, Object?>? body, {
     required String token,
     required String deviceId,
+    bool allowConflict = false,
   }) async {
     try {
       final request = http.Request(method, uri)
@@ -604,6 +646,9 @@ class QinghuiSyncClient {
           ? <String, dynamic>{}
           : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       if (response.statusCode >= 200 && response.statusCode < 300) {
+        return decoded;
+      }
+      if (allowConflict && response.statusCode == 409) {
         return decoded;
       }
       final error = decoded['error'];

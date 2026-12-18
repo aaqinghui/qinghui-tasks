@@ -272,18 +272,30 @@ class SyncController extends Notifier<SyncViewState> {
       try {
         final payload =
             jsonDecode(row['payload'] as String) as Map<String, dynamic>;
-        await _client.createProject(
-          serverUrl: state.serverUrl,
-          token: token,
-          deviceId: state.deviceId,
-          baseRevision: _repository.readSyncState().lastRevision,
-          mutation: {
-            ...payload,
-            'mutationId': mutationId,
-            'baseVersion': row['base_version'],
-            'updatedBy': state.deviceId,
-          },
-        );
+        final mutation = {
+          ...payload,
+          'mutationId': mutationId,
+          'baseVersion': row['base_version'],
+          'updatedBy': state.deviceId,
+        };
+        final operation = row['operation'] as String? ?? 'create';
+        if (operation == 'update') {
+          await _client.updateProject(
+            serverUrl: state.serverUrl,
+            token: token,
+            deviceId: state.deviceId,
+            baseRevision: _repository.readSyncState().lastRevision,
+            mutation: mutation,
+          );
+        } else {
+          await _client.createProject(
+            serverUrl: state.serverUrl,
+            token: token,
+            deviceId: state.deviceId,
+            baseRevision: _repository.readSyncState().lastRevision,
+            mutation: mutation,
+          );
+        }
         _repository.markProjectMutationsDone([mutationId]);
         accepted++;
       } on SyncConflictException catch (conflict) {

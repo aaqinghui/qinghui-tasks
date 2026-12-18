@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
+import '../features/settings/projects_page.dart';
 import '../features/settings/sync_page.dart';
 import '../features/calendar/external_calendars_page.dart';
 import '../features/review/weekly_review_page.dart';
@@ -32,6 +33,10 @@ final appRouter = GoRouter(
     ),
     GoRoute(path: '/sync', builder: (context, state) => const SyncPage()),
     GoRoute(path: '/backup', builder: (context, state) => const BackupPage()),
+    GoRoute(
+      path: '/projects',
+      builder: (context, state) => const ProjectsPage(),
+    ),
     GoRoute(
       path: '/external-calendars',
       builder: (context, state) => const ExternalCalendarsPage(),

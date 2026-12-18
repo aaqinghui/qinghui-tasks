@@ -207,4 +207,85 @@ void main() {
       'DELETE /v1/external-calendars/sub-1',
     ]);
   });
+
+  test('updates project metadata with PATCH and maps conflicts', () async {
+    var calls = 0;
+    late http.Request captured;
+    final client = QinghuiSyncClient(
+      client: MockClient((request) async {
+        captured = request;
+        calls += 1;
+        if (calls == 1) {
+          return http.Response(
+            jsonEncode({
+              'revision': 8,
+              'project': {
+                'id': 'list-1',
+                'name': '新清单',
+                'color': '#E67E22',
+                'archived': true,
+                'version': 2,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'error': {
+              'code': 'CONFLICT',
+              'message': 'Project version is stale',
+            },
+            'revision': 9,
+            'project': {
+              'id': 'list-1',
+              'name': '服务端清单',
+              'color': '#27AE60',
+              'archived': false,
+              'version': 3,
+            },
+          }),
+          409,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    final mutation = {
+      'id': 'list-1',
+      'name': '新清单',
+      'color': '#E67E22',
+      'archived': true,
+      'mutationId': 'project-update-001',
+      'baseVersion': 1,
+      'updatedAt': 1790000000000,
+    };
+
+    final result = await client.updateProject(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+      baseRevision: 7,
+      mutation: mutation,
+    );
+    expect(result.accepted, ['project-update-001']);
+    expect(captured.method, 'PATCH');
+    expect(captured.url.path, '/v1/projects/list-1');
+    expect(
+      () => client.updateProject(
+        serverUrl: 'https://tasks.example.com',
+        token: 'secret',
+        deviceId: 'device-1',
+        baseRevision: 8,
+        mutation: {...mutation, 'mutationId': 'project-update-002'},
+      ),
+      throwsA(
+        isA<SyncConflictException>().having(
+          (error) => error.conflicts.single['serverEntity'],
+          'serverEntity',
+          isA<Map>().having((entity) => entity['version'], 'version', 3),
+        ),
+      ),
+    );
+  });
 }

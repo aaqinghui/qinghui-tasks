@@ -161,6 +161,13 @@ class SettingsHomePage extends ConsumerWidget {
               _SettingsGroup(
                 children: [
                   ListTile(
+                    leading: const Icon(Symbols.folder_rounded),
+                    title: const Text('清单管理'),
+                    subtitle: const Text('改名、改色、归档与恢复'),
+                    trailing: const Icon(Symbols.chevron_right_rounded),
+                    onTap: () => context.push('/projects'),
+                  ),
+                  ListTile(
                     leading: const Icon(Symbols.folder_copy_rounded),
                     title: const Text('清单模板'),
                     subtitle: const Text('保存并复用清单结构与相对日期'),

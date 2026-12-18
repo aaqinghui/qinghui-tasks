@@ -883,6 +883,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final instanceEntries = _repeatKind == TaskRepeatKind.none
         ? <(String, Map<String, dynamic>)>[]
         : _instanceEntries;
+    final projectOptions =
+        state.projects.any((project) => project.id == _projectId)
+        ? state.projects
+        : [state.project(_projectId), ...state.projects];
     return AnimatedPadding(
       duration: const Duration(milliseconds: QhMotionMs.quickMs),
       curve: Curves.easeOutCubic,
@@ -1345,7 +1349,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                       DropdownButtonFormField<String>(
                         initialValue: _projectId,
                         isExpanded: true,
-                        items: state.projects
+                        items: projectOptions
                             .map(
                               (project) => DropdownMenuItem(
                                 value: project.id,
