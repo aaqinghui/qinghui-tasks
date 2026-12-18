@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../app/app_preferences.dart';
@@ -17,7 +18,7 @@ import 'task_row.dart';
 
 enum _TaskSort { manual, date, priority }
 
-enum _TaskMenuAction { sort, toggleCompleted, clearCompleted }
+enum _TaskMenuAction { weeklyReview, sort, toggleCompleted, clearCompleted }
 
 class TaskPage extends ConsumerStatefulWidget {
   const TaskPage({super.key});
@@ -112,6 +113,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               tooltip: '更多操作',
               onSelected: (action) {
                 switch (action) {
+                  case _TaskMenuAction.weeklyReview:
+                    context.push('/weekly-review');
                   case _TaskMenuAction.sort:
                     _showSortSheet();
                   case _TaskMenuAction.toggleCompleted:
@@ -121,6 +124,17 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                 }
               },
               itemBuilder: (context) => [
+                if (location.view == TaskView.today)
+                  const PopupMenuItem(
+                    value: _TaskMenuAction.weeklyReview,
+                    child: Row(
+                      children: [
+                        Icon(Symbols.calendar_month_rounded, size: 20),
+                        SizedBox(width: QhSpacing.sm),
+                        Text('每周回顾'),
+                      ],
+                    ),
+                  ),
                 PopupMenuItem(
                   value: _TaskMenuAction.sort,
                   child: Row(
