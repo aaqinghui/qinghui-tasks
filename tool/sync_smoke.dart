@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:qinghui_tasks/data/database/qh_database.dart';
@@ -35,10 +36,13 @@ Future<void> main(List<String> args) async {
       serverUrl: serverUrl,
       workspaceId: session.workspaceId,
     );
+    final project = deviceA.createProject(name: 'Flutter 冒烟清单');
     final created = deviceA.createTask(
-      const TaskDraft(
+      TaskDraft(
         title: 'Flutter 同步冒烟任务',
-        dueDate: null,
+        projectId: project.id,
+        dueDate: DateTime(2026, 12, 20),
+        repeatKind: TaskRepeatKind.daily,
         labels: ['同步'],
         checklistItems: [TaskChecklistItem(id: 'smoke-check', title: '确认往返')],
       ),
@@ -63,6 +67,13 @@ Future<void> main(List<String> args) async {
     final fromA = deviceB.findById(created.id);
     if (fromA == null || fromA.title != 'Flutter 同步冒烟任务') {
       throw StateError('Device B did not see Device A task');
+    }
+    if (deviceB.listProjects().every((item) => item.id != project.id)) {
+      throw StateError('Device B did not see Device A project');
+    }
+    if (fromA.repeatKind != TaskRepeatKind.daily ||
+        fromA.dueDate != DateTime(2026, 12, 20)) {
+      throw StateError('Device B did not preserve the recurring rule');
     }
 
     final fromB = deviceB.createTask(const TaskDraft(title: '第二台设备创建的任务'));
@@ -98,6 +109,20 @@ Future<void> _sync(
     if (!page.hasMore) break;
   }
   final pending = repository.pendingMutations();
+  final projects = repository.pendingProjectMutations();
+  for (final row in projects) {
+    final mutationId = row['mutation_id'] as String;
+    final payload =
+        jsonDecode(row['payload'] as String) as Map<String, dynamic>;
+    await client.createProject(
+      serverUrl: serverUrl,
+      token: session.token,
+      deviceId: deviceId,
+      baseRevision: repository.readSyncState().lastRevision,
+      mutation: {...payload, 'mutationId': mutationId, 'updatedBy': deviceId},
+    );
+    repository.markProjectMutationsDone([mutationId]);
+  }
   if (pending.isNotEmpty) {
     final result = await client.push(
       serverUrl: serverUrl,

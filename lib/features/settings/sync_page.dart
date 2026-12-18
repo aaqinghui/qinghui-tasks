@@ -221,6 +221,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
   }
 
   Future<void> _resolveConflict(SyncConflictRecord conflict) async {
+    final isProject = conflict.entityType == 'project';
     final local = ref
         .read(taskControllerProvider)
         .tasks
@@ -229,8 +230,8 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     String serverTitle = '已删除或不可用';
     try {
       final server = jsonDecode(conflict.serverJson);
-      if (server is Map && server['title'] is String) {
-        serverTitle = server['title'] as String;
+      if (server is Map && (server['title'] ?? server['name']) is String) {
+        serverTitle = (server['title'] ?? server['name']) as String;
       }
     } on FormatException {
       // Keep the fallback label when the preserved server payload is malformed.
@@ -244,11 +245,15 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('本地：${local?.title ?? '任务已不存在'}'),
+            Text(isProject ? '本地：自定义清单' : '本地：${local?.title ?? '任务已不存在'}'),
             const SizedBox(height: QhSpacing.xs),
             Text('服务端：$serverTitle'),
             const SizedBox(height: QhSpacing.sm),
-            const Text('选择服务端会替换本地任务；保留本地会基于服务端版本重新排队推送。'),
+            Text(
+              isProject
+                  ? '当前阶段请采用服务端清单快照解决项目冲突；本地清单仍保留在本机。'
+                  : '选择服务端会替换本地任务；保留本地会基于服务端版本重新排队推送。',
+            ),
           ],
         ),
         actions: [
@@ -260,10 +265,11 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             onPressed: () => Navigator.of(context).pop('server'),
             child: const Text('采用服务端'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop('local'),
-            child: const Text('保留本地'),
-          ),
+          if (!isProject)
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop('local'),
+              child: const Text('保留本地'),
+            ),
         ],
       ),
     );

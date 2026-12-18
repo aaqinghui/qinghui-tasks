@@ -173,7 +173,20 @@ class BackupService {
                   .map((reminder) => formatWallTime(reminder.minuteOfDay))
                   .toList(growable: false),
             ),
-      'repeatJson': '',
+      'repeatJson': task.repeats
+          ? jsonEncode({
+              'enabled': true,
+              'type': task.repeatKind.wireValue,
+              'interval': task.repeatInterval,
+              'until': task.repeatUntil == null
+                  ? null
+                  : isoDate(task.repeatUntil!),
+              'instances': {
+                for (final date in task.completedOccurrences)
+                  date: {'completed': true},
+              },
+            })
+          : '',
       'priority': task.priority.wireValue,
       'kanbanStatus': '',
       'categoryId': task.categoryId,
@@ -251,6 +264,16 @@ class BackupService {
     }
     final completed = json['completed'] == true;
     final deleted = json['deleted'] == true;
+    final repeat = _decodeRepeat(json['repeatJson']);
+    final completedOccurrences = <String>{};
+    final instances = repeat['instances'];
+    if (instances is Map) {
+      for (final entry in instances.entries) {
+        if (entry.value is Map && (entry.value as Map)['completed'] == true) {
+          completedOccurrences.add(entry.key.toString());
+        }
+      }
+    }
     final createdAt =
         _parseTime(json['createdAt']) ??
         DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
@@ -280,6 +303,14 @@ class BackupService {
           ? json['timezone'] as String
           : 'Asia/Shanghai',
       sortOrder: _intValue(json['sortOrder'] ?? json['sort']) ?? 0,
+      repeatKind: TaskRepeatKind.fromWire(
+        repeat['type'] as String? ?? repeat['frequency'] as String?,
+      ),
+      repeatInterval: _intValue(repeat['interval']) ?? 1,
+      repeatUntil: parseIsoDate(
+        repeat['until'] as String? ?? repeat['untilDate'] as String?,
+      ),
+      completedOccurrences: completedOccurrences,
       createdAt: createdAt,
       updatedAt: updatedAt,
       completedAt: completed ? _parseTimeOrMillis(json['completedAt']) : null,
@@ -345,6 +376,17 @@ class BackupService {
       return value is List ? value : const [];
     } on FormatException {
       return const [];
+    }
+  }
+
+  Map<String, dynamic> _decodeRepeat(Object? raw) {
+    try {
+      final value = raw is String && raw.trim().isNotEmpty
+          ? jsonDecode(raw)
+          : raw;
+      return value is Map ? Map<String, dynamic>.from(value) : const {};
+    } on FormatException {
+      return const {};
     }
   }
 

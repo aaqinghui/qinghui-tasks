@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 2;
+  static const schemaVersion = 4;
 
   final Database raw;
   final String location;
@@ -47,6 +47,12 @@ class QhDatabase {
       }
       if (current < 2) {
         _migrateToVersionTwo();
+      }
+      if (current < 3) {
+        _migrateToVersionThree();
+      }
+      if (current < 4) {
+        _migrateToVersionFour();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -233,6 +239,46 @@ class QhDatabase {
         server_json TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         UNIQUE(entity_type, entity_id, mutation_id)
+      )
+    ''');
+  }
+
+  void _migrateToVersionThree() {
+    raw.execute(
+      "ALTER TABLE tasks ADD COLUMN repeat_kind TEXT NOT NULL DEFAULT 'none'",
+    );
+    raw.execute(
+      'ALTER TABLE tasks ADD COLUMN repeat_interval INTEGER NOT NULL DEFAULT 1',
+    );
+    raw.execute('ALTER TABLE tasks ADD COLUMN repeat_until TEXT');
+    raw.execute('''
+      CREATE TABLE task_occurrence_completions (
+        task_id TEXT NOT NULL,
+        occurrence_date TEXT NOT NULL,
+        completed_at INTEGER NOT NULL,
+        PRIMARY KEY(task_id, occurrence_date),
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  void _migrateToVersionFour() {
+    raw.execute(
+      'ALTER TABLE projects ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0',
+    );
+    raw.execute(
+      'ALTER TABLE projects ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+    );
+    raw.execute('''
+      CREATE TABLE project_outbox (
+        mutation_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK(operation IN ('create', 'update')),
+        base_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(state IN ('pending', 'done', 'conflict'))
       )
     ''');
   }

@@ -10,6 +10,7 @@ import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/recurrence.dart';
 import 'quick_add_sheet.dart';
 import 'task_editor_sheet.dart';
 import 'task_row.dart';
@@ -361,16 +362,30 @@ class _TaskPageState extends ConsumerState<TaskPage> {
 
   void _toggleTask(Task task) {
     final completed = !task.completed;
-    ref.read(taskControllerProvider.notifier).setCompleted(task.id, completed);
+    if (task.occurrenceDate == null) {
+      ref
+          .read(taskControllerProvider.notifier)
+          .setCompleted(task.id, completed);
+    } else {
+      ref
+          .read(taskControllerProvider.notifier)
+          .setOccurrenceCompleted(task.id, task.occurrenceDate!, completed);
+    }
     if (completed) {
       showQhMessage(
         ScaffoldMessenger.of(context),
         '已完成“${task.title}”',
         actionLabel: '撤销',
         onAction: () {
-          ref
-              .read(taskControllerProvider.notifier)
-              .setCompleted(task.id, false);
+          if (task.occurrenceDate == null) {
+            ref
+                .read(taskControllerProvider.notifier)
+                .setCompleted(task.id, false);
+          } else {
+            ref
+                .read(taskControllerProvider.notifier)
+                .setOccurrenceCompleted(task.id, task.occurrenceDate!, false);
+          }
         },
       );
     }
@@ -537,21 +552,44 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   ) {
     final tomorrow = today.add(const Duration(days: 1));
     final horizon = today.add(const Duration(days: 7));
+    if (location.view == TaskView.today) {
+      final projected = RecurrenceProjector.projectRange(
+        tasks,
+        start: today.subtract(const Duration(days: 30)),
+        end: today,
+      );
+      final nonRepeating = <Task>[];
+      final latestBySeries = <String, Task>{};
+      for (final task in projected) {
+        final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
+        if (due == null || due.isAfter(today)) continue;
+        if (task.completed && due != today) continue;
+        if (task.occurrenceDate == null) {
+          nonRepeating.add(task);
+        } else {
+          final previous = latestBySeries[task.id];
+          if (previous == null || task.dueDate!.isAfter(previous.dueDate!)) {
+            latestBySeries[task.id] = task;
+          }
+        }
+      }
+      return [...nonRepeating, ...latestBySeries.values];
+    }
+    if (location.view == TaskView.upcoming) {
+      return RecurrenceProjector.projectRange(
+        tasks,
+        start: tomorrow,
+        end: horizon,
+      ).where((task) => task.isOpen).toList(growable: false);
+    }
     return tasks.where((task) {
       final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
       return switch (location.view) {
-        TaskView.today =>
-          due != null &&
-              !due.isAfter(today) &&
-              (!task.completed || due == today),
+        TaskView.today => false,
         TaskView.inbox =>
           task.projectId == 'inbox' &&
               (!task.completed || due == today || due == null),
-        TaskView.upcoming =>
-          due != null &&
-              !due.isBefore(tomorrow) &&
-              !due.isAfter(horizon) &&
-              !task.completed,
+        TaskView.upcoming => false,
         TaskView.all => !task.completed || due != null,
         TaskView.project => task.projectId == location.projectId,
       };

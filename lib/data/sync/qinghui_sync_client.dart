@@ -131,7 +131,12 @@ class QinghuiSyncClient {
     final base = normalizeServerUrl(serverUrl);
     final response = await _post(
       Uri.parse('$base/v1/sync/pull'),
-      {'sinceRevision': sinceRevision, 'deviceId': deviceId, 'limit': 200},
+      {
+        'sinceRevision': sinceRevision,
+        'deviceId': deviceId,
+        'limit': 200,
+        'includeProjects': true,
+      },
       token: token,
       deviceId: deviceId,
     );
@@ -195,6 +200,42 @@ class QinghuiSyncClient {
       revision: response['revision'] as int? ?? baseRevision,
       accepted: _stringList(response['accepted']),
       duplicates: _stringList(response['duplicates']),
+    );
+  }
+
+  Future<SyncPushResult> createProject({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int baseRevision,
+    required Map<String, Object?> mutation,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _post(
+      Uri.parse('$base/v1/projects'),
+      mutation,
+      token: token,
+      deviceId: deviceId,
+      allowConflict: true,
+    );
+    if (response['error'] is Map) {
+      throw SyncConflictException(
+        revision: response['revision'] as int? ?? baseRevision,
+        conflicts: [
+          {
+            'mutationId': mutation['mutationId'],
+            'entityType': 'project',
+            'entityId': mutation['id'],
+            'serverEntity': response['project'],
+          },
+        ],
+      );
+    }
+    final mutationId = mutation['mutationId'] as String;
+    return SyncPushResult(
+      revision: response['revision'] as int? ?? baseRevision,
+      accepted: [mutationId],
+      duplicates: const [],
     );
   }
 

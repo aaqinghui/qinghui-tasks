@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -235,6 +237,34 @@ class SyncController extends Notifier<SyncViewState> {
   Future<_PushCounts> _pushPending(String token) async {
     var accepted = 0;
     var duplicates = 0;
+    final projects = _repository.pendingProjectMutations();
+    for (final row in projects) {
+      final mutationId = row['mutation_id'] as String;
+      try {
+        final payload =
+            jsonDecode(row['payload'] as String) as Map<String, dynamic>;
+        await _client.createProject(
+          serverUrl: state.serverUrl,
+          token: token,
+          deviceId: state.deviceId,
+          baseRevision: _repository.readSyncState().lastRevision,
+          mutation: {
+            ...payload,
+            'mutationId': mutationId,
+            'baseVersion': row['base_version'],
+            'updatedBy': state.deviceId,
+          },
+        );
+        _repository.markProjectMutationsDone([mutationId]);
+        accepted++;
+      } on SyncConflictException catch (conflict) {
+        _repository.markProjectMutationConflict(
+          mutationId,
+          conflict.conflicts.firstOrNull?['serverEntity'],
+        );
+        rethrow;
+      }
+    }
     for (var batch = 0; batch < 50; batch++) {
       final pending = _repository.pendingMutations();
       if (pending.isEmpty) break;

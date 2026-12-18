@@ -13,6 +13,9 @@ class TaskDraft {
     this.dueTimeMinutes,
     this.endDate,
     this.endTimeMinutes,
+    this.repeatKind = TaskRepeatKind.none,
+    this.repeatInterval = 1,
+    this.repeatUntil,
     this.labels = const [],
     this.checklistItems = const [],
     this.reminders = const [],
@@ -30,6 +33,9 @@ class TaskDraft {
   final int? dueTimeMinutes;
   final DateTime? endDate;
   final int? endTimeMinutes;
+  final TaskRepeatKind repeatKind;
+  final int repeatInterval;
+  final DateTime? repeatUntil;
   final List<String> labels;
   final List<TaskChecklistItem> checklistItems;
   final List<TaskReminder> reminders;

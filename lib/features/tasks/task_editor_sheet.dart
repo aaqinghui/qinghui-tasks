@@ -37,6 +37,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late bool _pinned;
   DateTime? _dueDate;
   int? _dueTimeMinutes;
+  TaskRepeatKind _repeatKind = TaskRepeatKind.none;
+  int _repeatInterval = 1;
+  DateTime? _repeatUntil;
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
   String? _error;
@@ -72,6 +75,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _pinned = task.pinned;
       _dueDate = task.dueDate;
       _dueTimeMinutes = task.dueTimeMinutes;
+      _repeatKind = task.repeatKind;
+      _repeatInterval = task.repeatInterval;
+      _repeatUntil = task.repeatUntil;
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
     }
@@ -130,6 +136,22 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     if (picked != null) {
       setState(() {
         _dueTimeMinutes = picked.hour * 60 + picked.minute;
+        _dirty = true;
+      });
+    }
+  }
+
+  Future<void> _pickRepeatUntil() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _repeatUntil ?? _dueDate ?? now,
+      firstDate: _dueDate ?? now,
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      setState(() {
+        _repeatUntil = dateOnly(picked);
         _dirty = true;
       });
     }
@@ -220,6 +242,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               dueTimeMinutes: _dueTimeMinutes,
               labels: _labels,
               checklistItems: _checklist,
+              repeatKind: _repeatKind,
+              repeatInterval: _repeatInterval,
+              repeatUntil: _repeatKind == TaskRepeatKind.none
+                  ? null
+                  : _repeatUntil,
               updatedAt: DateTime.now(),
             ),
           );
@@ -409,6 +436,81 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                             ),
                         ],
                       ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(title: '重复', icon: Symbols.repeat_rounded),
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: [
+                          for (final repeat in TaskRepeatKind.values)
+                            ChoiceChip(
+                              label: Text(repeat.label),
+                              selected: _repeatKind == repeat,
+                              onSelected: (_) {
+                                setState(() {
+                                  _repeatKind = repeat;
+                                  if (repeat != TaskRepeatKind.none &&
+                                      _dueDate == null) {
+                                    _dueDate = dateOnly(DateTime.now());
+                                  }
+                                  if (repeat == TaskRepeatKind.none) {
+                                    _repeatUntil = null;
+                                  }
+                                  _dirty = true;
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                      if (_repeatKind != TaskRepeatKind.none) ...[
+                        const SizedBox(height: QhSpacing.xs),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<int>(
+                                initialValue: _repeatInterval,
+                                isExpanded: true,
+                                items: const [1, 2, 3]
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text('间隔 $value'),
+                                      ),
+                                    )
+                                    .toList(growable: false),
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  setState(() {
+                                    _repeatInterval = value;
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: QhSpacing.xs),
+                            OutlinedButton(
+                              onPressed: _pickRepeatUntil,
+                              child: Text(
+                                _repeatUntil == null
+                                    ? '永不结束'
+                                    : '至 ${_repeatUntil!.month}月${_repeatUntil!.day}日',
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_repeatUntil != null)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => setState(() {
+                                _repeatUntil = null;
+                                _dirty = true;
+                              }),
+                              child: const Text('清除结束日期'),
+                            ),
+                          ),
+                      ],
                       const SizedBox(height: QhSpacing.lg),
                       _FieldLabel(title: '优先级', icon: Symbols.flag_rounded),
                       const SizedBox(height: QhSpacing.xs),

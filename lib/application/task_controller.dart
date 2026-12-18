@@ -93,6 +93,20 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  Task setOccurrenceCompleted(
+    String id,
+    String occurrenceDate,
+    bool completed,
+  ) {
+    final task = _repository.setOccurrenceCompleted(
+      id,
+      occurrenceDate,
+      completed,
+    );
+    state = _read();
+    return task;
+  }
+
   Task setPinned(String id, bool pinned) {
     final task = _repository.setPinned(id, pinned);
     state = _read();

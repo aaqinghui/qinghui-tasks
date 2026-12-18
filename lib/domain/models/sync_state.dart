@@ -33,6 +33,7 @@ class SyncState {
 class SyncConflictRecord {
   const SyncConflictRecord({
     required this.id,
+    required this.entityType,
     required this.entityId,
     required this.mutationId,
     required this.serverJson,
@@ -40,6 +41,7 @@ class SyncConflictRecord {
   });
 
   final int id;
+  final String entityType;
   final String entityId;
   final String mutationId;
   final String serverJson;

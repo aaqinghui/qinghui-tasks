@@ -36,6 +36,26 @@ enum TaskStatus {
   }
 }
 
+enum TaskRepeatKind {
+  none('none', '不重复'),
+  daily('daily', '每天'),
+  weekly('weekly', '每周'),
+  monthly('monthly', '每月'),
+  yearly('yearly', '每年');
+
+  const TaskRepeatKind(this.wireValue, this.label);
+
+  final String wireValue;
+  final String label;
+
+  static TaskRepeatKind fromWire(String? value) {
+    return values.firstWhere(
+      (kind) => kind.wireValue == value,
+      orElse: () => TaskRepeatKind.none,
+    );
+  }
+}
+
 class Task {
   const Task({
     required this.id,
@@ -53,6 +73,11 @@ class Task {
     this.endTimeMinutes,
     this.timezone = 'Asia/Shanghai',
     this.sortOrder = 0,
+    this.repeatKind = TaskRepeatKind.none,
+    this.repeatInterval = 1,
+    this.repeatUntil,
+    this.occurrenceDate,
+    this.completedOccurrences = const {},
     required this.createdAt,
     required this.updatedAt,
     this.completedAt,
@@ -85,6 +110,13 @@ class Task {
   final int? endTimeMinutes;
   final String timezone;
   final int sortOrder;
+  final TaskRepeatKind repeatKind;
+  final int repeatInterval;
+  final DateTime? repeatUntil;
+
+  /// Set only on a projected repeating occurrence; never persisted as the series due date.
+  final String? occurrenceDate;
+  final Set<String> completedOccurrences;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? completedAt;
@@ -102,6 +134,7 @@ class Task {
   bool get purged => purgedAt != null;
   bool get isOpen => status == TaskStatus.open && !deleted;
   bool get allDay => dueTimeMinutes == null && endTimeMinutes == null;
+  bool get repeats => repeatKind != TaskRepeatKind.none;
 
   Task copyWith({
     String? title,
@@ -118,6 +151,11 @@ class Task {
     Object? endTimeMinutes = _unset,
     String? timezone,
     int? sortOrder,
+    TaskRepeatKind? repeatKind,
+    int? repeatInterval,
+    Object? repeatUntil = _unset,
+    Object? occurrenceDate = _unset,
+    Set<String>? completedOccurrences,
     Object? completedAt = _unset,
     Object? deletedAt = _unset,
     Object? purgedAt = _unset,
@@ -151,6 +189,15 @@ class Task {
           : endTimeMinutes as int?,
       timezone: timezone ?? this.timezone,
       sortOrder: sortOrder ?? this.sortOrder,
+      repeatKind: repeatKind ?? this.repeatKind,
+      repeatInterval: repeatInterval ?? this.repeatInterval,
+      repeatUntil: identical(repeatUntil, _unset)
+          ? this.repeatUntil
+          : repeatUntil as DateTime?,
+      occurrenceDate: identical(occurrenceDate, _unset)
+          ? this.occurrenceDate
+          : occurrenceDate as String?,
+      completedOccurrences: completedOccurrences ?? this.completedOccurrences,
       createdAt: createdAt,
       updatedAt: updatedAt,
       completedAt: identical(completedAt, _unset)

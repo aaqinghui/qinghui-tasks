@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -165,6 +166,7 @@ void main() {
         '个人项目',
       ]);
       expect(repository.pendingMutations(), isEmpty);
+      expect(repository.pendingProjectMutations(), hasLength(1));
       expect(
         () => repository.createProject(name: '个人项目'),
         throwsA(isA<TaskValidationException>()),
@@ -294,4 +296,31 @@ void main() {
       expect(repository.listConflicts(), isEmpty);
     },
   );
+
+  test('completes one repeating occurrence without closing the series', () {
+    final task = repository.createTask(
+      TaskDraft(
+        title: '每天整理',
+        dueDate: DateTime(2026, 12, 20),
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+
+    final updated = repository.setOccurrenceCompleted(
+      task.id,
+      '2026-12-21',
+      true,
+    );
+
+    expect(updated.status, TaskStatus.open);
+    expect(updated.completedOccurrences, {'2026-12-21'});
+    expect(updated.version, 2);
+    final payload =
+        jsonDecode(repository.pendingMutations().last['payload'] as String)
+            as Map<String, dynamic>;
+    expect((payload['repeat'] as Map)['type'], 'daily');
+    expect(((payload['repeat'] as Map)['instances'] as Map)['2026-12-21'], {
+      'completed': true,
+    });
+  });
 }

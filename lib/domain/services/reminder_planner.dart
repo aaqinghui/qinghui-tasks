@@ -1,5 +1,7 @@
 import '../../platform/native_surfaces.dart';
 import '../models/task.dart';
+import 'local_date.dart';
+import 'recurrence.dart';
 
 abstract final class ReminderPlanner {
   static List<ReminderEntry> upcoming(
@@ -7,8 +9,14 @@ abstract final class ReminderPlanner {
     required DateTime now,
     int limit = 64,
   }) {
+    final today = dateOnly(now);
+    final projected = RecurrenceProjector.projectRange(
+      tasks,
+      start: today,
+      end: today.add(const Duration(days: 60)),
+    );
     final entries = <ReminderEntry>[];
-    for (final task in tasks) {
+    for (final task in projected) {
       if (!task.isOpen || task.dueDate == null || task.reminders.isEmpty) {
         continue;
       }
