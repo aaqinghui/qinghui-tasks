@@ -28,6 +28,10 @@ class AppPreferences {
     this.showLunar = false,
     this.showHolidays = false,
     this.showObservances = false,
+    this.calendarCategoryIds = const [],
+    this.calendarProjectId = '全部',
+    this.calendarTagId = '全部',
+    this.calendarPriority = '全部',
   });
 
   final ThemeMode themeMode;
@@ -37,6 +41,10 @@ class AppPreferences {
   final bool showLunar;
   final bool showHolidays;
   final bool showObservances;
+  final List<String> calendarCategoryIds;
+  final String calendarProjectId;
+  final String calendarTagId;
+  final String calendarPriority;
 
   AppPreferences copyWith({
     ThemeMode? themeMode,
@@ -46,6 +54,10 @@ class AppPreferences {
     bool? showLunar,
     bool? showHolidays,
     bool? showObservances,
+    List<String>? calendarCategoryIds,
+    String? calendarProjectId,
+    String? calendarTagId,
+    String? calendarPriority,
   }) {
     return AppPreferences(
       themeMode: themeMode ?? this.themeMode,
@@ -55,6 +67,10 @@ class AppPreferences {
       showLunar: showLunar ?? this.showLunar,
       showHolidays: showHolidays ?? this.showHolidays,
       showObservances: showObservances ?? this.showObservances,
+      calendarCategoryIds: calendarCategoryIds ?? this.calendarCategoryIds,
+      calendarProjectId: calendarProjectId ?? this.calendarProjectId,
+      calendarTagId: calendarTagId ?? this.calendarTagId,
+      calendarPriority: calendarPriority ?? this.calendarPriority,
     );
   }
 }
@@ -83,6 +99,11 @@ class AppPreferencesController extends Notifier<AppPreferences> {
       showLunar: _preferences.getBool(_showLunarKey) ?? false,
       showHolidays: _preferences.getBool(_showHolidaysKey) ?? false,
       showObservances: _preferences.getBool(_showObservancesKey) ?? false,
+      calendarCategoryIds:
+          _preferences.getStringList(_calendarCategoryIdsKey) ?? const [],
+      calendarProjectId: _preferences.getString(_calendarProjectIdKey) ?? '全部',
+      calendarTagId: _preferences.getString(_calendarTagIdKey) ?? '全部',
+      calendarPriority: _preferences.getString(_calendarPriorityKey) ?? '全部',
     );
   }
 
@@ -120,6 +141,46 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     state = state.copyWith(showObservances: value);
     _preferences.setBool(_showObservancesKey, value);
   }
+
+  void setCalendarFilter({
+    Set<String>? categoryIds,
+    String? projectId,
+    String? tagId,
+    String? priority,
+  }) {
+    final nextCategories = categoryIds == null
+        ? state.calendarCategoryIds
+        : (categoryIds.toList(growable: false)..sort());
+    final nextProject = projectId ?? state.calendarProjectId;
+    final nextTag = tagId ?? state.calendarTagId;
+    final nextPriority = priority ?? state.calendarPriority;
+    state = state.copyWith(
+      calendarCategoryIds: nextCategories,
+      calendarProjectId: nextProject,
+      calendarTagId: nextTag,
+      calendarPriority: nextPriority,
+    );
+    if (nextCategories.isEmpty) {
+      _preferences.remove(_calendarCategoryIdsKey);
+    } else {
+      _preferences.setStringList(_calendarCategoryIdsKey, nextCategories);
+    }
+    if (nextProject == '全部') {
+      _preferences.remove(_calendarProjectIdKey);
+    } else {
+      _preferences.setString(_calendarProjectIdKey, nextProject);
+    }
+    if (nextTag == '全部') {
+      _preferences.remove(_calendarTagIdKey);
+    } else {
+      _preferences.setString(_calendarTagIdKey, nextTag);
+    }
+    if (nextPriority == '全部') {
+      _preferences.remove(_calendarPriorityKey);
+    } else {
+      _preferences.setString(_calendarPriorityKey, nextPriority);
+    }
+  }
 }
 
 final appPreferencesProvider =
@@ -134,6 +195,10 @@ const _completedModeKey = 'tasks.completed_mode';
 const _showLunarKey = 'calendar.show_lunar';
 const _showHolidaysKey = 'calendar.show_holidays';
 const _showObservancesKey = 'calendar.show_observances';
+const _calendarCategoryIdsKey = 'calendar.filter_categories';
+const _calendarProjectIdKey = 'calendar.filter_project';
+const _calendarTagIdKey = 'calendar.filter_tag';
+const _calendarPriorityKey = 'calendar.filter_priority';
 
 ThemeMode _themeMode(String? value) {
   return switch (value) {

@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../app/app_preferences.dart';
 import '../../application/navigation_controller.dart';
 import '../../application/external_calendar_controller.dart';
+import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
@@ -140,6 +141,254 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     return '${date.year}年${date.month}月${date.day}日 ';
   }
 
+  Future<void> _showCalendarFilterSheet(BuildContext context) async {
+    final store = ref.read(taskControllerProvider);
+    final organizer = ref.read(organizerControllerProvider);
+    final preferences = ref.read(appPreferencesProvider);
+    var selectedCategories = preferences.calendarCategoryIds.toSet();
+    var selectedProject = preferences.calendarProjectId;
+    var selectedTag = preferences.calendarTagId;
+    var selectedPriority = preferences.calendarPriority;
+    final categories = store.categories;
+    final projects = store.projects;
+    final allTags = organizer.tags
+        .where((tag) => !tag.deleted)
+        .toList(growable: false);
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final projectTags = allTags
+              .where(
+                (tag) =>
+                    selectedProject == '全部' || tag.projectId == selectedProject,
+              )
+              .toList(growable: false);
+          if (selectedTag != '全部' &&
+              !projectTags.any((tag) => tag.id == selectedTag)) {
+            selectedTag = '全部';
+          }
+          final palette = QhPalette.of(context);
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.lg,
+                      QhSpacing.sm,
+                      QhSpacing.xs,
+                      QhSpacing.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '筛选',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '关闭筛选',
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(Symbols.close_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: palette.line),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.lg,
+                        QhSpacing.md,
+                        QhSpacing.lg,
+                        QhSpacing.md,
+                      ),
+                      children: [
+                        _FilterSheetSection(
+                          title: '来源/分类',
+                          children: [
+                            ChoiceChip(
+                              key: const ValueKey('calendar-filter-all'),
+                              label: const Text('全部来源'),
+                              selected: selectedCategories.isEmpty,
+                              onSelected: (_) => setSheetState(
+                                () => selectedCategories = <String>{},
+                              ),
+                            ),
+                            for (final category in categories)
+                              ChoiceChip(
+                                key: ValueKey(
+                                  'calendar-filter-category-${category.id}',
+                                ),
+                                avatar: Text(category.icon),
+                                label: Text(category.name),
+                                selected: selectedCategories.contains(
+                                  category.id,
+                                ),
+                                onSelected: (_) {
+                                  final next = {...selectedCategories};
+                                  if (next.contains(category.id)) {
+                                    next.remove(category.id);
+                                  } else {
+                                    next.add(category.id);
+                                  }
+                                  if (categories.isNotEmpty &&
+                                      next.containsAll(
+                                        categories.map((item) => item.id),
+                                      )) {
+                                    next.clear();
+                                  }
+                                  setSheetState(
+                                    () => selectedCategories = next,
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: QhSpacing.md),
+                        _FilterSheetSection(
+                          title: '清单',
+                          children: [
+                            ChoiceChip(
+                              key: const ValueKey(
+                                'calendar-filter-project-all',
+                              ),
+                              label: const Text('全部清单'),
+                              selected: selectedProject == '全部',
+                              onSelected: (_) => setSheetState(() {
+                                selectedProject = '全部';
+                                selectedTag = '全部';
+                              }),
+                            ),
+                            for (final project in projects)
+                              ChoiceChip(
+                                key: ValueKey(
+                                  'calendar-filter-project-${project.id}',
+                                ),
+                                label: Text(project.name),
+                                selected: selectedProject == project.id,
+                                onSelected: (_) => setSheetState(() {
+                                  selectedProject = project.id;
+                                  if (selectedTag != '全部' &&
+                                      !allTags.any(
+                                        (tag) =>
+                                            tag.id == selectedTag &&
+                                            tag.projectId == project.id,
+                                      )) {
+                                    selectedTag = '全部';
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
+                        if (projectTags.isNotEmpty) ...[
+                          const SizedBox(height: QhSpacing.md),
+                          _FilterSheetSection(
+                            title: '标签',
+                            children: [
+                              ChoiceChip(
+                                key: const ValueKey('calendar-filter-tag-all'),
+                                label: const Text('全部标签'),
+                                selected: selectedTag == '全部',
+                                onSelected: (_) =>
+                                    setSheetState(() => selectedTag = '全部'),
+                              ),
+                              for (final tag in projectTags)
+                                ChoiceChip(
+                                  key: ValueKey(
+                                    'calendar-filter-tag-${tag.id}',
+                                  ),
+                                  label: Text('#${tag.name}'),
+                                  selected: selectedTag == tag.id,
+                                  onSelected: (_) =>
+                                      setSheetState(() => selectedTag = tag.id),
+                                ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: QhSpacing.md),
+                        _FilterSheetSection(
+                          title: '优先级',
+                          children: [
+                            ChoiceChip(
+                              label: const Text('全部优先级'),
+                              selected: selectedPriority == '全部',
+                              onSelected: (_) =>
+                                  setSheetState(() => selectedPriority = '全部'),
+                            ),
+                            for (final priority in TaskPriority.values)
+                              ChoiceChip(
+                                label: Text(priority.label),
+                                selected:
+                                    selectedPriority == priority.wireValue,
+                                onSelected: (_) => setSheetState(
+                                  () => selectedPriority = priority.wireValue,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: palette.line),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.md,
+                      QhSpacing.xs,
+                      QhSpacing.md,
+                      QhSpacing.sm,
+                    ),
+                    child: Row(
+                      children: [
+                        TextButton(
+                          key: const ValueKey('calendar-filter-clear'),
+                          onPressed: () => setSheetState(() {
+                            selectedCategories = <String>{};
+                            selectedProject = '全部';
+                            selectedTag = '全部';
+                            selectedPriority = '全部';
+                          }),
+                          child: const Text('清除筛选'),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          key: const ValueKey('calendar-filter-apply'),
+                          onPressed: () => Navigator.of(sheetContext).pop(true),
+                          child: const Text('应用'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (result != true || !mounted) return;
+    ref
+        .read(appPreferencesProvider.notifier)
+        .setCalendarFilter(
+          categoryIds: selectedCategories,
+          projectId: selectedProject,
+          tagId: selectedTag,
+          priority: selectedPriority,
+        );
+  }
+
   List<ExternalEvent> _eventsOn(DateTime date) {
     return _events.where((event) => event.covers(date)).toList(growable: false);
   }
@@ -170,6 +419,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       });
     }
     final store = ref.watch(taskControllerProvider);
+    final organizer = ref.watch(organizerControllerProvider);
+    final preferences = ref.watch(appPreferencesProvider);
     _events = ref.watch(externalEventsProvider).events;
     final today = dateOnly(DateTime.now());
     late DateTime rangeStart;
@@ -204,9 +455,39 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       start: rangeStart,
       end: rangeEnd,
     );
+    final selectedTagName = organizer.tags
+        .where((tag) => tag.id == preferences.calendarTagId)
+        .map((tag) => tag.name)
+        .firstOrNull;
+    bool matchesCalendarFilter(Task task) {
+      if (preferences.calendarCategoryIds.isNotEmpty &&
+          !preferences.calendarCategoryIds.contains(task.categoryId)) {
+        return false;
+      }
+      if (preferences.calendarProjectId != '全部' &&
+          task.projectId != preferences.calendarProjectId) {
+        return false;
+      }
+      if (preferences.calendarTagId != '全部') {
+        final matchesTag =
+            task.labels.contains(preferences.calendarTagId) ||
+            (selectedTagName != null &&
+                task.labels.any(
+                  (label) =>
+                      label.toLowerCase() == selectedTagName.toLowerCase(),
+                ));
+        if (!matchesTag) return false;
+      }
+      if (preferences.calendarPriority != '全部' &&
+          task.priority.wireValue != preferences.calendarPriority) {
+        return false;
+      }
+      return true;
+    }
+
     final tasksByDate = <DateTime, List<Task>>{};
     for (final task in projected) {
-      if (task.completed) continue;
+      if (task.completed || !matchesCalendarFilter(task)) continue;
       final start = task.dueDate ?? task.endDate;
       if (start == null) continue;
       final first = dateOnly(start);
@@ -226,11 +507,25 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       });
     }
     final selectedTasks = tasksByDate[_selectedDate] ?? const <Task>[];
+    final activeFilterCount =
+        (preferences.calendarCategoryIds.isNotEmpty ? 1 : 0) +
+        (preferences.calendarProjectId != '全部' ? 1 : 0) +
+        (preferences.calendarTagId != '全部' ? 1 : 0) +
+        (preferences.calendarPriority != '全部' ? 1 : 0);
     return Column(
       children: [
         QhPageHeader(
           title: '日历',
           actions: [
+            IconButton(
+              tooltip: '筛选日程',
+              onPressed: () => _showCalendarFilterSheet(context),
+              icon: Badge(
+                isLabelVisible: activeFilterCount > 0,
+                label: Text('$activeFilterCount'),
+                child: const Icon(Symbols.filter_list_rounded),
+              ),
+            ),
             IconButton(
               tooltip: '外部日历',
               onPressed: () => context.push('/external-calendars'),
@@ -1302,6 +1597,29 @@ class _ExternalEventCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FilterSheetSection extends StatelessWidget {
+  const _FilterSheetSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: QhSpacing.xs),
+        Wrap(
+          spacing: QhSpacing.xs,
+          runSpacing: QhSpacing.xs,
+          children: children,
+        ),
+      ],
     );
   }
 }
