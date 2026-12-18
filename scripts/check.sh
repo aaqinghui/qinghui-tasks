@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+export PUB_HOSTED_URL="https://pub.dev"
+
 files="lib test"
 if [ -d tool ]; then
   files="$files tool"
