@@ -1,0 +1,112 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+class ReminderEntry {
+  const ReminderEntry({
+    required this.id,
+    required this.taskId,
+    required this.taskVersion,
+    required this.triggerAtUtcMs,
+    required this.title,
+    required this.body,
+  });
+
+  final String id;
+  final String taskId;
+  final int taskVersion;
+  final int triggerAtUtcMs;
+  final String title;
+  final String body;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'taskId': taskId,
+    'taskVersion': taskVersion,
+    'triggerAtUtcMs': triggerAtUtcMs,
+    'title': title,
+    'body': body,
+  };
+}
+
+class NativeTaskCommand {
+  const NativeTaskCommand({
+    required this.commandId,
+    required this.type,
+    required this.taskId,
+    this.expectedVersion,
+    required this.issuedAtMs,
+  });
+
+  factory NativeTaskCommand.fromJson(Map<String, dynamic> json) {
+    return NativeTaskCommand(
+      commandId: json['commandId'] as String,
+      type: json['type'] as String,
+      taskId: json['taskId'] as String,
+      expectedVersion: json['expectedVersion'] as int?,
+      issuedAtMs: json['issuedAtMs'] as int? ?? 0,
+    );
+  }
+
+  final String commandId;
+  final String type;
+  final String taskId;
+  final int? expectedVersion;
+  final int issuedAtMs;
+}
+
+class NativeSurfaces {
+  NativeSurfaces({MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel('qinghui/native_surfaces');
+
+  final MethodChannel _channel;
+
+  Future<Map<String, dynamic>> syncReminders(
+    List<ReminderEntry> plan, {
+    bool requestPermission = false,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<String>('syncReminders', {
+        'plan': jsonEncode(plan.map((entry) => entry.toJson()).toList()),
+        'requestPermission': requestPermission,
+      });
+      if (result == null) return const {'scheduled': 0};
+      return Map<String, dynamic>.from(jsonDecode(result) as Map);
+    } on MissingPluginException {
+      return const {'scheduled': 0, 'unsupported': true};
+    } on PlatformException {
+      return const {'scheduled': 0, 'failed': true};
+    }
+  }
+
+  Future<List<NativeTaskCommand>> consumeTaskCommands() async {
+    try {
+      final result = await _channel.invokeMethod<String>('consumeTaskCommands');
+      if (result == null || result.isEmpty) return const [];
+      final values = jsonDecode(result) as List<dynamic>;
+      return values
+          .map(
+            (value) => NativeTaskCommand.fromJson(
+              Map<String, dynamic>.from(value as Map),
+            ),
+          )
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<void> ackTaskCommand(String commandId) async {
+    try {
+      await _channel.invokeMethod<void>('ackTaskCommand', {
+        'commandId': commandId,
+      });
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+}

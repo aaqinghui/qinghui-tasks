@@ -115,4 +115,39 @@ void main() {
     expect(reopened.reminders.single.minuteOfDay, 540);
     expect(second.integrityCheck(), 'ok');
   });
+
+  test('native completion is receipted and replayed only once', () {
+    final task = repository.createTask(const TaskDraft(title: '从通知完成'));
+
+    final first = repository.applyNativeCommand(
+      commandId: 'command-0001',
+      type: 'complete',
+      taskId: task.id,
+      expectedVersion: task.version,
+      issuedAt: 100,
+    );
+    final replay = repository.applyNativeCommand(
+      commandId: 'command-0001',
+      type: 'complete',
+      taskId: task.id,
+      expectedVersion: task.version,
+      issuedAt: 100,
+    );
+
+    expect(first.status, 'applied');
+    expect(first.version, 2);
+    expect(replay.version, 2);
+    expect(repository.findById(task.id)!.version, 2);
+    expect(repository.pendingMutations(), hasLength(2));
+    expect(
+      () => repository.applyNativeCommand(
+        commandId: 'command-0001',
+        type: 'snooze',
+        taskId: task.id,
+        expectedVersion: task.version,
+        issuedAt: 100,
+      ),
+      throwsA(isA<NativeCommandConflictException>()),
+    );
+  });
 }

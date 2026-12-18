@@ -110,6 +110,24 @@ class TaskController extends Notifier<TaskStoreState> {
     state = _read();
     return task;
   }
+
+  NativeCommandResult applyNativeCommand({
+    required String commandId,
+    required String type,
+    required String taskId,
+    required int? expectedVersion,
+    required int issuedAt,
+  }) {
+    final result = _repository.applyNativeCommand(
+      commandId: commandId,
+      type: type,
+      taskId: taskId,
+      expectedVersion: expectedVersion,
+      issuedAt: issuedAt,
+    );
+    state = _read();
+    return result;
+  }
 }
 
 final taskControllerProvider = NotifierProvider<TaskController, TaskStoreState>(

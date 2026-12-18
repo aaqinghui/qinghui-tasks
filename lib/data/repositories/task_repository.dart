@@ -241,6 +241,76 @@ class TaskRepository {
     );
   }
 
+  NativeCommandResult applyNativeCommand({
+    required String commandId,
+    required String type,
+    required String taskId,
+    required int? expectedVersion,
+    required int issuedAt,
+  }) {
+    final payloadHash = '$type:$taskId:$expectedVersion:$issuedAt';
+    return _database.transaction(() {
+      final existing = _db.select(
+        'SELECT payload_hash, result_json FROM command_receipts WHERE command_id = ?',
+        [commandId],
+      );
+      if (existing.isNotEmpty) {
+        if (existing.single['payload_hash'] != payloadHash) {
+          throw const NativeCommandConflictException('命令 ID 对应的内容不一致');
+        }
+        return NativeCommandResult.fromJson(
+          jsonDecode(existing.single['result_json'] as String)
+              as Map<String, dynamic>,
+        );
+      }
+
+      final task = findById(taskId);
+      NativeCommandResult result;
+      if (task == null || task.deleted || task.purged) {
+        result = const NativeCommandResult(
+          status: 'rejected',
+          reason: '任务已删除或不存在',
+        );
+      } else if (expectedVersion != null && task.version > expectedVersion) {
+        if (type == 'complete' && !task.completed) {
+          setCompleted(task.id, true);
+          result = NativeCommandResult(
+            status: 'applied',
+            taskId: task.id,
+            version: task.version + 1,
+          );
+        } else {
+          result = const NativeCommandResult(status: 'stale', reason: '任务已经变化');
+        }
+      } else if (type == 'complete') {
+        final updated = task.completed ? task : setCompleted(task.id, true);
+        result = NativeCommandResult(
+          status: 'applied',
+          taskId: updated.id,
+          version: updated.version,
+        );
+      } else if (type == 'snooze') {
+        result = NativeCommandResult(status: 'applied', taskId: task.id);
+      } else {
+        result = const NativeCommandResult(
+          status: 'rejected',
+          reason: '不支持的命令',
+        );
+      }
+
+      _db.execute(
+        'INSERT INTO command_receipts(command_id, payload_hash, result_json, created_at) VALUES (?, ?, ?, ?)',
+        [
+          commandId,
+          payloadHash,
+          jsonEncode(result.toJson()),
+          _clock().toUtc().millisecondsSinceEpoch,
+        ],
+      );
+      return result;
+    });
+  }
+
   List<Map<String, Object?>> pendingMutations() {
     return _db
         .select(
@@ -534,4 +604,43 @@ class TaskValidationException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class NativeCommandConflictException implements Exception {
+  const NativeCommandConflictException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class NativeCommandResult {
+  const NativeCommandResult({
+    required this.status,
+    this.taskId,
+    this.version,
+    this.reason,
+  });
+
+  factory NativeCommandResult.fromJson(Map<String, dynamic> json) {
+    return NativeCommandResult(
+      status: json['status'] as String? ?? 'rejected',
+      taskId: json['taskId'] as String?,
+      version: json['version'] as int?,
+      reason: json['reason'] as String?,
+    );
+  }
+
+  final String status;
+  final String? taskId;
+  final int? version;
+  final String? reason;
+
+  Map<String, Object?> toJson() => {
+    'status': status,
+    if (taskId != null) 'taskId': taskId,
+    if (version != null) 'version': version,
+    if (reason != null) 'reason': reason,
+  };
 }
