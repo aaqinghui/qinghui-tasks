@@ -1,0 +1,213 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_symbols_icons/symbols.dart';
+
+import '../../application/task_controller.dart';
+import '../../data/backup/backup_service.dart';
+import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_theme.dart';
+import '../../platform/document_gateway.dart';
+
+class BackupPage extends ConsumerStatefulWidget {
+  const BackupPage({super.key});
+
+  @override
+  ConsumerState<BackupPage> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends ConsumerState<BackupPage> {
+  bool _working = false;
+  String _message = '';
+  bool _error = false;
+
+  Future<void> _export() async {
+    if (_working) return;
+    setState(() {
+      _working = true;
+      _message = '';
+      _error = false;
+    });
+    try {
+      final service = BackupService(ref.read(taskRepositoryProvider));
+      final json = service.exportJson();
+      final now = DateTime.now();
+      final name =
+          'qinghui-tasks-${now.year}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.day.toString().padLeft(2, '0')}.json';
+      final target = await const DocumentGateway().exportText(
+        suggestedName: name,
+        content: json,
+      );
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _message = target == null ? '已取消导出' : '备份已导出：$target';
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _error = true;
+        _message = error.toString();
+      });
+    }
+  }
+
+  Future<void> _import() async {
+    if (_working) return;
+    setState(() {
+      _working = true;
+      _message = '';
+      _error = false;
+    });
+    try {
+      final raw = await const DocumentGateway().pickText();
+      if (raw == null) {
+        if (mounted) {
+          setState(() {
+            _working = false;
+            _message = '已取消导入';
+          });
+        }
+        return;
+      }
+      final service = BackupService(ref.read(taskRepositoryProvider));
+      final preview = service.decode(raw);
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('导入个人备份？'),
+          content: Text(
+            '文件包含 ${preview.tasks.length} 个任务。'
+            '已有相同 ID 的任务会跳过，新任务会在本机排队等待同步。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('导入'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) {
+        if (mounted) {
+          setState(() {
+            _working = false;
+            _message = '已取消导入';
+          });
+        }
+        return;
+      }
+      final result = service.importJson(raw);
+      ref.read(taskControllerProvider.notifier).refresh();
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _message = '已导入 ${result.imported} 个任务，跳过 ${result.skipped} 个已存在任务';
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _error = true;
+        _message = error.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: () => Navigator.of(context).pop()),
+        title: const Text('个人备份'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          QhSpacing.md,
+          QhSpacing.sm,
+          QhSpacing.md,
+          QhSpacing.xxl,
+        ),
+        children: [
+          Material(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(QhRadii.lg),
+            child: Padding(
+              padding: const EdgeInsets.all(QhSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Symbols.backup_rounded, color: palette.primary),
+                      const SizedBox(width: QhSpacing.sm),
+                      Text(
+                        '清辉清单 JSON 备份',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: QhSpacing.sm),
+                  Text(
+                    '导出任务、子步骤、提醒、标签、项目、回收站和分类。账号令牌及模型密钥不会写入备份。',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: palette.mutedStrong,
+                    ),
+                  ),
+                  const SizedBox(height: QhSpacing.md),
+                  FilledButton.icon(
+                    onPressed: _working ? null : _export,
+                    icon: const Icon(Symbols.file_upload_rounded, size: 19),
+                    label: const Text('导出备份'),
+                  ),
+                  const SizedBox(height: QhSpacing.xs),
+                  OutlinedButton.icon(
+                    onPressed: _working ? null : _import,
+                    icon: const Icon(Symbols.file_download_rounded, size: 19),
+                    label: const Text('从备份导入'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_working)
+            const Padding(
+              padding: EdgeInsets.only(top: QhSpacing.lg),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          if (_message.isNotEmpty) ...[
+            const SizedBox(height: QhSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(QhSpacing.sm),
+              decoration: BoxDecoration(
+                color: _error ? palette.redSoft : palette.greenSoft,
+                borderRadius: BorderRadius.circular(QhRadii.md),
+              ),
+              child: Text(
+                _message,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: _error ? palette.highRed : palette.green,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: QhSpacing.lg),
+          Text(
+            'Android 使用系统文件选择器；iOS、鸿蒙及无头平台尚未接入原生适配时，本页会明确提示不可用。',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+          ),
+        ],
+      ),
+    );
+  }
+}

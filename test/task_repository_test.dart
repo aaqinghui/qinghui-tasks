@@ -87,6 +87,10 @@ void main() {
     expect(repository.listTrash(), isEmpty);
     expect(repository.findById(created.id), isNotNull);
     expect(repository.findById(created.id)!.purged, isTrue);
+    expect(
+      repository.pendingMutations().map((mutation) => mutation['operation']),
+      ['upsert', 'delete', 'restore', 'delete'],
+    );
   });
 
   test('persists tasks and child entities across database reopen', () {
@@ -150,4 +154,144 @@ void main() {
       throwsA(isA<NativeCommandConflictException>()),
     );
   });
+
+  test(
+    'creates projects locally without emitting an unsupported task mutation',
+    () {
+      repository.createProject(name: '个人项目');
+
+      expect(repository.listProjects().map((item) => item.name), [
+        '收集箱',
+        '个人项目',
+      ]);
+      expect(repository.pendingMutations(), isEmpty);
+      expect(
+        () => repository.createProject(name: '个人项目'),
+        throwsA(isA<TaskValidationException>()),
+      );
+    },
+  );
+
+  test('applies remote task pages without creating outbox mutations', () {
+    repository.applyRemotePage([
+      {
+        'revision': 5,
+        'entityType': 'task',
+        'entityId': 'remote-1',
+        'entityVersion': 2,
+        'entity': {
+          'id': 'remote-1',
+          'title': '从服务端拉取',
+          'note': '离线同步',
+          'projectId': 'inbox',
+          'categoryId': 'work',
+          'status': 'open',
+          'priority': 'medium',
+          'pinned': false,
+          'dueDate': '2026-12-20',
+          'dueTime': '15:00',
+          'timezone': 'Asia/Shanghai',
+          'sortOrder': 0,
+          'createdAt': '2026-12-19T00:00:00Z',
+          'updatedAt': '2026-12-19T01:00:00Z',
+          'version': 2,
+          'checklistItems': [
+            {
+              'id': 'check-remote',
+              'title': '远程步骤',
+              'completed': false,
+              'sortOrder': 0,
+            },
+          ],
+          'reminderTimes': ['14:30'],
+          'tagNames': ['同步'],
+        },
+      },
+    ], 5);
+
+    final task = repository.findById('remote-1')!;
+    final state = repository.readSyncState();
+    expect(task.title, '从服务端拉取');
+    expect(task.dirty, isFalse);
+    expect(task.version, 2);
+    expect(task.dueTimeMinutes, 15 * 60);
+    expect(task.checklistItems.single.title, '远程步骤');
+    expect(task.reminders.single.minuteOfDay, 14 * 60 + 30);
+    expect(task.labels, ['同步']);
+    expect(repository.pendingMutations(), isEmpty);
+    expect(state.lastRevision, 5);
+  });
+
+  test('keeps pending local edits when a remote page contains the same id', () {
+    final local = repository.createTask(
+      const TaskDraft(title: '本地新修改'),
+      id: 'shared-task',
+    );
+
+    repository.applyRemotePage([
+      {
+        'revision': 8,
+        'entityType': 'task',
+        'entityId': local.id,
+        'entityVersion': 4,
+        'entity': {
+          'id': local.id,
+          'title': '服务端旧值',
+          'projectId': 'inbox',
+          'status': 'open',
+          'version': 4,
+        },
+      },
+    ], 8);
+
+    expect(repository.findById(local.id)!.title, '本地新修改');
+    expect(repository.pendingMutations(), hasLength(1));
+    expect(repository.readSyncState().lastRevision, 8);
+  });
+
+  test(
+    'resolves conflicts by keeping local or applying the server snapshot',
+    () {
+      final local = repository.createTask(const TaskDraft(title: '本地版本'));
+      final mutationId =
+          repository.pendingMutations().single['mutation_id'] as String;
+      repository.markMutationConflict(mutationId, {
+        'id': local.id,
+        'title': '服务端版本',
+        'projectId': 'inbox',
+        'categoryId': 'life',
+        'status': 'open',
+        'priority': 'none',
+        'pinned': false,
+        'timezone': 'Asia/Shanghai',
+        'version': 4,
+        'updatedAt': '2026-12-19T02:00:00Z',
+      });
+      final conflict = repository.listConflicts().single;
+      repository.resolveConflictKeepingLocal(conflict.id);
+      expect(repository.findById(local.id)!.title, '本地版本');
+      expect(repository.pendingMutations().single['base_version'], 4);
+      expect(repository.listConflicts(), isEmpty);
+
+      final nextMutation =
+          repository.pendingMutations().single['mutation_id'] as String;
+      repository.markMutationConflict(nextMutation, {
+        'id': local.id,
+        'title': '服务端最终版本',
+        'projectId': 'inbox',
+        'categoryId': 'life',
+        'status': 'open',
+        'priority': 'none',
+        'pinned': false,
+        'timezone': 'Asia/Shanghai',
+        'version': 5,
+        'updatedAt': '2026-12-19T03:00:00Z',
+      });
+      final second = repository.listConflicts().single;
+      repository.resolveConflictWithServer(second.id);
+      expect(repository.findById(local.id)!.title, '服务端最终版本');
+      expect(repository.findById(local.id)!.dirty, isFalse);
+      expect(repository.listConflicts(), isEmpty);
+    },
+  );
 }

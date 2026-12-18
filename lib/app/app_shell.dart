@@ -6,6 +6,7 @@ import '../application/navigation_controller.dart';
 import '../application/task_controller.dart';
 import '../design/generated/qh_tokens.dart';
 import '../design/qh_theme.dart';
+import '../domain/models/task.dart';
 import '../domain/services/local_date.dart';
 import '../features/assistant/assistant_page.dart';
 import '../features/calendar/calendar_page.dart';
@@ -209,34 +210,47 @@ class _QinghuiDrawer extends ConsumerWidget {
                     selected: location.view == TaskView.all,
                     onTap: () => select(const TaskLocation.all()),
                   ),
-                  if (store.projects.any(
-                    (project) => project.id != 'inbox',
-                  )) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        QhSpacing.lg,
-                        QhSpacing.md,
-                        QhSpacing.lg,
-                        QhSpacing.xs,
-                      ),
-                      child: Text(
-                        '我的清单',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: palette.mutedStrong),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.lg,
+                      QhSpacing.md,
+                      QhSpacing.xs,
+                      QhSpacing.xs,
                     ),
-                    for (final project in store.projects.where(
-                      (project) => project.id != 'inbox',
-                    ))
-                      _DrawerEntry(
-                        icon: Symbols.folder_rounded,
-                        label: project.name,
-                        selected:
-                            location.view == TaskView.project &&
-                            location.projectId == project.id,
-                        onTap: () => select(TaskLocation.project(project.id)),
-                      ),
-                  ],
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '我的清单',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: palette.mutedStrong),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '新建清单',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () async {
+                            final project = await _createProject(context, ref);
+                            if (project != null && context.mounted) {
+                              select(TaskLocation.project(project.id));
+                            }
+                          },
+                          icon: const Icon(Symbols.add_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final project in store.projects.where(
+                    (project) => project.id != 'inbox',
+                  ))
+                    _DrawerEntry(
+                      icon: Symbols.folder_rounded,
+                      label: project.name,
+                      selected:
+                          location.view == TaskView.project &&
+                          location.projectId == project.id,
+                      onTap: () => select(TaskLocation.project(project.id)),
+                    ),
                 ],
               ),
             ),
@@ -254,6 +268,44 @@ class _QinghuiDrawer extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+Future<TaskProject?> _createProject(BuildContext context, WidgetRef ref) async {
+  final controller = TextEditingController();
+  final name = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('新建清单'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: '清单名称'),
+        onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+          child: const Text('创建'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (name == null || name.isEmpty) return null;
+  try {
+    return ref.read(taskControllerProvider.notifier).createProject(name);
+  } on Exception {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已有同名清单')));
+    }
+    return null;
   }
 }
 

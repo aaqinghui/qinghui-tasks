@@ -34,7 +34,7 @@ class SettingsHomePage extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(QhRadii.lg),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(QhRadii.lg),
-                    onTap: () => _showSyncSheet(context),
+                    onTap: () => context.push('/sync'),
                     child: Padding(
                       padding: const EdgeInsets.all(QhSpacing.md),
                       child: Row(
@@ -135,6 +135,13 @@ class SettingsHomePage extends ConsumerWidget {
               _SettingsGroup(
                 children: [
                   ListTile(
+                    leading: const Icon(Symbols.backup_rounded),
+                    title: const Text('个人备份'),
+                    subtitle: const Text('导出或导入本机 JSON 文件'),
+                    trailing: const Icon(Symbols.chevron_right_rounded),
+                    onTap: () => context.push('/backup'),
+                  ),
+                  ListTile(
                     leading: const Icon(Symbols.delete_rounded),
                     title: const Text('最近删除'),
                     subtitle: Text(
@@ -164,39 +171,6 @@ class SettingsHomePage extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-
-  void _showSyncSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            QhSpacing.lg,
-            QhSpacing.xs,
-            QhSpacing.lg,
-            QhSpacing.xl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('同步与备份', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: QhSpacing.sm),
-              Text(
-                '任务已经保存在本机 SQLite。HTTPS 增量同步和个人备份会在同步阶段接入，当前不会发起网络请求。',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: QhSpacing.md),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('知道了'),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

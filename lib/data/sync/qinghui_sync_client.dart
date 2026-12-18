@@ -1,0 +1,253 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+class SyncAuthSession {
+  const SyncAuthSession({
+    required this.token,
+    required this.workspaceId,
+    required this.revision,
+    required this.email,
+  });
+
+  final String token;
+  final String workspaceId;
+  final int revision;
+  final String email;
+}
+
+class SyncPullPage {
+  const SyncPullPage({
+    required this.changes,
+    required this.revision,
+    required this.hasMore,
+  });
+
+  final List<Map<String, dynamic>> changes;
+  final int revision;
+  final bool hasMore;
+}
+
+class SyncPushResult {
+  const SyncPushResult({
+    required this.revision,
+    required this.accepted,
+    required this.duplicates,
+  });
+
+  final int revision;
+  final List<String> accepted;
+  final List<String> duplicates;
+}
+
+class SyncConflictException implements Exception {
+  const SyncConflictException({
+    required this.revision,
+    required this.conflicts,
+  });
+
+  final int revision;
+  final List<Map<String, dynamic>> conflicts;
+
+  @override
+  String toString() => '有 ${conflicts.length} 个同步冲突等待处理';
+}
+
+class SyncApiException implements Exception {
+  const SyncApiException(this.message, {this.statusCode});
+
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
+}
+
+class QinghuiSyncClient {
+  QinghuiSyncClient({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+
+  static String normalizeServerUrl(String value) {
+    var normalized = value.trim();
+    if (normalized.isEmpty) {
+      throw const SyncApiException('请输入服务器地址');
+    }
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw const SyncApiException('服务器地址格式不正确');
+    }
+    final local =
+        uri.host == 'localhost' ||
+        uri.host == '127.0.0.1' ||
+        uri.host == '10.0.2.2';
+    if (uri.scheme != 'https' && !(uri.scheme == 'http' && local)) {
+      throw const SyncApiException('服务器必须使用 HTTPS；本机开发地址除外');
+    }
+    while (normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return normalized;
+  }
+
+  Future<SyncAuthSession> login({
+    required String serverUrl,
+    required String email,
+    required String password,
+    required String deviceId,
+    bool register = false,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _post(
+      Uri.parse('$base/v1/auth/${register ? 'register' : 'login'}'),
+      {
+        'email': email.trim(),
+        'password': password,
+        'displayName': email.split('@').first,
+        'deviceName': '清辉清单 Flutter',
+      },
+      deviceId: deviceId,
+    );
+    final token = response['token'] as String?;
+    final workspace = response['workspace'];
+    if (token == null || token.isEmpty || workspace is! Map) {
+      throw const SyncApiException('服务器返回的登录信息不完整');
+    }
+    return SyncAuthSession(
+      token: token,
+      workspaceId: workspace['id'] as String? ?? '',
+      revision: workspace['revision'] as int? ?? 0,
+      email: email.trim(),
+    );
+  }
+
+  Future<SyncPullPage> pull({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int sinceRevision,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _post(
+      Uri.parse('$base/v1/sync/pull'),
+      {'sinceRevision': sinceRevision, 'deviceId': deviceId, 'limit': 200},
+      token: token,
+      deviceId: deviceId,
+    );
+    final rawChanges = response['changes'];
+    return SyncPullPage(
+      changes: rawChanges is List
+          ? rawChanges
+                .whereType<Map>()
+                .map((value) => Map<String, dynamic>.from(value))
+                .toList(growable: false)
+          : const [],
+      revision: response['revision'] as int? ?? sinceRevision,
+      hasMore: response['hasMore'] == true,
+    );
+  }
+
+  Future<SyncPushResult> push({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int baseRevision,
+    required List<Map<String, Object?>> mutations,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final payload = {
+      'baseRevision': baseRevision,
+      'deviceId': deviceId,
+      'mutations': mutations
+          .map(
+            (row) => {
+              'mutationId': row['mutation_id'],
+              'entityType': row['entity_type'],
+              'entityId': row['entity_id'],
+              'op': row['operation'],
+              'baseVersion': row['base_version'],
+              'entity': jsonDecode(row['payload'] as String),
+            },
+          )
+          .toList(growable: false),
+    };
+    final response = await _post(
+      Uri.parse('$base/v1/sync/push'),
+      payload,
+      token: token,
+      deviceId: deviceId,
+      allowConflict: true,
+    );
+    if (response['error'] is Map) {
+      final conflicts = response['conflicts'];
+      throw SyncConflictException(
+        revision: response['revision'] as int? ?? baseRevision,
+        conflicts: conflicts is List
+            ? conflicts
+                  .whereType<Map>()
+                  .map((value) => Map<String, dynamic>.from(value))
+                  .toList(growable: false)
+            : const [],
+      );
+    }
+    return SyncPushResult(
+      revision: response['revision'] as int? ?? baseRevision,
+      accepted: _stringList(response['accepted']),
+      duplicates: _stringList(response['duplicates']),
+    );
+  }
+
+  Future<Map<String, dynamic>> _post(
+    Uri uri,
+    Map<String, Object?> body, {
+    String? token,
+    String? deviceId,
+    bool allowConflict = false,
+  }) async {
+    try {
+      final headers = <String, String>{
+        HttpHeaders.contentTypeHeader: 'application/json',
+        HttpHeaders.acceptHeader: 'application/json',
+      };
+      if (token != null) {
+        headers[HttpHeaders.authorizationHeader] = 'Bearer $token';
+      }
+      if (deviceId != null) headers['X-Device-Id'] = deviceId;
+      final response = await _client
+          .post(uri, headers: headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 25));
+      final decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return decoded;
+      }
+      if (allowConflict && response.statusCode == 409) {
+        return decoded;
+      }
+      final error = decoded['error'];
+      final message = error is Map
+          ? error['message'] as String? ?? '同步请求失败'
+          : '服务器返回 ${response.statusCode}';
+      throw SyncApiException(message, statusCode: response.statusCode);
+    } on SyncApiException {
+      rethrow;
+    } on SocketException {
+      throw const SyncApiException('无法连接服务器，请检查网络和地址');
+    } on FormatException {
+      throw const SyncApiException('服务器返回了无法识别的内容');
+    } on Exception catch (error) {
+      if (error.toString().contains('TimeoutException')) {
+        throw const SyncApiException('连接服务器超时');
+      }
+      throw SyncApiException('同步请求失败：$error');
+    }
+  }
+
+  List<String> _stringList(Object? value) {
+    return value is List
+        ? value.whereType<String>().toList(growable: false)
+        : [];
+  }
+}

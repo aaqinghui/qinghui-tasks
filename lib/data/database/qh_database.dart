@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   final Database raw;
   final String location;
@@ -44,6 +44,9 @@ class QhDatabase {
     transaction(() {
       if (current < 1) {
         _createVersionOne();
+      }
+      if (current < 2) {
+        _migrateToVersionTwo();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -172,6 +175,64 @@ class QhDatabase {
         payload_hash TEXT NOT NULL,
         result_json TEXT NOT NULL,
         created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  void _migrateToVersionTwo() {
+    raw.execute('DROP INDEX IF EXISTS outbox_pending_idx');
+    raw.execute('ALTER TABLE sync_outbox RENAME TO sync_outbox_v1');
+    raw.execute('''
+      CREATE TABLE sync_outbox (
+        mutation_id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation TEXT NOT NULL
+          CHECK(operation IN ('upsert', 'delete', 'restore')),
+        base_version INTEGER NOT NULL,
+        workspace_id TEXT NOT NULL DEFAULT 'local',
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(state IN ('pending', 'inflight', 'done', 'conflict')),
+        attempt_count INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    raw.execute('''
+      INSERT INTO sync_outbox(
+        mutation_id, entity_type, entity_id, operation, base_version,
+        workspace_id, payload, created_at, state, attempt_count
+      )
+      SELECT
+        mutation_id, entity_type, entity_id, operation, base_version,
+        workspace_id, payload, created_at, state, attempt_count
+      FROM sync_outbox_v1
+    ''');
+    raw.execute('DROP TABLE sync_outbox_v1');
+    raw.execute(
+      'CREATE INDEX outbox_pending_idx ON sync_outbox(state, created_at)',
+    );
+    raw.execute('''
+      CREATE TABLE sync_state (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        server_url TEXT NOT NULL DEFAULT '',
+        workspace_id TEXT NOT NULL DEFAULT '',
+        last_revision INTEGER NOT NULL DEFAULT 0,
+        last_sync_at INTEGER,
+        last_error TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+    raw.execute('INSERT OR IGNORE INTO sync_state(id) VALUES (1)');
+    raw.execute('''
+      CREATE TABLE sync_conflicts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        mutation_id TEXT NOT NULL DEFAULT '',
+        local_version INTEGER NOT NULL DEFAULT 0,
+        server_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(entity_type, entity_id, mutation_id)
       )
     ''');
   }

@@ -75,6 +75,12 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  TaskProject createProject(String name) {
+    final project = _repository.createProject(name: name);
+    state = _read();
+    return project;
+  }
+
   Task saveTask(Task task) {
     final saved = _repository.saveTask(task);
     state = _read();
