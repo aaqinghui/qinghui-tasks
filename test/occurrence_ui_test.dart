@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qinghui_tasks/app/app_preferences.dart';
+import 'package:qinghui_tasks/app/qinghui_app.dart';
+import 'package:qinghui_tasks/application/task_controller.dart';
+import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/domain/models/task.dart';
+import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/services/local_date.dart';
+import 'package:qinghui_tasks/domain/services/recurrence.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> _pumpApp(WidgetTester tester, QhDatabase database) async {
+  tester.view.physicalSize = const Size(1000, 1800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  SharedPreferences.setMockInitialValues({});
+  final preferences = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        qhDatabaseProvider.overrideWithValue(database),
+      ],
+      child: const QinghuiApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets(
+    'task list opens instance actions and the series editor can restore a skipped date',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final series = repository.createTask(
+        TaskDraft(
+          title: '每日站会',
+          dueDate: today,
+          dueTimeMinutes: 9 * 60,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: today,
+        ),
+      );
+
+      await _pumpApp(tester, database);
+      await tester.tap(find.text('每日站会'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('完成本次'), findsOneWidget);
+      expect(find.text('修改本次'), findsOneWidget);
+      expect(find.text('跳过本次'), findsOneWidget);
+      await tester.tap(find.text('跳过本次'));
+      await tester.pumpAndSettle();
+
+      final skipped = repository.findById(series.id)!;
+      final instances =
+          skipped.repeatConfig['instances'] as Map<String, dynamic>;
+      expect((instances[isoDate(today)] as Map)['deleted'], isTrue);
+
+      await tester.tap(find.byTooltip('打开清单导航'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('所有任务'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('每日站会'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('编辑任务'), findsOneWidget);
+      expect(find.text('已跳过 ${isoDate(today)}'), findsOneWidget);
+      await tester.tap(find.text('恢复本次'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('已跳过 ${isoDate(today)}'), findsNothing);
+      final restored = repository.findById(series.id)!;
+      expect(
+        (restored.repeatConfig['instances'] as Map?)?.isEmpty ?? true,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'calendar occurrence editor can clear an instance time to all-day',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final series = repository.createTask(
+        TaskDraft(
+          title: '晨间计划',
+          dueDate: today,
+          dueTimeMinutes: 9 * 60,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: today,
+        ),
+      );
+
+      await _pumpApp(tester, database);
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('切换日历视图'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('calendar-action-day')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('晨间计划'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('修改本次'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('修改本次实例'), findsOneWidget);
+      final allDayChip = find.widgetWithText(ChoiceChip, '全天');
+      expect(allDayChip, findsOneWidget);
+      await tester.tap(allDayChip);
+      await tester.pump();
+      await tester.tap(find.text('保存本次修改'));
+      await tester.pumpAndSettle();
+
+      final stored = repository.findById(series.id)!;
+      final instance =
+          (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+      expect(instance['time'], '');
+      final projected = RecurrenceProjector.projectRange(
+        [stored],
+        start: today,
+        end: today,
+      ).single;
+      expect(projected.dueTimeMinutes, isNull);
+    },
+  );
+}

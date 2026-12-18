@@ -463,7 +463,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   }
 
   void _openTask(Task task) {
-    showTaskEditor(context, task.id);
+    showTaskEntry(context, task);
   }
 
   void _toggleTask(Task task) {
@@ -573,6 +573,52 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   }
 
   void _showTaskActions(Task task) {
+    final store = ref.read(taskControllerProvider);
+    final location = ref.read(taskLocationProvider);
+    final today = dateOnly(DateTime.now());
+    final plannedTasks = location.view == TaskView.today
+        ? resolveDayPlanTasks(
+            items: ref.read(organizerControllerProvider).dayPlanFor(today),
+            tasks: store.tasks,
+            date: today,
+          )
+        : const <Task>[];
+    final planOrder = {
+      for (var index = 0; index < plannedTasks.length; index++)
+        _taskKey(plannedTasks[index]): index,
+    };
+    final scoped = _filterAndSort(
+      _mergePlanned(_scopeTasks(store.tasks, location, today), plannedTasks),
+      query: _query,
+      sort: _sort,
+      planOrder: location.view == TaskView.today ? planOrder : null,
+    );
+    final visibleOpen = scoped
+        .where((item) => item.status == TaskStatus.open)
+        .toList(growable: false);
+    final sectionKey = _visibleSectionKey(location, today, task);
+    final siblings =
+        task.occurrenceDate != null || planOrder.containsKey(_taskKey(task))
+        ? const <Task>[]
+        : visibleOpen
+              .where(
+                (item) =>
+                    item.occurrenceDate == null &&
+                    item.projectId == task.projectId &&
+                    !planOrder.containsKey(_taskKey(item)) &&
+                    item.pinned == task.pinned &&
+                    _visibleSectionKey(location, today, item) == sectionKey,
+              )
+              .toList(growable: false);
+    final siblingIndex = siblings.indexWhere((item) => item.id == task.id);
+    void move(int delta) {
+      final target = siblingIndex + delta;
+      if (siblingIndex < 0 || target < 0 || target >= siblings.length) return;
+      ref
+          .read(taskControllerProvider.notifier)
+          .moveTaskRelative(task.id, siblings[target].id, before: delta < 0);
+    }
+
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -630,6 +676,31 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                       .setPinned(task.id, !task.pinned);
                 },
               ),
+              if (_sort == _TaskSort.manual) ...[
+                ListTile(
+                  enabled: siblingIndex > 0,
+                  leading: const Icon(Symbols.arrow_upward_rounded),
+                  title: const Text('上移'),
+                  onTap: siblingIndex > 0
+                      ? () {
+                          Navigator.of(sheetContext).pop();
+                          move(-1);
+                        }
+                      : null,
+                ),
+                ListTile(
+                  enabled:
+                      siblingIndex >= 0 && siblingIndex < siblings.length - 1,
+                  leading: const Icon(Symbols.arrow_downward_rounded),
+                  title: const Text('下移'),
+                  onTap: siblingIndex >= 0 && siblingIndex < siblings.length - 1
+                      ? () {
+                          Navigator.of(sheetContext).pop();
+                          move(1);
+                        }
+                      : null,
+                ),
+              ],
               ListTile(
                 leading: Icon(
                   Symbols.delete_rounded,
@@ -649,6 +720,19 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         ),
       ),
     );
+  }
+
+  Object _visibleSectionKey(TaskLocation location, DateTime today, Task task) {
+    if (location.view == TaskView.upcoming ||
+        location.view == TaskView.all ||
+        _query.isNotEmpty) {
+      return task.dueDate == null
+          ? 'unscheduled'
+          : dateOnly(task.dueDate!).millisecondsSinceEpoch;
+    }
+    final overdue =
+        task.dueDate != null && dateOnly(task.dueDate!).isBefore(today);
+    return overdue ? 'overdue' : 'current';
   }
 
   List<Task> _scopeTasks(

@@ -159,7 +159,7 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
         _ReviewHeading(title: '本周已完成', count: group.completed.length),
         _ReviewGroup(
           items: group.completed,
-          onTap: (item) => showTaskEditor(context, item.task.id),
+          onTap: (item) => showTaskEntry(context, item.task),
         ),
       ],
       if (group.unfinished.isNotEmpty) ...[
@@ -169,7 +169,7 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
         ),
         _ReviewGroup(
           items: group.unfinished,
-          onTap: (item) => showTaskEditor(context, item.task.id),
+          onTap: (item) => showTaskEntry(context, item.task),
           onReschedule: (item) =>
               item.task.occurrenceDate == null && !item.task.completed
               ? () => _reschedule(item.task)
@@ -180,7 +180,7 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
         _ReviewHeading(title: '下周到期', count: group.nextDeadlines.length),
         _ReviewGroup(
           items: group.nextDeadlines,
-          onTap: (item) => showTaskEditor(context, item.task.id),
+          onTap: (item) => showTaskEntry(context, item.task),
         ),
       ],
     ];

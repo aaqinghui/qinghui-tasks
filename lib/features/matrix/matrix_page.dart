@@ -226,7 +226,7 @@ class _QuadrantSection extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(QhRadii.sm),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(QhRadii.sm),
-                      onTap: () => showTaskEditor(context, task.id),
+                      onTap: () => showTaskEntry(context, task),
                       child: Padding(
                         padding: const EdgeInsets.all(10),
                         child: Column(

@@ -24,6 +24,19 @@ Future<bool?> showTaskEditor(
   );
 }
 
+Future<void> showTaskEntry(BuildContext context, Task task) async {
+  final occurrenceDate = task.occurrenceDate;
+  if (occurrenceDate != null && occurrenceDate.isNotEmpty) {
+    await showTaskOccurrenceActions(
+      context,
+      taskId: task.id,
+      occurrenceDate: occurrenceDate,
+    );
+    return;
+  }
+  await showTaskEditor(context, task.id);
+}
+
 Future<void> showTaskOccurrenceActions(
   BuildContext context, {
   required String taskId,
@@ -40,15 +53,84 @@ Future<void> showTaskOccurrenceActions(
     await showTaskEditor(context, taskId, occurrenceDate: occurrenceDate);
     return;
   }
+  if (choice == 'edit_occurrence') {
+    await showTaskOccurrenceEditor(
+      context,
+      taskId: taskId,
+      occurrenceDate: occurrenceDate,
+    );
+    return;
+  }
   final task = ProviderScope.containerOf(context, listen: false)
       .read(taskControllerProvider)
       .tasks
       .where((item) => item.id == taskId)
       .firstOrNull;
   if (task == null) return;
-  ProviderScope.containerOf(context, listen: false)
-      .read(taskControllerProvider.notifier)
-      .setOccurrenceCompleted(taskId, occurrenceDate, choice == 'complete');
+  final controller = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(taskControllerProvider.notifier);
+  switch (choice) {
+    case 'skip':
+      controller.setOccurrenceOverride(taskId, occurrenceDate, const {
+        'deleted': true,
+      });
+      return;
+    case 'restore_skip':
+      controller.setOccurrenceOverride(taskId, occurrenceDate, {
+        'deleted': null,
+        'date': occurrenceDate,
+      });
+      return;
+    case 'complete':
+    case 'reopen':
+      controller.setOccurrenceCompleted(
+        taskId,
+        occurrenceDate,
+        choice == 'complete',
+      );
+      return;
+  }
+}
+
+Future<void> showTaskOccurrenceEditor(
+  BuildContext context, {
+  required String taskId,
+  required String occurrenceDate,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _TaskOccurrenceEditorSheet(
+      taskId: taskId,
+      occurrenceDate: occurrenceDate,
+    ),
+  );
+}
+
+Map<String, dynamic> _occurrenceState(Task task, String occurrenceDate) {
+  final instances = task.repeatConfig['instances'];
+  if (instances is! Map) return const {};
+  final raw = instances[occurrenceDate];
+  return raw is Map ? Map<String, dynamic>.from(raw) : const {};
+}
+
+bool _occurrenceSkipped(Map<String, dynamic> state) {
+  return state['deleted'] == true ||
+      (state.containsKey('date') && state['date'] == null);
+}
+
+int? _parseClockMinutes(Object? value) {
+  if (value is! String || value.isEmpty) return null;
+  final parts = value.split(':');
+  if (parts.length != 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return hour * 60 + minute;
 }
 
 class _TaskOccurrenceSheet extends ConsumerWidget {
@@ -68,6 +150,10 @@ class _TaskOccurrenceSheet extends ConsumerWidget {
         .where((item) => item.id == taskId)
         .firstOrNull;
     final palette = QhPalette.of(context);
+    final state = task == null
+        ? const <String, dynamic>{}
+        : _occurrenceState(task, occurrenceDate);
+    final skipped = _occurrenceSkipped(state);
     final completed =
         task != null &&
         (task.completed || task.completedOccurrences.contains(occurrenceDate));
@@ -95,7 +181,7 @@ class _TaskOccurrenceSheet extends ConsumerWidget {
               ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
             ),
             const SizedBox(height: QhSpacing.md),
-            if (task != null && !task.completed)
+            if (task != null && !task.completed && !skipped)
               ListTile(
                 leading: Icon(
                   completed
@@ -107,6 +193,28 @@ class _TaskOccurrenceSheet extends ConsumerWidget {
                 onTap: () => Navigator.of(
                   context,
                 ).pop(completed ? 'reopen' : 'complete'),
+              ),
+            if (task != null && !skipped)
+              ListTile(
+                leading: Icon(
+                  Symbols.edit_calendar_rounded,
+                  color: palette.primary,
+                ),
+                title: const Text('修改本次'),
+                subtitle: const Text('仅调整这一天的标题、日期或时间'),
+                onTap: () => Navigator.of(context).pop('edit_occurrence'),
+              ),
+            if (task != null)
+              ListTile(
+                leading: Icon(
+                  skipped ? Symbols.restore_rounded : Symbols.block_rounded,
+                  color: skipped ? palette.primary : palette.highRed,
+                ),
+                title: Text(skipped ? '恢复本次' : '跳过本次'),
+                subtitle: Text(skipped ? '重新纳入这个日期' : '系列保留，这一天不再出现'),
+                onTap: () => Navigator.of(
+                  context,
+                ).pop(skipped ? 'restore_skip' : 'skip'),
               ),
             ListTile(
               leading: Icon(
@@ -123,6 +231,235 @@ class _TaskOccurrenceSheet extends ConsumerWidget {
               onTap: () => Navigator.of(context).pop(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskOccurrenceEditorSheet extends ConsumerStatefulWidget {
+  const _TaskOccurrenceEditorSheet({
+    required this.taskId,
+    required this.occurrenceDate,
+  });
+
+  final String taskId;
+  final String occurrenceDate;
+
+  @override
+  ConsumerState<_TaskOccurrenceEditorSheet> createState() =>
+      _TaskOccurrenceEditorSheetState();
+}
+
+class _TaskOccurrenceEditorSheetState
+    extends ConsumerState<_TaskOccurrenceEditorSheet> {
+  final _titleController = TextEditingController();
+  final _noteController = TextEditingController();
+  DateTime? _date;
+  int? _timeMinutes;
+  int? _baseTimeMinutes;
+  bool _hasTimeOverride = false;
+  Task? _task;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    final task = ref
+        .read(taskControllerProvider)
+        .tasks
+        .where((item) => item.id == widget.taskId)
+        .firstOrNull;
+    _task = task;
+    if (task == null) return;
+    final state = _occurrenceState(task, widget.occurrenceDate);
+    _titleController.text = state['title'] as String? ?? task.title;
+    _noteController.text = state['note'] as String? ?? task.note;
+    _date =
+        parseIsoDate(state['date'] as String?) ??
+        DateTime.parse(widget.occurrenceDate);
+    _baseTimeMinutes = task.dueTimeMinutes;
+    _hasTimeOverride =
+        state.containsKey('time') || state.containsKey('dueTime');
+    _timeMinutes = _hasTimeOverride
+        ? (_parseClockMinutes(state['time']) ??
+              _parseClockMinutes(state['dueTime']))
+        : task.dueTimeMinutes;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final initial = _date ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => _date = dateOnly(picked));
+  }
+
+  Future<void> _pickTime() async {
+    final initial =
+        _timeMinutes ?? TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked != null) {
+      setState(() {
+        _timeMinutes = picked.hour * 60 + picked.minute;
+        _hasTimeOverride = true;
+      });
+    }
+  }
+
+  void _save() {
+    final task = _task;
+    if (task == null) return;
+    final title = _titleController.text.trim();
+    if (title.isEmpty) return;
+    final date = _date ?? DateTime.parse(widget.occurrenceDate);
+    final selectedDate = isoDate(date);
+    final selectedTime = _timeMinutes == null
+        ? ''
+        : formatWallTime(_timeMinutes!);
+    final baseTime = _baseTimeMinutes == null
+        ? ''
+        : formatWallTime(_baseTimeMinutes!);
+    final String? timeOverride;
+    if (!_hasTimeOverride || selectedTime == baseTime) {
+      timeOverride = null;
+    } else {
+      timeOverride = selectedTime;
+    }
+    final state = _occurrenceState(task, widget.occurrenceDate);
+    final patch = <String, Object?>{
+      'title': title == task.title ? null : title,
+      'note': _noteController.text.trim() == task.note
+          ? null
+          : _noteController.text.trim(),
+      'date': selectedDate == widget.occurrenceDate ? null : selectedDate,
+      'time': timeOverride,
+      if (state.containsKey('dueTime')) 'dueTime': null,
+    };
+    ref
+        .read(taskControllerProvider.notifier)
+        .setOccurrenceOverride(widget.taskId, widget.occurrenceDate, patch);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final task = _task;
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: QhMotionMs.quickMs),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Material(
+        color: palette.surface,
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.lg,
+              QhSpacing.md,
+              QhSpacing.lg,
+              QhSpacing.lg,
+            ),
+            child: task == null
+                ? const Text('任务已不存在')
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '修改本次实例',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      Text(
+                        '只影响 ${widget.occurrenceDate} 这一天',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: palette.mutedStrong,
+                        ),
+                      ),
+                      const SizedBox(height: QhSpacing.md),
+                      TextField(
+                        controller: _titleController,
+                        decoration: const InputDecoration(hintText: '任务标题'),
+                      ),
+                      const SizedBox(height: QhSpacing.sm),
+                      TextField(
+                        controller: _noteController,
+                        minLines: 2,
+                        maxLines: 4,
+                        decoration: const InputDecoration(hintText: '本次备注'),
+                      ),
+                      const SizedBox(height: QhSpacing.md),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(
+                              Symbols.calendar_today_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _date == null ? '选择日期' : isoDate(_date!),
+                            ),
+                            onPressed: _pickDate,
+                          ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Symbols.schedule_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _timeMinutes == null
+                                  ? '选择时间'
+                                  : formatWallTime(_timeMinutes!),
+                            ),
+                            onPressed: _pickTime,
+                          ),
+                          ChoiceChip(
+                            label: const Text('全天'),
+                            selected: _hasTimeOverride && _timeMinutes == null,
+                            onSelected: (_) => setState(() {
+                              _timeMinutes = null;
+                              _hasTimeOverride = true;
+                            }),
+                          ),
+                          ChoiceChip(
+                            label: const Text('沿用系列'),
+                            selected: !_hasTimeOverride,
+                            onSelected: (_) => setState(() {
+                              _timeMinutes = _baseTimeMinutes;
+                              _hasTimeOverride = false;
+                            }),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      FilledButton(
+                        onPressed: _save,
+                        child: const Text('保存本次修改'),
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -147,6 +484,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late String _categoryId;
   late TaskPriority _priority;
   late bool _pinned;
+  String? _parentId;
   DateTime? _dueDate;
   int? _dueTimeMinutes;
   DateTime? _deadlineDate;
@@ -156,6 +494,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   Map<String, dynamic> _repeatConfig = const {};
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
+  late List<TaskReminder> _reminders;
   String? _error;
   bool _initialized = false;
   bool _dirty = false;
@@ -177,8 +516,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _categoryId = 'life';
       _priority = TaskPriority.none;
       _pinned = false;
+      _parentId = null;
       _labels = [];
       _checklist = [];
+      _reminders = [];
     } else {
       _titleController = TextEditingController(text: task.title);
       _noteController = TextEditingController(text: task.note);
@@ -187,6 +528,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _categoryId = task.categoryId;
       _priority = task.priority;
       _pinned = task.pinned;
+      _parentId = task.parentId;
       _dueDate = task.dueDate;
       _dueTimeMinutes = task.dueTimeMinutes;
       _deadlineDate = task.deadlineDate;
@@ -196,6 +538,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _repeatConfig = Map<String, dynamic>.from(task.repeatConfig);
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
+      _reminders = List.of(task.reminders);
     }
     _initialized = true;
   }
@@ -218,6 +561,46 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
 
   void _markDirty() {
     if (!_dirty) setState(() => _dirty = true);
+  }
+
+  List<(String, Map<String, dynamic>)> get _instanceEntries {
+    final raw = _repeatConfig['instances'];
+    if (raw is! Map) return const [];
+    final entries = <(String, Map<String, dynamic>)>[];
+    for (final entry in raw.entries) {
+      if (entry.value is! Map) continue;
+      entries.add((
+        entry.key.toString(),
+        Map<String, dynamic>.from(entry.value as Map),
+      ));
+    }
+    entries.sort((left, right) => left.$1.compareTo(right.$1));
+    return entries;
+  }
+
+  void _updateInstanceOverride(String date, {required bool skipped}) {
+    final current = _instanceEntries
+        .where((entry) => entry.$1 == date)
+        .map((entry) => entry.$2)
+        .firstOrNull;
+    if (current == null) return;
+    final patch = <String, Object?>{};
+    if (skipped) {
+      patch['deleted'] = null;
+      patch['date'] = null;
+    } else {
+      for (final key in current.keys) {
+        if (key != 'completed') patch[key] = null;
+      }
+    }
+    if (patch.isEmpty) return;
+    final updated = ref
+        .read(taskControllerProvider.notifier)
+        .setOccurrenceOverride(widget.taskId, date, patch);
+    if (!mounted) return;
+    setState(() {
+      _repeatConfig = Map<String, dynamic>.from(updated.repeatConfig);
+    });
   }
 
   Future<void> _pickDate() async {
@@ -348,6 +731,41 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     });
   }
 
+  Future<void> _addReminder() async {
+    if (_dueDate == null) {
+      setState(() => _error = '请先设置任务日期，再添加提醒');
+      return;
+    }
+    final initial = ((_dueTimeMinutes ?? 9 * 60) - 10).clamp(0, 1439);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    final minutes = picked.hour * 60 + picked.minute;
+    if (_reminders.any(
+      (item) => item.minuteOfDay == minutes && item.anchor == 'scheduled',
+    )) {
+      return;
+    }
+    setState(() {
+      _reminders = [
+        ..._reminders,
+        TaskReminder(
+          id: const Uuid().v4(),
+          minuteOfDay: minutes,
+          anchor: 'scheduled',
+        ),
+      ];
+      _error = null;
+      _dirty = true;
+    });
+  }
+
   void _save() {
     final task = _task;
     if (task == null) {
@@ -369,6 +787,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               url: _urlController.text,
               projectId: _projectId,
               categoryId: _categoryId,
+              parentId: _parentId,
               priority: _priority,
               pinned: _pinned,
               dueDate: _dueDate,
@@ -376,6 +795,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               deadlineDate: _deadlineDate,
               labels: _labels,
               checklistItems: _checklist,
+              reminders: _reminders,
               repeatKind: _repeatKind,
               repeatInterval: _repeatInterval,
               repeatUntil: _repeatKind == TaskRepeatKind.none
@@ -460,6 +880,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     if (task == null) {
       return const SizedBox.shrink();
     }
+    final instanceEntries = _repeatKind == TaskRepeatKind.none
+        ? <(String, Map<String, dynamic>)>[]
+        : _instanceEntries;
     return AnimatedPadding(
       duration: const Duration(milliseconds: QhMotionMs.quickMs),
       curve: Curves.easeOutCubic,
@@ -623,6 +1046,60 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         ],
                       ),
                       const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(
+                        title: '提醒',
+                        icon: Symbols.notifications_rounded,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: [
+                          for (
+                            var index = 0;
+                            index < _reminders.length;
+                            index++
+                          )
+                            InputChip(
+                              avatar: const Icon(
+                                Symbols.alarm_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                formatWallTime(_reminders[index].minuteOfDay),
+                              ),
+                              onDeleted: () {
+                                setState(() {
+                                  _reminders = [
+                                    ..._reminders.sublist(0, index),
+                                    ..._reminders.sublist(index + 1),
+                                  ];
+                                  _dirty = true;
+                                });
+                              },
+                            ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Symbols.add_alarm_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('添加提醒'),
+                            onPressed: _addReminder,
+                          ),
+                        ],
+                      ),
+                      if (_dueDate == null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: QhSpacing.xs),
+                          child: Text(
+                            '提醒需要任务日期；设置日期后才会登记到系统。',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: QhPalette.of(context).mutedStrong,
+                                ),
+                          ),
+                        ),
+                      const SizedBox(height: QhSpacing.lg),
                       _FieldLabel(title: '重复', icon: Symbols.repeat_rounded),
                       const SizedBox(height: QhSpacing.xs),
                       Wrap(
@@ -716,6 +1193,71 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                               child: const Text('清除结束日期'),
                             ),
                           ),
+                        if (instanceEntries.isNotEmpty) ...[
+                          const SizedBox(height: QhSpacing.sm),
+                          Text(
+                            '单次调整',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: QhSpacing.xs),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              borderRadius: BorderRadius.circular(QhRadii.md),
+                              border: Border.all(color: palette.line),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                for (
+                                  var index = 0;
+                                  index < instanceEntries.length;
+                                  index++
+                                ) ...[
+                                  if (index > 0)
+                                    Divider(height: 1, color: palette.line),
+                                  Builder(
+                                    builder: (context) {
+                                      final date = instanceEntries[index].$1;
+                                      final skipped = _occurrenceSkipped(
+                                        instanceEntries[index].$2,
+                                      );
+                                      return ListTile(
+                                        dense: true,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: QhSpacing.sm,
+                                            ),
+                                        leading: Icon(
+                                          skipped
+                                              ? Symbols.block_rounded
+                                              : Symbols.edit_calendar_rounded,
+                                          size: 20,
+                                          color: skipped
+                                              ? palette.highRed
+                                              : palette.primary,
+                                        ),
+                                        title: Text(
+                                          skipped ? '已跳过 $date' : '已调整 $date',
+                                        ),
+                                        trailing: TextButton(
+                                          onPressed: () =>
+                                              _updateInstanceOverride(
+                                                date,
+                                                skipped: skipped,
+                                              ),
+                                          child: Text(
+                                            skipped ? '恢复本次' : '清除调整',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: QhSpacing.lg),
                       _FieldLabel(title: '优先级', icon: Symbols.flag_rounded),
@@ -759,6 +1301,43 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                               ),
                             )
                             .toList(growable: false),
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(
+                        title: '父任务',
+                        icon: Symbols.account_tree_rounded,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      DropdownButtonFormField<String>(
+                        initialValue: _parentId ?? '',
+                        isExpanded: true,
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('无父任务'),
+                          ),
+                          for (final candidate in state.tasks.where(
+                            (item) =>
+                                item.id != widget.taskId &&
+                                !item.deleted &&
+                                !item.purged,
+                          ))
+                            DropdownMenuItem(
+                              value: candidate.id,
+                              child: Text(
+                                candidate.title,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          setState(() {
+                            _parentId = value == null || value.isEmpty
+                                ? null
+                                : value;
+                            _dirty = true;
+                          });
+                        },
                       ),
                       const SizedBox(height: QhSpacing.lg),
                       _FieldLabel(title: '清单', icon: Symbols.inbox_rounded),
