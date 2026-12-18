@@ -1,0 +1,242 @@
+const _unset = Object();
+
+enum TaskPriority {
+  none('none', '无'),
+  low('low', '低'),
+  medium('medium', '中'),
+  high('high', '高');
+
+  const TaskPriority(this.wireValue, this.label);
+
+  final String wireValue;
+  final String label;
+
+  static TaskPriority fromWire(String? value) {
+    return values.firstWhere(
+      (priority) => priority.wireValue == value,
+      orElse: () => TaskPriority.none,
+    );
+  }
+}
+
+enum TaskStatus {
+  open('open'),
+  completed('completed'),
+  cancelled('cancelled');
+
+  const TaskStatus(this.wireValue);
+
+  final String wireValue;
+
+  static TaskStatus fromWire(String? value) {
+    return values.firstWhere(
+      (status) => status.wireValue == value,
+      orElse: () => TaskStatus.open,
+    );
+  }
+}
+
+class Task {
+  const Task({
+    required this.id,
+    required this.title,
+    this.note = '',
+    this.projectId = 'inbox',
+    this.categoryId = 'life',
+    this.parentId,
+    this.status = TaskStatus.open,
+    this.priority = TaskPriority.none,
+    this.pinned = false,
+    this.dueDate,
+    this.dueTimeMinutes,
+    this.endDate,
+    this.endTimeMinutes,
+    this.timezone = 'Asia/Shanghai',
+    this.sortOrder = 0,
+    required this.createdAt,
+    required this.updatedAt,
+    this.completedAt,
+    this.deletedAt,
+    this.purgedAt,
+    this.version = 1,
+    this.dirty = true,
+    this.labels = const [],
+    this.checklistItems = const [],
+    this.reminders = const [],
+    this.url = '',
+  });
+
+  final String id;
+  final String title;
+  final String note;
+  final String projectId;
+  final String categoryId;
+  final String? parentId;
+  final TaskStatus status;
+  final TaskPriority priority;
+  final bool pinned;
+
+  /// User-local calendar date. It is never converted through UTC.
+  final DateTime? dueDate;
+
+  /// Minutes since local midnight for a wall-clock schedule.
+  final int? dueTimeMinutes;
+  final DateTime? endDate;
+  final int? endTimeMinutes;
+  final String timezone;
+  final int sortOrder;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? completedAt;
+  final DateTime? deletedAt;
+  final DateTime? purgedAt;
+  final int version;
+  final bool dirty;
+  final List<String> labels;
+  final List<TaskChecklistItem> checklistItems;
+  final List<TaskReminder> reminders;
+  final String url;
+
+  bool get completed => status == TaskStatus.completed;
+  bool get deleted => deletedAt != null;
+  bool get purged => purgedAt != null;
+  bool get isOpen => status == TaskStatus.open && !deleted;
+  bool get allDay => dueTimeMinutes == null && endTimeMinutes == null;
+
+  Task copyWith({
+    String? title,
+    String? note,
+    String? projectId,
+    String? categoryId,
+    Object? parentId = _unset,
+    TaskStatus? status,
+    TaskPriority? priority,
+    bool? pinned,
+    Object? dueDate = _unset,
+    Object? dueTimeMinutes = _unset,
+    Object? endDate = _unset,
+    Object? endTimeMinutes = _unset,
+    String? timezone,
+    int? sortOrder,
+    Object? completedAt = _unset,
+    Object? deletedAt = _unset,
+    Object? purgedAt = _unset,
+    int? version,
+    bool? dirty,
+    List<String>? labels,
+    List<TaskChecklistItem>? checklistItems,
+    List<TaskReminder>? reminders,
+    String? url,
+    required DateTime updatedAt,
+  }) {
+    return Task(
+      id: id,
+      title: title ?? this.title,
+      note: note ?? this.note,
+      projectId: projectId ?? this.projectId,
+      categoryId: categoryId ?? this.categoryId,
+      parentId: identical(parentId, _unset)
+          ? this.parentId
+          : parentId as String?,
+      status: status ?? this.status,
+      priority: priority ?? this.priority,
+      pinned: pinned ?? this.pinned,
+      dueDate: identical(dueDate, _unset) ? this.dueDate : dueDate as DateTime?,
+      dueTimeMinutes: identical(dueTimeMinutes, _unset)
+          ? this.dueTimeMinutes
+          : dueTimeMinutes as int?,
+      endDate: identical(endDate, _unset) ? this.endDate : endDate as DateTime?,
+      endTimeMinutes: identical(endTimeMinutes, _unset)
+          ? this.endTimeMinutes
+          : endTimeMinutes as int?,
+      timezone: timezone ?? this.timezone,
+      sortOrder: sortOrder ?? this.sortOrder,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      completedAt: identical(completedAt, _unset)
+          ? this.completedAt
+          : completedAt as DateTime?,
+      deletedAt: identical(deletedAt, _unset)
+          ? this.deletedAt
+          : deletedAt as DateTime?,
+      purgedAt: identical(purgedAt, _unset)
+          ? this.purgedAt
+          : purgedAt as DateTime?,
+      version: version ?? this.version,
+      dirty: dirty ?? this.dirty,
+      labels: labels ?? this.labels,
+      checklistItems: checklistItems ?? this.checklistItems,
+      reminders: reminders ?? this.reminders,
+      url: url ?? this.url,
+    );
+  }
+}
+
+class TaskChecklistItem {
+  const TaskChecklistItem({
+    required this.id,
+    required this.title,
+    this.completed = false,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String title;
+  final bool completed;
+  final int sortOrder;
+
+  TaskChecklistItem copyWith({String? title, bool? completed, int? sortOrder}) {
+    return TaskChecklistItem(
+      id: id,
+      title: title ?? this.title,
+      completed: completed ?? this.completed,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+}
+
+class TaskReminder {
+  const TaskReminder({
+    required this.id,
+    required this.minuteOfDay,
+    this.anchor = 'scheduled',
+  });
+
+  final String id;
+  final int minuteOfDay;
+  final String anchor;
+}
+
+class TaskCategory {
+  const TaskCategory({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.icon,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String name;
+  final String color;
+  final String icon;
+  final int sortOrder;
+}
+
+class TaskProject {
+  const TaskProject({
+    required this.id,
+    required this.name,
+    required this.color,
+    this.icon = '',
+    this.sortOrder = 0,
+    this.archived = false,
+  });
+
+  final String id;
+  final String name;
+  final String color;
+  final String icon;
+  final int sortOrder;
+  final bool archived;
+}

@@ -1,0 +1,36 @@
+name: qinghui_tasks
+description: "Local-first personal tasks, calendar, and reminders."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  collection: 1.19.1
+  flutter_riverpod: 3.2.1
+  flutter_svg: 2.3.0
+  go_router: 17.0.1
+  intl: 0.20.3
+  material_symbols_icons: 4.2960.0
+  path: 1.9.1
+  path_provider: 2.1.5
+  shared_preferences: 2.5.3
+  sqlite3: 2.9.4
+  sqlite3_flutter_libs: 0.5.42
+  timezone: 0.11.2
+  uuid: 4.5.1
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - design/icons/svg/

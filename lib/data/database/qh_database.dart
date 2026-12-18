@@ -1,0 +1,228 @@
+import 'package:sqlite3/sqlite3.dart';
+
+class QhDatabase {
+  QhDatabase._(this.raw, this.location);
+
+  factory QhDatabase.open(String path) {
+    final database = sqlite3.open(path);
+    database.execute('PRAGMA journal_mode = WAL');
+    database.execute('PRAGMA synchronous = NORMAL');
+    database.execute('PRAGMA foreign_keys = ON');
+    database.execute('PRAGMA busy_timeout = 5000');
+    final result = QhDatabase._(database, path);
+    result._migrate();
+    return result;
+  }
+
+  factory QhDatabase.inMemory() {
+    final database = sqlite3.openInMemory();
+    database.execute('PRAGMA foreign_keys = ON');
+    final result = QhDatabase._(database, ':memory:');
+    result._migrate();
+    return result;
+  }
+
+  static const schemaVersion = 1;
+
+  final Database raw;
+  final String location;
+  bool _inTransaction = false;
+
+  void _migrate() {
+    final current =
+        raw.select('PRAGMA user_version').single.values.first! as int;
+    if (current > schemaVersion) {
+      throw StateError(
+        'Database schema $current is newer than supported $schemaVersion',
+      );
+    }
+    if (current == schemaVersion) {
+      _seedDefaults();
+      return;
+    }
+
+    transaction(() {
+      if (current < 1) {
+        _createVersionOne();
+      }
+      raw.execute('PRAGMA user_version = $schemaVersion');
+    });
+    _seedDefaults();
+  }
+
+  void _createVersionOne() {
+    raw.execute('''
+      CREATE TABLE tasks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+        note TEXT NOT NULL DEFAULT '',
+        project_id TEXT NOT NULL DEFAULT 'inbox',
+        category_id TEXT NOT NULL DEFAULT 'life',
+        parent_id TEXT,
+        status TEXT NOT NULL DEFAULT 'open'
+          CHECK(status IN ('open', 'completed', 'cancelled')),
+        priority TEXT NOT NULL DEFAULT 'none'
+          CHECK(priority IN ('none', 'low', 'medium', 'high')),
+        pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1)),
+        due_date TEXT,
+        due_time INTEGER CHECK(due_time IS NULL OR due_time BETWEEN 0 AND 1439),
+        end_date TEXT,
+        end_time INTEGER CHECK(end_time IS NULL OR end_time BETWEEN 0 AND 1439),
+        timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        completed_at INTEGER,
+        deleted_at INTEGER,
+        purged_at INTEGER,
+        version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+        dirty INTEGER NOT NULL DEFAULT 1 CHECK(dirty IN (0, 1)),
+        url TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY(parent_id) REFERENCES tasks(id)
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX tasks_schedule_idx ON tasks(deleted_at, purged_at, status, due_date)',
+    );
+    raw.execute(
+      'CREATE INDEX tasks_project_idx ON tasks(project_id, deleted_at, purged_at)',
+    );
+    raw.execute('''
+      CREATE TABLE checklist_items (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0, 1)),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX checklist_task_idx ON checklist_items(task_id, sort_order)',
+    );
+    raw.execute('''
+      CREATE TABLE reminders (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        minute_of_day INTEGER NOT NULL CHECK(minute_of_day BETWEEN 0 AND 1439),
+        anchor TEXT NOT NULL DEFAULT 'scheduled',
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX reminders_task_idx ON reminders(task_id, minute_of_day)',
+    );
+    raw.execute('''
+      CREATE TABLE task_tags (
+        task_id TEXT NOT NULL,
+        tag_name TEXT NOT NULL,
+        PRIMARY KEY(task_id, tag_name),
+        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        archived INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE categories (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE sync_outbox (
+        mutation_id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK(operation IN ('upsert', 'delete')),
+        base_version INTEGER NOT NULL,
+        workspace_id TEXT NOT NULL DEFAULT 'local',
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending'
+          CHECK(state IN ('pending', 'inflight', 'done')),
+        attempt_count INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX outbox_pending_idx ON sync_outbox(state, created_at)',
+    );
+    raw.execute('''
+      CREATE TABLE command_receipts (
+        command_id TEXT PRIMARY KEY,
+        payload_hash TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE agent_operations (
+        operation_id TEXT PRIMARY KEY,
+        payload_hash TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  void _seedDefaults() {
+    final categoryCount =
+        raw.select('SELECT count(*) AS total FROM categories').single['total']
+            as int;
+    if (categoryCount == 0) {
+      transaction(() {
+        raw.execute(
+          'INSERT INTO categories(id, name, color, icon, sort_order) VALUES (?, ?, ?, ?, ?)',
+          ['work', '工作', '#E74C3C', '🎯', 0],
+        );
+        raw.execute(
+          'INSERT INTO categories(id, name, color, icon, sort_order) VALUES (?, ?, ?, ?, ?)',
+          ['study', '学习', '#3498DB', '📖', 1],
+        );
+        raw.execute(
+          'INSERT INTO categories(id, name, color, icon, sort_order) VALUES (?, ?, ?, ?, ?)',
+          ['life', '生活', '#27AE60', '☘️', 2],
+        );
+      });
+    }
+    raw.execute(
+      'INSERT OR IGNORE INTO projects(id, name, color, icon, sort_order) VALUES (?, ?, ?, ?, ?)',
+      ['inbox', '收集箱', '#4772FA', '', -2147483648],
+    );
+  }
+
+  T transaction<T>(T Function() action) {
+    if (_inTransaction) return action();
+    raw.execute('BEGIN IMMEDIATE');
+    _inTransaction = true;
+    try {
+      final result = action();
+      raw.execute('COMMIT');
+      return result;
+    } catch (_) {
+      raw.execute('ROLLBACK');
+      rethrow;
+    } finally {
+      _inTransaction = false;
+    }
+  }
+
+  int get userVersion =>
+      raw.select('PRAGMA user_version').single.values.first! as int;
+
+  String integrityCheck() =>
+      raw.select('PRAGMA integrity_check').single.values.first.toString();
+
+  void close() => raw.dispose();
+}

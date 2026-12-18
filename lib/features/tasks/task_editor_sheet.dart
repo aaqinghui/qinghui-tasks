@@ -1,0 +1,643 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../application/task_controller.dart';
+import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_theme.dart';
+import '../../domain/models/task.dart';
+import '../../domain/services/local_date.dart';
+
+Future<bool?> showTaskEditor(BuildContext context, String taskId) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => TaskEditorSheet(taskId: taskId),
+  );
+}
+
+class TaskEditorSheet extends ConsumerStatefulWidget {
+  const TaskEditorSheet({super.key, required this.taskId});
+
+  final String taskId;
+
+  @override
+  ConsumerState<TaskEditorSheet> createState() => _TaskEditorSheetState();
+}
+
+class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _noteController;
+  late final TextEditingController _urlController;
+  late String _projectId;
+  late String _categoryId;
+  late TaskPriority _priority;
+  late bool _pinned;
+  DateTime? _dueDate;
+  int? _dueTimeMinutes;
+  late List<String> _labels;
+  late List<TaskChecklistItem> _checklist;
+  String? _error;
+  bool _initialized = false;
+  bool _dirty = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    final task = ref
+        .read(taskControllerProvider)
+        .tasks
+        .where((item) => item.id == widget.taskId)
+        .firstOrNull;
+    if (task == null) {
+      _titleController = TextEditingController();
+      _noteController = TextEditingController();
+      _urlController = TextEditingController();
+      _projectId = 'inbox';
+      _categoryId = 'life';
+      _priority = TaskPriority.none;
+      _pinned = false;
+      _labels = [];
+      _checklist = [];
+    } else {
+      _titleController = TextEditingController(text: task.title);
+      _noteController = TextEditingController(text: task.note);
+      _urlController = TextEditingController(text: task.url);
+      _projectId = task.projectId;
+      _categoryId = task.categoryId;
+      _priority = task.priority;
+      _pinned = task.pinned;
+      _dueDate = task.dueDate;
+      _dueTimeMinutes = task.dueTimeMinutes;
+      _labels = List.of(task.labels);
+      _checklist = List.of(task.checklistItems);
+    }
+    _initialized = true;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _noteController.dispose();
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Task? get _task {
+    return ref
+        .read(taskControllerProvider)
+        .tasks
+        .where((item) => item.id == widget.taskId)
+        .firstOrNull;
+  }
+
+  void _markDirty() {
+    if (!_dirty) setState(() => _dirty = true);
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDate ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      setState(() {
+        _dueDate = dateOnly(picked);
+        _dirty = true;
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final initial =
+        _dueTimeMinutes ?? TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null) {
+      setState(() {
+        _dueTimeMinutes = picked.hour * 60 + picked.minute;
+        _dirty = true;
+      });
+    }
+  }
+
+  Future<String?> _promptText({
+    required String title,
+    required String hint,
+  }) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _addLabel() async {
+    final value = await _promptText(title: '添加标签', hint: '标签名称');
+    if (value == null || value.isEmpty) return;
+    if (_labels.any((label) => label.toLowerCase() == value.toLowerCase())) {
+      return;
+    }
+    setState(() {
+      _labels = [..._labels, value];
+      _dirty = true;
+    });
+  }
+
+  Future<void> _addChecklistItem() async {
+    final value = await _promptText(title: '添加子步骤', hint: '步骤内容');
+    if (value == null || value.isEmpty) return;
+    setState(() {
+      _checklist = [
+        ..._checklist,
+        TaskChecklistItem(
+          id: const Uuid().v4(),
+          title: value,
+          sortOrder: _checklist.length,
+        ),
+      ];
+      _dirty = true;
+    });
+  }
+
+  void _save() {
+    final task = _task;
+    if (task == null) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+    if (_titleController.text.trim().isEmpty) {
+      setState(() => _error = '任务标题不能为空');
+      return;
+    }
+    try {
+      ref
+          .read(taskControllerProvider.notifier)
+          .saveTask(
+            task.copyWith(
+              title: _titleController.text,
+              note: _noteController.text,
+              url: _urlController.text,
+              projectId: _projectId,
+              categoryId: _categoryId,
+              priority: _priority,
+              pinned: _pinned,
+              dueDate: _dueDate,
+              dueTimeMinutes: _dueTimeMinutes,
+              labels: _labels,
+              checklistItems: _checklist,
+              updatedAt: DateTime.now(),
+            ),
+          );
+      Navigator.of(context).pop(true);
+    } on Exception catch (error) {
+      setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除任务'),
+        content: const Text('任务将移到最近删除，可以恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    ref.read(taskControllerProvider.notifier).moveToTrash(widget.taskId);
+    Navigator.of(context).pop(true);
+  }
+
+  Future<bool> _handleBack() async {
+    if (!_dirty) return true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('放弃修改？'),
+        content: const Text('尚未保存的任务修改会丢失。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('继续编辑'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('放弃'),
+          ),
+        ],
+      ),
+    );
+    return discard ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final state = ref.watch(taskControllerProvider);
+    final task = _task;
+    final height = MediaQuery.sizeOf(context).height;
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    if (task == null) {
+      return const SizedBox.shrink();
+    }
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: QhMotionMs.quickMs),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.only(bottom: viewInsets.bottom),
+      child: SizedBox(
+        height: height * 0.94,
+        child: PopScope(
+          canPop: !_dirty,
+          onPopInvokedWithResult: (didPop, result) async {
+            if (didPop) return;
+            final shouldPop = await _handleBack();
+            if (shouldPop && context.mounted) Navigator.of(context).pop();
+          },
+          child: Material(
+            color: palette.surface,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.xs,
+                    QhSpacing.xs,
+                    QhSpacing.xs,
+                    0,
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: '关闭',
+                        onPressed: () async {
+                          final shouldPop = await _handleBack();
+                          if (shouldPop && context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                        icon: const Icon(Symbols.close_rounded),
+                      ),
+                      Expanded(
+                        child: Text(
+                          '编辑任务',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      TextButton(
+                        key: const ValueKey('task-editor-save'),
+                        onPressed: _save,
+                        child: const Text('保存'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.md,
+                      QhSpacing.xs,
+                      QhSpacing.md,
+                      QhSpacing.xxl,
+                    ),
+                    children: [
+                      TextField(
+                        key: const ValueKey('task-editor-title'),
+                        controller: _titleController,
+                        autofocus: false,
+                        style: Theme.of(context).textTheme.titleLarge,
+                        decoration: const InputDecoration(hintText: '任务标题'),
+                        onChanged: (_) => _markDirty(),
+                      ),
+                      const SizedBox(height: QhSpacing.sm),
+                      TextField(
+                        controller: _noteController,
+                        minLines: 2,
+                        maxLines: 5,
+                        decoration: const InputDecoration(
+                          hintText: '添加描述',
+                          alignLabelWithHint: true,
+                        ),
+                        onChanged: (_) => _markDirty(),
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(
+                        title: '安排',
+                        icon: Symbols.event_note_rounded,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: [
+                          _DateAction(
+                            icon: Symbols.calendar_today_rounded,
+                            label: _dueDate == null
+                                ? '设置日期'
+                                : taskDateLabel(_dueDate!, DateTime.now()),
+                            onTap: _pickDate,
+                          ),
+                          _DateAction(
+                            icon: Symbols.schedule_rounded,
+                            label: _dueTimeMinutes == null
+                                ? '设置时间'
+                                : formatWallTime(_dueTimeMinutes!),
+                            onTap: _dueTimeMinutes == null && _dueDate == null
+                                ? () async {
+                                    await _pickDate();
+                                    if (_dueDate != null) await _pickTime();
+                                  }
+                                : _pickTime,
+                          ),
+                          if (_dueDate != null || _dueTimeMinutes != null)
+                            ActionChip(
+                              avatar: const Icon(
+                                Symbols.close_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('清除'),
+                              onPressed: () {
+                                setState(() {
+                                  _dueDate = null;
+                                  _dueTimeMinutes = null;
+                                  _dirty = true;
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(title: '优先级', icon: Symbols.flag_rounded),
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: TaskPriority.values
+                            .map(
+                              (priority) => ChoiceChip(
+                                label: Text(priority.label),
+                                selected: _priority == priority,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _priority = priority;
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                            )
+                            .toList(growable: false),
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(title: '分类', icon: Symbols.sell_rounded),
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: state.categories
+                            .map(
+                              (category) => ChoiceChip(
+                                avatar: Text(category.icon),
+                                label: Text(category.name),
+                                selected: _categoryId == category.id,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _categoryId = category.id;
+                                    _dirty = true;
+                                  });
+                                },
+                              ),
+                            )
+                            .toList(growable: false),
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(title: '清单', icon: Symbols.inbox_rounded),
+                      const SizedBox(height: QhSpacing.xs),
+                      DropdownButtonFormField<String>(
+                        initialValue: _projectId,
+                        isExpanded: true,
+                        items: state.projects
+                            .map(
+                              (project) => DropdownMenuItem(
+                                value: project.id,
+                                child: Text(project.name),
+                              ),
+                            )
+                            .toList(growable: false),
+                        onChanged: (value) {
+                          if (value == null || value == _projectId) return;
+                          setState(() {
+                            _projectId = value;
+                            _dirty = true;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(title: '标签', icon: Symbols.tag_rounded),
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: [
+                          ..._labels.map(
+                            (label) => InputChip(
+                              label: Text('#$label'),
+                              onDeleted: () {
+                                setState(() {
+                                  _labels = _labels
+                                      .where((item) => item != label)
+                                      .toList();
+                                  _dirty = true;
+                                });
+                              },
+                            ),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Symbols.add_rounded, size: 16),
+                            label: const Text('添加标签'),
+                            onPressed: _addLabel,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(
+                        title: '子步骤',
+                        icon: Symbols.checklist_rounded,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      ..._checklist.map(
+                        (item) => CheckboxListTile(
+                          value: item.completed,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(item.title),
+                          secondary: IconButton(
+                            tooltip: '移除子步骤',
+                            onPressed: () {
+                              setState(() {
+                                _checklist = _checklist
+                                    .where((value) => value.id != item.id)
+                                    .toList();
+                                _dirty = true;
+                              });
+                            },
+                            icon: const Icon(Symbols.close_rounded, size: 18),
+                          ),
+                          onChanged: (value) {
+                            setState(() {
+                              _checklist = _checklist
+                                  .map(
+                                    (current) => current.id == item.id
+                                        ? current.copyWith(
+                                            completed: value ?? false,
+                                            sortOrder: current.sortOrder,
+                                          )
+                                        : current,
+                                  )
+                                  .toList();
+                              _dirty = true;
+                            });
+                          },
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _addChecklistItem,
+                          icon: const Icon(Symbols.add_rounded, size: 18),
+                          label: const Text('添加子步骤'),
+                        ),
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      _FieldLabel(title: '链接', icon: Symbols.link_rounded),
+                      const SizedBox(height: QhSpacing.xs),
+                      TextField(
+                        controller: _urlController,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(hintText: 'https://'),
+                        onChanged: (_) => _markDirty(),
+                      ),
+                      const SizedBox(height: QhSpacing.lg),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('置顶任务'),
+                        value: _pinned,
+                        onChanged: (value) {
+                          setState(() {
+                            _pinned = value;
+                            _dirty = true;
+                          });
+                        },
+                      ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: QhSpacing.sm),
+                          child: Text(
+                            _error!,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: palette.highRed),
+                          ),
+                        ),
+                      const SizedBox(height: QhSpacing.xl),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: palette.highRed,
+                          side: BorderSide(color: palette.redSoft),
+                        ),
+                        onPressed: _delete,
+                        icon: const Icon(Symbols.delete_rounded, size: 18),
+                        label: const Text('删除任务'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel({required this.title, required this.icon});
+
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: palette.mutedStrong),
+        const SizedBox(width: 6),
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+      ],
+    );
+  }
+}
+
+class _DateAction extends StatelessWidget {
+  const _DateAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      avatar: Icon(icon, size: 17),
+      label: Text(label),
+      onPressed: onTap,
+    );
+  }
+}
