@@ -7,6 +7,7 @@ import '../../application/sync_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/models/external_event.dart';
 
 class ExternalCalendarsPage extends ConsumerStatefulWidget {
   const ExternalCalendarsPage({super.key});
@@ -201,6 +202,64 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
                     ).textTheme.bodySmall?.copyWith(color: palette.highRed),
                   ),
                 ],
+                if (external.subscriptions.isNotEmpty) ...[
+                  const SizedBox(height: QhSpacing.lg),
+                  Text('已订阅日历', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: QhSpacing.xs),
+                  for (final subscription in external.subscriptions)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: QhSpacing.xs),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: colorFromHex(
+                            subscription.color,
+                          ).withValues(alpha: 0.18),
+                          child: Icon(
+                            subscription.kind == 'caldav'
+                                ? Symbols.event_available_rounded
+                                : Symbols.calendar_month_rounded,
+                            color: colorFromHex(subscription.color),
+                          ),
+                        ),
+                        title: Text(subscription.name),
+                        subtitle: Text(
+                          subscription.kind == 'caldav'
+                              ? 'CalDAV · 只读'
+                              : 'ICS / WebCal · 只读',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Switch(
+                              value: subscription.enabled,
+                              onChanged: external.loading
+                                  ? null
+                                  : (value) {
+                                      ref
+                                          .read(externalEventsProvider.notifier)
+                                          .setEnabled(subscription.id, value)
+                                          .catchError((Object error) {
+                                            if (mounted) {
+                                              setState(() {
+                                                _error = true;
+                                                _message = error.toString();
+                                              });
+                                            }
+                                          });
+                                    },
+                            ),
+                            IconButton(
+                              tooltip: '删除日历',
+                              onPressed: external.loading
+                                  ? null
+                                  : () => _deleteSubscription(subscription),
+                              icon: const Icon(Symbols.delete_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
                 const SizedBox(height: QhSpacing.lg),
                 Text(
                   external.loadedAt == null
@@ -215,5 +274,50 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
               ],
             ),
     );
+  }
+
+  Future<void> _deleteSubscription(
+    ExternalCalendarSubscription subscription,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除外部日历'),
+        content: Text('将删除“${subscription.name}”及其服务端只读缓存。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _working = true;
+      _error = false;
+      _message = '';
+    });
+    try {
+      await ref
+          .read(externalEventsProvider.notifier)
+          .deleteSubscription(subscription.id);
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _message = '已删除外部日历';
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _working = false;
+        _error = true;
+        _message = error.toString();
+      });
+    }
   }
 }

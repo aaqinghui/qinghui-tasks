@@ -344,6 +344,64 @@ class QinghuiSyncClient {
     );
   }
 
+  Future<List<ExternalCalendarSubscription>> listExternalCalendars({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    final response = await _get(
+      Uri.parse('$base/v1/external-calendars'),
+      token: token,
+      deviceId: deviceId,
+    );
+    final values = response['subscriptions'];
+    if (values is! List) return const [];
+    return [
+      for (final value in values.whereType<Map>())
+        ExternalCalendarSubscription(
+          id: value['id']?.toString() ?? '',
+          kind: value['kind'] as String? ?? 'ics',
+          name: value['name'] as String? ?? '外部日历',
+          color: value['color'] as String? ?? '#7B6DD8',
+          enabled: value['enabled'] != false,
+        ),
+    ].where((item) => item.id.isNotEmpty).toList(growable: false);
+  }
+
+  Future<void> setExternalCalendarEnabled({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String id,
+    required bool enabled,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    await _sendJson(
+      'PATCH',
+      Uri.parse('$base/v1/external-calendars/$id'),
+      {'enabled': enabled},
+      token: token,
+      deviceId: deviceId,
+    );
+  }
+
+  Future<void> deleteExternalCalendar({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String id,
+  }) async {
+    final base = normalizeServerUrl(serverUrl);
+    await _sendJson(
+      'DELETE',
+      Uri.parse('$base/v1/external-calendars/$id'),
+      null,
+      token: token,
+      deviceId: deviceId,
+    );
+  }
+
   Future<List<ExternalEvent>> fetchExternalEvents({
     required String serverUrl,
     required String token,
@@ -519,6 +577,50 @@ class QinghuiSyncClient {
       throw const SyncApiException('服务器返回了无法识别的内容');
     } on Exception catch (error) {
       throw SyncApiException('读取外部日历失败：$error');
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendJson(
+    String method,
+    Uri uri,
+    Map<String, Object?>? body, {
+    required String token,
+    required String deviceId,
+  }) async {
+    try {
+      final request = http.Request(method, uri)
+        ..headers.addAll({
+          HttpHeaders.acceptHeader: 'application/json',
+          HttpHeaders.authorizationHeader: 'Bearer $token',
+          'X-Device-Id': deviceId,
+          if (body != null) HttpHeaders.contentTypeHeader: 'application/json',
+        });
+      if (body != null) request.body = jsonEncode(body);
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 25));
+      final response = await http.Response.fromStream(streamed);
+      final decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return decoded;
+      }
+      final error = decoded['error'];
+      throw SyncApiException(
+        error is Map
+            ? error['message'] as String? ?? '请求失败'
+            : '服务器返回 ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    } on SyncApiException {
+      rethrow;
+    } on SocketException {
+      throw const SyncApiException('无法连接服务器，请检查网络和地址');
+    } on FormatException {
+      throw const SyncApiException('服务器返回了无法识别的内容');
+    } on Exception catch (error) {
+      throw SyncApiException('更新外部日历失败：$error');
     }
   }
 

@@ -153,4 +153,58 @@ void main() {
     expect(events.single.covers(DateTime(2026, 12, 21)), isFalse);
     expect(events.single.startTimeMinutes, 9 * 60);
   });
+
+  test('lists, toggles and deletes external calendar subscriptions', () async {
+    final requests = <String>[];
+    final client = QinghuiSyncClient(
+      client: MockClient((request) async {
+        requests.add('${request.method} ${request.url.path}');
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'subscriptions': [
+                {
+                  'id': 'sub-1',
+                  'kind': 'caldav',
+                  'name': '账户日历',
+                  'color': '#5479D4',
+                  'enabled': true,
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+
+    final subscriptions = await client.listExternalCalendars(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+    );
+    await client.setExternalCalendarEnabled(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+      id: subscriptions.single.id,
+      enabled: false,
+    );
+    await client.deleteExternalCalendar(
+      serverUrl: 'https://tasks.example.com',
+      token: 'secret',
+      deviceId: 'device-1',
+      id: subscriptions.single.id,
+    );
+
+    expect(subscriptions.single.name, '账户日历');
+    expect(subscriptions.single.kind, 'caldav');
+    expect(requests, [
+      'GET /v1/external-calendars',
+      'PATCH /v1/external-calendars/sub-1',
+      'DELETE /v1/external-calendars/sub-1',
+    ]);
+  });
 }

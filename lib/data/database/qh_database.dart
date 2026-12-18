@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   final Database raw;
   final String location;
@@ -62,6 +62,9 @@ class QhDatabase {
       }
       if (current < 7) {
         _migrateToVersionSeven();
+      }
+      if (current < 8) {
+        _migrateToVersionEight();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -362,6 +365,39 @@ class QhDatabase {
         FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
       )
     ''');
+  }
+
+  void _migrateToVersionEight() {
+    raw.execute('''
+      CREATE TABLE external_calendar_subscriptions (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'ics',
+        name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '#7B6DD8',
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    raw.execute('''
+      CREATE TABLE external_events_cache (
+        id TEXT PRIMARY KEY,
+        subscription_id TEXT NOT NULL,
+        calendar_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        start_time INTEGER,
+        end_time INTEGER,
+        all_day INTEGER NOT NULL DEFAULT 1 CHECK(all_day IN (0, 1)),
+        color TEXT NOT NULL DEFAULT '#7B6DD8',
+        location TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        fetched_at INTEGER NOT NULL
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX external_events_time_idx ON external_events_cache(start_date, end_date)',
+    );
   }
 
   void _seedDefaults() {

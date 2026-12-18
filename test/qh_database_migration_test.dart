@@ -24,6 +24,8 @@ void main() {
     raw.execute('DROP TABLE task_extras');
     raw.execute('DROP TABLE backup_extras');
     raw.execute('DROP TABLE task_occurrence_revisions');
+    raw.execute('DROP TABLE external_calendar_subscriptions');
+    raw.execute('DROP TABLE external_events_cache');
     raw.execute('DROP TABLE organizer_documents');
     raw.execute('DROP TABLE organizer_outbox');
     raw.execute('ALTER TABLE tasks DROP COLUMN kanban_column_id');
@@ -39,13 +41,16 @@ void main() {
         .select(
           "SELECT name FROM sqlite_master WHERE type = 'table' "
           "AND name IN ('task_repeat_configs', 'task_extras', 'backup_extras', "
-          "'task_occurrence_revisions', 'organizer_documents', 'organizer_outbox') "
+          "'task_occurrence_revisions', 'organizer_documents', 'organizer_outbox', "
+          "'external_calendar_subscriptions', 'external_events_cache') "
           'ORDER BY name',
         )
         .map((row) => row['name'] as String)
         .toList();
     expect(tables, [
       'backup_extras',
+      'external_calendar_subscriptions',
+      'external_events_cache',
       'organizer_documents',
       'organizer_outbox',
       'task_extras',
