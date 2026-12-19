@@ -25,6 +25,7 @@ import '../../domain/services/recurrence.dart';
 import '../../domain/services/repeat_config_editor.dart';
 import '../../domain/services/task_editor_merge.dart';
 
+part 'task_editor_board_column.dart';
 part 'task_occurrence_editor_sheet.dart';
 
 Future<bool?> showTaskEditor(
@@ -2960,37 +2961,16 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                           _changeProject(value);
                         },
                       ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(
-                        title: '看板列',
-                        icon: Symbols.view_kanban_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: [
-                          ChoiceChip(
-                            label: const Text('默认'),
-                            selected: _kanbanColumnId.isEmpty,
-                            onSelected: (_) => setState(() {
-                              _kanbanColumnId = '';
-                              _dirty = true;
-                            }),
-                          ),
-                          for (final column in organizer.columnsFor(_projectId))
-                            if (column.id != 'completed' &&
-                                column.id != 'abandoned')
-                              ChoiceChip(
-                                label: Text(column.name),
-                                selected: _kanbanColumnId == column.id,
-                                onSelected: (_) => setState(() {
-                                  _kanbanColumnId = column.id;
-                                  _dirty = true;
-                                }),
-                              ),
-                        ],
-                      ),
+                      if (_kanbanColumnId.isNotEmpty ||
+                          (_openedTask?.kanbanColumnId.isNotEmpty ?? false))
+                        _EditorBoardColumn(
+                          columns: organizer.columnsFor(_projectId),
+                          value: _kanbanColumnId,
+                          onChanged: (value) => setState(() {
+                            _kanbanColumnId = value;
+                            _dirty = true;
+                          }),
+                        ),
                       const SizedBox(height: QhSpacing.lg),
                       _FieldLabel(title: '标签', icon: Symbols.tag_rounded),
                       const SizedBox(height: QhSpacing.xs),

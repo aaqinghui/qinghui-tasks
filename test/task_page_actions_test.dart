@@ -37,6 +37,45 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets(
+    'advanced properties show the board field only for assigned tasks',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      repository.createTask(TaskDraft(title: '普通待办', dueDate: today));
+      repository.createTask(
+        TaskDraft(title: '看板待办', dueDate: today, kanbanColumnId: 'doing'),
+      );
+      await _pumpApp(tester, database);
+
+      Future<void> openProperties(String title) async {
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('更多设置'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('更多属性'));
+        await tester.pumpAndSettle();
+      }
+
+      await openProperties('普通待办');
+      expect(find.text('看板列'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await openProperties('看板待办');
+      expect(find.text('看板列'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '进行中'))
+            .selected,
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('completion undo remains specific to a repeating date', (
     tester,
   ) async {

@@ -12,6 +12,6 @@
   "lib/features/matrix/matrix_page.dart": 1140,
   "lib/features/settings/management_page.dart": 905,
   "lib/features/tasks/quick_add_sheet.dart": 1292,
-  "lib/features/tasks/task_editor_sheet.dart": 3266,
+  "lib/features/tasks/task_editor_sheet.dart": 3246,
   "lib/features/tasks/task_page.dart": 2417
 }
