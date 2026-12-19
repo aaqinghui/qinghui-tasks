@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +45,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            surfaceChannel?.invokeMethod("systemDynamicSchemeChanged", null)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         credentialChannel = AgentCredentialChannel(
@@ -79,6 +87,7 @@ class MainActivity : FlutterActivity() {
                     result.success(syncResult)
                 }
                 "consumeTaskCommands" -> result.success(NativeCommandInbox.read(this))
+                "systemTimezone" -> result.success(java.util.TimeZone.getDefault().id)
                 "ackTaskCommand" -> {
                     val commandId = call.argument<String>("commandId")
                     if (commandId.isNullOrBlank()) {
@@ -128,6 +137,53 @@ class MainActivity : FlutterActivity() {
                 "systemAccentColor" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         result.success(getColor(android.R.color.system_accent1_500))
+                    } else {
+                        result.success(null)
+                    }
+                }
+                "systemDynamicScheme" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        fun color(id: Int) = getColor(id)
+                        result.success(
+                            mapOf(
+                                "lightPrimary" to color(android.R.color.system_accent1_400),
+                                "lightOnPrimary" to color(android.R.color.system_accent1_1000),
+                                "lightPrimaryContainer" to color(android.R.color.system_accent1_900),
+                                "lightOnPrimaryContainer" to color(android.R.color.system_accent1_100),
+                                "lightSecondary" to color(android.R.color.system_accent2_400),
+                                "lightSecondaryContainer" to color(android.R.color.system_accent2_900),
+                                "lightTertiary" to color(android.R.color.system_accent3_400),
+                                "lightTertiaryContainer" to color(android.R.color.system_accent3_900),
+                                "lightError" to color(android.R.color.system_error_light),
+                                "lightErrorContainer" to color(android.R.color.system_error_container_light),
+                                "lightBackground" to color(android.R.color.system_neutral1_1000),
+                                "lightOnBackground" to color(android.R.color.system_neutral1_100),
+                                "lightSurface" to color(android.R.color.system_neutral1_1000),
+                                "lightOnSurface" to color(android.R.color.system_neutral1_100),
+                                "lightSurfaceVariant" to color(android.R.color.system_neutral2_900),
+                                "lightOnSurfaceVariant" to color(android.R.color.system_neutral2_300),
+                                "lightOutline" to color(android.R.color.system_neutral2_500),
+                                "lightOutlineVariant" to color(android.R.color.system_neutral2_800),
+                                "darkPrimary" to color(android.R.color.system_accent1_800),
+                                "darkOnPrimary" to color(android.R.color.system_accent1_100),
+                                "darkPrimaryContainer" to color(android.R.color.system_accent1_300),
+                                "darkOnPrimaryContainer" to color(android.R.color.system_accent1_900),
+                                "darkSecondary" to color(android.R.color.system_accent2_800),
+                                "darkSecondaryContainer" to color(android.R.color.system_accent2_300),
+                                "darkTertiary" to color(android.R.color.system_accent3_800),
+                                "darkTertiaryContainer" to color(android.R.color.system_accent3_300),
+                                "darkError" to color(android.R.color.system_error_dark),
+                                "darkErrorContainer" to color(android.R.color.system_error_container_dark),
+                                "darkBackground" to color(android.R.color.system_neutral1_100),
+                                "darkOnBackground" to color(android.R.color.system_neutral1_900),
+                                "darkSurface" to color(android.R.color.system_neutral1_100),
+                                "darkOnSurface" to color(android.R.color.system_neutral1_900),
+                                "darkSurfaceVariant" to color(android.R.color.system_neutral2_300),
+                                "darkOnSurfaceVariant" to color(android.R.color.system_neutral2_800),
+                                "darkOutline" to color(android.R.color.system_neutral2_500),
+                                "darkOutlineVariant" to color(android.R.color.system_neutral2_300),
+                            )
+                        )
                     } else {
                         result.success(null)
                     }

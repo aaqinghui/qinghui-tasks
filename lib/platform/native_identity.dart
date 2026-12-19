@@ -1,3 +1,5 @@
+// Stable data-space id and writer generation persisted for native surfaces.
+// Native commands carrying an older identity are rejected after a backup reset.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
