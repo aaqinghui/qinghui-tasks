@@ -1,6 +1,10 @@
+// Calendar page: month/week/three-day/day/year/agenda projections and timelines.
+// Owns gesture priority, expanded-day state, filters and read-only external
+// events; task writes go through TaskController so sync outbox stays atomic.
+// Layout values come from design tokens and shared interaction rules.
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -15,11 +19,17 @@ import '../../design/qh_theme.dart';
 import '../../domain/models/external_event.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
+import '../../domain/services/calendar_scheduling.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
+import 'external_event_detail.dart';
 import '../tasks/task_editor_sheet.dart';
 import '../tasks/task_row.dart';
+import 'calendar_scheduling_ui.dart';
+
+part 'calendar_date_strip.dart';
+part 'calendar_widgets.dart';
 
 enum _CalendarMode { month, week, threeDay, day, year, agenda }
 
@@ -44,6 +54,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   final _searchController = TextEditingController();
   String _query = '';
   bool _searchAllLists = true;
+  bool _adjustSchedule = false;
   List<ExternalEvent> _events = const [];
   final _timelineController = ScrollController();
   late final CalendarDrawerBlockController _drawerBlockController;
@@ -219,6 +230,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   void _setMode(_CalendarMode mode) {
     setState(() {
       _mode = mode;
+      if (mode != _CalendarMode.week && mode != _CalendarMode.day) {
+        _adjustSchedule = false;
+      }
       _expandedDate = null;
       _monthExpansionAnchor = null;
     });
@@ -703,6 +717,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       }),
       onWeekGrid: (value) => setState(() {
         _weekGrid = value;
+        if (!value) _adjustSchedule = false;
         _expandedDate = null;
         _monthExpansionAnchor = null;
       }),
@@ -1537,18 +1552,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           onSwipeRange: _shiftPeriod,
         ),
         Expanded(
-          child: _CalendarTimeline(
-            days: days,
-            tasksByDate: tasksByDate,
-            eventsByDate: {for (final day in days) day: _eventsOn(day)},
-            today: today,
-            store: store,
-            scrollController: _timelineController,
-            onOpenTask: (task) => showTaskEntry(context, task),
-            onAddSlot: _openSlotTask,
-            onExternalTap: (event) => showQhMessage(
-              ScaffoldMessenger.of(context),
-              '外部日历“${event.calendarName}”为只读日程',
+          child: _buildTimelineWithScheduling(
+            store,
+            _CalendarTimeline(
+              days: days,
+              tasksByDate: tasksByDate,
+              eventsByDate: {for (final day in days) day: _eventsOn(day)},
+              today: today,
+              store: store,
+              scrollController: _timelineController,
+              onOpenTask: _openTimelineTask,
+              onAddSlot: _openSlotTask,
+              onExternalTap: _showExternalEvent,
+              schedulingEnabled: true,
+              onScheduleDrop: _dropSchedule,
             ),
           ),
         ),
@@ -1589,10 +1606,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             scrollController: _timelineController,
             onOpenTask: (task) => showTaskEntry(context, task),
             onAddSlot: _openSlotTask,
-            onExternalTap: (event) => showQhMessage(
-              ScaffoldMessenger.of(context),
-              '外部日历“${event.calendarName}”为只读日程',
-            ),
+            onExternalTap: _showExternalEvent,
           ),
         ),
       ],
@@ -1606,21 +1620,128 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     required Map<DateTime, List<Task>> tasksByDate,
   }) {
     final tasks = tasksByDate[_selectedDate] ?? const <Task>[];
-    return _CalendarTimeline(
-      days: [_selectedDate],
-      tasksByDate: {_selectedDate: tasks},
-      eventsByDate: {_selectedDate: _eventsOn(_selectedDate)},
-      today: today,
-      store: store,
-      scrollController: _timelineController,
-      onOpenTask: (task) => showTaskEntry(context, task),
-      onAddSlot: _openSlotTask,
-      onSwipeRange: _shiftPeriod,
-      onExternalTap: (event) => showQhMessage(
-        ScaffoldMessenger.of(context),
-        '外部日历“${event.calendarName}”为只读日程',
+    return _buildTimelineWithScheduling(
+      store,
+      _CalendarTimeline(
+        days: [_selectedDate],
+        tasksByDate: {_selectedDate: tasks},
+        eventsByDate: {_selectedDate: _eventsOn(_selectedDate)},
+        today: today,
+        store: store,
+        scrollController: _timelineController,
+        onOpenTask: _openTimelineTask,
+        onAddSlot: _openSlotTask,
+        onSwipeRange: _shiftPeriod,
+        onExternalTap: _showExternalEvent,
+        schedulingEnabled: true,
+        onScheduleDrop: _dropSchedule,
       ),
     );
+  }
+
+  Widget _buildTimelineWithScheduling(TaskStoreState store, Widget timeline) {
+    final activeProjects = {
+      for (final project in store.projects)
+        if (!project.archived) project.id,
+    };
+    return Column(
+      children: [
+        CalendarSchedulingControls(
+          key: ValueKey('calendar-scheduling-${_mode.name}-$_weekGrid'),
+          unscheduled: unscheduledCalendarTasks(
+            tasks: store.tasks,
+            activeProjectIds: activeProjects,
+          ),
+          adjusting: _adjustSchedule,
+          onChoose: _chooseSchedule,
+          onAdjustChanged: (value) => setState(() => _adjustSchedule = value),
+        ),
+        Expanded(child: timeline),
+      ],
+    );
+  }
+
+  void _openTimelineTask(Task task) {
+    if (_adjustSchedule) {
+      _chooseSchedule(task);
+    } else {
+      showTaskEntry(context, task);
+    }
+  }
+
+  Future<void> _chooseSchedule(Task task) async {
+    final current = taskScheduleWindow(task);
+    final initialStart =
+        current?.start ??
+        DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, 9);
+    final picked = await showCalendarSchedulePicker(
+      context,
+      task: task,
+      initialStart: initialStart,
+      initialDuration: defaultCalendarScheduleMinutes(task),
+    );
+    if (picked == null || !mounted) return;
+    await _proposeSchedule(task, picked.start, picked.durationMinutes);
+  }
+
+  Future<void> _dropSchedule(Task task, DateTime date, int minutes) async {
+    await _proposeSchedule(
+      task,
+      DateTime(date.year, date.month, date.day, minutes ~/ 60, minutes % 60),
+      defaultCalendarScheduleMinutes(task),
+    );
+  }
+
+  Future<void> _proposeSchedule(
+    Task task,
+    DateTime start,
+    int durationMinutes,
+  ) async {
+    final proposed = proposedCalendarSchedule(
+      start,
+      durationMinutes: durationMinutes,
+    );
+    final conflicts = findCalendarScheduleConflicts(
+      tasks: ref.read(taskControllerProvider).tasks,
+      target: task,
+      proposed: proposed,
+    );
+    if (!mounted) return;
+    if (conflicts.isNotEmpty) {
+      final accepted = await showCalendarScheduleConflictDialog(
+        context,
+        proposed: proposed,
+        conflicts: conflicts,
+      );
+      if (accepted != true || !mounted) return;
+    }
+    final notifier = ref.read(taskControllerProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = notifier.scheduleTaskInterval(
+      taskId: task.id,
+      occurrenceDate: task.occurrenceDate,
+      start: proposed.start,
+      durationMinutes: proposed.durationMinutes,
+    );
+    if (result == null) {
+      showQhMessage(messenger, '任务已不可用，无法排期');
+      return;
+    }
+    showQhMessage(
+      messenger,
+      '已安排「${result.task.title}」',
+      actionLabel: '撤销',
+      onAction: () {
+        final restored = notifier.undoTaskSchedule([result.undo]);
+        if (restored == 0) {
+          showQhMessage(messenger, '排期已变化，无法撤销');
+        }
+      },
+    );
+  }
+
+  void _showExternalEvent(ExternalEvent event) {
+    showExternalEventDetail(context, event);
   }
 
   Future<void> _openSlotTask(DateTime date, int minutes) async {
@@ -3270,65 +3391,6 @@ class _YearMonthDotsPainter extends CustomPainter {
   }
 }
 
-class _ExternalEventCard extends StatelessWidget {
-  const _ExternalEventCard({required this.event});
-
-  final ExternalEvent event;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final color = colorFromHex(event.color, fallback: palette.violet);
-    return Material(
-      color: color.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(QhRadii.md),
-      child: Padding(
-        padding: const EdgeInsets.all(QhSpacing.sm),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 4,
-              height: 42,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: QhSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    event.title,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${event.allDay || event.startTimeMinutes == null ? '全天' : formatWallTime(event.startTimeMinutes!)}'
-                    ' · ${event.calendarName}'
-                    '${event.location.isEmpty ? '' : ' · ${event.location}'}',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-                  ),
-                  Text(
-                    '只读外部日程',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelSmall?.copyWith(color: color),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _FilterSheetSection extends StatelessWidget {
   const _FilterSheetSection({required this.title, required this.children});
 
@@ -3352,157 +3414,6 @@ class _FilterSheetSection extends StatelessWidget {
   }
 }
 
-class _CalendarDateStrip extends StatefulWidget {
-  const _CalendarDateStrip({
-    required this.days,
-    required this.selectedDate,
-    required this.tasksByDate,
-    required this.onSelect,
-    required this.onSwipeRange,
-    this.eventsOn,
-  });
-
-  final List<DateTime> days;
-  final DateTime selectedDate;
-  final Map<DateTime, List<Task>> tasksByDate;
-  final ValueChanged<DateTime> onSelect;
-  final ValueChanged<int> onSwipeRange;
-  final List<ExternalEvent> Function(DateTime)? eventsOn;
-
-  @override
-  State<_CalendarDateStrip> createState() => _CalendarDateStripState();
-}
-
-class _CalendarDateStripState extends State<_CalendarDateStrip> {
-  double _dragTotal = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
-    const labels = ['一', '二', '三', '四', '五', '六', '日'];
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: (_) => _dragTotal = 0,
-      onHorizontalDragUpdate: (details) {
-        _dragTotal += details.primaryDelta ?? 0;
-      },
-      onHorizontalDragEnd: (_) {
-        if (_dragTotal.abs() >= QhControl.calendarSwipe) {
-          widget.onSwipeRange(_dragTotal < 0 ? 1 : -1);
-        }
-      },
-      child: ColoredBox(
-        color: palette.surface,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QhSpacing.sm,
-            vertical: QhSpacing.xxs,
-          ),
-          child: Row(
-            children: [
-              for (var index = 0; index < widget.days.length; index++) ...[
-                if (index > 0)
-                  const SizedBox(width: QhControl.calendarStripGap),
-                Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      final date = widget.days[index];
-                      final normalized = dateOnly(date);
-                      final selected =
-                          normalized == dateOnly(widget.selectedDate);
-                      final hasTasks =
-                          (widget.tasksByDate[normalized] ?? const <Task>[])
-                              .isNotEmpty ||
-                          (widget.eventsOn?.call(normalized).isNotEmpty ??
-                              false);
-                      final dotColor = !hasTasks
-                          ? Colors.transparent
-                          : selected
-                          ? Colors.white
-                          : palette.primary;
-                      return Semantics(
-                        button: true,
-                        selected: selected,
-                        label:
-                            '${date.month}月${date.day}日，'
-                            '${labels[date.weekday - 1]}',
-                        child: GestureDetector(
-                          key: ValueKey('calendar-strip-${isoDate(date)}'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => widget.onSelect(normalized),
-                          child: AnimatedContainer(
-                            duration: const Duration(
-                              milliseconds: QhMotionMs.standardMs,
-                            ),
-                            constraints: BoxConstraints(
-                              minHeight: largeFont
-                                  ? QhControl.calendarStripLargeHeight
-                                  : QhControl.calendarStripHeight,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              vertical: QhSpacing.xxs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? palette.primary
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(QhRadii.lg),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  labels[date.weekday - 1],
-                                  maxLines: 1,
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(
-                                        color: selected
-                                            ? Colors.white
-                                            : palette.mutedStrong,
-                                      ),
-                                ),
-                                Text(
-                                  '${date.day}',
-                                  maxLines: 1,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(
-                                        color: selected
-                                            ? Colors.white
-                                            : palette.ink,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                                const SizedBox(height: 1),
-                                AnimatedContainer(
-                                  duration: const Duration(
-                                    milliseconds: QhMotionMs.standardMs,
-                                  ),
-                                  width: 3,
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    color: dotColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _CalendarTimeline extends StatefulWidget {
   const _CalendarTimeline({
     required this.days,
@@ -3515,6 +3426,8 @@ class _CalendarTimeline extends StatefulWidget {
     required this.onAddSlot,
     required this.onExternalTap,
     this.onSwipeRange,
+    this.schedulingEnabled = false,
+    this.onScheduleDrop,
   });
 
   final List<DateTime> days;
@@ -3527,6 +3440,9 @@ class _CalendarTimeline extends StatefulWidget {
   final void Function(DateTime date, int minutes) onAddSlot;
   final ValueChanged<ExternalEvent> onExternalTap;
   final ValueChanged<int>? onSwipeRange;
+  final bool schedulingEnabled;
+  final Future<void> Function(Task task, DateTime date, int minutes)?
+  onScheduleDrop;
 
   static bool _isTimedOnDay(Task task, DateTime day) {
     final start = task.dueDate ?? task.endDate;
@@ -3648,6 +3564,8 @@ class _CalendarTimelineState extends State<_CalendarTimeline> {
             onOpenTask: widget.onOpenTask,
             onAddSlot: widget.onAddSlot,
             onExternalTap: widget.onExternalTap,
+            schedulingEnabled: widget.schedulingEnabled,
+            onScheduleDrop: widget.onScheduleDrop,
           );
         }
 
@@ -3833,6 +3751,8 @@ class _TimelineDayColumn extends StatelessWidget {
     required this.onOpenTask,
     required this.onAddSlot,
     required this.onExternalTap,
+    this.schedulingEnabled = false,
+    this.onScheduleDrop,
   });
 
   final DateTime day;
@@ -3847,6 +3767,9 @@ class _TimelineDayColumn extends StatelessWidget {
   final ValueChanged<Task> onOpenTask;
   final void Function(DateTime date, int minutes) onAddSlot;
   final ValueChanged<ExternalEvent> onExternalTap;
+  final bool schedulingEnabled;
+  final Future<void> Function(Task task, DateTime date, int minutes)?
+  onScheduleDrop;
 
   @override
   Widget build(BuildContext context) {
@@ -3871,6 +3794,7 @@ class _TimelineDayColumn extends StatelessWidget {
           title: task.title,
           tint: _taskPriorityTint(task, palette),
           onTap: () => onOpenTask(task),
+          task: task,
         ),
       for (final event in allDayEvents)
         _TimelineAllDayItem(
@@ -3918,10 +3842,7 @@ class _TimelineDayColumn extends StatelessWidget {
                 for (final item in allDayItems.take(2))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
-                    child: _TimelineAllDayChip(
-                      item: item,
-                      largeFont: largeFont,
-                    ),
+                    child: _allDayChip(item, largeFont),
                   ),
                 if (allDayItems.length > 2)
                   Text(
@@ -3932,9 +3853,9 @@ class _TimelineDayColumn extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(
-            height: gridHeight,
-            child: LayoutBuilder(
+          _timelineGrid(
+            gridHeight,
+            LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
                 return Stack(
@@ -4000,12 +3921,15 @@ class _TimelineDayColumn extends StatelessWidget {
                                     hourHeight)
                                 .clamp(28.0, gridHeight)
                                 .toDouble(),
-                        child: _TimelineBlockChip(
-                          block: block,
-                          largeFont: largeFont,
-                          onTap: () => block.task != null
-                              ? onOpenTask(block.task!)
-                              : onExternalTap(block.event!),
+                        child: _taskChip(
+                          block.task,
+                          _TimelineBlockChip(
+                            block: block,
+                            largeFont: largeFont,
+                            onTap: () => block.task != null
+                                ? onOpenTask(block.task!)
+                                : onExternalTap(block.event!),
+                          ),
                         ),
                       ),
                   ],
@@ -4015,6 +3939,41 @@ class _TimelineDayColumn extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _allDayChip(_TimelineAllDayItem item, bool largeFont) {
+    final chip = _TimelineAllDayChip(item: item, largeFont: largeFont);
+    final task = item.task;
+    if (task == null || !schedulingEnabled) return chip;
+    return _draggable(task, chip);
+  }
+
+  Widget _taskChip(Task? task, Widget chip) {
+    if (task == null || !schedulingEnabled) return chip;
+    return _draggable(task, chip);
+  }
+
+  Widget _draggable(Task task, Widget child) {
+    return LongPressDraggable<Task>(
+      data: task,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: CalendarScheduleDragFeedback(title: task.title),
+      childWhenDragging: Opacity(opacity: 0.35, child: child),
+      child: child,
+    );
+  }
+
+  Widget _timelineGrid(double gridHeight, Widget child) {
+    final onDrop = onScheduleDrop;
+    if (onDrop == null) return SizedBox(height: gridHeight, child: child);
+    return _TimelineDropGrid(
+      day: day,
+      hourHeight: hourHeight,
+      firstHour: firstHour,
+      lastHour: lastHour,
+      onDrop: onDrop,
+      child: child,
     );
   }
 
@@ -4124,11 +4083,13 @@ class _TimelineAllDayItem {
     required this.title,
     required this.tint,
     required this.onTap,
+    this.task,
   });
 
   final String title;
   final Color tint;
   final VoidCallback onTap;
+  final Task? task;
 }
 
 class _TimelineAllDayChip extends StatelessWidget {

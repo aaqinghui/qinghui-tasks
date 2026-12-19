@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
@@ -108,6 +108,10 @@ void main() {
             startTimeMinutes: 10 * 60,
             endTimeMinutes: 11 * 60,
             allDay: false,
+            sourceName: '团队日历',
+            timezone: 'Asia/Shanghai',
+            url: 'https://calendar.example.com/event-1',
+            recurring: true,
           ),
         ],
       );
@@ -128,10 +132,11 @@ void main() {
       expect((first.dx - second.dx).abs(), greaterThan(10));
 
       await tester.tap(find.text('外部日程'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.textContaining('为只读日程'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('外部日历 · 只读'), findsOneWidget);
+      expect(find.text('来源：团队日历'), findsOneWidget);
+      expect(find.text('打开来源'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();
 
       final noon = tester.getRect(

@@ -74,9 +74,13 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       return;
     }
     _requestInFlight = true;
+    final cacheRepository = ref.read(externalCalendarRepositoryProvider);
+    cacheRepository.setSyncing(true);
     state = state.copyWith(loading: true, error: '');
     try {
       final year = DateTime.now().year;
+      final from = DateTime(year - 1, 1, 1);
+      final to = DateTime(year + 1, 12, 31);
       final client = ref.read(syncClientProvider);
       final subscriptions = await client.listExternalCalendars(
         serverUrl: sync.serverUrl,
@@ -87,12 +91,15 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         serverUrl: sync.serverUrl,
         token: token,
         deviceId: sync.deviceId,
-        from: DateTime(year - 1, 1, 1),
-        to: DateTime(year + 1, 12, 31),
+        from: from,
+        to: to,
       );
-      ref
-          .read(externalCalendarRepositoryProvider)
-          .replaceCache(subscriptions: subscriptions, events: events);
+      cacheRepository.replaceCache(
+        subscriptions: subscriptions,
+        events: events,
+        coverageFrom: from,
+        coverageTo: to,
+      );
       state = ExternalEventsState(
         events: events,
         subscriptions: subscriptions,
@@ -106,6 +113,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         error: error.toString(),
       );
     } finally {
+      cacheRepository.setSyncing(false);
       _requestInFlight = false;
     }
   }

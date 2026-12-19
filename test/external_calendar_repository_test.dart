@@ -26,17 +26,61 @@ void main() {
       endTimeMinutes: 10 * 60,
       allDay: false,
       color: '#5479D4',
+      calendarId: 'calendar-1',
+      uid: 'uid-1',
+      recurrenceId: '20261220T090000Z',
+      timezone: 'Asia/Shanghai',
+      status: 'confirmed',
+      url: 'https://calendar.example.com/event-1',
+      sourceName: '项目团队',
+      recurring: true,
     );
 
     repository.replaceCache(subscriptions: [subscription], events: [event]);
     expect(repository.subscriptions().single.name, '项目日历');
-    expect(repository.events().single.title, '评审');
-    expect(repository.events().single.startDate, DateTime(2026, 12, 20));
+    final restored = repository.events().single;
+    expect(restored.title, '评审');
+    expect(restored.startDate, DateTime(2026, 12, 20));
+    expect(restored.calendarId, 'calendar-1');
+    expect(restored.uid, 'uid-1');
+    expect(restored.recurrenceId, '20261220T090000Z');
+    expect(restored.timezone, 'Asia/Shanghai');
+    expect(restored.status, 'confirmed');
+    expect(restored.url, 'https://calendar.example.com/event-1');
+    expect(restored.sourceName, '项目团队');
+    expect(restored.recurring, isTrue);
     expect(repository.cachedAt(), isNotNull);
 
     repository.replaceCache(subscriptions: [subscription], events: const []);
     expect(repository.events(), isEmpty);
     repository.clear();
     expect(repository.subscriptions(), isEmpty);
+    expect(repository.coverage(), isNull);
+  });
+
+  test('persists the fetched coverage window for cache-miss decisions', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = ExternalCalendarRepository(database);
+    repository.replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 'sub-1',
+          kind: 'ics',
+          name: '项目日历',
+          color: '#5479D4',
+          enabled: true,
+        ),
+      ],
+      events: const [],
+      coverageFrom: DateTime(2025, 1, 1),
+      coverageTo: DateTime(2027, 12, 31),
+    );
+    final coverage = repository.coverage()!;
+    expect(coverage.covers(DateTime(2026, 6, 1), DateTime(2026, 6, 7)), isTrue);
+    expect(
+      coverage.covers(DateTime(2035, 1, 1), DateTime(2035, 1, 2)),
+      isFalse,
+    );
   });
 }
