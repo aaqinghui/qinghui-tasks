@@ -35,6 +35,29 @@ DateTime addCalendarDays(DateTime value, int days) {
   );
 }
 
+int calendarDayDifference(DateTime start, DateTime end) {
+  final first = dateOnly(start);
+  final last = dateOnly(end);
+  return DateTime.utc(
+    last.year,
+    last.month,
+    last.day,
+  ).difference(DateTime.utc(first.year, first.month, first.day)).inDays;
+}
+
+List<DateTime> monthGridDates(DateTime month) {
+  final first = DateTime(month.year, month.month);
+  final start = DateTime(first.year, first.month, 1 - (first.weekday - 1));
+  final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+  final offset = first.weekday - 1;
+  final cellCount = ((offset + daysInMonth + 6) ~/ 7) * 7;
+  return List<DateTime>.generate(
+    cellCount,
+    (index) => DateTime(start.year, start.month, start.day + index),
+    growable: false,
+  );
+}
+
 String formatWallTime(int minutes) {
   final hour = minutes ~/ 60;
   final minute = minutes % 60;
@@ -65,4 +88,29 @@ String taskDateLabel(DateTime date, DateTime today) {
     return '${normalized.month}月${normalized.day}日';
   }
   return '${normalized.year}年${normalized.month}月${normalized.day}日';
+}
+
+const _fullWeekdays = <String>['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+
+String fullWeekdayLabel(DateTime date) => _fullWeekdays[date.weekday - 1];
+
+String todayDisplayLabel(DateTime date) {
+  final local = dateOnly(date);
+  return '${local.month}月${local.day}日 ${fullWeekdayLabel(local)}';
+}
+
+String taskRowDateLabel(DateTime date, DateTime today) {
+  final normalized = dateOnly(date);
+  final normalizedToday = dateOnly(today);
+  if (normalized == normalizedToday) return '今天';
+  if (normalized == addCalendarDays(normalizedToday, 1)) return '明天';
+  return '${normalized.month}月${normalized.day}日';
+}
+
+String calendarAgendaDateLabel(DateTime date, DateTime today) {
+  final normalized = dateOnly(date);
+  final normalizedToday = dateOnly(today);
+  if (normalized == normalizedToday) return '今天';
+  if (normalized == addCalendarDays(normalizedToday, 1)) return '明天';
+  return todayDisplayLabel(normalized);
 }

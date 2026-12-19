@@ -60,8 +60,13 @@ abstract final class TaskFilterProjector {
       for (final occurrence in projected) {
         if (!_includeTask(occurrence, criteria)) continue;
         if (scope == TaskFilterDateScope.overdue) {
-          final due = occurrence.dueDate;
-          if (due == null || !dateOnly(due).isBefore(normalizedToday)) continue;
+          final due = occurrence.dueDate ?? occurrence.endDate;
+          final end = occurrence.endDate ?? due;
+          if (due == null ||
+              end == null ||
+              !dateOnly(end).isBefore(normalizedToday)) {
+            continue;
+          }
         }
         result.add(occurrence);
       }
@@ -100,7 +105,9 @@ abstract final class TaskFilterProjector {
   }
 
   static bool _includeTask(Task task, TaskFilterCriteria criteria) {
-    if (task.status == TaskStatus.cancelled) return false;
+    if (task.deleted || task.purged || task.status == TaskStatus.cancelled) {
+      return false;
+    }
     if (task.completed && !criteria.includeCompleted) return false;
     return true;
   }

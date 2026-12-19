@@ -17,6 +17,7 @@ class TaskDraft {
     this.repeatKind = TaskRepeatKind.none,
     this.repeatInterval = 1,
     this.repeatUntil,
+    this.repeatConfig = const {},
     this.kanbanColumnId = '',
     this.labels = const [],
     this.checklistItems = const [],
@@ -39,6 +40,7 @@ class TaskDraft {
   final TaskRepeatKind repeatKind;
   final int repeatInterval;
   final DateTime? repeatUntil;
+  final Map<String, dynamic> repeatConfig;
   final String kanbanColumnId;
   final List<String> labels;
   final List<TaskChecklistItem> checklistItems;

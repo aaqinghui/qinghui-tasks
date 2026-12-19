@@ -440,4 +440,134 @@ void main() {
       );
     },
   );
+
+  test(
+    'pull rejects incomplete or unordered pages before applying them',
+    () async {
+      final unordered = QinghuiSyncClient(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'revision': 44,
+              'hasMore': false,
+              'changes': [
+                {
+                  'revision': 43,
+                  'entityType': 'task',
+                  'entityId': 'a',
+                  'operation': 'upsert',
+                  'entity': {'id': 'a', 'title': 'A', 'version': 1},
+                },
+                {
+                  'revision': 42,
+                  'entityType': 'task',
+                  'entityId': 'a',
+                  'operation': 'upsert',
+                  'entity': {'id': 'a', 'title': 'A', 'version': 1},
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      expect(
+        () => unordered.pull(
+          serverUrl: 'https://tasks.example.com',
+          token: 'secret',
+          deviceId: 'device-1',
+          sinceRevision: 41,
+        ),
+        throwsA(isA<SyncApiException>()),
+      );
+
+      final missing = QinghuiSyncClient(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({'revision': 44, 'hasMore': false}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      expect(
+        () => missing.pull(
+          serverUrl: 'https://tasks.example.com',
+          token: 'secret',
+          deviceId: 'device-1',
+          sinceRevision: 41,
+        ),
+        throwsA(isA<SyncApiException>()),
+      );
+    },
+  );
+
+  test(
+    'push validates receipts and returns positional server entities',
+    () async {
+      final mutations = [
+        {
+          'mutation_id': 'mutation-0001',
+          'entity_type': 'task',
+          'entity_id': 'task-1',
+          'operation': 'upsert',
+          'base_version': 1,
+          'payload': jsonEncode({'id': 'task-1', 'title': '本地'}),
+        },
+      ];
+      final client = QinghuiSyncClient(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'revision': 8,
+              'accepted': ['mutation-0001'],
+              'duplicates': [],
+              'entities': [
+                {'id': 'task-1', 'title': '服务器', 'version': 2},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      final result = await client.push(
+        serverUrl: 'https://tasks.example.com',
+        token: 'secret',
+        deviceId: 'device-1',
+        baseRevision: 7,
+        mutations: mutations,
+      );
+      expect(result.revision, 8);
+      expect(result.entities.single['title'], '服务器');
+
+      final broken = QinghuiSyncClient(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'revision': 8,
+              'accepted': ['mutation-0001'],
+              'duplicates': [],
+              'entities': [
+                {'id': 'other-task', 'version': 2},
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      expect(
+        () => broken.push(
+          serverUrl: 'https://tasks.example.com',
+          token: 'secret',
+          deviceId: 'device-1',
+          baseRevision: 7,
+          mutations: mutations,
+        ),
+        throwsA(isA<SyncApiException>()),
+      );
+    },
+  );
 }

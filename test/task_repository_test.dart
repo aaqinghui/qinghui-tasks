@@ -682,7 +682,9 @@ void main() {
     ], 8);
 
     expect(repository.findById(local.id)!.title, '本地新修改');
-    expect(repository.pendingMutations(), hasLength(1));
+    expect(repository.pendingMutations(), isEmpty);
+    expect(repository.listConflicts(), hasLength(1));
+    expect(repository.listConflicts().single.entityId, local.id);
     expect(repository.readSyncState().lastRevision, 8);
   });
 
@@ -712,7 +714,7 @@ void main() {
           serverSnapshot,
         );
       }
-      expect(repository.listConflicts(), hasLength(pending.length));
+      expect(repository.listConflicts(), hasLength(1));
       final conflict = repository.listConflicts().first;
       repository.resolveConflictKeepingLocal(conflict.id);
       expect(repository.findById(local.id)!.title, '本地第二版');
@@ -961,7 +963,7 @@ void main() {
         serverEntity,
       );
     }
-    expect(repository.listConflicts(), hasLength(2));
+    expect(repository.listConflicts(), hasLength(1));
 
     repository.resolveConflictKeepingLocal(repository.listConflicts().first.id);
     final next = repository.pendingOrganizerMutations();

@@ -178,6 +178,20 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  Task moveOccurrenceToColumn(
+    String id,
+    String occurrenceDate,
+    String columnId,
+  ) {
+    final task = _repository.moveOccurrenceToColumn(
+      id,
+      occurrenceDate,
+      columnId,
+    );
+    state = _read();
+    return task;
+  }
+
   Task setOccurrenceOverride(
     String id,
     String occurrenceDate,
@@ -192,6 +206,42 @@ class TaskController extends Notifier<TaskStoreState> {
     final task = _repository.setPinned(id, pinned);
     state = _read();
     return task;
+  }
+
+  int moveTasksToProject(Iterable<Task> tasks, String projectId) {
+    final changed = _repository.moveTasksToProject(
+      tasks.map((task) => (id: task.id, occurrenceDate: task.occurrenceDate)),
+      projectId,
+    );
+    if (changed > 0) state = _read();
+    return changed;
+  }
+
+  int rescheduleTasks(Iterable<Task> tasks, DateTime date) {
+    final changed = _repository.rescheduleTasks(
+      tasks.map((task) => (id: task.id, occurrenceDate: task.occurrenceDate)),
+      date,
+    );
+    if (changed > 0) state = _read();
+    return changed;
+  }
+
+  List<TaskScheduleUndo> rescheduleTasksWithUndo(
+    Iterable<Task> tasks,
+    DateTime date,
+  ) {
+    final result = _repository.rescheduleTasksWithUndo(
+      tasks.map((task) => (id: task.id, occurrenceDate: task.occurrenceDate)),
+      date,
+    );
+    if (result.changed > 0) state = _read();
+    return result.undo;
+  }
+
+  void undoTaskSchedule(List<TaskScheduleUndo> undo) {
+    if (undo.isEmpty) return;
+    _repository.undoTaskSchedule(undo);
+    state = _read();
   }
 
   void reorderTasks(Iterable<String> orderedIds) {
@@ -220,8 +270,8 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
-  Task restoreFromTrash(String id) {
-    final task = _repository.restoreFromTrash(id);
+  Task restoreFromTrash(String id, {String? projectId}) {
+    final task = _repository.restoreFromTrash(id, projectId: projectId);
     state = _read();
     return task;
   }
@@ -230,6 +280,24 @@ class TaskController extends Notifier<TaskStoreState> {
     final task = _repository.purgeFromTrash(id);
     state = _read();
     return task;
+  }
+
+  List<Task> purgeTasksFromTrash(Iterable<String> ids) {
+    final purged = _repository.purgeTasksFromTrash(ids);
+    if (purged.isNotEmpty) state = _read();
+    return purged;
+  }
+
+  void restorePurgedTasks(List<Task> rows) {
+    if (rows.isEmpty) return;
+    _repository.restorePurgedTasks(rows);
+    state = _read();
+  }
+
+  int purgeExpiredTrash(int retentionDays) {
+    final purged = _repository.purgeExpiredTrash(retentionDays);
+    if (purged > 0) state = _read();
+    return purged;
   }
 
   NativeCommandResult applyNativeCommand({

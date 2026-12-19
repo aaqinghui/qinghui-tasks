@@ -6,15 +6,22 @@ import 'lunar_calendar.dart';
 import 'task_definition.dart';
 
 abstract final class RecurrenceProjector {
+  static const _repeatMaxScannedDays = 3660;
+  static const _repeatCountMaxScannedDays = 100000;
+
   static List<Task> projectRange(
     Iterable<Task> tasks, {
     required DateTime start,
     required DateTime end,
     int maxPerTask = 100000,
+    DateTime? matrixNextAfter,
   }) {
     final rangeStart = dateOnly(start);
     final rangeEnd = dateOnly(end);
     if (rangeEnd.isBefore(rangeStart)) return const [];
+    final matrixCutoff = matrixNextAfter == null
+        ? null
+        : dateOnly(matrixNextAfter);
     final result = <Task>[];
     for (final task in tasks) {
       if (!task.repeats) {
@@ -33,88 +40,207 @@ abstract final class RecurrenceProjector {
         continue;
       }
       final anchor = task.dueDate == null ? null : dateOnly(task.dueDate!);
-      if (anchor == null) continue;
-      if (!_supportsProjection(task.repeatKind)) {
-        final rawEnd = task.endDate == null ? anchor : dateOnly(task.endDate!);
-        final end = rawEnd.isBefore(anchor) ? anchor : rawEnd;
-        if (!end.isBefore(rangeStart) && !anchor.isAfter(rangeEnd)) {
-          result.add(task);
-        }
-        continue;
-      }
-      final until = _repeatLastDate(task);
-      final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
-      if (anchor.isAfter(last)) continue;
-      final interval = math.max(1, task.repeatInterval);
-      final dates = _occurrenceDates(
-        task,
-        anchor,
-        interval,
-        until: until,
-        rangeEnd: last,
-        maxOccurrences: maxPerTask,
-      );
-      final excluded = _excludedDates(task);
-      final endCount = _endCount(task);
-      var generatedCount = 0;
-      for (final occurrence in dates) {
-        final key = isoDate(occurrence);
-        if (excluded.contains(key)) continue;
-        final state = _instanceState(task, key);
-        if (_instanceDeleted(state)) continue;
-        generatedCount++;
-        if (endCount != null && generatedCount > endCount) break;
-        final effective = _instanceDate(state, occurrence);
-        if (effective == null) continue;
-        final projected = _projectOccurrence(
+      if (anchor == null || !_supportsProjection(task.repeatKind)) continue;
+      result.addAll(
+        _projectTaskRange(
           task,
           anchor,
-          effective,
-          key,
-          state: state,
-        );
-        final projectedEnd = projected.endDate == null
-            ? effective
-            : dateOnly(projected.endDate!);
-        final spanEnd = projectedEnd.isBefore(effective)
-            ? effective
-            : projectedEnd;
-        if (spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
-          continue;
-        }
-        result.add(projected);
-      }
+          rangeStart: rangeStart,
+          rangeEnd: rangeEnd,
+          maxInstances: maxPerTask,
+          matrixNextAfter: matrixCutoff,
+        ),
+      );
     }
     return result;
   }
 
-  static DateTime nextOccurrenceAfter(Task task, DateTime reference) {
-    final anchor = task.dueDate == null ? null : dateOnly(task.dueDate!);
-    if (anchor == null || !task.repeats) return reference;
-    if (!_supportsProjection(task.repeatKind)) return reference;
-    final interval = math.max(1, task.repeatInterval);
+  static List<Task> _projectTaskRange(
+    Task task,
+    DateTime anchor, {
+    required DateTime rangeStart,
+    required DateTime rangeEnd,
+    required int maxInstances,
+    DateTime? matrixNextAfter,
+  }) {
     final until = _repeatLastDate(task);
-    final rangeEnd = DateTime(2100, 12, 31);
     final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
-    if (anchor.isAfter(last)) return reference;
-    final excluded = _excludedDates(task);
     final endCount = _endCount(task);
-    final dates = _occurrenceDates(
-      task,
-      anchor,
-      interval,
-      until: until,
-      rangeEnd: last,
-      maxOccurrences: 5000,
-    );
+    final interval = math.max(1, task.repeatInterval);
+    final excluded = _excludedDates(task);
+    final instances = _instanceMap(task);
+    // Count-limited series must count from the series start. Other series can
+    // begin scanning at the window start so old anchors never consume the cap.
+    final scansFromSeriesStart = endCount != null;
+    final rawSeriesEnd = task.endDate == null
+        ? anchor
+        : dateOnly(task.endDate!);
+    final spanDays = rawSeriesEnd.isBefore(anchor)
+        ? 0
+        : _calendarDayDifference(anchor, rawSeriesEnd);
+    var cursor = scansFromSeriesStart || !anchor.isBefore(rangeStart)
+        ? anchor
+        : addCalendarDays(rangeStart, -spanDays);
+    if (cursor.isBefore(anchor)) cursor = anchor;
+    final maxScannedDays = scansFromSeriesStart || matrixNextAfter != null
+        ? _repeatCountMaxScannedDays
+        : _repeatMaxScannedDays;
+    var scannedDays = 0;
     var generatedCount = 0;
-    for (final occurrence in dates) {
-      if (excluded.contains(isoDate(occurrence))) continue;
-      generatedCount++;
-      if (endCount != null && generatedCount > endCount) return reference;
-      if (occurrence.isAfter(reference)) return occurrence;
+    final results = <Task>[];
+    final scannedOriginalDates = <String>{};
+
+    while (!cursor.isAfter(last) &&
+        scannedDays < maxScannedDays &&
+        results.length < maxInstances) {
+      final original = isoDate(cursor);
+      scannedOriginalDates.add(original);
+      if (!excluded.contains(original) &&
+          _matchesRepeatDate(task, anchor, cursor, interval)) {
+        final state = instances[original];
+        if (!_instanceDeleted(state)) {
+          generatedCount++;
+          if (endCount == null || generatedCount <= endCount) {
+            final effective = _instanceDate(state, cursor);
+            if (effective != null) {
+              final projected = _projectOccurrence(
+                task,
+                anchor,
+                effective,
+                original,
+                state: state,
+              );
+              final projectedEnd = projected.endDate == null
+                  ? effective
+                  : dateOnly(projected.endDate!);
+              final spanEnd = projectedEnd.isBefore(effective)
+                  ? effective
+                  : projectedEnd;
+              if (!spanEnd.isBefore(rangeStart) &&
+                  !effective.isAfter(rangeEnd)) {
+                results.add(projected);
+                if (matrixNextAfter != null &&
+                    cursor.isAfter(matrixNextAfter) &&
+                    effective.isAfter(matrixNextAfter) &&
+                    !effective.isAfter(cursor) &&
+                    projected.isOpen) {
+                  break;
+                }
+              }
+            }
+          }
+          if (endCount != null && generatedCount >= endCount) break;
+        }
+      }
+      cursor = addCalendarDays(cursor, 1);
+      scannedDays++;
     }
-    return reference;
+
+    // An edited instance may move into the queried range from an original
+    // date outside the scanned window. Check sparse overrides separately.
+    for (final entry in instances.entries) {
+      if (results.length >= maxInstances) break;
+      final originalKey = entry.key;
+      if (scannedOriginalDates.contains(originalKey)) continue;
+      final original = parseIsoDate(originalKey);
+      if (original == null) continue;
+      if (original.isBefore(anchor) ||
+          (until != null && original.isAfter(until))) {
+        continue;
+      }
+      if (excluded.contains(originalKey) ||
+          !_matchesRepeatDate(task, anchor, original, interval)) {
+        continue;
+      }
+      final state = entry.value;
+      if (_instanceDeleted(state)) continue;
+      if (endCount != null &&
+          !_isWithinRepeatCount(
+            task,
+            anchor,
+            original,
+            interval,
+            excluded,
+            instances,
+            endCount,
+          )) {
+        continue;
+      }
+      final effective = _instanceDate(state, original);
+      if (effective == null) continue;
+      final projected = _projectOccurrence(
+        task,
+        anchor,
+        effective,
+        originalKey,
+        state: state,
+      );
+      final projectedEnd = projected.endDate == null
+          ? effective
+          : dateOnly(projected.endDate!);
+      final spanEnd = projectedEnd.isBefore(effective)
+          ? effective
+          : projectedEnd;
+      if (spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
+        continue;
+      }
+      results.add(projected);
+    }
+    return results;
+  }
+
+  static DateTime nextOccurrenceAfter(Task task, DateTime reference) {
+    if (!task.repeats ||
+        task.dueDate == null ||
+        !_supportsProjection(task.repeatKind)) {
+      return reference;
+    }
+    final normalized = dateOnly(reference);
+    final next = projectRange(
+      [task],
+      start: addCalendarDays(normalized, 1),
+      end: DateTime(2100, 12, 31),
+      maxPerTask: 1,
+    ).firstOrNull;
+    if (next == null || next.dueDate == null) return reference;
+    final date = dateOnly(next.dueDate!);
+    return date.isAfter(normalized) ? date : reference;
+  }
+
+  static Task? occurrenceAt(Task task, DateTime originalDate) {
+    if (!task.repeats || !_supportsProjection(task.repeatKind)) return null;
+    final anchor = task.dueDate == null ? null : dateOnly(task.dueDate!);
+    if (anchor == null) return null;
+    final target = dateOnly(originalDate);
+    if (target.isBefore(anchor)) return null;
+    final until = _repeatLastDate(task);
+    if (until != null && target.isAfter(until)) return null;
+    final key = isoDate(target);
+    final interval = math.max(1, task.repeatInterval);
+    final excluded = _excludedDates(task);
+    if (excluded.contains(key) ||
+        !_matchesRepeatDate(task, anchor, target, interval)) {
+      return null;
+    }
+    final instances = _instanceMap(task);
+    final state = instances[key];
+    if (_instanceDeleted(state)) return null;
+    final endCount = _endCount(task);
+    if (endCount != null &&
+        !_isWithinRepeatCount(
+          task,
+          anchor,
+          target,
+          interval,
+          excluded,
+          instances,
+          endCount,
+        )) {
+      return null;
+    }
+    final effective = _instanceDate(state, target);
+    if (effective == null) return null;
+    return _projectOccurrence(task, anchor, effective, key, state: state);
   }
 
   static Task _projectOccurrence(
@@ -125,10 +251,10 @@ abstract final class RecurrenceProjector {
     Map<String, dynamic>? state,
   }) {
     final override = state ?? const <String, dynamic>{};
-    final completed =
-        override['completed'] == true ||
-        task.completed ||
-        task.completedOccurrences.contains(key);
+    final overrideCompleted = override['completed'];
+    final completed = overrideCompleted is bool
+        ? overrideCompleted
+        : task.completed || task.completedOccurrences.contains(key);
     final originalEnd = task.endDate == null ? null : dateOnly(task.endDate!);
     final endOffsetDays = originalEnd == null
         ? 0
@@ -154,10 +280,14 @@ abstract final class RecurrenceProjector {
             occurrence.day + deadlineOffsetDays,
           );
     final endDate = override.containsKey('endDate')
-        ? parseIsoDate(override['endDate'] as String?)
+        ? (override['endDate'] is String
+              ? parseIsoDate(override['endDate'] as String)
+              : null)
         : defaultEnd;
     final deadlineDate = override.containsKey('deadlineDate')
-        ? parseIsoDate(override['deadlineDate'] as String?)
+        ? (override['deadlineDate'] is String
+              ? parseIsoDate(override['deadlineDate'] as String)
+              : null)
         : defaultDeadline;
     final dueTime = override.containsKey('time')
         ? _parseMinutes(override['time'] as String?)
@@ -247,11 +377,18 @@ abstract final class RecurrenceProjector {
     );
   }
 
-  static Map<String, dynamic>? _instanceState(Task task, String key) {
-    final instances = task.repeatConfig['instances'];
-    if (instances is! Map) return null;
-    final raw = instances[key];
-    return raw is Map ? Map<String, dynamic>.from(raw) : null;
+  static Map<String, Map<String, dynamic>> _instanceMap(Task task) {
+    final raw = task.repeatConfig['instances'];
+    if (raw is! Map) return const {};
+    final result = <String, Map<String, dynamic>>{};
+    for (final entry in raw.entries) {
+      if (entry.value is Map) {
+        result[entry.key.toString()] = Map<String, dynamic>.from(
+          entry.value as Map,
+        );
+      }
+    }
+    return result;
   }
 
   static bool _instanceDeleted(Map<String, dynamic>? state) {
@@ -281,125 +418,187 @@ abstract final class RecurrenceProjector {
     return hour * 60 + minute;
   }
 
-  static List<DateTime> _solarOccurrenceDates(
+  static bool _isWithinRepeatCount(
+    Task task,
     DateTime anchor,
-    TaskRepeatKind kind,
+    DateTime targetDate,
     int interval,
-    DateTime last,
-    int limit,
+    Set<String> excluded,
+    Map<String, Map<String, dynamic>> instances,
+    int endCount,
   ) {
-    final dates = <DateTime>[];
-    for (var index = 0; index < limit; index++) {
-      final occurrence = _occurrenceAt(anchor, kind, interval, index);
-      if (occurrence.isAfter(last)) break;
-      dates.add(occurrence);
+    var cursor = anchor;
+    var generatedCount = 0;
+    var scannedDays = 0;
+    final target = isoDate(targetDate);
+    while (!cursor.isAfter(targetDate) &&
+        scannedDays < _repeatCountMaxScannedDays) {
+      final date = isoDate(cursor);
+      if (!excluded.contains(date) &&
+          _matchesRepeatDate(task, anchor, cursor, interval)) {
+        final state = instances[date];
+        if (!_instanceDeleted(state)) {
+          generatedCount++;
+          if (date == target) return generatedCount <= endCount;
+          if (generatedCount >= endCount) return false;
+        }
+      }
+      cursor = addCalendarDays(cursor, 1);
+      scannedDays++;
     }
-    return dates;
+    return false;
   }
 
-  static List<DateTime> _occurrenceDates(
+  static bool _matchesRepeatDate(
     Task task,
     DateTime anchor,
-    int interval, {
-    required DateTime? until,
-    required DateTime rangeEnd,
-    required int maxOccurrences,
-  }) {
-    return switch (task.repeatKind) {
-      TaskRepeatKind.yearlyLunar => _lunarOccurrenceDates(
-        task,
-        anchor,
-        interval,
-        until: until,
-        rangeEnd: rangeEnd,
-        maxOccurrences: maxOccurrences,
-      ),
-      TaskRepeatKind.custom => _customOccurrenceDates(
-        task,
-        anchor,
-        rangeEnd,
-        maxOccurrences,
-      ),
-      TaskRepeatKind.ebbinghaus => _ebbinghausOccurrenceDates(
-        task,
-        anchor,
-        rangeEnd,
-        maxOccurrences,
-      ),
-      _ => _solarOccurrenceDates(
-        anchor,
-        task.repeatKind,
-        interval,
-        rangeEnd,
-        maxOccurrences,
-      ),
-    };
-  }
-
-  static List<DateTime> _customOccurrenceDates(
-    Task task,
-    DateTime anchor,
-    DateTime last,
-    int limit,
+    DateTime date,
+    int interval,
   ) {
+    final days = _calendarDayDifference(anchor, date);
+    if (days < 0) return false;
     final config = task.repeatConfig;
-    final weekdays = _intList(
+    final weekday = date.weekday % 7;
+    final weekDays = _intList(
       config['weekDays'],
     ).where((day) => day >= 0 && day <= 6).toSet();
     final monthDays = _intList(
       config['monthDays'],
-    ).where((day) => day >= 1 && day <= 31).toSet();
+    ).where((day) => day >= 1 && day <= 31).toList(growable: false);
     final months = _intList(
       config['months'],
     ).where((month) => month >= 1 && month <= 12).toSet();
-    final result = <DateTime>[];
-    var cursor = anchor;
-    var scanned = 0;
-    while (!cursor.isAfter(last) && result.length < limit && scanned < 100000) {
-      final weekday = cursor.weekday % 7;
-      final matchesWeekday = weekdays.isEmpty || weekdays.contains(weekday);
-      final matchesMonth = months.isEmpty || months.contains(cursor.month);
-      final matchesDay = monthDays.isEmpty || monthDays.contains(cursor.day);
-      if (matchesWeekday && matchesMonth && matchesDay) {
-        result.add(cursor);
-      }
-      cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
-      scanned++;
-    }
-    return result;
+    return switch (task.repeatKind) {
+      TaskRepeatKind.none => false,
+      TaskRepeatKind.daily => days % interval == 0,
+      TaskRepeatKind.weekly =>
+        (days ~/ 7) % interval == 0 &&
+            (weekDays.isEmpty
+                ? weekday == anchor.weekday % 7
+                : weekDays.contains(weekday)),
+      TaskRepeatKind.monthly => () {
+        final monthsDiff =
+            (date.year - anchor.year) * 12 + date.month - anchor.month;
+        if (monthsDiff < 0 || monthsDiff % interval != 0) return false;
+        if (config['monthlyRepeatMode'] == 'weekday') {
+          return _matchesMonthlyWeekdayRule(date, config);
+        }
+        final daysInMonth = DateTime(date.year, date.month + 1, 0).day;
+        if (monthDays.isNotEmpty) {
+          return monthDays.any((day) => math.min(day, daysInMonth) == date.day);
+        }
+        return math.min(anchor.day, daysInMonth) == date.day;
+      }(),
+      TaskRepeatKind.yearly => () {
+        final years = date.year - anchor.year;
+        if (years < 0 || years % interval != 0) return false;
+        if (months.isNotEmpty && monthDays.isNotEmpty) {
+          return months.contains(date.month) && monthDays.contains(date.day);
+        }
+        return date.month == anchor.month && date.day == anchor.day;
+      }(),
+      TaskRepeatKind.yearlyLunar => _matchesLunarYearlyRule(
+        task,
+        anchor,
+        date,
+        interval,
+      ),
+      TaskRepeatKind.custom =>
+        (weekDays.isEmpty || weekDays.contains(weekday)) &&
+            (monthDays.isEmpty || monthDays.contains(date.day)) &&
+            (months.isEmpty || months.contains(date.month)),
+      TaskRepeatKind.ebbinghaus => () {
+        final configured = _intList(
+          config['ebbinghausPattern'],
+        ).where((day) => day >= 0).toSet();
+        final pattern =
+            (configured.isEmpty ? const [1, 2, 4, 7, 15] : configured.toList())
+              ..sort();
+        final maxPattern = pattern.isEmpty ? 0 : pattern.last;
+        final step = config['interval'] is int
+            ? math.max(1, config['interval'] as int)
+            : 15;
+        return days == 0 ||
+            pattern.contains(days) ||
+            (days > maxPattern && (days - maxPattern) % step == 0);
+      }(),
+    };
   }
 
-  static List<DateTime> _ebbinghausOccurrenceDates(
+  static bool _matchesMonthlyWeekdayRule(
+    DateTime date,
+    Map<String, dynamic> config,
+  ) {
+    final rules = <(int, int)>[];
+    final raw = config['monthlyWeekRules'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final order = item['order'];
+        final weekday = item['weekday'];
+        if (order is num && weekday is num) {
+          rules.add((order.toInt(), weekday.toInt()));
+        }
+      }
+    }
+    if (rules.isEmpty &&
+        config['monthlyWeekOrder'] is num &&
+        config['monthlyWeekday'] is num) {
+      rules.add((
+        (config['monthlyWeekOrder'] as num).toInt(),
+        (config['monthlyWeekday'] as num).toInt(),
+      ));
+    }
+    return rules.any((rule) {
+      final day = _monthlyWeekdayDate(date.year, date.month, rule.$1, rule.$2);
+      return day == date.day;
+    });
+  }
+
+  static int? _monthlyWeekdayDate(int year, int month, int order, int weekday) {
+    if (weekday < 0 ||
+        weekday > 6 ||
+        (order != -1 && (order < 1 || order > 5))) {
+      return null;
+    }
+    final daysInMonth = DateTime(year, month + 1, 0).day;
+    if (order == -1) {
+      final lastWeekday = DateTime(year, month, daysInMonth).weekday % 7;
+      return daysInMonth - ((lastWeekday - weekday + 7) % 7);
+    }
+    final firstWeekday = DateTime(year, month, 1).weekday % 7;
+    final offset = (weekday - firstWeekday + 7) % 7;
+    final day = 1 + offset + (order - 1) * 7;
+    return day <= daysInMonth ? day : null;
+  }
+
+  static bool _matchesLunarYearlyRule(
     Task task,
     DateTime anchor,
-    DateTime last,
-    int limit,
+    DateTime date,
+    int interval,
   ) {
+    final anchorLunar = LunarCalendar.fromSolar(anchor);
+    final candidate = LunarCalendar.fromSolar(date);
+    if (anchorLunar == null || candidate == null) return false;
     final config = task.repeatConfig;
-    final configured = _intList(
-      config['ebbinghausPattern'],
-    ).where((day) => day >= 0).toSet();
-    final pattern =
-        configured.isEmpty ? const [1, 2, 4, 7, 15] : configured.toList()
-          ..sort();
-    final interval = config['interval'] is int
-        ? math.max(1, config['interval'] as int)
-        : 15;
-    final maxPattern = pattern.isEmpty ? 0 : pattern.last;
-    final offsets = <int>{0, ...pattern};
-    for (var day = maxPattern + interval; day <= 100000; day += interval) {
-      offsets.add(day);
-      if (day > last.difference(anchor).inDays) break;
-    }
-    final sorted = offsets.toList()..sort();
-    final result = <DateTime>[];
-    for (final offset in sorted) {
-      if (result.length >= limit) break;
-      final date = DateTime(anchor.year, anchor.month, anchor.day + offset);
-      if (date.isAfter(last)) break;
-      result.add(date);
-    }
-    return result;
+    final rawMonth = config['lunarMonth'];
+    final rawDay = config['lunarDay'];
+    final rawLeap = config['lunarLeap'];
+    final month = rawMonth is int && rawMonth >= 1 && rawMonth <= 12
+        ? rawMonth
+        : anchorLunar.month;
+    final day = rawDay is int && rawDay >= 1 && rawDay <= 30
+        ? rawDay
+        : anchorLunar.day;
+    final leap = rawLeap is bool ? rawLeap : anchorLunar.isLeapMonth;
+    final yearDiff = candidate.year - anchorLunar.year;
+    if (yearDiff < 0 || yearDiff % interval != 0) return false;
+    if (candidate.month != month || candidate.day != day) return false;
+    if (!leap) return !candidate.isLeapMonth;
+    return LunarCalendar.hasLeapMonth(candidate.year, month)
+        ? candidate.isLeapMonth
+        : !candidate.isLeapMonth;
   }
 
   static List<int> _intList(Object? raw) {
@@ -423,39 +622,6 @@ abstract final class RecurrenceProjector {
     return fieldUntil.isBefore(configUntil) ? fieldUntil : configUntil;
   }
 
-  static List<DateTime> _lunarOccurrenceDates(
-    Task task,
-    DateTime anchor,
-    int interval, {
-    required DateTime? until,
-    required DateTime rangeEnd,
-    required int maxOccurrences,
-  }) {
-    final anchorLunar = LunarCalendar.fromSolar(anchor);
-    if (anchorLunar == null) return const [];
-    final rawMonth = task.repeatConfig['lunarMonth'];
-    final rawDay = task.repeatConfig['lunarDay'];
-    final rawLeap = task.repeatConfig['lunarLeap'];
-    final lunarMonth = rawMonth is int && rawMonth >= 1 && rawMonth <= 12
-        ? rawMonth
-        : anchorLunar.month;
-    final lunarDay = rawDay is int && rawDay >= 1 && rawDay <= 30
-        ? rawDay
-        : anchorLunar.day;
-    final lunarLeap = rawLeap is bool ? rawLeap : anchorLunar.isLeapMonth;
-    return LunarCalendar.lunarRepeatDates(
-      anchor: anchor,
-      lunarMonth: lunarMonth,
-      lunarDay: lunarDay,
-      lunarLeap: lunarLeap,
-      interval: interval,
-      until: until,
-      rangeStart: anchor,
-      rangeEnd: rangeEnd,
-      maxOccurrences: maxOccurrences,
-    );
-  }
-
   static Set<String> _excludedDates(Task task) {
     final raw = task.repeatConfig['excludeDates'];
     if (raw is! List) return const {};
@@ -468,45 +634,8 @@ abstract final class RecurrenceProjector {
     return raw is int && raw > 0 ? raw : null;
   }
 
-  static DateTime _occurrenceAt(
-    DateTime anchor,
-    TaskRepeatKind kind,
-    int interval,
-    int index,
-  ) {
-    final step = interval * index;
-    return switch (kind) {
-      TaskRepeatKind.daily => DateTime(
-        anchor.year,
-        anchor.month,
-        anchor.day + step,
-      ),
-      TaskRepeatKind.weekly => DateTime(
-        anchor.year,
-        anchor.month,
-        anchor.day + step * 7,
-      ),
-      TaskRepeatKind.monthly => _addMonths(anchor, step),
-      TaskRepeatKind.yearly => _addMonths(anchor, step * 12),
-      TaskRepeatKind.none ||
-      TaskRepeatKind.yearlyLunar ||
-      TaskRepeatKind.custom ||
-      TaskRepeatKind.ebbinghaus => anchor,
-    };
-  }
-
   static bool _supportsProjection(TaskRepeatKind kind) {
     return kind != TaskRepeatKind.none;
-  }
-
-  static DateTime _addMonths(DateTime anchor, int months) {
-    final monthStart = DateTime(anchor.year, anchor.month + months);
-    final lastDay = DateTime(monthStart.year, monthStart.month + 1, 0).day;
-    return DateTime(
-      monthStart.year,
-      monthStart.month,
-      math.min(anchor.day, lastDay),
-    );
   }
 
   static int _calendarDayDifference(DateTime start, DateTime end) {

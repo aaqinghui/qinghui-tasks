@@ -63,10 +63,18 @@ List<BoardGroup> buildBoardGroups(
     final id = taskBoardColumnId(task);
     var group = byId[id];
     if (group == null) {
+      final name = switch (id) {
+        'doing' => '进行中',
+        'short_term' => '短期',
+        'long_term' => '长期',
+        'completed' => '已完成',
+        'abandoned' => '放弃',
+        _ => id,
+      };
       group = BoardGroup(
         column: BoardColumn(
           id: id,
-          name: id.isEmpty ? '待办' : '来源列 · $id',
+          name: id.isEmpty ? '待办' : name,
           isFixed: false,
         ),
         tasks: <Task>[],

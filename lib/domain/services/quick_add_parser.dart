@@ -127,7 +127,7 @@ abstract final class QuickAddParser {
         .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
     return QuickAddResult(
-      title: title.isEmpty ? trimmed : title,
+      title: title,
       dueDate: dateMatch?.date,
       dueTimeMinutes: parsedTime,
       reminderTimeMinutes: parsedTime == null
@@ -387,7 +387,7 @@ abstract final class QuickAddParser {
   }
 
   static String _removeRange(String input, int start, int end) {
-    return '${input.substring(0, start)} ${input.substring(end)}';
+    return '${input.substring(0, start)}${input.substring(end)}';
   }
 }
 

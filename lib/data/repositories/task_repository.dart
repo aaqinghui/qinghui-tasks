@@ -9,8 +9,35 @@ import '../../domain/models/sync_state.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/agent.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/manual_sort.dart';
+import '../../domain/services/recurrence.dart';
 import '../../domain/services/task_definition.dart';
 import '../database/qh_database.dart';
+
+typedef TaskTarget = ({String id, String? occurrenceDate});
+typedef TaskRescheduleTarget = ({String id, String? occurrenceDate});
+
+class TaskScheduleUndo {
+  const TaskScheduleUndo({
+    required this.taskId,
+    this.occurrenceDate,
+    this.dueDate,
+    this.endDate,
+    this.hadDateOverride = false,
+    this.originalDateOverride,
+    this.hadEndDateOverride = false,
+    this.originalEndDateOverride,
+  });
+
+  final String taskId;
+  final String? occurrenceDate;
+  final DateTime? dueDate;
+  final DateTime? endDate;
+  final bool hadDateOverride;
+  final Object? originalDateOverride;
+  final bool hadEndDateOverride;
+  final Object? originalEndDateOverride;
+}
 
 class TaskRepository {
   TaskRepository(
@@ -876,11 +903,7 @@ class TaskRepository {
       VALUES (?, ?, ?, '', ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = CASE WHEN projects.name = projects.id THEN excluded.name ELSE projects.name END,
-        color = CASE WHEN projects.name = projects.id THEN excluded.color ELSE projects.color END,
-        sort_order = CASE WHEN projects.id = 'inbox' THEN projects.sort_order ELSE excluded.sort_order END,
-        archived = CASE WHEN projects.id = 'inbox' THEN 0 ELSE excluded.archived END,
-        folder_id = CASE WHEN projects.id = 'inbox' OR projects.folder_dirty = 1
-          THEN projects.folder_id ELSE excluded.folder_id END
+        color = CASE WHEN projects.name = projects.id THEN excluded.color ELSE projects.color END
       ''',
       [id, name.trim(), color, sortOrder, archived ? 1 : 0, folderId],
     );
@@ -1344,7 +1367,6 @@ class TaskRepository {
     final name = (entity['name'] as String? ?? '').trim();
     if (id.isEmpty || name.isEmpty) return;
     final existing = findProjectFolder(id, includeDeleted: true);
-    if (existing?.dirty == true) return;
     final remoteVersion = entity['version'] is num
         ? (entity['version'] as num).toInt()
         : 1;
@@ -1774,6 +1796,7 @@ class TaskRepository {
       repeatUntil: draft.repeatUntil == null
           ? null
           : dateOnly(draft.repeatUntil!),
+      repeatConfig: Map<String, dynamic>.from(draft.repeatConfig),
       kanbanColumnId: draft.kanbanColumnId,
       createdAt: now,
       updatedAt: now,
@@ -1907,10 +1930,17 @@ class TaskRepository {
     if (!task.repeats) {
       return setCompleted(taskId, completed);
     }
-    final previouslyCompleted = task.completedOccurrences.contains(
-      occurrenceDate,
-    );
-    if (previouslyCompleted == completed) return task;
+    final rawState = _occurrenceOverride(task, occurrenceDate);
+    final stateHasCompleted = rawState.containsKey('completed');
+    final stateCompleted = rawState['completed'];
+    final tableCompleted = task.completedOccurrences.contains(occurrenceDate);
+    final needsTableChange = tableCompleted != completed;
+    final needsStateChange = completed
+        ? stateHasCompleted
+        : task.completed
+        ? stateCompleted != false
+        : stateHasCompleted;
+    if (!needsTableChange && !needsStateChange) return task;
     return _database.transaction(() {
       if (completed) {
         _db.execute(
@@ -1940,6 +1970,40 @@ class TaskRepository {
         'SELECT occurrence_date, revision FROM task_occurrence_revisions WHERE task_id = ?',
         [taskId],
       );
+      final config = task.repeatConfig.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+            );
+      final rawInstances = config['instances'];
+      final instances = rawInstances is Map
+          ? Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(rawInstances)) as Map,
+            )
+          : <String, dynamic>{};
+      final rawCurrent = instances[occurrenceDate];
+      final current = rawCurrent is Map
+          ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawCurrent)) as Map)
+          : <String, dynamic>{};
+      if (completed) {
+        current.remove('completed');
+        current.remove('completedTime');
+      } else if (task.completed) {
+        current['completed'] = false;
+      } else {
+        current.remove('completed');
+        current.remove('completedTime');
+      }
+      if (current.isEmpty) {
+        instances.remove(occurrenceDate);
+      } else {
+        instances[occurrenceDate] = current;
+      }
+      if (instances.isEmpty && rawInstances is! Map) {
+        config.remove('instances');
+      } else {
+        config['instances'] = instances;
+      }
       return _saveTask(
         task.copyWith(
           completedOccurrences: rows
@@ -1949,9 +2013,109 @@ class TaskRepository {
             for (final row in revisions)
               row['occurrence_date'] as String: row['revision'] as int,
           },
+          repeatConfig: config,
           updatedAt: _clock().toUtc(),
         ),
       );
+    });
+  }
+
+  Task moveOccurrenceToColumn(
+    String taskId,
+    String occurrenceDate,
+    String columnId,
+  ) {
+    final task = _requireTask(taskId);
+    final originalDate = parseIsoDate(occurrenceDate);
+    if (!task.repeats || originalDate == null) {
+      throw const TaskValidationException('重复实例参数无效');
+    }
+    final occurrence = RecurrenceProjector.occurrenceAt(task, originalDate);
+    if (occurrence == null) {
+      throw const TaskValidationException('所选重复事项已变化，请重新选择');
+    }
+    final currentColumn = occurrence.completed
+        ? 'completed'
+        : occurrence.status == TaskStatus.cancelled
+        ? 'abandoned'
+        : occurrence.kanbanColumnId;
+    if (currentColumn == columnId) return task;
+    final targetCompleted = columnId == 'completed';
+    final targetKanban = switch (columnId) {
+      'completed' => null,
+      'abandoned' => 'abandoned',
+      '' => null,
+      _ => columnId,
+    };
+    return _database.transaction(() {
+      if (targetCompleted) {
+        _db.execute(
+          'INSERT OR REPLACE INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
+          [taskId, occurrenceDate, _clock().toUtc().millisecondsSinceEpoch],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM task_occurrence_completions WHERE task_id = ? AND occurrence_date = ?',
+          [taskId, occurrenceDate],
+        );
+      }
+      final rows = _db.select(
+        'SELECT occurrence_date FROM task_occurrence_completions WHERE task_id = ?',
+        [taskId],
+      );
+      final config = task.repeatConfig.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+            );
+      final rawInstances = config['instances'];
+      final instances = rawInstances is Map
+          ? Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(rawInstances)) as Map,
+            )
+          : <String, dynamic>{};
+      final rawCurrent = instances[occurrenceDate];
+      final current = rawCurrent is Map
+          ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawCurrent)) as Map)
+          : <String, dynamic>{};
+      if (targetCompleted) {
+        current.remove('completed');
+        current.remove('completedTime');
+      } else if (task.completed) {
+        current['completed'] = false;
+      } else {
+        current.remove('completed');
+        current.remove('completedTime');
+      }
+      if (targetKanban == null) {
+        current.remove('kanbanStatus');
+      } else {
+        current['kanbanStatus'] = targetKanban;
+      }
+      if (current.isEmpty) {
+        instances.remove(occurrenceDate);
+      } else {
+        instances[occurrenceDate] = current;
+      }
+      if (instances.isEmpty && rawInstances is! Map) {
+        config.remove('instances');
+      } else {
+        config['instances'] = instances;
+      }
+      final beforeRevision = task.occurrenceRevisions[occurrenceDate] ?? 0;
+      final saved = _saveTask(
+        task.copyWith(
+          completedOccurrences: rows
+              .map((row) => row['occurrence_date'] as String)
+              .toSet(),
+          repeatConfig: config,
+          updatedAt: _clock().toUtc(),
+        ),
+      );
+      if ((saved.occurrenceRevisions[occurrenceDate] ?? 0) <= beforeRevision) {
+        _bumpOccurrenceRevision(taskId, occurrenceDate);
+      }
+      return _requireTask(taskId);
     });
   }
 
@@ -2000,6 +2164,267 @@ class TaskRepository {
     return saveTask(task.copyWith(pinned: pinned, updatedAt: _clock().toUtc()));
   }
 
+  int moveTasksToProject(Iterable<TaskTarget> targets, String projectId) {
+    if (projectId != 'inbox') {
+      final exists = _db.select(
+        'SELECT 1 FROM projects WHERE id = ? AND archived = 0',
+        [projectId],
+      );
+      if (exists.isEmpty) {
+        throw const TaskValidationException('所选清单不存在或已归档');
+      }
+    }
+    final unique = <String, TaskTarget>{};
+    for (final target in targets) {
+      unique['${target.id}|${target.occurrenceDate ?? ''}'] = target;
+    }
+    if (unique.isEmpty) return 0;
+    return _database.transaction(() {
+      var changed = 0;
+      final allowedTags = listTags(projectId: projectId);
+      final allowed = {
+        for (final tag in allowedTags) ...[tag.id, tag.name.toLowerCase()],
+      };
+      final allowedColumns = _allowedBoardColumnIds(projectId);
+      List<String> filterLabels(Iterable<String> labels) => labels
+          .where(
+            (label) =>
+                allowed.contains(label) ||
+                allowed.contains(label.toLowerCase()),
+          )
+          .toList(growable: false);
+
+      Map<String, dynamic> sanitizeInheritedOverrides(Task task) {
+        final rawConfig = task.repeatConfig;
+        if (rawConfig.isEmpty) return rawConfig;
+        final config = Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(rawConfig)) as Map,
+        );
+        final rawInstances = config['instances'];
+        if (rawInstances is! Map) return config;
+        final instances = Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(rawInstances)) as Map,
+        );
+        for (final date in instances.keys.toList(growable: false)) {
+          final rawState = instances[date];
+          if (rawState is! Map) continue;
+          final state = Map<String, dynamic>.from(rawState);
+          if (state.containsKey('projectId')) continue;
+          for (final key in const ['tagIds', 'tagNames']) {
+            final rawTags = state[key];
+            if (rawTags is List) {
+              state[key] = filterLabels(rawTags.whereType<String>());
+            }
+          }
+          final kanban = state['kanbanStatus'];
+          if (kanban is String &&
+              kanban.isNotEmpty &&
+              !allowedColumns.contains(kanban)) {
+            state.remove('kanbanStatus');
+          }
+          if (state.isEmpty) {
+            instances.remove(date);
+          } else {
+            instances[date] = state;
+          }
+        }
+        if (instances.isEmpty) {
+          config.remove('instances');
+        } else {
+          config['instances'] = instances;
+        }
+        return config;
+      }
+
+      for (final target in unique.values) {
+        final current = findById(target.id);
+        if (current == null || current.deleted || current.purged) continue;
+        final occurrence = target.occurrenceDate;
+        if (occurrence != null && occurrence.isNotEmpty) {
+          final originalDate = parseIsoDate(occurrence);
+          if (originalDate == null) continue;
+          final effective = RecurrenceProjector.occurrenceAt(
+            current,
+            originalDate,
+          );
+          if (effective == null) continue;
+          if (effective.projectId == projectId) continue;
+          setOccurrenceOverride(target.id, occurrence, {
+            'projectId': projectId,
+            'tagIds': filterLabels(effective.labels),
+            'kanbanStatus': '',
+          });
+        } else {
+          if (current.projectId == projectId) continue;
+          _saveTask(
+            current.copyWith(
+              projectId: projectId,
+              labels: filterLabels(current.labels),
+              kanbanColumnId: '',
+              sortOrder: 0,
+              repeatConfig: sanitizeInheritedOverrides(current),
+              updatedAt: _clock().toUtc(),
+            ),
+          );
+        }
+        changed++;
+      }
+      return changed;
+    });
+  }
+
+  Set<String> _allowedBoardColumnIds(String projectId) {
+    final columns = <String>{};
+    final documents = listOrganizerDocuments('boardColumns');
+    final document = documents
+        .where((item) => item.id == projectId)
+        .firstOrNull;
+    final raw = document?.data['columns'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map && item['id'] is String) {
+          final id = item['id'] as String;
+          if (id.isNotEmpty) columns.add(id);
+        }
+      }
+    }
+    if (columns.isEmpty) {
+      columns.addAll(const ['doing', 'short_term', 'long_term']);
+    }
+    columns.addAll(const ['completed', 'abandoned']);
+    return columns;
+  }
+
+  int rescheduleTasks(Iterable<TaskRescheduleTarget> targets, DateTime date) {
+    return rescheduleTasksWithUndo(targets, date).changed;
+  }
+
+  ({int changed, List<TaskScheduleUndo> undo}) rescheduleTasksWithUndo(
+    Iterable<TaskRescheduleTarget> targets,
+    DateTime date,
+  ) {
+    final target = dateOnly(date);
+    final targetIso = isoDate(target);
+    final unique = <String, TaskRescheduleTarget>{};
+    for (final item in targets) {
+      unique['${item.id}|${item.occurrenceDate ?? ''}'] = item;
+    }
+    if (unique.isEmpty) return (changed: 0, undo: const []);
+    return _database.transaction(() {
+      var changed = 0;
+      final undo = <TaskScheduleUndo>[];
+      for (final item in unique.values) {
+        final current = findById(item.id);
+        if (current == null || current.deleted || current.purged) continue;
+        final occurrence = item.occurrenceDate;
+        if (occurrence != null && occurrence.isNotEmpty) {
+          final originalDate = parseIsoDate(occurrence);
+          if (originalDate == null) continue;
+          final effective = RecurrenceProjector.occurrenceAt(
+            current,
+            originalDate,
+          );
+          if (effective == null) continue;
+          final currentStartRaw = effective.dueDate ?? effective.endDate;
+          final currentStart = currentStartRaw == null
+              ? null
+              : dateOnly(currentStartRaw);
+          if (currentStart != null && currentStart == target) continue;
+          final shiftDays = currentStart == null
+              ? 0
+              : calendarDayDifference(currentStart, target);
+          var nextEnd = effective.endDate == null
+              ? null
+              : addCalendarDays(dateOnly(effective.endDate!), shiftDays);
+          if (nextEnd != null && nextEnd.isBefore(target)) nextEnd = target;
+          final rawState = _occurrenceOverride(current, occurrence);
+          final beforeDate = rawState['date'];
+          final beforeEnd = rawState['endDate'];
+          setOccurrenceOverride(item.id, occurrence, {
+            'date': targetIso,
+            'endDate': nextEnd == null ? null : isoDate(nextEnd),
+          });
+          undo.add(
+            TaskScheduleUndo(
+              taskId: item.id,
+              occurrenceDate: occurrence,
+              hadDateOverride: rawState.containsKey('date'),
+              originalDateOverride: beforeDate,
+              hadEndDateOverride: rawState.containsKey('endDate'),
+              originalEndDateOverride: beforeEnd,
+            ),
+          );
+        } else {
+          final currentStart = current.dueDate ?? current.endDate;
+          if (currentStart != null && isoDate(currentStart) == targetIso) {
+            continue;
+          }
+          final start = currentStart == null ? null : dateOnly(currentStart);
+          final shiftDays = start == null
+              ? 0
+              : calendarDayDifference(start, target);
+          var nextEnd = current.endDate == null
+              ? null
+              : addCalendarDays(dateOnly(current.endDate!), shiftDays);
+          if (nextEnd != null && nextEnd.isBefore(target)) nextEnd = target;
+          final beforeDue = current.dueDate;
+          final beforeEnd = current.endDate;
+          _saveTask(
+            current.copyWith(
+              dueDate: target,
+              endDate: nextEnd,
+              updatedAt: _clock().toUtc(),
+            ),
+          );
+          undo.add(
+            TaskScheduleUndo(
+              taskId: item.id,
+              dueDate: beforeDue,
+              endDate: beforeEnd,
+            ),
+          );
+        }
+        changed++;
+      }
+      return (changed: changed, undo: undo);
+    });
+  }
+
+  void undoTaskSchedule(List<TaskScheduleUndo> undo) {
+    if (undo.isEmpty) return;
+    _database.transaction(() {
+      for (final entry in undo.reversed) {
+        final current = findById(entry.taskId);
+        if (current == null || current.deleted || current.purged) continue;
+        final occurrence = entry.occurrenceDate;
+        if (occurrence != null && occurrence.isNotEmpty) {
+          if (!current.repeats) continue;
+          setOccurrenceOverride(current.id, occurrence, {
+            'date': entry.hadDateOverride ? entry.originalDateOverride : null,
+            'endDate': entry.hadEndDateOverride
+                ? entry.originalEndDateOverride
+                : null,
+          });
+        } else {
+          _saveTask(
+            current.copyWith(
+              dueDate: entry.dueDate,
+              endDate: entry.endDate,
+              updatedAt: _clock().toUtc(),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  Map<String, dynamic> _occurrenceOverride(Task task, String occurrenceDate) {
+    final instances = task.repeatConfig['instances'];
+    if (instances is! Map) return const {};
+    final raw = instances[occurrenceDate];
+    return raw is Map ? Map<String, dynamic>.from(raw) : const {};
+  }
+
   void reorderTasks(Iterable<String> orderedIds) {
     final ids = <String>[];
     for (final id in orderedIds) {
@@ -2031,46 +2456,23 @@ class TaskRepository {
     if (moved.projectId != target.projectId) {
       throw const TaskValidationException('只能在同一个清单内排序');
     }
+    if (manualTaskGroup(moved) != manualTaskGroup(target)) {
+      throw const TaskValidationException('任务分组已变化，请重新拖动');
+    }
     return _database.transaction(() {
-      final rows = _db.select(
-        'SELECT * FROM tasks WHERE deleted_at IS NULL AND purged_at IS NULL '
-        'AND project_id = ?',
-        [moved.projectId],
-      );
-      final ordered = List<Task>.of(_withRelations(rows))
-        ..sort((left, right) {
-          final leftOrder = left.sortOrder == 0 ? 1 << 62 : left.sortOrder;
-          final rightOrder = right.sortOrder == 0 ? 1 << 62 : right.sortOrder;
-          final order = leftOrder.compareTo(rightOrder);
-          if (order != 0) return order;
-          final created = right.createdAt.compareTo(left.createdAt);
-          if (created != 0) return created;
-          return left.id.compareTo(right.id);
-        });
+      final ordered = _manualSiblings(moved);
       ordered.removeWhere((task) => task.id == moved.id);
       final targetIndex = ordered.indexWhere((task) => task.id == target.id);
-      if (targetIndex < 0) return moved;
+      if (targetIndex < 0) {
+        throw const TaskValidationException('任务分组已变化，请重新拖动');
+      }
       final insertAt = before ? targetIndex : targetIndex + 1;
       final previous = insertAt > 0 ? ordered[insertAt - 1] : null;
       final next = insertAt < ordered.length ? ordered[insertAt] : null;
-      int? sparseOrder;
-      if (previous == null && next != null && next.sortOrder > 1) {
-        sparseOrder = next.sortOrder ~/ 2;
-      } else if (previous == null && next == null) {
-        sparseOrder = 1024;
-      } else if (previous != null && next == null && previous.sortOrder > 0) {
-        sparseOrder = previous.sortOrder + 1024;
-      } else if (previous != null && next != null) {
-        if (previous.sortOrder > 0 && next.sortOrder > previous.sortOrder + 1) {
-          sparseOrder =
-              previous.sortOrder + (next.sortOrder - previous.sortOrder) ~/ 2;
-        } else if (previous.sortOrder > 0 && next.sortOrder == 0) {
-          sparseOrder = previous.sortOrder + 1024;
-        }
-      }
-      if (sparseOrder != null) {
+      final position = _rankBetween(previous, next);
+      if (position != null) {
         return _saveTask(
-          moved.copyWith(sortOrder: sparseOrder, updatedAt: _clock().toUtc()),
+          moved.copyWith(sortOrder: position, updatedAt: _clock().toUtc()),
         );
       }
       final normalized = [...ordered]..insert(insertAt, moved);
@@ -2099,6 +2501,7 @@ class TaskRepository {
     if (first.deleted || first.purged) {
       throw const TaskValidationException('不能在已删除任务之间排序');
     }
+    final group = manualTaskGroup(first);
     for (final id in ids) {
       final task = _requireTask(id);
       if (task.deleted || task.purged) {
@@ -2107,40 +2510,61 @@ class TaskRepository {
       if (task.projectId != first.projectId) {
         throw const TaskValidationException('只能在同一个清单内排序');
       }
-      if (task.pinned != first.pinned) {
-        throw const TaskValidationException('不能跨越置顶分组排序');
+      if (manualTaskGroup(task) != group) {
+        throw const TaskValidationException('不能跨越手动排序分组排序');
       }
     }
-    var current = _orderedTaskIds(first.projectId, first.pinned);
-    if (!ids.every(current.contains)) {
-      throw const TaskValidationException('排序任务已发生变化，请重试');
-    }
-    for (var index = 0; index < ids.length; index++) {
-      final desired = ids[index];
-      if (index >= current.length || current[index] == desired) continue;
-      final anchor = current[index];
-      moveTaskRelative(desired, anchor, before: true);
-      current = _orderedTaskIds(first.projectId, first.pinned);
-    }
+    _database.transaction(() {
+      var current = _manualSiblings(
+        first,
+      ).map((task) => task.id).toList(growable: false);
+      if (!ids.every(current.contains)) {
+        throw const TaskValidationException('排序任务已发生变化，请重试');
+      }
+      for (var index = 0; index < ids.length; index++) {
+        final desired = ids[index];
+        if (index >= current.length || current[index] == desired) continue;
+        final anchor = current[index];
+        moveTaskRelative(desired, anchor, before: true);
+        current = _manualSiblings(
+          first,
+        ).map((task) => task.id).toList(growable: false);
+      }
+    });
   }
 
-  List<String> _orderedTaskIds(String projectId, bool pinned) {
+  List<Task> _manualSiblings(Task seed) {
     final rows = _db.select(
       'SELECT * FROM tasks WHERE deleted_at IS NULL AND purged_at IS NULL '
-      'AND project_id = ? AND pinned = ?',
-      [projectId, pinned ? 1 : 0],
+      'AND project_id = ?',
+      [seed.projectId],
     );
-    final tasks = List<Task>.of(_withRelations(rows))
-      ..sort((left, right) {
-        final leftOrder = left.sortOrder == 0 ? 1 << 62 : left.sortOrder;
-        final rightOrder = right.sortOrder == 0 ? 1 << 62 : right.sortOrder;
-        final order = leftOrder.compareTo(rightOrder);
-        if (order != 0) return order;
-        final created = right.createdAt.compareTo(left.createdAt);
-        if (created != 0) return created;
-        return left.id.compareTo(right.id);
-      });
-    return tasks.map((task) => task.id).toList(growable: false);
+    final group = manualTaskGroup(seed);
+    final tasks = _withRelations(
+      rows,
+    ).where((task) => manualTaskGroup(task) == group).toList();
+    tasks.sort((left, right) {
+      final leftZero = left.sortOrder == 0;
+      final rightZero = right.sortOrder == 0;
+      if (leftZero != rightZero) return leftZero ? 1 : -1;
+      final order = left.sortOrder.compareTo(right.sortOrder);
+      if (order != 0) return order;
+      return left.id.compareTo(right.id);
+    });
+    return tasks;
+  }
+
+  int? _rankBetween(Task? previous, Task? next) {
+    if (previous != null && previous.sortOrder == 0) return null;
+    final lower = previous?.sortOrder ?? 0;
+    final nextOrder = next?.sortOrder;
+    final upper = nextOrder == null || nextOrder == 0 ? null : nextOrder;
+    if (upper == null) {
+      final candidate = lower + 1024;
+      return candidate > lower ? candidate : null;
+    }
+    final candidate = lower + (upper - lower) ~/ 2;
+    return candidate > lower && candidate < upper ? candidate : null;
   }
 
   Task moveToTrash(String id) {
@@ -2155,15 +2579,31 @@ class TaskRepository {
     );
   }
 
-  Task restoreFromTrash(String id) {
+  Task restoreFromTrash(String id, {String? projectId}) {
     final task = _requireTask(id);
+    if (task.purgedAt != null) {
+      throw const TaskValidationException('已彻底删除的任务无法恢复');
+    }
+    final destination = projectId ?? task.projectId;
+    final project = listProjects(
+      includeArchived: true,
+    ).where((item) => item.id == destination).firstOrNull;
+    if (project == null || project.archived) {
+      throw const TaskValidationException('无法恢复到该清单，请选择仍可用的清单。');
+    }
+    final serverKnowsTombstone = _db.select(
+      "SELECT 1 FROM sync_outbox WHERE entity_type = 'task' "
+      "AND entity_id = ? AND operation = 'delete' LIMIT 1",
+      [task.id],
+    ).isNotEmpty;
     return _saveTask(
       task.copyWith(
+        projectId: destination,
         deletedAt: null,
         purgedAt: null,
         updatedAt: _clock().toUtc(),
       ),
-      operation: 'restore',
+      operation: serverKnowsTombstone ? 'restore' : 'upsert',
     );
   }
 
@@ -2173,6 +2613,67 @@ class TaskRepository {
       task.copyWith(purgedAt: _clock().toUtc(), updatedAt: _clock().toUtc()),
       operation: 'delete',
     );
+  }
+
+  List<Task> purgeTasksFromTrash(Iterable<String> ids) {
+    final unique = <String>[];
+    for (final id in ids) {
+      if (id.isNotEmpty && !unique.contains(id)) unique.add(id);
+    }
+    if (unique.isEmpty) return const [];
+    return _database.transaction(() {
+      final purged = <Task>[];
+      for (final id in unique) {
+        final task = findById(id);
+        if (task == null || task.purgedAt != null || task.deletedAt == null) {
+          continue;
+        }
+        final now = _clock().toUtc();
+        purged.add(
+          _saveTask(
+            task.copyWith(purgedAt: now, updatedAt: now),
+            operation: 'delete',
+          ),
+        );
+      }
+      return purged;
+    });
+  }
+
+  void restorePurgedTasks(List<Task> rows) {
+    if (rows.isEmpty) return;
+    _database.transaction(() {
+      for (final row in rows.reversed) {
+        final current = findById(row.id);
+        if (current == null ||
+            current.purgedAt == null ||
+            row.purgedAt == null ||
+            current.purgedAt != row.purgedAt ||
+            current.deletedAt != row.deletedAt) {
+          continue;
+        }
+        _saveTask(
+          current.copyWith(purgedAt: null, updatedAt: _clock().toUtc()),
+          operation: 'delete',
+        );
+      }
+    });
+  }
+
+  int purgeExpiredTrash(int retentionDays, {DateTime? now}) {
+    if (retentionDays <= 0) return 0;
+    final cutoff = (now ?? _clock()).toUtc().subtract(
+      Duration(days: retentionDays),
+    );
+    final expired = listTrash()
+        .where(
+          (task) =>
+              task.deletedAt != null &&
+              task.deletedAt!.toUtc().isBefore(cutoff),
+        )
+        .toList(growable: false);
+    purgeTasksFromTrash(expired.map((task) => task.id));
+    return expired.length;
   }
 
   NativeCommandResult applyNativeCommand({
@@ -2485,28 +2986,45 @@ class TaskRepository {
 
   List<Map<String, Object?>> pendingMutations() {
     return _db
-        .select(
-          'SELECT * FROM sync_outbox WHERE state = ? ORDER BY created_at ASC, rowid ASC',
-          ['pending'],
-        )
+        .select('''
+          SELECT o.* FROM sync_outbox o
+          WHERE o.state = 'pending'
+            AND NOT EXISTS (
+              SELECT 1 FROM sync_conflicts c
+              WHERE c.entity_type = 'task' AND c.entity_id = o.entity_id
+            )
+          ORDER BY o.created_at ASC, o.rowid ASC
+          ''')
         .map((row) => Map<String, Object?>.from(row))
         .toList(growable: false);
   }
 
   List<Map<String, Object?>> pendingProjectMutations() {
     return _db
-        .select(
-          "SELECT * FROM project_outbox WHERE state = 'pending' ORDER BY created_at ASC, rowid ASC",
-        )
+        .select('''
+          SELECT o.* FROM project_outbox o
+          WHERE o.state = 'pending'
+            AND NOT EXISTS (
+              SELECT 1 FROM sync_conflicts c
+              WHERE c.entity_type = 'project' AND c.entity_id = o.project_id
+            )
+          ORDER BY o.created_at ASC, o.rowid ASC
+          ''')
         .map((row) => Map<String, Object?>.from(row))
         .toList(growable: false);
   }
 
   List<Map<String, Object?>> pendingOrganizerMutations() {
     return _db
-        .select(
-          "SELECT * FROM organizer_outbox WHERE state = 'pending' ORDER BY created_at ASC, rowid ASC",
-        )
+        .select('''
+          SELECT o.* FROM organizer_outbox o
+          WHERE o.state = 'pending'
+            AND NOT EXISTS (
+              SELECT 1 FROM sync_conflicts c
+              WHERE c.entity_type = o.kind AND c.entity_id = o.document_id
+            )
+          ORDER BY o.created_at ASC, o.rowid ASC
+          ''')
         .map((row) => Map<String, Object?>.from(row))
         .toList(growable: false);
   }
@@ -2514,10 +3032,27 @@ class TaskRepository {
   List<MetadataOutboxRow> pendingMetadataMutations({String? entityType}) {
     final rows = _db.select(
       entityType == null
-          ? "SELECT * FROM metadata_outbox WHERE state = 'pending' "
-                'ORDER BY created_at ASC, rowid ASC'
-          : "SELECT * FROM metadata_outbox WHERE state = 'pending' "
-                'AND entity_type = ? ORDER BY created_at ASC, rowid ASC',
+          ? '''
+            SELECT o.* FROM metadata_outbox o
+            WHERE o.state = 'pending'
+              AND NOT EXISTS (
+                SELECT 1 FROM sync_conflicts c
+                WHERE c.entity_type = o.entity_type
+                  AND c.entity_id = o.entity_id
+              )
+            ORDER BY o.created_at ASC, o.rowid ASC
+            '''
+          : '''
+            SELECT o.* FROM metadata_outbox o
+            WHERE o.state = 'pending'
+              AND o.entity_type = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM sync_conflicts c
+                WHERE c.entity_type = o.entity_type
+                  AND c.entity_id = o.entity_id
+              )
+            ORDER BY o.created_at ASC, o.rowid ASC
+            ''',
       entityType == null ? const [] : [entityType],
     );
     final result = <MetadataOutboxRow>[];
@@ -2586,27 +3121,31 @@ class TaskRepository {
       );
       if (rows.isEmpty) return;
       final row = rows.single;
+      final entityType = row['entity_type'] as String;
+      final entityId = row['entity_id'] as String;
       _db.execute(
         '''
         UPDATE metadata_outbox
-        SET state = 'conflict', attempt_count = attempt_count + 1
-        WHERE mutation_id = ?
+        SET state = 'conflict',
+            attempt_count = attempt_count + CASE WHEN mutation_id = ? THEN 1 ELSE 0 END
+        WHERE entity_type = ? AND entity_id = ?
+          AND state IN ('pending', 'conflict')
         ''',
-        [mutationId],
+        [mutationId, entityType, entityId],
+      );
+      _db.execute(
+        'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+        [entityType, entityId],
       );
       _db.execute(
         '''
         INSERT INTO sync_conflicts(
           entity_type, entity_id, mutation_id, local_version, server_json, created_at
         ) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(entity_type, entity_id, mutation_id) DO UPDATE SET
-          local_version = excluded.local_version,
-          server_json = excluded.server_json,
-          created_at = excluded.created_at
         ''',
         [
-          row['entity_type'],
-          row['entity_id'],
+          entityType,
+          entityId,
           mutationId,
           row['base_version'],
           jsonEncode(serverEntity ?? const <String, Object?>{}),
@@ -2652,23 +3191,31 @@ class TaskRepository {
       );
       if (rows.isEmpty) return;
       final row = rows.single;
+      final kind = row['kind'] as String;
+      final documentId = row['document_id'] as String;
       _db.execute(
-        "UPDATE organizer_outbox SET state = 'conflict', attempt_count = attempt_count + 1 WHERE mutation_id = ?",
-        [mutationId],
+        '''
+        UPDATE organizer_outbox
+        SET state = 'conflict',
+            attempt_count = attempt_count + CASE WHEN mutation_id = ? THEN 1 ELSE 0 END
+        WHERE kind = ? AND document_id = ?
+          AND state IN ('pending', 'conflict')
+        ''',
+        [mutationId, kind, documentId],
+      );
+      _db.execute(
+        'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+        [kind, documentId],
       );
       _db.execute(
         '''
         INSERT INTO sync_conflicts(
           entity_type, entity_id, mutation_id, local_version, server_json, created_at
         ) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(entity_type, entity_id, mutation_id) DO UPDATE SET
-          local_version = excluded.local_version,
-          server_json = excluded.server_json,
-          created_at = excluded.created_at
         ''',
         [
-          row['kind'],
-          row['document_id'],
+          kind,
+          documentId,
           mutationId,
           row['base_version'],
           jsonEncode(serverEntity ?? const <String, Object?>{}),
@@ -2781,18 +3328,27 @@ class TaskRepository {
       );
       if (rows.isEmpty) return;
       final row = rows.single;
+      final projectId = row['project_id'] as String;
       _db.execute(
-        "UPDATE project_outbox SET state = 'conflict' WHERE mutation_id = ?",
-        [mutationId],
+        '''
+        UPDATE project_outbox
+        SET state = 'conflict'
+        WHERE project_id = ? AND state IN ('pending', 'conflict')
+        ''',
+        [projectId],
+      );
+      _db.execute(
+        "DELETE FROM sync_conflicts WHERE entity_type = 'project' AND entity_id = ?",
+        [projectId],
       );
       _db.execute(
         '''
-        INSERT OR REPLACE INTO sync_conflicts(
+        INSERT INTO sync_conflicts(
           entity_type, entity_id, mutation_id, local_version, server_json, created_at
         ) VALUES ('project', ?, ?, ?, ?, ?)
         ''',
         [
-          row['project_id'],
+          projectId,
           mutationId,
           row['base_version'],
           jsonEncode(serverEntity ?? const <String, Object?>{}),
@@ -2884,23 +3440,31 @@ class TaskRepository {
       );
       if (rows.isEmpty) return;
       final row = rows.single;
+      final entityType = row['entity_type'] as String;
+      final entityId = row['entity_id'] as String;
       _db.execute(
-        "UPDATE sync_outbox SET state = 'conflict', attempt_count = attempt_count + 1 WHERE mutation_id = ?",
-        [mutationId],
+        '''
+        UPDATE sync_outbox
+        SET state = 'conflict',
+            attempt_count = attempt_count + CASE WHEN mutation_id = ? THEN 1 ELSE 0 END
+        WHERE entity_type = ? AND entity_id = ?
+          AND state IN ('pending', 'conflict')
+        ''',
+        [mutationId, entityType, entityId],
+      );
+      _db.execute(
+        'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+        [entityType, entityId],
       );
       _db.execute(
         '''
         INSERT INTO sync_conflicts(
           entity_type, entity_id, mutation_id, local_version, server_json, created_at
         ) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(entity_type, entity_id, mutation_id) DO UPDATE SET
-          local_version = excluded.local_version,
-          server_json = excluded.server_json,
-          created_at = excluded.created_at
         ''',
         [
-          row['entity_type'],
-          row['entity_id'],
+          entityType,
+          entityId,
           mutationId,
           row['base_version'],
           jsonEncode(serverEntity ?? const <String, Object?>{}),
@@ -3147,10 +3711,16 @@ class TaskRepository {
         _db.execute(
           '''
           UPDATE organizer_documents
-          SET version = ?, updated_at = ?, dirty = 1, deleted = 0
+          SET version = ?, updated_at = ?, dirty = 1, deleted = ?
           WHERE kind = ? AND id = ?
           ''',
-          [serverVersion + 1, now.millisecondsSinceEpoch, kind, entityId],
+          [
+            serverVersion + 1,
+            now.millisecondsSinceEpoch,
+            document.deleted ? 1 : 0,
+            kind,
+            entityId,
+          ],
         );
         _db.execute(
           '''
@@ -3171,26 +3741,61 @@ class TaskRepository {
         return;
       }
       final server = jsonDecode(row['server_json'] as String);
-      final serverVersion = server is Map ? server['version'] as int? ?? 0 : 0;
+      final serverMap = server is Map
+          ? Map<String, dynamic>.from(server)
+          : const <String, dynamic>{};
+      final serverVersion = serverMap['version'] is num
+          ? (serverMap['version'] as num).toInt()
+          : 0;
+      final remoteDeleted =
+          serverMap['deletedAt'] is String &&
+          (serverMap['deletedAt'] as String).trim().isNotEmpty;
+      final remotePurged =
+          serverMap['purgedAt'] is String &&
+          (serverMap['purgedAt'] as String).trim().isNotEmpty;
       final local = findById(entityId);
       if (local == null) return;
+      if (!local.deleted && remotePurged) {
+        throw const TaskValidationException('任务已在服务器彻底删除，无法恢复；请保留本地内容为新任务');
+      }
       _db.execute(
-        "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state IN ('pending', 'conflict')",
+        "UPDATE sync_outbox SET state = 'done' WHERE entity_type = 'task' "
+        "AND entity_id = ? AND state IN ('pending', 'conflict')",
         [entityId],
       );
       _db.execute(
         "DELETE FROM sync_conflicts WHERE entity_type = 'task' AND entity_id = ?",
         [entityId],
       );
+      if (local.deleted && local.purgedAt != null && !remoteDeleted) {
+        _db.execute('UPDATE tasks SET version = ?, dirty = 1 WHERE id = ?', [
+          serverVersion + 2,
+          entityId,
+        ]);
+        _enqueue(
+          local.copyWith(purgedAt: null),
+          operation: 'delete',
+          baseVersion: serverVersion,
+        );
+        _enqueue(local, operation: 'delete', baseVersion: serverVersion + 1);
+        return;
+      }
       _db.execute('UPDATE tasks SET version = ?, dirty = 1 WHERE id = ?', [
         serverVersion,
         entityId,
       ]);
-      _saveTask(findById(entityId)!);
+      final operation = local.deleted
+          ? 'delete'
+          : (remoteDeleted ? 'restore' : 'upsert');
+      _saveTask(findById(entityId)!, operation: operation);
     });
   }
 
-  void applyRemotePage(List<Map<String, dynamic>> changes, int revision) {
+  void applyRemotePage(
+    List<Map<String, dynamic>> changes,
+    int revision, {
+    String deviceId = '',
+  }) {
     _database.transaction(() {
       for (final change in changes) {
         if (change['entityType'] == 'project') {
@@ -3212,17 +3817,102 @@ class TaskRepository {
             change['entityId'] as String? ??
             (change['entity'] as Map?)?['id'] as String?;
         if (entityId == null || entityId.isEmpty) continue;
-        final pending = _db.select(
-          "SELECT 1 FROM sync_outbox WHERE entity_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
-          [entityId],
-        ).isNotEmpty;
-        if (pending) continue;
         final rawEntity = change['entity'];
         if (rawEntity is! Map) continue;
         final entity = Map<String, dynamic>.from(rawEntity);
         entity['id'] = entityId;
-        entity['version'] = entity['version'] ?? change['entityVersion'] ?? 1;
-        _applyRemoteTask(entity);
+        final rawVersion = entity['version'] ?? change['entityVersion'];
+        final remoteVersion = rawVersion is num ? rawVersion.toInt() : 0;
+        if (remoteVersion <= 0) continue;
+        entity['version'] = remoteVersion;
+        if (change['operation'] == 'delete' && entity['deletedAt'] is! String) {
+          entity['deletedAt'] = _clock().toUtc().toIso8601String();
+        }
+
+        final existingConflict = _db.select(
+          '''
+          SELECT id, server_json FROM sync_conflicts
+          WHERE entity_type = 'task' AND entity_id = ?
+          ORDER BY id ASC LIMIT 1
+          ''',
+          [entityId],
+        );
+        if (existingConflict.isNotEmpty) {
+          final current = existingConflict.single;
+          Map<String, dynamic> previous = const {};
+          try {
+            final decoded = jsonDecode(current['server_json'] as String);
+            if (decoded is Map) {
+              previous = Map<String, dynamic>.from(decoded);
+            }
+          } on FormatException {
+            previous = const {};
+          }
+          final previousVersion = previous['version'] is num
+              ? (previous['version'] as num).toInt()
+              : 0;
+          if (remoteVersion > previousVersion) {
+            _db.execute(
+              '''
+              UPDATE sync_conflicts SET server_json = ?
+              WHERE entity_type = 'task' AND entity_id = ?
+              ''',
+              [
+                jsonEncode({...previous, ...entity}),
+                entityId,
+              ],
+            );
+          }
+          continue;
+        }
+
+        final outbox = _db.select(
+          '''
+          SELECT mutation_id, operation, base_version FROM sync_outbox
+          WHERE entity_type = 'task' AND entity_id = ?
+            AND state IN ('pending', 'conflict')
+          ORDER BY created_at ASC, rowid ASC
+          ''',
+          [entityId],
+        );
+        if (outbox.isEmpty) {
+          _applyRemoteTask(entity);
+          continue;
+        }
+        final local = findById(entityId);
+        if (local == null) continue;
+        var serverBase = outbox.first['base_version'] as int;
+        for (final row in outbox.skip(1)) {
+          final value = row['base_version'] as int;
+          if (value < serverBase) serverBase = value;
+        }
+        if (remoteVersion <= serverBase) continue;
+
+        final updatedBy = entity['updatedBy'];
+        final ownEcho =
+            deviceId.isNotEmpty &&
+            updatedBy is String &&
+            updatedBy == deviceId &&
+            remoteVersion <= local.version;
+        if (ownEcho) {
+          var remaining = 0;
+          for (final row in outbox) {
+            if ((row['base_version'] as int) < remoteVersion) {
+              _db.execute(
+                "UPDATE sync_outbox SET state = 'done' WHERE mutation_id = ?",
+                [row['mutation_id']],
+              );
+            } else {
+              remaining++;
+            }
+          }
+          if (remaining == 0 && remoteVersion >= local.version) {
+            _applyRemoteTask(entity);
+          }
+          continue;
+        }
+
+        _recordTaskPullConflict(entityId, entity, serverBase);
       }
       _db.execute(
         '''
@@ -3232,6 +3922,78 @@ class TaskRepository {
         ''',
         [revision, _clock().toUtc().millisecondsSinceEpoch],
       );
+    });
+  }
+
+  void _recordTaskPullConflict(
+    String entityId,
+    Map<String, dynamic> serverEntity,
+    int localBaseVersion,
+  ) {
+    final rows = _db.select(
+      '''
+      SELECT mutation_id, base_version FROM sync_outbox
+      WHERE entity_type = 'task' AND entity_id = ?
+        AND state IN ('pending', 'conflict')
+      ORDER BY created_at ASC, rowid ASC
+      ''',
+      [entityId],
+    );
+    if (rows.isEmpty) return;
+    final primaryMutation = rows.first['mutation_id'] as String;
+    _db.execute(
+      '''
+      UPDATE sync_outbox
+      SET state = 'conflict',
+          attempt_count = attempt_count + CASE WHEN mutation_id = ? THEN 1 ELSE 0 END
+      WHERE entity_type = 'task' AND entity_id = ?
+        AND state IN ('pending', 'conflict')
+      ''',
+      [primaryMutation, entityId],
+    );
+    _db.execute(
+      "DELETE FROM sync_conflicts WHERE entity_type = 'task' AND entity_id = ?",
+      [entityId],
+    );
+    _db.execute(
+      '''
+      INSERT INTO sync_conflicts(
+        entity_type, entity_id, mutation_id, local_version, server_json, created_at
+      ) VALUES ('task', ?, ?, ?, ?, ?)
+      ''',
+      [
+        entityId,
+        primaryMutation,
+        localBaseVersion,
+        jsonEncode(serverEntity),
+        _clock().toUtc().millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  void applyPushEchoes(List<Map<String, dynamic>> entities) {
+    if (entities.isEmpty) return;
+    _database.transaction(() {
+      final lastById = <String, Map<String, dynamic>>{};
+      for (final raw in entities) {
+        final entity = Map<String, dynamic>.from(raw);
+        final id = entity['id'];
+        if (id is String && id.isNotEmpty) lastById[id] = entity;
+      }
+      for (final entry in lastById.entries) {
+        final remainingOutbox = _db.select(
+          "SELECT 1 FROM sync_outbox WHERE entity_type = 'task' "
+          "AND entity_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+          [entry.key],
+        ).isNotEmpty;
+        final remainingConflict = _db.select(
+          "SELECT 1 FROM sync_conflicts WHERE entity_type = 'task' "
+          "AND entity_id = ? LIMIT 1",
+          [entry.key],
+        ).isNotEmpty;
+        if (remainingOutbox || remainingConflict) continue;
+        _applyRemoteTask(entry.value);
+      }
     });
   }
 
@@ -3255,21 +4017,31 @@ class TaskRepository {
     }
     final completed =
         entity['completed'] as bool? ?? (entity['status'] == 'completed');
-    final rawKanban = entity['kanbanStatus'];
-    final cancelled = rawKanban == 'abandoned';
-    final status = TaskStatus.fromWire(
-      cancelled
-          ? TaskStatus.cancelled.wireValue
-          : entity['status'] as String? ??
-                (completed ? TaskStatus.completed.wireValue : null),
-    );
-    final kanbanColumnId =
+    final rawStatus = entity['status'];
+    final rawKanban = entity['kanbanColumnId'] ?? entity['kanbanStatus'];
+    final cancelled =
+        (rawStatus == 'cancelled' && !completed) ||
+        (rawStatus == null && rawKanban == 'abandoned');
+    final statusValue = cancelled
+        ? TaskStatus.cancelled.wireValue
+        : rawStatus is String
+        ? rawStatus
+        : completed
+        ? TaskStatus.completed.wireValue
+        : TaskStatus.open.wireValue;
+    final status = TaskStatus.fromWire(statusValue);
+    var kanbanColumnId =
         rawKanban is String &&
             rawKanban.isNotEmpty &&
             rawKanban != 'abandoned' &&
             rawKanban != 'completed'
         ? rawKanban
         : '';
+    final columnPrefix = '${projectId}__';
+    if (kanbanColumnId.startsWith(columnPrefix)) {
+      kanbanColumnId = kanbanColumnId.substring(columnPrefix.length);
+    }
+    if (cancelled) kanbanColumnId = '';
     final checklist = <TaskChecklistItem>[];
     final rawChecklist = entity['checklistItems'];
     if (rawChecklist is List) {
@@ -3291,6 +4063,15 @@ class TaskRepository {
     final rawTags = entity['tagNames'];
     if (rawTags is List) {
       labels.addAll(rawTags.whereType<String>());
+    } else if (entity['tagIds'] is List) {
+      final tagsById = {
+        for (final tag in listTags(projectId: projectId)) tag.id: tag.name,
+      };
+      labels.addAll(
+        (entity['tagIds'] as List).whereType<String>().map(
+          (id) => tagsById[id] ?? id,
+        ),
+      );
     }
     final reminders = <TaskReminder>[];
     final reusableReminderIds = <String, List<String>>{};
@@ -3369,7 +4150,9 @@ class TaskRepository {
       completedAt: _parseServerTime(entity['completedAt']),
       deletedAt: _parseServerTime(entity['deletedAt']),
       purgedAt: _parseServerTime(entity['purgedAt']),
-      version: entity['version'] as int? ?? 1,
+      version: entity['version'] is num
+          ? (entity['version'] as num).toInt()
+          : 1,
       dirty: false,
       labels: labels,
       checklistItems: checklist,
@@ -3454,32 +4237,57 @@ class TaskRepository {
       _db.execute(
         '''
         INSERT INTO projects(
-          id, name, color, icon, sort_order, archived, version, dirty, updated_at
-        ) VALUES (?, ?, ?, '', ?, ?, ?, 0, ?)
+          id, name, color, icon, sort_order, archived, version, dirty,
+          updated_at, folder_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
         ''',
         [
           id,
           name,
           entity['color'] as String? ?? '#4D6EF5',
-          maxOrder + 10,
+          entity['icon'] as String? ?? '',
+          id == 'inbox'
+              ? -2147483648
+              : entity['sort'] is num
+              ? (entity['sort'] as num).toInt()
+              : maxOrder + 10,
           entity['archived'] == true ? 1 : 0,
-          entity['version'] as int? ?? 1,
+          entity['version'] is num ? (entity['version'] as num).toInt() : 1,
           modifiedAt,
+          entity['folderId'] is String ? entity['folderId'] as String : '',
         ],
       );
     } else {
+      final current = existing.single;
+      final keepFolder =
+          (current['folder_dirty'] as int? ?? 0) == 1 ||
+          entity['folderId'] is! String;
       _db.execute(
         '''
         UPDATE projects
-        SET name = ?, color = ?, archived = ?, version = ?, dirty = 0, updated_at = ?
+        SET name = ?, color = ?, icon = ?, sort_order = ?, archived = ?,
+            version = ?, dirty = 0, updated_at = ?, folder_id = ?
         WHERE id = ?
         ''',
         [
           name,
-          entity['color'] as String? ?? existing.single['color'],
+          entity['color'] as String? ?? current['color'],
+          entity['icon'] is String
+              ? entity['icon'] as String
+              : current['icon'] as String? ?? '',
+          id == 'inbox'
+              ? current['sort_order'] as int
+              : entity['sort'] is num
+              ? (entity['sort'] as num).toInt()
+              : current['sort_order'] as int,
           entity['archived'] == true ? 1 : 0,
-          entity['version'] as int? ?? existing.single['version'],
+          entity['version'] is num
+              ? (entity['version'] as num).toInt()
+              : current['version'] as int,
           modifiedAt,
+          keepFolder
+              ? current['folder_id'] as String? ?? ''
+              : entity['folderId'] as String,
           id,
         ],
       );
@@ -3781,11 +4589,16 @@ class TaskRepository {
       'allDay': task.allDay,
       'sortOrder': task.sortOrder,
       'sortOrderExplicit': true,
+      'kanbanColumnId':
+          task.status == TaskStatus.cancelled || task.kanbanColumnId.isEmpty
+          ? null
+          : task.kanbanColumnId,
       'kanbanStatus': task.status == TaskStatus.cancelled
           ? 'abandoned'
           : task.kanbanColumnId,
       'createdAt': task.createdAt.toUtc().toIso8601String(),
       'completedAt': task.completedAt?.toUtc().toIso8601String(),
+      'tagIds': const <String>[],
       'tagNames': task.labels,
       'reminderTimes': task.reminders
           .map((item) => formatWallTime(item.minuteOfDay))
@@ -3829,7 +4642,16 @@ class TaskRepository {
     for (final date in keys) {
       final value = instances[date];
       if (value is! Map) continue;
-      final entry = Map<String, dynamic>.from(value)..remove('completed');
+      final entry = Map<String, dynamic>.from(value);
+      if (entry['completed'] == true) {
+        entry.remove('completed');
+        entry.remove('completedTime');
+      } else if (task.completed && entry['completed'] == false) {
+        // Preserve an explicit per-instance reopen under a completed series.
+      } else {
+        entry.remove('completed');
+        entry.remove('completedTime');
+      }
       if (entry.isEmpty) {
         instances.remove(date);
       } else {

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
+import 'sync_pull_validation.dart';
 
 class SyncAuthSession {
   const SyncAuthSession({
@@ -38,12 +39,14 @@ class SyncPushResult {
     required this.accepted,
     required this.duplicates,
     this.entity,
+    this.entities = const [],
   });
 
   final int revision;
   final List<String> accepted;
   final List<String> duplicates;
   final Map<String, dynamic>? entity;
+  final List<Map<String, dynamic>> entities;
 }
 
 class SyncMetadataSnapshot {
@@ -148,25 +151,21 @@ class QinghuiSyncClient {
     final base = normalizeServerUrl(serverUrl);
     final response = await _post(
       Uri.parse('$base/v1/sync/pull'),
-      {
-        'sinceRevision': sinceRevision,
-        'deviceId': deviceId,
-        'limit': 200,
-        'includeProjects': true,
-      },
+      {'sinceRevision': sinceRevision, 'deviceId': deviceId, 'limit': 200},
       token: token,
       deviceId: deviceId,
     );
-    final rawChanges = response['changes'];
+    if (!validTaskPullPage(response, sinceRevision)) {
+      throw const SyncApiException('同步响应不完整，请检查服务器后重试。');
+    }
+    final rawChanges = response['changes'] as List;
     return SyncPullPage(
-      changes: rawChanges is List
-          ? rawChanges
-                .whereType<Map>()
-                .map((value) => Map<String, dynamic>.from(value))
-                .toList(growable: false)
-          : const [],
-      revision: response['revision'] as int? ?? sinceRevision,
-      hasMore: response['hasMore'] == true,
+      changes: rawChanges
+          .cast<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList(growable: false),
+      revision: response['revision'] as int,
+      hasMore: response['hasMore'] as bool,
     );
   }
 
@@ -213,10 +212,39 @@ class QinghuiSyncClient {
             : const [],
       );
     }
+    final rawRevision = response['revision'];
+    final accepted = _strictStringList(response['accepted']);
+    final duplicates = _strictStringList(response['duplicates']);
+    if (rawRevision is! num || accepted == null || duplicates == null) {
+      throw const SyncApiException('同步回执不完整，请保留待发送队列后重试');
+    }
+    final expectedIds = {
+      for (final mutation in mutations) mutation['mutation_id'] as String,
+    };
+    final returnedIds = {...accepted, ...duplicates};
+    if (accepted.toSet().intersection(duplicates.toSet()).isNotEmpty ||
+        returnedIds.length != expectedIds.length ||
+        !returnedIds.containsAll(expectedIds)) {
+      throw const SyncApiException('同步回执不完整，请保留待发送队列后重试');
+    }
+    final rawEntities = response['entities'];
+    if (rawEntities is! List || rawEntities.length != mutations.length) {
+      throw const SyncApiException('同步回执不完整，请保留待发送队列后重试');
+    }
+    final entities = <Map<String, dynamic>>[];
+    for (var index = 0; index < mutations.length; index++) {
+      final rawEntity = rawEntities[index];
+      if (rawEntity is! Map ||
+          rawEntity['id'] != mutations[index]['entity_id']) {
+        throw const SyncApiException('同步回执顺序不匹配，请保留待发送队列后重试');
+      }
+      entities.add(Map<String, dynamic>.from(rawEntity));
+    }
     return SyncPushResult(
-      revision: response['revision'] as int? ?? baseRevision,
-      accepted: _stringList(response['accepted']),
-      duplicates: _stringList(response['duplicates']),
+      revision: rawRevision.toInt(),
+      accepted: accepted,
+      duplicates: duplicates,
+      entities: entities,
     );
   }
 
@@ -312,15 +340,19 @@ class QinghuiSyncClient {
       deviceId: deviceId,
     );
     final rawChanges = response['changes'];
+    final rawCursor = response['nextCursor'];
+    if (rawChanges is! List ||
+        rawCursor is! num ||
+        response['hasMore'] is! bool) {
+      throw const SyncApiException('组织数据同步响应不完整，请稍后重试');
+    }
     return SyncPullPage(
-      changes: rawChanges is List
-          ? rawChanges
-                .whereType<Map>()
-                .map((value) => Map<String, dynamic>.from(value))
-                .toList(growable: false)
-          : const [],
-      revision: response['nextCursor'] as int? ?? sinceCursor,
-      hasMore: response['hasMore'] == true,
+      changes: rawChanges
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList(growable: false),
+      revision: rawCursor.toInt(),
+      hasMore: response['hasMore'] as bool,
     );
   }
 
@@ -736,9 +768,9 @@ class QinghuiSyncClient {
     return hour * 60 + minute;
   }
 
-  List<String> _stringList(Object? value) {
-    return value is List
-        ? value.whereType<String>().toList(growable: false)
-        : [];
+  List<String>? _strictStringList(Object? value) {
+    if (value is! List) return null;
+    if (value.any((item) => item is! String)) return null;
+    return value.cast<String>().toList(growable: false);
   }
 }
