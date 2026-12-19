@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
@@ -7,7 +7,9 @@ import 'package:qinghui_tasks/app/system_accent.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/design/qh_theme.dart';
+import 'package:qinghui_tasks/platform/native_surfaces.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   const systemAccent = Color(0xFF006A6A);
@@ -61,5 +63,115 @@ void main() {
     );
     expect(preferences.getBool('appearance.dynamic_color'), isTrue);
     expect(app.theme!.colorScheme.primary, expected.primary);
+  });
+
+  test('platform dynamic scheme supplies complete light and dark roles', () {
+    final scheme = QhPlatformColorScheme.fromMap({
+      'lightPrimary': 0xFF123456,
+      'lightOnPrimary': 0xFFFFFFFF,
+      'lightPrimaryContainer': 0xFFDDE8FF,
+      'lightOnPrimaryContainer': 0xFF001A41,
+      'lightSecondary': 0xFF55606F,
+      'lightSecondaryContainer': 0xFFD9E3F2,
+      'lightTertiary': 0xFF705574,
+      'lightTertiaryContainer': 0xFFFAD8FD,
+      'lightError': 0xFFBA1A1A,
+      'lightErrorContainer': 0xFFFFDAD6,
+      'lightSurface': 0xFFF8F9FF,
+      'lightOnSurface': 0xFF191C20,
+      'lightOnSurfaceVariant': 0xFF43474E,
+      'lightOutline': 0xFF73777F,
+      'lightOutlineVariant': 0xFFC3C7CF,
+      'darkPrimary': 0xFFA8C7FA,
+      'darkOnPrimary': 0xFF00315F,
+      'darkPrimaryContainer': 0xFF004787,
+      'darkOnPrimaryContainer': 0xFFD6E3FF,
+      'darkSecondary': 0xFFBDC7DC,
+      'darkSecondaryContainer': 0xFF3D4857,
+      'darkTertiary': 0xFFDDBCE0,
+      'darkTertiaryContainer': 0xFF573E5C,
+      'darkError': 0xFFFFB4AB,
+      'darkErrorContainer': 0xFF93000A,
+      'darkSurface': 0xFF111418,
+      'darkOnSurface': 0xFFE1E2E8,
+      'darkOnSurfaceVariant': 0xFFC3C6CF,
+      'darkOutline': 0xFF8D9199,
+      'darkOutlineVariant': 0xFF43474E,
+    });
+    expect(scheme, isNotNull);
+    final light = QhTheme.light(
+      platformColors: scheme!.forBrightness(Brightness.light),
+    );
+    final dark = QhTheme.dark(
+      platformColors: scheme.forBrightness(Brightness.dark),
+    );
+    expect(light.colorScheme.primary, const Color(0xFF123456));
+    expect(light.colorScheme.secondary, const Color(0xFF55606F));
+    expect(light.colorScheme.surface, const Color(0xFFF8F9FF));
+    expect(light.colorScheme.onSurface, const Color(0xFF191C20));
+    expect(dark.colorScheme.primary, const Color(0xFFA8C7FA));
+    expect(dark.colorScheme.secondary, const Color(0xFFBDC7DC));
+    expect(dark.colorScheme.surface, const Color(0xFF111418));
+    expect(dark.colorScheme.onSurface, const Color(0xFFE1E2E8));
+    expect(QhPlatformColorScheme.fromMap({'lightPrimary': 1}), isNull);
+  });
+
+  testWidgets('resuming the app refreshes the native dynamic scheme', (
+    tester,
+  ) async {
+    const channel = MethodChannel('qinghui/native_surfaces');
+    var primary = 0xFF123456;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      return switch (call.method) {
+        'systemTimezone' => 'Asia/Shanghai',
+        'systemAccentColor' => primary,
+        'systemDynamicScheme' => <String, int>{
+          'lightPrimary': primary,
+          'lightOnPrimary': 0xFFFFFFFF,
+          'lightSurface': 0xFFF8F9FF,
+          'lightOnSurface': 0xFF191C20,
+          'darkPrimary': 0xFFA8C7FA,
+          'darkOnPrimary': 0xFF00315F,
+          'darkSurface': 0xFF111418,
+          'darkOnSurface': 0xFFE1E2E8,
+        },
+        _ => null,
+      };
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({'appearance.dynamic_color': true});
+    expect(await readSystemDynamicScheme(), isNotNull);
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    var app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme!.colorScheme.primary, const Color(0xFF123456));
+
+    primary = 0xFF654321;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme!.colorScheme.primary, const Color(0xFF654321));
   });
 }
