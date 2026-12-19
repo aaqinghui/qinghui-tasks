@@ -22,6 +22,7 @@ import '../../domain/services/task_definition.dart';
 import '../database/qh_database.dart';
 import '../sync/task_sync_payload.dart';
 
+part 'task_repository_results.dart';
 part 'task_repository_scheduling.dart';
 
 typedef TaskTarget = ({String id, String? occurrenceDate});
@@ -5137,78 +5138,4 @@ class TaskRepository {
         .take(200)
         .toList(growable: false);
   }
-}
-
-class TaskValidationException implements Exception {
-  const TaskValidationException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-class AgentToolException implements Exception {
-  const AgentToolException(this.code, this.message);
-
-  final String code;
-  final String message;
-
-  @override
-  String toString() => '$code: $message';
-}
-
-class NativeCommandConflictException implements Exception {
-  const NativeCommandConflictException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-class NativeCommandResult {
-  const NativeCommandResult({
-    required this.status,
-    this.taskId,
-    this.version,
-    this.reason,
-  });
-
-  factory NativeCommandResult.fromJson(Map<String, dynamic> json) {
-    return NativeCommandResult(
-      status: json['status'] as String? ?? 'rejected',
-      taskId: json['taskId'] as String?,
-      version: json['version'] as int?,
-      reason: json['reason'] as String?,
-    );
-  }
-
-  final String status;
-  final String? taskId;
-  final int? version;
-  final String? reason;
-
-  Map<String, Object?> toJson() => {
-    'status': status,
-    if (taskId != null) 'taskId': taskId,
-    if (version != null) 'version': version,
-    if (reason != null) 'reason': reason,
-  };
-}
-
-class BackupImportResult {
-  const BackupImportResult({required this.imported, required this.skipped});
-
-  final int imported;
-  final int skipped;
-}
-
-class SyncDataSpaceMismatchException implements Exception {
-  const SyncDataSpaceMismatchException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
 }

@@ -1,3 +1,6 @@
+// Renders task and occurrence rows across task list surfaces.
+// Visual completion and selection are temporary states; callers own writes.
+// Keep row semantics and status colors aligned with Android QhTaskRow.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_symbols_icons/symbols.dart';

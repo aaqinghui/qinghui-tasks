@@ -1,18 +1,17 @@
 {
   "lib/application/agent_controller.dart": 2404,
   "lib/application/agent_tool_executor.dart": 1774,
-  "lib/app/app_shell.dart": 1046,
   "lib/data/backup/backup_service.dart": 836,
-  "lib/data/repositories/task_repository.dart": 5191,
+  "lib/data/repositories/task_repository.dart": 5141,
   "lib/data/sync/qinghui_sync_client.dart": 761,
-  "lib/design/qh_components.dart": 818,
+  "lib/design/qh_components.dart": 805,
   "lib/domain/models/agent.dart": 1051,
   "lib/features/assistant/assistant_page.dart": 1755,
   "lib/features/assistant/assistant_settings_pages.dart": 1675,
-  "lib/features/calendar/calendar_page.dart": 4324,
+  "lib/features/calendar/calendar_page.dart": 3673,
   "lib/features/matrix/matrix_page.dart": 1140,
-  "lib/features/settings/management_page.dart": 1596,
-  "lib/features/tasks/quick_add_sheet.dart": 1450,
+  "lib/features/settings/management_page.dart": 905,
+  "lib/features/tasks/quick_add_sheet.dart": 1292,
   "lib/features/tasks/task_editor_sheet.dart": 4168,
-  "lib/features/tasks/task_page.dart": 2570
+  "lib/features/tasks/task_page.dart": 2417
 }
