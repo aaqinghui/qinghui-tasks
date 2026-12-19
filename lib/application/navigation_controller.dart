@@ -1,5 +1,12 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+// Persistent navigation state for the main tabs, task locations and overlays.
+// Search, drawer and calendar expansion are transient; the selected main tab
+// and task list survive process restarts through shared preferences.
+import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app/app_preferences.dart';
 import '../domain/models/organizer.dart';
 import '../domain/models/task.dart';
 
@@ -53,8 +60,19 @@ class TaskLocation {
 }
 
 class MainTabController extends Notifier<MainTab> {
+  static const _storageKey = 'shell.main_tab';
+  late SharedPreferences _preferences;
+
   @override
-  MainTab build() => MainTab.tasks;
+  MainTab build() {
+    final preferences = ref.watch(sharedPreferencesProvider);
+    _preferences = preferences;
+    final saved = preferences.getString(_storageKey);
+    return MainTab.values.firstWhere(
+      (tab) => tab.name == saved,
+      orElse: () => MainTab.tasks,
+    );
+  }
 
   void select(MainTab tab) {
     ref.read(searchCloseRequestProvider.notifier).close();
@@ -64,6 +82,7 @@ class MainTabController extends Notifier<MainTab> {
       ref.read(calendarCollapseRequestProvider.notifier).close();
     }
     state = tab;
+    _preferences.setString(_storageKey, tab.name);
   }
 }
 
@@ -72,14 +91,59 @@ final mainTabProvider = NotifierProvider<MainTabController, MainTab>(
 );
 
 class TaskLocationController extends Notifier<TaskLocation> {
+  static const _storageKey = 'tasks.location';
+  late SharedPreferences _preferences;
+
   @override
-  TaskLocation build() => const TaskLocation.today();
+  TaskLocation build() {
+    final preferences = ref.watch(sharedPreferencesProvider);
+    _preferences = preferences;
+    return decodeTaskLocation(preferences.getString(_storageKey)) ??
+        const TaskLocation.today();
+  }
 
   void select(TaskLocation location) {
     ref.read(searchCloseRequestProvider.notifier).close();
     ref.read(searchOverlayActiveProvider.notifier).setActive(false);
     ref.read(taskSearchOriginProvider.notifier).clear();
     state = location;
+    _preferences.setString(_storageKey, encodeTaskLocation(location));
+  }
+}
+
+String encodeTaskLocation(TaskLocation location) {
+  return jsonEncode({
+    'view': location.view.name,
+    if (location.projectId != null) 'projectId': location.projectId,
+    if (location.categoryId != null) 'categoryId': location.categoryId,
+    if (location.filterId != null) 'filterId': location.filterId,
+  });
+}
+
+TaskLocation? decodeTaskLocation(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return null;
+    final viewName = decoded['view'];
+    final view = TaskView.values
+        .where((item) => item.name == viewName)
+        .firstOrNull;
+    if (view == null) return null;
+    return TaskLocation(
+      view,
+      projectId: decoded['projectId'] is String
+          ? decoded['projectId'] as String
+          : null,
+      categoryId: decoded['categoryId'] is String
+          ? decoded['categoryId'] as String
+          : null,
+      filterId: decoded['filterId'] is String
+          ? decoded['filterId'] as String
+          : null,
+    );
+  } on FormatException {
+    return null;
   }
 }
 

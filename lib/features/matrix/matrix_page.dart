@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Matrix page with persisted filters and quadrant task cards.
+// Filter identifiers are sanitized when lists, categories or tags disappear;
+// task state and selection are shared with the task repository.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -145,6 +148,10 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       _tagId = result.tagId;
       _priority = result.priority;
     });
+    _persistFilter();
+  }
+
+  void _persistFilter() {
     final preferences = ref.read(sharedPreferencesProvider);
     if (_categoryIds.isEmpty) {
       preferences.remove('matrix.filter_categories');
@@ -178,6 +185,34 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     });
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
+    final validCategories = {
+      for (final category in store.categories) category.id,
+    };
+    final validProjects = {for (final project in store.projects) project.id};
+    final validTags = {
+      for (final tag in organizer.tags)
+        if (!tag.deleted) tag.id,
+    };
+    final nextCategories = _categoryIds.intersection(validCategories);
+    final nextProject = _projectId == '全部' || validProjects.contains(_projectId)
+        ? _projectId
+        : '全部';
+    final nextTag = _tagId == '全部' || validTags.contains(_tagId)
+        ? _tagId
+        : '全部';
+    if (nextCategories.length != _categoryIds.length ||
+        nextProject != _projectId ||
+        nextTag != _tagId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _categoryIds = nextCategories;
+          _projectId = nextProject;
+          _tagId = nextTag;
+        });
+        _persistFilter();
+      });
+    }
     final today = dateOnly(DateTime.now());
     final query = _query.trim();
     final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;

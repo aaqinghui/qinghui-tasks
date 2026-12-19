@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// App shell navigation, drawer, global search overlays and nested-back priority.
+// Owns the shared visible-tab policy and the Android-parity drawer gestures.
+// Keep navigation/state rules here aligned with navigation_controller.dart.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -11,6 +14,7 @@ import '../design/qh_components.dart';
 import '../design/qh_theme.dart';
 import '../domain/models/task.dart';
 import '../domain/services/local_date.dart';
+import '../domain/services/generated/qh_control_policy.dart';
 import '../domain/services/recurrence.dart';
 import '../domain/services/task_filter.dart';
 import '../features/assistant/assistant_page.dart';
@@ -114,7 +118,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           }
         },
         drawer: const _QinghuiDrawer(),
-        drawerEdgeDragWidth: 48,
+        drawerEdgeDragWidth: QhControlPolicy.gesturesDrawerEdge.toDouble(),
         drawerEnableOpenDragGesture:
             drawerGestureEnabled && !selecting && !fullScreenSettings,
         body: Stack(
