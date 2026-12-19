@@ -51,15 +51,18 @@ const _flutterHints = <String, String>{
   'about': 'lib/features/settings/settings_home_page.dart → showAboutDialog',
   'account': 'lib/features/settings/sync_page.dart（账号与服务器需和旧端逐项核对）',
   'agenda': 'lib/features/calendar/calendar_page.dart → 日程列表模式',
-  'appearance': '无独立路由；lib/features/settings/settings_home_page.dart 内联部分偏好',
-  'archive': '无独立路由；lib/features/tasks/task_page.dart 的已完成分组',
+  'appearance':
+      'lib/features/settings/settings_options_pages.dart → AppearancePage（/appearance）',
+  'archive':
+      'lib/features/tasks/completed_archive_page.dart → CompletedArchivePage（/completed）',
   'assistant':
       'lib/features/assistant/assistant_page.dart + assistant_settings_pages.dart',
   'backup': 'lib/features/settings/backup_page.dart（本地备份）；S3 页面未实现',
   'board': 'lib/features/tasks/project_board.dart → ProjectBoard',
-  'caldisplay': 'lib/features/calendar/calendar_page.dart → 顶部 PopupMenuButton',
+  'caldisplay':
+      'lib/features/calendar/calendar_page.dart → _CalendarOverflowMenu',
   'calendar': 'lib/features/calendar/calendar_page.dart → CalendarPage 月视图',
-  'calmenu': 'lib/features/calendar/calendar_page.dart → 拆分后的页头按钮与菜单',
+  'calmenu': 'lib/features/calendar/calendar_page.dart → _CalendarOverflowMenu',
   'confirm': '任务编辑/回收站等页面内的 AlertDialog',
   'conflict': 'lib/features/settings/sync_page.dart → 冲突列表与处理弹窗',
   'controls': '无 Gallery 路由（未见 lib/app/router.dart 对应入口）',
@@ -82,7 +85,8 @@ const _flutterHints = <String, String>{
   'search': 'lib/features/tasks/task_page.dart → 内联搜索；全局搜索单独核对',
   'settings':
       'lib/features/settings/settings_home_page.dart → SettingsHomePage',
-  'settingsOptions': '部分内联在设置首页；底栏排序、最近删除保留时间等未见独立页面',
+  'settingsOptions':
+      'lib/features/settings/settings_options_pages.dart → MainTabsSettingsPage / CalendarDisplaySettingsPage / CompletedOptionsPage / TrashOptionsPage',
   'shell': 'lib/app/app_shell.dart → AppShell',
   'subscriptionCreate':
       'lib/features/calendar/external_calendars_page.dart → 表单区',

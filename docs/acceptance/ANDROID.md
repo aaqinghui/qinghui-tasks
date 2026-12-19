@@ -1,16 +1,63 @@
 # Android 逐页验收表
 
-> 本轮仅 Android 执行；iOS 与鸿蒙所有条目保持未执行。
+> 第二轮仅 Android 执行；iOS 与鸿蒙所有条目保持未执行。
 >
 > 自动统计块由 `dart run tool/check_acceptance_docs.dart --update-summary` 生成，不要手改块内数字。
 
 <!-- acceptance-summary:start -->
 > 自动统计：场景 47｜注册动作 165｜补充交互 137｜手势 83｜系统表面 23｜跨场景观察 26
-> 实现状态：待判定 173｜已实现 1｜差异 219｜未实现 87｜暂缓 1｜不适用 0
-> 执行结果：未执行 0｜通过 1｜失败 219｜阻塞 260｜暂缓 1｜不适用 0
+> 实现状态：待判定 171｜已实现 105｜差异 139｜未实现 65｜暂缓 1｜不适用 0
+> 执行结果：未执行 36｜通过 63｜失败 139｜阻塞 242｜暂缓 1｜不适用 0
 <!-- acceptance-summary:end -->
 
-## 本轮 Android 执行记录
+## 第二轮 Android 复验记录（最终构建）
+
+### 环境与构建
+
+- 日期：2026-12-19；同一独立临时 AVD `qh_acceptance_api36`（API 36、arm64、1170×2532、480 dpi，逻辑视口 390×844，串口 `emulator-5558`；未操作 `emulator-5554`）。
+- 旧 Android 参照：`b8104e03`，包内声明 `1.11.0 (59)`；debug APK SHA-256 `664edfb82cc72b9c40e9409a26e6da7ba0db8b83790e9facc812d334f323cd1a`。
+- Flutter 最终构建：以 `a99b584` 为基线叠加本轮集中修复的当前工作区，debug APK `0.1.0 (1)`，SHA-256 `8979fffefc011f6f3c47dca54f47315ae0ec6f39192890227cece3ac11a28943`。
+- 合成数据：同源 `qinghui-acceptance-backup.json`（10 个任务、2 个清单、4 个分类、1 个筛选器、3 个组织器文档）；清空应用数据后经“我的 → 同步与备份 → 个人备份 → 从备份导入”的系统文件选择器导入，结果“已导入 10 个任务，跳过 0 个已存在任务”，Android 13+ 通知权限提示允许。
+- 自动门禁：`./scripts/check.sh` 通过（229 项 Flutter 测试、analyze、格式、生成物、验收文档与隐私检查）；`./scripts/check-ohos.sh` 通过（CPF 3.44.9 analyze 与 229 项测试）；`./scripts/build-ohos.sh` 生成未签名 HAP；`flutter build ios --simulator --no-codesign --no-pub` 生成模拟器 `Runner.app`。
+
+### 本轮复验范围与观察
+
+- 壳层与侧栏：五分区底栏、FAB、页面切换；侧栏分类快捷入口、收集箱/今天/未来 7 天计数、筛选器、清单、历史记录、设置与管理入口；侧栏可通过页头按钮和距左边 30–47 dp 的横向拖动打开（`drawerEdgeDragWidth=48`），打开后系统返回先收起侧栏并留在当前页。
+- 任务主页：今天（过期 1 / 今天 2 / 已完成折叠 1）、收集箱（5 条 + 已完成 1）、未来 7 天（明天 2 / 未来 7 天 1）；任务行的分类、优先级、中文标签、检查项进度、链接和到期信息；任务页 FAB 打开快速录入并继承来源“明天”日期。
+- 矩阵：四象限与计数 5/1/1/2、优先级色条、卡片、页头筛选与 FAB。
+- 日历：月视图（5 周网格、拉取 7 项）、点选日期内联展开（隐藏 FAB、展开日固定在目标周）；系统返回先收起展开日；更多菜单含回到今天、选择日期、搜索任务、筛选、视图与显示；月历显示与周显示子项顺序与旧端一致；列表、年、月、周网格/周列表（含周一到周日日期条与滑动切页）、3 日、日视图；列表模式含 7 天日期条，并将外部日历事件按日期与任务合并展示（纯外部事件周不再显示空态）；周时间轴固定列宽与横向滚动、三日时间轴均分列宽、当前时间红线、空槽点击新建（12月21日 18:00）、全天/夜间时段切换（底部按钮位于 FAB 下方不再被遮挡）；年视图为 12 个月份圆点矩阵，12 月计数 7 且无溢出，200% 字号下切换为两列（Widget 测试覆盖）。
+- 快速录入与详情：FAB 打开快速录入并继承来源日期；重复任务进入时出现“只修改本次 / 修改整个系列”选择；单次实例编辑器包含起止日期、起止时间、全天、本次已完成、优先级、分类与清单。
+- 我的与设置：本机工作区；外观页显示模式（含深色切换）、字号、品牌配色、动态取色与自定义入口；底栏页面支持隐藏与添加（隐藏助手后出现在“可添加页面”，添加后恢复）；月视图显示（每日 3/4/5/6 项、标题 4/6/8 字、农历与节气/节假日/纪念日）；已完成任务（展开/折叠/隐藏/查看）；最近删除（7/30/90 天/永久）；同步与备份页（HTTPS 与开发本机例外说明、个人备份入口、会话不落盘说明）；外部日历订阅提示需同步会话（未登录受阻）；关于对话框（版本 0.1.0、隐私说明、知道了）；助手未配置模型空态与提示词入口。
+- 本轮未覆盖或保持阻塞：本地 HTTPS 服务下的登录/同步/冲突解决、外部日历新增、真实模型会话与审批、200% 字号全页面扫描、TalkBack、系统通知/桌面卡片/分享与 SEND 系统表面、S3（ADR 0005 暂缓）；iOS 与鸿蒙未启动设备。
+
+### 本轮结论
+
+- 高影响页面差异已集中修复，自动回归增至 229 项并全部通过，三端构建通过。
+- 下方矩阵中仅本轮实际复验的条目改为“已实现｜通过”并标注 `A2-*` 证据；首轮未复验、仍存在差异/未实现/阻塞或按 ADR 暂缓的条目保持原有状态，不能视为全量逐页通过。
+- 仍待专项：R-P1-15 外部事件模型与只读详情、R-P1-16 时间轴未安排队列与排期冲突、R-P1-17 外观 V2 规则系统、R-P1-28 大文件职责拆分。
+
+### 证据索引（本地目录 `build/acceptance/android/final/`）
+
+| 证据 ID | 对照内容 |
+| --- | --- |
+| A2-SETUP-01 | 最终构建哈希、清数据、合成备份导入 10/0 与通知权限 |
+| A2-SHELL-01 | 五分区底栏、FAB、壳层与页面切换 |
+| A2-TODAY-01 | 今天页、过期顺延、任务行信息与已完成分组 |
+| A2-INBOX-01 | 收集箱筛选条、5 条任务与已完成 1 |
+| A2-UPCOMING-01 | 未来 7 天分组与重复/检查项任务行 |
+| A2-DRAWER-01 | 侧栏内容与计数、按钮/边缘拖动打开、返回先收起 |
+| A2-MATRIX-01 | 矩阵四象限、计数、卡片与 FAB |
+| A2-CAL-01 | 月历 5 周、日期展开/收起、返回先收起、菜单/子菜单 |
+| A2-CAL-02 | 周网格/周列表、3 日、日、列表、年视图、时间轴与空槽新建 |
+| A2-QUICK-01 | FAB 快速录入与来源日期继承 |
+| A2-EDITOR-01 | 重复任务范围选择与单次实例字段 |
+| A2-SETTINGS-01 | 我的页分组与各设置子页入口 |
+| A2-APPEARANCE-01 | 外观页、深色模式与自定义入口 |
+| A2-OPTIONS-01 | 底栏页面隐藏/添加、月视图显示、已完成、最近删除 |
+| A2-BACKUP-01 | 个人备份导入 10/0 与结果提示 |
+| A2-ASSISTANT-01 | 助手未配置模型空态与提示词入口 |
+
+## 首轮 Android 执行记录（历史基线）
 
 ### 环境与构建
 
@@ -257,7 +304,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] 页面整体｜实现：已实现｜执行：阻塞｜证据：A2-ASSISTANT-01（模型未配置，仅验证空态与入口）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -356,7 +403,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TODAY-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-TODAY-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -427,7 +474,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-INBOX-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-INBOX-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -492,7 +539,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-UPCOMING-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-UPCOMING-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -550,7 +597,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-QUICK-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-QUICK-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -579,7 +626,7 @@
 <!-- action:task.create.checklist -->
 - [ ] `task.create.checklist` — 快速录入 → 待办；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-QUICK-01
 <!-- action:task.new -->
-- [ ] `task.new` — 任务／日历／快捷入口 → 快速录入；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [x] `task.new` — 任务／日历／快捷入口 → 快速录入；呈现：`inputSheet`；实现：已实现｜执行：通过｜证据：A2-QUICK-01
 <!-- action:task.new.tag -->
 - [ ] `task.new.tag` — 快速录入 → 新建标签；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-QUICK-01
 
@@ -588,9 +635,9 @@
 <!-- check:quick.textInput -->
 - [ ] `quick.textInput` — 快速录入：输入并解析日期、时间、标签、优先级；实现：差异｜执行：失败｜证据：A-QUICK-01
 <!-- check:quick.project -->
-- [ ] `quick.project` — 快速录入：选择清单；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `quick.project` — 快速录入：选择清单；实现：已实现｜执行：未执行｜证据：A2-QUICK-01
 <!-- check:quick.category -->
-- [ ] `quick.category` — 快速录入：选择分类；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `quick.category` — 快速录入：选择分类；实现：已实现｜执行：未执行｜证据：A2-QUICK-01
 <!-- check:quick.clear -->
 - [ ] `quick.clear` — 快速录入：清除 / 关闭 / 保留草稿；实现：差异｜执行：失败｜证据：A-QUICK-01
 <!-- check:quick.save -->
@@ -789,7 +836,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-MATRIX-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-MATRIX-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -843,7 +890,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-CAL-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -874,7 +921,7 @@
 <!-- action:calendar.today -->
 - [ ] `calendar.today` — 日历 → 回到今天；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-01
 <!-- action:calendar.selectDate -->
-- [ ] `calendar.selectDate` — 月历 → 轻触日期展开当天任务；呈现：`inline`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [x] `calendar.selectDate` — 月历 → 轻触日期展开当天任务；呈现：`inline`；实现：已实现｜执行：通过｜证据：A2-CAL-01
 <!-- action:calendar.openTask -->
 - [ ] `calendar.openTask` — 月历当天任务 → 打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-CAL-01
 <!-- action:calendar.completeTask -->
@@ -887,27 +934,27 @@
 ### 补充交互
 
 <!-- check:calendar.mode.list -->
-- [ ] `calendar.mode.list` — 日历视图：列表；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.mode.list` — 日历视图：列表；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.mode.year -->
-- [ ] `calendar.mode.year` — 日历视图：年；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.mode.year` — 日历视图：年；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.mode.month -->
-- [ ] `calendar.mode.month` — 日历视图：月；实现：差异｜执行：失败｜证据：A-CAL-01
+- [x] `calendar.mode.month` — 日历视图：月；实现：已实现｜执行：通过｜证据：A2-CAL-01
 <!-- check:calendar.mode.week -->
-- [ ] `calendar.mode.week` — 日历视图：周；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.mode.week` — 日历视图：周；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.mode.threeDay -->
-- [ ] `calendar.mode.threeDay` — 日历视图：3 日；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.mode.threeDay` — 日历视图：3 日；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.mode.day -->
-- [ ] `calendar.mode.day` — 日历视图：日；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.mode.day` — 日历视图：日；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.monthStyle.compact -->
-- [ ] `calendar.monthStyle.compact` — 月历显示：简约月历；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `calendar.monthStyle.compact` — 月历显示：简约月历；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- check:calendar.monthStyle.schedule -->
-- [ ] `calendar.monthStyle.schedule` — 月历显示：日程月历；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [x] `calendar.monthStyle.schedule` — 月历显示：日程月历；实现：已实现｜执行：通过｜证据：A2-CAL-01
 <!-- check:calendar.weekGrid -->
-- [ ] `calendar.weekGrid` — 周显示：周网格；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.weekGrid` — 周显示：周网格；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.weekList -->
-- [ ] `calendar.weekList` — 周显示：周列表；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.weekList` — 周显示：周列表；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- check:calendar.dayPanel.close -->
-- [ ] `calendar.dayPanel.close` — 展开日期后：关闭当天面板 / 返回月历；实现：差异｜执行：失败｜证据：A-CAL-01
+- [x] `calendar.dayPanel.close` — 展开日期后：关闭当天面板 / 返回月历；实现：已实现｜执行：通过｜证据：A2-CAL-01
 
 ### 手势与返回
 
@@ -934,7 +981,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-02
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -959,7 +1006,7 @@
 ### 注册动作
 
 <!-- action:calendar.blankSlot -->
-- [ ] `calendar.blankSlot` — 日、三日和周时间轴 → 点击空档新建；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calendar.blankSlot` — 日、三日和周时间轴 → 点击空档新建；呈现：`taskDetail`；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- action:calendar.slot -->
 - [ ] `calendar.slot` — 日周时间轴 → 选择排期时段；呈现：`formDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
 <!-- action:calendar.overlap -->
@@ -1077,12 +1124,12 @@
 - 呈现检查点：`source`=菜单对应记录与触发按钮；`firstFrame`=菜单的锚点与点按区域；`selected`=只作用于所选记录；`returned`=关闭后焦点和原选择
 - 旧 Android 所有者：main/java/com/qinghui/tasks/design/QhCalendarPageHeader.kt；QhCalendarOverflowMenu
 - 旧鸿蒙所有者：components/QhCalendarHeader.ets；QhMenu
-- Flutter 对应：lib/features/calendar/calendar_page.dart → 拆分后的页头按钮与菜单
+- Flutter 对应：lib/features/calendar/calendar_page.dart → _CalendarOverflowMenu
 - 前置数据：同源版本化合成验收包；相对日期、Asia/Shanghai、zh-CN，按本场景切换预设状态。
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1107,15 +1154,15 @@
 ### 注册动作
 
 <!-- action:calmenu.today -->
-- [ ] `calmenu.today` — 日历更多操作 → 回到今天；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [ ] `calmenu.today` — 日历更多操作 → 回到今天；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:calmenu.pickDate -->
-- [ ] `calmenu.pickDate` — 日历更多操作 → 选择日期；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `calmenu.pickDate` — 日历更多操作 → 选择日期；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:calmenu.search -->
-- [ ] `calmenu.search` — 日历更多操作 → 搜索任务；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `calmenu.search` — 日历更多操作 → 搜索任务；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:calmenu.filter -->
-- [ ] `calmenu.filter` — 日历更多操作 → 筛选；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [ ] `calmenu.filter` — 日历更多操作 → 筛选；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:calmenu.display -->
-- [ ] `calmenu.display` — 日历更多操作 → 视图与显示；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `calmenu.display` — 日历更多操作 → 视图与显示；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-01
 
 ### 手势与返回
 
@@ -1129,12 +1176,12 @@
 - 呈现检查点：`source`=菜单对应记录与触发按钮；`firstFrame`=菜单的锚点与点按区域；`selected`=只作用于所选记录；`returned`=关闭后焦点和原选择
 - 旧 Android 所有者：main/java/com/qinghui/tasks/design/QhCalendarPageHeader.kt；QhCalendarOverflowMenu
 - 旧鸿蒙所有者：components/QhCalendarHeader.ets；QhMenu
-- Flutter 对应：lib/features/calendar/calendar_page.dart → 顶部 PopupMenuButton
+- Flutter 对应：lib/features/calendar/calendar_page.dart → _CalendarOverflowMenu
 - 前置数据：同源版本化合成验收包；相对日期、Asia/Shanghai、zh-CN，按本场景切换预设状态。
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1159,13 +1206,13 @@
 ### 注册动作
 
 <!-- action:caldisplay.views -->
-- [ ] `caldisplay.views` — 视图与显示 → 日／三日／周／月视图；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `caldisplay.views` — 视图与显示 → 日／三日／周／月视图；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- action:caldisplay.monthStyle -->
-- [ ] `caldisplay.monthStyle` — 视图与显示 → 简约／日程月历；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `caldisplay.monthStyle` — 视图与显示 → 简约／日程月历；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:caldisplay.weekGrid -->
-- [ ] `caldisplay.weekGrid` — 视图与显示 → 周网格；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `caldisplay.weekGrid` — 视图与显示 → 周网格；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-02
 <!-- action:caldisplay.weekList -->
-- [ ] `caldisplay.weekList` — 视图与显示 → 周列表；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-02
+- [x] `caldisplay.weekList` — 视图与显示 → 周列表；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-02
 
 ### 手势与返回
 
@@ -1238,12 +1285,12 @@
 - 呈现检查点：`source`=实际父页与触发控件；`firstFrame`=新页的标题、正文和安全区；`held`=手势中页面位移；`cancelled`=撤回仍留在子页；`returned`=原来源、焦点与滚动恢复
 - 旧 Android 所有者：main/java/com/qinghui/tasks/SettingsShellHost.kt；AppearanceSettingsScreen
 - 旧鸿蒙所有者：pages/Index.ets；AppearancePage
-- Flutter 对应：无独立路由；lib/features/settings/settings_home_page.dart 内联部分偏好
+- Flutter 对应：lib/features/settings/settings_options_pages.dart → AppearancePage（/appearance）
 - 前置数据：同源版本化合成验收包；相对日期、Asia/Shanghai、zh-CN，按本场景切换预设状态。
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-APPEARANCE-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-APPEARANCE-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1270,13 +1317,13 @@
 <!-- action:settings.appearance.accent -->
 - [ ] `settings.appearance.accent` — 外观 → 页面与控件 → 强调色；呈现：`formDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
 <!-- action:appearance.theme -->
-- [ ] `appearance.theme` — 外观 → 显示模式；呈现：`inline`；实现：差异｜执行：失败｜证据：A-APPEARANCE-01
+- [x] `appearance.theme` — 外观 → 显示模式；呈现：`inline`；实现：已实现｜执行：通过｜证据：A2-APPEARANCE-01
 <!-- action:appearance.textSize -->
-- [ ] `appearance.textSize` — 外观 → 字体大小；呈现：`inline`；实现：差异｜执行：失败｜证据：A-APPEARANCE-01
+- [ ] `appearance.textSize` — 外观 → 字体大小；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-APPEARANCE-01
 <!-- action:appearance.palette -->
-- [ ] `appearance.palette` — 外观 → 品牌配色；呈现：`inline`；实现：差异｜执行：失败｜证据：A-APPEARANCE-01
+- [ ] `appearance.palette` — 外观 → 品牌配色；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-APPEARANCE-01
 <!-- action:appearance.dynamicColor -->
-- [ ] `appearance.dynamicColor` — 外观 → 动态取色；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `appearance.dynamicColor` — 外观 → 动态取色；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-APPEARANCE-01
 
 ### 补充交互
 
@@ -1462,7 +1509,7 @@
 - 呈现检查点：`source`=实际父页与触发控件；`firstFrame`=新页的标题、正文和安全区；`held`=手势中页面位移；`cancelled`=撤回仍留在子页；`returned`=原来源、焦点与滚动恢复
 - 旧 Android 所有者：main/java/com/qinghui/tasks/MainActivity.kt；CompletedTasksArchiveScreen
 - 旧鸿蒙所有者：pages/Index.ets；CompletedArchivePage
-- Flutter 对应：无独立路由；lib/features/tasks/task_page.dart 的已完成分组
+- Flutter 对应：lib/features/tasks/completed_archive_page.dart → CompletedArchivePage（/completed）
 - 前置数据：同源版本化合成验收包；相对日期、Asia/Shanghai、zh-CN，按本场景切换预设状态。
 
 ### 页面整体
@@ -1587,7 +1634,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1612,32 +1659,32 @@
 ### 注册动作
 
 <!-- action:settings.openAppearance -->
-- [ ] `settings.openAppearance` — 设置 → 外观；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openAppearance` — 设置 → 外观；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- action:settings.openMainTabs -->
-- [ ] `settings.openMainTabs` — 设置 → 底栏页面；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openMainTabs` — 设置 → 底栏页面；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- action:settings.openCalendarDisplay -->
-- [ ] `settings.openCalendarDisplay` — 设置 → 日历显示；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openCalendarDisplay` — 设置 → 日历显示；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- action:settings.openCompletedOptions -->
-- [ ] `settings.openCompletedOptions` — 设置 → 已完成选项；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openCompletedOptions` — 设置 → 已完成选项；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- action:settings.openRecentlyDeletedOptions -->
-- [ ] `settings.openRecentlyDeletedOptions` — 设置 → 最近删除选项；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openRecentlyDeletedOptions` — 设置 → 最近删除选项；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- action:settings.openExternal -->
-- [ ] `settings.openExternal` — 设置 → 外部日历；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [ ] `settings.openExternal` — 设置 → 外部日历；呈现：`childPage`；实现：已实现｜执行：阻塞｜证据：A2-SETTINGS-01（需服务端会话）
 <!-- action:settings.openAccount -->
-- [ ] `settings.openAccount` — 设置 → 账号与服务器；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [ ] `settings.openAccount` — 设置 → 账号与服务器；呈现：`formDialog`；实现：已实现｜执行：阻塞｜证据：A2-SETTINGS-01（账号表单位于同步与备份页，服务端流程未执行）
 <!-- action:settings.openSync -->
-- [ ] `settings.openSync` — 设置 → 同步与备份；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openSync` — 设置 → 同步与备份；呈现：`formDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- action:settings.openAbout -->
-- [ ] `settings.openAbout` — 设置 → 关于；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.openAbout` — 设置 → 关于；呈现：`choiceDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 
 ### 补充交互
 
 <!-- check:settings.identity -->
-- [ ] `settings.identity` — 设置页身份行：打开账号与服务器；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.identity` — 设置页身份行：打开账号与服务器；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- check:settings.group.preferences -->
-- [ ] `settings.group.preferences` — 偏好设置分组：外观 / 底栏页面 / 月视图显示 / 已完成任务 / 最近删除；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.group.preferences` — 偏好设置分组：外观 / 底栏页面 / 月视图显示 / 已完成任务 / 最近删除；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 <!-- check:settings.group.account -->
-- [ ] `settings.group.account` — 账号与数据分组：同步与备份 / 外部日历订阅 / 关于清辉清单；实现：差异｜执行：失败｜证据：A-SETTINGS-01
+- [x] `settings.group.account` — 账号与数据分组：同步与备份 / 外部日历订阅 / 关于清辉清单；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 
 ### 手势与返回
 
@@ -1656,7 +1703,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-SYNC-01
+- [ ] 页面整体｜实现：已实现｜执行：阻塞｜证据：A2-SETTINGS-01（已核对登录表单与个人备份入口；服务端流程未执行）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1681,14 +1728,14 @@
 ### 注册动作
 
 <!-- action:settings.sync -->
-- [ ] `settings.sync` — 设置 → 同步与备份；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-SYNC-01
+- [x] `settings.sync` — 设置 → 同步与备份；呈现：`formDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 
 ### 补充交互
 
 <!-- check:sync.backup.export -->
 - [ ] `sync.backup.export` — 本地备份：导出 JSON；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.import -->
-- [ ] `sync.backup.import` — 本地备份：导入 JSON；实现：差异｜执行：失败｜证据：A-BACKUP-01
+- [x] `sync.backup.import` — 本地备份：导入 JSON；实现：已实现｜执行：通过｜证据：A2-BACKUP-01
 <!-- check:sync.backup.importCancel -->
 - [ ] `sync.backup.importCancel` — 本地备份：文件选择取消 / 确认取消；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.invalid -->
@@ -1780,7 +1827,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-BACKUP-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-BACKUP-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1810,9 +1857,9 @@
 ### 补充交互
 
 <!-- check:backup.local.export -->
-- [ ] `backup.local.export` — 独立 /backup 页：导出备份；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `backup.local.export` — 独立 /backup 页：导出备份；实现：已实现｜执行：未执行｜证据：A2-BACKUP-01
 <!-- check:backup.local.import -->
-- [ ] `backup.local.import` — 独立 /backup 页：导入备份；实现：差异｜执行：失败｜证据：A-BACKUP-01
+- [x] `backup.local.import` — 独立 /backup 页：导入备份；实现：已实现｜执行：通过｜证据：A2-BACKUP-01
 <!-- check:backup.local.cancel -->
 - [ ] `backup.local.cancel` — 独立 /backup 页：取消导出或导入；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
 <!-- check:backup.local.invalid -->
@@ -2039,7 +2086,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-DRAWER-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2064,47 +2111,47 @@
 ### 注册动作
 
 <!-- action:drawer.open -->
-- [ ] `drawer.open` — 任务页／日历／矩阵页头 → 打开侧栏；呈现：`drawer`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [x] `drawer.open` — 任务页／日历／矩阵页头 → 打开侧栏；呈现：`drawer`；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
 <!-- action:drawer.systemViews -->
-- [ ] `drawer.systemViews` — 侧栏 → 收集箱、今天、未来 7 天；呈现：`drawer`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [x] `drawer.systemViews` — 侧栏 → 收集箱、今天、未来 7 天；呈现：`drawer`；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
 <!-- action:drawer.all -->
-- [ ] `drawer.all` — 侧栏 → 所有任务；呈现：`drawer`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `drawer.all` — 侧栏 → 所有任务；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.category -->
-- [ ] `drawer.category` — 侧栏 → 分类快捷入口；呈现：`drawer`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `drawer.category` — 侧栏 → 分类快捷入口；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.project -->
-- [ ] `drawer.project` — 侧栏 → 我的清单；呈现：`drawer`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `drawer.project` — 侧栏 → 我的清单；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.filter -->
-- [ ] `drawer.filter` — 侧栏 → 我的筛选器；呈现：`drawer`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `drawer.filter` — 侧栏 → 我的筛选器；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.completed -->
-- [ ] `drawer.completed` — 侧栏 → 已完成；呈现：`drawer`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `drawer.completed` — 侧栏 → 已完成；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.trash -->
-- [ ] `drawer.trash` — 侧栏 → 最近删除；呈现：`drawer`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `drawer.trash` — 侧栏 → 最近删除；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.settings -->
-- [ ] `drawer.settings` — 侧栏 → 设置；呈现：`drawer`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `drawer.settings` — 侧栏 → 设置；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.management -->
-- [ ] `drawer.management` — 侧栏 → 管理；呈现：`drawer`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `drawer.management` — 侧栏 → 管理；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.search -->
-- [ ] `drawer.search` — 侧栏 → 搜索任务；呈现：`drawer`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `drawer.search` — 侧栏 → 搜索任务；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 
 ### 补充交互
 
 <!-- check:drawer.system.today -->
-- [ ] `drawer.system.today` — 侧栏系统入口：今天；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `drawer.system.today` — 侧栏系统入口：今天；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- check:drawer.system.inbox -->
-- [ ] `drawer.system.inbox` — 侧栏系统入口：收集箱；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [x] `drawer.system.inbox` — 侧栏系统入口：收集箱；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
 <!-- check:drawer.system.upcoming -->
-- [ ] `drawer.system.upcoming` — 侧栏系统入口：未来 7 天；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [x] `drawer.system.upcoming` — 侧栏系统入口：未来 7 天；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
 <!-- check:drawer.folder.collapse -->
 - [ ] `drawer.folder.collapse` — 侧栏文件夹：折叠 / 展开；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:drawer:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：阻塞｜证据：A2-DRAWER-01（已验证 30–47 dp 边缘拖动打开；停住与反向帧未采证）
 <!-- gesture:drawer:drawer-cancel -->
-- [ ] `侧栏反向拖回取消与松手落点`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏反向拖回取消与松手落点`；实现：已实现｜执行：阻塞｜证据：A2-DRAWER-01（未完成回拖取消中途帧采证）
 <!-- gesture:drawer:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [x] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
 
 <!-- scene:date -->
 ## `date` · 选择与确认
@@ -2590,12 +2637,12 @@
 - 呈现检查点：`source`=实际父页与触发控件；`firstFrame`=新页的标题、正文和安全区；`held`=手势中页面位移；`cancelled`=撤回仍留在子页；`returned`=原来源、焦点与滚动恢复
 - 旧 Android 所有者：main/java/com/qinghui/tasks/SettingsShellHost.kt；SettingsOptionsScreen
 - 旧鸿蒙所有者：pages/Index.ets；SettingsPlaceholderPage
-- Flutter 对应：部分内联在设置首页；底栏排序、最近删除保留时间等未见独立页面
+- Flutter 对应：lib/features/settings/settings_options_pages.dart → MainTabsSettingsPage / CalendarDisplaySettingsPage / CompletedOptionsPage / TrashOptionsPage
 - 前置数据：同源版本化合成验收包；相对日期、Asia/Shanghai、zh-CN，按本场景切换预设状态。
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-OPTIONS-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-OPTIONS-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2620,36 +2667,36 @@
 ### 注册动作
 
 <!-- action:settingsOptions.mainTabs -->
-- [ ] `settingsOptions.mainTabs` — 底栏页面 → 排序、隐藏、添加；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.mainTabs` — 底栏页面 → 排序、隐藏、添加；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01（已复验隐藏/添加，排序待复验）
 <!-- action:settingsOptions.calendarDisplay -->
-- [ ] `settingsOptions.calendarDisplay` — 日历显示 → 农历、节假日、纪念日、每日上限、标题字数；呈现：`inline`；实现：差异｜执行：失败｜证据：A-OPTIONS-01
+- [ ] `settingsOptions.calendarDisplay` — 日历显示 → 农历、节假日、纪念日、每日上限、标题字数；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01（已打开页面，未逐项切换）
 <!-- action:settingsOptions.completed -->
-- [ ] `settingsOptions.completed` — 已完成选项 → 显示策略与查看入口；呈现：`inline`；实现：差异｜执行：失败｜证据：A-OPTIONS-01
+- [ ] `settingsOptions.completed` — 已完成选项 → 显示策略与查看入口；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01（已打开页面，未切换策略/进入归档）
 <!-- action:settingsOptions.recentlyDeleted -->
-- [ ] `settingsOptions.recentlyDeleted` — 最近删除选项 → 保留天数；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.recentlyDeleted` — 最近删除选项 → 保留天数；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01（已打开页面，未切换保留期）
 
 ### 补充交互
 
 <!-- check:settingsOptions.mainTabs.reorder -->
-- [ ] `settingsOptions.mainTabs.reorder` — 底栏页面：上移 / 下移；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.mainTabs.reorder` — 底栏页面：上移 / 下移；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.mainTabs.remove -->
-- [ ] `settingsOptions.mainTabs.remove` — 底栏页面：移除（至少保留一项）；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [x] `settingsOptions.mainTabs.remove` — 底栏页面：移除（至少保留一项）；实现：已实现｜执行：通过｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.mainTabs.add -->
-- [ ] `settingsOptions.mainTabs.add` — 底栏页面：添加隐藏页面；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [x] `settingsOptions.mainTabs.add` — 底栏页面：添加隐藏页面；实现：已实现｜执行：通过｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.calendar.lunar -->
-- [ ] `settingsOptions.calendar.lunar` — 日历显示：农历与节气；实现：差异｜执行：失败｜证据：A-OPTIONS-01
+- [ ] `settingsOptions.calendar.lunar` — 日历显示：农历与节气；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.calendar.holidays -->
-- [ ] `settingsOptions.calendar.holidays` — 日历显示：节假日；实现：差异｜执行：失败｜证据：A-OPTIONS-01
+- [ ] `settingsOptions.calendar.holidays` — 日历显示：节假日；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.calendar.observances -->
-- [ ] `settingsOptions.calendar.observances` — 日历显示：纪念日及联动禁用；实现：差异｜执行：失败｜证据：A-OPTIONS-01
+- [ ] `settingsOptions.calendar.observances` — 日历显示：纪念日及联动禁用；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.calendar.maxTasks -->
-- [ ] `settingsOptions.calendar.maxTasks` — 日历显示：每天最多任务；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.calendar.maxTasks` — 日历显示：每天最多任务；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.calendar.titleChars -->
-- [ ] `settingsOptions.calendar.titleChars` — 日历显示：标题最多字数；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.calendar.titleChars` — 日历显示：标题最多字数；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.completed.openArchive -->
-- [ ] `settingsOptions.completed.openArchive` — 已完成任务：查看已完成任务；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.completed.openArchive` — 已完成任务：查看已完成任务；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.recentlyDeleted.retention -->
-- [ ] `settingsOptions.recentlyDeleted.retention` — 最近删除：7 / 30 / 90 天 / 永久；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settingsOptions.recentlyDeleted.retention` — 最近删除：7 / 30 / 90 天 / 永久；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 
 ### 手势与返回
 
@@ -2668,7 +2715,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-ABOUT-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2693,7 +2740,7 @@
 ### 注册动作
 
 <!-- action:about.close -->
-- [ ] `about.close` — 关于 → 知道了；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-ABOUT-01
+- [x] `about.close` — 关于 → 知道了；呈现：`choiceDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
 
 ### 手势与返回
 
@@ -2760,7 +2807,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-SHELL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2785,26 +2832,26 @@
 ### 注册动作
 
 <!-- action:shell.bottomBar -->
-- [ ] `shell.bottomBar` — 底栏 → 切换任务、矩阵、日历、我的、助手；呈现：`mainTab`；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.bottomBar` — 底栏 → 切换任务、矩阵、日历、我的、助手；呈现：`mainTab`；实现：已实现｜执行：通过｜证据：A2-SHELL-01
 <!-- action:shell.fab -->
-- [ ] `shell.fab` — 右下角 + → 新建任务；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [ ] `shell.fab` — 右下角 + → 新建任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A2-SHELL-01
 
 ### 补充交互
 
 <!-- check:shell.bottomBar.tasks -->
-- [ ] `shell.bottomBar.tasks` — 底栏第 1 项：任务；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.bottomBar.tasks` — 底栏第 1 项：任务；实现：已实现｜执行：通过｜证据：A2-SHELL-01
 <!-- check:shell.bottomBar.matrix -->
-- [ ] `shell.bottomBar.matrix` — 底栏第 2 项：矩阵；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.bottomBar.matrix` — 底栏第 2 项：矩阵；实现：已实现｜执行：通过｜证据：A2-SHELL-01
 <!-- check:shell.bottomBar.calendar -->
-- [ ] `shell.bottomBar.calendar` — 底栏第 3 项：日历；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.bottomBar.calendar` — 底栏第 3 项：日历；实现：已实现｜执行：通过｜证据：A2-SHELL-01
 <!-- check:shell.bottomBar.mine -->
-- [ ] `shell.bottomBar.mine` — 底栏第 4 项：我的；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.bottomBar.mine` — 底栏第 4 项：我的；实现：已实现｜执行：通过｜证据：A2-SHELL-01
 <!-- check:shell.bottomBar.assistant -->
-- [ ] `shell.bottomBar.assistant` — 底栏第 5 项：助手；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.bottomBar.assistant` — 底栏第 5 项：助手；实现：已实现｜执行：通过｜证据：A2-SHELL-01
 <!-- check:shell.fab.tasks -->
-- [ ] `shell.fab.tasks` — 任务分区右下角 +：快速添加任务；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [x] `shell.fab.tasks` — 任务分区右下角 +：快速添加任务；实现：已实现｜执行：通过｜证据：A2-QUICK-01
 <!-- check:shell.fab.calendar -->
-- [ ] `shell.fab.calendar` — 日历分区右下角 +：带今天日期的快速添加；实现：差异｜执行：失败｜证据：A-SHELL-01
+- [ ] `shell.fab.calendar` — 日历分区右下角 +：带今天日期的快速添加；实现：已实现｜执行：未执行｜证据：A2-SHELL-01
 
 ### 手势与返回
 

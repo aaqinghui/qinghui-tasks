@@ -14,17 +14,19 @@
 | M7 清辉助手 | 源码与主机自动测试完成，真机 WebView/安全存储待验 | 固定提交与 SHA-256 的 Pi bundle 已入仓；隐藏 WebView 宿主与配置/审批/消息桥；宿主持有 API Key 的流式 HTTP/SSE 桥（认证头替换、Gemini 托管查询参数、分块顺序、取消/错误边界与非法 Key 脱敏）；24 个工具与 `agent_operations` 操作账本、幂等重放、版本冲突和批量部分成功；逐次审批与删除二次确认，审批按会话归属过滤并拒绝迟到结果；Markdown AST 块级渲染、思考/工具行、业务结果卡和任务详情入口；按工作区隔离的会话表（v11 复合主键）、历史/重命名/删除、删除墓碑重开保护、打开/手动新会话切换门禁、WebView 存储丢失时本机快照回退；多提供商档案新增/命名/启停/切换、档案级模型与独立 Key 及端点绑定（先持久化端点标记再写新 Key，失败撤销可信 Key；端点标记缺失 fail-closed）、分组模型菜单、全新安装空档案与旧单配置迁移；本地提示词库 CRUD/迁移与空态应用、自定义系统提示词变量校验/插入与即时生效；无本地模型时可确认刷新远端模型并逐项手动加入；旧 Key 迁移持久重试与错误条重试入口；宿主端点连通性探测、离线自动重探与发送门禁；Android Keystore、iOS Keychain、鸿蒙 Asset Store 凭据渠道 | 真机 WebView 首次加载、JS prompt 桥、IndexedDB/localStorage 持久化、流式滚动/输入法和首包体验；三端系统安全存储真实读写与锁屏场景；真实 Pi 运行时多提供商推理与工具链验收；未启动设备验收 |
 | M8 个人使用验收与切换 | 离线准备完成，真实交接与设备验收未做 | `tool/handoff_check.dart` 可离线输出备份摘要、完整性计数和交接前后差异；`test/handoff_check_test.dart` 覆盖零差异、新增差异、损坏备份和退出码；[docs/HANDOFF.md](HANDOFF.md) 固化停写、同步/离线交接、比较、回退和故障矩阵 | 本人真实备份导出/导入与比较、真实个人数据演练、Android/iOS/鸿蒙真机系统验收、设备性能和最终停用旧应用；签名包 |
 | Android 逐页验收（首轮） | 已执行，未通过 | 独立 API 36 AVD 对照旧 Android `b8104e03` 与 Flutter `3a6810c`；覆盖 47 个场景、165 个注册动作、137 个补充交互和 83 项手势；本地合成备份经 `/backup` 正常导入 10 个任务；证据索引与逐项状态见 [acceptance/ANDROID.md](acceptance/ANDROID.md) | 219 项已观察差异、87 项未实现、173 项阻塞、1 项通过、1 项 ADR 暂缓；桌面卡片、通知、WebView、安全存储、真实同步冲突、TalkBack 与部分弹窗分支仍待补验 |
+| Android 逐页验收（第二轮） | 已执行，重点页面通过，仍非全量通过 | 最终 debug APK `8979fffe…`；同一独立 API 36 AVD 对照旧 Android `b8104e03`；集中修复高影响页面布局与交互差异后 229 项测试通过；`/backup` 导入 10 个任务、跳过 0；复验壳层与侧栏（含 48 dp 边缘拖动与系统返回先收起）、今天/收集箱/未来 7 天、矩阵、月历/展开日/周网格/周列表（日期条与滑动切周）/3 日/日/列表（含外部事件合并）/年视图（200% 下两列）、时间轴空槽与全天切换、快速录入上下文、单次实例详情、我的/外观/底栏页面/月视图显示/已完成/最近删除/同步入口/关于/助手空态 | 首轮未复验项保持差异/阻塞：外部事件模型与只读详情、时间轴未安排队列与冲突流程、外观 V2 规则、200% 全页扫描、TalkBack、通知/卡片/分享系统表面、真实 HTTPS 同步与冲突、S3（ADR 0005 暂缓）；iOS 与鸿蒙未启动设备 |
 
 ## 已执行命令
 
-- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、156 个主机测试、隐私路径检查通过。
+- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、229 个主机测试、隐私路径检查通过。
 - `TZ=America/New_York flutter test test/recurrence_test.dart test/quick_add_parser_test.dart`：跨夏令时投影、跨度与日期文案用例通过。
 - `flutter build apk --debug`：通过，产物为 `build/app/outputs/flutter-apk/app-debug.apk`。
 - `cd ios && pod install && cd .. && flutter build ios --simulator --no-codesign --no-pub`：通过，产物为 `build/ios/iphonesimulator/Runner.app`，包含 WidgetKit 与 QinghuiShare Share Extension；当前固定使用 CocoaPods，见 ADR 0004。
-- CPF Flutter `3.44.9+ohos-1.0.0`：`./scripts/build-ohos.sh` 内执行的 `check-ohos.sh` analyze 与 152 个主机测试通过，并生成 `build/ohos/hap/entry-default-unsigned.hap`。
+- CPF Flutter `3.44.9+ohos-1.0.0`：`./scripts/check-ohos.sh` analyze 与 229 个主机测试通过；`./scripts/build-ohos.sh` 生成 `build/ohos/hap/entry-default-unsigned.hap`。
 - `flutter build apk --release`：未配置 `android/key.properties` 时按预期在 Gradle 阶段失败，避免默认调试签名发布。
 - `dart run tool/sync_smoke.dart http://127.0.0.1:8080`：此前对真实 Go 服务端完成临时数据库与合成账号双设备往返。
 - `dart run tool/build_acceptance_seed.dart`：生成同源合成验收备份（10 任务、2 清单、4 分类、1 筛选器、3 组织器文档），Flutter 在独立 AVD 通过 `/backup` 与系统文件选择器导入成功。
 - `dart run tool/check_acceptance_docs.dart --check`：47 场景、165 注册动作、137 补充交互、26 条跨场景观察和 83 项手势的精确集合校验通过。
+- 第二轮 Android 设备复验：最终 debug APK SHA-256 `8979fffefc011f6f3c47dca54f47315ae0ec6f39192890227cece3ac11a28943`，独立 AVD `emulator-5558` 清空数据后经 `/backup` 导入同源合成备份（10 imported / 0 skipped）；复验结果、证据索引与第一轮基线见 [acceptance/ANDROID.md](acceptance/ANDROID.md)。
 
-Android 首轮逐页验收已在独立临时 API 36 AVD（`emulator-5558`）执行，未操作 `emulator-5554`；iOS 与鸿蒙未启动设备。本轮 Android 验收结论是“未通过”，不能把构建、主机测试或备份导入成功等同于页面一致或系统表面通过。
+Android 逐页验收已在同一独立临时 API 36 AVD（`emulator-5558`）执行两轮，未操作 `emulator-5554`；iOS 与鸿蒙未启动设备。首轮结论为“未通过”；第二轮集中修复后重点页面与交互通过，但仍有专项未实现/阻塞、首轮未复验项和系统表面未执行，不能把构建、主机测试或备份导入成功等同于全量逐页通过。
