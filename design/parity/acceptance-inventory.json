@@ -1,0 +1,884 @@
+{
+  "version": 1,
+  "notes": {
+    "registry": "47 个场景与 165 个动作来自 presentations.json 和 actions.json，只作为注册表锚点；分组动作在 supplemental 中展开到具体控件与分支。",
+    "baseline": "当前 Android 参照为旧仓库提交 b8104e03（包内声明 1.11.0、versionCode 59，非 v1.11.0 发布 tag）。interaction-journeys.json 中的 726abec0 / 1.10.0(58) 是历史登记，需在验收报告中明确区分。",
+    "backup": "backup 场景中的 settings.s3 与后台无头同步按 ADR 0005 暂缓；旧端位于同步与备份对话框的本地 JSON 导出/导入能力仍属于本轮 Android 验收，并需记录 Flutter 独立 /backup 页的结构差异。",
+    "evidence": "仓库只记录相对证据编号；截图、录屏、控件树和临时凭据只保存在被 Git 忽略的本机目录，不提交。"
+  },
+  "gestures": {
+    "work": [
+      "drawer-edge-drag",
+      "task-manual-sort",
+      "task-long-press",
+      "pull-to-refresh",
+      "system-back"
+    ],
+    "today": [
+      "drawer-edge-drag",
+      "task-manual-sort",
+      "task-long-press",
+      "pull-to-refresh",
+      "system-back"
+    ],
+    "inbox": [
+      "drawer-edge-drag",
+      "task-manual-sort",
+      "task-long-press",
+      "pull-to-refresh",
+      "system-back"
+    ],
+    "upcoming": [
+      "drawer-edge-drag",
+      "task-manual-sort",
+      "task-long-press",
+      "pull-to-refresh",
+      "system-back"
+    ],
+    "matrix": [
+      "drawer-edge-drag",
+      "task-long-press",
+      "system-back"
+    ],
+    "calendar": [
+      "drawer-edge-drag",
+      "month-swipe",
+      "month-expanded-hold",
+      "task-long-press",
+      "system-back"
+    ],
+    "timeline": [
+      "timeline-scroll",
+      "system-back"
+    ],
+    "drawer": [
+      "drawer-edge-drag",
+      "drawer-cancel",
+      "system-back"
+    ],
+    "editor": [
+      "detail-sheet-drag",
+      "nested-sheet-back",
+      "keyboard-inset",
+      "system-back"
+    ],
+    "quick": [
+      "sheet-drag",
+      "keyboard-inset",
+      "system-back"
+    ],
+    "filter": [
+      "sheet-drag",
+      "keyboard-inset",
+      "system-back"
+    ],
+    "repeat": [
+      "sheet-drag",
+      "keyboard-inset",
+      "system-back"
+    ],
+    "assistant": [
+      "assistant-scroll",
+      "assistant-long-press",
+      "keyboard-inset",
+      "system-back"
+    ],
+    "assistantPage": [
+      "assistant-subpage-back",
+      "keyboard-inset",
+      "system-back"
+    ],
+    "widget": [
+      "widget-resize"
+    ],
+    "weekWidget": [
+      "widget-resize"
+    ]
+  },
+  "supplemental": {
+    "shell": [
+      {
+        "id": "shell.bottomBar.tasks",
+        "label": "底栏第 1 项：任务"
+      },
+      {
+        "id": "shell.bottomBar.matrix",
+        "label": "底栏第 2 项：矩阵"
+      },
+      {
+        "id": "shell.bottomBar.calendar",
+        "label": "底栏第 3 项：日历"
+      },
+      {
+        "id": "shell.bottomBar.mine",
+        "label": "底栏第 4 项：我的"
+      },
+      {
+        "id": "shell.bottomBar.assistant",
+        "label": "底栏第 5 项：助手"
+      },
+      {
+        "id": "shell.fab.tasks",
+        "label": "任务分区右下角 +：快速添加任务"
+      },
+      {
+        "id": "shell.fab.calendar",
+        "label": "日历分区右下角 +：带今天日期的快速添加"
+      }
+    ],
+    "work": [
+      {
+        "id": "work.task.quick.edit",
+        "label": "长按快捷操作：编辑任务"
+      },
+      {
+        "id": "work.task.quick.pin",
+        "label": "长按快捷操作：置顶 / 取消置顶"
+      },
+      {
+        "id": "work.task.quick.skip",
+        "label": "长按快捷操作：跳过本次重复实例"
+      },
+      {
+        "id": "work.task.quick.delete",
+        "label": "长按快捷操作：删除任务 / 删除重复系列"
+      },
+      {
+        "id": "work.completed.clear",
+        "label": "更多操作：清除已完成"
+      },
+      {
+        "id": "work.selection.exit",
+        "label": "多选模式：退出多选 / 系统返回"
+      },
+      {
+        "id": "work.selection.selectAll",
+        "label": "多选模式：全选 / 取消全选"
+      }
+    ],
+    "today": [
+      {
+        "id": "today.plan.open",
+        "label": "今天页头：安排今天"
+      },
+      {
+        "id": "today.review.open",
+        "label": "今天更多操作：每周回顾"
+      }
+    ],
+    "inbox": [
+      {
+        "id": "inbox.filter.open",
+        "label": "收集箱筛选条：打开筛选"
+      }
+    ],
+    "manage": [
+      {
+        "id": "manage.section.lists",
+        "label": "管理页签：清单"
+      },
+      {
+        "id": "manage.section.filters",
+        "label": "管理页签：筛选器"
+      },
+      {
+        "id": "manage.section.categories",
+        "label": "管理页签：分类"
+      },
+      {
+        "id": "manage.section.tags",
+        "label": "管理页签：标签"
+      },
+      {
+        "id": "manage.project.archive",
+        "label": "清单行：归档 / 恢复"
+      },
+      {
+        "id": "manage.filter.create",
+        "label": "筛选器：新建"
+      },
+      {
+        "id": "manage.filter.edit",
+        "label": "筛选器：编辑"
+      },
+      {
+        "id": "manage.filter.delete",
+        "label": "筛选器：删除并确认"
+      }
+    ],
+    "board": [
+      {
+        "id": "board.column.choose",
+        "label": "任务卡：打开移动到列"
+      },
+      {
+        "id": "board.column.apply",
+        "label": "移动到列：确认后更新列与撤销"
+      },
+      {
+        "id": "board.column.cancel",
+        "label": "移动到列：取消或系统返回"
+      }
+    ],
+    "calendar": [
+      {
+        "id": "calendar.mode.list",
+        "label": "日历视图：列表"
+      },
+      {
+        "id": "calendar.mode.year",
+        "label": "日历视图：年"
+      },
+      {
+        "id": "calendar.mode.month",
+        "label": "日历视图：月"
+      },
+      {
+        "id": "calendar.mode.week",
+        "label": "日历视图：周"
+      },
+      {
+        "id": "calendar.mode.threeDay",
+        "label": "日历视图：3 日"
+      },
+      {
+        "id": "calendar.mode.day",
+        "label": "日历视图：日"
+      },
+      {
+        "id": "calendar.monthStyle.compact",
+        "label": "月历显示：简约月历"
+      },
+      {
+        "id": "calendar.monthStyle.schedule",
+        "label": "月历显示：日程月历"
+      },
+      {
+        "id": "calendar.weekGrid",
+        "label": "周显示：周网格"
+      },
+      {
+        "id": "calendar.weekList",
+        "label": "周显示：周列表"
+      },
+      {
+        "id": "calendar.dayPanel.close",
+        "label": "展开日期后：关闭当天面板 / 返回月历"
+      }
+    ],
+    "drawer": [
+      {
+        "id": "drawer.system.today",
+        "label": "侧栏系统入口：今天"
+      },
+      {
+        "id": "drawer.system.inbox",
+        "label": "侧栏系统入口：收集箱"
+      },
+      {
+        "id": "drawer.system.upcoming",
+        "label": "侧栏系统入口：未来 7 天"
+      },
+      {
+        "id": "drawer.folder.collapse",
+        "label": "侧栏文件夹：折叠 / 展开"
+      }
+    ],
+    "settings": [
+      {
+        "id": "settings.identity",
+        "label": "设置页身份行：打开账号与服务器"
+      },
+      {
+        "id": "settings.group.preferences",
+        "label": "偏好设置分组：外观 / 底栏页面 / 月视图显示 / 已完成任务 / 最近删除"
+      },
+      {
+        "id": "settings.group.account",
+        "label": "账号与数据分组：同步与备份 / 外部日历订阅 / 关于清辉清单"
+      }
+    ],
+    "appearance": [
+      {
+        "id": "appearance.pageControls",
+        "label": "自定义：页面与控件"
+      },
+      {
+        "id": "appearance.preview",
+        "label": "预览草稿"
+      },
+      {
+        "id": "appearance.apply",
+        "label": "应用外观"
+      },
+      {
+        "id": "appearance.reset",
+        "label": "恢复布局默认"
+      },
+      {
+        "id": "appearance.rules",
+        "label": "主题规则：导入 / 导出 / 复制 / 超限错误"
+      }
+    ],
+    "settingsOptions": [
+      {
+        "id": "settingsOptions.mainTabs.reorder",
+        "label": "底栏页面：上移 / 下移"
+      },
+      {
+        "id": "settingsOptions.mainTabs.remove",
+        "label": "底栏页面：移除（至少保留一项）"
+      },
+      {
+        "id": "settingsOptions.mainTabs.add",
+        "label": "底栏页面：添加隐藏页面"
+      },
+      {
+        "id": "settingsOptions.calendar.lunar",
+        "label": "日历显示：农历与节气"
+      },
+      {
+        "id": "settingsOptions.calendar.holidays",
+        "label": "日历显示：节假日"
+      },
+      {
+        "id": "settingsOptions.calendar.observances",
+        "label": "日历显示：纪念日及联动禁用"
+      },
+      {
+        "id": "settingsOptions.calendar.maxTasks",
+        "label": "日历显示：每天最多任务"
+      },
+      {
+        "id": "settingsOptions.calendar.titleChars",
+        "label": "日历显示：标题最多字数"
+      },
+      {
+        "id": "settingsOptions.completed.openArchive",
+        "label": "已完成任务：查看已完成任务"
+      },
+      {
+        "id": "settingsOptions.recentlyDeleted.retention",
+        "label": "最近删除：7 / 30 / 90 天 / 永久"
+      }
+    ],
+    "sync": [
+      {
+        "id": "sync.backup.export",
+        "label": "本地备份：导出 JSON"
+      },
+      {
+        "id": "sync.backup.import",
+        "label": "本地备份：导入 JSON"
+      },
+      {
+        "id": "sync.backup.importCancel",
+        "label": "本地备份：文件选择取消 / 确认取消"
+      },
+      {
+        "id": "sync.backup.invalid",
+        "label": "本地备份：无效或损坏文件错误"
+      },
+      {
+        "id": "sync.backup.oversize",
+        "label": "本地备份：超大文件拒绝"
+      },
+      {
+        "id": "sync.backup.duplicate",
+        "label": "本地备份：相同 ID 重复导入跳过"
+      },
+      {
+        "id": "sync.backup.rollback",
+        "label": "本地备份：导入失败整事务回滚"
+      }
+    ],
+    "account": [
+      {
+        "id": "account.login",
+        "label": "登录已有账号"
+      },
+      {
+        "id": "account.register",
+        "label": "注册首个账号"
+      },
+      {
+        "id": "account.passwordVisibility",
+        "label": "密码显示 / 隐藏"
+      }
+    ],
+    "backup": [
+      {
+        "id": "backup.local.export",
+        "label": "独立 /backup 页：导出备份"
+      },
+      {
+        "id": "backup.local.import",
+        "label": "独立 /backup 页：导入备份"
+      },
+      {
+        "id": "backup.local.cancel",
+        "label": "独立 /backup 页：取消导出或导入"
+      },
+      {
+        "id": "backup.local.invalid",
+        "label": "独立 /backup 页：无效/损坏/超大文件错误"
+      },
+      {
+        "id": "backup.local.duplicate",
+        "label": "独立 /backup 页：重复导入及数据空间轮换"
+      }
+    ],
+    "external": [
+      {
+        "id": "external.refresh",
+        "label": "外部日历页：手动刷新"
+      },
+      {
+        "id": "external.toggle",
+        "label": "订阅卡：启停只读订阅"
+      },
+      {
+        "id": "external.delete",
+        "label": "订阅卡：删除并确认"
+      }
+    ],
+    "editor": [
+      {
+        "id": "editor.toggleComplete",
+        "label": "任务详情：完成 / 恢复本次"
+      },
+      {
+        "id": "editor.togglePin",
+        "label": "任务详情：置顶 / 取消置顶"
+      },
+      {
+        "id": "editor.repeat",
+        "label": "任务详情：完整重复设置"
+      },
+      {
+        "id": "editor.allDay",
+        "label": "任务详情：全天开关"
+      },
+      {
+        "id": "editor.checklist",
+        "label": "任务详情：添加 / 勾选 / 移除子步骤"
+      },
+      {
+        "id": "editor.save",
+        "label": "任务详情：保存"
+      },
+      {
+        "id": "editor.discard",
+        "label": "任务详情：有改动时返回，保留编辑 / 放弃修改"
+      },
+      {
+        "id": "editor.delete",
+        "label": "任务详情：删除 / 确认 / 取消"
+      }
+    ],
+    "quick": [
+      {
+        "id": "quick.textInput",
+        "label": "快速录入：输入并解析日期、时间、标签、优先级"
+      },
+      {
+        "id": "quick.project",
+        "label": "快速录入：选择清单"
+      },
+      {
+        "id": "quick.category",
+        "label": "快速录入：选择分类"
+      },
+      {
+        "id": "quick.clear",
+        "label": "快速录入：清除 / 关闭 / 保留草稿"
+      },
+      {
+        "id": "quick.save",
+        "label": "快速录入：保存"
+      }
+    ],
+    "agenda": [
+      {
+        "id": "agenda.quick.edit",
+        "label": "日程长按：编辑任务"
+      },
+      {
+        "id": "agenda.quick.pin",
+        "label": "日程长按：置顶 / 取消置顶"
+      },
+      {
+        "id": "agenda.quick.skip",
+        "label": "日程长按：跳过本次"
+      },
+      {
+        "id": "agenda.quick.delete",
+        "label": "日程长按：删除"
+      }
+    ],
+    "archive": [
+      {
+        "id": "archive.quick.edit",
+        "label": "已完成长按：编辑任务"
+      },
+      {
+        "id": "archive.quick.restore",
+        "label": "已完成长按：恢复未完成"
+      },
+      {
+        "id": "archive.quick.delete",
+        "label": "已完成长按：删除"
+      }
+    ],
+    "trash": [
+      {
+        "id": "trash.selection.enter",
+        "label": "最近删除：进入多选"
+      },
+      {
+        "id": "trash.selection.exit",
+        "label": "最近删除：退出多选 / 系统返回"
+      },
+      {
+        "id": "trash.selection.selectAll",
+        "label": "最近删除：全选 / 取消全选"
+      },
+      {
+        "id": "trash.undo",
+        "label": "最近删除：删除后撤销"
+      },
+      {
+        "id": "trash.showMore",
+        "label": "最近删除：显示更多"
+      }
+    ],
+    "plan": [
+      {
+        "id": "plan.search",
+        "label": "安排今天：搜索任务或清单"
+      },
+      {
+        "id": "plan.move",
+        "label": "安排今天：上移 / 下移 / 移除"
+      },
+      {
+        "id": "plan.save",
+        "label": "安排今天：保存并返回今天"
+      }
+    ],
+    "review": [
+      {
+        "id": "review.shift",
+        "label": "每周回顾：上一周 / 下一周 / 回到本周"
+      },
+      {
+        "id": "review.openTask",
+        "label": "每周回顾：打开任务"
+      }
+    ],
+    "templates": [
+      {
+        "id": "templates.apply.confirm",
+        "label": "模板库：填写新清单名与基准日并创建"
+      },
+      {
+        "id": "templates.cancel",
+        "label": "模板库：取消保存 / 取消套用"
+      }
+    ],
+    "assistant": [
+      {
+        "id": "agent.suggestions",
+        "label": "助手空态：点击建议提示词"
+      },
+      {
+        "id": "agent.newConversation",
+        "label": "助手：手动新建会话"
+      },
+      {
+        "id": "agent.retry",
+        "label": "助手：失败后重试 / 取回输入"
+      },
+      {
+        "id": "agent.stop",
+        "label": "助手：停止正在生成的回复"
+      },
+      {
+        "id": "agent.scrollLatest",
+        "label": "助手：回到最新 / 阅读历史保持位置"
+      },
+      {
+        "id": "agent.copy",
+        "label": "助手消息长按：复制 / 选择文本"
+      },
+      {
+        "id": "agent.history.rename",
+        "label": "历史记录：重命名会话"
+      },
+      {
+        "id": "agent.history.delete",
+        "label": "历史记录：删除会话并确认"
+      },
+      {
+        "id": "agent.provider.toggle",
+        "label": "提供商：启停 / 切换 / 删除"
+      },
+      {
+        "id": "agent.provider.models",
+        "label": "提供商：刷新远端模型 / 手动添加模型"
+      },
+      {
+        "id": "agent.prompt.crud",
+        "label": "提示词管理：新建 / 编辑 / 删除"
+      },
+      {
+        "id": "agent.tools.toggle",
+        "label": "工具管理：逐项启用 / 禁用 / 全部启用"
+      },
+      {
+        "id": "agent.approval.confirm",
+        "label": "审批面板：批准 / 取消 / 删除二次确认"
+      }
+    ],
+    "widget": [
+      {
+        "id": "widget.today.taskComplete",
+        "label": "今日卡：勾选完成任务并刷新计数"
+      },
+      {
+        "id": "widget.today.empty",
+        "label": "今日卡：空态与长标题截断"
+      }
+    ],
+    "weekWidget": [
+      {
+        "id": "weekWidget.openDay",
+        "label": "周历卡：点击日期打开对应日视图"
+      },
+      {
+        "id": "weekWidget.openTask",
+        "label": "周历卡：点击任务打开详情"
+      },
+      {
+        "id": "weekWidget.overflow",
+        "label": "周历卡：超过上限显示 +N / 更多"
+      }
+    ],
+    "controls": [
+      {
+        "id": "controls.themeToggle",
+        "label": "Gallery：切换浅色 / 深色"
+      },
+      {
+        "id": "controls.paletteToggle",
+        "label": "Gallery：切换品牌配色"
+      },
+      {
+        "id": "controls.datePicker",
+        "label": "Gallery：打开日期选择器"
+      },
+      {
+        "id": "controls.timePicker",
+        "label": "Gallery：打开时间选择器"
+      },
+      {
+        "id": "controls.deleteDialog",
+        "label": "Gallery：打开删除确认弹窗"
+      }
+    ],
+    "filter": [
+      {
+        "id": "filter.basic",
+        "label": "筛选：日期、分类、清单、标签、优先级组合"
+      },
+      {
+        "id": "filter.clear",
+        "label": "筛选：清除条件"
+      },
+      {
+        "id": "filter.apply",
+        "label": "筛选：应用并回到父页面"
+      }
+    ]
+  },
+  "platformSurfaces": {
+    "android": [
+      {
+        "id": "android.widget.today.layout",
+        "label": "今日卡：默认/缩放尺寸、标题、任务列表、空态和截断"
+      },
+      {
+        "id": "android.widget.today.refresh",
+        "label": "今日卡：任务变化、日期、时间与时区变化后的刷新"
+      },
+      {
+        "id": "android.widget.today.openToday",
+        "label": "今日卡：点击主体打开「今天」"
+      },
+      {
+        "id": "android.widget.today.quickAdd",
+        "label": "今日卡：点击加号打开快速录入"
+      },
+      {
+        "id": "android.widget.today.taskOpen",
+        "label": "今日卡：点击任务打开任务详情"
+      },
+      {
+        "id": "android.widget.today.taskComplete",
+        "label": "今日卡：勾选完成任务后刷新计数"
+      },
+      {
+        "id": "android.widget.week.layout",
+        "label": "五日周历卡：日期、任务、空态、长标题和溢出 +N"
+      },
+      {
+        "id": "android.widget.week.refresh",
+        "label": "五日周历卡：任务、日期、时间与时区变化后的刷新"
+      },
+      {
+        "id": "android.widget.week.openCalendar",
+        "label": "五日周历卡：根区域与日期点击打开周历或日视图"
+      },
+      {
+        "id": "android.widget.week.quickAdd",
+        "label": "五日周历卡：加号打开快速录入"
+      },
+      {
+        "id": "android.widget.week.taskOpen",
+        "label": "五日周历卡：任务点击打开对应任务或日期"
+      },
+      {
+        "id": "android.widget.quickAdd",
+        "label": "快捷添加卡片（未登记）：2x2 布局、点击打开快速录入"
+      },
+      {
+        "id": "android.notification.permission",
+        "label": "通知权限：首次请求、拒绝、拒绝后引导系统设置、重新开启"
+      },
+      {
+        "id": "android.notification.exactAlarm",
+        "label": "精确闹钟权限：允许、拒绝、权限变化后重登记"
+      },
+      {
+        "id": "android.notification.delivery",
+        "label": "通知发送：定时、渠道、声音、锁屏、重启后恢复、跨午夜/时区"
+      },
+      {
+        "id": "android.notification.actions",
+        "label": "通知动作：完成、稍后、旧版本/旧数据空间拒绝、切换任务后不串账"
+      },
+      {
+        "id": "android.share.send",
+        "label": "Android SEND：分享纯文本/URL，冷启动与热启动进入快速录入"
+      },
+      {
+        "id": "android.share.processText",
+        "label": "Android PROCESS_TEXT：划词处理文本进入快速录入"
+      },
+      {
+        "id": "android.deeplink.view",
+        "label": "qinghui:// 深链：today/calendar/quick-add/task 等冷热启动、非法参数和旧数据空间"
+      },
+      {
+        "id": "android.shortcut.quickAdd",
+        "label": "应用快捷方式：快速添加"
+      },
+      {
+        "id": "android.saf.backup",
+        "label": "系统文件选择器：导出、导入、取消、无权限、损坏/超大文件"
+      },
+      {
+        "id": "android.webview.assistant",
+        "label": "助手 WebView：首次加载、JS prompt 桥、流式渲染、IndexedDB/localStorage 持久化与丢失回退"
+      },
+      {
+        "id": "android.keystore.credentials",
+        "label": "Android Keystore：模型密钥保存、读取、清除、锁屏/不可用错误且不落日志"
+      }
+    ],
+    "ios": [
+      {
+        "id": "ios.widget.today",
+        "label": "WidgetKit 今日卡：数据、点击深链、完成动作与刷新"
+      },
+      {
+        "id": "ios.widget.week",
+        "label": "WidgetKit 五日周历卡：数据、溢出、点击深链与刷新"
+      },
+      {
+        "id": "ios.widget.quickAdd",
+        "label": "WidgetKit 快捷添加卡：点击进入快速录入"
+      },
+      {
+        "id": "ios.share.extension",
+        "label": "Share Extension：经 App Group 写入启动队列并返回应用"
+      },
+      {
+        "id": "ios.deeplink",
+        "label": "URL Scheme 与快捷动作：qinghui://、quick_add、today 的冷热启动"
+      },
+      {
+        "id": "ios.notification",
+        "label": "本地通知：权限、前台/后台、锁屏、完成/稍后动作、重启后恢复"
+      },
+      {
+        "id": "ios.keychain",
+        "label": "Keychain：模型密钥保存、读取、清除、未解锁/不可用错误"
+      },
+      {
+        "id": "ios.documentPicker",
+        "label": "系统文件选择器：个人备份导出、导入、取消与错误"
+      },
+      {
+        "id": "ios.accessibility",
+        "label": "Dynamic Type、VoiceOver 与安全区/键盘避让"
+      },
+      {
+        "id": "ios.webview",
+        "label": "WKWebView 助手：首次加载、桥接、流式、持久化与恢复"
+      }
+    ],
+    "harmonyos": [
+      {
+        "id": "ohos.formKit.today",
+        "label": "Form Kit 今日卡：视觉、刷新、点击打开应用处理"
+      },
+      {
+        "id": "ohos.formKit.week",
+        "label": "Form Kit 五日周历卡：视觉、日期/任务点击与刷新"
+      },
+      {
+        "id": "ohos.formKit.quickAdd",
+        "label": "Form Kit 快捷添加入口：点击进入快速录入"
+      },
+      {
+        "id": "ohos.reminder",
+        "label": "代理提醒：权限、发送、点击打开任务、无法即时动作的显式降级"
+      },
+      {
+        "id": "ohos.assetStore",
+        "label": "Asset Store：模型密钥保存、读取、清除与锁屏错误"
+      },
+      {
+        "id": "ohos.shareReceiver",
+        "label": "ShareReceiverAbility：文本/链接接收、启动队列和旧数据空间"
+      },
+      {
+        "id": "ohos.want",
+        "label": "Want 与 qinghui://：冷热启动、非法参数、返回栈"
+      },
+      {
+        "id": "ohos.documentPicker",
+        "label": "系统文件选择器：备份导出/导入、取消和错误"
+      },
+      {
+        "id": "ohos.backGesture",
+        "label": "侧滑返回/返回手势：层级、取消与状态恢复"
+      },
+      {
+        "id": "ohos.webview",
+        "label": "WebView 助手：首次加载、桥接、流式、持久化与恢复"
+      }
+    ]
+  }
+}

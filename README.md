@@ -7,6 +7,8 @@
 ## 当前阶段
 
 实施顺序与验收门禁见 [MIGRATION_PLAN.md](MIGRATION_PLAN.md)，实时进度见 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)。
+按 Android、iOS、鸿蒙拆分的逐页验收协议与 Android 首轮结果见
+[docs/acceptance/README.md](docs/acceptance/README.md)。
 
 当前可运行的客户端纵切包括：
 
@@ -26,6 +28,8 @@
 Android/iOS 的桌面卡片可把完成动作持久化后交给 Dart；iOS 17+ 使用 App Intent，Android 直接写命令收件箱。iOS 通过 Share Extension、Android 与鸿蒙通过系统分享入口把文本/链接放入启动队列，再在应用内打开快速录入。鸿蒙桌面卡片和提醒采用“打开应用处理”的显式降级，不承诺冷进程内直接改任务。
 
 同步服务器是可选增强，默认无需登录。本轮个人迁移以 HTTP 服务端同步和本地 JSON 备份为主；S3 与后台无头同步暂缓，范围见 [ADR 0005](docs/adr/0005-personal-sync-scope.md)。M8 的离线交接核对工具与手册见 [docs/HANDOFF.md](docs/HANDOFF.md)；签名 HAP、真实个人数据演练和各端真机系统验收仍需本人现场完成，源码与主机测试通过不等同于设备验收。
+
+Android 首轮逐页对照已完成并记录在 [docs/acceptance/ANDROID.md](docs/acceptance/ANDROID.md)：当前实现与旧 Android 仍存在大量布局、弹层、入口和交互差异，尚未达到逐页一致。
 
 ## 开发
 

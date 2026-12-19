@@ -20,6 +20,7 @@ trap restore EXIT INT TERM
 ./scripts/fetch-agent-runtime.sh
 dart run tool/generate_design.dart --check
 dart run tool/generate_lunar_calendar.dart --check
+dart run tool/check_acceptance_docs.dart --check
 dart format --output=none --set-exit-if-changed $files
 flutter analyze
 flutter test

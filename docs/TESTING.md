@@ -3,7 +3,8 @@
 ## 默认门禁
 
 `./scripts/check.sh` 会校验固定工具链、拉取并校验固定版本的 Pi 运行时包、检查设计令牌与
-农历生成物、检查格式和静态分析、运行全部主机测试，最后检查隐私路径。
+农历生成物、校验分平台验收表与注册表的精确覆盖、检查格式和静态分析、运行全部主机测试，
+最后检查隐私路径。
 
 两份锁文件中的 hosted URL 统一为 `https://pub.dev`。使用镜像环境运行包命令后若看到
 `pub.flutter-io.cn` 差异，不要提交该噪声；`check.sh` 和 `check-ohos.sh` 会恢复锁文件。
@@ -17,6 +18,9 @@
 5. 交接测试：`tool/handoff_check.dart` 的 `backup` 摘要、完整性计数、`compare` 零差异与新增差异、用法错误及损坏备份退出码。
 6. 协议测试：使用 `docs/reference/legacy/testdata/` 的同步契约；服务端可用时测试新旧客户端交错编辑。
 7. 原生集成：提醒、通知动作、后台、卡片、深链和凭据渠道。只编译或静态审阅时写“编译/未做设备验收”，不能写成设备通过。
+8. 逐页验收：按 [acceptance/README.md](acceptance/README.md) 与三份平台表逐项打勾；
+   状态必须区分实现状态与执行结果，任何通过项绑定证据编号。Android 首轮结果见
+   [acceptance/ANDROID.md](acceptance/ANDROID.md)，当前未通过。
 
 Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、桌面卡片、WebView 持久化、Result Card 点击后的真实编辑器或系统安全存储已经验收。
 
@@ -36,12 +40,13 @@ Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、�
 
 ## 已执行门禁
 
-- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、格式、analyze、152 个主机测试与隐私路径检查通过。
+- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、156 个主机测试与隐私路径检查通过。
 - `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/check-ohos.sh`：CPF `3.44.9+ohos-1.0.0` 的 analyze 与 152 个主机测试通过。
 - `flutter build apk --debug`：通过，生成 `build/app/outputs/flutter-apk/app-debug.apk`。
 - `cd ios && pod install && cd .. && flutter build ios --simulator --no-codesign --no-pub`：通过，生成 `build/ios/iphonesimulator/Runner.app`，包含 WidgetKit 与 QinghuiShare 扩展；当前固定使用 CocoaPods，见 [ADR 0004](adr/0004-ios-cocoapods.md)。
 - `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/build-ohos.sh`：通过，生成 `build/ohos/hap/entry-default-unsigned.hap`；签名 HAP 仍需本机 DevEco 证书。
 - `flutter build apk --release`：未配置 `android/key.properties` 时在 Gradle 阶段明确失败，避免默认调试签名发布。
 
-上述命令未启动模拟器或真机。系统通知、卡片、Share Extension/App Group、鸿蒙深链、
-输入法、WebView 真机加载、安全存储和真实个人数据交接仍需设备验收。
+上述门禁命令本身未启动模拟器或真机。Android 首轮逐页验收另在独立临时 API 36 AVD 上执行；
+iOS、鸿蒙、系统通知、卡片、Share Extension/App Group、鸿蒙深链、输入法、WebView 真机加载、
+安全存储和真实个人数据交接仍需设备验收。
