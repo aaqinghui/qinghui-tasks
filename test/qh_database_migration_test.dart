@@ -31,6 +31,7 @@ void main() {
     raw.execute('DROP TABLE project_folders');
     raw.execute('DROP TABLE saved_task_filters');
     raw.execute('DROP TABLE metadata_outbox');
+    raw.execute('DROP TABLE agent_conversations');
     raw.execute('ALTER TABLE tasks DROP COLUMN kanban_column_id');
     raw.execute('ALTER TABLE projects DROP COLUMN folder_id');
     raw.execute('ALTER TABLE projects DROP COLUMN folder_dirty');
@@ -79,5 +80,74 @@ void main() {
     );
     expect(updated.deadlineDate, DateTime(2026, 12, 31));
     expect(upgraded.integrityCheck(), 'ok');
+  });
+
+  test('migrates v10 agent conversations to workspace-composite keys', () {
+    final directory = Directory.systemTemp.createTempSync('qinghui_migration_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = p.join(directory.path, 'agent.db');
+    final current = QhDatabase.open(path);
+    TaskRepository(current).saveAgentConversation(
+      id: '1',
+      workspaceKey: 'workspace-a',
+      title: '已有会话',
+      snapshotJson: '{"messages":[]}',
+      updatedAt: 10,
+    );
+    current.close();
+
+    final raw = sqlite3.open(path);
+    raw.execute('DROP INDEX IF EXISTS agent_conversations_workspace_idx');
+    raw.execute(
+      'ALTER TABLE agent_conversations RENAME TO agent_conversations_v11',
+    );
+    raw.execute('''
+      CREATE TABLE agent_conversations (
+        id TEXT PRIMARY KEY,
+        workspace_key TEXT NOT NULL DEFAULT 'local',
+        title TEXT NOT NULL DEFAULT '新会话',
+        updated_at INTEGER NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0, 1)),
+        snapshot_json TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+    raw.execute('''
+      INSERT INTO agent_conversations(
+        id, workspace_key, title, updated_at, deleted, snapshot_json
+      )
+      SELECT id, workspace_key, title, updated_at, deleted, snapshot_json
+      FROM agent_conversations_v11
+    ''');
+    raw.execute('DROP TABLE agent_conversations_v11');
+    raw.execute(
+      'CREATE INDEX agent_conversations_workspace_idx '
+      'ON agent_conversations(workspace_key, deleted, updated_at)',
+    );
+    raw.execute('PRAGMA user_version = 10');
+    raw.dispose();
+
+    final upgraded = QhDatabase.open(path);
+    addTearDown(upgraded.close);
+    final repository = TaskRepository(upgraded);
+    expect(upgraded.userVersion, QhDatabase.schemaVersion);
+    expect(
+      repository.listAgentConversations('workspace-a').single.title,
+      '已有会话',
+    );
+    repository.saveAgentConversation(
+      id: '1',
+      workspaceKey: 'workspace-b',
+      title: '另一空间',
+      snapshotJson: '{"messages":[]}',
+      updatedAt: 20,
+    );
+    expect(
+      repository.listAgentConversations('workspace-a').single.title,
+      '已有会话',
+    );
+    expect(
+      repository.listAgentConversations('workspace-b').single.title,
+      '另一空间',
+    );
   });
 }

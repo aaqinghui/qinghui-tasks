@@ -183,7 +183,7 @@ class Task {
     List<TaskChecklistItem>? checklistItems,
     List<TaskReminder>? reminders,
     String? url,
-    required DateTime updatedAt,
+    DateTime? updatedAt,
   }) {
     return Task(
       id: id,
@@ -226,7 +226,7 @@ class Task {
           ? this.definitionBaseKey
           : definitionBaseKey as String?,
       createdAt: createdAt,
-      updatedAt: updatedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       completedAt: identical(completedAt, _unset)
           ? this.completedAt
           : completedAt as DateTime?,

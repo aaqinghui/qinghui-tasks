@@ -22,7 +22,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 9;
+  static const schemaVersion = 11;
 
   final Database raw;
   final String location;
@@ -68,6 +68,12 @@ class QhDatabase {
       }
       if (current < 9) {
         _migrateToVersionNine();
+      }
+      if (current < 10) {
+        _migrateToVersionTen();
+      }
+      if (current < 11) {
+        _migrateToVersionEleven();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -461,6 +467,51 @@ class QhDatabase {
     ''');
     raw.execute(
       'CREATE INDEX metadata_outbox_pending_idx ON metadata_outbox(state, created_at)',
+    );
+  }
+
+  void _migrateToVersionTen() {
+    raw.execute('''
+      CREATE TABLE agent_conversations (
+        id TEXT PRIMARY KEY,
+        workspace_key TEXT NOT NULL DEFAULT 'local',
+        title TEXT NOT NULL DEFAULT '新会话',
+        updated_at INTEGER NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0, 1)),
+        snapshot_json TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+    raw.execute(
+      'CREATE INDEX agent_conversations_workspace_idx ON agent_conversations(workspace_key, deleted, updated_at)',
+    );
+  }
+
+  void _migrateToVersionEleven() {
+    raw.execute('DROP INDEX IF EXISTS agent_conversations_workspace_idx');
+    raw.execute(
+      'ALTER TABLE agent_conversations RENAME TO agent_conversations_v10',
+    );
+    raw.execute('''
+      CREATE TABLE agent_conversations (
+        id TEXT NOT NULL,
+        workspace_key TEXT NOT NULL DEFAULT 'local',
+        title TEXT NOT NULL DEFAULT '新会话',
+        updated_at INTEGER NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0, 1)),
+        snapshot_json TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY(workspace_key, id)
+      )
+    ''');
+    raw.execute('''
+      INSERT OR REPLACE INTO agent_conversations(
+        id, workspace_key, title, updated_at, deleted, snapshot_json
+      )
+      SELECT id, workspace_key, title, updated_at, deleted, snapshot_json
+      FROM agent_conversations_v10
+    ''');
+    raw.execute('DROP TABLE agent_conversations_v10');
+    raw.execute(
+      'CREATE INDEX agent_conversations_workspace_idx ON agent_conversations(workspace_key, deleted, updated_at)',
     );
   }
 
