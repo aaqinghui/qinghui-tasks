@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../../app/app_preferences.dart';
-import '../../application/task_controller.dart';
+import '../../application/navigation_controller.dart';
+import '../../application/sync_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
@@ -14,307 +14,180 @@ class SettingsHomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final preferences = ref.watch(appPreferencesProvider);
-    final preferencesController = ref.read(appPreferencesProvider.notifier);
-    final trashCount = ref.watch(
-      taskControllerProvider.select((state) => state.trash.length),
-    );
+    final profileRoot = ref.watch(profileRootProvider);
+    final sync = ref.watch(syncControllerProvider);
     final palette = QhPalette.of(context);
+    final account = sync.email.trim();
+    final workspace = sync.authenticated ? sync.workspaceId.trim() : '';
+    final title = profileRoot.settingsMode ? '设置' : '我的';
+    final preferenceItems = <_SettingsShortcut>[
+      _SettingsShortcut(
+        icon: Symbols.palette_rounded,
+        label: '外观',
+        onTap: () => context.push('/appearance'),
+      ),
+      _SettingsShortcut(
+        icon: Symbols.list_rounded,
+        label: '底栏页面',
+        onTap: () => context.push('/settings/tabs'),
+      ),
+      _SettingsShortcut(
+        icon: Symbols.calendar_month_rounded,
+        label: '月视图显示',
+        onTap: () => context.push('/settings/calendar'),
+      ),
+      _SettingsShortcut(
+        icon: Symbols.task_alt_rounded,
+        label: '已完成任务',
+        onTap: () => context.push('/settings/completed'),
+      ),
+      _SettingsShortcut(
+        icon: Symbols.delete_outline_rounded,
+        label: '最近删除',
+        onTap: () => context.push('/settings/recently-deleted'),
+      ),
+    ];
+    final dataItems = <_SettingsShortcut>[
+      _SettingsShortcut(
+        icon: Symbols.cloud_sync_rounded,
+        label: '同步与备份',
+        onTap: () => context.push('/sync'),
+      ),
+      _SettingsShortcut(
+        icon: Symbols.link_rounded,
+        label: '外部日历订阅',
+        onTap: () => context.push('/external-calendars'),
+      ),
+      _SettingsShortcut(
+        icon: Symbols.info_rounded,
+        label: '关于清辉清单',
+        onTap: () => _showAbout(context),
+      ),
+    ];
+
     return Column(
       children: [
-        const QhPageHeader(title: '我的'),
+        QhPageHeader(
+          title: title,
+          leading: IconButton(
+            tooltip: profileRoot.settingsMode ? '返回' : '打开清单导航',
+            onPressed: () {
+              if (profileRoot.settingsMode) {
+                final target = ref
+                    .read(profileRootProvider.notifier)
+                    .closeSettings();
+                ref.read(mainTabProvider.notifier).select(target);
+              } else {
+                Scaffold.of(context).openDrawer();
+              }
+            },
+            icon: Icon(
+              profileRoot.settingsMode
+                  ? Symbols.arrow_back_rounded
+                  : Symbols.menu_rounded,
+            ),
+          ),
+        ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 112),
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              0,
+              QhSpacing.md,
+              112,
+            ),
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-                child: Material(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(QhRadii.lg),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(QhRadii.lg),
-                    onTap: () => context.push('/sync'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(QhSpacing.md),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: palette.primarySoft,
-                              borderRadius: BorderRadius.circular(QhRadii.md),
-                            ),
-                            child: Icon(
-                              Symbols.cloud_off_rounded,
-                              color: palette.primary,
-                            ),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(QhRadii.md),
+                  onTap: () => context.push('/sync'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: QhSpacing.xs,
+                      vertical: QhSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: QhControl.minTouch,
+                          height: QhControl.minTouch,
+                          decoration: BoxDecoration(
+                            color: palette.primarySoft,
+                            shape: BoxShape.circle,
                           ),
-                          const SizedBox(width: QhSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
+                          child: Icon(
+                            Symbols.person_outline_rounded,
+                            color: palette.primary,
+                          ),
+                        ),
+                        const SizedBox(width: QhSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                account.isEmpty ? '本机工作区' : account,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              if (account.isNotEmpty && workspace.isNotEmpty)
                                 Text(
-                                  '本地模式',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '无需账号，任务保存在这台设备',
-                                  style: Theme.of(context).textTheme.bodySmall
+                                  workspace,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(color: palette.mutedStrong),
                                 ),
-                              ],
-                            ),
+                            ],
                           ),
-                          Icon(
-                            Symbols.chevron_right_rounded,
-                            color: palette.muted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const _SectionTitle('外观'),
-              _SettingsGroup(
-                children: [
-                  _ChoiceRow<ThemeMode>(
-                    icon: Symbols.contrast_rounded,
-                    label: '主题',
-                    values: ThemeMode.values,
-                    selected: preferences.themeMode,
-                    labelOf: (value) => switch (value) {
-                      ThemeMode.system => '跟随系统',
-                      ThemeMode.light => '浅色',
-                      ThemeMode.dark => '深色',
-                    },
-                    onSelected: preferencesController.setThemeMode,
-                  ),
-                  _ChoiceRow<QhTextSize>(
-                    icon: Symbols.format_size_rounded,
-                    label: '应用字号',
-                    values: QhTextSize.values,
-                    selected: preferences.textSize,
-                    labelOf: (value) => value.label,
-                    onSelected: preferencesController.setTextSize,
-                  ),
-                  _ChoiceRow<CompletedDisplayMode>(
-                    icon: Symbols.check_circle_rounded,
-                    label: '已完成任务',
-                    values: CompletedDisplayMode.values,
-                    selected: preferences.completedMode,
-                    labelOf: (value) => value.label,
-                    onSelected: preferencesController.setCompletedMode,
-                  ),
-                ],
-              ),
-              const _SectionTitle('月视图显示'),
-              _SettingsGroup(
-                children: [
-                  SwitchListTile(
-                    secondary: const Icon(Symbols.calendar_month_rounded),
-                    title: const Text('农历与节气'),
-                    value: preferences.showLunar,
-                    onChanged: preferencesController.setShowLunar,
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Symbols.celebration_rounded),
-                    title: const Text('节假日'),
-                    value: preferences.showHolidays,
-                    onChanged: preferencesController.setShowHolidays,
-                  ),
-                  SwitchListTile(
-                    secondary: const Icon(Symbols.event_rounded),
-                    title: const Text('纪念日'),
-                    subtitle: const Text('需先开启节假日'),
-                    value: preferences.showObservances,
-                    onChanged: preferences.showHolidays
-                        ? preferencesController.setShowObservances
-                        : null,
-                  ),
-                ],
-              ),
-              const _SectionTitle('品牌配色'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-                child: Wrap(
-                  spacing: QhSpacing.xs,
-                  runSpacing: QhSpacing.xs,
-                  children: [
-                    for (final paletteName in QhPaletteName.values)
-                      _PaletteChip(
-                        name: paletteName,
-                        selected: preferences.palette == paletteName,
-                        onTap: () =>
-                            preferencesController.setPalette(paletteName),
-                      ),
-                  ],
-                ),
-              ),
-              const _SectionTitle('数据'),
-              _SettingsGroup(
-                children: [
-                  ListTile(
-                    leading: const Icon(Symbols.folder_rounded),
-                    title: const Text('清单管理'),
-                    subtitle: const Text('改名、改色、归档与恢复'),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: () => context.push('/projects'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Symbols.folder_copy_rounded),
-                    title: const Text('清单模板'),
-                    subtitle: const Text('保存并复用清单结构与相对日期'),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: () => context.push('/templates'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Symbols.backup_rounded),
-                    title: const Text('个人备份'),
-                    subtitle: const Text('导出或导入本机 JSON 文件'),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: () => context.push('/backup'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Symbols.delete_rounded),
-                    title: const Text('最近删除'),
-                    subtitle: Text(
-                      trashCount == 0 ? '没有待恢复的任务' : '$trashCount 项可恢复',
-                    ),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: () => context.push('/trash'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Symbols.info_rounded),
-                    title: const Text('关于清辉清单'),
-                    subtitle: const Text('Flutter 0.1.0 · 本地优先'),
-                    onTap: () => showAboutDialog(
-                      context: context,
-                      applicationName: '清辉清单',
-                      applicationVersion: '0.1.0',
-                      children: const [
-                        Text('把任务、日期、提醒和日历放在同一处，离线也能使用。'),
-                        SizedBox(height: QhSpacing.xs),
-                        Text('当前版本使用独立应用身份和本地数据库，不读取旧原生应用的数据。'),
+                        ),
+                        Icon(
+                          Symbols.chevron_right_rounded,
+                          color: palette.mutedStrong,
+                        ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
+              const QhSettingsSectionTitle('偏好设置'),
+              _SettingsShortcutGrid(items: preferenceItems),
+              const QhSettingsSectionTitle('账号与数据'),
+              _SettingsShortcutGrid(items: dataItems),
             ],
           ),
         ),
       ],
     );
   }
-}
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.lg,
-        QhSpacing.lg,
-        QhSpacing.lg,
-        QhSpacing.xs,
-      ),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: QhPalette.of(context).mutedStrong,
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-      child: Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(QhRadii.lg),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var index = 0; index < children.length; index++) ...[
-              if (index > 0)
-                Divider(height: 1, indent: 56, color: palette.line),
-              children[index],
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ChoiceRow<T> extends StatelessWidget {
-  const _ChoiceRow({
-    required this.icon,
-    required this.label,
-    required this.values,
-    required this.selected,
-    required this.labelOf,
-    required this.onSelected,
-  });
-
-  final IconData icon;
-  final String label;
-  final List<T> values;
-  final T selected;
-  final String Function(T) labelOf;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.md,
-        QhSpacing.sm,
-        QhSpacing.md,
-        QhSpacing.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Future<void> _showAbout(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('关于清辉清单'),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 21, color: QhPalette.of(context).mutedStrong),
-              const SizedBox(width: QhSpacing.sm),
-              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              Text('版本 0.1.0'),
+              SizedBox(height: QhSpacing.sm),
+              Text(
+                '本地优先的个人待办、日历与提醒应用。任务默认保存在本机 SQLite，'
+                '无需账号即可离线使用；登录自托管服务端后可进行多设备同步与备份。',
+              ),
+              SizedBox(height: QhSpacing.xs),
+              Text('账号令牌只保存在当前进程；助手 API Key 保存在系统安全存储，不会写入个人备份或日志。'),
             ],
           ),
-          const SizedBox(height: QhSpacing.xs),
-          Wrap(
-            spacing: QhSpacing.xs,
-            runSpacing: QhSpacing.xs,
-            children: [
-              for (final value in values)
-                ChoiceChip(
-                  label: Text(labelOf(value)),
-                  selected: value == selected,
-                  onSelected: (_) => onSelected(value),
-                ),
-            ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('知道了'),
           ),
         ],
       ),
@@ -322,40 +195,88 @@ class _ChoiceRow<T> extends StatelessWidget {
   }
 }
 
-class _PaletteChip extends StatelessWidget {
-  const _PaletteChip({
-    required this.name,
-    required this.selected,
+class _SettingsShortcut {
+  const _SettingsShortcut({
+    required this.icon,
+    required this.label,
     required this.onTap,
   });
 
-  final QhPaletteName name;
-  final bool selected;
+  final IconData icon;
+  final String label;
   final VoidCallback onTap;
+}
+
+class _SettingsShortcutGrid extends StatelessWidget {
+  const _SettingsShortcutGrid({required this.items});
+
+  final List<_SettingsShortcut> items;
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (name) {
-      QhPaletteName.qinghui => QhColors.qinghuiPrimary,
-      QhPaletteName.ocean => QhColors.oceanPrimary,
-      QhPaletteName.amber => QhColors.amberPrimary,
-      QhPaletteName.rose => QhColors.rosePrimary,
-    };
-    final label = switch (name) {
-      QhPaletteName.qinghui => '清辉蓝',
-      QhPaletteName.ocean => '湖青',
-      QhPaletteName.amber => '琥珀',
-      QhPaletteName.rose => '绯红',
-    };
-    return ChoiceChip(
-      avatar: Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    final columns = QhControl.settingsShortcutColumns.round();
+    final palette = QhPalette.of(context);
+    return QhSettingsSurface(
+      padding: const EdgeInsets.all(QhSpacing.xs),
+      child: Column(
+        children: [
+          for (final line in _chunked(items, columns))
+            Row(
+              children: [
+                for (final item in line)
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(QhRadii.sm),
+                      onTap: item.onTap,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: QhControl.minTouch + 24,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: QhSpacing.xxs,
+                            vertical: QhSpacing.sm,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(item.icon, size: 22, color: palette.ink),
+                              const SizedBox(height: QhSpacing.xs),
+                              Text(
+                                item.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelLarge,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                for (var index = line.length; index < columns; index++)
+                  const Expanded(child: SizedBox()),
+              ],
+            ),
+        ],
       ),
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
     );
+  }
+
+  List<List<_SettingsShortcut>> _chunked(
+    List<_SettingsShortcut> values,
+    int size,
+  ) {
+    final result = <List<_SettingsShortcut>>[];
+    for (var index = 0; index < values.length; index += size) {
+      result.add(
+        values.sublist(
+          index,
+          index + size > values.length ? values.length : index + size,
+        ),
+      );
+    }
+    return result;
   }
 }

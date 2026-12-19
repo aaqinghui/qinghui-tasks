@@ -23,6 +23,13 @@ const _managementColors = <(String, String)>[
 
 enum _ManagementSection { projects, folders, filters, categories, tags }
 
+const _visibleManagementSections = <_ManagementSection>[
+  _ManagementSection.projects,
+  _ManagementSection.filters,
+  _ManagementSection.categories,
+  _ManagementSection.tags,
+];
+
 class ProjectsPage extends ConsumerStatefulWidget {
   const ProjectsPage({super.key});
 
@@ -45,7 +52,7 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text('清单管理'),
+        title: const Text('管理'),
         actions: [
           IconButton(
             tooltip: _newActionLabel(_section),
@@ -65,7 +72,7 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                 vertical: QhSpacing.xs,
               ),
               children: [
-                for (final section in _ManagementSection.values)
+                for (final section in _visibleManagementSections)
                   Padding(
                     padding: const EdgeInsets.only(right: QhSpacing.xs),
                     child: ChoiceChip(
@@ -661,7 +668,7 @@ String _criteriaSummary(
     if (criteria.priority != TaskFilterCriteria.all)
       '优先级 ${TaskPriority.fromWire(criteria.priority).label}',
     if (criteria.dateScope != TaskFilterDateScope.all) criteria.dateScope.label,
-    if (criteria.includeCompleted) '包含已完成',
+    if (criteria.includeCompleted) '显示已完成',
   ];
   return parts.isEmpty ? '全部任务' : parts.join(' · ');
 }
@@ -1316,7 +1323,7 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('包含已完成'),
+                title: const Text('显示已完成'),
                 value: _includeCompleted,
                 onChanged: (value) => setState(() => _includeCompleted = value),
               ),

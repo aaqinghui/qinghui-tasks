@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/sync_controller.dart';
@@ -117,6 +118,16 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             ),
           ],
           const SizedBox(height: QhSpacing.lg),
+          Card(
+            child: ListTile(
+              leading: const Icon(Symbols.backup_rounded),
+              title: const Text('个人备份'),
+              subtitle: const Text('导出或导入本机 JSON 文件'),
+              trailing: const Icon(Symbols.chevron_right_rounded),
+              onTap: () => context.push('/backup'),
+            ),
+          ),
+          const SizedBox(height: QhSpacing.xs),
           _InfoCard(
             icon: Symbols.lock_rounded,
             title: '会话不落盘',

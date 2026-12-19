@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../data/backup/backup_service.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -110,6 +111,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
       }
       ref.read(taskControllerProvider.notifier).refresh();
+      ref.read(organizerControllerProvider.notifier).refresh();
       if (!mounted) return;
       setState(() {
         _working = false;
