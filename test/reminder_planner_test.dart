@@ -208,4 +208,36 @@ void main() {
       '2026-12-21',
     });
   });
+
+  test('hides task details on lock screen until the user opts in', () {
+    final now = DateTime(2026, 12, 20, 10);
+    final task = Task(
+      id: 'private-task',
+      title: '私人任务标题',
+      note: '私人备注内容',
+      dueDate: DateTime(2026, 12, 20),
+      dueTimeMinutes: 15 * 60,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final hidden = ReminderPlanner.upcoming(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    ).single;
+    expect(hidden.title, isNot(contains('私人任务标题')));
+    expect(hidden.body, isNot(contains('私人备注')));
+    expect(hidden.body, isNot(contains('私人任务标题')));
+
+    final revealed = ReminderPlanner.upcoming(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+      revealDetails: true,
+    ).single;
+    expect(revealed.title, '私人任务标题');
+    expect(revealed.body, '私人备注内容');
+  });
 }

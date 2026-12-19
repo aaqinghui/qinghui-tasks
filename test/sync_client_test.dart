@@ -102,6 +102,52 @@ void main() {
     );
   });
 
+  test(
+    'push rejects conflict receipts that do not match the sent batch',
+    () async {
+      final client = QinghuiSyncClient(
+        client: MockClient((request) async {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'error': {'code': 'CONFLICT', 'message': '冲突'},
+                'revision': 7,
+                'conflicts': [
+                  {
+                    'mutationId': 'unknown-mutation',
+                    'entityType': 'task',
+                    'entityId': 'task-1',
+                    'serverEntity': {'id': 'task-1', 'version': 3},
+                  },
+                ],
+              }),
+            ),
+            409,
+          );
+        }),
+      );
+      await expectLater(
+        client.push(
+          serverUrl: 'https://tasks.example.com',
+          token: 'secret',
+          deviceId: 'device-flutter-1',
+          baseRevision: 6,
+          mutations: [
+            {
+              'mutation_id': 'mutation-0001',
+              'entity_type': 'task',
+              'entity_id': 'task-1',
+              'operation': 'upsert',
+              'base_version': 1,
+              'payload': jsonEncode({'id': 'task-1', 'title': '本地'}),
+            },
+          ],
+        ),
+        throwsA(isA<SyncApiException>()),
+      );
+    },
+  );
+
   test('reads expanded read-only external events', () async {
     late Uri captured;
     final client = QinghuiSyncClient(
@@ -114,7 +160,10 @@ void main() {
                 {
                   'id': 'event-1',
                   'subscriptionId': 'sub-1',
+                  'calendarId': 'calendar-1',
                   'calendarName': '项目日历',
+                  'uid': 'uid-1',
+                  'recurrenceId': '20261220T090000Z',
                   'title': '评审',
                   'startDate': '2026-12-20',
                   'endDate': '2026-12-20',
@@ -123,6 +172,11 @@ void main() {
                   'allDay': false,
                   'calendarColor': '#5479D4',
                   'location': '会议室 A',
+                  'timezone': 'Asia/Shanghai',
+                  'status': 'confirmed',
+                  'url': 'https://calendar.example.com/event-1',
+                  'sourceName': '项目团队',
+                  'recurring': true,
                 },
               ],
               'from': '2026-12-01',
@@ -152,6 +206,14 @@ void main() {
     expect(events.single.covers(DateTime(2026, 12, 20)), isTrue);
     expect(events.single.covers(DateTime(2026, 12, 21)), isFalse);
     expect(events.single.startTimeMinutes, 9 * 60);
+    expect(events.single.calendarId, 'calendar-1');
+    expect(events.single.uid, 'uid-1');
+    expect(events.single.recurrenceId, '20261220T090000Z');
+    expect(events.single.timezone, 'Asia/Shanghai');
+    expect(events.single.status, 'confirmed');
+    expect(events.single.url, 'https://calendar.example.com/event-1');
+    expect(events.single.sourceName, '项目团队');
+    expect(events.single.recurring, isTrue);
   });
 
   test('lists, toggles and deletes external calendar subscriptions', () async {
@@ -567,6 +629,72 @@ void main() {
           mutations: mutations,
         ),
         throwsA(isA<SyncApiException>()),
+      );
+    },
+  );
+
+  test('base version zero writes are sent as create-only preconditions', () {
+    final create = {
+      'mutation_id': 'm-create',
+      'entity_id': 'task-1',
+      'operation': 'upsert',
+      'base_version': 0,
+      'payload': jsonEncode({'id': 'task-1', 'title': '导入任务'}),
+    };
+    final delete = {
+      'mutation_id': 'm-delete',
+      'entity_id': 'task-2',
+      'operation': 'delete',
+      'base_version': 0,
+      'payload': jsonEncode({'deletedAt': null}),
+    };
+    expect(
+      SyncProtocol.wireBaseVersion(create),
+      SyncProtocol.createOnlyBaseVersion,
+    );
+    expect(SyncProtocol.wireBaseVersion(delete), 0);
+    expect(SyncProtocol.wireBaseVersion({...create, 'base_version': 4}), 4);
+  });
+
+  test(
+    '409 TASK_PURGED is a permanent rejection rather than a conflict',
+    () async {
+      final client = QinghuiSyncClient(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'TASK_PURGED',
+                'message':
+                    'Task was permanently deleted and cannot be restored',
+              },
+            }),
+            409,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      await expectLater(
+        client.push(
+          serverUrl: 'https://tasks.example.com',
+          token: 'secret',
+          deviceId: 'device-1',
+          baseRevision: 7,
+          mutations: [
+            {
+              'mutation_id': 'mutation-0001',
+              'entity_id': 'task-1',
+              'operation': 'restore',
+              'base_version': 5,
+              'payload': jsonEncode({'projectId': 'inbox'}),
+            },
+          ],
+        ),
+        throwsA(
+          isA<SyncApiException>()
+              .having((error) => error.statusCode, 'statusCode', 409)
+              .having((error) => error.code, 'code', 'TASK_PURGED'),
+        ),
       );
     },
   );

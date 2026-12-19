@@ -352,12 +352,20 @@ Map<String, Object?> _task(Task task) {
     'repeatUntil': task.repeatUntil?.toIso8601String(),
     'repeatConfig': task.repeatConfig,
     'completedOccurrences': task.completedOccurrences.toList()..sort(),
+    'createdAt': task.createdAt.toUtc().millisecondsSinceEpoch,
+    'updatedAt': task.updatedAt.toUtc().millisecondsSinceEpoch,
+    'completedAt': task.completedAt?.toUtc().millisecondsSinceEpoch,
     'deletedAt': task.deletedAt?.millisecondsSinceEpoch,
     'purgedAt': task.purgedAt?.millisecondsSinceEpoch,
     'labels': [...task.labels]..sort(),
     'checklistItems': [
       for (final item in task.checklistItems)
-        {'id': item.id, 'title': item.title, 'completed': item.completed},
+        {
+          'id': item.id,
+          'title': item.title,
+          'completed': item.completed,
+          'sortOrder': item.sortOrder,
+        },
     ],
     'reminders': [
       for (final reminder in task.reminders)

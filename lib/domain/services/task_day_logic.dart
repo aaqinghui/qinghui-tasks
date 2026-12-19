@@ -1,12 +1,18 @@
+// Today-page overdue selection shared by UI and projections.
+// Non-repeating tasks use their end date; repeating series scan a recent window
+// first and fall back to a wider window so sparse yearly items still appear.
 import '../models/task.dart';
+import 'generated/qh_control_policy.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
 
+/// Computes overdue occurrences using the shared date and repeat semantics.
 abstract final class TaskDayLogic {
-  static const overdueRecentDays = 60;
-  static const overdueRecentMaxInstances = 120;
-  static const overdueLookbackDays = 400;
-  static const overdueMaxInstances = 500;
+  static const overdueRecentDays = QhControlPolicy.filterOverdueRecentDays;
+  static const overdueRecentMaxInstances =
+      QhControlPolicy.filterOverdueRecentMaxInstances;
+  static const overdueLookbackDays = QhControlPolicy.filterOverdueLookbackDays;
+  static const overdueMaxInstances = QhControlPolicy.filterOverdueMaxInstances;
 
   static bool isOverdue(Task task, DateTime today) {
     if (!task.isOpen) return false;

@@ -238,10 +238,27 @@ class TaskController extends Notifier<TaskStoreState> {
     return result.undo;
   }
 
-  void undoTaskSchedule(List<TaskScheduleUndo> undo) {
-    if (undo.isEmpty) return;
-    _repository.undoTaskSchedule(undo);
+  int undoTaskSchedule(List<TaskScheduleUndo> undo) {
+    if (undo.isEmpty) return 0;
+    final restored = _repository.undoTaskSchedule(undo);
     state = _read();
+    return restored;
+  }
+
+  ({Task task, TaskScheduleUndo undo})? scheduleTaskInterval({
+    required String taskId,
+    String? occurrenceDate,
+    required DateTime start,
+    required int durationMinutes,
+  }) {
+    final result = _repository.scheduleTaskInterval(
+      taskId: taskId,
+      occurrenceDate: occurrenceDate,
+      start: start,
+      durationMinutes: durationMinutes,
+    );
+    if (result != null) state = _read();
+    return result;
   }
 
   void reorderTasks(Iterable<String> orderedIds) {

@@ -1,3 +1,5 @@
+// Calendar-date helpers that keep user-local YYYY-MM-DD values timezone-free.
+// Parsing validates real calendar dates instead of letting DateTime roll over.
 String isoDate(DateTime value) {
   final local = value.toLocal();
   return '${local.year.toString().padLeft(4, '0')}-'
@@ -5,14 +7,20 @@ String isoDate(DateTime value) {
       '${local.day.toString().padLeft(2, '0')}';
 }
 
+final _isoDatePattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+bool isValidIsoDate(String? value) => parseIsoDate(value) != null;
+
 DateTime? parseIsoDate(String? value, {String? timezone}) {
-  if (value == null || value.trim().isEmpty) return null;
-  final parts = value.split('-');
-  if (parts.length != 3) return null;
-  final year = int.tryParse(parts[0]);
-  final month = int.tryParse(parts[1]);
-  final day = int.tryParse(parts[2]);
+  if (value == null) return null;
+  final match = _isoDatePattern.firstMatch(value.trim());
+  if (match == null) return null;
+  final year = int.tryParse(match.group(1)!);
+  final month = int.tryParse(match.group(2)!);
+  final day = int.tryParse(match.group(3)!);
   if (year == null || month == null || day == null) return null;
+  if (month < 1 || month > 12 || day < 1) return null;
+  if (day > DateTime(year, month + 1, 0).day) return null;
   return DateTime(year, month, day);
 }
 

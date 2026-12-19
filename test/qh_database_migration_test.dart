@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/repositories/external_calendar_repository.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/domain/models/external_event.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -149,5 +151,82 @@ void main() {
       repository.listAgentConversations('workspace-b').single.title,
       '另一空间',
     );
+  });
+
+  test('migrates v12 external event cache to detailed source fields', () {
+    final directory = Directory.systemTemp.createTempSync('qinghui_migration_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = p.join(directory.path, 'external.db');
+    final seed = QhDatabase.open(path);
+    seed.raw.execute('DROP TABLE external_events_cache');
+    seed.raw.execute('''
+      CREATE TABLE external_events_cache (
+        id TEXT PRIMARY KEY,
+        subscription_id TEXT NOT NULL,
+        calendar_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        start_time INTEGER,
+        end_time INTEGER,
+        all_day INTEGER NOT NULL DEFAULT 1 CHECK(all_day IN (0, 1)),
+        color TEXT NOT NULL DEFAULT '#7B6DD8',
+        location TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        fetched_at INTEGER NOT NULL
+      )
+    ''');
+    seed.raw.execute(
+      'CREATE INDEX external_events_time_idx '
+      'ON external_events_cache(start_date, end_date)',
+    );
+    seed.raw.execute('''
+      INSERT INTO external_events_cache(
+        id, subscription_id, calendar_name, title, start_date, end_date,
+        all_day, color, fetched_at
+      ) VALUES ('event-1', 'sub-1', '旧日历', '旧缓存', '2026-12-20',
+        '2026-12-20', 1, '#5479D4', 10)
+      ''');
+    seed.raw.execute('PRAGMA user_version = 12');
+    seed.close();
+
+    final upgraded = QhDatabase.open(path);
+    addTearDown(upgraded.close);
+    final repository = ExternalCalendarRepository(upgraded);
+    final legacy = repository.events().single;
+    expect(legacy.title, '旧缓存');
+    expect(legacy.url, isEmpty);
+    expect(legacy.sourceName, isEmpty);
+    expect(legacy.recurring, isFalse);
+
+    repository.replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 'sub-1',
+          kind: 'ics',
+          name: '旧日历',
+          color: '#5479D4',
+          enabled: true,
+        ),
+      ],
+      events: [
+        ExternalEvent(
+          id: 'event-2',
+          subscriptionId: 'sub-1',
+          calendarName: '旧日历',
+          title: '新缓存',
+          startDate: DateTime(2026, 12, 21),
+          endDate: DateTime(2026, 12, 21),
+          url: 'https://calendar.example.com/event-2',
+          sourceName: '团队日历',
+          recurring: true,
+        ),
+      ],
+    );
+    final detailed = repository.events().single;
+    expect(detailed.url, 'https://calendar.example.com/event-2');
+    expect(detailed.sourceName, '团队日历');
+    expect(detailed.recurring, isTrue);
+    expect(upgraded.integrityCheck(), 'ok');
   });
 }

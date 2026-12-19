@@ -1,3 +1,6 @@
+// Direct SQLite storage and ordered schema migrations.
+// Every version upgrade must be repeatable, transaction-safe and preserve data;
+// the pinned sqlite3 2.x native library boundary is recorded in ADR 0001.
 import 'package:sqlite3/sqlite3.dart';
 
 class QhDatabase {
@@ -22,7 +25,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 11;
+  static const schemaVersion = 13;
 
   final Database raw;
   final String location;
@@ -74,6 +77,12 @@ class QhDatabase {
       }
       if (current < 11) {
         _migrateToVersionEleven();
+      }
+      if (current < 12) {
+        _migrateToVersionTwelve();
+      }
+      if (current < 13) {
+        _migrateToVersionThirteen();
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
@@ -515,6 +524,36 @@ class QhDatabase {
     );
   }
 
+  void _migrateToVersionTwelve() {
+    // Tracks the window a successful external-calendar fetch covered so an
+    // empty year is distinguishable from a cache miss.
+    raw.execute('''
+      CREATE TABLE IF NOT EXISTS external_calendar_coverage (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        from_date TEXT NOT NULL,
+        to_date TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  void _migrateToVersionThirteen() {
+    // External-event detail needs the source fields already returned by the
+    // Go `/v1/external-events` contract. Defaults keep cached v12 rows valid.
+    for (final entry in const <(String, String)>[
+      ('calendar_id', "TEXT NOT NULL DEFAULT ''"),
+      ('uid', "TEXT NOT NULL DEFAULT ''"),
+      ('recurrence_id', "TEXT NOT NULL DEFAULT ''"),
+      ('timezone', "TEXT NOT NULL DEFAULT ''"),
+      ('status', "TEXT NOT NULL DEFAULT ''"),
+      ('url', "TEXT NOT NULL DEFAULT ''"),
+      ('source_name', "TEXT NOT NULL DEFAULT ''"),
+      ('recurring', 'INTEGER NOT NULL DEFAULT 0 CHECK(recurring IN (0, 1))'),
+    ]) {
+      _ensureColumn('external_events_cache', entry.$1, entry.$2);
+    }
+  }
+
   void _seedDefaults() {
     final categoryCount =
         raw.select('SELECT count(*) AS total FROM categories').single['total']
@@ -559,6 +598,15 @@ class QhDatabase {
 
   int get userVersion =>
       raw.select('PRAGMA user_version').single.values.first! as int;
+
+  void _ensureColumn(String table, String column, String definition) {
+    final exists = raw
+        .select('PRAGMA table_info($table)')
+        .any((row) => row['name'] == column);
+    if (!exists) {
+      raw.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
 
   String integrityCheck() =>
       raw.select('PRAGMA integrity_check').single.values.first.toString();

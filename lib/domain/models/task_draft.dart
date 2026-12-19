@@ -1,5 +1,9 @@
+// Creation-time draft passed from editors and agent tools into TaskRepository.
+// Optional fields express "not supplied" so creation keeps domain defaults
+// without running a second write transaction.
 import 'task.dart';
 
+/// Input fields required to create a task in one repository transaction.
 class TaskDraft {
   const TaskDraft({
     required this.title,
@@ -23,6 +27,7 @@ class TaskDraft {
     this.checklistItems = const [],
     this.reminders = const [],
     this.url = '',
+    this.timezone,
   });
 
   final String title;
@@ -46,4 +51,5 @@ class TaskDraft {
   final List<TaskChecklistItem> checklistItems;
   final List<TaskReminder> reminders;
   final String url;
+  final String? timezone;
 }

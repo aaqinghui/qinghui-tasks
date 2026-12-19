@@ -1,3 +1,8 @@
+// Immutable task aggregate shared by repository, projections and UI.
+// Dates are user-local calendar days, clocks are wall-clock minutes, and
+// timestamps are UTC instants; repeating occurrences never mutate the series.
+import '../services/system_timezone.dart';
+
 const _unset = Object();
 
 enum TaskPriority {
@@ -59,8 +64,9 @@ enum TaskRepeatKind {
   }
 }
 
+/// Complete task row or projected repeating occurrence.
 class Task {
-  const Task({
+  Task({
     required this.id,
     required this.title,
     this.note = '',
@@ -75,7 +81,7 @@ class Task {
     this.endDate,
     this.endTimeMinutes,
     this.deadlineDate,
-    this.timezone = 'Asia/Shanghai',
+    String? timezone,
     this.sortOrder = 0,
     this.kanbanColumnId = '',
     this.repeatKind = TaskRepeatKind.none,
@@ -97,7 +103,9 @@ class Task {
     this.checklistItems = const [],
     this.reminders = const [],
     this.url = '',
-  });
+  }) : timezone = (timezone == null || timezone.trim().isEmpty)
+           ? systemTimezoneId()
+           : timezone.trim();
 
   final String id;
   final String title;

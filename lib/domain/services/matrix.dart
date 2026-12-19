@@ -1,4 +1,8 @@
+// Matrix quadrant classification and display-occurrence selection.
+// The latest completed/abandoned occurrence suppresses older missed instances;
+// far-future next instances are scanned using the shared matrix horizon.
 import '../models/task.dart';
+import 'generated/qh_control_policy.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
 
@@ -56,7 +60,10 @@ Task? matrixDisplayTask(Task task, DateTime today) {
 
   final previous = RecurrenceProjector.projectRange(
     [task],
-    start: addCalendarDays(reference, -400),
+    start: addCalendarDays(
+      reference,
+      -QhControlPolicy.filterOverdueLookbackDays,
+    ),
     end: reference,
     maxPerTask: 5000,
   ).where(tracked).toList()..sort(scheduleOrder);
@@ -67,7 +74,7 @@ Task? matrixDisplayTask(Task task, DateTime today) {
   final futureStart = anchorInFuture ? anchor : addCalendarDays(reference, 1);
   final horizonEnd = addCalendarDays(
     anchorInFuture ? anchor : reference,
-    100000,
+    QhControlPolicy.repeatMatrixNextMaxScannedDays,
   );
   if (futureStart.isAfter(horizonEnd)) return null;
   final future =

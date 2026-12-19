@@ -50,6 +50,49 @@ void main() {
   });
 
   test(
+    'reschedule undo keeps newer non-schedule edits but refuses moved rows',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final otherProject = repository.createProject(name: '另一份清单');
+      final task = repository.createTask(
+        TaskDraft(
+          title: '原标题',
+          dueDate: addCalendarDays(today, -2),
+          endDate: today,
+        ),
+      );
+
+      final first = repository.rescheduleTasksWithUndo([
+        (id: task.id, occurrenceDate: null),
+      ], today);
+      repository.saveTask(
+        repository.findById(task.id)!.copyWith(title: '同步后的标题'),
+      );
+      expect(repository.undoTaskSchedule(first.undo), 1);
+      var stored = repository.findById(task.id)!;
+      expect(stored.title, '同步后的标题');
+      expect(stored.dueDate, addCalendarDays(today, -2));
+      expect(stored.endDate, today);
+
+      final second = repository.rescheduleTasksWithUndo([
+        (id: task.id, occurrenceDate: null),
+      ], today);
+      repository.saveTask(
+        repository
+            .findById(task.id)!
+            .copyWith(projectId: otherProject.id, labels: const []),
+      );
+      expect(repository.undoTaskSchedule(second.undo), 0);
+      stored = repository.findById(task.id)!;
+      expect(stored.projectId, otherProject.id);
+      expect(stored.dueDate, today);
+    },
+  );
+
+  test(
     'occurrence reschedule updates explicit endDate and restores override',
     () {
       final database = QhDatabase.inMemory();

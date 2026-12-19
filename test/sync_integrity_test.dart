@@ -429,4 +429,243 @@ void main() {
     expect(merged.name, '远端同名文件夹');
     expect(merged.dirty, isFalse);
   });
+
+  test(
+    'keeping local content after a delete conflict survives restore echo',
+    () {
+      final task = repository.createTask(
+        const TaskDraft(title: 'initial', note: 'old note'),
+      );
+      repository.markMutationsDone(
+        repository.pendingMutations().map(
+          (row) => row['mutation_id'] as String,
+        ),
+      );
+      repository.applyRemotePage(
+        [
+          {
+            'entityType': 'task',
+            'entityId': task.id,
+            'operation': 'upsert',
+            'entity': {
+              'id': task.id,
+              'title': 'initial',
+              'note': 'old note',
+              'projectId': 'inbox',
+              'categoryId': 'life',
+              'status': 'open',
+              'priority': 'none',
+              'timezone': 'Asia/Shanghai',
+              'version': 5,
+              'createdAt': '2026-12-19T00:00:00Z',
+              'updatedAt': '2026-12-19T00:00:00Z',
+            },
+          },
+        ],
+        5,
+        deviceId: 'other-device',
+      );
+      repository.saveTask(
+        repository
+            .findById(task.id)!
+            .copyWith(title: 'newer local title', note: 'important local note'),
+      );
+      repository.applyRemotePage(
+        [
+          {
+            'entityType': 'task',
+            'entityId': task.id,
+            'operation': 'delete',
+            'entity': {
+              'id': task.id,
+              'title': 'initial',
+              'projectId': 'inbox',
+              'categoryId': 'life',
+              'status': 'open',
+              'version': 6,
+              'deletedAt': '2026-12-19T01:00:00Z',
+              'updatedAt': '2026-12-19T01:00:00Z',
+            },
+          },
+        ],
+        6,
+        deviceId: 'other-device',
+      );
+      repository.resolveConflictKeepingLocal(
+        repository.listConflicts().single.id,
+      );
+      final restore = repository.pendingMutations().single;
+      expect(restore['operation'], 'restore');
+      expect(restore['base_version'], 6);
+
+      repository.acknowledgeTaskPush(
+        sent: [restore],
+        entities: [
+          {
+            'id': task.id,
+            'title': 'initial',
+            'note': 'old note',
+            'projectId': 'inbox',
+            'categoryId': 'life',
+            'status': 'open',
+            'priority': 'none',
+            'timezone': 'Asia/Shanghai',
+            'version': 7,
+            'createdAt': '2026-12-19T00:00:00Z',
+            'updatedAt': '2026-12-19T01:01:00Z',
+            'deletedAt': null,
+            'purgedAt': null,
+            'checklistItems': const <Object?>[],
+            'reminderTimes': const <Object?>[],
+            'tagIds': const <Object?>[],
+            'tagNames': const <Object?>[],
+          },
+        ],
+      );
+
+      final kept = repository.findById(task.id)!;
+      expect(kept.title, 'newer local title');
+      expect(kept.note, 'important local note');
+      final followUp = repository.pendingMutations().single;
+      expect(followUp['operation'], 'upsert');
+      expect(followUp['base_version'], 7);
+      final payload =
+          jsonDecode(followUp['payload'] as String) as Map<String, dynamic>;
+      expect(payload['title'], 'newer local title');
+      expect(payload['note'], 'important local note');
+    },
+  );
+
+  test('push acknowledgement keeps an edit queued while the request flew', () {
+    final task = repository.createTask(const TaskDraft(title: '第一版'));
+    final first = repository.pendingMutations().single;
+    repository.saveTask(repository.findById(task.id)!.copyWith(title: '第二版'));
+    final second = repository.pendingMutations().last;
+
+    repository.acknowledgeTaskPush(
+      sent: [first],
+      entities: [
+        {
+          'id': task.id,
+          'title': '第一版',
+          'projectId': 'inbox',
+          'categoryId': 'life',
+          'status': 'open',
+          'version': 1,
+          'updatedAt': '2026-12-19T00:00:00Z',
+        },
+      ],
+    );
+    expect(repository.findById(task.id)!.title, '第二版');
+    expect(
+      repository.pendingMutations().single['mutation_id'],
+      second['mutation_id'],
+    );
+
+    repository.acknowledgeTaskPush(
+      sent: [second],
+      entities: [
+        {
+          'id': task.id,
+          'title': '第二版',
+          'projectId': 'inbox',
+          'categoryId': 'life',
+          'status': 'open',
+          'version': 2,
+          'updatedAt': '2026-12-19T00:01:00Z',
+        },
+      ],
+    );
+    final applied = repository.findById(task.id)!;
+    expect(applied.title, '第二版');
+    expect(applied.version, 2);
+    expect(applied.dirty, isFalse);
+    expect(repository.pendingMutations(), isEmpty);
+  });
+
+  test('legacy minimal delete records keep local content and relations', () {
+    final task = repository.createTask(
+      const TaskDraft(
+        title: '保留附件信息',
+        note: '备注不能丢',
+        labels: ['工作'],
+        checklistItems: [
+          TaskChecklistItem(id: 'c1', title: '检查项', sortOrder: 0),
+        ],
+        reminders: [TaskReminder(id: 'r1', minuteOfDay: 9 * 60)],
+      ),
+    );
+    repository.markMutationsDone(
+      repository.pendingMutations().map((row) => row['mutation_id'] as String),
+    );
+    repository.applyRemotePage(
+      [
+        {
+          'entityType': 'task',
+          'entityId': task.id,
+          'operation': 'delete',
+          'entity': {
+            'id': task.id,
+            'version': 4,
+            'deletedAt': '2026-12-19T03:00:00Z',
+          },
+        },
+      ],
+      8,
+      deviceId: 'other-device',
+    );
+    final deleted = repository.findById(task.id)!;
+    expect(deleted.deleted, isTrue);
+    expect(deleted.version, 4);
+    expect(deleted.note, '备注不能丢');
+    expect(deleted.labels, ['工作']);
+    expect(deleted.checklistItems.single.title, '检查项');
+    expect(deleted.reminders.single.minuteOfDay, 9 * 60);
+  });
+
+  test('restoring a pulled tombstone uses the restore protocol operation', () {
+    final source = repository.createTask(const TaskDraft(title: '远端删除后恢复'));
+    repository.markMutationsDone(
+      repository.pendingMutations().map((row) => row['mutation_id'] as String),
+    );
+    repository.applyRemotePage(
+      [
+        {
+          'entityType': 'task',
+          'entityId': source.id,
+          'operation': 'delete',
+          'entity': {
+            'id': source.id,
+            'title': '远端删除后恢复',
+            'projectId': 'inbox',
+            'status': 'open',
+            'version': 4,
+            'updatedBy': 'other-device',
+            'deletedAt': '2026-12-19T03:00:00Z',
+          },
+        },
+      ],
+      9,
+      deviceId: 'other-device',
+    );
+    expect(repository.pendingMutations(), isEmpty);
+    expect(repository.findById(source.id)!.deleted, isTrue);
+
+    repository.restoreFromTrash(source.id);
+    final restore = repository.pendingMutations().single;
+    expect(restore['operation'], 'restore');
+    expect(restore['base_version'], 4);
+  });
+
+  test('permanent rejection drops only the rejected mutation', () {
+    final bad = repository.createTask(const TaskDraft(title: '坏任务'));
+    final good = repository.createTask(const TaskDraft(title: '好任务'));
+    final badMutation = repository.pendingMutations().singleWhere(
+      (row) => row['entity_id'] == bad.id,
+    );
+    repository.rejectTaskMutation(badMutation['mutation_id'] as String);
+    final pending = repository.pendingMutations();
+    expect(pending.single['entity_id'], good.id);
+    expect(repository.findById(bad.id)!.dirty, isFalse);
+  });
 }
