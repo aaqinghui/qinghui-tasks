@@ -61,6 +61,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   late final CalendarDrawerBlockController _drawerBlockController;
   late final CalendarExpandedActiveController _expandedActiveController;
   String? _lastSavedCalendarState;
+  String? _lastExternalRangeKey;
 
   @override
   void initState() {
@@ -615,6 +616,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     final tagNames = {for (final tag in organizer.tags) tag.id: tag.name};
     final range = _rangeForMode(today);
+    final externalRangeKey = '${isoDate(range.start)}|${isoDate(range.end)}';
+    if (externalRangeKey != _lastExternalRangeKey) {
+      _lastExternalRangeKey = externalRangeKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref
+            .read(externalEventsProvider.notifier)
+            .ensureRange(range.start, range.end);
+      });
+    }
     final rangeTasks = _projectedTasks(
       store: store,
       preferences: preferences,

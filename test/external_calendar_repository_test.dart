@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qinghui_tasks/application/external_calendar_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/external_calendar_repository.dart';
 import 'package:qinghui_tasks/domain/models/external_event.dart';
+import 'package:qinghui_tasks/domain/services/local_date.dart';
 
 void main() {
   test('persists and atomically replaces the read-only external cache', () {
@@ -82,5 +84,32 @@ void main() {
       coverage.covers(DateTime(2035, 1, 1), DateTime(2035, 1, 2)),
       isFalse,
     );
+  });
+
+  test('fetch window preserves contiguous coverage and pads visible range', () {
+    final visible = externalCalendarFetchWindow(
+      requestedFrom: DateTime(2026, 12, 20),
+      requestedTo: DateTime(2026, 12, 26),
+    );
+    expect(isoDate(visible.from), '2026-11-19');
+    expect(isoDate(visible.to), '2027-01-26');
+
+    final preserved = externalCalendarFetchWindow(
+      requestedFrom: DateTime(2026, 12, 20),
+      requestedTo: DateTime(2026, 12, 26),
+      coveredFrom: DateTime(2025, 1, 1),
+      coveredTo: DateTime(2027, 12, 31),
+    );
+    expect(isoDate(preserved.from), '2025-01-01');
+    expect(isoDate(preserved.to), '2027-12-31');
+
+    final bounded = externalCalendarFetchWindow(
+      requestedFrom: DateTime(2026, 12, 20),
+      requestedTo: DateTime(2026, 12, 26),
+      coveredFrom: DateTime(2010, 1, 1),
+      coveredTo: DateTime(2010, 12, 31),
+    );
+    expect(isoDate(bounded.from), '2026-11-19');
+    expect(isoDate(bounded.to), '2027-01-26');
   });
 }
