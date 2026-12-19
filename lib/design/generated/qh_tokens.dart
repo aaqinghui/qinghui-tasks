@@ -63,11 +63,19 @@ abstract final class QhSpacing {
 }
 
 abstract final class QhRadii {
+  static const double check = 7.0;
   static const double sm = 8.0;
+  static const double row = 8.0;
   static const double md = 12.0;
+  static const double icon = 12.0;
   static const double lg = 16.0;
+  static const double menu = 16.0;
+  static const double section = 18.0;
+  static const double drawer = 24.0;
+  static const double fab = 18.0;
   static const double xl = 22.0;
   static const double chip = 20.0;
+  static const double sheet = 28.0;
   static const double input = 14.0;
   static const double button = 14.0;
   static const double pill = 28.0;
@@ -79,10 +87,47 @@ abstract final class QhControl {
   static const double menuMaxWidth = 304.0;
   static const double topBarHeight = 56.0;
   static const double bottomBarHeight = 64.0;
+  static const double bottomIndicatorWidth = 56.0;
+  static const double bottomIndicatorHeight = 28.0;
+  static const double bottomBarIcon = 22.0;
+  static const double drawerWidth = 328.0;
+  static const double drawerShortcutWidth = 68.0;
+  static const double drawerShortcutHeight = 72.0;
+  static const double drawerShortcutLargeWidth = 104.0;
+  static const double drawerShortcutLargeHeight = 92.0;
+  static const double categoryBadgeMaxWidth = 94.0;
+  static const double settingsIconTile = 34.0;
   static const double settingsShortcutColumns = 3.0;
   static const double taskRowMinHeight = 56.0;
+  static const double taskDividerInset = 48.0;
   static const double taskScheduleToolMaxWidth = 132.0;
   static const double calendarCellMinHeight = 78.0;
+  static const double calendarMonthCompactHeight = 320.0;
+  static const double calendarMonthAnnotatedHeight = 380.0;
+  static const double calendarMonthLargeHeight = 400.0;
+  static const double calendarMonthAnnotatedLargeHeight = 460.0;
+  static const double calendarYearColumns = 3.0;
+  static const double calendarSwipe = 46.0;
+  static const double calendarStripHeight = 52.0;
+  static const double calendarStripLargeHeight = 68.0;
+  static const double calendarStripGap = 6.0;
+  static const double calendarExpandedRowHeight = 76.0;
+  static const double calendarNowScrollLead = 120.0;
+  static const double timelineHourHeight = 60.0;
+  static const double timelineHourHeightLarge = 96.0;
+  static const double timelineAllDayHeight = 76.0;
+  static const double timelineAllDayHeightLarge = 120.0;
+  static const double timelineDateHeaderHeight = 32.0;
+  static const double timelineDateHeaderHeightLarge = 44.0;
+  static const double timelineGutterWidth = 54.0;
+  static const double timelineGutterWidthLarge = 70.0;
+  static const double timelineWeekColumnWidth = 84.0;
+  static const double timelineWeekColumnWidthLarge = 112.0;
+  static const double timelineHourLabelInset = 7.0;
+  static const double timelineHourLabelTopInset = 4.0;
+  static const double taskDetailPeekMinHeight = 216.0;
+  static const double taskDetailPeekMaxHeight = 640.0;
+  static const double quickAddMaxHeight = 560.0;
   static const double boardColumnWidth = 205.0;
   static const double boardModeWidth = 148.0;
   static const double taskCheckTouch = 40.0;
@@ -137,4 +182,7 @@ abstract final class QhType {
   static const double labelSmallSize = 11.0;
   static const double labelSmallLineHeight = 15.0;
   static const int labelSmallWeight = 500;
+  static const double captionSize = 10.0;
+  static const double captionLineHeight = 12.0;
+  static const int captionWeight = 500;
 }

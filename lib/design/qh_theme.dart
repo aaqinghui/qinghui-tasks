@@ -2,7 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'generated/qh_tokens.dart';
 
-enum QhPaletteName { qinghui, ocean, amber, rose }
+enum QhPaletteName {
+  qinghui('清辉蓝', QhColors.qinghuiPrimary),
+  ocean('海松青', QhColors.oceanPrimary),
+  amber('琥珀橙', QhColors.amberPrimary),
+  rose('暮云红', QhColors.rosePrimary);
+
+  const QhPaletteName(this.label, this.color);
+
+  final String label;
+  final Color color;
+}
 
 class QhPalette extends ThemeExtension<QhPalette> {
   const QhPalette({
@@ -119,23 +129,38 @@ class QhPalette extends ThemeExtension<QhPalette> {
 }
 
 abstract final class QhTheme {
-  static ThemeData light({QhPaletteName palette = QhPaletteName.qinghui}) {
-    return _build(palette, Brightness.light);
+  static ThemeData light({
+    QhPaletteName palette = QhPaletteName.qinghui,
+    Color? accentColor,
+  }) {
+    return _build(palette, Brightness.light, accentColor: accentColor);
   }
 
-  static ThemeData dark({QhPaletteName palette = QhPaletteName.qinghui}) {
-    return _build(palette, Brightness.dark);
+  static ThemeData dark({
+    QhPaletteName palette = QhPaletteName.qinghui,
+    Color? accentColor,
+  }) {
+    return _build(palette, Brightness.dark, accentColor: accentColor);
   }
 
-  static ThemeData _build(QhPaletteName name, Brightness brightness) {
+  static ThemeData _build(
+    QhPaletteName name,
+    Brightness brightness, {
+    Color? accentColor,
+  }) {
     final dark = brightness == Brightness.dark;
     final seed = _seed(name);
+    final dynamicScheme = accentColor == null
+        ? null
+        : ColorScheme.fromSeed(seedColor: accentColor, brightness: brightness);
+    Color pressed(Color value) =>
+        Color.lerp(value, Colors.black, dark ? 0.10 : 0.16)!;
     final colors = dark
         ? QhPalette(
             ink: QhColors.darkInk,
-            primary: seed.darkPrimary,
-            primaryPressed: seed.pressed,
-            primarySoft: seed.darkSoft,
+            primary: dynamicScheme?.primary ?? seed.darkPrimary,
+            primaryPressed: pressed(dynamicScheme?.primary ?? seed.darkPrimary),
+            primarySoft: dynamicScheme?.primaryContainer ?? seed.darkSoft,
             canvas: QhColors.darkCanvas,
             surface: QhColors.darkSurface,
             muted: QhColors.darkMuted,
@@ -153,9 +178,11 @@ abstract final class QhTheme {
           )
         : QhPalette(
             ink: QhColors.lightInk,
-            primary: seed.lightPrimary,
-            primaryPressed: seed.pressed,
-            primarySoft: seed.lightSoft,
+            primary: dynamicScheme?.primary ?? seed.lightPrimary,
+            primaryPressed: pressed(
+              dynamicScheme?.primary ?? seed.lightPrimary,
+            ),
+            primarySoft: dynamicScheme?.primaryContainer ?? seed.lightSoft,
             canvas: QhColors.lightCanvas,
             surface: QhColors.lightSurface,
             muted: QhColors.lightMuted,
@@ -206,7 +233,7 @@ abstract final class QhTheme {
       dividerColor: colors.line,
       dividerTheme: DividerThemeData(color: colors.line, thickness: 1),
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.canvas,
+        backgroundColor: colors.surface,
         foregroundColor: colors.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -214,13 +241,14 @@ abstract final class QhTheme {
         toolbarHeight: QhControl.topBarHeight,
         titleTextStyle: textTheme.headlineMedium,
         surfaceTintColor: Colors.transparent,
+        shape: Border(bottom: BorderSide(color: colors.line, width: 1)),
       ),
       cardTheme: CardThemeData(
         color: colors.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(QhRadii.lg),
+          borderRadius: BorderRadius.circular(QhRadii.section),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -284,7 +312,49 @@ abstract final class QhTheme {
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(QhRadii.xl)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(QhRadii.sheet),
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colors.primary,
+        foregroundColor: Colors.white,
+        elevation: 6,
+        focusElevation: 6,
+        hoverElevation: 8,
+        highlightElevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(QhRadii.fab),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        width: QhControl.drawerWidth,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(
+            right: Radius.circular(QhRadii.drawer),
+          ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(QhRadii.xl),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(colors.surface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(4),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(QhRadii.menu),
+            ),
+          ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
