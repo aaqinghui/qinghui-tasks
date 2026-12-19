@@ -60,6 +60,12 @@ abstract final class QhInteractionRules {
   static int get standardMillis => _int(_motion['standardMs']);
   static int get emphasizedMillis => _int(_motion['emphasizedMs']);
   static int get scrimMillis => _int(_motion['scrimMs']);
+  static int get completionFeedbackMillis =>
+      _int(_map('feedback')['completionMillis']);
+  static int get completionHoldMillis =>
+      _int(_map('feedback')['completionHoldMillis']);
+  static String get completionBusyLabel =>
+      _map('feedback')['completionBusyLabel'] as String;
 
   static bool agentAwaitsApproval(String status, bool write, bool matched) {
     return write &&

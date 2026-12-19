@@ -47,10 +47,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('整理方案'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('task-checkbox-false')));
+    final repository = TaskRepository(database);
+    final checkbox = find.byKey(const ValueKey('task-checkbox-false'));
+    final originalPosition = tester.getTopLeft(find.text('整理方案'));
+    await tester.tap(checkbox);
     await tester.pump();
-    expect(find.textContaining('已完成“整理方案”'), findsOneWidget);
-    expect(find.text('撤销'), findsOneWidget);
+
+    expect(repository.listActive().single.completed, isTrue);
+    expect(tester.getTopLeft(find.text('整理方案')), originalPosition);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == '正在完成：整理方案' &&
+            widget.properties.checked == true &&
+            widget.properties.enabled == false,
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('撤销'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 420));
+    await tester.pumpAndSettle();
+    expect(find.text('已完成「整理方案」'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(milliseconds: 1500),
+    );
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(repository.listActive().single.completed, isFalse);
+    expect(checkbox, findsOneWidget);
   });
 
   testWidgets('quick add parses and saves all recognised fields', (

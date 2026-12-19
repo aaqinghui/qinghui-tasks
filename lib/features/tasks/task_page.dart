@@ -1,10 +1,10 @@
 // Task list page for today, inbox, upcoming, all tasks, lists, categories/filters.
 // Uses domain projections for overdue and recurrence rules, persists sort and
 // filter state, and keeps search/drawer back priority aligned with Android.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:qinghui_tasks/design/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -13,6 +13,7 @@ import '../../app/app_preferences.dart';
 import '../../application/navigation_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
+import '../../application/sync_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
@@ -20,16 +21,18 @@ import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/day_plan.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/task_day_logic.dart';
+import '../../domain/services/task_definition.dart';
 import '../../domain/services/task_filter.dart';
 import '../../domain/services/task_ordering.dart';
 import '../templates/list_templates_page.dart';
 import 'project_board.dart';
 import 'task_editor_sheet.dart';
-import 'task_row.dart';
+import 'task_group_section.dart';
 
 enum _TaskSort { date, priority, created, title, manual }
 
@@ -54,6 +57,10 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   TaskFilterCriteria _inboxCriteria = const TaskFilterCriteria();
   TaskFilterCriteria _listCriteria = const TaskFilterCriteria();
   TaskLocation? _lastLocation;
+  Object? _completionScope;
+  final _completionTimers = <Timer>{};
+  final _completionHolds =
+      <String, ({Task row, int index, String? nextKey, Timer timer})>{};
 
   @override
   void initState() {
@@ -135,6 +142,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
 
   @override
   void dispose() {
+    for (final timer in _completionTimers) {
+      timer.cancel();
+    }
     _searchController.dispose();
     super.dispose();
   }
@@ -344,10 +354,49 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         );
       }
     }
+    final scope = (
+      location,
+      query,
+      _searchAllLists,
+      blankSearch,
+      _projectBoard,
+      _inboxCriteria,
+      _listCriteria,
+      effectiveSort,
+      today,
+      ref.watch(syncControllerProvider.select(_completionAccount)),
+    );
+    if (_completionScope != scope) {
+      // Changing the view drops the old rows, but not an earned undo action.
+      _completionHolds.clear();
+      _completionScope = scope;
+    }
     final completed = scoped
-        .where((task) => task.completed)
-        .toList(growable: false);
-    final open = scoped.where((task) => task.isOpen).toList(growable: false);
+        .where(
+          (task) =>
+              task.completed && !_completionHolds.containsKey(_taskKey(task)),
+        )
+        .toList();
+    final open = scoped
+        .where(
+          (task) =>
+              task.isOpen && !_completionHolds.containsKey(_taskKey(task)),
+        )
+        .toList();
+    // Flutter publishes the new list synchronously. Keep the original row at
+    // its old index until the checked state and success color have been visible.
+    final holds = _completionHolds.values.toList()
+      ..sort((left, right) => left.index.compareTo(right.index));
+    for (final hold in holds) {
+      open.insert(hold.index.clamp(0, open.length), hold.row);
+    }
+    for (final hold in holds.reversed) {
+      final index = open.indexWhere((task) => _taskKey(task) == hold.nextKey);
+      if (index < 0) continue;
+      final oldIndex = open.indexOf(hold.row);
+      open.removeAt(oldIndex);
+      open.insert(index > oldIndex ? index - 1 : index, hold.row);
+    }
     final overdue = location.view == TaskView.today && query.isEmpty
         ? open
               .where((task) => TaskDayLogic.isOverdue(task, today))
@@ -623,7 +672,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                   organizer: organizer,
                   location: location,
                   today: today,
-                  base: base,
                   open: open,
                   currentOpen: currentOpen,
                   overdue: overdue,
@@ -888,7 +936,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     required OrganizerStoreState organizer,
     required TaskLocation location,
     required DateTime today,
-    required List<Task> base,
     required List<Task> open,
     required List<Task> currentOpen,
     required List<Task> overdue,
@@ -954,7 +1001,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       children.add(
         Padding(
           padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-          child: _TaskGroupSection(
+          child: TaskGroupSection(
             title: title,
             dotColor: dotColor,
             tasks: tasks,
@@ -971,7 +1018,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
             groupDate: groupDate,
             tagNames: tagNames,
             onOpen: _openTask,
-            onToggle: _toggleTask,
+            onToggle: (task) => _toggleTask(task, open),
+            completingKeys: _completionHolds.keys.toSet(),
             onLongPress: _showTaskActions,
             onSkipTask: _skipOccurrenceFromRow,
             selecting: selecting,
@@ -1029,14 +1077,18 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       switch (location.view) {
         case TaskView.today:
           if (overdue.isNotEmpty) {
+            final reschedulable = overdue
+                .where((task) => !_completionHolds.containsKey(_taskKey(task)))
+                .toList();
+            final canReschedule = !selecting && reschedulable.isNotEmpty;
             addGroup(
               title: '已过期',
               tasks: overdue,
               dotColor: palette.highRed,
-              actionLabel: selecting ? null : '顺延',
-              onAction: selecting
-                  ? null
-                  : () => _moveOverdueToToday(overdue, today),
+              actionLabel: canReschedule ? '顺延' : null,
+              onAction: canReschedule
+                  ? () => _moveOverdueToToday(reschedulable, today)
+                  : null,
             );
           }
           if (currentOpen.isNotEmpty ||
@@ -1287,35 +1339,111 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     ref.read(mainTabProvider.notifier).select(MainTab.tasks);
   }
 
-  void _toggleTask(Task task) {
+  static Object _completionAccount(SyncViewState state) =>
+      (state.serverUrl, state.email, state.workspaceId, state.token);
+
+  Task _setTaskCompleted(Task task, bool completed) {
+    final controller = ref.read(taskControllerProvider.notifier);
+    final occurrence = task.occurrenceDate;
+    return occurrence == null
+        ? controller.setCompleted(task.id, completed)
+        : controller.setOccurrenceCompleted(task.id, occurrence, completed);
+  }
+
+  void _toggleTask(Task task, List<Task> source) {
+    final key = _taskKey(task);
+    if (_completionHolds.containsKey(key)) return;
     final completing = !task.completed;
-    if (task.occurrenceDate == null) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setCompleted(task.id, completing);
-    } else {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(task.id, task.occurrenceDate!, completing);
+    final messenger = ScaffoldMessenger.of(context);
+    final account = _completionAccount(ref.read(syncControllerProvider));
+    final repository = ref.read(taskRepositoryProvider);
+    final Task saved;
+    try {
+      saved = _setTaskCompleted(task, completing);
+    } on Exception {
+      showQhMessage(messenger, '更新任务失败，请重试');
+      return;
     }
-    if (completing) {
+    if (!completing) return;
+
+    bool undoTargetIsCurrent() {
+      if (!mounted ||
+          _completionAccount(ref.read(syncControllerProvider)) != account ||
+          !identical(ref.read(taskRepositoryProvider), repository)) {
+        return false;
+      }
+      final current = ref
+          .read(taskControllerProvider)
+          .tasks
+          .where((item) => item.id == saved.id)
+          .firstOrNull;
+      if (current == null || current.createdAt != saved.createdAt) return false;
+      final occurrence = task.occurrenceDate;
+      // A sibling completion updates the series version, not this occurrence.
+      // Check the existing occurrence guard so the undo still targets one date.
+      if (occurrence != null && saved.repeats) {
+        return current.completedOccurrences.contains(occurrence) &&
+            taskOccurrenceKeyFor(current, occurrence) ==
+                taskOccurrenceKeyFor(saved, occurrence);
+      }
+      return current.completed &&
+          current.updatedAt == saved.updatedAt &&
+          current.version == saved.version;
+    }
+
+    void showUndo() {
+      if (!undoTargetIsCurrent() ||
+          ref.read(mainTabProvider) != MainTab.tasks) {
+        return;
+      }
       showQhMessage(
-        ScaffoldMessenger.of(context),
-        '已完成“${task.title}”',
+        messenger,
+        '已完成「${task.title}」',
+        duration: Duration(
+          milliseconds: QhInteractionRules.completionFeedbackMillis,
+        ),
         actionLabel: '撤销',
+        replaceCurrent: false,
         onAction: () {
-          if (task.occurrenceDate == null) {
-            ref
-                .read(taskControllerProvider.notifier)
-                .setCompleted(task.id, false);
-          } else {
-            ref
-                .read(taskControllerProvider.notifier)
-                .setOccurrenceCompleted(task.id, task.occurrenceDate!, false);
+          if (!undoTargetIsCurrent()) {
+            if (mounted) showQhMessage(messenger, '任务已更新，无法撤销');
+            return;
+          }
+          try {
+            _setTaskCompleted(task, false);
+          } on Exception {
+            showQhMessage(messenger, '撤销失败，请重试');
           }
         },
       );
     }
+
+    final index = source.indexWhere((item) => _taskKey(item) == key);
+    if (index < 0 || MediaQuery.disableAnimationsOf(context)) {
+      showUndo();
+      return;
+    }
+    late final Timer timer;
+    timer = Timer(
+      Duration(milliseconds: QhInteractionRules.completionHoldMillis),
+      () {
+        _completionTimers.remove(timer);
+        if (!mounted) return;
+        if (identical(_completionHolds[key]?.timer, timer)) {
+          setState(() => _completionHolds.remove(key));
+        }
+        showUndo();
+      },
+    );
+    _completionTimers.add(timer);
+    setState(
+      () => _completionHolds[key] = (
+        row: task,
+        index: index,
+        nextKey: index + 1 < source.length ? _taskKey(source[index + 1]) : null,
+        timer: timer,
+      ),
+    );
   }
 
   void _skipOccurrenceFromRow(Task task) {
@@ -1956,281 +2084,6 @@ class _SearchOrganizationRow extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _TaskGroupSection extends StatelessWidget {
-  const _TaskGroupSection({
-    required this.title,
-    required this.dotColor,
-    required this.tasks,
-    required this.store,
-    required this.organizer,
-    required this.today,
-    required this.tagNames,
-    required this.onOpen,
-    required this.onToggle,
-    required this.onLongPress,
-    this.onSkipTask,
-    required this.selecting,
-    required this.selectedKeys,
-    required this.onToggleSelection,
-    this.groupDate,
-    this.emptyText,
-    this.actionLabel,
-    this.onAction,
-    this.expanded,
-    this.onToggleExpanded,
-    this.count,
-    this.headerInCard = true,
-    this.onReorder,
-    this.onMoveRelative,
-  });
-
-  final String title;
-  final Color dotColor;
-  final List<Task> tasks;
-  final TaskStoreState store;
-  final OrganizerStoreState organizer;
-  final DateTime today;
-  final Map<String, String> tagNames;
-  final ValueChanged<Task> onOpen;
-  final ValueChanged<Task> onToggle;
-  final ValueChanged<Task> onLongPress;
-  final ValueChanged<Task>? onSkipTask;
-  final bool selecting;
-  final Set<String> selectedKeys;
-  final ValueChanged<Task> onToggleSelection;
-  final String? groupDate;
-  final String? emptyText;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  final bool? expanded;
-  final VoidCallback? onToggleExpanded;
-  final int? count;
-  final bool headerInCard;
-  final ValueChanged<List<String>>? onReorder;
-  final void Function(Task task, Task target, bool before)? onMoveRelative;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    Widget rowFor(Task task, {bool handle = false, int? index}) {
-      final row = TaskRow(
-        key: ValueKey('task-row-${task.id}-${task.occurrenceDate ?? ''}'),
-        task: task,
-        category: store.category(task.categoryId),
-        today: today,
-        groupDate: groupDate,
-        tagNames: tagNames,
-        kanbanLabel: _kanbanLabel(organizer, task),
-        kanbanColor: task.kanbanColumnId.isEmpty
-            ? null
-            : _kanbanColor(organizer, task),
-        selecting: selecting,
-        selected: selectedKeys.contains(taskSelectionKey(task)),
-        onTap: () => selecting ? onToggleSelection(task) : onOpen(task),
-        onToggle: () => selecting ? onToggleSelection(task) : onToggle(task),
-        onLongPress: () =>
-            selecting ? onToggleSelection(task) : onLongPress(task),
-        onSkipInstance: task.occurrenceDate != null && onSkipTask != null
-            ? () => onSkipTask!(task)
-            : null,
-        showDate: true,
-      );
-      if (!handle || index == null) return row;
-      final canMoveUp = index > 0;
-      final canMoveDown = index < tasks.length - 1;
-      return Row(
-        children: [
-          Expanded(child: row),
-          Semantics(
-            button: true,
-            label: '拖动排序',
-            customSemanticsActions: {
-              if (canMoveUp)
-                const CustomSemanticsAction(label: '上移'): () =>
-                    onMoveRelative?.call(task, tasks[index - 1], true),
-              if (canMoveDown)
-                const CustomSemanticsAction(label: '下移'): () =>
-                    onMoveRelative?.call(task, tasks[index + 1], false),
-            },
-            child: ReorderableDragStartListener(
-              index: index,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 12, 10, 12),
-                child: Icon(
-                  Symbols.drag_indicator_rounded,
-                  size: 20,
-                  color: palette.mutedStrong,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final heading = QhGroupHeading(
-      title: title,
-      count: count ?? tasks.length,
-      dotColor: dotColor,
-      actionLabel: actionLabel,
-      onAction: onAction,
-      expanded: expanded,
-      onToggle: onToggleExpanded,
-    );
-    Widget content;
-    if (expanded == false) {
-      content = const SizedBox.shrink();
-    } else if (tasks.isEmpty) {
-      content = Padding(
-        padding: EdgeInsets.zero,
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(QhRadii.section),
-          child: SizedBox(
-            width: double.infinity,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: QhSpacing.editorDocument,
-                vertical: 22,
-              ),
-              child: Text(
-                emptyText ?? '当前没有待办任务',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
-              ),
-            ),
-          ),
-        ),
-      );
-    } else if (onReorder != null) {
-      content = Padding(
-        padding: EdgeInsets.zero,
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(QhRadii.section),
-          clipBehavior: Clip.antiAlias,
-          child: ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: tasks.length,
-            onReorderItem: (oldIndex, newIndex) {
-              var adjusted = newIndex.clamp(0, tasks.length - 1);
-              if (adjusted == oldIndex) return;
-              final moved = tasks[oldIndex];
-              if (onMoveRelative != null) {
-                final reordered = [...tasks]
-                  ..removeAt(oldIndex)
-                  ..insert(adjusted, moved);
-                final group = manualTaskGroup(moved);
-                Task? previous;
-                Task? next;
-                for (var index = adjusted - 1; index >= 0; index--) {
-                  if (manualTaskGroup(reordered[index]) == group) {
-                    previous = reordered[index];
-                    break;
-                  }
-                }
-                for (
-                  var index = adjusted + 1;
-                  index < reordered.length;
-                  index++
-                ) {
-                  if (manualTaskGroup(reordered[index]) == group) {
-                    next = reordered[index];
-                    break;
-                  }
-                }
-                if (previous != null) {
-                  onMoveRelative!(moved, previous, false);
-                } else if (next != null) {
-                  onMoveRelative!(moved, next, true);
-                }
-                return;
-              }
-              final groupIds = tasks
-                  .map((task) => task.id)
-                  .toList(growable: true);
-              final movedId = groupIds.removeAt(oldIndex);
-              groupIds.insert(adjusted, movedId);
-              onReorder!(groupIds);
-            },
-            itemBuilder: (context, index) => Column(
-              key: ValueKey(
-                'reorder-${tasks[index].id}-${tasks[index].occurrenceDate ?? ''}',
-              ),
-              mainAxisSize: MainAxisSize.min,
-              children: [rowFor(tasks[index], handle: true, index: index)],
-            ),
-          ),
-        ),
-      );
-    } else {
-      content = QhSectionCard(
-        margin: EdgeInsets.zero,
-        showDividers: false,
-        children: [for (final task in tasks) rowFor(task)],
-      );
-    }
-    if (headerInCard) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(QhRadii.section),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [heading, if (expanded != false) content],
-          ),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        heading,
-        if (expanded != false)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-            child: content,
-          ),
-      ],
-    );
-  }
-
-  String _kanbanLabel(OrganizerStoreState organizer, Task task) {
-    if (task.kanbanColumnId.isEmpty) return '';
-    final columns = organizer.columnsFor(task.projectId);
-    final column = columns
-        .where((item) => item.id == task.kanbanColumnId)
-        .firstOrNull;
-    return column?.name ??
-        switch (task.kanbanColumnId) {
-          'doing' => '进行中',
-          'short_term' => '短期',
-          'long_term' => '长期',
-          'completed' => '已完成',
-          'abandoned' => '放弃',
-          _ => task.kanbanColumnId,
-        };
-  }
-
-  Color _kanbanColor(OrganizerStoreState organizer, Task task) {
-    final columns = organizer.columnsFor(task.projectId);
-    final column = columns
-        .where((item) => item.id == task.kanbanColumnId)
-        .firstOrNull;
-    if (column != null && column.color.isNotEmpty) {
-      return colorFromHex(column.color, fallback: QhColors.qinghuiPrimary);
-    }
-    return task.kanbanColumnId == 'abandoned'
-        ? const Color(0xFF7F8C8D)
-        : QhColors.qinghuiPrimary;
   }
 }
 

@@ -309,7 +309,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/tasks/task_page.dart`、`lib/features/tasks/task_row.dart`、`lib/features/tasks/task_editor_sheet.dart`、`lib/design/qh_components.dart`；旧端 `TaskCompletionFeedback.kt`、`QhTaskRow.kt`、`QhTaskDetailSheet.kt`、`QhTaskEditor.kt`。
 - 动作：完成反馈补乐观保留/忙碌/绿底（按成本和风险取舍）；重复行提供“跳过本次”行尾菜单；详情 Read 满高无把手、scrim 随展开淡出、未改动返回、上级任务过滤规则、看板列条件显示。
-- 状态：待修｜本轮修（完成动画若影响大，至少补行尾菜单与详情返回）
+- 状态：任务列表完成反馈已接入（原位停留、绿色过渡、忙碌语义、短时撤销）；Widget 测试覆盖本地提交、过渡和重复实例独立撤销。详情几何仍待逐项复核；无本轮设备证据。
 
 ### R-P2-18 任务详情/高级属性其他残差
 

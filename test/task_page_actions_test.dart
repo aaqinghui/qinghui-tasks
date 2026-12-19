@@ -37,6 +37,55 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('completion undo remains specific to a repeating date', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final tomorrow = addCalendarDays(dateOnly(DateTime.now()), 1);
+    final nextDay = addCalendarDays(tomorrow, 1);
+    final series = repository.createTask(
+      TaskDraft(
+        title: '每日复习',
+        dueDate: tomorrow,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: nextDay,
+      ),
+    );
+    await _pumpApp(tester, database);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    container
+        .read(taskLocationProvider.notifier)
+        .select(const TaskLocation.upcoming());
+    await tester.pumpAndSettle();
+
+    Finder checkbox(DateTime date) => find.descendant(
+      of: find.byKey(ValueKey('task-row-${series.id}-${isoDate(date)}')),
+      matching: find.byKey(const ValueKey('task-checkbox-false')),
+    );
+    await tester.tap(checkbox(tomorrow));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    await tester.pumpAndSettle();
+    expect(find.text('撤销'), findsOneWidget);
+
+    await tester.tap(checkbox(nextDay));
+    await tester.pump();
+    expect(repository.findById(series.id)!.completedOccurrences, {
+      isoDate(tomorrow),
+      isoDate(nextDay),
+    });
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(repository.findById(series.id)!.completedOccurrences, {
+      isoDate(nextDay),
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('quick action deletion requires confirmation', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
