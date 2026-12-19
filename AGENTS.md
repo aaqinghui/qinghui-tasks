@@ -7,7 +7,9 @@
 - 连续实现默认直接推进，范围不清或涉及不可逆删除时再询问。调研、评审只读；实现才改文件。
 - 每个独立变更形成一个逻辑提交。提交信息使用英文 Conventional Commits，例如 `feat(tasks): 支持左滑删除`、`fix(android): 修复提醒恢复`、`docs: 更新迁移记录`、`test(data): 覆盖事务重放`。类型和 scope 用英文，冒号后的描述可用中文；不要用“修复：”“文档：”作为类型。
 - 不提交凭据、个人任务、截图、签名材料、构建产物或 `.dart_tool`。不推送、不改写已有提交。
+- 修改前核对 `pwd`、`git status --short --branch`、`git worktree list`。主检出只用于合并和发布，不直接在 `main` 改动；从最新 `main` 用 `python3 tools/agent_worktree.py start "<type>/<slug>"` 创建独立 worktree（默认位于仓库同级 `../worktree/<repo>/<slug>`，不依赖 Codex），进入后运行 `python3 tools/agent_worktree.py check`。已在合规独立树（含宿主托管的外部树）则直接沿用，不覆盖用户已有修改。见 [docs/BRANCHING.md](docs/BRANCHING.md)。
 - 修改生产行为前，先读对应 Android 实现、[设计契约](design/README.md)和受影响测试。Android 是默认视觉与操作参照；差异必须落在已记录的平台能力内。
+- 高风险数据、同步、原生边界或交互回归必须先在实际入口写出失败测试或失败行为向量，再修生产代码，并保留同一测试直到通过；禁止删除、跳过或放宽验收样例来换取绿灯。
 - 用户未明确要求时不启动真机、模拟器、截图或安装应用。可以读取上游源码、视觉基线和现有截图。
 
 ## 2. 产品与 UI
@@ -18,6 +20,15 @@
 - 所有品牌颜色、圆角、间距、字号和动效常量来自 `design/tokens.json` 或其生成物。不得在页面散落裸色值和魔法尺寸。
 - 新页面或交互要同步覆盖：浅/深色、200% 字号、安全区、键盘、返回、空态、加载、错误和读屏语义。滑动手势必须有非手势入口。
 - 开始 UI 工作前加载 [qinghui-ui-parity](.agents/skills/qinghui-ui-parity/SKILL.md)。新实现不得用旧原生组件库的默认外观覆盖 Android 参照。
+
+## 2.1 代码注释与文件职责
+
+- 注释服务于下一次修改代码的人和 AI，只写“为什么、约束、契约、迁移”，不重复代码字面。注释使用英文，用户可见文案仍用中文。
+- 超过 400 行的文件，以及同步、迁移、跨端契约、原生桥接、Agent 工具文件：文件头用 3–6 行说明职责、关键不变量、对应另一端实现或共享契约路径。
+- 公共领域模型、数据接口、同步协议、原生桥接和 Agent 工具入口使用 Dart `///` 文档注释，写清单位、空值语义、副作用和错误行为。
+- 非显然的边界、失败降级、幂等、版本兼容、时区/重复规则、事务/回滚、缓存覆盖、账号隔离、状态恢复和手势冲突，在代码旁解释设计原因与改坏后的后果。
+- 不写显而易见的赋值、布局行或 getter 注释；不写会随代码失效的行号和“当前实现”。改动非显然逻辑却没有对应注释，视为未完成。
+- 单文件以不超过 800 行为约束；超过 800 行的存量文件登记在 `tool/file_size_budgets.json`，只允许逐步下降，新增或继续增长会被 `./scripts/check.sh` 拒绝。新增职责优先拆到独立纯函数模块，不要继续向巨型 Repository/页面堆代码。
 
 ## 3. 数据和平台边界
 
@@ -35,6 +46,9 @@
 - 鸿蒙未签名 HAP 用 `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/build-ohos.sh` 验证；iOS 固定使用 CocoaPods，构建前先 `pod install`，见 [ADR 0004](docs/adr/0004-ios-cocoapods.md)。
 - 受支持的最低 SDK 决定语言和依赖上限。当前使用直接 SQLite：`sqlite3` 2.x 与 `sqlite3_flutter_libs` 2.x，不用 Drift 代码生成；升级前必须核对鸿蒙原生库支持，不直接随 pub 更新到 3.x/current。原因见 [ADR 0001](docs/adr/0001-direct-sqlite.md)。
 - 每次实现后运行 `./scripts/check.sh`。UI 变化另检查受控字体金图或 Widget 测试；数据/同步变化必须覆盖崩溃重放、重复回执、冲突和切号。不能用 Widget 测试代替真机系统验收。
+- `./scripts/check.sh` 同时运行控制策略/交互规则生成物校验、87 项行为向量、142 项交互样例、测试完整性、隐私路径、文件大小预算与注释约束；不要只跑局部 `flutter test` 就宣称完成。
+- 共享规则修改顺序：先改 `design/tokens.json`、`design/parity/control-policy.json`、`behavior-vectors.json`、`interaction-rules.json`，再运行对应 Dart 生成器或测试，不手改生成文件。测试样例不得通过删减数量、跳过或用弱断言绕过；行为向量文件保持与上游 Android 仓库一致。
+- 凭据、`.env`、数据库、签名材料、安装包不得入库；`scripts/check_privacy.sh` 依赖缺失或扫描失败会直接失败，修复工具链而不是忽略错误。
 - 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。
 - 完成状态写 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)，明确区分源码、自动测试、构建和设备证据。
 

@@ -669,6 +669,18 @@ void _validatePlatformDocument({
         (status.evidence.isEmpty || status.evidence == '—')) {
       errors.add('$path:${status.line} 不适用项必须写原因');
     }
+    if (_hasEvidence(status.evidence) &&
+        !status.evidence.contains('ADR 0005')) {
+      final evidenceIds = _evidenceIds(status.evidence);
+      if (evidenceIds.isEmpty) {
+        errors.add('$path:${status.line} 证据必须引用已登记的编号');
+      }
+      for (final id in evidenceIds) {
+        if (!analysis.definedEvidenceIds.contains(id)) {
+          errors.add('$path:${status.line} 引用了未登记的证据编号 `$id`');
+        }
+      }
+    }
   }
 
   for (var index = 0; index < analysis.checkedWithoutEvidence.length; index++) {
@@ -795,9 +807,19 @@ _DocumentAnalysis _analyzeDocument(String content) {
   var inJourneySection = false;
   final markerPattern = RegExp(r'<!--\s*([a-z]+):([^>]+?)\s*-->');
   final statusPattern = RegExp(r'实现：([^｜|\n]+).*?执行：([^｜|\n]+).*?证据：([^\n]+)');
+  final evidenceTokenPattern = RegExp(
+    r'\bA2?-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\b',
+  );
 
   for (var index = 0; index < lines.length; index++) {
     final line = lines[index];
+    final trimmedLine = line.trimLeft();
+    if (trimmedLine.startsWith('|') && !trimmedLine.startsWith('| ---')) {
+      final firstCell = trimmedLine.split('|').skip(1).first;
+      for (final match in evidenceTokenPattern.allMatches(firstCell)) {
+        result.definedEvidenceIds.add(match.group(0)!);
+      }
+    }
     if (line.trim() == '## 跨场景交互观察') {
       inJourneySection = true;
       currentScene = null;
@@ -853,6 +875,12 @@ _DocumentAnalysis _analyzeDocument(String content) {
   return result;
 }
 
+Iterable<String> _evidenceIds(String evidence) {
+  return RegExp(
+    r'\bA2?-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\b',
+  ).allMatches(evidence).map((match) => match.group(0)!);
+}
+
 bool _hasEvidence(String evidence) {
   final normalized = evidence.trim();
   return normalized.isNotEmpty &&
@@ -895,6 +923,7 @@ class _DocumentAnalysis {
   final surfaces = <String, int>{};
   final statuses = <_StatusRecord>[];
   final checkedWithoutEvidence = <String>[];
+  final definedEvidenceIds = <String>{};
 }
 
 class _Registry {
