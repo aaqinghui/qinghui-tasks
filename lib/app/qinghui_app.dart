@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/task_controller.dart';
 import '../application/navigation_controller.dart';
 import '../design/qh_theme.dart';
+import '../domain/models/task_draft.dart';
+import '../domain/services/local_date.dart';
 import '../domain/services/reminder_planner.dart';
 import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
+import 'system_accent.dart';
 import '../platform/native_identity.dart';
 import '../data/repositories/task_repository.dart';
 import '../features/tasks/quick_add_sheet.dart';
@@ -48,6 +51,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
+      _refreshSystemAccent();
     });
   }
 
@@ -65,12 +69,19 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
+      _refreshSystemAccent();
     }
   }
 
   void _requestLaunchAction() {
     _launchActionDirty = true;
     if (!_launchActionRunning) _drainLaunchActions();
+  }
+
+  Future<void> _refreshSystemAccent() async {
+    final value = await readSystemAccentColor();
+    if (!mounted) return;
+    ref.read(systemAccentRefreshedProvider.notifier).setValue(value);
   }
 
   Future<void> _drainLaunchActions() async {
@@ -138,21 +149,58 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         return true;
       case 'quick_add':
         final view = _calendarView(action['view'] as String?);
+        final now = dateOnly(DateTime.now());
+        DateTime? initialDate;
+        String? initialProjectId;
+        String? initialCategoryId;
         if (view == CalendarTargetView.week) {
+          final rawDate = action['date'] as String?;
+          final requested = rawDate == null ? null : DateTime.tryParse(rawDate);
+          initialDate = requested == null ? now : dateOnly(requested);
           ref.read(mainTabProvider.notifier).select(MainTab.calendar);
+          ref.read(calendarSelectedDateProvider.notifier).select(initialDate);
           ref
               .read(calendarFocusProvider.notifier)
-              .focus(DateTime.now(), view: CalendarTargetView.week);
+              .focus(initialDate, view: CalendarTargetView.week);
         } else {
-          ref.read(mainTabProvider.notifier).select(MainTab.tasks);
-          ref
-              .read(taskLocationProvider.notifier)
-              .select(const TaskLocation.today());
+          final tab = ref.read(mainTabProvider);
+          if (tab == MainTab.calendar) {
+            initialDate = dateOnly(ref.read(calendarSelectedDateProvider));
+          } else if (tab == MainTab.tasks) {
+            final location = ref.read(taskLocationProvider);
+            initialDate = switch (location.view) {
+              TaskView.today => now,
+              TaskView.upcoming => addCalendarDays(now, 1),
+              _ => null,
+            };
+            initialProjectId = switch (location.view) {
+              TaskView.inbox => 'inbox',
+              TaskView.project => location.projectId,
+              _ => null,
+            };
+            initialCategoryId = location.view == TaskView.category
+                ? location.categoryId
+                : null;
+          }
         }
-        await showQuickAddSheet(
-          context,
-          initialText: (action['text'] as String? ?? '').trim(),
+        final text = (action['text'] as String? ?? '').trim();
+        final store = ref.read(taskControllerProvider);
+        final draft = TaskDraft(
+          title: text,
+          projectId: initialProjectId ?? 'inbox',
+          categoryId:
+              initialCategoryId ?? store.categories.firstOrNull?.id ?? 'life',
+          dueDate: initialDate,
         );
+        if (text.isEmpty) {
+          await showTaskEditor(context, null, initialDraft: draft);
+        } else {
+          await showQuickAddSheet(
+            context,
+            initialText: text,
+            initialDraft: draft,
+          );
+        }
         return true;
       case 'task':
         final taskId = action['taskId'] as String?;
@@ -335,6 +383,12 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   @override
   Widget build(BuildContext context) {
     final preferences = ref.watch(appPreferencesProvider);
+    final systemAccentValue =
+        ref.watch(systemAccentRefreshedProvider) ??
+        ref.watch(systemAccentColorValueProvider);
+    final dynamicAccent = preferences.dynamicColor && systemAccentValue != null
+        ? Color(systemAccentValue)
+        : null;
     ref.listen(taskControllerProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _requestSurfaceSync();
@@ -345,8 +399,14 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       scaffoldMessengerKey: rootScaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
       routerConfig: appRouter,
-      theme: QhTheme.light(palette: preferences.palette),
-      darkTheme: QhTheme.dark(palette: preferences.palette),
+      theme: QhTheme.light(
+        palette: preferences.palette,
+        accentColor: dynamicAccent,
+      ),
+      darkTheme: QhTheme.dark(
+        palette: preferences.palette,
+        accentColor: dynamicAccent,
+      ),
       themeMode: preferences.themeMode,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en')],

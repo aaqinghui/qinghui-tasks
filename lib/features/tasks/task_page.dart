@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -10,27 +11,21 @@ import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
-import '../../domain/services/local_date.dart';
 import '../../domain/services/day_plan.dart';
+import '../../domain/services/local_date.dart';
+import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
+import '../../domain/services/task_day_logic.dart';
 import '../../domain/services/task_filter.dart';
+import '../../domain/services/task_ordering.dart';
 import '../templates/list_templates_page.dart';
-import 'quick_add_sheet.dart';
 import 'project_board.dart';
 import 'task_editor_sheet.dart';
 import 'task_row.dart';
 
-enum _TaskSort { manual, date, priority }
-
-enum _TaskMenuAction {
-  weeklyReview,
-  templates,
-  saveTemplate,
-  sort,
-  toggleCompleted,
-  clearCompleted,
-}
+enum _TaskSort { date, priority, created, title, manual }
 
 class TaskPage extends ConsumerStatefulWidget {
   const TaskPage({super.key});
@@ -43,9 +38,25 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   bool _searchOpen = false;
   final _searchController = TextEditingController();
   String _query = '';
-  _TaskSort _sort = _TaskSort.manual;
+  bool _searchAllLists = true;
+  _TaskSort _sort = _TaskSort.date;
   bool _completedExpanded = false;
   bool _projectBoard = false;
+  TaskFilterCriteria _inboxCriteria = const TaskFilterCriteria();
+  TaskFilterCriteria _listCriteria = const TaskFilterCriteria();
+  TaskLocation? _lastLocation;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = ref
+        .read(sharedPreferencesProvider)
+        .getString('tasks.sort_mode');
+    _sort = _TaskSort.values.firstWhere(
+      (item) => item.name == saved,
+      orElse: () => _TaskSort.date,
+    );
+  }
 
   @override
   void dispose() {
@@ -53,21 +64,107 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     super.dispose();
   }
 
+  void _openSearch() {
+    if (!mounted) return;
+    ref.read(searchOverlayActiveProvider.notifier).setActive(true);
+    setState(() => _searchOpen = true);
+  }
+
   void _closeSearch() {
     _searchController.clear();
+    ref.read(searchOverlayActiveProvider.notifier).setActive(false);
     setState(() {
       _searchOpen = false;
       _query = '';
+      _searchAllLists = true;
     });
+  }
+
+  bool _manualSortAllowed(TaskLocation location) {
+    return location.view == TaskView.inbox ||
+        (location.view == TaskView.project &&
+            (location.projectId ?? 'inbox') != 'inbox');
+  }
+
+  TaskFilterCriteria _effectiveCriteria(TaskLocation location) {
+    final base = location.view == TaskView.inbox
+        ? _inboxCriteria
+        : _listCriteria;
+    return switch (location.view) {
+      TaskView.inbox => _criteria(
+        base,
+        projectId: 'inbox',
+        includeCompleted: true,
+      ),
+      TaskView.project => _criteria(
+        base,
+        projectId: location.projectId ?? 'inbox',
+        includeCompleted: true,
+      ),
+      TaskView.category => _criteria(
+        base,
+        categoryId: location.categoryId ?? TaskFilterCriteria.all,
+        includeCompleted: true,
+      ),
+      _ => _criteria(base, includeCompleted: true),
+    };
+  }
+
+  TaskFilterCriteria _criteria(
+    TaskFilterCriteria value, {
+    String? projectId,
+    String? categoryId,
+    String? tagId,
+    String? priority,
+    TaskFilterDateScope? dateScope,
+    bool? includeCompleted,
+  }) {
+    return TaskFilterCriteria(
+      projectId: projectId ?? value.projectId,
+      categoryId: categoryId ?? value.categoryId,
+      tagId: tagId ?? value.tagId,
+      priority: priority ?? value.priority,
+      dateScope: dateScope ?? value.dateScope,
+      includeCompleted: includeCompleted ?? value.includeCompleted,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(taskSearchRequestProvider, (_, _) => _openSearch());
+    ref.listen(searchCloseRequestProvider, (_, _) {
+      if (_searchOpen) _closeSearch();
+    });
+    ref.listen(searchOriginRestoreRequestProvider, (_, _) {
+      _restoreSearchOrigin();
+    });
+    ref.listen(taskTagFilterRequestProvider, (_, next) {
+      if (next != null) _applyTagSearchRequest(next);
+    });
+    ref.listen(appPreferencesProvider.select((value) => value.completedMode), (
+      _,
+      next,
+    ) {
+      if (!mounted) return;
+      setState(() {
+        _completedExpanded = next == CompletedDisplayMode.show;
+      });
+    });
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final location = ref.watch(taskLocationProvider);
+    final selection = ref.watch(taskSelectionProvider);
     final preferences = ref.watch(appPreferencesProvider);
     final today = dateOnly(DateTime.now());
+    if (_lastLocation != location) {
+      _lastLocation = location;
+      _projectBoard = false;
+      if (selection.selecting) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.read(taskSelectionProvider.notifier).exit();
+        });
+      }
+    }
     final plannedTasks = location.view == TaskView.today
         ? resolveDayPlanTasks(
             items: organizer.dayPlanFor(today),
@@ -75,206 +172,190 @@ class _TaskPageState extends ConsumerState<TaskPage> {
             date: today,
           )
         : const <Task>[];
-    final tappedScopedTasks = _mergePlanned(
-      _scopeTasks(store.tasks, location, today),
-      plannedTasks,
-    );
+    final tagNames = {for (final tag in organizer.tags) tag.id: tag.name};
     final activeFilter = location.view == TaskView.filter
         ? organizer.filters
               .where((filter) => filter.id == location.filterId)
               .firstOrNull
         : null;
-    final scopedTasks = activeFilter == null
-        ? tappedScopedTasks
-        : TaskFilterProjector.project(
-            tappedScopedTasks,
-            activeFilter.criteria,
-            today: today,
-            tagNames: {for (final tag in organizer.tags) tag.id: tag.name},
-          );
-    final planOrder = {
-      for (var index = 0; index < plannedTasks.length; index++)
-        _taskKey(plannedTasks[index]): index,
-    };
+    final base = _viewTasks(
+      store: store,
+      organizer: organizer,
+      location: location,
+      today: today,
+      plannedTasks: plannedTasks,
+      tagNames: tagNames,
+      activeFilter: activeFilter,
+    );
     final title = switch (location.view) {
       TaskView.today => '今天',
       TaskView.inbox => '收集箱',
-      TaskView.upcoming => '未来7天',
+      TaskView.upcoming => '未来 7 天',
       TaskView.all => '所有任务',
       TaskView.project => store.project(location.projectId ?? 'inbox').name,
+      TaskView.category => store.category(location.categoryId ?? 'life').name,
       TaskView.filter => activeFilter?.name ?? '筛选器',
     };
-    final pendingCount = scopedTasks.where((task) => task.isOpen).length;
-    final scoped = _filterAndSort(
-      scopedTasks,
-      query: _query,
-      sort: _sort,
-      planOrder: location.view == TaskView.today ? planOrder : null,
-    );
-    final open = scoped
-        .where((task) => task.status == TaskStatus.open)
-        .toList();
+    final query = _query.trim();
+    final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;
+    final manualAllowed = _manualSortAllowed(location) && !selection.selecting;
+    final effectiveSort = _sort == _TaskSort.manual && !manualAllowed
+        ? _TaskSort.date
+        : _sort;
+    List<Task> scoped = const [];
+    if (!blankSearch) {
+      if (query.isNotEmpty) {
+        final searchPool = _searchAllLists
+            ? _allSearchableTasks(store, plannedTasks)
+            : base;
+        scoped = _sortTasks(
+          searchPool.where(
+            (task) => _matchesQuery(task, query, organizer, tagNames),
+          ),
+          sort: effectiveSort,
+          location: location,
+          today: today,
+          planOrder: {
+            for (var index = 0; index < plannedTasks.length; index++)
+              _taskKey(plannedTasks[index]): index,
+          },
+          manualAllowed: false,
+        );
+      } else {
+        scoped = _sortTasks(
+          base,
+          sort: effectiveSort,
+          location: location,
+          today: today,
+          planOrder: {
+            for (var index = 0; index < plannedTasks.length; index++)
+              _taskKey(plannedTasks[index]): index,
+          },
+          manualAllowed: manualAllowed && effectiveSort == _TaskSort.manual,
+        );
+      }
+    }
     final completed = scoped
-        .where((task) => task.status == TaskStatus.completed)
-        .toList();
+        .where((task) => task.completed)
+        .toList(growable: false);
+    final open = scoped.where((task) => task.isOpen).toList(growable: false);
+    final overdue = location.view == TaskView.today && query.isEmpty
+        ? open
+              .where(
+                (task) =>
+                    task.dueDate != null &&
+                    dateOnly(task.dueDate!).isBefore(today),
+              )
+              .toList(growable: false)
+        : const <Task>[];
+    final overdueKeys = overdue.map(_taskKey).toSet();
+    final currentOpen = location.view == TaskView.today && query.isEmpty
+        ? open
+              .where((task) => !overdueKeys.contains(_taskKey(task)))
+              .toList(growable: false)
+        : open;
     final showCompleted =
         preferences.completedMode != CompletedDisplayMode.hide;
-    final expanded =
+    final completedExpanded =
         preferences.completedMode == CompletedDisplayMode.show ||
         _completedExpanded;
+    final pendingCount = (location.view == TaskView.today && query.isEmpty
+        ? currentOpen.length + overdue.length
+        : open.length);
     final isProjectView =
         location.view == TaskView.project &&
         (location.projectId ?? 'inbox') != 'inbox';
-    final boardMode = isProjectView && _projectBoard;
-
-    return Column(
-      children: [
-        QhPageHeader(
-          title: title,
-          subtitle: location.view == TaskView.today
-              ? '${_todayLabel(today)} · $pendingCount 项待完成'
-              : null,
-          leading: IconButton(
-            tooltip: '打开清单导航',
-            onPressed: () => Scaffold.of(context).openDrawer(),
-            icon: const Icon(Symbols.menu_rounded),
+    final boardMode = isProjectView && _projectBoard && query.isEmpty;
+    final rawCriteria = location.view == TaskView.inbox
+        ? _criteria(_inboxCriteria, projectId: 'inbox')
+        : _listCriteria;
+    final ignoreProject =
+        location.view == TaskView.inbox ||
+        location.view == TaskView.project ||
+        location.view == TaskView.category;
+    final ignoreCategory = location.view == TaskView.category;
+    final inboxFilterActive =
+        location.view == TaskView.inbox &&
+        !_criteriaIsDefault(rawCriteria, ignoreProject: true);
+    final listFilterActive =
+        location.view != TaskView.filter &&
+        location.view != TaskView.inbox &&
+        !_criteriaIsDefault(
+          rawCriteria,
+          ignoreProject: ignoreProject,
+          ignoreCategory: ignoreCategory,
+        );
+    final filterActive = location.view == TaskView.filter
+        ? activeFilter != null
+        : location.view == TaskView.inbox
+        ? inboxFilterActive
+        : listFilterActive;
+    final filterSummary = location.view == TaskView.inbox
+        ? _criteriaSummary(rawCriteria, store, organizer, ignoreProject: true)
+        : _criteriaSummary(
+            rawCriteria,
+            store,
+            organizer,
+            ignoreProject: ignoreProject,
+            ignoreCategory: ignoreCategory,
+          );
+    final normalizedQuery = query.toLowerCase();
+    final tagQuery = normalizedQuery.startsWith('#')
+        ? normalizedQuery.substring(1)
+        : normalizedQuery;
+    final projectResults = _searchAllLists && normalizedQuery.isNotEmpty
+        ? [...store.projects, ...store.archivedProjects]
+              .where(
+                (project) => store
+                    .project(project.id)
+                    .name
+                    .toLowerCase()
+                    .contains(normalizedQuery),
+              )
+              .toList(growable: false)
+        : const <TaskProject>[];
+    final tagResults =
+        _searchAllLists && normalizedQuery.isNotEmpty && tagQuery.isNotEmpty
+        ? organizer.tags
+              .where(
+                (tag) =>
+                    !tag.deleted && tag.name.toLowerCase().contains(tagQuery),
+              )
+              .toList(growable: false)
+        : const <TaskTag>[];
+    Widget? headerFooter;
+    if (!selection.selecting) {
+      final footerChildren = <Widget>[];
+      if (location.view == TaskView.today && !_searchOpen && query.isEmpty) {
+        footerChildren.add(
+          _TodaySummaryRow(
+            dateLabel: todayDisplayLabel(today),
+            pendingCount: pendingCount,
+            onPlan: () => context.push('/day-plan'),
           ),
-          actions: [
-            IconButton(
-              tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
-              onPressed: () {
-                if (_searchOpen) {
-                  _closeSearch();
-                } else {
-                  setState(() => _searchOpen = true);
-                }
-              },
-              icon: Icon(
-                _searchOpen ? Symbols.close_rounded : Symbols.search_rounded,
-              ),
-            ),
-            PopupMenuButton<_TaskMenuAction>(
-              tooltip: '更多操作',
-              onSelected: (action) {
-                switch (action) {
-                  case _TaskMenuAction.weeklyReview:
-                    context.push('/weekly-review');
-                  case _TaskMenuAction.templates:
-                    context.push('/templates');
-                  case _TaskMenuAction.saveTemplate:
-                    final projectId = location.projectId;
-                    if (projectId != null) {
-                      showSaveProjectTemplateDialog(context, ref, projectId);
-                    }
-                  case _TaskMenuAction.sort:
-                    _showSortSheet();
-                  case _TaskMenuAction.toggleCompleted:
-                    setState(() => _completedExpanded = !_completedExpanded);
-                  case _TaskMenuAction.clearCompleted:
-                    _clearCompleted(completed);
-                }
-              },
-              itemBuilder: (context) => [
-                if (location.view == TaskView.today)
-                  const PopupMenuItem(
-                    value: _TaskMenuAction.weeklyReview,
-                    child: Row(
-                      children: [
-                        Icon(Symbols.calendar_month_rounded, size: 20),
-                        SizedBox(width: QhSpacing.sm),
-                        Text('每周回顾'),
-                      ],
-                    ),
-                  ),
-                if (isProjectView)
-                  const PopupMenuItem(
-                    value: _TaskMenuAction.templates,
-                    child: Row(
-                      children: [
-                        Icon(Symbols.folder_copy_rounded, size: 20),
-                        SizedBox(width: QhSpacing.sm),
-                        Text('清单模板'),
-                      ],
-                    ),
-                  ),
-                if (isProjectView)
-                  const PopupMenuItem(
-                    value: _TaskMenuAction.saveTemplate,
-                    child: Row(
-                      children: [
-                        Icon(Symbols.save_rounded, size: 20),
-                        SizedBox(width: QhSpacing.sm),
-                        Text('保存为模板'),
-                      ],
-                    ),
-                  ),
-                PopupMenuItem(
-                  value: _TaskMenuAction.sort,
-                  child: Row(
-                    children: [
-                      const Icon(Symbols.sort_rounded, size: 20),
-                      const SizedBox(width: QhSpacing.sm),
-                      Text('排序方式：${_sortLabel(_sort)}'),
-                    ],
-                  ),
-                ),
-                if (showCompleted)
-                  PopupMenuItem(
-                    value: _TaskMenuAction.toggleCompleted,
-                    child: Row(
-                      children: [
-                        const Icon(Symbols.expand_more_rounded, size: 20),
-                        const SizedBox(width: QhSpacing.sm),
-                        Text(expanded ? '收起已完成' : '展开已完成'),
-                      ],
-                    ),
-                  ),
-                if (completed.isNotEmpty)
-                  const PopupMenuItem(
-                    value: _TaskMenuAction.clearCompleted,
-                    child: Row(
-                      children: [
-                        Icon(Symbols.delete_sweep_rounded, size: 20),
-                        SizedBox(width: QhSpacing.sm),
-                        Text('清除已完成'),
-                      ],
-                    ),
-                  ),
-              ],
-              icon: const Icon(Symbols.more_vert_rounded),
-            ),
-          ],
-        ),
-        if (location.view == TaskView.today && !_searchOpen)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.lg,
-              0,
-              QhSpacing.sm,
-              2,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    pendingCount == 0 ? '今天还没有待办' : '把重要的事放在今天',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: QhPalette.of(context).mutedStrong,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => context.push('/day-plan'),
-                  child: const Text('安排今天'),
-                ),
-              ],
+        );
+      }
+      if (location.view == TaskView.inbox && !_searchOpen) {
+        footerChildren.add(
+          _InboxFilterRail(
+            summary: filterSummary,
+            active: inboxFilterActive,
+            onTap: () => _openFilterSheet(
+              context,
+              location: location,
+              activeFilter: activeFilter,
+              store: store,
+              organizer: organizer,
             ),
           ),
-        if (_searchOpen)
+        );
+      }
+      if (_searchOpen) {
+        footerChildren.addAll([
           Padding(
             padding: const EdgeInsets.fromLTRB(
               QhSpacing.md,
-              2,
+              QhSpacing.xs,
               QhSpacing.md,
               QhSpacing.xs,
             ),
@@ -283,8 +364,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               controller: _searchController,
               autofocus: true,
               textInputAction: TextInputAction.search,
+              style: Theme.of(context).textTheme.bodyLarge,
               decoration: InputDecoration(
-                hintText: '搜索任务、描述或标签',
+                hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
                 prefixIcon: const Icon(Symbols.search_rounded),
                 suffixIcon: _query.isEmpty
                     ? null
@@ -300,219 +382,809 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               onChanged: (value) => setState(() => _query = value),
             ),
           ),
-        if (isProjectView)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              0,
-              QhSpacing.md,
-              QhSpacing.xs,
+            padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+            child: QhSearchScopeControl(
+              allLists: _searchAllLists,
+              onChanged: (value) => setState(() => _searchAllLists = value),
             ),
-            child: SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Symbols.list_rounded, size: 18),
-                  label: Text('列表'),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Symbols.view_kanban_rounded, size: 18),
-                  label: Text('看板'),
-                ),
-              ],
-              selected: {boardMode},
-              onSelectionChanged: (selection) {
-                setState(() => _projectBoard = selection.first);
-              },
+          ),
+        ]);
+      }
+      if (footerChildren.isNotEmpty) {
+        headerFooter = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: footerChildren,
+        );
+      }
+    }
+
+    return Column(
+      children: [
+        QhPageHeader(
+          title: selection.selecting
+              ? '已选 ${selection.selectedKeys.length} 项'
+              : title,
+          leading: IconButton(
+            tooltip: selection.selecting ? '退出多选' : '打开清单导航',
+            onPressed: selection.selecting
+                ? () => ref.read(taskSelectionProvider.notifier).exit()
+                : () => Scaffold.of(context).openDrawer(),
+            icon: Icon(
+              selection.selecting
+                  ? Symbols.close_rounded
+                  : Symbols.menu_rounded,
+            ),
+          ),
+          actions: selection.selecting
+              ? const []
+              : [
+                  IconButton(
+                    tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
+                    onPressed: _searchOpen ? _closeSearch : _openSearch,
+                    icon: Icon(
+                      _searchOpen
+                          ? Symbols.close_rounded
+                          : Symbols.search_rounded,
+                    ),
+                  ),
+                  _TaskOverflowMenu(
+                    location: location,
+                    activeFilter: activeFilter,
+                    filterSummary: filterSummary,
+                    sort: effectiveSort,
+                    searchOpen: _searchOpen,
+                    onStartSelection: scoped.isNotEmpty
+                        ? () {
+                            if (_searchOpen) _closeSearch();
+                            ref.read(taskSelectionProvider.notifier).start();
+                          }
+                        : null,
+                    onWeeklyReview: () => context.push('/weekly-review'),
+                    onFilter:
+                        location.view == TaskView.today ||
+                            location.view == TaskView.upcoming
+                        ? null
+                        : () => _openFilterSheet(
+                            context,
+                            location: location,
+                            activeFilter: activeFilter,
+                            store: store,
+                            organizer: organizer,
+                          ),
+                    onTemplates:
+                        location.view == TaskView.inbox ||
+                            location.view == TaskView.today ||
+                            location.view == TaskView.upcoming
+                        ? null
+                        : () => context.push('/templates'),
+                    onSaveTemplate:
+                        location.view == TaskView.project &&
+                            (location.projectId ?? 'inbox') != 'inbox'
+                        ? () => showSaveProjectTemplateDialog(
+                            context,
+                            ref,
+                            location.projectId!,
+                          )
+                        : null,
+                    onSort: () => _showSortDialog(
+                      context,
+                      manualAllowed: manualAllowed,
+                      selected: effectiveSort,
+                    ),
+                  ),
+                ],
+          footer: headerFooter,
+        ),
+        if (isProjectView && !_searchOpen && !selection.selecting)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: QhSpacing.md,
+              vertical: QhSpacing.xs,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: QhSegmented(
+                labels: const ['列表', '看板'],
+                selectedIndex: _projectBoard ? 1 : 0,
+                onSelect: (index) {
+                  setState(() => _projectBoard = index == 1);
+                },
+              ),
             ),
           ),
         Expanded(
-          child: boardMode
+          child: blankSearch && !selection.selecting
+              ? ColoredBox(
+                  color: QhPalette.of(context).canvas,
+                  child: const SizedBox.expand(),
+                )
+              : boardMode && !selection.selecting
               ? ProjectBoard(
                   projectId: location.projectId!,
-                  tasks: scoped,
+                  tasks: [...open, ...completed],
                   store: store,
                   today: today,
                   onOpen: _openTask,
                 )
               : _buildBody(
+                  context: context,
                   store: store,
+                  organizer: organizer,
                   location: location,
                   today: today,
+                  base: base,
                   open: open,
+                  currentOpen: currentOpen,
+                  overdue: overdue,
                   completed: completed,
+                  query: query,
                   showCompleted: showCompleted,
-                  completedExpanded: expanded,
+                  completedExpanded: completedExpanded,
+                  filterActive: filterActive,
+                  filterTitle: activeFilter?.name,
+                  manualAllowed:
+                      manualAllowed &&
+                      effectiveSort == _TaskSort.manual &&
+                      query.isEmpty,
+                  selecting: selection.selecting,
+                  selectedKeys: selection.selectedKeys,
+                  onToggleSelection: (task) =>
+                      ref.read(taskSelectionProvider.notifier).toggle(task),
+                  projectResults: projectResults,
+                  tagResults: tagResults,
+                  onOpenProjectResult: _openProjectSearchResult,
+                  onOpenTagResult: _openTagSearchResult,
+                  tagNames: tagNames,
+                  onReorder: (orderedIds) {
+                    ref
+                        .read(taskControllerProvider.notifier)
+                        .reorderTaskGroup(orderedIds);
+                  },
+                  onMoveRelative: (task, target, before) {
+                    ref
+                        .read(taskControllerProvider.notifier)
+                        .moveTaskRelative(task.id, target.id, before: before);
+                  },
                 ),
         ),
       ],
     );
   }
 
-  Widget _buildBody({
+  List<Task> _viewTasks({
     required TaskStoreState store,
+    required OrganizerStoreState organizer,
     required TaskLocation location,
     required DateTime today,
+    required List<Task> plannedTasks,
+    required Map<String, String> tagNames,
+    required SavedTaskFilter? activeFilter,
+  }) {
+    final tasks = store.tasks;
+    switch (location.view) {
+      case TaskView.today:
+        final todayOccurrences = RecurrenceProjector.projectRange(
+          tasks,
+          start: today,
+          end: today,
+          maxPerTask: 64,
+        ).where((task) => task.status != TaskStatus.cancelled);
+        final openToday = <Task>[
+          ...plannedTasks,
+          ...todayOccurrences,
+        ].where((task) => task.isOpen).toList(growable: false);
+        final plannedIds = plannedTasks.map((task) => task.id).toSet();
+        final overdue = TaskDayLogic.overdueOccurrences(tasks, today)
+            .where((task) => !plannedIds.contains(task.id))
+            .toList(growable: false);
+        final completedToday = <Task>[
+          ...todayOccurrences.where((task) => task.completed),
+          ...tasks.where(
+            (task) =>
+                task.completed &&
+                ((task.dueDate != null && dateOnly(task.dueDate!) == today) ||
+                    (task.completedAt != null &&
+                        dateOnly(task.completedAt!.toLocal()) == today)),
+          ),
+        ];
+        return _dedupeTasks([...openToday, ...overdue, ...completedToday]);
+      case TaskView.upcoming:
+        return RecurrenceProjector.projectRange(
+          tasks,
+          start: addCalendarDays(today, 1),
+          end: addCalendarDays(today, 7),
+          maxPerTask: 64,
+        ).where((task) => task.status != TaskStatus.cancelled).toList();
+      case TaskView.inbox:
+        return TaskFilterProjector.project(
+          tasks,
+          _effectiveCriteria(location),
+          today: today,
+          tagNames: tagNames,
+        );
+      case TaskView.project:
+        return TaskFilterProjector.project(
+          tasks,
+          _effectiveCriteria(location),
+          today: today,
+          tagNames: tagNames,
+        );
+      case TaskView.category:
+        final archivedProjects = store.archivedProjects
+            .map((project) => project.id)
+            .toSet();
+        return TaskFilterProjector.project(
+          tasks.where((task) => !archivedProjects.contains(task.projectId)),
+          _effectiveCriteria(location),
+          today: today,
+          tagNames: tagNames,
+        );
+      case TaskView.all:
+        final archivedProjects = store.archivedProjects
+            .map((project) => project.id)
+            .toSet();
+        return TaskFilterProjector.project(
+          tasks.where((task) => !archivedProjects.contains(task.projectId)),
+          _effectiveCriteria(location),
+          today: today,
+          tagNames: tagNames,
+        );
+      case TaskView.filter:
+        if (activeFilter == null) return const [];
+        return TaskFilterProjector.project(
+          tasks,
+          activeFilter.criteria,
+          today: today,
+          tagNames: tagNames,
+        );
+    }
+  }
+
+  List<Task> _allSearchableTasks(
+    TaskStoreState store,
+    List<Task> plannedTasks,
+  ) {
+    return _dedupeTasks([...plannedTasks, ...store.tasks]);
+  }
+
+  List<Task> _dedupeTasks(List<Task> tasks) {
+    final seen = <String>{};
+    final result = <Task>[];
+    for (final task in tasks) {
+      if (seen.add(_taskKey(task))) result.add(task);
+    }
+    return result;
+  }
+
+  String _taskKey(Task task) => '${task.id}:${task.occurrenceDate ?? ''}';
+
+  bool _matchesQuery(
+    Task task,
+    String query,
+    OrganizerStoreState organizer,
+    Map<String, String> tagNames,
+  ) {
+    final normalized = query.toLowerCase();
+    if (task.title.toLowerCase().contains(normalized) ||
+        task.note.toLowerCase().contains(normalized) ||
+        task.url.toLowerCase().contains(normalized) ||
+        task.checklistItems.any(
+          (item) => item.title.toLowerCase().contains(normalized),
+        )) {
+      return true;
+    }
+    final tagQuery = normalized.startsWith('#')
+        ? normalized.substring(1)
+        : normalized;
+    if (tagQuery.isNotEmpty &&
+        task.labels.any((label) {
+          final name = tagNames[label] ?? label;
+          return name.toLowerCase().contains(tagQuery);
+        })) {
+      return true;
+    }
+    final status = _kanbanLabel(organizer, task).toLowerCase();
+    return status.isNotEmpty && status.contains(normalized);
+  }
+
+  List<Task> _sortTasks(
+    Iterable<Task> input, {
+    required _TaskSort sort,
+    required TaskLocation location,
+    required DateTime today,
+    required Map<String, int> planOrder,
+    required bool manualAllowed,
+  }) {
+    final tasks = input.toList(growable: true);
+    if (manualAllowed) {
+      return tasksInManualOrder(tasks);
+    }
+    final mode = switch (sort) {
+      _TaskSort.date => TaskSortMode.date,
+      _TaskSort.priority => TaskSortMode.priority,
+      _TaskSort.created => TaskSortMode.created,
+      _TaskSort.title => TaskSortMode.title,
+      _TaskSort.manual => TaskSortMode.manual,
+    };
+    final roots = {for (final task in tasks) task.id: task};
+    final ordered = sortTasks(tasks, mode: mode, roots: roots);
+    if (location.view != TaskView.today || planOrder.isEmpty) {
+      return ordered;
+    }
+    final planned =
+        tasks
+            .where((task) => planOrder.containsKey(_taskKey(task)))
+            .toList(growable: false)
+          ..sort(
+            (left, right) => planOrder[_taskKey(left)]!.compareTo(
+              planOrder[_taskKey(right)]!,
+            ),
+          );
+    final plannedKeys = planned.map(_taskKey).toSet();
+    return [
+      ...planned,
+      ...ordered.where((task) => !plannedKeys.contains(_taskKey(task))),
+    ];
+  }
+
+  bool _criteriaIsDefault(
+    TaskFilterCriteria criteria, {
+    bool ignoreProject = false,
+    bool ignoreCategory = false,
+  }) {
+    return (ignoreProject || criteria.projectId == TaskFilterCriteria.all) &&
+        (ignoreCategory || criteria.categoryId == TaskFilterCriteria.all) &&
+        criteria.tagId == TaskFilterCriteria.all &&
+        criteria.priority == TaskFilterCriteria.all &&
+        criteria.dateScope == TaskFilterDateScope.all &&
+        !criteria.includeCompleted;
+  }
+
+  String _criteriaSummary(
+    TaskFilterCriteria criteria,
+    TaskStoreState store,
+    OrganizerStoreState organizer, {
+    bool ignoreProject = false,
+    bool ignoreCategory = false,
+  }) {
+    final parts = <String>[];
+    if (!ignoreProject && criteria.projectId != TaskFilterCriteria.all) {
+      parts.add(store.project(criteria.projectId).name);
+    }
+    if (!ignoreCategory && criteria.categoryId != TaskFilterCriteria.all) {
+      parts.add(store.category(criteria.categoryId).name);
+    }
+    if (criteria.tagId != TaskFilterCriteria.all) {
+      final name = organizer.tags
+          .where((tag) => tag.id == criteria.tagId)
+          .map((tag) => tag.name)
+          .firstOrNull;
+      parts.add('#${name ?? criteria.tagId}');
+    }
+    if (criteria.priority != TaskFilterCriteria.all) {
+      parts.add('${TaskPriority.fromWire(criteria.priority).label}优先级');
+    }
+    if (criteria.dateScope != TaskFilterDateScope.all) {
+      parts.add(criteria.dateScope.label);
+    }
+    if (criteria.includeCompleted) parts.add('显示已完成');
+    return parts.isEmpty ? '全部任务' : parts.join(' · ');
+  }
+
+  Widget _buildBody({
+    required BuildContext context,
+    required TaskStoreState store,
+    required OrganizerStoreState organizer,
+    required TaskLocation location,
+    required DateTime today,
+    required List<Task> base,
     required List<Task> open,
+    required List<Task> currentOpen,
+    required List<Task> overdue,
     required List<Task> completed,
+    required String query,
     required bool showCompleted,
     required bool completedExpanded,
+    required bool filterActive,
+    required String? filterTitle,
+    required bool manualAllowed,
+    required bool selecting,
+    required Set<String> selectedKeys,
+    required ValueChanged<Task> onToggleSelection,
+    required List<TaskProject> projectResults,
+    required List<TaskTag> tagResults,
+    required ValueChanged<TaskProject> onOpenProjectResult,
+    required ValueChanged<TaskTag> onOpenTagResult,
+    required Map<String, String> tagNames,
+    required ValueChanged<List<String>> onReorder,
+    required void Function(Task task, Task target, bool before) onMoveRelative,
   }) {
-    ValueChanged<List<String>>? reorderFor(List<Task> items) {
-      if (_sort != _TaskSort.manual ||
-          _query.isNotEmpty ||
-          location.view == TaskView.filter ||
-          items.length < 2 ||
-          items.any((task) => task.occurrenceDate != null) ||
-          items.map((task) => task.projectId).toSet().length != 1 ||
-          items.map((task) => task.pinned).toSet().length != 1) {
-        return null;
-      }
-      return (orderedIds) => ref
-          .read(taskControllerProvider.notifier)
-          .reorderTaskGroup(orderedIds);
+    final palette = QhPalette.of(context);
+    final completedVisible = showCompleted && completed.isNotEmpty;
+    if (open.isEmpty &&
+        !completedVisible &&
+        projectResults.isEmpty &&
+        tagResults.isEmpty) {
+      final completedHidden =
+          completed.isNotEmpty &&
+          ref.read(appPreferencesProvider).completedMode ==
+              CompletedDisplayMode.hide;
+      final (title, message, icon) = query.isNotEmpty
+          ? ('没有找到匹配任务', '换个关键词再试试', Symbols.search_off_rounded)
+          : completedHidden
+          ? ('待办都完成了', '可在已完成任务中查看', Symbols.task_alt_rounded)
+          : filterActive
+          ? ('这里暂时没有待办', '点「＋」记一件事，或换个筛选条件看看。', Symbols.tune_rounded)
+          : switch (location.view) {
+              TaskView.today => ('今天没有安排', '', Symbols.today_rounded),
+              TaskView.upcoming => ('未来没有待办', '', Symbols.event_note_rounded),
+              TaskView.inbox => ('收集箱是空的', '', Symbols.inbox_rounded),
+              TaskView.project => ('这份清单还没有任务', '', Symbols.tune_rounded),
+              TaskView.category => ('这个分类还没有任务', '', Symbols.tune_rounded),
+              _ => ('这里还没有任务', '', Symbols.tune_rounded),
+            };
+      return QhEmptyState(icon: icon, title: title, message: message);
     }
-
-    if (open.isEmpty && (!showCompleted || completed.isEmpty)) {
-      return QhEmptyState(
-        icon: Symbols.task_alt_rounded,
-        title: _query.isNotEmpty ? '没有匹配的任务' : _emptyTitle(location),
-        message: _query.isNotEmpty
-            ? '换一个关键词，或清空搜索后继续查找。'
-            : '点右下角的加号，把脑中的事情记下来。',
-        action: _query.isEmpty
-            ? FilledButton.icon(
-                onPressed: () => showQuickAddSheet(context),
-                icon: const Icon(Symbols.add_rounded, size: 18),
-                label: const Text('添加任务'),
-              )
-            : null,
-      );
-    }
-
-    final sections = <Widget>[];
-    if (open.isNotEmpty) {
-      if (location.view == TaskView.upcoming ||
-          location.view == TaskView.all ||
-          location.view == TaskView.filter ||
-          _query.isNotEmpty) {
-        final groups = <DateTime?, List<Task>>{};
-        for (final task in open) {
-          final key = task.dueDate == null ? null : dateOnly(task.dueDate!);
-          (groups[key] ??= []).add(task);
-        }
-        final keys = groups.keys.toList()
-          ..sort((left, right) {
-            if (left == null) return 1;
-            if (right == null) return -1;
-            return left.compareTo(right);
-          });
-        for (final key in keys) {
-          sections.add(
-            _TaskGroupCard(
-              title: key == null ? '未安排' : taskDateLabel(key, today),
-              dotColor: QhPalette.of(context).primary,
-              tasks: groups[key]!,
-              store: store,
-              today: today,
-              onTap: _openTask,
-              onToggle: _toggleTask,
-              onDelete: _deleteTask,
-              onLongPress: _showTaskActions,
-              onReorder: reorderFor(groups[key]!),
-              showDate: false,
-            ),
-          );
-        }
-      } else {
-        final overdue = open
-            .where(
-              (task) =>
-                  task.dueDate != null &&
-                  dateOnly(task.dueDate!).isBefore(today),
-            )
-            .toList();
-        final current = open.where((task) => !overdue.contains(task)).toList();
-        if (overdue.isNotEmpty) {
-          sections.add(
-            _TaskGroupCard(
-              title: '已逾期',
-              dotColor: QhPalette.of(context).highRed,
-              tasks: overdue,
-              store: store,
-              today: today,
-              onTap: _openTask,
-              onToggle: _toggleTask,
-              onDelete: _deleteTask,
-              onLongPress: _showTaskActions,
-              onReorder: reorderFor(overdue),
-            ),
-          );
-        }
-        if (current.isNotEmpty) {
-          sections.add(
-            _TaskGroupCard(
-              title: _openGroupTitle(location, store),
-              dotColor: QhPalette.of(context).primary,
-              tasks: current,
-              store: store,
-              today: today,
-              onTap: _openTask,
-              onToggle: _toggleTask,
-              onDelete: _deleteTask,
-              onLongPress: _showTaskActions,
-              onReorder: reorderFor(current),
-              showDate: location.view == TaskView.inbox,
-            ),
-          );
-        }
-      }
-    }
-    if (showCompleted && completed.isNotEmpty) {
-      sections.add(
-        _TaskGroupCard(
-          title: '已完成',
-          dotColor: QhPalette.of(context).green,
-          tasks: completedExpanded ? completed : const [],
-          countOverride: completed.length,
-          store: store,
-          today: today,
-          onTap: _openTask,
-          onToggle: _toggleTask,
-          onDelete: _deleteTask,
-          onLongPress: _showTaskActions,
-          onReorder: reorderFor(completedExpanded ? completed : const <Task>[]),
-          onToggleExpanded: () {
-            setState(() => _completedExpanded = !_completedExpanded);
-          },
-          showDate: true,
+    final children = <Widget>[];
+    void addGroup({
+      required String title,
+      required List<Task> tasks,
+      required Color dotColor,
+      String? groupDate,
+      String? actionLabel,
+      VoidCallback? onAction,
+      String? emptyText,
+      VoidCallback? onToggleCompleted,
+      bool? completedExpanded,
+      int? count,
+      bool reorderable = false,
+      bool headerInCard = true,
+    }) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: QhSpacing.xs),
+          child: _TaskGroupSection(
+            title: title,
+            dotColor: dotColor,
+            tasks: tasks,
+            emptyText: emptyText,
+            actionLabel: actionLabel,
+            onAction: onAction,
+            expanded: completedExpanded,
+            onToggleExpanded: onToggleCompleted,
+            count: count,
+            headerInCard: headerInCard,
+            store: store,
+            organizer: organizer,
+            today: today,
+            groupDate: groupDate,
+            tagNames: tagNames,
+            onOpen: _openTask,
+            onToggle: _toggleTask,
+            onLongPress: _showTaskActions,
+            onSkipTask: _skipOccurrenceFromRow,
+            selecting: selecting,
+            selectedKeys: selectedKeys,
+            onToggleSelection: onToggleSelection,
+            onReorder: reorderable ? onReorder : null,
+            onMoveRelative: reorderable ? onMoveRelative : null,
+          ),
         ),
       );
     }
+
+    if (query.isNotEmpty) {
+      if (open.isNotEmpty) {
+        addGroup(
+          title: '任务',
+          tasks: open,
+          dotColor: palette.primary,
+          reorderable: false,
+        );
+      }
+      if (projectResults.isNotEmpty) {
+        children.add(
+          _SearchOrganizationGroup(
+            title: '清单',
+            children: [
+              for (final project in projectResults)
+                _SearchOrganizationRow(
+                  title: store.project(project.id).name,
+                  subtitle: project.archived ? '已归档' : '',
+                  icon: Symbols.folder_open_rounded,
+                  onTap: () => onOpenProjectResult(project),
+                ),
+            ],
+          ),
+        );
+      }
+      if (tagResults.isNotEmpty) {
+        children.add(
+          _SearchOrganizationGroup(
+            title: '标签',
+            children: [
+              for (final tag in tagResults)
+                _SearchOrganizationRow(
+                  title: '#${tag.name}',
+                  subtitle: store.project(tag.projectId).name,
+                  icon: Symbols.label_rounded,
+                  onTap: () => onOpenTagResult(tag),
+                ),
+            ],
+          ),
+        );
+      }
+    } else {
+      switch (location.view) {
+        case TaskView.today:
+          if (overdue.isNotEmpty) {
+            addGroup(
+              title: '已过期',
+              tasks: overdue,
+              dotColor: palette.highRed,
+              actionLabel: selecting ? null : '顺延',
+              onAction: selecting
+                  ? null
+                  : () => _moveOverdueToToday(overdue, today),
+            );
+          }
+          if (currentOpen.isNotEmpty ||
+              overdue.isNotEmpty ||
+              completedVisible) {
+            addGroup(
+              title: '今天',
+              tasks: currentOpen,
+              dotColor: palette.primary,
+              groupDate: isoDate(today),
+              emptyText: '这一天没有安排',
+            );
+          }
+        case TaskView.upcoming:
+          final tomorrow = addCalendarDays(today, 1);
+          final tomorrowRows = open
+              .where(
+                (task) =>
+                    task.dueDate != null && dateOnly(task.dueDate!) == tomorrow,
+              )
+              .toList(growable: false);
+          final weekend = open
+              .where(
+                (task) =>
+                    task.dueDate != null &&
+                    dateOnly(task.dueDate!) != tomorrow &&
+                    dateOnly(task.dueDate!).weekday >= 6,
+              )
+              .toList(growable: false);
+          final other = open
+              .where(
+                (task) =>
+                    task.dueDate == null ||
+                    (dateOnly(task.dueDate!) != tomorrow &&
+                        dateOnly(task.dueDate!).weekday < 6),
+              )
+              .toList(growable: false);
+          if (tomorrowRows.isNotEmpty) {
+            addGroup(
+              title: calendarAgendaDateLabel(tomorrow, today),
+              tasks: tomorrowRows,
+              dotColor: palette.primary,
+            );
+          }
+          if (weekend.isNotEmpty) {
+            addGroup(title: '周末', tasks: weekend, dotColor: palette.primary);
+          }
+          if (other.isNotEmpty) {
+            addGroup(title: '未来 7 天', tasks: other, dotColor: palette.primary);
+          }
+        case TaskView.inbox:
+          if (open.isNotEmpty) {
+            addGroup(
+              title: '收集箱',
+              tasks: open,
+              dotColor: palette.primary,
+              reorderable: manualAllowed,
+            );
+          }
+        case TaskView.all:
+        case TaskView.project:
+        case TaskView.category:
+        case TaskView.filter:
+          if (manualAllowed) {
+            addGroup(
+              title: _workspaceSectionTitle(
+                location,
+                store,
+                activeFilterName: filterTitle,
+              ),
+              tasks: open,
+              dotColor: palette.primary,
+              reorderable: true,
+            );
+          } else {
+            final todayRows = open
+                .where(
+                  (task) =>
+                      task.dueDate != null && dateOnly(task.dueDate!) == today,
+                )
+                .toList(growable: false);
+            final todayKeys = todayRows.map(_taskKey).toSet();
+            final later = open
+                .where((task) => !todayKeys.contains(_taskKey(task)))
+                .toList(growable: false);
+            if (todayRows.isNotEmpty) {
+              addGroup(
+                title: '今天',
+                tasks: todayRows,
+                dotColor: palette.primary,
+              );
+            }
+            if (later.isNotEmpty) {
+              addGroup(title: '稍后', tasks: later, dotColor: palette.primary);
+            }
+          }
+      }
+    }
+    if (completedVisible) {
+      final collapsible =
+          ref.read(appPreferencesProvider).completedMode ==
+          CompletedDisplayMode.collapse;
+      addGroup(
+        title: '已完成',
+        tasks: completedExpanded ? completed : const [],
+        count: completed.length,
+        dotColor: palette.green,
+        completedExpanded: collapsible ? completedExpanded : null,
+        headerInCard: true,
+        onToggleCompleted: collapsible
+            ? () => setState(() => _completedExpanded = !_completedExpanded)
+            : null,
+      );
+    }
     return ListView(
-      key: PageStorageKey('task-list-${location.view}-${location.projectId}'),
+      key: PageStorageKey(
+        'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
+      ),
       padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
-      children: sections,
+      children: children,
     );
+  }
+
+  String _workspaceSectionTitle(
+    TaskLocation location,
+    TaskStoreState store, {
+    String? activeFilterName,
+  }) {
+    return switch (location.view) {
+      TaskView.inbox => '收集箱',
+      TaskView.project => store.project(location.projectId ?? 'inbox').name,
+      TaskView.category => store.category(location.categoryId ?? 'life').name,
+      TaskView.filter => activeFilterName ?? '筛选结果',
+      _ => '所有任务',
+    };
+  }
+
+  String _kanbanLabel(OrganizerStoreState organizer, Task task) {
+    if (task.kanbanColumnId.isEmpty) return '';
+    final columns = organizer.columnsFor(task.projectId);
+    final column = columns
+        .where((item) => item.id == task.kanbanColumnId)
+        .firstOrNull;
+    return column?.name ??
+        switch (task.kanbanColumnId) {
+          'doing' => '进行中',
+          'short_term' => '短期',
+          'long_term' => '长期',
+          'completed' => '已完成',
+          'abandoned' => '放弃',
+          _ => task.kanbanColumnId,
+        };
   }
 
   void _openTask(Task task) {
     showTaskEntry(context, task);
   }
 
+  void _openProjectSearchResult(TaskProject project) {
+    final origin = TaskSearchOrigin(
+      location: ref.read(taskLocationProvider),
+      inboxCriteria: _inboxCriteria,
+      listCriteria: _listCriteria,
+      query: _query,
+      allLists: _searchAllLists,
+    );
+    _closeSearch();
+    setState(() {
+      _inboxCriteria = const TaskFilterCriteria();
+      _listCriteria = const TaskFilterCriteria();
+    });
+    ref
+        .read(taskLocationProvider.notifier)
+        .select(
+          project.id == 'inbox'
+              ? const TaskLocation.inbox()
+              : TaskLocation.project(project.id),
+        );
+    ref.read(taskSearchOriginProvider.notifier).setOrigin(origin);
+  }
+
+  void _openTagSearchResult(TaskTag tag) {
+    final origin = TaskSearchOrigin(
+      location: ref.read(taskLocationProvider),
+      inboxCriteria: _inboxCriteria,
+      listCriteria: _listCriteria,
+      query: _query,
+      allLists: _searchAllLists,
+    );
+    _closeSearch();
+    setState(() {
+      _listCriteria = TaskFilterCriteria(
+        projectId: tag.projectId,
+        tagId: tag.id,
+      );
+    });
+    ref
+        .read(taskLocationProvider.notifier)
+        .select(
+          tag.projectId == 'inbox'
+              ? const TaskLocation.inbox()
+              : TaskLocation.project(tag.projectId),
+        );
+    ref.read(taskSearchOriginProvider.notifier).setOrigin(origin);
+  }
+
+  void _restoreSearchOrigin() {
+    if (!mounted) return;
+    final origin = ref.read(taskSearchOriginProvider);
+    if (origin == null) return;
+    ref.read(taskSearchOriginProvider.notifier).clear();
+    ref.read(taskLocationProvider.notifier).select(origin.location);
+    _searchController.text = origin.query;
+    _searchController.selection = TextSelection.collapsed(
+      offset: origin.query.length,
+    );
+    setState(() {
+      _inboxCriteria = origin.inboxCriteria;
+      _listCriteria = origin.listCriteria;
+      _query = origin.query;
+      _searchAllLists = origin.allLists;
+      _searchOpen = true;
+    });
+    ref.read(searchOverlayActiveProvider.notifier).setActive(true);
+  }
+
+  void _applyTagSearchRequest(TaskTagFilterRequest request) {
+    ref.read(taskTagFilterRequestProvider.notifier).clear();
+    if (_searchOpen) _closeSearch();
+    setState(() {
+      _inboxCriteria = const TaskFilterCriteria();
+      _listCriteria = TaskFilterCriteria(
+        projectId: request.projectId,
+        tagId: request.tagId,
+      );
+    });
+    ref
+        .read(taskLocationProvider.notifier)
+        .select(
+          request.projectId == 'inbox'
+              ? const TaskLocation.inbox()
+              : TaskLocation.project(request.projectId),
+        );
+    ref.read(mainTabProvider.notifier).select(MainTab.tasks);
+  }
+
   void _toggleTask(Task task) {
-    final completed = !task.completed;
+    final completing = !task.completed;
     if (task.occurrenceDate == null) {
       ref
           .read(taskControllerProvider.notifier)
-          .setCompleted(task.id, completed);
+          .setCompleted(task.id, completing);
     } else {
       ref
           .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(task.id, task.occurrenceDate!, completed);
+          .setOccurrenceCompleted(task.id, task.occurrenceDate!, completing);
     }
-    if (completed) {
+    if (completing) {
       showQhMessage(
         ScaffoldMessenger.of(context),
         '已完成“${task.title}”',
@@ -532,6 +1204,40 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     }
   }
 
+  void _skipOccurrenceFromRow(Task task) {
+    final occurrence = task.occurrenceDate;
+    if (occurrence == null) return;
+    ref.read(taskControllerProvider.notifier).setOccurrenceOverride(
+      task.id,
+      occurrence,
+      const {'deleted': true},
+    );
+    showQhMessage(
+      ScaffoldMessenger.of(context),
+      '已跳过本次',
+      actionLabel: '撤销',
+      onAction: () {
+        ref.read(taskControllerProvider.notifier).setOccurrenceOverride(
+          task.id,
+          occurrence,
+          {'deleted': null},
+        );
+      },
+    );
+  }
+
+  void _moveOverdueToToday(List<Task> tasks, DateTime today) {
+    if (tasks.isEmpty) return;
+    final controller = ref.read(taskControllerProvider.notifier);
+    final undo = controller.rescheduleTasksWithUndo(tasks, today);
+    showQhMessage(
+      ScaffoldMessenger.of(context),
+      '已将 ${tasks.length} 项任务顺延到今天',
+      actionLabel: '撤销',
+      onAction: () => controller.undoTaskSchedule(undo),
+    );
+  }
+
   void _deleteTask(Task task) {
     ref.read(taskControllerProvider.notifier).moveToTrash(task.id);
     showQhMessage(
@@ -544,210 +1250,116 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     );
   }
 
-  void _clearCompleted(List<Task> completed) {
-    if (completed.isEmpty) return;
-    final ids = completed.map((task) => task.id).toList(growable: false);
-    for (final id in ids) {
-      ref.read(taskControllerProvider.notifier).moveToTrash(id);
-    }
-    showQhMessage(
-      ScaffoldMessenger.of(context),
-      '已将 ${ids.length} 项已完成任务移到最近删除',
-      actionLabel: '撤销',
-      onAction: () {
-        for (final id in ids.reversed) {
-          ref.read(taskControllerProvider.notifier).restoreFromTrash(id);
-        }
-      },
-    );
-  }
-
-  void _showSortSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: QhSpacing.sm),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '排序方式',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-              ),
-              for (final sort in _TaskSort.values)
-                ListTile(
-                  leading: Icon(
-                    sort == _sort
-                        ? Symbols.radio_button_checked_rounded
-                        : Symbols.radio_button_unchecked_rounded,
-                    color: sort == _sort ? QhPalette.of(context).primary : null,
-                  ),
-                  title: Text(_sortLabel(sort)),
-                  onTap: () {
-                    setState(() => _sort = sort);
-                    Navigator.of(context).pop();
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _showTaskActions(Task task) {
-    final store = ref.read(taskControllerProvider);
-    final location = ref.read(taskLocationProvider);
-    final today = dateOnly(DateTime.now());
-    final plannedTasks = location.view == TaskView.today
-        ? resolveDayPlanTasks(
-            items: ref.read(organizerControllerProvider).dayPlanFor(today),
-            tasks: store.tasks,
-            date: today,
-          )
-        : const <Task>[];
-    final planOrder = {
-      for (var index = 0; index < plannedTasks.length; index++)
-        _taskKey(plannedTasks[index]): index,
-    };
-    final scoped = _filterAndSort(
-      _mergePlanned(_scopeTasks(store.tasks, location, today), plannedTasks),
-      query: _query,
-      sort: _sort,
-      planOrder: location.view == TaskView.today ? planOrder : null,
-    );
-    final visibleOpen = scoped
-        .where((item) => item.status == TaskStatus.open)
-        .toList(growable: false);
-    final sectionKey = _visibleSectionKey(location, today, task);
-    final siblings =
-        task.occurrenceDate != null || planOrder.containsKey(_taskKey(task))
-        ? const <Task>[]
-        : visibleOpen
-              .where(
-                (item) =>
-                    item.occurrenceDate == null &&
-                    item.projectId == task.projectId &&
-                    !planOrder.containsKey(_taskKey(item)) &&
-                    item.pinned == task.pinned &&
-                    _visibleSectionKey(location, today, item) == sectionKey,
-              )
-              .toList(growable: false);
-    final siblingIndex = siblings.indexWhere((item) => item.id == task.id);
-    void move(int delta) {
-      final target = siblingIndex + delta;
-      if (siblingIndex < 0 || target < 0 || target >= siblings.length) return;
-      ref
-          .read(taskControllerProvider.notifier)
-          .moveTaskRelative(task.id, siblings[target].id, before: delta < 0);
-    }
-
+    final palette = QhPalette.of(context);
     showModalBottomSheet<void>(
       context: context,
+      useSafeArea: true,
+      showDragHandle: false,
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(bottom: QhSpacing.sm),
+          padding: const EdgeInsets.fromLTRB(
+            QhSpacing.sm,
+            QhSpacing.xs,
+            QhSpacing.sm,
+            QhSpacing.sm,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    task.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.line,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Symbols.edit_rounded),
-                title: const Text('编辑任务'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  QhSpacing.md,
+                  QhSpacing.sm,
+                  QhSpacing.md,
+                  QhSpacing.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    if (task.occurrenceDate != null || task.repeats)
+                      Text(
+                        '重复任务',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: palette.mutedStrong),
+                      ),
+                  ],
+                ),
+              ),
+              if (!task.completed)
+                _QuickActionRow(
+                  icon: Symbols.push_pin_rounded,
+                  label: task.pinned ? '取消置顶' : '置顶任务',
+                  color: palette.primary,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    ref
+                        .read(taskControllerProvider.notifier)
+                        .setPinned(task.id, !task.pinned);
+                  },
+                ),
+              _QuickActionRow(
+                icon: Symbols.edit_rounded,
+                label: '编辑任务',
+                color: palette.ink,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _openTask(task);
                 },
               ),
-              ListTile(
-                leading: Icon(
-                  task.completed
-                      ? Symbols.undo_rounded
-                      : Symbols.check_circle_rounded,
+              if (task.occurrenceDate != null)
+                _QuickActionRow(
+                  icon: Symbols.skip_next_rounded,
+                  label: '跳过本次',
+                  color: palette.mutedStrong,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    final occurrence = task.occurrenceDate!;
+                    ref
+                        .read(taskControllerProvider.notifier)
+                        .setOccurrenceOverride(task.id, occurrence, {
+                          'deleted': true,
+                        });
+                    showQhMessage(
+                      ScaffoldMessenger.of(context),
+                      '已跳过本次',
+                      actionLabel: '撤销',
+                      onAction: () {
+                        ref
+                            .read(taskControllerProvider.notifier)
+                            .setOccurrenceOverride(task.id, occurrence, {
+                              'deleted': null,
+                            });
+                      },
+                    );
+                  },
                 ),
-                title: Text(task.completed ? '标记为未完成' : '完成任务'),
+              _QuickActionRow(
+                icon: Symbols.delete_outline_rounded,
+                label: task.occurrenceDate != null || task.repeats
+                    ? '删除重复系列'
+                    : '删除任务',
+                color: palette.highRed,
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _toggleTask(task);
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  task.pinned ? Symbols.keep_off_rounded : Symbols.keep_rounded,
-                ),
-                title: Text(task.pinned ? '取消置顶' : '置顶任务'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  ref
-                      .read(taskControllerProvider.notifier)
-                      .setPinned(task.id, !task.pinned);
-                },
-              ),
-              if (_sort == _TaskSort.manual) ...[
-                ListTile(
-                  enabled: siblingIndex > 0,
-                  leading: const Icon(Symbols.arrow_upward_rounded),
-                  title: const Text('上移'),
-                  onTap: siblingIndex > 0
-                      ? () {
-                          Navigator.of(sheetContext).pop();
-                          move(-1);
-                        }
-                      : null,
-                ),
-                ListTile(
-                  enabled:
-                      siblingIndex >= 0 && siblingIndex < siblings.length - 1,
-                  leading: const Icon(Symbols.arrow_downward_rounded),
-                  title: const Text('下移'),
-                  onTap: siblingIndex >= 0 && siblingIndex < siblings.length - 1
-                      ? () {
-                          Navigator.of(sheetContext).pop();
-                          move(1);
-                        }
-                      : null,
-                ),
-              ],
-              ListTile(
-                leading: Icon(
-                  Symbols.delete_rounded,
-                  color: QhPalette.of(context).highRed,
-                ),
-                title: Text(
-                  '删除任务',
-                  style: TextStyle(color: QhPalette.of(context).highRed),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _deleteTask(task);
+                  _confirmDeleteTask(task);
                 },
               ),
             ],
@@ -757,318 +1369,1092 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     );
   }
 
-  Object _visibleSectionKey(TaskLocation location, DateTime today, Task task) {
-    if (location.view == TaskView.upcoming ||
-        location.view == TaskView.all ||
-        location.view == TaskView.filter ||
-        _query.isNotEmpty) {
-      return task.dueDate == null
-          ? 'unscheduled'
-          : dateOnly(task.dueDate!).millisecondsSinceEpoch;
-    }
-    final overdue =
-        task.dueDate != null && dateOnly(task.dueDate!).isBefore(today);
-    return overdue ? 'overdue' : 'current';
-  }
-
-  List<Task> _scopeTasks(
-    List<Task> tasks,
-    TaskLocation location,
-    DateTime today,
-  ) {
-    final tomorrow = addCalendarDays(today, 1);
-    final horizon = addCalendarDays(today, 7);
-    if (location.view == TaskView.today) {
-      final projected = RecurrenceProjector.projectRange(
-        tasks,
-        start: addCalendarDays(today, -30),
-        end: today,
-      );
-      final nonRepeating = <Task>[];
-      final latestBySeries = <String, Task>{};
-      for (final task in projected) {
-        final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
-        if (due == null || due.isAfter(today)) continue;
-        if (task.completed && due != today) continue;
-        if (task.occurrenceDate == null) {
-          nonRepeating.add(task);
-        } else {
-          final previous = latestBySeries[task.id];
-          if (previous == null || task.dueDate!.isAfter(previous.dueDate!)) {
-            latestBySeries[task.id] = task;
-          }
-        }
-      }
-      return [...nonRepeating, ...latestBySeries.values];
-    }
-    if (location.view == TaskView.upcoming) {
-      return RecurrenceProjector.projectRange(
-        tasks,
-        start: tomorrow,
-        end: horizon,
-      ).where((task) => task.isOpen).toList(growable: false);
-    }
-    return tasks.where((task) {
-      final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
-      return switch (location.view) {
-        TaskView.today => false,
-        TaskView.inbox =>
-          task.projectId == 'inbox' &&
-              (!task.completed || due == today || due == null),
-        TaskView.upcoming => false,
-        TaskView.all => !task.completed || due != null,
-        TaskView.project => task.projectId == location.projectId,
-        TaskView.filter => true,
-      };
-    }).toList();
-  }
-
-  List<Task> _filterAndSort(
-    List<Task> tasks, {
-    required String query,
-    required _TaskSort sort,
-    Map<String, int>? planOrder,
-  }) {
-    final normalized = query.trim().toLowerCase();
-    final filtered = normalized.isEmpty
-        ? List<Task>.of(tasks)
-        : tasks.where((task) {
-            return task.title.toLowerCase().contains(normalized) ||
-                task.note.toLowerCase().contains(normalized) ||
-                task.labels.any(
-                  (label) => label.toLowerCase().contains(normalized),
-                );
-          }).toList();
-    filtered.sort((left, right) {
-      if (left.pinned != right.pinned) return left.pinned ? -1 : 1;
-      if (left.completed != right.completed) return left.completed ? 1 : -1;
-      final primary = switch (sort) {
-        _TaskSort.manual => _compareManual(left, right, planOrder),
-        _TaskSort.date => _compareDate(left, right),
-        _TaskSort.priority => _comparePriority(left, right),
-      };
-      if (primary != 0) return primary;
-      return left.id.compareTo(right.id);
-    });
-    return filtered;
-  }
-
-  int _compareManual(Task left, Task right, Map<String, int>? planOrder) {
-    if (planOrder != null) {
-      final leftPlan = planOrder[_taskKey(left)];
-      final rightPlan = planOrder[_taskKey(right)];
-      if (leftPlan != null && rightPlan != null) {
-        return leftPlan.compareTo(rightPlan);
-      }
-      if (leftPlan != null) return -1;
-      if (rightPlan != null) return 1;
-    }
-    final leftOrder = left.sortOrder == 0 ? 1 << 62 : left.sortOrder;
-    final rightOrder = right.sortOrder == 0 ? 1 << 62 : right.sortOrder;
-    final order = leftOrder.compareTo(rightOrder);
-    if (order != 0) return order;
-    return right.createdAt.compareTo(left.createdAt);
-  }
-
-  List<Task> _mergePlanned(List<Task> scoped, List<Task> planned) {
-    if (planned.isEmpty) return scoped;
-    final seen = planned.map(_taskKey).toSet();
-    return [
-      ...planned,
-      ...scoped.where((task) => !seen.contains(_taskKey(task))),
-    ];
-  }
-
-  String _taskKey(Task task) => '${task.id}:${task.occurrenceDate ?? ''}';
-
-  int _compareDate(Task left, Task right) {
-    if (left.dueDate == null && right.dueDate == null) {
-      return _comparePriority(left, right);
-    }
-    if (left.dueDate == null) return 1;
-    if (right.dueDate == null) return -1;
-    final date = left.dueDate!.compareTo(right.dueDate!);
-    if (date != 0) return date;
-    final time = (left.dueTimeMinutes ?? 1440).compareTo(
-      right.dueTimeMinutes ?? 1440,
+  Future<void> _confirmDeleteTask(Task task) async {
+    final repeatingSeries = task.occurrenceDate != null || task.repeats;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(repeatingSeries ? '删除重复系列？' : '删除任务？'),
+        content: Text(
+          repeatingSeries
+              ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
+              : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: QhPalette.of(context).highRed,
+            ),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
     );
-    if (time != 0) return time;
-    return _comparePriority(left, right);
+    if (confirmed == true && mounted) _deleteTask(task);
   }
 
-  int _comparePriority(Task left, Task right) {
-    final priority = right.priority.index.compareTo(left.priority.index);
-    if (priority != 0) return priority;
-    return _compareDateWithoutPriority(left, right);
+  Future<void> _showSortDialog(
+    BuildContext context, {
+    required bool manualAllowed,
+    required _TaskSort selected,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('排序方式'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final sort in _TaskSort.values)
+              if (manualAllowed || sort != _TaskSort.manual)
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    setState(() => _sort = sort);
+                    ref
+                        .read(sharedPreferencesProvider)
+                        .setString('tasks.sort_mode', sort.name);
+                    Navigator.of(dialogContext).pop();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _sortLabel(sort),
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                        ),
+                        if (sort == selected)
+                          Icon(
+                            Symbols.check_rounded,
+                            size: 18,
+                            color: QhPalette.of(context).primary,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('完成'),
+          ),
+        ],
+      ),
+    );
   }
 
-  int _compareDateWithoutPriority(Task left, Task right) {
-    if (left.dueDate == null) return right.dueDate == null ? 0 : 1;
-    if (right.dueDate == null) return -1;
-    return left.dueDate!.compareTo(right.dueDate!);
-  }
-
-  String _openGroupTitle(TaskLocation location, TaskStoreState store) {
-    return switch (location.view) {
-      TaskView.today => '今天',
-      TaskView.inbox => '收集箱',
-      TaskView.all => '待完成',
-      TaskView.upcoming => '未来',
-      TaskView.project => store.project(location.projectId ?? 'inbox').name,
-      TaskView.filter => '筛选结果',
-    };
-  }
-
-  String _emptyTitle(TaskLocation location) {
-    return switch (location.view) {
-      TaskView.today => '今天很清净',
-      TaskView.inbox => '收集箱是空的',
-      TaskView.upcoming => '未来七天没有安排',
-      TaskView.all => '还没有任务',
-      TaskView.project => '这个清单还没有任务',
-      TaskView.filter => '没有匹配的任务',
-    };
+  Future<void> _openFilterSheet(
+    BuildContext context, {
+    required TaskLocation location,
+    required SavedTaskFilter? activeFilter,
+    required TaskStoreState store,
+    required OrganizerStoreState organizer,
+  }) async {
+    final inboxOnly = location.view == TaskView.inbox;
+    final initial =
+        activeFilter?.criteria ??
+        (inboxOnly
+            ? _criteria(_inboxCriteria, projectId: 'inbox')
+            : _effectiveCriteria(location));
+    final result = await showModalBottomSheet<TaskFilterCriteria>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      isDismissible: false,
+      builder: (sheetContext) => _TaskFilterSheet(
+        title: activeFilter != null
+            ? '编辑筛选器'
+            : inboxOnly
+            ? '筛选任务'
+            : '筛选任务',
+        initial: initial,
+        inboxOnly: inboxOnly,
+        fixedProjectId: location.view == TaskView.project
+            ? location.projectId
+            : null,
+        fixedCategoryId: location.view == TaskView.category
+            ? location.categoryId
+            : null,
+        allowProject:
+            location.view == TaskView.all ||
+            location.view == TaskView.category ||
+            location.view == TaskView.filter,
+        store: store,
+        organizer: organizer,
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (activeFilter != null) {
+      ref
+          .read(organizerControllerProvider.notifier)
+          .saveFilter(
+            id: activeFilter.id,
+            name: activeFilter.name,
+            criteria: result,
+          );
+      return;
+    }
+    setState(() {
+      if (location.view == TaskView.inbox) {
+        _inboxCriteria = result;
+      } else {
+        _listCriteria = result;
+      }
+    });
   }
 
   String _sortLabel(_TaskSort sort) {
     return switch (sort) {
-      _TaskSort.manual => '手动',
       _TaskSort.date => '日期',
       _TaskSort.priority => '优先级',
+      _TaskSort.created => '创建时间',
+      _TaskSort.title => '标题',
+      _TaskSort.manual => '手动排序',
     };
-  }
-
-  String _todayLabel(DateTime today) {
-    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    return '${today.month}月${today.day}日 ${weekdays[today.weekday - 1]}';
   }
 }
 
-class _TaskGroupCard extends StatelessWidget {
-  const _TaskGroupCard({
+class _TaskOverflowMenu extends StatelessWidget {
+  const _TaskOverflowMenu({
+    required this.location,
+    required this.activeFilter,
+    required this.filterSummary,
+    required this.sort,
+    required this.searchOpen,
+    required this.onStartSelection,
+    required this.onWeeklyReview,
+    required this.onFilter,
+    required this.onTemplates,
+    required this.onSaveTemplate,
+    required this.onSort,
+  });
+
+  final TaskLocation location;
+  final SavedTaskFilter? activeFilter;
+  final String filterSummary;
+  final _TaskSort sort;
+  final bool searchOpen;
+  final VoidCallback? onStartSelection;
+  final VoidCallback onWeeklyReview;
+  final VoidCallback? onFilter;
+  final VoidCallback? onTemplates;
+  final VoidCallback? onSaveTemplate;
+  final VoidCallback onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 4),
+      menuChildren: [
+        if (location.view == TaskView.today && !searchOpen)
+          MenuItemButton(
+            onPressed: onWeeklyReview,
+            leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
+            child: const Text('每周回顾'),
+          ),
+        if (onFilter != null && !searchOpen) ...[
+          const Divider(height: 1),
+          MenuItemButton(
+            onPressed: onFilter,
+            leadingIcon: const Icon(Symbols.filter_alt_rounded, size: 20),
+            child: Row(
+              children: [
+                Text(activeFilter != null ? '编辑筛选器' : '筛选'),
+                const SizedBox(width: QhSpacing.sm),
+                Text(
+                  filterSummary,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: QhPalette.of(context).mutedStrong,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onTemplates != null)
+            MenuItemButton(
+              onPressed: onTemplates,
+              leadingIcon: const Icon(Symbols.folder_open_rounded, size: 20),
+              child: const Text('清单模板'),
+            ),
+          if (onSaveTemplate != null)
+            MenuItemButton(
+              onPressed: onSaveTemplate,
+              leadingIcon: const Icon(Symbols.add_rounded, size: 20),
+              child: const Text('保存为模板'),
+            ),
+        ],
+        const Divider(height: 1),
+        MenuItemButton(
+          onPressed: onStartSelection,
+          leadingIcon: const Icon(Symbols.checklist_rounded, size: 20),
+          child: const Text('多选任务'),
+        ),
+        const Divider(height: 1),
+        MenuItemButton(
+          onPressed: onSort,
+          leadingIcon: const Icon(Symbols.sort_rounded, size: 20),
+          child: Row(
+            children: [
+              const Text('排序方式'),
+              const SizedBox(width: QhSpacing.sm),
+              Text(
+                switch (sort) {
+                  _TaskSort.date => '日期',
+                  _TaskSort.priority => '优先级',
+                  _TaskSort.created => '创建时间',
+                  _TaskSort.title => '标题',
+                  _TaskSort.manual => '手动排序',
+                },
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: QhPalette.of(context).mutedStrong,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        tooltip: '更多操作',
+        onPressed: () {
+          if (controller.isOpen) {
+            controller.close();
+          } else {
+            controller.open();
+          }
+        },
+        icon: const Icon(Symbols.more_vert_rounded),
+      ),
+    );
+  }
+}
+
+class _TodaySummaryRow extends StatelessWidget {
+  const _TodaySummaryRow({
+    required this.dateLabel,
+    required this.pendingCount,
+    required this.onPlan,
+  });
+
+  final String dateLabel;
+  final int pendingCount;
+  final VoidCallback onPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(QhSpacing.lg, 0, QhSpacing.xs, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: QhSpacing.sm,
+              runSpacing: QhSpacing.xxs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  dateLabel,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelLarge?.copyWith(color: palette.mutedStrong),
+                ),
+                Text(
+                  '$pendingCount 项待完成',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelMedium?.copyWith(color: palette.muted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onPlan, child: const Text('安排今天')),
+        ],
+      ),
+    );
+  }
+}
+
+class _InboxFilterRail extends StatelessWidget {
+  const _InboxFilterRail({
+    required this.summary,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String summary;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return SizedBox(
+      height: 46,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: QhSpacing.sm),
+          child: Material(
+            color: active ? palette.primarySoft : palette.canvas,
+            borderRadius: BorderRadius.circular(QhRadii.md),
+            child: InkWell(
+              key: const ValueKey('inbox-filter-chip'),
+              borderRadius: BorderRadius.circular(QhRadii.md),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: QhSpacing.sm,
+                  vertical: QhSpacing.xs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Symbols.tune_rounded,
+                      size: 16,
+                      color: palette.primary,
+                    ),
+                    const SizedBox(width: QhSpacing.xs),
+                    Text(
+                      '筛选 · $summary',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelLarge?.copyWith(color: palette.primary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchOrganizationGroup extends StatelessWidget {
+  const _SearchOrganizationGroup({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        QhSpacing.md,
+        0,
+        QhSpacing.md,
+        QhSpacing.xs,
+      ),
+      child: Material(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(QhRadii.section),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            QhGroupHeading(
+              title: title,
+              count: children.length,
+              dotColor: palette.primary,
+            ),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchOrganizationRow extends StatelessWidget {
+  const _SearchOrganizationRow({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: QhControl.minTouch),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: palette.primary),
+              const SizedBox(width: QhSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: palette.mutedStrong,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Icon(
+                Symbols.chevron_right_rounded,
+                size: 18,
+                color: palette.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskGroupSection extends StatelessWidget {
+  const _TaskGroupSection({
     required this.title,
     required this.dotColor,
     required this.tasks,
     required this.store,
+    required this.organizer,
     required this.today,
-    required this.onTap,
+    required this.tagNames,
+    required this.onOpen,
     required this.onToggle,
-    required this.onDelete,
     required this.onLongPress,
-    this.onReorder,
-    this.countOverride,
+    this.onSkipTask,
+    required this.selecting,
+    required this.selectedKeys,
+    required this.onToggleSelection,
+    this.groupDate,
+    this.emptyText,
+    this.actionLabel,
+    this.onAction,
+    this.expanded,
     this.onToggleExpanded,
-    this.showDate = true,
+    this.count,
+    this.headerInCard = true,
+    this.onReorder,
+    this.onMoveRelative,
   });
 
   final String title;
   final Color dotColor;
   final List<Task> tasks;
   final TaskStoreState store;
+  final OrganizerStoreState organizer;
   final DateTime today;
-  final ValueChanged<Task> onTap;
+  final Map<String, String> tagNames;
+  final ValueChanged<Task> onOpen;
   final ValueChanged<Task> onToggle;
-  final ValueChanged<Task> onDelete;
   final ValueChanged<Task> onLongPress;
-  final ValueChanged<List<String>>? onReorder;
-  final int? countOverride;
+  final ValueChanged<Task>? onSkipTask;
+  final bool selecting;
+  final Set<String> selectedKeys;
+  final ValueChanged<Task> onToggleSelection;
+  final String? groupDate;
+  final String? emptyText;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final bool? expanded;
   final VoidCallback? onToggleExpanded;
-  final bool showDate;
+  final int? count;
+  final bool headerInCard;
+  final ValueChanged<List<String>>? onReorder;
+  final void Function(Task task, Task target, bool before)? onMoveRelative;
 
   @override
   Widget build(BuildContext context) {
-    Widget rowFor(Task task, {bool draggable = false, int? index}) {
+    final palette = QhPalette.of(context);
+    Widget rowFor(Task task, {bool handle = false, int? index}) {
       final row = TaskRow(
+        key: ValueKey('task-row-${task.id}-${task.occurrenceDate ?? ''}'),
         task: task,
         category: store.category(task.categoryId),
         today: today,
-        onTap: () => onTap(task),
-        onToggle: () => onToggle(task),
-        onDelete: () => onDelete(task),
-        onLongPress: () => onLongPress(task),
-        showDate: showDate,
+        groupDate: groupDate,
+        tagNames: tagNames,
+        kanbanLabel: _kanbanLabel(organizer, task),
+        kanbanColor: task.kanbanColumnId.isEmpty
+            ? null
+            : _kanbanColor(organizer, task),
+        selecting: selecting,
+        selected: selectedKeys.contains(taskSelectionKey(task)),
+        onTap: () => selecting ? onToggleSelection(task) : onOpen(task),
+        onToggle: () => selecting ? onToggleSelection(task) : onToggle(task),
+        onLongPress: () =>
+            selecting ? onToggleSelection(task) : onLongPress(task),
+        onSkipInstance: task.occurrenceDate != null && onSkipTask != null
+            ? () => onSkipTask!(task)
+            : null,
+        showDate: true,
       );
-      return draggable && index != null
-          ? ReorderableDelayedDragStartListener(index: index, child: row)
-          : row;
+      if (!handle || index == null) return row;
+      final canMoveUp = index > 0;
+      final canMoveDown = index < tasks.length - 1;
+      return Row(
+        children: [
+          Expanded(child: row),
+          Semantics(
+            button: true,
+            label: '拖动排序',
+            customSemanticsActions: {
+              if (canMoveUp)
+                const CustomSemanticsAction(label: '上移'): () =>
+                    onMoveRelative?.call(task, tasks[index - 1], true),
+              if (canMoveDown)
+                const CustomSemanticsAction(label: '下移'): () =>
+                    onMoveRelative?.call(task, tasks[index + 1], false),
+            },
+            child: ReorderableDragStartListener(
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 10, 12),
+                child: Icon(
+                  Symbols.drag_indicator_rounded,
+                  size: 20,
+                  color: palette.mutedStrong,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
     }
 
-    final heading = InkWell(
-      onTap: onToggleExpanded,
-      child: QhGroupHeading(
-        title: title,
-        count: countOverride ?? tasks.length,
-        dotColor: dotColor,
-        trailing: onToggleExpanded == null
-            ? null
-            : Icon(
-                tasks.isEmpty
-                    ? Symbols.expand_more_rounded
-                    : Symbols.expand_less_rounded,
-                size: 20,
-                color: QhPalette.of(context).muted,
-              ),
-      ),
+    final heading = QhGroupHeading(
+      title: title,
+      count: count ?? tasks.length,
+      dotColor: dotColor,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      expanded: expanded,
+      onToggle: onToggleExpanded,
     );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.md,
-        0,
-        QhSpacing.md,
-        QhSpacing.sm,
-      ),
-      child: Material(
-        color: QhPalette.of(context).surface,
-        borderRadius: BorderRadius.circular(QhRadii.lg),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    Widget content;
+    if (expanded == false) {
+      content = const SizedBox.shrink();
+    } else if (tasks.isEmpty) {
+      content = Padding(
+        padding: EdgeInsets.zero,
+        child: Material(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(QhRadii.section),
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.editorDocument,
+                vertical: 22,
+              ),
+              child: Text(
+                emptyText ?? '当前没有待办任务',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (onReorder != null) {
+      content = Padding(
+        padding: EdgeInsets.zero,
+        child: Material(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(QhRadii.section),
+          clipBehavior: Clip.antiAlias,
+          child: ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: tasks.length,
+            onReorder: (oldIndex, newIndex) {
+              var adjusted = newIndex > oldIndex ? newIndex - 1 : newIndex;
+              adjusted = adjusted.clamp(0, tasks.length - 1);
+              if (adjusted == oldIndex) return;
+              final moved = tasks[oldIndex];
+              if (onMoveRelative != null) {
+                final reordered = [...tasks]
+                  ..removeAt(oldIndex)
+                  ..insert(adjusted, moved);
+                final group = manualTaskGroup(moved);
+                Task? previous;
+                Task? next;
+                for (var index = adjusted - 1; index >= 0; index--) {
+                  if (manualTaskGroup(reordered[index]) == group) {
+                    previous = reordered[index];
+                    break;
+                  }
+                }
+                for (
+                  var index = adjusted + 1;
+                  index < reordered.length;
+                  index++
+                ) {
+                  if (manualTaskGroup(reordered[index]) == group) {
+                    next = reordered[index];
+                    break;
+                  }
+                }
+                if (previous != null) {
+                  onMoveRelative!(moved, previous, false);
+                } else if (next != null) {
+                  onMoveRelative!(moved, next, true);
+                }
+                return;
+              }
+              final groupIds = tasks
+                  .map((task) => task.id)
+                  .toList(growable: true);
+              final movedId = groupIds.removeAt(oldIndex);
+              groupIds.insert(adjusted, movedId);
+              onReorder!(groupIds);
+            },
+            itemBuilder: (context, index) => Column(
+              key: ValueKey(
+                'reorder-${tasks[index].id}-${tasks[index].occurrenceDate ?? ''}',
+              ),
+              mainAxisSize: MainAxisSize.min,
+              children: [rowFor(tasks[index], handle: true, index: index)],
+            ),
+          ),
+        ),
+      );
+    } else {
+      content = QhSectionCard(
+        margin: EdgeInsets.zero,
+        showDividers: false,
+        children: [for (final task in tasks) rowFor(task)],
+      );
+    }
+    if (headerInCard) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+        child: Material(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(QhRadii.section),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [heading, if (expanded != false) content],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heading,
+        if (expanded != false)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+            child: content,
+          ),
+      ],
+    );
+  }
+
+  String _kanbanLabel(OrganizerStoreState organizer, Task task) {
+    if (task.kanbanColumnId.isEmpty) return '';
+    final columns = organizer.columnsFor(task.projectId);
+    final column = columns
+        .where((item) => item.id == task.kanbanColumnId)
+        .firstOrNull;
+    return column?.name ??
+        switch (task.kanbanColumnId) {
+          'doing' => '进行中',
+          'short_term' => '短期',
+          'long_term' => '长期',
+          'completed' => '已完成',
+          'abandoned' => '放弃',
+          _ => task.kanbanColumnId,
+        };
+  }
+
+  Color _kanbanColor(OrganizerStoreState organizer, Task task) {
+    final columns = organizer.columnsFor(task.projectId);
+    final column = columns
+        .where((item) => item.id == task.kanbanColumnId)
+        .firstOrNull;
+    if (column != null && column.color.isNotEmpty) {
+      return colorFromHex(column.color, fallback: QhColors.qinghuiPrimary);
+    }
+    return task.kanbanColumnId == 'abandoned'
+        ? const Color(0xFF7F8C8D)
+        : QhColors.qinghuiPrimary;
+  }
+}
+
+class _QuickActionRow extends StatelessWidget {
+  const _QuickActionRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
           children: [
-            heading,
-            if (tasks.isNotEmpty && onReorder != null)
-              ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: tasks.length,
-                onReorder: (oldIndex, newIndex) {
-                  if (newIndex > oldIndex) newIndex -= 1;
-                  if (oldIndex == newIndex) return;
-                  final ids = tasks.map((task) => task.id).toList();
-                  final moved = ids.removeAt(oldIndex);
-                  ids.insert(newIndex, moved);
-                  onReorder!(ids);
-                },
-                itemBuilder: (context, index) {
-                  final task = tasks[index];
-                  return Column(
-                    key: ValueKey('reorder-task-${task.id}'),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (index > 0)
-                        Divider(
-                          height: 1,
-                          indent: 64,
-                          color: QhPalette.of(context).line,
-                        ),
-                      rowFor(task, draggable: true, index: index),
-                    ],
-                  );
-                },
-              )
-            else if (tasks.isNotEmpty)
-              for (var index = 0; index < tasks.length; index++) ...[
-                if (index > 0)
-                  Divider(
-                    height: 1,
-                    indent: 64,
-                    color: QhPalette.of(context).line,
-                  ),
-                rowFor(tasks[index]),
-              ],
+            Icon(icon, size: 21, color: color),
+            const SizedBox(width: 13),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TaskFilterSheet extends StatefulWidget {
+  const _TaskFilterSheet({
+    required this.title,
+    required this.initial,
+    required this.inboxOnly,
+    required this.fixedProjectId,
+    required this.fixedCategoryId,
+    required this.allowProject,
+    required this.store,
+    required this.organizer,
+  });
+
+  final String title;
+  final TaskFilterCriteria initial;
+  final bool inboxOnly;
+  final String? fixedProjectId;
+  final String? fixedCategoryId;
+  final bool allowProject;
+  final TaskStoreState store;
+  final OrganizerStoreState organizer;
+
+  @override
+  State<_TaskFilterSheet> createState() => _TaskFilterSheetState();
+}
+
+class _TaskFilterSheetState extends State<_TaskFilterSheet> {
+  late String _projectId;
+  late String _categoryId;
+  late String _tagId;
+  late String _priority;
+  late TaskFilterDateScope _dateScope;
+  late bool _includeCompleted;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    _projectId = widget.inboxOnly
+        ? 'inbox'
+        : widget.fixedProjectId ?? initial.projectId;
+    _categoryId = widget.fixedCategoryId ?? initial.categoryId;
+    _tagId = initial.tagId;
+    _priority = initial.priority;
+    _dateScope = initial.dateScope;
+    _includeCompleted = initial.includeCompleted;
+  }
+
+  TaskFilterCriteria get _criteria => TaskFilterCriteria(
+    projectId: _projectId,
+    categoryId: _categoryId,
+    tagId: _tagId,
+    priority: _priority,
+    dateScope: _dateScope,
+    includeCompleted: _includeCompleted,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final tags = widget.organizer.tags
+        .where(
+          (tag) =>
+              !tag.deleted &&
+              (_projectId == TaskFilterCriteria.all ||
+                  tag.projectId == _projectId),
+        )
+        .toList(growable: false);
+    final projects = widget.store.projects;
+    final categories = widget.store.categories;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.84,
+        child: Column(
+          children: [
+            const SizedBox(height: QhSpacing.xs),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: palette.line,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.lg,
+                QhSpacing.xs,
+                QhSpacing.xs,
+                QhSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭筛选',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Symbols.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: palette.line),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  QhSpacing.lg,
+                  QhSpacing.md,
+                  QhSpacing.lg,
+                  QhSpacing.md,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.allowProject && !widget.inboxOnly) ...[
+                      _FilterSection(
+                        title: '清单',
+                        children: [
+                          ChoiceChip(
+                            label: const Text('全部'),
+                            selected: _projectId == TaskFilterCriteria.all,
+                            onSelected: (_) => setState(() {
+                              _projectId = TaskFilterCriteria.all;
+                              _tagId = TaskFilterCriteria.all;
+                            }),
+                          ),
+                          for (final project in projects)
+                            ChoiceChip(
+                              label: Text(project.name),
+                              selected: _projectId == project.id,
+                              onSelected: (_) => setState(() {
+                                _projectId = project.id;
+                                if (_tagId != TaskFilterCriteria.all &&
+                                    !widget.organizer.tags.any(
+                                      (tag) =>
+                                          tag.id == _tagId &&
+                                          tag.projectId == project.id,
+                                    )) {
+                                  _tagId = TaskFilterCriteria.all;
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    if (widget.fixedCategoryId == null) ...[
+                      _FilterSection(
+                        title: '分类',
+                        children: [
+                          ChoiceChip(
+                            label: const Text('全部'),
+                            selected: _categoryId == TaskFilterCriteria.all,
+                            onSelected: (_) => setState(
+                              () => _categoryId = TaskFilterCriteria.all,
+                            ),
+                          ),
+                          for (final category in categories)
+                            ChoiceChip(
+                              avatar: Text(category.icon),
+                              label: Text(category.name),
+                              selected: _categoryId == category.id,
+                              onSelected: (_) =>
+                                  setState(() => _categoryId = category.id),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    _FilterSection(
+                      title: '标签',
+                      children: [
+                        ChoiceChip(
+                          label: const Text('全部'),
+                          selected: _tagId == TaskFilterCriteria.all,
+                          onSelected: (_) =>
+                              setState(() => _tagId = TaskFilterCriteria.all),
+                        ),
+                        for (final tag in tags)
+                          ChoiceChip(
+                            label: Text('#${tag.name}'),
+                            selected: _tagId == tag.id,
+                            onSelected: (_) => setState(() => _tagId = tag.id),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _FilterSection(
+                      title: '优先级',
+                      children: [
+                        ChoiceChip(
+                          label: const Text('全部'),
+                          selected: _priority == TaskFilterCriteria.all,
+                          onSelected: (_) => setState(
+                            () => _priority = TaskFilterCriteria.all,
+                          ),
+                        ),
+                        for (final priority in TaskPriority.values)
+                          ChoiceChip(
+                            label: Text(priority.label),
+                            selected: _priority == priority.wireValue,
+                            onSelected: (_) =>
+                                setState(() => _priority = priority.wireValue),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _FilterSection(
+                      title: '日期',
+                      children: [
+                        for (final scope in TaskFilterDateScope.values)
+                          ChoiceChip(
+                            label: Text(scope.label),
+                            selected: _dateScope == scope,
+                            onSelected: (_) =>
+                                setState(() => _dateScope = scope),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: QhSpacing.xs),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('显示已完成'),
+                      value: _includeCompleted,
+                      onChanged: (value) =>
+                          setState(() => _includeCompleted = value),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, color: palette.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.md,
+                QhSpacing.xs,
+                QhSpacing.md,
+                QhSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _projectId = widget.inboxOnly
+                          ? 'inbox'
+                          : widget.fixedProjectId ?? TaskFilterCriteria.all;
+                      _categoryId =
+                          widget.fixedCategoryId ?? TaskFilterCriteria.all;
+                      _tagId = TaskFilterCriteria.all;
+                      _priority = TaskFilterCriteria.all;
+                      _dateScope = TaskFilterDateScope.all;
+                      _includeCompleted = false;
+                    }),
+                    child: const Text('重置'),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                  const SizedBox(width: QhSpacing.xs),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(_criteria),
+                    child: const Text('应用'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterSection extends StatelessWidget {
+  const _FilterSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: QhSpacing.xs),
+        Wrap(
+          spacing: QhSpacing.xs,
+          runSpacing: QhSpacing.xs,
+          children: children,
+        ),
+      ],
     );
   }
 }

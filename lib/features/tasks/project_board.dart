@@ -11,8 +11,12 @@ import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/board.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/recurrence.dart';
+import 'task_row.dart';
 
-class ProjectBoard extends ConsumerWidget {
+enum _RepeatScope { series, occurrence }
+
+class ProjectBoard extends ConsumerStatefulWidget {
   const ProjectBoard({
     super.key,
     required this.projectId,
@@ -29,33 +33,335 @@ class ProjectBoard extends ConsumerWidget {
   final ValueChanged<Task> onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectBoard> createState() => _ProjectBoardState();
+}
+
+class _ProjectBoardState extends ConsumerState<ProjectBoard> {
+  bool _busy = false;
+
+  Task? _currentTask(String id) {
+    return ref
+        .read(taskControllerProvider)
+        .tasks
+        .where((task) => task.id == id)
+        .firstOrNull;
+  }
+
+  String _effectiveColumn(Task task) {
+    if (task.completed) return 'completed';
+    if (task.status == TaskStatus.cancelled) return 'abandoned';
+    return task.kanbanColumnId;
+  }
+
+  String _columnLabel(String columnId, List<BoardColumn> columns) {
+    if (columnId.isEmpty) return '待办';
+    for (final column in columns) {
+      if (column.id == columnId) return column.name;
+    }
+    return switch (columnId) {
+      'completed' => '已完成',
+      'abandoned' => '放弃',
+      _ => columnId,
+    };
+  }
+
+  Future<void> _runExclusive(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggle(Task task, List<BoardColumn> columns) {
+    final target = task.completed ? '' : 'completed';
+    return _runExclusive(() => _moveTaskLocked(task, target, columns));
+  }
+
+  Future<void> _chooseColumn(Task task, List<BoardColumn> columns) {
+    return _runExclusive(() async {
+      final currentId = taskBoardColumnId(task);
+      final selected = await showModalBottomSheet<BoardColumn>(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: QhSpacing.sm),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.md,
+                    QhSpacing.sm,
+                    QhSpacing.md,
+                    QhSpacing.xs,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '移动到列',
+                      style: Theme.of(sheetContext).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                for (final column in columns)
+                  ListTile(
+                    leading: Icon(
+                      column.id == currentId
+                          ? Symbols.radio_button_checked_rounded
+                          : Symbols.radio_button_unchecked_rounded,
+                      color: column.id == currentId
+                          ? QhPalette.of(sheetContext).primary
+                          : null,
+                    ),
+                    title: Text(column.name),
+                    onTap: () => Navigator.of(sheetContext).pop(column),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (selected == null || selected.id == currentId || !mounted) return;
+      await _moveTaskLocked(task, selected.id, columns);
+    });
+  }
+
+  Future<void> _moveTaskLocked(
+    Task task,
+    String columnId,
+    List<BoardColumn> columns,
+  ) async {
+    if (task.occurrenceDate != null) {
+      await _applyOccurrence(task, task.occurrenceDate!, columnId, columns);
+      return;
+    }
+    if (!task.repeats) {
+      await _applyWholeSeries(task, columnId, columns);
+      return;
+    }
+    final scope = await _askRepeatScope();
+    if (scope == null || !mounted) return;
+    if (scope == _RepeatScope.series) {
+      await _applyWholeSeries(task, columnId, columns);
+      return;
+    }
+    final occurrenceDate = await _pickOccurrenceDate(task);
+    if (occurrenceDate == null || !mounted) return;
+    await _applyOccurrence(task, isoDate(occurrenceDate), columnId, columns);
+  }
+
+  Future<_RepeatScope?> _askRepeatScope() {
+    return showDialog<_RepeatScope>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('移动重复任务'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_RepeatScope.occurrence),
+              child: const Text('选择本次实例'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_RepeatScope.series),
+              child: const Text('整个系列'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<DateTime?> _pickOccurrenceDate(Task task) async {
+    final anchor = task.dueDate == null
+        ? dateOnly(widget.today)
+        : dateOnly(task.dueDate!);
+    final configuredUntil = task.repeatUntil != null
+        ? dateOnly(task.repeatUntil!)
+        : task.repeatConfig['endType'] == 'date'
+        ? parseIsoDate(task.repeatConfig['endDate'] as String?)
+        : null;
+    final lastDate =
+        configuredUntil != null && !configuredUntil.isBefore(anchor)
+        ? configuredUntil
+        : DateTime(2100, 12, 31);
+    var initialDate = dateOnly(DateTime.now());
+    if (initialDate.isBefore(anchor)) initialDate = anchor;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: anchor,
+      lastDate: lastDate,
+      helpText: '选择重复实例的原日期',
+    );
+    return picked == null ? null : dateOnly(picked);
+  }
+
+  Future<void> _applyWholeSeries(
+    Task task,
+    String columnId,
+    List<BoardColumn> columns,
+  ) async {
+    final current = _currentTask(task.id) ?? task;
+    final before = current;
+    final now = DateTime.now().toUtc();
+    final Task updated;
+    if (columnId == 'completed') {
+      updated = current.copyWith(
+        status: TaskStatus.completed,
+        completedAt: now,
+        kanbanColumnId: '',
+        updatedAt: now,
+      );
+    } else if (columnId == 'abandoned') {
+      updated = current.copyWith(
+        status: TaskStatus.cancelled,
+        completedAt: null,
+        kanbanColumnId: '',
+        updatedAt: now,
+      );
+    } else {
+      updated = current.copyWith(
+        status: TaskStatus.open,
+        completedAt: null,
+        kanbanColumnId: columnId,
+        updatedAt: now,
+      );
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    container.read(taskControllerProvider.notifier).saveTask(updated);
+    if (!mounted) return;
+    showQhMessage(
+      messenger,
+      '已移到「${_columnLabel(columnId, columns)}」',
+      actionLabel: '撤销',
+      onAction: () {
+        final latest = container
+            .read(taskControllerProvider)
+            .tasks
+            .where((item) => item.id == current.id)
+            .firstOrNull;
+        if (latest == null ||
+            latest.status != updated.status ||
+            latest.kanbanColumnId != updated.kanbanColumnId) {
+          showQhMessage(messenger, '卡片已再次移动，无法撤销');
+          return;
+        }
+        container
+            .read(taskControllerProvider.notifier)
+            .saveTask(
+              latest.copyWith(
+                status: before.status,
+                completedAt: before.completedAt,
+                kanbanColumnId: before.kanbanColumnId,
+                updatedAt: DateTime.now().toUtc(),
+              ),
+            );
+      },
+    );
+  }
+
+  Future<void> _applyOccurrence(
+    Task task,
+    String originalDate,
+    String columnId,
+    List<BoardColumn> columns,
+  ) async {
+    final current = _currentTask(task.id) ?? task;
+    final parsedDate = parseIsoDate(originalDate);
+    if (parsedDate == null) return;
+    final occurrence = RecurrenceProjector.occurrenceAt(current, parsedDate);
+    if (occurrence == null || occurrence.projectId != widget.projectId) {
+      showQhMessage(ScaffoldMessenger.of(context), '这一天没有可移动的重复实例');
+      return;
+    }
+    final beforeColumn = _effectiveColumn(occurrence);
+    if (beforeColumn == columnId) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    container
+        .read(taskControllerProvider.notifier)
+        .moveOccurrenceToColumn(current.id, originalDate, columnId);
+    if (!mounted) return;
+    showQhMessage(
+      messenger,
+      '已移到「${_columnLabel(columnId, columns)}」',
+      actionLabel: '撤销',
+      onAction: () {
+        final latest = container
+            .read(taskControllerProvider)
+            .tasks
+            .where((item) => item.id == current.id)
+            .firstOrNull;
+        if (latest == null) return;
+        final nowOccurrence = RecurrenceProjector.occurrenceAt(
+          latest,
+          parsedDate,
+        );
+        if (nowOccurrence == null) return;
+        if (_effectiveColumn(nowOccurrence) != columnId) {
+          showQhMessage(messenger, '卡片已再次移动，无法撤销');
+          return;
+        }
+        container
+            .read(taskControllerProvider.notifier)
+            .moveOccurrenceToColumn(latest.id, originalDate, beforeColumn);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final organizer = ref.watch(organizerControllerProvider);
-    final columns = visibleBoardColumns(organizer.columnsFor(projectId));
-    final groups = buildBoardGroups(tasks, columns);
+    final columns = visibleBoardColumns(organizer.columnsFor(widget.projectId));
+    final groups = buildBoardGroups(widget.tasks, columns);
     final palette = QhPalette.of(context);
+    final tagNames = {
+      for (final tag in organizer.tags)
+        if (!tag.deleted) tag.id: tag.name,
+    };
+    final sections = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final children = [
+      for (final group in groups)
+        _BoardColumn(
+          group: group,
+          vertical: sections,
+          store: widget.store,
+          today: widget.today,
+          tagNames: tagNames,
+          palette: palette,
+          onOpen: widget.onOpen,
+          onToggle: (task) => _toggle(task, columns),
+          onChooseColumn: (task) => _chooseColumn(task, columns),
+          onDropTask: (task) => _runExclusive(
+            () => _moveTaskLocked(task, group.column.id, columns),
+          ),
+        ),
+    ];
     return ListView(
-      key: PageStorageKey('project-board-$projectId'),
-      scrollDirection: Axis.horizontal,
+      key: PageStorageKey('project-board-${widget.projectId}'),
+      scrollDirection: sections ? Axis.vertical : Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
         QhSpacing.xs,
         QhSpacing.md,
         112,
       ),
-      children: [
-        for (final group in groups)
-          _BoardColumn(
-            group: group,
-            columns: columns,
-            store: store,
-            today: today,
-            palette: palette,
-            onOpen: onOpen,
-            onChooseColumn: (task) =>
-                _chooseColumn(context, ref, task, columns, group.column.id),
-          ),
-      ],
+      children: children,
     );
   }
 }
@@ -63,115 +369,171 @@ class ProjectBoard extends ConsumerWidget {
 class _BoardColumn extends StatelessWidget {
   const _BoardColumn({
     required this.group,
-    required this.columns,
+    required this.vertical,
     required this.store,
     required this.today,
+    required this.tagNames,
     required this.palette,
     required this.onOpen,
+    required this.onToggle,
     required this.onChooseColumn,
+    required this.onDropTask,
   });
 
   final BoardGroup group;
-  final List<BoardColumn> columns;
+  final bool vertical;
   final TaskStoreState store;
   final DateTime today;
+  final Map<String, String> tagNames;
   final QhPalette palette;
   final ValueChanged<Task> onOpen;
+  final ValueChanged<Task> onToggle;
   final ValueChanged<Task> onChooseColumn;
+  final ValueChanged<Task> onDropTask;
+
+  Widget _card(BuildContext context, Task task) {
+    final card = _BoardTaskCard(
+      task: task,
+      store: store,
+      today: today,
+      tagNames: tagNames,
+      palette: palette,
+      draggable: !group.sourceOnly,
+      onTap: () => onOpen(task),
+      onToggle: () => onToggle(task),
+      onChoose: () => onChooseColumn(task),
+    );
+    if (group.sourceOnly) return card;
+    return LongPressDraggable<Task>(
+      data: task,
+      delay: const Duration(milliseconds: 350),
+      feedback: Material(
+        color: Colors.transparent,
+        child: SizedBox(
+          width: QhControl.boardColumnWidth - QhSpacing.xs * 2,
+          child: Opacity(
+            opacity: 0.92,
+            child: _BoardTaskCard(
+              task: task,
+              store: store,
+              today: today,
+              tagNames: tagNames,
+              palette: palette,
+              draggable: false,
+              onTap: () {},
+              onToggle: () {},
+              onChoose: () {},
+            ),
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: card),
+      child: card,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final column = group.column;
-    final color = column.id == 'completed'
-        ? palette.green
-        : column.id == 'abandoned'
-        ? palette.mutedStrong
-        : column.id.isEmpty
-        ? palette.primary
-        : colorFromHex(column.color, fallback: palette.primary);
-    return Container(
-      width: 276,
-      margin: const EdgeInsets.only(right: QhSpacing.sm),
-      decoration: BoxDecoration(
-        color: palette.canvas,
-        borderRadius: BorderRadius.circular(QhRadii.lg),
-        border: Border.all(color: palette.line),
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        QhSpacing.xs,
+        QhSpacing.xs,
+        QhSpacing.xs,
+        QhSpacing.xxs,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              QhSpacing.sm,
-              QhSpacing.sm,
-              QhSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: QhSpacing.xs),
-                Expanded(
-                  child: Text(
-                    column.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                Text(
-                  '${group.tasks.length}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelMedium?.copyWith(color: palette.muted),
-                ),
-              ],
+          Expanded(
+            child: Text(
+              column.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          Expanded(
-            child: group.tasks.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(QhSpacing.md),
-                    child: Text(
-                      '暂无任务',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.xs,
-                      0,
-                      QhSpacing.xs,
-                      QhSpacing.md,
-                    ),
-                    itemCount: group.tasks.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: QhSpacing.xs),
-                    itemBuilder: (context, index) {
-                      final task = group.tasks[index];
-                      return _BoardTaskCard(
-                        task: task,
-                        store: store,
-                        today: today,
-                        palette: palette,
-                        draggable: !group.sourceOnly,
-                        onTap: () => onOpen(task),
-                        onChoose: () => onChooseColumn(task),
-                      );
-                    },
-                  ),
+          Text(
+            '${group.tasks.length} 项',
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: palette.muted),
           ),
         ],
       ),
+    );
+    final empty = Padding(
+      padding: const EdgeInsets.all(QhSpacing.md),
+      child: Text(
+        '暂无任务',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+      ),
+    );
+    final Widget body;
+    if (vertical) {
+      body = group.tasks.isEmpty
+          ? empty
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.xs,
+                QhSpacing.xs,
+                QhSpacing.xs,
+                QhSpacing.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < group.tasks.length; index++) ...[
+                    if (index > 0) const SizedBox(height: QhSpacing.xs),
+                    _card(context, group.tasks[index]),
+                  ],
+                ],
+              ),
+            );
+    } else {
+      body = Expanded(
+        child: group.tasks.isEmpty
+            ? empty
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(
+                  QhSpacing.xs,
+                  QhSpacing.xs,
+                  QhSpacing.xs,
+                  QhSpacing.xl,
+                ),
+                itemCount: group.tasks.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: QhSpacing.xs),
+                itemBuilder: (context, index) =>
+                    _card(context, group.tasks[index]),
+              ),
+      );
+    }
+    return DragTarget<Task>(
+      onWillAcceptWithDetails: (details) =>
+          !group.sourceOnly && taskBoardColumnId(details.data) != column.id,
+      onAcceptWithDetails: (details) => onDropTask(details.data),
+      builder: (context, candidates, rejected) {
+        final highlighted = candidates.isNotEmpty;
+        return Container(
+          width: vertical ? double.infinity : QhControl.boardColumnWidth,
+          margin: vertical
+              ? const EdgeInsets.only(bottom: QhSpacing.xs)
+              : const EdgeInsets.only(right: QhSpacing.xs),
+          decoration: BoxDecoration(
+            color: highlighted
+                ? palette.primarySoft
+                : palette.line.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(QhRadii.lg),
+          ),
+          child: Column(
+            mainAxisSize: vertical ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [header, body],
+          ),
+        );
+      },
     );
   }
 }
@@ -181,185 +543,52 @@ class _BoardTaskCard extends StatelessWidget {
     required this.task,
     required this.store,
     required this.today,
+    required this.tagNames,
     required this.palette,
     required this.draggable,
     required this.onTap,
+    required this.onToggle,
     required this.onChoose,
   });
 
   final Task task;
   final TaskStoreState store;
   final DateTime today;
+  final Map<String, String> tagNames;
   final QhPalette palette;
   final bool draggable;
   final VoidCallback onTap;
+  final VoidCallback onToggle;
   final VoidCallback onChoose;
 
   @override
   Widget build(BuildContext context) {
-    final category = store.category(task.categoryId);
-    final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
     return Material(
       color: palette.surface,
-      borderRadius: BorderRadius.circular(QhRadii.md),
+      borderRadius: BorderRadius.circular(QhRadii.lg),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: draggable ? onChoose : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            QhSpacing.sm,
-            QhSpacing.xs,
-            QhSpacing.xs,
-            QhSpacing.xs,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TaskRow(
+            task: task,
+            category: store.category(task.categoryId),
+            today: today,
+            tagNames: tagNames,
+            showCategory: false,
+            onTap: onTap,
+            onToggle: onToggle,
+            onLongPress: draggable ? null : onTap,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        decoration: task.completed
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                    ),
-                    if (due != null || task.priority != TaskPriority.none) ...[
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xxs,
-                        children: [
-                          if (due != null)
-                            Text(
-                              taskDateLabel(due, today),
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color:
-                                        due.isBefore(today) && !task.completed
-                                        ? palette.highRed
-                                        : palette.mutedStrong,
-                                  ),
-                            ),
-                          if (task.priority != TaskPriority.none)
-                            Text(
-                              '${category.icon}${task.priority.label}',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: palette.mutedStrong),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (draggable)
-                IconButton(
-                  tooltip: '移动到其他列',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onChoose,
-                  icon: const Icon(Symbols.more_horiz_rounded, size: 20),
-                ),
-            ],
-          ),
-        ),
+          if (draggable)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: onChoose, child: const Text('移到…')),
+            )
+          else
+            const SizedBox(height: QhSpacing.xs),
+        ],
       ),
     );
   }
-}
-
-Future<void> _chooseColumn(
-  BuildContext context,
-  WidgetRef ref,
-  Task task,
-  List<BoardColumn> columns,
-  String currentId,
-) async {
-  final current = taskBoardColumnId(task);
-  final selected = await showModalBottomSheet<BoardColumn>(
-    context: context,
-    builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: QhSpacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.md,
-                QhSpacing.sm,
-                QhSpacing.md,
-                QhSpacing.xs,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '移动到列',
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
-                ),
-              ),
-            ),
-            for (final column in columns)
-              ListTile(
-                leading: Icon(
-                  column.id == current
-                      ? Symbols.radio_button_checked_rounded
-                      : Symbols.radio_button_unchecked_rounded,
-                  color: column.id == current
-                      ? QhPalette.of(sheetContext).primary
-                      : null,
-                ),
-                title: Text(column.name),
-                onTap: () => Navigator.of(sheetContext).pop(column),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-  if (selected == null || !context.mounted) return;
-  if (selected.id == currentId) return;
-  final now = DateTime.now();
-  final Task updated;
-  if (selected.id == 'completed') {
-    updated = task.copyWith(
-      status: TaskStatus.completed,
-      completedAt: now,
-      kanbanColumnId: '',
-      updatedAt: now,
-    );
-  } else if (selected.id == 'abandoned') {
-    updated = task.copyWith(
-      status: TaskStatus.cancelled,
-      completedAt: null,
-      kanbanColumnId: '',
-      updatedAt: now,
-    );
-  } else {
-    updated = task.copyWith(
-      status: TaskStatus.open,
-      completedAt: null,
-      kanbanColumnId: selected.id,
-      updatedAt: now,
-    );
-  }
-  final original = task;
-  ref.read(taskControllerProvider.notifier).saveTask(updated);
-  if (!context.mounted) return;
-  showQhMessage(
-    ScaffoldMessenger.of(context),
-    '已移到「${selected.name}」',
-    actionLabel: '撤销',
-    onAction: () {
-      ref
-          .read(taskControllerProvider.notifier)
-          .saveTask(original.copyWith(updatedAt: DateTime.now()));
-    },
-  );
 }

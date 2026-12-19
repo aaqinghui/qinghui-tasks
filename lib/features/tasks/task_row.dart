@@ -7,6 +7,7 @@ import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../platform/native_surfaces.dart';
 
 class TaskRow extends StatelessWidget {
   const TaskRow({
@@ -16,10 +17,18 @@ class TaskRow extends StatelessWidget {
     required this.today,
     required this.onTap,
     required this.onToggle,
-    required this.onDelete,
     required this.onLongPress,
+    this.onDelete,
+    this.onSkipInstance,
     this.showCategory = true,
     this.showDate = true,
+    this.groupDate,
+    this.tagNames = const {},
+    this.kanbanLabel = '',
+    this.kanbanColor,
+    this.onOpenLink,
+    this.selecting = false,
+    this.selected = false,
   });
 
   final Task task;
@@ -27,63 +36,99 @@ class TaskRow extends StatelessWidget {
   final DateTime today;
   final VoidCallback onTap;
   final VoidCallback onToggle;
-  final VoidCallback onDelete;
-  final VoidCallback onLongPress;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onDelete;
+  final VoidCallback? onSkipInstance;
   final bool showCategory;
   final bool showDate;
+  final String? groupDate;
+  final Map<String, String> tagNames;
+  final String kanbanLabel;
+  final Color? kanbanColor;
+  final VoidCallback? onOpenLink;
+  final bool selecting;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final scheduleDate = task.dueDate ?? task.endDate;
     final schedule = _scheduleLabel();
-    final hasMetadata = schedule != null || task.priority == TaskPriority.high;
-    return Dismissible(
-      key: ValueKey('task-${task.id}'),
-      direction: task.completed
-          ? DismissDirection.none
-          : DismissDirection.endToStart,
-      background: Container(
-        color: palette.redSoft,
-        padding: const EdgeInsets.only(right: QhSpacing.xl),
-        alignment: Alignment.centerRight,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Symbols.delete_rounded, color: palette.highRed),
-            const SizedBox(height: 2),
-            Text(
-              '删除',
-              style: textTheme.labelMedium?.copyWith(color: palette.highRed),
-            ),
-          ],
-        ),
-      ),
-      onDismissed: (_) => onDelete(),
-      child: Semantics(
-        customSemanticsActions: {
-          const CustomSemanticsAction(label: '更多操作'): onLongPress,
-          CustomSemanticsAction(label: task.completed ? '标记为未完成' : '标记为完成'):
-              onToggle,
-        },
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
+    final showSchedule =
+        showDate && schedule.isNotEmpty && !_hiddenByGroup(scheduleDate);
+    final checklist = task.checklistItems;
+    final checklistCompleted = checklist.where((item) => item.completed).length;
+    final firstTag = task.labels.isEmpty
+        ? null
+        : tagNames[task.labels.first] ?? task.labels.first;
+    final moreTags = task.labels.length - 1;
+    final hasMetadata =
+        task.pinned ||
+        showSchedule ||
+        task.deadlineDate != null ||
+        task.priority != TaskPriority.none ||
+        task.reminders.isNotEmpty ||
+        task.dueTimeMinutes != null ||
+        task.endTimeMinutes != null ||
+        task.repeats ||
+        task.kanbanColumnId.isNotEmpty ||
+        checklist.isNotEmpty ||
+        firstTag != null ||
+        task.url.trim().isNotEmpty;
+    final muted = palette.mutedStrong;
+    final row = Semantics(
+      selected: selecting ? selected : null,
+      customSemanticsActions: selecting
+          ? null
+          : {
+              const CustomSemanticsAction(label: '更多操作'): ?onLongPress,
+              CustomSemanticsAction(label: task.completed ? '取消完成' : '完成'):
+                  onToggle,
+            },
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(QhRadii.input),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: QhMotionMs.quickMs),
+          decoration: BoxDecoration(
+            color: selecting && selected
+                ? palette.primarySoft.withValues(alpha: 0.75)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(QhRadii.input),
+          ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 76),
+            constraints: const BoxConstraints(
+              minHeight: QhControl.taskRowMinHeight,
+            ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 14, 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   QhTaskCheckbox(
-                    completed: task.completed,
+                    completed: selecting ? selected : task.completed,
+                    color: selecting ? palette.primary : null,
                     onTap: onToggle,
-                    semanticLabel: task.completed
-                        ? '将“${task.title}”标记为未完成'
-                        : '完成“${task.title}”',
+                    semanticLabel: selecting
+                        ? (selected ? '取消选择：${task.title}' : '选择：${task.title}')
+                        : (task.completed
+                              ? '取消完成：${task.title}'
+                              : '完成：${task.title}'),
                   ),
-                  const SizedBox(width: 2),
+                  if (task.parentId != null && task.parentId!.isNotEmpty) ...[
+                    const SizedBox(width: 2),
+                    Text(
+                      '↳',
+                      style: TextStyle(
+                        color: palette.muted,
+                        fontSize: QhType.bodyLargeSize,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 5),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,8 +136,11 @@ class TaskRow extends StatelessWidget {
                       children: [
                         Text(
                           task.title,
-                          style: textTheme.titleMedium?.copyWith(
+                          maxLines: largeFont ? 4 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyLarge?.copyWith(
                             color: task.completed ? palette.muted : palette.ink,
+                            fontWeight: FontWeight.w500,
                             decoration: task.completed
                                 ? TextDecoration.lineThrough
                                 : TextDecoration.none,
@@ -100,73 +148,122 @@ class TaskRow extends StatelessWidget {
                           ),
                         ),
                         if (task.note.isNotEmpty) ...[
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
                             task.note,
-                            maxLines: 1,
+                            maxLines: largeFont ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: task.completed
-                                  ? palette.muted
-                                  : palette.mutedStrong,
-                              decoration: task.completed
-                                  ? TextDecoration.lineThrough
-                                  : TextDecoration.none,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: task.completed ? palette.muted : muted,
                             ),
                           ),
                         ],
-                        if (!task.completed && hasMetadata) ...[
-                          const SizedBox(height: 2),
-                          Row(
+                        if (hasMetadata) ...[
+                          const SizedBox(height: 3),
+                          Wrap(
+                            spacing: 7,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              if (showDate && schedule != null)
+                              if (task.pinned)
+                                _MetadataIcon(
+                                  Symbols.push_pin_rounded,
+                                  semanticLabel: '已置顶',
+                                  color: palette.primary,
+                                  size: 12,
+                                ),
+                              if (showSchedule)
                                 Text(
                                   schedule,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: _isOverdue()
+                                  maxLines: 1,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: _isOverdue() && !task.completed
                                         ? palette.highRed
-                                        : palette.mutedStrong,
+                                        : muted,
                                   ),
                                 ),
-                              if (showDate &&
-                                  schedule != null &&
-                                  task.priority == TaskPriority.high) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  width: 5,
-                                  height: 5,
-                                  transform: Matrix4.rotationZ(0.785398),
-                                  decoration: BoxDecoration(
-                                    color: palette.highRed,
-                                    borderRadius: BorderRadius.circular(1),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
+                              if (task.deadlineDate != null)
                                 Text(
-                                  '高',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: palette.highRed,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                  '${_deadlineOverdue() ? '截止已过' : '截止'} '
+                                  '${isoDate(task.deadlineDate!)}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: _deadlineOverdue() && !task.completed
+                                        ? palette.highRed
+                                        : muted,
+                                  ),
+                                ),
+                              if (task.priority != TaskPriority.none)
+                                Text(
+                                  '◆ ${task.priority.label}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: switch (task.priority) {
+                                      TaskPriority.high => palette.highRed,
+                                      TaskPriority.medium => palette.amber,
+                                      TaskPriority.low => palette.primary,
+                                      TaskPriority.none => muted,
+                                    },
+                                  ),
+                                ),
+                              if (task.reminders.isNotEmpty ||
+                                  task.dueTimeMinutes != null ||
+                                  task.endTimeMinutes != null)
+                                _MetadataIcon(
+                                  Symbols.schedule_rounded,
+                                  semanticLabel: '已设置时间',
+                                  color: muted,
+                                  size: 12,
+                                ),
+                              if (task.repeats)
+                                _MetadataIcon(
+                                  Symbols.repeat_rounded,
+                                  semanticLabel: '重复任务',
+                                  color: palette.primary,
+                                  size: 12,
+                                ),
+                              if (kanbanLabel.isNotEmpty)
+                                Text(
+                                  kanbanLabel,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: kanbanColor ?? muted,
+                                  ),
+                                ),
+                              if (checklist.isNotEmpty) ...[
+                                _MetadataIcon(
+                                  Symbols.checklist_rounded,
+                                  semanticLabel: '检查项',
+                                  color: muted,
+                                  size: 12,
+                                ),
+                                Text(
+                                  '$checklistCompleted/${checklist.length}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: muted,
                                   ),
                                 ),
                               ],
-                              if (!showDate &&
-                                  task.priority == TaskPriority.high) ...[
-                                Icon(
-                                  Symbols.flag_rounded,
-                                  size: 15,
-                                  color: palette.highRed,
-                                ),
-                                const SizedBox(width: 3),
+                              if (firstTag != null)
                                 Text(
-                                  '高',
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: palette.highRed,
+                                  '#$firstTag${moreTags > 0 ? ' +$moreTags' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: palette.primary,
                                   ),
                                 ),
-                              ],
+                              if (task.url.trim().isNotEmpty)
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: onOpenLink ?? () => _showLink(context),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: Icon(
+                                      Symbols.link_rounded,
+                                      size: 16,
+                                      semanticLabel: '打开任务链接',
+                                      color: palette.primary,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ],
@@ -181,6 +278,20 @@ class TaskRow extends StatelessWidget {
                       color: colorFromHex(category.color),
                     ),
                   ],
+                  if (onSkipInstance != null && !selecting)
+                    PopupMenuButton<String>(
+                      tooltip: '更多操作',
+                      padding: EdgeInsets.zero,
+                      onSelected: (_) => onSkipInstance!(),
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'skip', child: Text('跳过本次')),
+                      ],
+                      icon: Icon(
+                        Symbols.more_horiz_rounded,
+                        size: 20,
+                        color: palette.mutedStrong,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -188,27 +299,95 @@ class TaskRow extends StatelessWidget {
         ),
       ),
     );
+    return Padding(
+      padding: EdgeInsets.only(
+        left: task.parentId != null && task.parentId!.isNotEmpty
+            ? QhSpacing.lg
+            : 0,
+      ),
+      child: row,
+    );
+  }
+
+  bool _hiddenByGroup(DateTime? date) {
+    if (date == null || groupDate == null || groupDate!.isEmpty) return false;
+    if (isoDate(date) != groupDate) return false;
+    final hasTime = task.dueTimeMinutes != null || task.endTimeMinutes != null;
+    final spansDays =
+        task.endDate != null && dateOnly(task.endDate!) != dateOnly(date);
+    return !hasTime && !spansDays;
   }
 
   bool _isOverdue() {
-    final due = task.dueDate;
-    if (task.completed || due == null) return false;
+    final due = task.dueDate ?? task.endDate;
+    if (due == null) return false;
     final normalizedDue = dateOnly(due);
     final normalizedToday = dateOnly(today);
     if (normalizedDue.isBefore(normalizedToday)) return true;
     if (normalizedDue == normalizedToday && task.dueTimeMinutes != null) {
       final now = DateTime.now();
-      final current = now.hour * 60 + now.minute;
-      return task.dueTimeMinutes! < current;
+      return task.dueTimeMinutes! < now.hour * 60 + now.minute;
     }
     return false;
   }
 
-  String? _scheduleLabel() {
-    final date = task.dueDate ?? task.endDate;
-    if (date == null) return null;
-    final label = taskDateLabel(date, today);
-    final time = task.dueTimeMinutes ?? task.endTimeMinutes;
-    return time == null ? label : '$label ${formatWallTime(time)}';
+  bool _deadlineOverdue() {
+    final deadline = task.deadlineDate;
+    return deadline != null && dateOnly(deadline).isBefore(dateOnly(today));
+  }
+
+  String _scheduleLabel() {
+    final start = task.dueDate ?? task.endDate;
+    if (start == null) return '';
+    final startDate = dateOnly(start);
+    final startTime = task.dueDate != null
+        ? task.dueTimeMinutes
+        : task.endTimeMinutes;
+    var label = taskRowDateLabel(startDate, today);
+    if (startTime != null) label = '$label ${formatWallTime(startTime)}';
+    final end = task.endDate;
+    if (end != null) {
+      final endDate = dateOnly(end);
+      if (endDate != startDate) {
+        var endLabel = taskRowDateLabel(endDate, today);
+        if (task.endTimeMinutes != null) {
+          endLabel = '$endLabel ${formatWallTime(task.endTimeMinutes!)}';
+        }
+        return '$label – $endLabel';
+      }
+      if (task.endTimeMinutes != null &&
+          task.endTimeMinutes != task.dueTimeMinutes) {
+        return '$label–${formatWallTime(task.endTimeMinutes!)}';
+      }
+    }
+    return label;
+  }
+
+  Future<void> _showLink(BuildContext context) async {
+    final opened = await launchExternalUrl(task.url);
+    if (opened || !context.mounted) return;
+    showQhMessage(ScaffoldMessenger.of(context), '无法打开链接：${task.url.trim()}');
+  }
+}
+
+class _MetadataIcon extends StatelessWidget {
+  const _MetadataIcon(
+    this.icon, {
+    required this.semanticLabel,
+    required this.color,
+    required this.size,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: semanticLabel,
+      child: Icon(icon, size: size, color: color),
+    );
   }
 }
