@@ -38,6 +38,26 @@ class QhAppearanceScope extends InheritedWidget {
     return context.dependOnInheritedWidgetOfExactType<QhAppearanceScope>();
   }
 
+  /// Resolves one layout rule for the active page or the global scope.
+  static String layoutOf(BuildContext context, String key, {String? page}) {
+    final scope = maybeOf(context);
+    final catalog = scope?.catalog ?? qhAppearanceCatalog;
+    final config =
+        scope?.config ?? AppearanceConfig(preset: catalog.defaultPreset);
+    return catalog.layoutValue(config, key, page: page ?? scope?.page) ??
+        catalog.presetLayout(catalog.defaultPreset)[key] ??
+        '';
+  }
+
+  /// Resolves a scene's slot order, including preset and page overrides.
+  static List<String> orderOf(BuildContext context, String scene) {
+    final scope = maybeOf(context);
+    final catalog = scope?.catalog ?? qhAppearanceCatalog;
+    final config =
+        scope?.config ?? AppearanceConfig(preset: catalog.defaultPreset);
+    return catalog.order(config, scene);
+  }
+
   bool get _compactPreset =>
       config.preset == 'compact' &&
       config.preset != (catalog ?? qhAppearanceCatalog).defaultPreset;

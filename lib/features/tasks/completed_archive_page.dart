@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
@@ -20,6 +21,7 @@ class CompletedArchivePage extends ConsumerWidget {
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final palette = QhPalette.of(context);
+    final order = QhAppearanceScope.orderOf(context, 'archive');
     final today = dateOnly(DateTime.now());
     final weekStart = addCalendarDays(today, -(today.weekday - 1));
     final completed =
@@ -75,7 +77,7 @@ class CompletedArchivePage extends ConsumerWidget {
                 ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
                 : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
           ),
-          actions: [
+          actions: qhDialogActions(dialogContext, [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('取消'),
@@ -87,7 +89,7 @@ class CompletedArchivePage extends ConsumerWidget {
               ),
               child: const Text('删除'),
             ),
-          ],
+          ]),
         ),
       );
       if (confirmed == true && context.mounted) deleteNow(task);
@@ -217,7 +219,13 @@ class CompletedArchivePage extends ConsumerWidget {
                   QhSpacing.md,
                   QhSpacing.xxl,
                 ),
-                children: [section('本周', thisWeek), section('更早', earlier)],
+                children: [
+                  for (final slot in order)
+                    if (slot == 'current')
+                      section('本周', thisWeek)
+                    else
+                      section('更早', earlier),
+                ],
               ),
             ),
     );

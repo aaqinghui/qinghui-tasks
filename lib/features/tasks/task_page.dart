@@ -14,6 +14,7 @@ import '../../application/navigation_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
@@ -455,45 +456,42 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         );
       }
       if (_searchOpen) {
-        footerChildren.addAll([
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              QhSpacing.xs,
-              QhSpacing.md,
-              QhSpacing.xs,
-            ),
-            child: TextField(
-              key: const ValueKey('task-search-input'),
-              controller: _searchController,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              style: Theme.of(context).textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
-                prefixIcon: const Icon(Symbols.search_rounded),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: '清空搜索',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Symbols.close_rounded),
-                      ),
+        footerChildren.add(
+          QhSearchScopeLayout(
+            searchField: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.md,
+                QhSpacing.xs,
+                QhSpacing.md,
+                QhSpacing.xs,
               ),
-              onChanged: (value) => setState(() => _query = value),
+              child: TextField(
+                key: const ValueKey('task-search-input'),
+                controller: _searchController,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: Theme.of(context).textTheme.bodyLarge,
+                decoration: InputDecoration(
+                  hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
+                  prefixIcon: const Icon(Symbols.search_rounded),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清空搜索',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Symbols.close_rounded),
+                        ),
+                ),
+                onChanged: (value) => setState(() => _query = value),
+              ),
             ),
+            allLists: _searchAllLists,
+            onChanged: (value) => setState(() => _searchAllLists = value),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-            child: QhSearchScopeControl(
-              allLists: _searchAllLists,
-              onChanged: (value) => setState(() => _searchAllLists = value),
-            ),
-          ),
-        ]);
+        );
       }
       if (footerChildren.isNotEmpty) {
         headerFooter = Column(
@@ -506,6 +504,14 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     return Column(
       children: [
         QhPageHeader(
+          page: _searchOpen
+              ? 'search'
+              : switch (location.view) {
+                  TaskView.today => 'today',
+                  TaskView.inbox => 'inbox',
+                  TaskView.upcoming => 'upcoming',
+                  _ => 'work',
+                },
           title: selection.selecting
               ? '已选 ${selection.selectedKeys.length} 项'
               : title,
@@ -1488,7 +1494,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
               : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
         ),
-        actions: [
+        actions: qhDialogActions(dialogContext, [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('取消'),
@@ -1500,7 +1506,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
             ),
             child: const Text('删除'),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed == true && mounted) _deleteTask(task);
@@ -2334,6 +2340,53 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
         .toList(growable: false);
     final projects = widget.store.projects;
     final categories = widget.store.categories;
+    final actionsAtTop =
+        QhAppearanceScope.layoutOf(context, 'actions') == 'top';
+    Widget footer() {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Divider(height: 1, color: palette.line),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              QhSpacing.xs,
+              QhSpacing.md,
+              QhSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                TextButton(
+                  onPressed: () => setState(() {
+                    _projectId = widget.inboxOnly
+                        ? 'inbox'
+                        : widget.fixedProjectId ?? TaskFilterCriteria.all;
+                    _categoryId =
+                        widget.fixedCategoryId ?? TaskFilterCriteria.all;
+                    _tagId = TaskFilterCriteria.all;
+                    _priority = TaskFilterCriteria.all;
+                    _dateScope = TaskFilterDateScope.all;
+                    _includeCompleted = false;
+                  }),
+                  child: const Text('重置'),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('取消'),
+                ),
+                const SizedBox(width: QhSpacing.xs),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(_criteria),
+                  child: const Text('应用'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.84,
@@ -2365,6 +2418,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                   ),
                   IconButton(
                     tooltip: '关闭筛选',
+                    autofocus: true,
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Symbols.close_rounded),
                   ),
@@ -2372,6 +2426,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
               ),
             ),
             Divider(height: 1, color: palette.line),
+            if (actionsAtTop) footer(),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(
@@ -2384,7 +2439,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (widget.allowProject && !widget.inboxOnly) ...[
-                      _FilterSection(
+                      QhFilterSection(
                         title: '清单',
                         children: [
                           ChoiceChip(
@@ -2416,7 +2471,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                       const SizedBox(height: 14),
                     ],
                     if (widget.fixedCategoryId == null) ...[
-                      _FilterSection(
+                      QhFilterSection(
                         title: '分类',
                         children: [
                           ChoiceChip(
@@ -2438,7 +2493,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                       ),
                       const SizedBox(height: 14),
                     ],
-                    _FilterSection(
+                    QhFilterSection(
                       title: '标签',
                       children: [
                         ChoiceChip(
@@ -2456,7 +2511,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    _FilterSection(
+                    QhFilterSection(
                       title: '优先级',
                       children: [
                         ChoiceChip(
@@ -2476,7 +2531,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    _FilterSection(
+                    QhFilterSection(
                       title: '日期',
                       children: [
                         for (final scope in TaskFilterDateScope.values)
@@ -2500,69 +2555,10 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                 ),
               ),
             ),
-            Divider(height: 1, color: palette.line),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.md,
-                QhSpacing.xs,
-                QhSpacing.md,
-                QhSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _projectId = widget.inboxOnly
-                          ? 'inbox'
-                          : widget.fixedProjectId ?? TaskFilterCriteria.all;
-                      _categoryId =
-                          widget.fixedCategoryId ?? TaskFilterCriteria.all;
-                      _tagId = TaskFilterCriteria.all;
-                      _priority = TaskFilterCriteria.all;
-                      _dateScope = TaskFilterDateScope.all;
-                      _includeCompleted = false;
-                    }),
-                    child: const Text('重置'),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
-                  ),
-                  const SizedBox(width: QhSpacing.xs),
-                  FilledButton(
-                    onPressed: () => Navigator.of(context).pop(_criteria),
-                    child: const Text('应用'),
-                  ),
-                ],
-              ),
-            ),
+            if (!actionsAtTop) footer(),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _FilterSection extends StatelessWidget {
-  const _FilterSection({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: QhSpacing.xs),
-        Wrap(
-          spacing: QhSpacing.xs,
-          runSpacing: QhSpacing.xs,
-          children: children,
-        ),
-      ],
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'generated/qh_tokens.dart';
+import 'qh_appearance.dart';
 import 'qh_theme.dart';
 
 class QhPageHeader extends StatelessWidget {
@@ -17,6 +18,7 @@ class QhPageHeader extends StatelessWidget {
     this.leading,
     this.actions = const [],
     this.footer,
+    this.page,
   });
 
   final String title;
@@ -24,11 +26,14 @@ class QhPageHeader extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
   final Widget? footer;
+  final String? page;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final centered =
+        QhAppearanceScope.layoutOf(context, 'title', page: page) == 'centre';
     return Material(
       color: palette.surface,
       child: Column(
@@ -51,7 +56,9 @@ class QhPageHeader extends StatelessWidget {
                   const SizedBox(width: QhSpacing.xxs),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: centered
+                          ? CrossAxisAlignment.center
+                          : CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -59,6 +66,9 @@ class QhPageHeader extends StatelessWidget {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          textAlign: centered
+                              ? TextAlign.center
+                              : TextAlign.start,
                           style: textTheme.headlineMedium,
                         ),
                         if (subtitle != null && subtitle!.isNotEmpty)
@@ -66,6 +76,9 @@ class QhPageHeader extends StatelessWidget {
                             subtitle!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            textAlign: centered
+                                ? TextAlign.center
+                                : TextAlign.start,
                             style: textTheme.labelMedium?.copyWith(
                               color: palette.mutedStrong,
                             ),
@@ -103,11 +116,17 @@ class QhSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    final dividerMode = QhAppearanceScope.layoutOf(context, 'divider');
     final rows = <Widget>[];
     for (var index = 0; index < children.length; index++) {
-      if (showDividers && index > 0) {
+      if (showDividers && dividerMode != 'none' && index > 0) {
         rows.add(
-          Divider(height: 1, thickness: 1, indent: 64, color: palette.line),
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: dividerMode == 'inset' ? 64 : 0,
+            color: palette.line,
+          ),
         );
       }
       rows.add(children[index]);
@@ -466,6 +485,218 @@ class QhSearchScopeControl extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lays out a search field and its scope control according to the search rule.
+class QhSearchScopeLayout extends StatelessWidget {
+  const QhSearchScopeLayout({
+    super.key,
+    required this.searchField,
+    required this.allLists,
+    required this.onChanged,
+  });
+
+  final Widget searchField;
+  final bool allLists;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final inline = QhAppearanceScope.layoutOf(context, 'search') == 'inline';
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (inline && !largeFont && constraints.maxWidth >= 380) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
+            child: Row(
+              children: [
+                Expanded(child: searchField),
+                const SizedBox(width: QhSpacing.xs),
+                SizedBox(
+                  width: 164,
+                  child: QhSearchScopeControl(
+                    allLists: allLists,
+                    onChanged: onChanged,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            searchField,
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.md,
+                vertical: QhSpacing.xs,
+              ),
+              child: QhSearchScopeControl(
+                allLists: allLists,
+                onChanged: onChanged,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Filter section whose choices stack vertically under the `options=rows` rule.
+class QhFilterSection extends StatelessWidget {
+  const QhFilterSection({
+    super.key,
+    required this.title,
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = QhAppearanceScope.layoutOf(context, 'options') == 'rows';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            color: QhPalette.of(context).mutedStrong,
+          ),
+        ),
+        const SizedBox(height: QhSpacing.xs),
+        if (rows)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < children.length; index++)
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: index == children.length - 1 ? 0 : QhSpacing.xxs,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: children[index],
+                  ),
+                ),
+            ],
+          )
+        else
+          Wrap(
+            spacing: QhSpacing.xs,
+            runSpacing: QhSpacing.xs,
+            children: children,
+          ),
+      ],
+    );
+  }
+}
+
+/// Menu trigger that follows the `menupos` rule without changing callers.
+class QhMenuButton<T> extends StatelessWidget {
+  const QhMenuButton({
+    super.key,
+    required this.itemBuilder,
+    this.onSelected,
+    this.tooltip,
+    this.icon,
+    this.child,
+    this.padding,
+  });
+
+  final List<PopupMenuEntry<T>> Function(BuildContext context) itemBuilder;
+  final ValueChanged<T>? onSelected;
+  final String? tooltip;
+  final Widget? icon;
+  final Widget? child;
+  final EdgeInsetsGeometry? padding;
+
+  Future<void> _openBottomMenu(BuildContext context) async {
+    final entries = itemBuilder(context);
+    final selected = await showModalBottomSheet<T>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final entry in entries)
+                if (entry is PopupMenuItem<T>)
+                  ListTile(
+                    enabled: entry.enabled,
+                    title: entry.child,
+                    onTap: entry.enabled
+                        ? () => Navigator.of(sheetContext).pop(entry.value)
+                        : null,
+                  )
+                else
+                  const Divider(height: 1),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected != null) onSelected?.call(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = QhAppearanceScope.layoutOf(context, 'menupos') == 'bottom';
+    if (!bottom) {
+      return PopupMenuButton<T>(
+        key: key,
+        tooltip: tooltip,
+        padding: padding ?? const EdgeInsets.all(8),
+        icon: icon,
+        onSelected: onSelected,
+        itemBuilder: itemBuilder,
+        child: child,
+      );
+    }
+    if (child != null) {
+      return Tooltip(
+        message: tooltip ?? '',
+        child: InkWell(onTap: () => _openBottomMenu(context), child: child),
+      );
+    }
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      padding: padding,
+      onPressed: () => _openBottomMenu(context),
+      icon: icon ?? const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Returns dialog actions stacked when the `dialog` rule or large text requires it.
+List<Widget> qhDialogActions(BuildContext context, List<Widget> actions) {
+  final stack =
+      QhAppearanceScope.layoutOf(context, 'dialog') == 'stack' ||
+      MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+  if (!stack) return actions;
+  return [
+    SizedBox(
+      width: double.infinity,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < actions.length; index++)
+            Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : QhSpacing.xs),
+              child: actions[index],
+            ),
+        ],
+      ),
+    ),
+  ];
 }
 
 class QhSegmented extends StatelessWidget {

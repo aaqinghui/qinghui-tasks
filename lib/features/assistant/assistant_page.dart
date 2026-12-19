@@ -9,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../application/agent_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/agent.dart';
 import '../../platform/webview_agent_runtime.dart';
@@ -261,7 +262,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                     onPressed: _newConversation,
                     icon: const Icon(Symbols.add_comment_rounded),
                   ),
-                  PopupMenuButton<String>(
+                  QhMenuButton<String>(
                     tooltip: '助手更多操作',
                     onSelected: (value) async {
                       switch (value) {
@@ -506,7 +507,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                     const SizedBox(height: QhSpacing.xxs),
                     Row(
                       children: [
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           key: const ValueKey('agent-thinking-chip'),
                           tooltip: '思考程度',
                           onSelected: (value) => ref
@@ -681,7 +682,7 @@ class _ModelMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    return PopupMenuButton<_ModelMenuAction>(
+    return QhMenuButton<_ModelMenuAction>(
       tooltip: '切换模型',
       onSelected: (action) {
         switch (action) {
@@ -1581,7 +1582,7 @@ class _AgentHistoryPage extends ConsumerWidget {
                         ? Symbols.radio_button_checked_rounded
                         : Symbols.chat_bubble_outline_rounded,
                   ),
-                  trailing: PopupMenuButton<String>(
+                  trailing: QhMenuButton<String>(
                     tooltip: '会话操作',
                     onSelected: (value) async {
                       if (value == 'rename') {

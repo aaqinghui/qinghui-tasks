@@ -10,6 +10,7 @@ import '../application/navigation_controller.dart';
 import '../application/organizer_controller.dart';
 import '../application/task_controller.dart';
 import '../design/generated/qh_tokens.dart';
+import '../design/qh_appearance.dart';
 import '../design/qh_components.dart';
 import '../design/qh_theme.dart';
 import '../domain/models/task.dart';
@@ -415,6 +416,11 @@ class QhBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final inline =
+        QhAppearanceScope.layoutOf(context, 'nav') == 'inline' &&
+        !largeFont &&
+        MediaQuery.sizeOf(context).width >= 144 * tabs.length;
     return Material(
       color: palette.surface,
       child: SafeArea(
@@ -438,6 +444,7 @@ class QhBottomBar extends StatelessWidget {
                         label: tab.title,
                         icon: _iconFor(tab),
                         selected: tab == selected,
+                        inline: inline,
                         onTap: () => onSelected(tab),
                       ),
                     ),
@@ -456,18 +463,43 @@ class _QhBottomBarItem extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.selected,
+    required this.inline,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
+  final bool inline;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final foreground = selected ? palette.primary : palette.mutedStrong;
+    final indicator = AnimatedContainer(
+      duration: const Duration(milliseconds: QhMotionMs.standardMs),
+      width: inline ? 30 : QhControl.bottomIndicatorWidth,
+      height: QhControl.bottomIndicatorHeight,
+      decoration: BoxDecoration(
+        color: selected ? palette.primarySoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(QhRadii.pill),
+      ),
+      child: Icon(
+        icon,
+        size: inline ? 18 : QhControl.bottomBarIcon,
+        color: foreground,
+      ),
+    );
+    final labelText = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: foreground,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+      ),
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -479,35 +511,23 @@ class _QhBottomBarItem extends StatelessWidget {
             constraints: const BoxConstraints(
               minHeight: QhControl.bottomBarHeight,
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: QhMotionMs.standardMs),
-                  width: QhControl.bottomIndicatorWidth,
-                  height: QhControl.bottomIndicatorHeight,
-                  decoration: BoxDecoration(
-                    color: selected ? palette.primarySoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(QhRadii.pill),
+            child: inline
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      indicator,
+                      const SizedBox(width: QhSpacing.xxs),
+                      Flexible(child: labelText),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      indicator,
+                      const SizedBox(height: QhSpacing.xxs),
+                      labelText,
+                    ],
                   ),
-                  child: Icon(
-                    icon,
-                    size: QhControl.bottomBarIcon,
-                    color: foreground,
-                  ),
-                ),
-                const SizedBox(height: QhSpacing.xxs),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

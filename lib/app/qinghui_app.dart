@@ -449,7 +449,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         accentColor: accentColor,
         appearance: appearance,
         platformColors: usePlatformScheme
-            ? systemScheme?.forBrightness(Brightness.light)
+            ? systemScheme.forBrightness(Brightness.light)
             : null,
       ),
       darkTheme: QhTheme.dark(
@@ -457,7 +457,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         accentColor: accentColor,
         appearance: appearance,
         platformColors: usePlatformScheme
-            ? systemScheme?.forBrightness(Brightness.dark)
+            ? systemScheme.forBrightness(Brightness.dark)
             : null,
       ),
       themeMode: preferences.themeMode,

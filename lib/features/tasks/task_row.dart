@@ -279,7 +279,7 @@ class TaskRow extends StatelessWidget {
                     ),
                   ],
                   if (onSkipInstance != null && !selecting)
-                    PopupMenuButton<String>(
+                    QhMenuButton<String>(
                       tooltip: '更多操作',
                       padding: EdgeInsets.zero,
                       onSelected: (_) => onSkipInstance!(),

@@ -14,6 +14,7 @@ import '../../application/external_calendar_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/external_event.dart';
@@ -311,6 +312,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             selectedTag = '全部';
           }
           final palette = QhPalette.of(context);
+          final filterOrder = QhAppearanceScope.orderOf(context, 'filter');
           return Padding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -339,6 +341,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                         ),
                         IconButton(
                           tooltip: '关闭筛选',
+                          autofocus: true,
                           onPressed: () => Navigator.of(sheetContext).pop(),
                           icon: const Icon(Symbols.close_rounded),
                         ),
@@ -356,7 +359,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                         QhSpacing.md,
                       ),
                       children: [
-                        _FilterSheetSection(
+                        QhFilterSection(
                           title: '来源/分类',
                           children: [
                             ChoiceChip(
@@ -397,66 +400,72 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: QhSpacing.md),
-                        _FilterSheetSection(
-                          title: '清单',
-                          children: [
-                            ChoiceChip(
-                              key: const ValueKey(
-                                'calendar-filter-project-all',
-                              ),
-                              label: const Text('全部清单'),
-                              selected: selectedProject == '全部',
-                              onSelected: (_) => setSheetState(() {
-                                selectedProject = '全部';
-                                selectedTag = '全部';
-                              }),
-                            ),
-                            for (final project in projects)
-                              ChoiceChip(
-                                key: ValueKey(
-                                  'calendar-filter-project-${project.id}',
-                                ),
-                                label: Text(project.name),
-                                selected: selectedProject == project.id,
-                                onSelected: (_) => setSheetState(() {
-                                  selectedProject = project.id;
-                                  if (selectedTag != '全部' &&
-                                      !allTags.any(
-                                        (tag) =>
-                                            tag.id == selectedTag &&
-                                            tag.projectId == project.id,
-                                      )) {
-                                    selectedTag = '全部';
-                                  }
-                                }),
-                              ),
-                          ],
-                        ),
-                        if (projectTags.isNotEmpty) ...[
+                        for (final slot in filterOrder) ...[
                           const SizedBox(height: QhSpacing.md),
-                          _FilterSheetSection(
-                            title: '标签',
-                            children: [
-                              ChoiceChip(
-                                key: const ValueKey('calendar-filter-tag-all'),
-                                label: const Text('全部标签'),
-                                selected: selectedTag == '全部',
-                                onSelected: (_) =>
-                                    setSheetState(() => selectedTag = '全部'),
-                              ),
-                              for (final tag in projectTags)
+                          switch (slot) {
+                            'project' => QhFilterSection(
+                              title: '清单',
+                              children: [
                                 ChoiceChip(
-                                  key: ValueKey(
-                                    'calendar-filter-tag-${tag.id}',
+                                  key: const ValueKey(
+                                    'calendar-filter-project-all',
                                   ),
-                                  label: Text('#${tag.name}'),
-                                  selected: selectedTag == tag.id,
-                                  onSelected: (_) =>
-                                      setSheetState(() => selectedTag = tag.id),
+                                  label: const Text('全部清单'),
+                                  selected: selectedProject == '全部',
+                                  onSelected: (_) => setSheetState(() {
+                                    selectedProject = '全部';
+                                    selectedTag = '全部';
+                                  }),
                                 ),
-                            ],
-                          ),
+                                for (final project in projects)
+                                  ChoiceChip(
+                                    key: ValueKey(
+                                      'calendar-filter-project-${project.id}',
+                                    ),
+                                    label: Text(project.name),
+                                    selected: selectedProject == project.id,
+                                    onSelected: (_) => setSheetState(() {
+                                      selectedProject = project.id;
+                                      if (selectedTag != '全部' &&
+                                          !allTags.any(
+                                            (tag) =>
+                                                tag.id == selectedTag &&
+                                                tag.projectId == project.id,
+                                          )) {
+                                        selectedTag = '全部';
+                                      }
+                                    }),
+                                  ),
+                              ],
+                            ),
+                            'tag' when projectTags.isNotEmpty =>
+                              QhFilterSection(
+                                title: '标签',
+                                children: [
+                                  ChoiceChip(
+                                    key: const ValueKey(
+                                      'calendar-filter-tag-all',
+                                    ),
+                                    label: const Text('全部标签'),
+                                    selected: selectedTag == '全部',
+                                    onSelected: (_) =>
+                                        setSheetState(() => selectedTag = '全部'),
+                                  ),
+                                  for (final tag in projectTags)
+                                    ChoiceChip(
+                                      key: ValueKey(
+                                        'calendar-filter-tag-${tag.id}',
+                                      ),
+                                      label: Text('#${tag.name}'),
+                                      selected: selectedTag == tag.id,
+                                      onSelected: (_) => setSheetState(
+                                        () => selectedTag = tag.id,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            _ => const SizedBox.shrink(),
+                          },
                         ],
                       ],
                     ),
@@ -847,42 +856,38 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             children: [
               header,
               if (_searchOpen) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.md,
-                    QhSpacing.xs,
-                    QhSpacing.md,
-                    QhSpacing.xs,
-                  ),
-                  child: TextField(
-                    key: const ValueKey('calendar-search-input'),
-                    controller: _searchController,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
-                      prefixIcon: const Icon(Symbols.search_rounded),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: '清空搜索',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                              icon: const Icon(Symbols.close_rounded),
-                            ),
+                QhSearchScopeLayout(
+                  searchField: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.md,
+                      QhSpacing.xs,
+                      QhSpacing.md,
+                      QhSpacing.xs,
                     ),
-                    onChanged: (value) => setState(() => _query = value),
+                    child: TextField(
+                      key: const ValueKey('calendar-search-input'),
+                      controller: _searchController,
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
+                        prefixIcon: const Icon(Symbols.search_rounded),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '清空搜索',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const Icon(Symbols.close_rounded),
+                              ),
+                      ),
+                      onChanged: (value) => setState(() => _query = value),
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-                  child: QhSearchScopeControl(
-                    allLists: _searchAllLists,
-                    onChanged: (value) =>
-                        setState(() => _searchAllLists = value),
-                  ),
+                  allLists: _searchAllLists,
+                  onChanged: (value) => setState(() => _searchAllLists = value),
                 ),
               ],
               Divider(
@@ -1760,6 +1765,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     required Map<DateTime, List<Task>> tasksByDate,
   }) {
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final leftAligned = QhAppearanceScope.layoutOf(context, 'month') == 'left';
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -1771,7 +1777,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           ),
           sliver: SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: largeFont
+              crossAxisCount: largeFont || leftAligned
                   ? 2
                   : QhControl.calendarYearColumns.round(),
               mainAxisSpacing: QhSpacing.xs,
@@ -3018,7 +3024,7 @@ class _CalendarSelectedDayPanelState
                             ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
                             : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
                       ),
-                      actions: [
+                      actions: qhDialogActions(dialogContext, [
                         TextButton(
                           onPressed: () =>
                               Navigator.of(dialogContext).pop(false),
@@ -3029,7 +3035,7 @@ class _CalendarSelectedDayPanelState
                               Navigator.of(dialogContext).pop(true),
                           child: const Text('删除'),
                         ),
-                      ],
+                      ]),
                     ),
                   );
                   if (confirmed != true || !mounted) return;
@@ -3222,6 +3228,7 @@ class _MiniMonth extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    final centered = QhAppearanceScope.layoutOf(context, 'month') == 'centre';
     final daysInMonth = DateTime(year, month + 1, 0).day;
     final taskIds = <String>{};
     final eventIds = <String>{};
@@ -3269,7 +3276,9 @@ class _MiniMonth extends StatelessWidget {
                 vertical: 7,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: centered
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
@@ -3278,6 +3287,9 @@ class _MiniMonth extends StatelessWidget {
                           '$month月',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          textAlign: centered
+                              ? TextAlign.center
+                              : TextAlign.start,
                           style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(
                                 color: readable,
@@ -3391,29 +3403,6 @@ class _YearMonthDotsPainter extends CustomPainter {
   }
 }
 
-class _FilterSheetSection extends StatelessWidget {
-  const _FilterSheetSection({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: QhSpacing.xs),
-        Wrap(
-          spacing: QhSpacing.xs,
-          runSpacing: QhSpacing.xs,
-          children: children,
-        ),
-      ],
-    );
-  }
-}
-
 class _CalendarTimeline extends StatefulWidget {
   const _CalendarTimeline({
     required this.days,
@@ -3496,9 +3485,14 @@ class _CalendarTimelineState extends State<_CalendarTimeline> {
     final lastHour = fullDay ? 23 : 20;
     final hours = List.generate(lastHour - firstHour + 1, (i) => firstHour + i);
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
-    final hourHeight = largeFont
-        ? QhControl.timelineHourHeightLarge
-        : QhControl.timelineHourHeight;
+    final dense = QhAppearanceScope.layoutOf(context, 'timeline') == 'dense';
+    final hourHeight = dense
+        ? (largeFont
+              ? QhControl.timelineHourHeightDenseLarge
+              : QhControl.timelineHourHeightDense)
+        : (largeFont
+              ? QhControl.timelineHourHeightLarge
+              : QhControl.timelineHourHeight);
     final allDayHeight = largeFont
         ? QhControl.timelineAllDayHeightLarge
         : QhControl.timelineAllDayHeight;

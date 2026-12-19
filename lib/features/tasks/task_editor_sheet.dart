@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
@@ -1665,7 +1666,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               ? '这会删除整个重复系列，其他日期也不会再出现。'
               : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
         ),
-        actions: [
+        actions: qhDialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('取消'),
@@ -1674,7 +1675,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('删除'),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -1700,7 +1701,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       builder: (context) => AlertDialog(
         title: const Text('跳过本次？'),
         content: const Text('这只会跳过当前日期的一次重复任务，其他日期不受影响。'),
-        actions: [
+        actions: qhDialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('取消'),
@@ -1709,7 +1710,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('跳过本次'),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -1728,7 +1729,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       builder: (context) => AlertDialog(
         title: const Text('放弃未保存的修改？'),
         content: const Text('当前编辑内容还没有保存，保存或放弃后再关闭。'),
-        actions: [
+        actions: qhDialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('继续编辑'),
@@ -1740,7 +1741,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             ),
             child: const Text('放弃修改'),
           ),
-        ],
+        ]),
       ),
     );
     return discard ?? false;
@@ -1798,6 +1799,24 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     _dragMax = _mode == _DetailMode.edit ? editHeight : readHeight;
     final editing = _mode == _DetailMode.edit;
     final showSave = widget.taskId == null || editing || _dirty;
+    final actionsAtTop =
+        QhAppearanceScope.layoutOf(context, 'actions', page: 'editor') == 'top';
+    final saveButton = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        QhSpacing.editorDocument,
+        QhSpacing.xs,
+        QhSpacing.editorDocument,
+        QhSpacing.sm,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          key: const ValueKey('task-editor-save'),
+          onPressed: _save,
+          child: const Text('保存任务'),
+        ),
+      ),
+    );
 
     void handleDragStart(DragStartDetails _) {
       setState(() {
@@ -1910,6 +1929,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                       ],
                     ),
                   ),
+                  if (showSave && actionsAtTop) saveButton,
                   Expanded(
                     child: SingleChildScrollView(
                       key: const ValueKey('editor-document'),
@@ -1942,23 +1962,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         ).textTheme.bodySmall?.copyWith(color: palette.highRed),
                       ),
                     ),
-                  if (showSave)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        QhSpacing.editorDocument,
-                        QhSpacing.xs,
-                        QhSpacing.editorDocument,
-                        QhSpacing.sm,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          key: const ValueKey('task-editor-save'),
-                          onPressed: _save,
-                          child: const Text('保存任务'),
-                        ),
-                      ),
-                    ),
+                  if (showSave && !actionsAtTop) saveButton,
                 ],
               ),
             ),
@@ -2025,7 +2029,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             icon: Icon(Symbols.arrow_back_rounded, color: palette.mutedStrong),
           ),
           Flexible(
-            child: PopupMenuButton<String>(
+            child: QhMenuButton<String>(
               tooltip: '选择清单',
               padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
               onSelected: (value) {
@@ -2080,7 +2084,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             ),
           ),
           const Spacer(),
-          PopupMenuButton<TaskPriority>(
+          QhMenuButton<TaskPriority>(
             tooltip: '优先级 ${_priority.label}',
             onSelected: (value) => setState(() {
               _priority = value;
@@ -2109,7 +2113,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             ],
             icon: Icon(Symbols.flag_rounded, color: priorityColor),
           ),
-          PopupMenuButton<_EditorMoreAction>(
+          QhMenuButton<_EditorMoreAction>(
             tooltip: '更多设置',
             onSelected: (action) {
               if (action == _EditorMoreAction.advanced) {
@@ -2215,116 +2219,82 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
               ),
             ),
           );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.occurrenceDate != null && editing)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-            padding: const EdgeInsets.all(QhSpacing.sm),
-            decoration: BoxDecoration(
-              color: palette.primarySoft,
-              borderRadius: BorderRadius.circular(QhRadii.md),
-            ),
-            child: Text(
-              '正在编辑整个重复系列；本次实例日期为 ${widget.occurrenceDate}。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: palette.primary),
-            ),
-          ),
+    final checklistRows = <Widget>[
+      for (final item in _checklist)
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(child: titleField),
-            if (task != null && widget.occurrenceDate == null)
-              Semantics(
-                label: '标记完成',
-                child: Checkbox(
-                  value: _completed,
-                  onChanged: (value) => setState(() {
-                    _completed = value ?? false;
-                    _dirty = true;
-                  }),
+            Checkbox(
+              value: item.completed,
+              onChanged: (value) => setState(() {
+                _checklist = [
+                  for (final current in _checklist)
+                    current.id == item.id
+                        ? current.copyWith(completed: value ?? false)
+                        : current,
+                ];
+                _dirty = true;
+              }),
+            ),
+            Expanded(
+              child: editing
+                  ? TextFormField(
+                      key: ValueKey('editor-checklist-${item.id}'),
+                      initialValue: item.title,
+                      decoration: const InputDecoration(
+                        filled: false,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          vertical: QhSpacing.xs,
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                      ),
+                      onChanged: (value) {
+                        setState(() {
+                          _checklist = [
+                            for (final current in _checklist)
+                              current.id == item.id
+                                  ? current.copyWith(title: value)
+                                  : current,
+                          ];
+                          _dirty = true;
+                        });
+                      },
+                    )
+                  : Text(
+                      item.title,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: item.completed ? palette.muted : palette.ink,
+                        decoration: item.completed
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+            ),
+            if (editing)
+              IconButton(
+                tooltip: '移除待办',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() {
+                  _checklist = _checklist
+                      .where((current) => current.id != item.id)
+                      .toList();
+                  _dirty = true;
+                }),
+                icon: Icon(
+                  Symbols.close_rounded,
+                  size: 18,
+                  color: palette.mutedStrong,
                 ),
               ),
           ],
         ),
-        noteField,
-        for (final item in _checklist)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Checkbox(
-                value: item.completed,
-                onChanged: (value) => setState(() {
-                  _checklist = [
-                    for (final current in _checklist)
-                      current.id == item.id
-                          ? current.copyWith(completed: value ?? false)
-                          : current,
-                  ];
-                  _dirty = true;
-                }),
-              ),
-              Expanded(
-                child: editing
-                    ? TextFormField(
-                        key: ValueKey('editor-checklist-${item.id}'),
-                        initialValue: item.title,
-                        decoration: const InputDecoration(
-                          filled: false,
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            vertical: QhSpacing.xs,
-                          ),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                        ),
-                        onChanged: (value) {
-                          setState(() {
-                            _checklist = [
-                              for (final current in _checklist)
-                                current.id == item.id
-                                    ? current.copyWith(title: value)
-                                    : current,
-                            ];
-                            _dirty = true;
-                          });
-                        },
-                      )
-                    : Text(
-                        item.title,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: item.completed ? palette.muted : palette.ink,
-                          decoration: item.completed
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-              ),
-              if (editing)
-                IconButton(
-                  tooltip: '移除待办',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {
-                    _checklist = _checklist
-                        .where((current) => current.id != item.id)
-                        .toList();
-                    _dirty = true;
-                  }),
-                  icon: Icon(
-                    Symbols.close_rounded,
-                    size: 18,
-                    color: palette.mutedStrong,
-                  ),
-                ),
-            ],
-          ),
-        if (_labels.isNotEmpty)
-          Padding(
+    ];
+    final tagsRow = _labels.isEmpty
+        ? null
+        : Padding(
             padding: const EdgeInsets.only(top: QhSpacing.xs),
             child: Wrap(
               spacing: 6,
@@ -2366,13 +2336,77 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         ),
               ],
             ),
+          );
+    final order = QhAppearanceScope.orderOf(context, 'editor');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.occurrenceDate != null && editing)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: QhSpacing.xs),
+            padding: const EdgeInsets.all(QhSpacing.sm),
+            decoration: BoxDecoration(
+              color: palette.primarySoft,
+              borderRadius: BorderRadius.circular(QhRadii.md),
+            ),
+            child: Text(
+              '正在编辑整个重复系列；本次实例日期为 ${widget.occurrenceDate}。',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: palette.primary),
+            ),
           ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: titleField),
+            if (task != null && widget.occurrenceDate == null)
+              Semantics(
+                label: '标记完成',
+                child: Checkbox(
+                  value: _completed,
+                  onChanged: (value) => setState(() {
+                    _completed = value ?? false;
+                    _dirty = true;
+                  }),
+                ),
+              ),
+          ],
+        ),
+        noteField,
+        for (final slot in order) ...[
+          if (slot == 'checklist') ...checklistRows,
+          if (slot == 'tags' && tagsRow != null) tagsRow,
+        ],
       ],
     );
   }
 
   Widget _buildDetailTools(BuildContext context) {
     final scheduleValue = _scheduleToolLabel();
+    final buttons = <String, Widget>{
+      'schedule': _DetailToolButton(
+        icon: Symbols.calendar_month_rounded,
+        semanticLabel: scheduleValue.isEmpty ? '日期与时间' : '日期与时间：$scheduleValue',
+        value: scheduleValue.isEmpty ? '日期与时间' : scheduleValue,
+        active: scheduleValue.isNotEmpty,
+        onTap: _showScheduleSheet,
+      ),
+      'checklist': _DetailToolButton(
+        icon: Symbols.checklist_rounded,
+        semanticLabel: '添加待办',
+        value: _checklist.isEmpty ? '' : '${_checklist.length}',
+        active: _checklist.isNotEmpty,
+        onTap: _showChecklistSheet,
+      ),
+      'tags': _DetailToolButton(
+        icon: Symbols.sell_rounded,
+        semanticLabel: '选择标签',
+        active: _labels.isNotEmpty,
+        onTap: _showTagPicker,
+      ),
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(QhSpacing.md, 0, QhSpacing.md, 0),
       child: Wrap(
@@ -2380,28 +2414,8 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         runSpacing: QhSpacing.xxs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          _DetailToolButton(
-            icon: Symbols.calendar_month_rounded,
-            semanticLabel: scheduleValue.isEmpty
-                ? '日期与时间'
-                : '日期与时间：$scheduleValue',
-            value: scheduleValue.isEmpty ? '日期与时间' : scheduleValue,
-            active: scheduleValue.isNotEmpty,
-            onTap: _showScheduleSheet,
-          ),
-          _DetailToolButton(
-            icon: Symbols.checklist_rounded,
-            semanticLabel: '添加待办',
-            value: _checklist.isEmpty ? '' : '${_checklist.length}',
-            active: _checklist.isNotEmpty,
-            onTap: _showChecklistSheet,
-          ),
-          _DetailToolButton(
-            icon: Symbols.sell_rounded,
-            semanticLabel: '选择标签',
-            active: _labels.isNotEmpty,
-            onTap: _showTagPicker,
-          ),
+          for (final slot in QhAppearanceScope.orderOf(context, 'editor'))
+            ?buttons[slot],
         ],
       ),
     );

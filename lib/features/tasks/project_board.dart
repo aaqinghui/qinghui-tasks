@@ -8,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
@@ -337,7 +338,9 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       for (final tag in organizer.tags)
         if (!tag.deleted) tag.id: tag.name,
     };
-    final sections = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final sections =
+        MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4 ||
+        QhAppearanceScope.layoutOf(context, 'board') == 'sections';
     final children = [
       for (final group in groups)
         _BoardColumn(

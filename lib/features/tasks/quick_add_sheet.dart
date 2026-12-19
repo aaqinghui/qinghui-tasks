@@ -9,6 +9,8 @@ import 'package:uuid/uuid.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
+import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
@@ -422,6 +424,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final organizer = ref.watch(organizerControllerProvider);
     final today = dateOnly(DateTime.now());
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final wideAction =
+        QhAppearanceScope.layoutOf(context, 'quick') == 'wide' || largeFont;
     final parsed = QuickAddParser.parse(_controller.text, today: today);
     final parsedProject = _manualProject
         ? null
@@ -620,7 +624,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             reminder: effectiveReminder,
                           ),
                         ),
-                        PopupMenuButton<TaskPriority>(
+                        QhMenuButton<TaskPriority>(
                           tooltip:
                               '优先级，${effectivePriority == TaskPriority.none ? '未设置' : effectivePriority.label}',
                           onSelected: (value) => setState(() {
@@ -644,7 +648,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectivePriority != TaskPriority.none,
                           ),
                         ),
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           tooltip: '标签',
                           onSelected: (value) {
                             if (value == '__new__') {
@@ -685,7 +689,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectiveLabels.isNotEmpty,
                           ),
                         ),
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           tooltip: '清单，${project.name}',
                           onSelected: (value) => setState(() {
                             _projectId = value;
@@ -725,7 +729,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           active: _checklist.isNotEmpty,
                           onTap: _openChecklistSheet,
                         ),
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           tooltip: '更多属性',
                           onSelected: (value) {
                             if (value == '__details__') {
@@ -775,21 +779,29 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                         ),
                       ),
                     const SizedBox(height: QhSpacing.xs),
-                    FilledButton(
-                      key: const ValueKey('quick-add-submit'),
-                      onPressed: parsed.title.trim().isEmpty
-                          ? null
-                          : () => _submit(
-                              parsed: parsed,
-                              dueDate: effectiveDate,
-                              dueTime: effectiveTime,
-                              reminder: effectiveReminder,
-                              priority: effectivePriority,
-                              projectId: project.id,
-                              categoryId: categoryId,
-                              labels: effectiveLabels,
-                            ),
-                      child: const Text('添加任务'),
+                    Align(
+                      alignment: wideAction
+                          ? Alignment.center
+                          : Alignment.centerRight,
+                      child: SizedBox(
+                        width: wideAction ? double.infinity : null,
+                        child: FilledButton(
+                          key: const ValueKey('quick-add-submit'),
+                          onPressed: parsed.title.trim().isEmpty
+                              ? null
+                              : () => _submit(
+                                  parsed: parsed,
+                                  dueDate: effectiveDate,
+                                  dueTime: effectiveTime,
+                                  reminder: effectiveReminder,
+                                  priority: effectivePriority,
+                                  projectId: project.id,
+                                  categoryId: categoryId,
+                                  labels: effectiveLabels,
+                                ),
+                          child: const Text('添加任务'),
+                        ),
+                      ),
                     ),
                   ],
                 ),

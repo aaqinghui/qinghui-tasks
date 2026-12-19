@@ -1343,7 +1343,7 @@ class _AgentPromptManagerPageState
                       overflow: TextOverflow.ellipsis,
                     ),
                     onTap: () => _openEditor(prompt),
-                    trailing: PopupMenuButton<String>(
+                    trailing: QhMenuButton<String>(
                       tooltip: '提示词 ${prompt.label} 的操作',
                       onSelected: (value) {
                         if (value == 'edit') {

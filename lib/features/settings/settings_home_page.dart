@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../application/navigation_controller.dart';
 import '../../application/sync_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 
@@ -20,6 +21,7 @@ class SettingsHomePage extends ConsumerWidget {
     final account = sync.email.trim();
     final workspace = sync.authenticated ? sync.workspaceId.trim() : '';
     final title = profileRoot.settingsMode ? '设置' : '我的';
+    final order = QhAppearanceScope.orderOf(context, 'settings');
     final preferenceItems = <_SettingsShortcut>[
       _SettingsShortcut(
         icon: Symbols.palette_rounded,
@@ -68,6 +70,7 @@ class SettingsHomePage extends ConsumerWidget {
     return Column(
       children: [
         QhPageHeader(
+          page: 'settings',
           title: title,
           leading: IconButton(
             tooltip: profileRoot.settingsMode ? '返回' : '打开清单导航',
@@ -152,10 +155,16 @@ class SettingsHomePage extends ConsumerWidget {
                   ),
                 ),
               ),
-              const QhSettingsSectionTitle('偏好设置'),
-              _SettingsShortcutGrid(items: preferenceItems),
-              const QhSettingsSectionTitle('账号与数据'),
-              _SettingsShortcutGrid(items: dataItems),
+              for (final slot in order) ...[
+                if (slot == 'display') ...[
+                  const QhSettingsSectionTitle('偏好设置'),
+                  _SettingsShortcutGrid(items: preferenceItems),
+                ],
+                if (slot == 'account') ...[
+                  const QhSettingsSectionTitle('账号与数据'),
+                  _SettingsShortcutGrid(items: dataItems),
+                ],
+              ],
             ],
           ),
         ),
