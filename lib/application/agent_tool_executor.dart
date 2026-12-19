@@ -1,3 +1,7 @@
+// Single host-side executor for all 24 agent tools.
+// Validates arguments, enforces expected versions and writes through the
+// operation ledger plus task outbox in one transaction. External calendar
+// reads stay read-only and never enter task tables or sync logs.
 import 'dart:convert';
 
 import '../data/repositories/external_calendar_repository.dart';
@@ -7,7 +11,11 @@ import '../domain/models/organizer.dart';
 import '../domain/models/task.dart';
 import '../domain/models/task_draft.dart';
 import '../domain/services/local_date.dart';
+import '../domain/services/generated/qh_control_policy.dart';
+import '../domain/services/system_timezone.dart';
+import 'agent_repeat_parser.dart';
 
+/// Executes read and write agent tools against the local repository.
 class AgentToolExecutor {
   AgentToolExecutor({
     required TaskRepository repository,
@@ -97,7 +105,7 @@ class AgentToolExecutor {
       'date': isoDate(now),
       'time': '${two(now.hour)}:${two(now.minute)}',
       'weekday': weekdays[now.weekday - 1],
-      'timezone': now.timeZoneName,
+      'timezone': systemTimezoneId(),
       'iso': now.toIso8601String(),
       'epochMs': now.millisecondsSinceEpoch,
     };
@@ -154,7 +162,17 @@ class AgentToolExecutor {
     if (rawLimit != null && rawLimit is! num) {
       throw const AgentToolException('INVALID_ARGUMENT', 'limit 必须是整数');
     }
-    final limit = ((rawLimit as num?)?.toInt() ?? 100).clamp(1, 1000);
+    final numericLimit = rawLimit as num?;
+    if (numericLimit != null && numericLimit != numericLimit.truncate()) {
+      throw const AgentToolException('INVALID_ARGUMENT', 'limit 必须是整数');
+    }
+    final limit = numericLimit?.toInt() ?? QhControlPolicy.agentMaxList;
+    if (limit < 1 || limit > QhControlPolicy.agentMaxListTotal) {
+      throw const AgentToolException(
+        'INVALID_ARGUMENT',
+        'limit 必须在 1 到 ${QhControlPolicy.agentMaxListTotal} 之间',
+      );
+    }
     final from = _optionalDate(args['from'], 'from');
     final to = _optionalDate(args['to'], 'to');
     List<Task> tasks;
@@ -179,9 +197,13 @@ class AgentToolExecutor {
       if (status == 'completed' && !task.completed) return false;
       if (projectId != null && task.projectId != projectId) return false;
       if (categoryId != null && task.categoryId != categoryId) return false;
-      final due = task.dueDate == null ? null : dateOnly(task.dueDate!);
-      if (from != null && (due == null || due.isBefore(from))) return false;
-      if (to != null && (due == null || due.isAfter(to))) return false;
+      final schedule = task.dueDate ?? task.endDate;
+      if (from != null && (schedule == null || schedule.isBefore(from))) {
+        return false;
+      }
+      if (to != null && (schedule == null || schedule.isAfter(to))) {
+        return false;
+      }
       if (query.isEmpty) return true;
       return task.title.toLowerCase().contains(query) ||
           task.note.toLowerCase().contains(query) ||
@@ -202,46 +224,86 @@ class AgentToolExecutor {
     final includeExternal =
         status == 'all' && projectId == null && categoryId == null;
     final externalEvents = <Map<String, Object?>>[];
-    final subscriptions = _externalCalendars.subscriptions();
+    final subscriptions = _externalCalendars
+        .subscriptions()
+        .where((subscription) => subscription.enabled)
+        .toList(growable: false);
+    final activeSubscriptionIds = {
+      for (final subscription in subscriptions) subscription.id,
+    };
     final externalWindowFrom = from ?? addCalendarDays(dateOnly(_clock()), -30);
     final externalWindowTo = to ?? addCalendarDays(dateOnly(_clock()), 90);
-    if (includeExternal && subscriptions.isNotEmpty) {
-      for (final event in _externalCalendars.events()) {
-        if (event.endDate.isBefore(externalWindowFrom) ||
-            event.startDate.isAfter(externalWindowTo)) {
-          continue;
+    var externalStatus = 'not_included';
+    var externalReason = '当前清单、分类或状态筛选不包含外部日程。';
+    ExternalCalendarCoverage? coverage;
+    final warnings = <String>[];
+    if (includeExternal && subscriptions.isEmpty) {
+      externalStatus = 'not_configured';
+      externalReason = '尚未配置启用的外部日历订阅。';
+    } else if (includeExternal) {
+      try {
+        for (final event in _externalCalendars.events()) {
+          if (!activeSubscriptionIds.contains(event.subscriptionId)) continue;
+          if (event.endDate.isBefore(externalWindowFrom) ||
+              event.startDate.isAfter(externalWindowTo)) {
+            continue;
+          }
+          if (from != null && event.endDate.isBefore(from)) continue;
+          if (to != null && event.startDate.isAfter(to)) continue;
+          if (query.isNotEmpty) {
+            final searchable = [
+              event.title,
+              event.description,
+              event.location,
+              event.calendarName,
+            ].join('\n').toLowerCase();
+            if (!searchable.contains(query)) continue;
+          }
+          externalEvents.add(_externalEventJson(event));
         }
-        if (from != null && event.endDate.isBefore(from)) continue;
-        if (to != null && event.startDate.isAfter(to)) continue;
-        if (query.isNotEmpty) {
-          final searchable = [
-            event.title,
-            event.description,
-            event.location,
-            event.calendarName,
-          ].join('\n').toLowerCase();
-          if (!searchable.contains(query)) continue;
+        coverage = _externalCalendars.coverage();
+        final covered =
+            coverage?.covers(externalWindowFrom, externalWindowTo) ?? false;
+        if (!covered && _externalCalendars.syncing) {
+          externalStatus = 'syncing';
+          externalReason = '外部日历正在首次同步。';
+        } else if (!covered) {
+          externalStatus = 'cache_miss';
+          externalReason = '外部日历缓存未覆盖查询范围，结果可能不完整。';
+          warnings.add(externalReason);
+        } else {
+          externalStatus = 'ok';
+          externalReason = '';
         }
-        externalEvents.add(_externalEventJson(event));
+      } catch (_) {
+        externalStatus = 'error';
+        externalReason = '外部日历读取失败。';
+        warnings.add('外部日历读取失败，本次结果只包含清辉任务。');
       }
     }
     final externalTruncated = externalEvents.length > limit;
+    final externalFetchedAt =
+        coverage?.fetchedAt.toIso8601String() ??
+        _externalCalendars.cachedAt()?.toIso8601String() ??
+        '';
     return {
       'tasks': page,
       'revision': _repository.readSyncState().lastRevision,
       'truncated': truncated,
       'externalEvents': externalEvents.take(limit).toList(growable: false),
       'external': {
-        'status': !includeExternal
-            ? 'not_included'
-            : subscriptions.isEmpty
-            ? 'not_configured'
-            : 'ok',
+        'status': externalStatus,
         'readOnly': true,
+        'available': externalStatus == 'ok' || externalStatus == 'syncing',
         'truncated': externalTruncated,
         'from': isoDate(externalWindowFrom),
         'to': isoDate(externalWindowTo),
+        'reason': externalReason,
+        'fetchedAt': externalFetchedAt,
+        'coverageFrom': coverage == null ? '' : isoDate(coverage.from),
+        'coverageTo': coverage == null ? '' : isoDate(coverage.to),
       },
+      'warnings': warnings,
     };
   }
 
@@ -279,7 +341,7 @@ class AgentToolExecutor {
         _optionalString(args['categoryId'], 'categoryId') ?? 'life';
     _requireCategory(categoryId);
     final dueDate = _optionalDate(args['dueDate'], 'dueDate');
-    final repeat = _parseRepeat(args['repeat'], dueDate: dueDate);
+    final repeat = parseAgentRepeat(raw: args['repeat']);
     var dueTime = _optionalTime(args['dueTime'], 'dueTime');
     var endTime = _optionalTime(args['endTime'], 'endTime');
     final explicitAllDay = _optionalBool(args['allDay'], 'allDay');
@@ -312,7 +374,7 @@ class AgentToolExecutor {
     final labels = _resolveTagNames(tagNames, projectId);
     final kanbanStatus =
         _optionalString(args['kanbanStatus'], 'kanbanStatus') ?? '';
-    if (kanbanStatus.length > 64) {
+    if (kanbanStatus.length > QhControlPolicy.agentMaxKanbanStatus) {
       throw const AgentToolException('INVALID_ARGUMENT', '看板状态过长');
     }
     final taskId = _stableId('task_agent', operationId);
@@ -333,9 +395,12 @@ class AgentToolExecutor {
       repeatKind: repeat.kind,
       repeatInterval: repeat.interval,
       repeatUntil: repeat.until,
+      repeatConfig: repeat.kind == TaskRepeatKind.none
+          ? const {}
+          : repeat.config,
       kanbanColumnId: kanbanStatus,
       labels: labels,
-      checklistItems: _checklist(args['checklistItems']),
+      checklistItems: _checklist(args['checklistItems'], scope: taskId),
       reminders: [
         for (var index = 0; index < reminders.length; index++)
           TaskReminder(
@@ -343,20 +408,12 @@ class AgentToolExecutor {
             minuteOfDay: _parseTime(reminders[index]),
           ),
       ],
+      timezone: timezone,
     );
     var task = _repository.createTask(draft, id: taskId);
-    if (repeat.kind != TaskRepeatKind.none ||
-        timezone != null ||
-        sortOrder != null) {
+    if (sortOrder != null) {
       task = _repository.saveTask(
-        task.copyWith(
-          repeatConfig: repeat.kind == TaskRepeatKind.none
-              ? const {}
-              : repeat.config,
-          timezone: timezone ?? task.timezone,
-          sortOrder: sortOrder ?? task.sortOrder,
-          updatedAt: _clock().toUtc(),
-        ),
+        task.copyWith(sortOrder: sortOrder, updatedAt: _clock().toUtc()),
       );
     }
     return {'task': _taskJson(task), 'replayed': false};
@@ -493,7 +550,7 @@ class AgentToolExecutor {
     }
     if (patch.containsKey('checklistItems')) {
       updated = updated.copyWith(
-        checklistItems: _checklist(patch['checklistItems']),
+        checklistItems: _checklist(patch['checklistItems'], scope: task.id),
       );
     }
     if (patch.containsKey('kanbanStatus')) {
@@ -531,7 +588,7 @@ class AgentToolExecutor {
           'repeat 必须是对象；关闭重复请传 enabled: false',
         );
       }
-      final repeat = _parseRepeat(patch['repeat'], dueDate: updated.dueDate);
+      final repeat = parseAgentRepeat(raw: patch['repeat']);
       updated = updated.copyWith(
         repeatKind: repeat.kind,
         repeatInterval: repeat.interval,
@@ -1410,10 +1467,7 @@ class AgentToolExecutor {
   String? _optionalTimezone(Object? value) {
     final timezone = _optionalString(value, 'timezone');
     if (timezone == null) return null;
-    if (timezone.length > 64 ||
-        !RegExp(
-          r'^[A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)*$',
-        ).hasMatch(timezone)) {
+    if (!isValidTimezoneId(timezone)) {
       throw const AgentToolException(
         'INVALID_ARGUMENT',
         'timezone 必须是有效的 IANA 时区',
@@ -1445,7 +1499,7 @@ class AgentToolExecutor {
     if (value is! List) {
       throw AgentToolException('INVALID_ARGUMENT', '$name 必须是时间数组');
     }
-    if (value.length > 32) {
+    if (value.length > QhControlPolicy.reminderMaxPerTask) {
       throw const AgentToolException('INVALID_ARGUMENT', '提醒数量超过 32 个');
     }
     final result = <String>[];
@@ -1622,7 +1676,9 @@ class AgentToolExecutor {
   }
 
   List<({String taskId, int expectedVersion})> _batchTargets(Object? raw) {
-    if (raw is! List || raw.isEmpty || raw.length > 200) {
+    if (raw is! List ||
+        raw.isEmpty ||
+        raw.length > QhControlPolicy.agentMaxBatch) {
       throw const AgentToolException('INVALID_ARGUMENT', 'tasks 需包含 1 到 200 项');
     }
     final result = <({String taskId, int expectedVersion})>[];
@@ -1642,153 +1698,6 @@ class AgentToolExecutor {
     return result;
   }
 
-  _ParsedRepeat _parseRepeat(Object? raw, {required DateTime? dueDate}) {
-    if (raw == null) return _ParsedRepeat.none;
-    if (raw is! Map) {
-      throw const AgentToolException('INVALID_ARGUMENT', 'repeat 必须是对象');
-    }
-    final map = Map<String, dynamic>.from(raw);
-    if (map.isEmpty) return _ParsedRepeat.none;
-    if (map.containsKey('enabled') && map['enabled'] is! bool) {
-      throw const AgentToolException(
-        'INVALID_ARGUMENT',
-        'repeat.enabled 必须是布尔值',
-      );
-    }
-    if (map['enabled'] == false || map['type'] == 'none') {
-      return _ParsedRepeat.none;
-    }
-    final rawType = map['type'];
-    if (rawType == null && map['enabled'] != true) return _ParsedRepeat.none;
-    if (rawType is! String || rawType.trim().isEmpty) {
-      throw const AgentToolException('INVALID_ARGUMENT', 'repeat.type 不能为空');
-    }
-    final type = rawType.trim();
-    final kind = TaskRepeatKind.values
-        .where((item) => item != TaskRepeatKind.none && item.wireValue == type)
-        .firstOrNull;
-    if (kind == null) {
-      throw AgentToolException('INVALID_ARGUMENT', '不支持的重复类型：$type');
-    }
-    final rawInterval =
-        map['interval'] ?? (kind == TaskRepeatKind.ebbinghaus ? 15 : 1);
-    final interval = _requiredPositiveInt(rawInterval, 'repeat.interval');
-    if (interval > 9999) {
-      throw const AgentToolException('INVALID_ARGUMENT', '重复间隔不能超过 9999');
-    }
-    DateTime? until;
-    Object? rawUntil = map.containsKey('until') ? map['until'] : map['endDate'];
-    if (rawUntil == null || (rawUntil is String && rawUntil.trim().isEmpty)) {
-      if (map.containsKey('until') && map.containsKey('endDate')) {
-        rawUntil = map['endDate'];
-      }
-    }
-    if (rawUntil != null) {
-      if (rawUntil is! String) {
-        throw const AgentToolException(
-          'INVALID_ARGUMENT',
-          'repeat.until 必须是 YYYY-MM-DD',
-        );
-      }
-      if (rawUntil.trim().isNotEmpty) {
-        until = _parseDateText(rawUntil.trim(), 'repeat.until');
-      }
-    }
-    final config = Map<String, dynamic>.from(map)
-      ..['enabled'] = true
-      ..['type'] = kind.wireValue
-      ..['interval'] = interval;
-    if (until != null) {
-      config['until'] = isoDate(until);
-    } else {
-      config.remove('until');
-    }
-    final endType = config['endType'];
-    if (endType != null) {
-      if (endType is! String ||
-          !const {'never', 'date', 'count'}.contains(endType)) {
-        throw const AgentToolException(
-          'INVALID_ARGUMENT',
-          'repeat.endType 只能是 never、date 或 count',
-        );
-      }
-      if (endType == 'count') {
-        config['endCount'] = _requiredPositiveInt(
-          config['endCount'],
-          'repeat.endCount',
-        );
-      } else {
-        config.remove('endCount');
-      }
-    }
-    if (kind == TaskRepeatKind.ebbinghaus) {
-      config.putIfAbsent('ebbinghausPattern', () => const [1, 2, 4, 7, 15]);
-    }
-    _validateRepeatConfig(config);
-    return _ParsedRepeat(
-      kind: kind,
-      interval: interval,
-      until: until,
-      config: config,
-    );
-  }
-
-  void _validateRepeatConfig(Map<String, dynamic> config) {
-    _validateIntList(config['weekDays'], 'repeat.weekDays', 0, 6);
-    _validateIntList(config['monthDays'], 'repeat.monthDays', 1, 31);
-    _validateIntList(config['months'], 'repeat.months', 1, 12);
-    _validateIntList(
-      config['ebbinghausPattern'],
-      'repeat.ebbinghausPattern',
-      0,
-      100000,
-    );
-    final excludeDates = config['excludeDates'];
-    if (excludeDates != null) {
-      if (excludeDates is! List) {
-        throw const AgentToolException(
-          'INVALID_ARGUMENT',
-          'repeat.excludeDates 必须是数组',
-        );
-      }
-      for (final value in excludeDates) {
-        if (value is! String) {
-          throw const AgentToolException(
-            'INVALID_ARGUMENT',
-            'repeat.excludeDates 必须只包含 YYYY-MM-DD',
-          );
-        }
-        _parseDateText(value.trim(), 'repeat.excludeDates');
-      }
-    }
-    if (config['lunarLeap'] != null && config['lunarLeap'] is! bool) {
-      throw const AgentToolException(
-        'INVALID_ARGUMENT',
-        'repeat.lunarLeap 必须是布尔值',
-      );
-    }
-    _validateIntRange(config['lunarMonth'], 'repeat.lunarMonth', 1, 12);
-    _validateIntRange(config['lunarDay'], 'repeat.lunarDay', 1, 30);
-  }
-
-  void _validateIntList(Object? raw, String name, int minimum, int maximum) {
-    if (raw == null) return;
-    if (raw is! List) {
-      throw AgentToolException('INVALID_ARGUMENT', '$name 必须是整数数组');
-    }
-    for (final value in raw) {
-      _validateIntRange(value, name, minimum, maximum);
-    }
-  }
-
-  void _validateIntRange(Object? value, String name, int minimum, int maximum) {
-    if (value == null) return;
-    final parsed = _requiredInt(value, name);
-    if (parsed < minimum || parsed > maximum) {
-      throw AgentToolException('INVALID_ARGUMENT', '$name 超出允许范围');
-    }
-  }
-
   String _canonicalJson(Object? value) {
     if (value == null || value is num || value is bool || value is String) {
       return jsonEncode(value);
@@ -1803,9 +1712,10 @@ class AgentToolExecutor {
     return jsonEncode(value.toString());
   }
 
-  List<TaskChecklistItem> _checklist(Object? value) {
+  List<TaskChecklistItem> _checklist(Object? value, {required String scope}) {
     if (value == null) return const [];
-    if (value is! List || value.length > 100) {
+    if (value is! List ||
+        value.length > QhControlPolicy.agentMaxChecklistItems) {
       throw const AgentToolException('INVALID_ARGUMENT', '清单项最多 100 项');
     }
     final result = <TaskChecklistItem>[];
@@ -1820,7 +1730,8 @@ class AgentToolExecutor {
         throw const AgentToolException('INVALID_ARGUMENT', '清单项缺少标题');
       }
       final title = rawTitle.trim();
-      if (title.isEmpty || title.length > 500) {
+      if (title.isEmpty ||
+          title.length > QhControlPolicy.agentMaxChecklistTitle) {
         throw const AgentToolException('INVALID_ARGUMENT', '清单项标题无效');
       }
       final rawId = raw['id'];
@@ -1828,7 +1739,7 @@ class AgentToolExecutor {
         throw const AgentToolException('INVALID_ARGUMENT', '清单项 ID 必须是字符串');
       }
       final id = (rawId as String? ?? '').trim().isEmpty
-          ? 'check_$index'
+          ? '$scope:checklist:$index'
           : (rawId as String).trim();
       if (!ids.add(id)) {
         throw const AgentToolException('INVALID_ARGUMENT', '清单项 ID 重复');
@@ -1860,25 +1771,4 @@ class AgentToolExecutor {
     }
     return '${prefix}_${hash.toRadixString(16)}';
   }
-}
-
-class _ParsedRepeat {
-  const _ParsedRepeat({
-    required this.kind,
-    required this.interval,
-    required this.until,
-    required this.config,
-  });
-
-  static const none = _ParsedRepeat(
-    kind: TaskRepeatKind.none,
-    interval: 1,
-    until: null,
-    config: {},
-  );
-
-  final TaskRepeatKind kind;
-  final int interval;
-  final DateTime? until;
-  final Map<String, dynamic> config;
 }

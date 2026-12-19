@@ -1,3 +1,6 @@
+// Hidden WebView bridge that hosts the Pi runtime and its prompt shims.
+// Tools are gated by argument/scope binding; HTTP credentials are injected only
+// for authorized provider origins and never exposed to page scripts.
 import 'dart:async';
 import 'dart:convert';
 
@@ -17,7 +20,9 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     required this.onEvent,
     required Future<String?> Function() readApiKey,
     AgentConnectivityProbe connectivityProbe = const AgentConnectivityProbe(),
+    AgentApprovalScope Function()? readApprovalScope,
   }) : _readApiKey = readApiKey,
+       _readApprovalScope = readApprovalScope,
        _connectivityProbe = connectivityProbe {
     _interfaceReady = _initialize();
     _httpBridge = AgentHttpBridge(readApiKey: _readApiKey, dispatch: _dispatch);
@@ -29,6 +34,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   final AgentEventCallback onEvent;
   final Future<String?> Function() _readApiKey;
   final AgentConnectivityProbe _connectivityProbe;
+  final AgentApprovalScope Function()? _readApprovalScope;
   final WebViewController controller = WebViewController();
   final AgentToolGate _toolGate = AgentToolGate();
   late final Future<void> _interfaceReady;
@@ -36,6 +42,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   Map<String, dynamic> _config = const {};
   String _activeRequestId = '';
   final Set<String> _pendingApprovalIds = {};
+  final Map<String, Map<String, dynamic>> _pendingApprovalEvents = {};
   bool _online = true;
   bool? _lastReportedOnline;
   String _onlineBaseUrl = '';
@@ -124,6 +131,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _activeRequestId = requestId;
     _toolGate.clear();
     _pendingApprovalIds.clear();
+    _pendingApprovalEvents.clear();
     await _interfaceReady;
     await controller.runJavaScript(
       'window.QhAgent && window.QhAgent.send('
@@ -135,6 +143,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   Future<void> stop() async {
     if (_disposed) return;
     _pendingApprovalIds.clear();
+    _pendingApprovalEvents.clear();
     await _interfaceReady;
     await controller.runJavaScript('window.QhAgent && window.QhAgent.stop()');
   }
@@ -145,6 +154,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _activeRequestId = '';
     _toolGate.clear();
     _pendingApprovalIds.clear();
+    _pendingApprovalEvents.clear();
     await _interfaceReady;
     await controller.runJavaScript(
       'window.QhAgent && window.QhAgent.newConversation()',
@@ -173,6 +183,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _activeRequestId = '';
     _toolGate.clear();
     _pendingApprovalIds.clear();
+    _pendingApprovalEvents.clear();
     await _interfaceReady;
     await controller.runJavaScript(
       'window.QhAgent && window.QhAgent.openConversation(${jsonEncode(id)})',
@@ -195,6 +206,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _activeRequestId = '';
     _toolGate.clear();
     _pendingApprovalIds.clear();
+    _pendingApprovalEvents.clear();
     await _interfaceReady;
     await controller.runJavaScript(
       'window.QhAgent && window.QhAgent.deleteConversation(${jsonEncode(id)})',
@@ -205,8 +217,20 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   Future<void> approve(String operationId, bool allow) async {
     if (_disposed || operationId.isEmpty) return;
     if (!_pendingApprovalIds.remove(operationId)) return;
-    if (allow) {
-      _toolGate.approve(operationId);
+    final pending = _pendingApprovalEvents.remove(operationId);
+    if (allow && pending != null) {
+      final name = pending['name'] as String? ?? '';
+      final rawArguments = pending['arguments'];
+      final arguments = rawArguments is Map
+          ? Map<String, dynamic>.from(rawArguments)
+          : <String, dynamic>{};
+      final scope = _readApprovalScope?.call() ?? const AgentApprovalScope();
+      _toolGate.approve(
+        operationId,
+        name: name,
+        arguments: arguments,
+        scope: scope,
+      );
     } else {
       _toolGate.revoke(operationId);
     }
@@ -298,6 +322,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     Map<String, dynamic> arguments,
     String operationId,
   ) {
+    final scope = _readApprovalScope?.call() ?? const AgentApprovalScope();
     final enabled = _config['enabledTools'];
     return _toolGate.call(
       enabledTools: enabled is List
@@ -307,6 +332,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
       arguments: arguments,
       operationId: operationId,
       invoke: () => invokeTool(name, arguments, operationId),
+      scope: scope,
     );
   }
 
@@ -328,15 +354,20 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
           if (requestId.isEmpty || requestId == _activeRequestId) {
             _toolGate.clear();
             _pendingApprovalIds.clear();
+            _pendingApprovalEvents.clear();
             if (requestId.isNotEmpty) _activeRequestId = '';
           }
         }
       } else if (type == 'agentApproval') {
         final operationId = event['operationId'] as String? ?? '';
-        if (operationId.isNotEmpty) _pendingApprovalIds.add(operationId);
+        if (operationId.isNotEmpty) {
+          _pendingApprovalIds.add(operationId);
+          _pendingApprovalEvents[operationId] = event;
+        }
       } else if (type == 'agentApprovalResolved') {
         final operationId = event['operationId'] as String? ?? '';
         _pendingApprovalIds.remove(operationId);
+        _pendingApprovalEvents.remove(operationId);
       }
       onEvent(event);
     } on FormatException {
@@ -423,5 +454,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _httpBridge.dispose();
     _toolGate.clear();
     _pendingApprovalIds.clear();
+    _pendingApprovalEvents.clear();
   }
 }
