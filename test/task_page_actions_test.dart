@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
+import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -331,5 +332,225 @@ void main() {
 
     expect(task.repeatConfig['endType'], 'count');
     expect(task.repeatConfig['endCount'], 3);
+  });
+
+  testWidgets('moving overdue tasks does not reschedule spanning tasks', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final overdue = repository.createTask(
+      TaskDraft(
+        title: '昨天过期',
+        dueDate: addCalendarDays(today, -1),
+        endDate: addCalendarDays(today, -1),
+      ),
+    );
+    final spanning = repository.createTask(
+      TaskDraft(
+        title: '跨日任务',
+        dueDate: addCalendarDays(today, -2),
+        endDate: addCalendarDays(today, 1),
+      ),
+    );
+
+    await _pumpApp(tester, database);
+    expect(find.text('跨日任务'), findsOneWidget);
+    await tester.tap(find.text('顺延'));
+    await tester.pumpAndSettle();
+
+    expect(isoDate(repository.findById(overdue.id)!.dueDate!), isoDate(today));
+    final unchanged = repository.findById(spanning.id)!;
+    expect(isoDate(unchanged.dueDate!), isoDate(addCalendarDays(today, -2)));
+    expect(isoDate(unchanged.endDate!), isoDate(addCalendarDays(today, 1)));
+  });
+
+  testWidgets('editor save merges with changes made through another entry', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final task = repository.createTask(
+      TaskDraft(title: '原标题', note: '旧备注', dueDate: today),
+    );
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.text('原标题'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('旧备注').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('task-editor-note')),
+      '新备注',
+    );
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    final latest = repository.findById(task.id)!;
+    container
+        .read(taskControllerProvider.notifier)
+        .saveTask(latest.copyWith(title: '别处标题', updatedAt: DateTime.now()));
+    container.read(taskControllerProvider.notifier).setCompleted(task.id, true);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+    final saved = repository.findById(task.id)!;
+    expect(saved.title, '别处标题');
+    expect(saved.note, '新备注');
+    expect(saved.completed, isTrue);
+  });
+
+  testWidgets('editor keeps its draft when the task was removed elsewhere', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final task = repository.createTask(
+      TaskDraft(title: '将被移除', note: '原备注', dueDate: today),
+    );
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.text('将被移除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('原备注').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('task-editor-note')),
+      '尚未保存的备注',
+    );
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    container.read(taskControllerProvider.notifier).moveToTrash(task.id);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task-editor-save')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('任务已移除，当前修改尚未保存'), findsOneWidget);
+    expect(repository.listActive(), isEmpty);
+    expect(repository.listTrash(), hasLength(1));
+  });
+
+  testWidgets('editor keeps untouched yearly rules', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final task = repository.createTask(
+      TaskDraft(
+        title: '年度任务',
+        note: '原有备注',
+        dueDate: DateTime(2026, 2, 5),
+        repeatKind: TaskRepeatKind.yearly,
+        repeatConfig: const {
+          'enabled': true,
+          'type': 'yearly',
+          'interval': 1,
+          'months': [2, 8],
+          'monthDays': [5, 20],
+        },
+      ),
+    );
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('收集箱')).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('年度任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('原有备注'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('task-editor-title')),
+      '年度任务改名',
+    );
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+
+    final saved = repository.findById(task.id)!;
+    expect(saved.title, '年度任务改名');
+    expect(saved.repeatConfig['months'], [2, 8]);
+    expect(saved.repeatConfig['monthDays'], [5, 20]);
+  });
+
+  testWidgets('saving an unchanged editor does not create a new version', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final task = repository.createTask(
+      TaskDraft(
+        title: '未改动任务',
+        note: '未改动备注',
+        dueDate: dateOnly(DateTime.now()),
+      ),
+    );
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.text('未改动任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('未改动备注').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+
+    final saved = repository.findById(task.id)!;
+    expect(saved.version, task.version);
+    expect(repository.pendingMutations(), hasLength(1));
+  });
+
+  testWidgets('main tab and task location restore after restart', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    TaskRepository(database).createTask(const TaskDraft(title: '过的去'));
+    await _pumpApp(tester, database);
+    final preferences = await SharedPreferences.getInstance();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    container.read(mainTabProvider.notifier).select(MainTab.calendar);
+    container
+        .read(taskLocationProvider.notifier)
+        .select(const TaskLocation.upcoming());
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final reopened = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    expect(reopened.read(mainTabProvider), MainTab.calendar);
+    expect(reopened.read(taskLocationProvider).view, TaskView.upcoming);
   });
 }

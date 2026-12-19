@@ -1,6 +1,11 @@
+// Task detail/read/edit sheets and repeating-occurrence editor.
+// Saves perform field-level three-way merges against the latest row so edits
+// from another entry are preserved; checklists, reminders and tags are saved
+// through TaskController with merge conflicts surfaced to the user.
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:collection/collection.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
@@ -16,6 +21,8 @@ import '../../domain/models/task_draft.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
+import '../../domain/services/repeat_config_editor.dart';
+import '../../domain/services/task_editor_merge.dart';
 
 Future<bool?> showTaskEditor(
   BuildContext context,
@@ -934,6 +941,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late List<TaskChecklistItem> _checklist;
   late List<TaskReminder> _reminders;
   String? _error;
+  Task? _openedTask;
   bool _initialized = false;
   bool _dirty = false;
   bool _completed = false;
@@ -1008,6 +1016,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         }
       });
     } else {
+      _openedTask = task;
       _titleController = TextEditingController(text: task.title);
       _noteController = TextEditingController(text: task.note);
       _urlController = TextEditingController(text: task.url);
@@ -1281,6 +1290,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   }
 
   void _selectRepeatKind(TaskRepeatKind repeat) {
+    if (repeat == _repeatKind) return;
     setState(() {
       _repeatKind = repeat;
       if (repeat != TaskRepeatKind.none && _dueDate == null) {
@@ -1297,11 +1307,14 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         final config = Map<String, dynamic>.from(_repeatConfig)
           ..['enabled'] = true
           ..['type'] = repeat.wireValue;
-        if (repeat == TaskRepeatKind.weekly ||
-            repeat == TaskRepeatKind.custom) {
+        _clearRepeatKindFields(config);
+        if (repeat == TaskRepeatKind.weekly) {
           if (_repeatWeekDays.isEmpty) {
             _repeatWeekDays = {anchor.weekday % 7};
           }
+          config['weekDays'] = _repeatWeekDays.toList()..sort();
+        } else if (repeat == TaskRepeatKind.custom &&
+            _repeatWeekDays.isNotEmpty) {
           config['weekDays'] = _repeatWeekDays.toList()..sort();
         }
         if (repeat == TaskRepeatKind.ebbinghaus) {
@@ -1315,6 +1328,14 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
           config['months'] = [anchor.month];
           config['monthDays'] = [anchor.day];
           config['monthlyRepeatMode'] = 'date';
+        }
+        if (repeat == TaskRepeatKind.yearlyLunar) {
+          final lunar = LunarCalendar.fromSolar(anchor);
+          if (lunar != null) {
+            config['lunarMonth'] = lunar.month;
+            config['lunarDay'] = lunar.day;
+            config['lunarLeap'] = lunar.isLeapMonth;
+          }
         }
         _repeatConfig = config;
       }
@@ -1447,7 +1468,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   void _save() {
     final task = _task;
     if (widget.taskId != null && task == null) {
-      Navigator.of(context).pop(false);
+      setState(() => _error = '任务已移除，当前修改尚未保存');
       return;
     }
     if (_titleController.text.trim().isEmpty) {
@@ -1498,111 +1519,143 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         return;
       }
       final updateStatus = widget.occurrenceDate == null;
-      ref
-          .read(taskControllerProvider.notifier)
-          .saveTask(
-            task.copyWith(
-              title: _titleController.text,
-              note: _noteController.text,
-              url: _urlController.text,
-              projectId: _projectId,
-              categoryId: _categoryId,
-              parentId: _parentId,
-              priority: _priority,
-              pinned: _pinned,
-              dueDate: _dueDate,
-              dueTimeMinutes: _dueTimeMinutes,
-              endDate: _endDate,
-              endTimeMinutes: _endTimeMinutes,
-              deadlineDate: _deadlineDate,
-              kanbanColumnId: _kanbanColumnId,
-              labels: persistedLabels,
-              checklistItems: _checklist,
-              reminders: _reminders,
-              repeatKind: _repeatKind,
-              repeatInterval: _repeatInterval,
-              repeatUntil:
-                  _repeatKind != TaskRepeatKind.none && _repeatEndType == 'date'
-                  ? _repeatUntil ?? _dueDate
-                  : null,
-              repeatConfig: repeatConfig,
-              status: updateStatus
-                  ? (_completed ? TaskStatus.completed : TaskStatus.open)
-                  : task.status,
-              completedAt: updateStatus
-                  ? (_completed
-                        ? task.completedAt ?? DateTime.now().toUtc()
-                        : null)
-                  : task.completedAt,
-              updatedAt: DateTime.now(),
-            ),
-          );
+      if (!updateStatus) {
+        ref
+            .read(taskControllerProvider.notifier)
+            .saveTask(
+              task.copyWith(
+                title: _titleController.text,
+                note: _noteController.text,
+                url: _urlController.text,
+                projectId: _projectId,
+                categoryId: _categoryId,
+                parentId: _parentId,
+                priority: _priority,
+                pinned: _pinned,
+                dueDate: _dueDate,
+                dueTimeMinutes: _dueTimeMinutes,
+                endDate: _endDate,
+                endTimeMinutes: _endTimeMinutes,
+                deadlineDate: _deadlineDate,
+                kanbanColumnId: _kanbanColumnId,
+                labels: persistedLabels,
+                checklistItems: _checklist,
+                reminders: _reminders,
+                repeatKind: _repeatKind,
+                repeatInterval: _repeatInterval,
+                repeatUntil:
+                    _repeatKind != TaskRepeatKind.none &&
+                        _repeatEndType == 'date'
+                    ? _repeatUntil ?? _dueDate
+                    : null,
+                repeatConfig: repeatConfig,
+                status: task.status,
+                completedAt: task.completedAt,
+                updatedAt: DateTime.now(),
+              ),
+            );
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final opened = _openedTask ?? task;
+      final draftRepeatUntil =
+          _repeatKind != TaskRepeatKind.none && _repeatEndType == 'date'
+          ? _repeatUntil ?? _dueDate
+          : null;
+      final now = DateTime.now().toUtc();
+      final draft = task.copyWith(
+        title: _titleController.text.trim(),
+        note: _noteController.text.trim(),
+        url: _urlController.text.trim(),
+        projectId: _projectId,
+        categoryId: _categoryId,
+        parentId: _parentId,
+        priority: _priority,
+        pinned: _pinned,
+        dueDate: _dueDate,
+        dueTimeMinutes: _dueTimeMinutes,
+        endDate: _endDate,
+        endTimeMinutes: _endTimeMinutes,
+        deadlineDate: _deadlineDate,
+        kanbanColumnId: _kanbanColumnId,
+        labels: persistedLabels,
+        checklistItems: _checklist,
+        reminders: _reminders,
+        repeatKind: _repeatKind,
+        repeatInterval: _repeatInterval,
+        repeatUntil: draftRepeatUntil,
+        repeatConfig: repeatConfig,
+        status: _completed ? TaskStatus.completed : TaskStatus.open,
+        completedAt: _completed ? task.completedAt ?? now : null,
+        updatedAt: now,
+      );
+      final merged = mergeTaskEditorChanges(
+        opened: opened,
+        draft: draft,
+        latest: task,
+        repeatEdited: _repeatEdited(opened),
+        now: now,
+      );
+      if (!taskEditorContentEquals(merged, task)) {
+        ref.read(taskControllerProvider.notifier).saveTask(merged);
+      }
       Navigator.of(context).pop(true);
     } on Exception catch (error) {
       setState(() => _error = error.toString());
     }
   }
 
+  static const _deepEquality = DeepCollectionEquality();
+
+  bool _repeatEdited(Task opened) {
+    if (_repeatKind != opened.repeatKind ||
+        _repeatInterval != opened.repeatInterval ||
+        !_sameDate(_repeatUntil, opened.repeatUntil) ||
+        !_deepEquality.equals(_repeatConfig, opened.repeatConfig)) {
+      return true;
+    }
+    final rawExcluded = opened.repeatConfig['excludeDates'];
+    final openedExcluded = rawExcluded is List
+        ? rawExcluded.whereType<String>().toSet()
+        : const <String>{};
+    final currentExcluded = _excludeDates.toSet();
+    return currentExcluded.length != openedExcluded.length ||
+        !currentExcluded.containsAll(openedExcluded);
+  }
+
+  static bool _sameDate(DateTime? left, DateTime? right) {
+    if (left == null) return right == null;
+    if (right == null) return false;
+    return isoDate(left) == isoDate(right);
+  }
+
   Map<String, dynamic> _resolvedRepeatConfig() {
-    if (_repeatKind == TaskRepeatKind.none) return const {};
-    final config = Map<String, dynamic>.from(_repeatConfig)
-      ..['enabled'] = true
-      ..['type'] = _repeatKind.wireValue
-      ..['interval'] = _repeatKind == TaskRepeatKind.ebbinghaus
-          ? (_repeatConfig['interval'] is int ? _repeatConfig['interval'] : 15)
-          : _repeatInterval;
-    final anchor = _dueDate ?? dateOnly(DateTime.now());
-    config['endType'] = _repeatEndType;
-    if (_repeatEndType == 'date') {
-      final end = _repeatUntil ?? anchor;
-      config['endDate'] = isoDate(end);
-      config.remove('endCount');
-    } else if (_repeatEndType == 'count') {
-      config['endCount'] = _repeatEndCount;
-      config.remove('endDate');
-    } else {
-      config.remove('endDate');
-      config.remove('endCount');
-    }
-    if (_excludeDates.isEmpty) {
-      config.remove('excludeDates');
-    } else {
-      final sorted = [..._excludeDates]..sort();
-      config['excludeDates'] = sorted;
-    }
-    if (_repeatKind == TaskRepeatKind.weekly ||
-        _repeatKind == TaskRepeatKind.custom) {
-      config['weekDays'] =
-          (_repeatWeekDays.isEmpty ? {anchor.weekday % 7} : _repeatWeekDays)
-              .toList()
-            ..sort();
-    }
-    if (_repeatKind == TaskRepeatKind.monthly) {
-      config['monthDays'] ??= [anchor.day];
-    }
-    if (_repeatKind == TaskRepeatKind.yearly) {
-      config['months'] = [anchor.month];
-      config['monthDays'] = [anchor.day];
-    }
-    if (_repeatKind == TaskRepeatKind.yearlyLunar) {
-      final lunar = LunarCalendar.fromSolar(anchor);
-      if (lunar != null) {
-        config['lunarMonth'] = lunar.month;
-        config['lunarDay'] = lunar.day;
-        config['lunarLeap'] = lunar.isLeapMonth;
-      }
-    }
-    if (_repeatKind == TaskRepeatKind.ebbinghaus) {
-      config['ebbinghausPattern'] ??= const [1, 2, 4, 7, 15];
-    }
-    return config;
+    return resolveRepeatEditorConfig(
+      kind: _repeatKind,
+      repeatInterval: _repeatInterval,
+      config: _repeatConfig,
+      dueDate: _dueDate,
+      endType: _repeatEndType,
+      repeatUntil: _repeatUntil,
+      endCount: _repeatEndCount,
+      weekDays: _repeatWeekDays,
+      excludeDates: _excludeDates,
+    );
+  }
+
+  static void _clearRepeatKindFields(Map<String, dynamic> config) {
+    clearRepeatEditorKindFields(config);
   }
 
   Future<void> _delete() async {
     final taskId = widget.taskId;
     if (taskId == null) return;
     final task = _task;
-    final repeatingSeries = task?.repeats ?? false;
+    if (task == null) {
+      setState(() => _error = '任务已移除，无法继续操作');
+      return;
+    }
+    final repeatingSeries = task.repeats;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1698,7 +1751,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final palette = QhPalette.of(context);
     final state = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
-    final task = _task;
+    final task = _task ?? _openedTask;
     if (widget.taskId != null && task == null) {
       return const SizedBox.shrink();
     }
@@ -2977,7 +3030,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final palette = QhPalette.of(context);
     final state = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
-    final task = _task;
+    final task = _task ?? _openedTask;
     final height = MediaQuery.sizeOf(context).height;
     final viewInsets = MediaQuery.viewInsetsOf(context);
     if (widget.taskId != null && task == null) {

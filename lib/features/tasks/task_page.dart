@@ -1,4 +1,9 @@
-import 'package:flutter/material.dart';
+// Task list page for today, inbox, upcoming, all tasks, lists, categories/filters.
+// Uses domain projections for overdue and recurrence rules, persists sort and
+// filter state, and keeps search/drawer back priority aligned with Android.
+import 'dart:convert';
+
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,6 +40,9 @@ class TaskPage extends ConsumerStatefulWidget {
 }
 
 class _TaskPageState extends ConsumerState<TaskPage> {
+  static const _inboxCriteriaKey = 'tasks.inbox_criteria';
+  static const _listCriteriaKey = 'tasks.list_criteria';
+
   bool _searchOpen = false;
   final _searchController = TextEditingController();
   String _query = '';
@@ -49,12 +57,78 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   @override
   void initState() {
     super.initState();
-    final saved = ref
-        .read(sharedPreferencesProvider)
-        .getString('tasks.sort_mode');
+    final preferences = ref.read(sharedPreferencesProvider);
+    final saved = preferences.getString('tasks.sort_mode');
     _sort = _TaskSort.values.firstWhere(
       (item) => item.name == saved,
       orElse: () => _TaskSort.date,
+    );
+    _inboxCriteria = _readCriteria(preferences.getString(_inboxCriteriaKey));
+    _listCriteria = _readCriteria(preferences.getString(_listCriteriaKey));
+  }
+
+  TaskFilterCriteria _readCriteria(String? raw) {
+    if (raw == null || raw.trim().isEmpty) {
+      return const TaskFilterCriteria();
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map
+          ? TaskFilterCriteria.fromJson(Map<String, dynamic>.from(decoded))
+          : const TaskFilterCriteria();
+    } on FormatException {
+      return const TaskFilterCriteria();
+    }
+  }
+
+  void _persistCriteria() {
+    final preferences = ref.read(sharedPreferencesProvider);
+    preferences.setString(
+      _inboxCriteriaKey,
+      jsonEncode(_inboxCriteria.toJson()),
+    );
+    preferences.setString(_listCriteriaKey, jsonEncode(_listCriteria.toJson()));
+  }
+
+  bool _sameCriteria(TaskFilterCriteria left, TaskFilterCriteria right) {
+    return jsonEncode(left.toJson()) == jsonEncode(right.toJson());
+  }
+
+  TaskFilterCriteria _sanitizeCriteria(
+    TaskFilterCriteria value,
+    TaskStoreState store,
+    OrganizerStoreState organizer,
+  ) {
+    final projects = {
+      for (final project in [...store.projects, ...store.archivedProjects])
+        project.id,
+    };
+    final categories = {for (final category in store.categories) category.id};
+    final tags = {
+      for (final tag in organizer.tags)
+        if (!tag.deleted) tag.id,
+    };
+    final projectId =
+        value.projectId == TaskFilterCriteria.all ||
+            projects.contains(value.projectId)
+        ? value.projectId
+        : TaskFilterCriteria.all;
+    final categoryId =
+        value.categoryId == TaskFilterCriteria.all ||
+            categories.contains(value.categoryId)
+        ? value.categoryId
+        : TaskFilterCriteria.all;
+    final tagId =
+        value.tagId == TaskFilterCriteria.all || tags.contains(value.tagId)
+        ? value.tagId
+        : TaskFilterCriteria.all;
+    return TaskFilterCriteria(
+      projectId: projectId,
+      categoryId: categoryId,
+      tagId: tagId,
+      priority: value.priority,
+      dateScope: value.dateScope,
+      includeCompleted: value.includeCompleted,
     );
   }
 
@@ -153,6 +227,19 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final location = ref.watch(taskLocationProvider);
+    final sanitizedInbox = _sanitizeCriteria(_inboxCriteria, store, organizer);
+    final sanitizedList = _sanitizeCriteria(_listCriteria, store, organizer);
+    if (!_sameCriteria(sanitizedInbox, _inboxCriteria) ||
+        !_sameCriteria(sanitizedList, _listCriteria)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _inboxCriteria = sanitizedInbox;
+          _listCriteria = sanitizedList;
+        });
+        _persistCriteria();
+      });
+    }
     final selection = ref.watch(taskSelectionProvider);
     final preferences = ref.watch(appPreferencesProvider);
     final today = dateOnly(DateTime.now());
@@ -178,6 +265,27 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               .where((filter) => filter.id == location.filterId)
               .firstOrNull
         : null;
+    final locationValid = switch (location.view) {
+      TaskView.project => store.projects.any(
+        (project) => project.id == (location.projectId ?? 'inbox'),
+      ),
+      TaskView.category => store.categories.any(
+        (category) => category.id == (location.categoryId ?? 'life'),
+      ),
+      TaskView.filter => activeFilter != null,
+      _ => true,
+    };
+    if (!locationValid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = ref.read(taskLocationProvider);
+        if (current == location) {
+          ref
+              .read(taskLocationProvider.notifier)
+              .select(const TaskLocation.today());
+        }
+      });
+    }
     final base = _viewTasks(
       store: store,
       organizer: organizer,
@@ -241,11 +349,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final open = scoped.where((task) => task.isOpen).toList(growable: false);
     final overdue = location.view == TaskView.today && query.isEmpty
         ? open
-              .where(
-                (task) =>
-                    task.dueDate != null &&
-                    dateOnly(task.dueDate!).isBefore(today),
-              )
+              .where((task) => TaskDayLogic.isOverdue(task, today))
               .toList(growable: false)
         : const <Task>[];
     final overdueKeys = overdue.map(_taskKey).toSet();
@@ -1098,6 +1202,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       _inboxCriteria = const TaskFilterCriteria();
       _listCriteria = const TaskFilterCriteria();
     });
+    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -1123,6 +1228,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         tagId: tag.id,
       );
     });
+    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -1150,6 +1256,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       _searchAllLists = origin.allLists;
       _searchOpen = true;
     });
+    _persistCriteria();
     ref.read(searchOverlayActiveProvider.notifier).setActive(true);
   }
 
@@ -1163,6 +1270,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         tagId: request.tagId,
       );
     });
+    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -1515,6 +1623,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         _listCriteria = result;
       }
     });
+    _persistCriteria();
   }
 
   String _sortLabel(_TaskSort sort) {
@@ -2003,9 +2112,8 @@ class _TaskGroupSection extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
             itemCount: tasks.length,
-            onReorder: (oldIndex, newIndex) {
-              var adjusted = newIndex > oldIndex ? newIndex - 1 : newIndex;
-              adjusted = adjusted.clamp(0, tasks.length - 1);
+            onReorderItem: (oldIndex, newIndex) {
+              var adjusted = newIndex.clamp(0, tasks.length - 1);
               if (adjusted == oldIndex) return;
               final moved = tasks[oldIndex];
               if (onMoveRelative != null) {
