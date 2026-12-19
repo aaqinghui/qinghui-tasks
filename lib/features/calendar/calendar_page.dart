@@ -464,6 +464,34 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                                     ),
                                 ],
                               ),
+                            'priority' => QhFilterSection(
+                              title: '优先级',
+                              children: [
+                                ChoiceChip(
+                                  key: const ValueKey(
+                                    'calendar-filter-priority-all',
+                                  ),
+                                  label: const Text('全部优先级'),
+                                  selected: selectedPriority == '全部',
+                                  onSelected: (_) => setSheetState(
+                                    () => selectedPriority = '全部',
+                                  ),
+                                ),
+                                for (final priority in TaskPriority.values)
+                                  ChoiceChip(
+                                    key: ValueKey(
+                                      'calendar-filter-priority-${priority.wireValue}',
+                                    ),
+                                    label: Text(priority.label),
+                                    selected:
+                                        selectedPriority == priority.wireValue,
+                                    onSelected: (_) => setSheetState(
+                                      () =>
+                                          selectedPriority = priority.wireValue,
+                                    ),
+                                  ),
+                              ],
+                            ),
                             _ => const SizedBox.shrink(),
                           },
                         ],
@@ -608,7 +636,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final activeFilterCount =
         (preferences.calendarCategoryIds.isNotEmpty ? 1 : 0) +
         (preferences.calendarProjectId != '全部' ? 1 : 0) +
-        (preferences.calendarTagId != '全部' ? 1 : 0);
+        (preferences.calendarTagId != '全部' ? 1 : 0) +
+        (preferences.calendarPriority != '全部' ? 1 : 0);
     final disableDrawerGesture =
         (_mode != _CalendarMode.agenda && _mode != _CalendarMode.year) ||
         _searchOpen;
@@ -925,6 +954,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 (label) => label.toLowerCase() == selectedTagName.toLowerCase(),
               ));
       if (!matchesTag) return false;
+    }
+    if (preferences.calendarPriority != '全部' &&
+        task.priority.wireValue != preferences.calendarPriority) {
+      return false;
     }
     return true;
   }

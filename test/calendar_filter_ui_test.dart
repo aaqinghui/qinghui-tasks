@@ -70,4 +70,58 @@ void main() {
     expect(find.text('日历筛选任务'), findsOneWidget);
     expect(preferences.getStringList('calendar.filter_categories'), isNull);
   });
+
+  testWidgets('calendar filter sheet persists and applies priority filters', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = DateTime.now();
+    repository.createTask(
+      TaskDraft(title: '高优先级日程', dueDate: today, priority: TaskPriority.high),
+    );
+    repository.createTask(
+      TaskDraft(
+        title: '普通优先级日程',
+        dueDate: today,
+        priority: TaskPriority.medium,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+    expect(find.text('高优先级日程'), findsOneWidget);
+    expect(find.text('普通优先级日程'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('日历视图与更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('calendar-filter-menu-item')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('calendar-filter-priority-high')),
+    );
+    await tester.tap(find.byKey(const ValueKey('calendar-filter-apply')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('高优先级日程'), findsOneWidget);
+    expect(find.text('普通优先级日程'), findsNothing);
+    expect(preferences.getString('calendar.filter_priority'), 'high');
+  });
 }
