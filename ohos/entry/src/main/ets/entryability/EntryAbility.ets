@@ -6,10 +6,12 @@ import {
   DocumentChannelHandler,
   NativeSurfacesHandler
 } from '../platform/NativeSurfacesHandler';
+import { AgentCredentialHandler } from '../platform/AgentCredentialHandler';
 
 export default class EntryAbility extends FlutterAbility {
   private nativeSurfaces: NativeSurfacesHandler | null = null;
   private documentHandler: DocumentChannelHandler | null = null;
+  private credentialHandler: AgentCredentialHandler | null = null;
   private pendingWant: Want | null = null;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -36,6 +38,9 @@ export default class EntryAbility extends FlutterAbility {
     );
     this.documentHandler = new DocumentChannelHandler(
       this.context,
+      flutterEngine.getDartExecutor()
+    );
+    this.credentialHandler = new AgentCredentialHandler(
       flutterEngine.getDartExecutor()
     );
     this.capturePendingWant();

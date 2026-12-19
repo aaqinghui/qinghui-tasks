@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var pendingExport: Pair<MethodChannel.Result, String>? = null
     private var pendingImport: MethodChannel.Result? = null
     private var surfaceChannel: MethodChannel? = null
+    private var credentialChannel: AgentCredentialChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +46,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        credentialChannel = AgentCredentialChannel(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
         surfaceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         surfaceChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {

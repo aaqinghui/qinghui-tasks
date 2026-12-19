@@ -1,4 +1,5 @@
 import Flutter
+import Security
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
@@ -8,6 +9,7 @@ import WidgetKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var documentHandler: DocumentChannelHandler?
   private var surfacesHandler: NativeSurfacesHandler?
+  private var credentialChannel: AgentCredentialChannel?
   private var pendingNotificationResponses: [(UNNotificationResponse, () -> Void)] = []
 
   override func application(
@@ -23,6 +25,7 @@ import WidgetKit
     let messenger = engineBridge.applicationRegistrar.messenger()
     documentHandler = DocumentChannelHandler(messenger: messenger)
     surfacesHandler = NativeSurfacesHandler(messenger: messenger)
+    credentialChannel = AgentCredentialChannel(messenger: messenger)
     let pending = pendingNotificationResponses
     pendingNotificationResponses = []
     pending.forEach { response, completion in
@@ -165,6 +168,102 @@ import WidgetKit
       completionHandler()
     } else {
       pendingNotificationResponses.append((response, completionHandler))
+    }
+  }
+}
+
+private final class AgentCredentialChannel {
+  private let channel: FlutterMethodChannel
+  private let service = "com.qinghui.tasks.flutter.agent"
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(
+      name: "qinghui/agent_credentials",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(FlutterError(code: "unavailable", message: "Credential bridge is unavailable", details: nil))
+        return
+      }
+      let arguments = call.arguments as? [String: Any]
+      let key = (arguments?["key"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      guard !key.isEmpty, key.count <= 128 else {
+        result(FlutterError(code: "bad_key", message: "Invalid credential key", details: nil))
+        return
+      }
+      do {
+        switch call.method {
+        case "read":
+          result(try self.read(key))
+        case "write":
+          let value = arguments?["value"] as? String ?? ""
+          try self.write(key, value: value)
+          result(nil)
+        case "delete":
+          try self.delete(key)
+          result(nil)
+        default:
+          result(FlutterError(code: "unsupported", message: "Unsupported credential operation", details: nil))
+        }
+      } catch {
+        result(FlutterError(code: "credential_error", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
+  private func query(_ key: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: key,
+    ]
+  }
+
+  private func read(_ key: String) throws -> String? {
+    var query = query(key)
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound {
+      return nil
+    }
+    guard status == errSecSuccess, let data = item as? Data else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+    return String(data: data, encoding: .utf8)
+  }
+
+  private func write(_ key: String, value: String) throws {
+    guard value.utf8.count <= 16 * 1024 else {
+      throw NSError(
+        domain: NSOSStatusErrorDomain,
+        code: Int(errSecParam),
+        userInfo: [NSLocalizedDescriptionKey: "Credential is too large"]
+      )
+    }
+    let data = Data(value.utf8)
+    let query = query(key)
+    let update = [kSecValueData as String: data]
+    let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+    if status == errSecItemNotFound {
+      var add = query
+      add[kSecValueData as String] = data
+      add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+      let added = SecItemAdd(add as CFDictionary, nil)
+      guard added == errSecSuccess else {
+        throw NSError(domain: NSOSStatusErrorDomain, code: Int(added))
+      }
+    } else if status != errSecSuccess {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+  }
+
+  private func delete(_ key: String) throws {
+    let status = SecItemDelete(query(key) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
     }
   }
 }
