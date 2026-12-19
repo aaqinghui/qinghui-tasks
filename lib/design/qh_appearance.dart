@@ -1,0 +1,86 @@
+// Runtime catalog built from generated design assets.
+// Consumers resolve styles through AppearanceCodec and this immutable catalog.
+import 'package:flutter/widgets.dart';
+
+import '../domain/models/appearance.dart';
+import 'generated/qh_appearance_catalog.dart';
+
+/// Shared, immutable appearance catalog generated from design/layout-v2.json.
+final AppearanceCatalog qhAppearanceCatalog = AppearanceCatalog.fromJson(
+  qhAppearanceLayoutV2Json,
+  roleRadius: qhAppearanceRoleRadius,
+  compactRadiusReduction: qhAppearanceCompactRadiusReduction,
+  rhythmGap: qhAppearanceRhythmGap,
+);
+
+/// Parses a normalized `#RRGGBB` appearance accent into an opaque color.
+Color? qhAppearanceAccentColor(String? value) {
+  if (value == null || value.length != 7 || !value.startsWith('#')) return null;
+  final parsed = int.tryParse(value.substring(1), radix: 16);
+  return parsed == null ? null : Color(0xFF000000 | parsed);
+}
+
+/// Exposes applied appearance rules to widgets that resolve role geometry.
+class QhAppearanceScope extends InheritedWidget {
+  const QhAppearanceScope({
+    super.key,
+    required this.config,
+    this.catalog,
+    this.page,
+    required super.child,
+  });
+
+  final AppearanceConfig config;
+  final AppearanceCatalog? catalog;
+  final String? page;
+
+  static QhAppearanceScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<QhAppearanceScope>();
+  }
+
+  bool get _compactPreset =>
+      config.preset == 'compact' &&
+      config.preset != (catalog ?? qhAppearanceCatalog).defaultPreset;
+
+  /// Explicit radius or compact preset radius, otherwise `null` to keep the
+  /// existing default DesignSystem geometry.
+  double? radiusFor(String role, {String? page}) {
+    final activeCatalog = catalog ?? qhAppearanceCatalog;
+    final activePage = page ?? this.page;
+    final explicit = activeCatalog
+        .resolveStyle(config, page: activePage, role: role)
+        .radius;
+    if (explicit != null) return explicit.toDouble();
+    if (!_compactPreset) return null;
+    return activeCatalog
+        .radiusFor(config, page: activePage, role: role)
+        .toDouble();
+  }
+
+  /// Explicit rhythm gap or compact preset gap, otherwise `null`.
+  double? gapFor(String role, {String? page}) {
+    final activeCatalog = catalog ?? qhAppearanceCatalog;
+    final activePage = page ?? this.page;
+    final explicit = activeCatalog
+        .resolveStyle(config, page: activePage, role: role)
+        .rhythm;
+    if (explicit != null) {
+      return explicit == AppearanceRhythm.roomy
+          ? activeCatalog.rhythmGap['roomy']!.toDouble()
+          : explicit == AppearanceRhythm.compact
+          ? activeCatalog.rhythmGap['compact']!.toDouble()
+          : activeCatalog.rhythmGap['regular']!.toDouble();
+    }
+    if (!_compactPreset) return null;
+    return activeCatalog
+        .gapFor(config, page: activePage, role: role)
+        .toDouble();
+  }
+
+  @override
+  bool updateShouldNotify(QhAppearanceScope oldWidget) {
+    return config != oldWidget.config ||
+        page != oldWidget.page ||
+        catalog != oldWidget.catalog;
+  }
+}

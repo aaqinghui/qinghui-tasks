@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
+import '../features/settings/appearance_page.dart';
 import '../features/settings/projects_page.dart';
 import '../features/settings/settings_options_pages.dart';
 import '../features/settings/sync_page.dart';
