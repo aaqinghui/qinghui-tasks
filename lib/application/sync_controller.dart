@@ -8,6 +8,7 @@ import '../app/app_preferences.dart';
 import '../data/repositories/task_repository.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../domain/models/sync_state.dart';
+import 'agent_controller.dart';
 import 'organizer_controller.dart';
 import 'task_controller.dart';
 
@@ -125,6 +126,7 @@ class SyncController extends Notifier<SyncViewState> {
         serverUrl: normalized,
         workspaceId: session.workspaceId,
       );
+      await ref.read(agentHostControllerProvider.notifier).resetForWorkspace();
       await _preferences.setString(_serverUrlKey, normalized);
       await _preferences.setString(_emailKey, email.trim());
       state = state.copyWith(

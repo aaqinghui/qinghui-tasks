@@ -32,9 +32,22 @@ class AppShell extends ConsumerWidget {
     ];
     return Scaffold(
       drawer: const _QinghuiDrawer(),
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(index: tab.index, children: pages),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              bottom: false,
+              child: IndexedStack(index: tab.index, children: pages),
+            ),
+          ),
+          const Positioned(
+            left: -2,
+            top: -2,
+            width: 1,
+            height: 1,
+            child: AgentRuntimeSurface(),
+          ),
+        ],
       ),
       floatingActionButton: switch (tab) {
         MainTab.tasks => FloatingActionButton(
