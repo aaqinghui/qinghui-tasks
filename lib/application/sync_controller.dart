@@ -152,21 +152,36 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   void resolveConflictWithServer(int conflictId) {
-    _repository.resolveConflictWithServer(conflictId);
-    ref.read(taskControllerProvider.notifier).refresh();
-    ref.read(organizerControllerProvider.notifier).refresh();
-    state = state.copyWith(conflicts: _repository.listConflicts());
+    try {
+      _repository.resolveConflictWithServer(conflictId);
+      ref.read(taskControllerProvider.notifier).refresh();
+      ref.read(organizerControllerProvider.notifier).refresh();
+      state = state.copyWith(conflicts: _repository.listConflicts(), error: '');
+    } on Exception catch (error) {
+      state = state.copyWith(
+        conflicts: _repository.listConflicts(),
+        error: error.toString(),
+      );
+    }
   }
 
   Future<void> resolveConflictKeepingLocal(int conflictId) async {
-    _repository.resolveConflictKeepingLocal(conflictId);
-    ref.read(taskControllerProvider.notifier).refresh();
-    ref.read(organizerControllerProvider.notifier).refresh();
-    state = state.copyWith(
-      conflicts: _repository.listConflicts(),
-      message: '已保留本地版本，准备重新推送',
-    );
-    await syncNow();
+    try {
+      _repository.resolveConflictKeepingLocal(conflictId);
+      ref.read(taskControllerProvider.notifier).refresh();
+      ref.read(organizerControllerProvider.notifier).refresh();
+      state = state.copyWith(
+        conflicts: _repository.listConflicts(),
+        message: '已保留本地版本，准备重新推送',
+        error: '',
+      );
+      await syncNow();
+    } on Exception catch (error) {
+      state = state.copyWith(
+        conflicts: _repository.listConflicts(),
+        error: error.toString(),
+      );
+    }
   }
 
   Future<void> syncNow() async {
@@ -239,7 +254,11 @@ class SyncController extends Notifier<SyncViewState> {
         deviceId: state.deviceId,
         sinceRevision: current.lastRevision,
       );
-      _repository.applyRemotePage(page.changes, page.revision);
+      _repository.applyRemotePage(
+        page.changes,
+        page.revision,
+        deviceId: state.deviceId,
+      );
       count += page.changes.length;
       if (!page.hasMore) return count;
       if (page.revision <= current.lastRevision) {
@@ -355,6 +374,7 @@ class SyncController extends Notifier<SyncViewState> {
           ...result.accepted,
           ...result.duplicates,
         ]);
+        _repository.applyPushEchoes(result.entities);
         accepted += result.accepted.length;
         duplicates += result.duplicates.length;
       } on SyncConflictException catch (conflict) {
