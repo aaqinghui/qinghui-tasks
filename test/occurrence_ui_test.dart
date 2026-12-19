@@ -53,9 +53,15 @@ void main() {
       await tester.tap(find.text('每日站会'));
       await tester.pumpAndSettle();
 
-      expect(find.text('完成本次'), findsOneWidget);
-      expect(find.text('修改本次'), findsOneWidget);
-      expect(find.text('跳过本次'), findsOneWidget);
+      expect(find.text('编辑重复任务'), findsOneWidget);
+      expect(find.text('只修改本次'), findsOneWidget);
+      expect(find.text('修改整个系列'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('每日站会'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除重复系列'), findsOneWidget);
       await tester.tap(find.text('跳过本次'));
       await tester.pumpAndSettle();
 
@@ -71,7 +77,12 @@ void main() {
       await tester.tap(find.text('每日站会'));
       await tester.pumpAndSettle();
 
-      expect(find.text('编辑任务'), findsOneWidget);
+      await tester.tap(find.byTooltip('更多设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除重复系列'), findsOneWidget);
+      expect(find.text('跳过本次'), findsNothing);
+      await tester.tap(find.text('更多属性'));
+      await tester.pumpAndSettle();
       expect(find.text('已跳过 ${isoDate(today)}'), findsOneWidget);
       await tester.tap(find.text('恢复本次'));
       await tester.pumpAndSettle();
@@ -105,14 +116,16 @@ void main() {
       await _pumpApp(tester, database);
       await tester.tap(find.text('日历'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('切换日历视图'));
+      await tester.tap(find.byTooltip('日历视图与更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('视图与显示'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('calendar-action-day')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('晨间计划'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('修改本次'));
+      await tester.tap(find.text('只修改本次'));
       await tester.pumpAndSettle();
 
       expect(find.text('修改本次实例'), findsOneWidget);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
@@ -70,9 +71,16 @@ void main() {
     await tester.tap(find.text('收集箱'));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('第三项'));
+    await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('上移'));
+    await tester.tap(find.text('排序方式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('手动排序'));
+    await tester.pumpAndSettle();
+
+    final handles = find.byIcon(Symbols.drag_indicator_rounded);
+    expect(handles, findsNWidgets(3));
+    await tester.drag(handles.last, const Offset(0, -150));
     await tester.pumpAndSettle();
 
     final firstY = tester.getTopLeft(find.text('第一项')).dy;

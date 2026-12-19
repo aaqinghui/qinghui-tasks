@@ -5,10 +5,14 @@ import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/design/qh_theme.dart';
+import 'package:qinghui_tasks/domain/services/local_date.dart';
+import 'package:qinghui_tasks/features/tasks/quick_add_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('creates a local task from the Android-style quick add sheet', (
+  testWidgets('creates a local task from the Android-style task detail sheet', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -35,17 +39,11 @@ void main() {
     await tester.tap(find.byTooltip('添加任务'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('quick-add-input')),
-      '今天下午三点整理方案 #工作 !高',
+      find.byKey(const ValueKey('task-editor-title')),
+      '整理方案',
     );
     await tester.pump();
-
-    expect(find.text('交周报'), findsNothing);
-    expect(find.text('下午'), findsNothing);
-    expect(find.text('高优先级'), findsOneWidget);
-    expect(find.text('#工作'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('quick-add-submit')));
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
     await tester.pumpAndSettle();
     expect(find.text('整理方案'), findsOneWidget);
 
@@ -53,6 +51,60 @@ void main() {
     await tester.pump();
     expect(find.textContaining('已完成“整理方案”'), findsOneWidget);
     expect(find.text('撤销'), findsOneWidget);
+  });
+
+  testWidgets('quick add parses and saves all recognised fields', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: MaterialApp(
+          theme: QhTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showQuickAddSheet(context),
+                  child: const Text('打开快速录入'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开快速录入'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-input')),
+      '今天下午三点整理方案 #工作 !高',
+    );
+    await tester.pump();
+    expect(find.textContaining('高优先级'), findsOneWidget);
+    final recognition = tester.widget<Text>(
+      find.byKey(const ValueKey('quick-add-recognition')),
+    );
+    expect(recognition.data, contains('#工作'));
+    expect(find.text('添加任务'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-add-submit')));
+    await tester.pumpAndSettle();
+
+    final created = repository.listActive().single;
+    expect(created.title, '整理方案');
+    expect(created.dueDate, dateOnly(DateTime.now()));
+    expect(created.dueTimeMinutes, 15 * 60);
+    expect(created.priority.name, 'high');
+    expect(created.labels, contains('工作'));
   });
 
   testWidgets('toggles lunar calendar display settings in preferences', (
@@ -79,6 +131,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('月视图显示'));
     await tester.pumpAndSettle();
     final lunarSwitch = find.widgetWithText(SwitchListTile, '农历与节气');
     await tester.tap(lunarSwitch);

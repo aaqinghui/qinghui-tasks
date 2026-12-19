@@ -46,7 +46,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('日历筛选任务'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('筛选日程'));
+    await tester.tap(find.byTooltip('日历视图与更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('calendar-filter-menu-item')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('calendar-filter-category-study')),
@@ -57,7 +59,9 @@ void main() {
     expect(find.text('日历筛选任务'), findsNothing);
     expect(preferences.getStringList('calendar.filter_categories'), ['study']);
 
-    await tester.tap(find.byTooltip('筛选日程'));
+    await tester.tap(find.byTooltip('日历视图与更多，筛选已启用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('calendar-filter-menu-item')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('calendar-filter-clear')));
     await tester.tap(find.byKey(const ValueKey('calendar-filter-apply')));

@@ -353,7 +353,7 @@ void main() {
 
       await tester.tap(find.text('交周报'));
       await tester.pumpAndSettle();
-      expect(find.text('编辑任务'), findsOneWidget);
+      expect(find.byKey(const ValueKey('editor-document')), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 

@@ -32,13 +32,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('我的'));
+    await tester.tap(find.byTooltip('打开清单导航'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('清单管理'));
-    await tester.tap(find.text('清单管理'));
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '清单'));
     await tester.pumpAndSettle();
 
-    expect(find.text('清单管理'), findsOneWidget);
+    expect(find.text('管理'), findsOneWidget);
     expect(find.text('旧清单'), findsOneWidget);
     await tester.tap(find.text('编辑'));
     await tester.pumpAndSettle();
@@ -100,10 +101,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('所有任务'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('保留任务'));
+      expect(find.text('保留任务'), findsNothing);
+      await tester.tap(find.byTooltip('搜索任务'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('task-search-input')),
+        '保留任务',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保留任务').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('编辑任务'), findsOneWidget);
+      expect(find.byKey(const ValueKey('editor-document')), findsOneWidget);
       expect(find.text('归档清单'), findsOneWidget);
     },
   );
@@ -132,10 +141,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('我的'));
+    await tester.tap(find.byTooltip('打开清单导航'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('清单管理'));
-    await tester.tap(find.text('清单管理'));
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '清单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('编辑'));
     await tester.pumpAndSettle();

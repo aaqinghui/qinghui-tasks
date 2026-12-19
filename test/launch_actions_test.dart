@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,7 +84,7 @@ void main() {
 
       await _pumpApp(tester, database: database, surfaces: surfaces);
 
-      expect(find.text('编辑任务'), findsOneWidget);
+      expect(find.byKey(const ValueKey('editor-document')), findsOneWidget);
       expect(find.text('深链任务'), findsOneWidget);
     },
   );
@@ -109,7 +110,7 @@ void main() {
     await _pumpApp(tester, database: database, surfaces: surfaces);
 
     expect(find.text('收到旧数据空间的入口，已拒绝'), findsOneWidget);
-    expect(find.text('编辑任务'), findsNothing);
+    expect(find.byKey(const ValueKey('editor-document')), findsNothing);
   });
 
   testWidgets('external calendar links focus the requested date and view', (
@@ -128,7 +129,7 @@ void main() {
 
     await _pumpApp(tester, database: database, surfaces: surfaces);
 
-    expect(find.text('2026年12月20日'), findsOneWidget);
+    expect(find.text('12月20日 星期日'), findsOneWidget);
   });
 
   testWidgets('volatile launch actions report that they were not persisted', (
