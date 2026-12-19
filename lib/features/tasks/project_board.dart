@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/organizer_controller.dart';
+import '../../application/sync_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
@@ -65,7 +66,7 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     return switch (columnId) {
       'completed' => '已完成',
       'abandoned' => '放弃',
-      _ => columnId,
+      _ => '自定义列 · $columnId',
     };
   }
 
@@ -341,6 +342,10 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     final sections =
         MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4 ||
         QhAppearanceScope.layoutOf(context, 'board') == 'sections';
+    final sync = ref.watch(syncControllerProvider);
+    final boardSync = ref
+        .read(taskRepositoryProvider)
+        .boardColumnsSyncStatus(widget.projectId);
     final children = [
       for (final group in groups)
         _BoardColumn(
@@ -358,7 +363,7 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
           ),
         ),
     ];
-    return ListView(
+    final list = ListView(
       key: PageStorageKey('project-board-${widget.projectId}'),
       scrollDirection: sections ? Axis.vertical : Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(
@@ -368,6 +373,95 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
         112,
       ),
       children: children,
+    );
+    if (boardSync.conflictId == null && !boardSync.pending) return list;
+    return Column(
+      children: [
+        _BoardSyncStatus(
+          pending: boardSync.pending,
+          conflictId: boardSync.conflictId,
+          error: sync.error,
+          onSync: () => ref.read(syncControllerProvider.notifier).syncNow(),
+          onResolve: (useServer) {
+            final conflictId = boardSync.conflictId;
+            if (conflictId == null) return;
+            final notifier = ref.read(syncControllerProvider.notifier);
+            if (useServer) {
+              notifier.resolveConflictWithServer(conflictId);
+            } else {
+              notifier.resolveConflictKeepingLocal(conflictId);
+            }
+          },
+        ),
+        Expanded(child: list),
+      ],
+    );
+  }
+}
+
+class _BoardSyncStatus extends StatelessWidget {
+  const _BoardSyncStatus({
+    required this.pending,
+    required this.conflictId,
+    required this.error,
+    required this.onSync,
+    required this.onResolve,
+  });
+
+  final bool pending;
+  final int? conflictId;
+  final String error;
+  final VoidCallback onSync;
+  final ValueChanged<bool> onResolve;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final conflict = conflictId != null;
+    final failed = !conflict && pending && error.trim().isNotEmpty;
+    final message = conflict
+        ? '看板列有同步冲突'
+        : failed
+        ? '看板列同步失败：${error.trim()}'
+        : '看板列等待同步';
+    return Material(
+      color: conflict || failed ? palette.redSoft : palette.primarySoft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          QhSpacing.md,
+          QhSpacing.xs,
+          QhSpacing.sm,
+          QhSpacing.xs,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: conflict || failed ? palette.highRed : palette.ink,
+                ),
+              ),
+            ),
+            if (conflict) ...[
+              TextButton(
+                onPressed: () => onResolve(false),
+                child: const Text('保留本机'),
+              ),
+              TextButton(
+                onPressed: () => onResolve(true),
+                child: const Text('使用服务器'),
+              ),
+            ] else
+              TextButton(
+                onPressed: onSync,
+                child: Text(failed ? '重试' : '立即同步'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

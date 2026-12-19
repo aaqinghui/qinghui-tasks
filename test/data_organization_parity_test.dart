@@ -411,4 +411,34 @@ void main() {
       lessThan(ordered.indexWhere((task) => task.id == otherChild.id)),
     );
   });
+
+  test('board column sync status reports pending and conflicted edits', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '看板项目');
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: project.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+        ],
+      },
+    );
+    final pending = repository.boardColumnsSyncStatus(project.id);
+    expect(pending.pending, isTrue);
+    expect(pending.conflictId, isNull);
+
+    final mutation = repository.pendingOrganizerMutations().firstWhere(
+      (row) =>
+          row['kind'] == 'boardColumns' && row['document_id'] == project.id,
+    );
+    repository.markOrganizerConflict(mutation['mutation_id'] as String, const {
+      'columns': [],
+    });
+    final conflict = repository.boardColumnsSyncStatus(project.id);
+    expect(conflict.pending, isTrue);
+    expect(conflict.conflictId, isNotNull);
+  });
 }

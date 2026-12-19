@@ -1187,7 +1187,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
           'long_term' => '长期',
           'completed' => '已完成',
           'abandoned' => '放弃',
-          _ => task.kanbanColumnId,
+          _ => '自定义列 · ${task.kanbanColumnId}',
         };
   }
 

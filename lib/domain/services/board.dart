@@ -69,7 +69,7 @@ List<BoardGroup> buildBoardGroups(
         'long_term' => '长期',
         'completed' => '已完成',
         'abandoned' => '放弃',
-        _ => id,
+        _ => '自定义列 · $id',
       };
       group = BoardGroup(
         column: BoardColumn(

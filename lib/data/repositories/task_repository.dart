@@ -3056,6 +3056,29 @@ class TaskRepository {
         .toList(growable: false);
   }
 
+  /// Reports pending or conflicted board-column metadata for one project.
+  ({bool pending, int? conflictId, String serverJson}) boardColumnsSyncStatus(
+    String projectId,
+  ) {
+    final pending = _db.select(
+      "SELECT 1 FROM organizer_outbox WHERE kind = 'boardColumns' "
+      "AND document_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
+      [projectId],
+    ).isNotEmpty;
+    final conflicts = _db.select(
+      "SELECT id, server_json FROM sync_conflicts WHERE entity_type = "
+      "'boardColumns' AND entity_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+      [projectId],
+    );
+    return (
+      pending: pending,
+      conflictId: conflicts.isEmpty ? null : conflicts.single['id'] as int,
+      serverJson: conflicts.isEmpty
+          ? ''
+          : conflicts.single['server_json'] as String,
+    );
+  }
+
   List<MetadataOutboxRow> pendingMetadataMutations({String? entityType}) {
     final rows = _db.select(
       entityType == null

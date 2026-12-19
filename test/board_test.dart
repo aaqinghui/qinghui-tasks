@@ -52,5 +52,6 @@ void main() {
     expect(groups[2].tasks.single.id, 'done');
     expect(groups[3].tasks.single.id, 'drop');
     expect(groups[4].sourceOnly, isTrue);
+    expect(groups[4].column.name, '自定义列 · legacy-column');
   });
 }
