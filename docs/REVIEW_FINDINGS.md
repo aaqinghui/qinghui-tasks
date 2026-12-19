@@ -303,7 +303,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/settings/trash_page.dart`、`lib/data/repositories/task_repository.dart`；旧端 `RecentlyDeletedScreen.kt`、`TaskCommandCoordinator.kt`。
 - 动作：批量 purge 单事务并提供精确 tombstone 撤销；多选栏/行信息对齐；50 项分页按旧端补齐。
-- 状态：待修｜本轮修（分页可后置，单事务与撤销先修）
+- 状态：每页 50 项、批量单事务与 tombstone 撤销已据现有实现与测试复核；补齐其他入口恢复/同步后移除失效选择。实际页面 Widget 测试覆盖 51 项翻页、取消确认、批量删除并撤销回回收站；多选栏与行视觉未做新一轮设备复验。
 
 ### R-P2-17 任务页完成反馈、重复行更多菜单与详情几何
 
