@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/agent.dart';
+import '../../platform/native_surfaces.dart';
 
 class AgentMarkdownBody extends StatelessWidget {
   const AgentMarkdownBody({
@@ -512,7 +513,7 @@ class _InlineParagraphState extends State<_InlineParagraph> {
         case 'link':
           final href = node['href'] as String? ?? '';
           final recognizer = TapGestureRecognizer()
-            ..onTap = () => _copyLink(context, href);
+            ..onTap = () => _openLink(context, href);
           _recognizers.add(recognizer);
           spans.add(
             TextSpan(
@@ -544,17 +545,22 @@ class _InlineParagraphState extends State<_InlineParagraph> {
     return spans;
   }
 
-  Future<void> _copyLink(BuildContext context, String href) async {
+  Future<void> _openLink(BuildContext context, String href) async {
     final uri = Uri.tryParse(href);
     if (uri == null ||
         !const {'http', 'https', 'mailto'}.contains(uri.scheme)) {
       return;
     }
+    final opened = await launchExternalUrl(
+      href,
+      allowMailto: uri.scheme.toLowerCase() == 'mailto',
+    );
+    if (opened || !context.mounted) return;
     await Clipboard.setData(ClipboardData(text: href));
     if (!context.mounted) return;
     ScaffoldMessenger.maybeOf(
       context,
-    )?.showSnackBar(SnackBar(content: Text('链接已复制：$href')));
+    )?.showSnackBar(SnackBar(content: Text('无法打开链接，已复制：$href')));
   }
 }
 

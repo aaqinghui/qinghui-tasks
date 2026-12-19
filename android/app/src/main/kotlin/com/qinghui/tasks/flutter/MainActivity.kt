@@ -105,6 +105,33 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                "openUrl" -> {
+                    val raw = call.argument<String>("url").orEmpty().trim()
+                    val uri = runCatching { Uri.parse(raw) }.getOrNull()
+                    val scheme = uri?.scheme?.lowercase(Locale.ROOT)
+                    val validWeb =
+                        (scheme == "http" || scheme == "https") && !uri?.host.isNullOrBlank()
+                    val validMail = scheme == "mailto" &&
+                        !uri?.schemeSpecificPart.isNullOrBlank() &&
+                        uri?.schemeSpecificPart?.contains("@") == true
+                    if (uri == null || (!validWeb && !validMail)) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    result.success(
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            true
+                        }.getOrDefault(false),
+                    )
+                }
+                "systemAccentColor" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        result.success(getColor(android.R.color.system_accent1_500))
+                    } else {
+                        result.success(null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

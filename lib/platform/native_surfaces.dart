@@ -2,6 +2,56 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+Future<bool> launchExternalUrl(
+  String rawUrl, {
+  bool allowMailto = false,
+}) async {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return false;
+  var normalized = trimmed;
+  final lower = trimmed.toLowerCase();
+  final hasScheme = trimmed.contains('://') || lower.startsWith('mailto:');
+  if (!hasScheme) {
+    if (RegExp(r'\s').hasMatch(trimmed)) return false;
+    normalized = 'https://$normalized';
+  }
+  final uri = Uri.tryParse(normalized);
+  if (uri == null) return false;
+  final scheme = uri.scheme.toLowerCase();
+  final allowed =
+      scheme == 'http' ||
+      scheme == 'https' ||
+      (allowMailto && scheme == 'mailto');
+  if (!allowed) return false;
+  if (scheme == 'mailto') {
+    if (uri.path.isEmpty || !uri.path.contains('@')) return false;
+  } else if (uri.host.isEmpty) {
+    return false;
+  }
+  try {
+    final opened = await const MethodChannel(
+      'qinghui/native_surfaces',
+    ).invokeMethod<bool>('openUrl', {'url': uri.toString()});
+    return opened ?? false;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}
+
+Future<int?> readSystemAccentColor() async {
+  try {
+    return await const MethodChannel(
+      'qinghui/native_surfaces',
+    ).invokeMethod<int>('systemAccentColor');
+  } on MissingPluginException {
+    return null;
+  } on PlatformException {
+    return null;
+  }
+}
+
 class ReminderEntry {
   const ReminderEntry({
     required this.id,

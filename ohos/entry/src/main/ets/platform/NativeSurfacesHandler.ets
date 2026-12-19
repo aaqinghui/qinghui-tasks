@@ -332,6 +332,30 @@ export class NativeSurfacesHandler {
         result.success(null);
         return;
       }
+      case 'openUrl': {
+        const urlArg: ESObject = call.argument('url');
+        const url: string = typeof urlArg === 'string' ? urlArg.trim() : '';
+        const validWeb = /^https?:\/\/[^/?#\s]+(?:[/?#]\S*)?$/i.test(url);
+        const validMail = /^mailto:[^@\s]+@[^@\s]+$/i.test(url);
+        if (!validWeb && !validMail) {
+          result.success(false);
+          return;
+        }
+        const want: Want = {
+          action: 'ohos.want.action.viewData',
+          uri: url
+        };
+        this.context.startAbility(want)
+          .then(() => result.success(true))
+          .catch((error: BusinessError) => {
+            console.error(`${TAG} openUrl failed: ${errorMessage(error)}`);
+            result.success(false);
+          });
+        return;
+      }
+      case 'systemAccentColor':
+        result.success(null);
+        return;
       default:
         result.notImplemented();
     }

@@ -88,7 +88,7 @@ import WidgetKit
     case "quick-add", "quick_add":
       var action: [String: Any] = ["action": "quick_add"]
       if let text = query["text"] { action["text"] = text }
-      if let view = query["view"], Self.allowedCalendarViews.contains(view) {
+      if let view = query["view"]?.lowercased(), Self.allowedCalendarViews.contains(view) {
         action["view"] = view
       }
       return action
@@ -97,7 +97,7 @@ import WidgetKit
       if let date = query["date"], Self.isValidIsoDate(date) {
         action["date"] = date
       }
-      if let view = query["view"], Self.allowedCalendarViews.contains(view) {
+      if let view = query["view"]?.lowercased(), Self.allowedCalendarViews.contains(view) {
         action["view"] = view
       }
       return action
@@ -446,6 +446,24 @@ final class NativeSurfacesHandler {
         if let id = (call.arguments as? [String: Any])?["launchId"] as? String {
           LaunchActionInbox.ack(id)
         }
+        result(nil)
+      case "openUrl":
+        guard
+          let raw = (call.arguments as? [String: Any])?["url"] as? String,
+          let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+          let scheme = url.scheme?.lowercased(),
+          (
+            ((scheme == "http" || scheme == "https") && !(url.host ?? "").isEmpty)
+            || (scheme == "mailto" && url.path.contains("@"))
+          )
+        else {
+          result(false)
+          return
+        }
+        UIApplication.shared.open(url, options: [:]) { opened in
+          result(opened)
+        }
+      case "systemAccentColor":
         result(nil)
       default:
         result(FlutterMethodNotImplemented)

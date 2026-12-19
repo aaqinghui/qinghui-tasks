@@ -5,6 +5,8 @@ import 'recurrence.dart';
 import 'task_definition.dart';
 
 abstract final class ReminderPlanner {
+  static const maxRemindersPerTask = 32;
+
   static List<ReminderTaskState> taskStates(
     Iterable<Task> tasks, {
     required DateTime now,
@@ -20,7 +22,9 @@ abstract final class ReminderPlanner {
     return projected
         .where(
           (task) =>
-              task.isOpen && task.dueDate != null && task.reminders.isNotEmpty,
+              task.isOpen &&
+              _reminderDate(task) != null &&
+              _hasReminderConfiguration(task),
         )
         .map(
           (task) => ReminderTaskState(
@@ -49,11 +53,12 @@ abstract final class ReminderPlanner {
     );
     final entries = <ReminderEntry>[];
     for (final task in projected) {
-      if (!task.isOpen || task.dueDate == null || task.reminders.isEmpty) {
-        continue;
-      }
-      final date = task.dueDate!;
-      for (final reminder in task.reminders) {
+      if (!task.isOpen) continue;
+      final date = _reminderDate(task);
+      if (date == null) continue;
+      final times = _normalizedReminderTimes(task);
+      for (var slot = 0; slot < times.length; slot++) {
+        final reminder = times[slot];
         final localTrigger = DateTime(
           date.year,
           date.month,
@@ -66,7 +71,7 @@ abstract final class ReminderPlanner {
         entries.add(
           ReminderEntry(
             id:
-                '${task.id}:$occurrenceKey:${reminder.id}:'
+                '${task.id}:$occurrenceKey:$slot:${reminder.id}:'
                 '${date.millisecondsSinceEpoch}',
             taskId: task.id,
             taskVersion: task.version,
@@ -86,4 +91,71 @@ abstract final class ReminderPlanner {
     );
     return entries.take(limit).toList(growable: false);
   }
+
+  static bool _hasReminderConfiguration(Task task) {
+    if (task.dueTimeMinutes != null ||
+        task.endTimeMinutes != null ||
+        task.reminders.isNotEmpty) {
+      return true;
+    }
+    final instances = task.repeatConfig['instances'];
+    if (instances is! Map) return false;
+    for (final state in instances.values) {
+      if (state is! Map) continue;
+      if (state['time'] is String &&
+          (state['time'] as String).trim().isNotEmpty) {
+        return true;
+      }
+      if (state['endTime'] is String &&
+          (state['endTime'] as String).trim().isNotEmpty) {
+        return true;
+      }
+      if (state['reminderTimes'] is List &&
+          (state['reminderTimes'] as List).isNotEmpty) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static DateTime? _reminderDate(Task task) {
+    final scheduleDate = task.dueDate ?? task.endDate;
+    if (scheduleDate == null) return null;
+    if (task.dueTimeMinutes == null && task.endTimeMinutes != null) {
+      return dateOnly(task.endDate ?? scheduleDate);
+    }
+    return dateOnly(scheduleDate);
+  }
+
+  static List<_ReminderTime> _normalizedReminderTimes(Task task) {
+    final result = <_ReminderTime>[];
+    final seen = <int>{};
+    void add(int? minuteOfDay, String id) {
+      if (minuteOfDay == null ||
+          minuteOfDay < 0 ||
+          minuteOfDay >= 1440 ||
+          result.length >= maxRemindersPerTask ||
+          !seen.add(minuteOfDay)) {
+        return;
+      }
+      result.add(_ReminderTime(id: id, minuteOfDay: minuteOfDay));
+    }
+
+    final scheduleTime = task.dueTimeMinutes ?? task.endTimeMinutes;
+    add(
+      scheduleTime,
+      task.dueTimeMinutes != null ? 'scheduled' : 'endScheduled',
+    );
+    for (final reminder in task.reminders) {
+      add(reminder.minuteOfDay, reminder.id);
+    }
+    return result;
+  }
+}
+
+class _ReminderTime {
+  const _ReminderTime({required this.id, required this.minuteOfDay});
+
+  final String id;
+  final int minuteOfDay;
 }

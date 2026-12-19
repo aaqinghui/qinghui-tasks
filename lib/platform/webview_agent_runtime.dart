@@ -397,6 +397,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
           : const <String, dynamic>{},
       body: payload['body'] is String ? payload['body'] as String : '',
       api: _config['api'] as String? ?? 'openai-completions',
+      authorizedBaseUrl: _config['baseUrl'] as String? ?? '',
     );
   }
 

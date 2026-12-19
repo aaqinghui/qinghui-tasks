@@ -31,16 +31,108 @@ void main() {
       writerGeneration: 1,
     );
 
-    expect(plan, hasLength(1));
-    expect(plan.single.id, contains(':future:'));
+    expect(plan, hasLength(2));
+    final reminder = plan.singleWhere((entry) => entry.id.contains(':future:'));
+    final scheduled = plan.singleWhere(
+      (entry) => entry.id.contains(':scheduled:'),
+    );
     expect(
-      plan.single.triggerAtUtcMs,
+      reminder.triggerAtUtcMs,
       DateTime(2026, 12, 20, 14, 30).toUtc().millisecondsSinceEpoch,
     );
-    expect(plan.single.taskVersion, 1);
-    expect(plan.single.occurrenceDate, '2026-12-20');
-    expect(plan.single.definitionKey, isNotEmpty);
-    expect(plan.single.toJson()['occurrenceDate'], '2026-12-20');
+    expect(
+      scheduled.triggerAtUtcMs,
+      DateTime(2026, 12, 20, 15).toUtc().millisecondsSinceEpoch,
+    );
+    expect(reminder.taskVersion, 1);
+    expect(reminder.occurrenceDate, '2026-12-20');
+    expect(reminder.definitionKey, isNotEmpty);
+    expect(reminder.toJson()['occurrenceDate'], '2026-12-20');
+  });
+
+  test('schedule time alone still produces a reminder', () {
+    final now = DateTime(2026, 12, 20, 10);
+    final task = Task(
+      id: 'schedule-only',
+      title: '三点开会',
+      dueDate: DateTime(2026, 12, 20),
+      dueTimeMinutes: 15 * 60,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final plan = ReminderPlanner.upcoming(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    );
+    final states = ReminderPlanner.taskStates(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    );
+
+    expect(plan, hasLength(1));
+    expect(
+      plan.single.triggerAtUtcMs,
+      DateTime(2026, 12, 20, 15).toUtc().millisecondsSinceEpoch,
+    );
+    expect(states, hasLength(1));
+  });
+
+  test('end-only task anchors the reminder to its end date and time', () {
+    final now = DateTime(2026, 12, 20, 10);
+    final task = Task(
+      id: 'end-only',
+      title: '跨日交付',
+      dueDate: DateTime(2026, 12, 20),
+      endDate: DateTime(2026, 12, 21),
+      endTimeMinutes: 18 * 60,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final plan = ReminderPlanner.upcoming(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    );
+
+    expect(plan, hasLength(1));
+    expect(
+      plan.single.triggerAtUtcMs,
+      DateTime(2026, 12, 21, 18).toUtc().millisecondsSinceEpoch,
+    );
+  });
+
+  test('merges and deduplicates schedule and additional reminder times', () {
+    final now = DateTime(2026, 12, 20, 8);
+    final task = Task(
+      id: 'dedupe',
+      title: '去重提醒',
+      dueDate: DateTime(2026, 12, 20),
+      dueTimeMinutes: 15 * 60,
+      reminders: [
+        const TaskReminder(id: 'same', minuteOfDay: 15 * 60),
+        for (var index = 0; index < 40; index++)
+          TaskReminder(id: 'r$index', minuteOfDay: 9 * 60 + index),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final plan = ReminderPlanner.upcoming(
+      [task],
+      now: now,
+      dataSpaceId: 'space-1',
+      writerGeneration: 1,
+    );
+
+    expect(plan, hasLength(32));
+    expect(plan.map((entry) => entry.triggerAtUtcMs).toSet(), hasLength(32));
   });
 
   test('keeps open task state after a reminder has already fired', () {

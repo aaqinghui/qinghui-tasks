@@ -6,8 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_preferences.dart';
 import 'app/qinghui_app.dart';
+import 'app/system_accent.dart';
 import 'application/task_controller.dart';
 import 'data/database/qh_database.dart';
+import 'platform/native_surfaces.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,11 +18,13 @@ Future<void> main() async {
   final database = QhDatabase.open(
     p.join(support.path, 'qinghui_tasks.sqlite'),
   );
+  final systemAccentColor = await readSystemAccentColor();
   runApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
         qhDatabaseProvider.overrideWithValue(database),
+        systemAccentColorValueProvider.overrideWithValue(systemAccentColor),
       ],
       child: const QinghuiApp(),
     ),

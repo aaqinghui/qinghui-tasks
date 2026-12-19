@@ -41,13 +41,19 @@ class AgentHttpBridge {
     required Map<String, dynamic> headers,
     required String body,
     required String api,
+    required String authorizedBaseUrl,
   }) async {
     if (_disposed || requestId.isEmpty) return;
     _cancelled.remove(requestId);
     HttpClient? client;
     try {
       final parsed = Uri.tryParse(url);
-      if (parsed == null || parsed.host.isEmpty) {
+      if (parsed == null ||
+          parsed.host.isEmpty ||
+          parsed.userInfo.isNotEmpty ||
+          parsed.pathSegments.any(
+            (segment) => segment == '.' || segment == '..',
+          )) {
         throw const _AgentHttpInputException('模型 API 地址格式不正确');
       }
       final loopback =
@@ -56,6 +62,9 @@ class AgentHttpBridge {
           parsed.host == '::1';
       if (parsed.scheme != 'https' && !(parsed.scheme == 'http' && loopback)) {
         throw const _AgentHttpInputException('只允许 HTTPS 模型接口');
+      }
+      if (!_isAuthorizedTarget(parsed, authorizedBaseUrl)) {
+        throw const _AgentHttpInputException('模型请求地址不在当前授权端点范围内');
       }
       final requestBytes = utf8.encode(body);
       if (requestBytes.length > _maxRequestBodyBytes) {
@@ -236,6 +245,32 @@ class AgentHttpBridge {
     final query = Map<String, String>.from(uri.queryParameters)
       ..['key'] = apiKey;
     return uri.replace(queryParameters: query);
+  }
+
+  static bool _isAuthorizedTarget(Uri request, String rawBaseUrl) {
+    final base = Uri.tryParse(rawBaseUrl.trim());
+    if (base == null ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.scheme != 'https' &&
+            !(base.scheme == 'http' &&
+                (base.host == 'localhost' ||
+                    base.host == '127.0.0.1' ||
+                    base.host == '::1'))) {
+      return false;
+    }
+    if (request.scheme.toLowerCase() != base.scheme.toLowerCase() ||
+        request.host.toLowerCase() != base.host.toLowerCase() ||
+        request.port != base.port) {
+      return false;
+    }
+    var basePath = base.path;
+    while (basePath.endsWith('/') && basePath.length > 1) {
+      basePath = basePath.substring(0, basePath.length - 1);
+    }
+    if (basePath == '/' || basePath.isEmpty) return true;
+    final requestPath = request.path;
+    return requestPath == basePath || requestPath.startsWith('$basePath/');
   }
 
   Future<void> _emit(Map<String, Object?> event) {

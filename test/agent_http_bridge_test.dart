@@ -45,6 +45,7 @@ void main() {
         },
         body: '{"stream":true}',
         api: 'openai-completions',
+        authorizedBaseUrl: 'http://127.0.0.1:${server.port}/v1',
       );
 
       expect(authorization, 'Bearer sk-host-secret');
@@ -92,6 +93,7 @@ void main() {
         headers: const {},
         body: '',
         api: 'google-generative-ai',
+        authorizedBaseUrl: 'http://127.0.0.1:${server.port}/v1beta',
       );
 
       expect(queryKey, 'google-secret');
@@ -116,6 +118,7 @@ void main() {
       headers: const {},
       body: '{}',
       api: 'openai-completions',
+      authorizedBaseUrl: 'https://models.example.com/v1',
     );
 
     expect(events.map((event) => event['type']), ['headers', 'chunk', 'end']);
@@ -147,6 +150,7 @@ void main() {
       headers: const {},
       body: '',
       api: 'openai-completions',
+      authorizedBaseUrl: 'http://127.0.0.1:${server.port}/stream',
     );
 
     expect(events.first['type'], 'headers');
@@ -178,6 +182,7 @@ void main() {
       headers: const {'authorization': 'Bearer attacker'},
       body: '{}',
       api: 'openai-completions',
+      authorizedBaseUrl: 'https://models.example.com/v1',
     );
 
     expect(events.map((event) => event['type']), ['headers', 'chunk', 'end']);
@@ -192,5 +197,54 @@ void main() {
     );
     expect(rawFormatError, '模型请求格式不正确，请检查模型配置后重试');
     expect(rawFormatError, isNot(contains('sk-secret')));
+  });
+
+  test('rejects a request outside the authorized provider endpoint', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    var requests = 0;
+    server.listen((request) async {
+      requests++;
+      request.response.statusCode = HttpStatus.ok;
+      await request.response.close();
+    });
+    final events = <Map<String, Object?>>[];
+    final bridge = AgentHttpBridge(
+      readApiKey: () async => 'sk-host-secret',
+      dispatch: (event) async => events.add(event),
+    );
+    addTearDown(bridge.dispose);
+
+    await bridge.start(
+      requestId: 'outside',
+      method: 'POST',
+      url: 'http://127.0.0.1:${server.port}/other/chat',
+      headers: const {},
+      body: '{}',
+      api: 'openai-completions',
+      authorizedBaseUrl: 'http://127.0.0.1:${server.port}/v1',
+    );
+    await bridge.start(
+      requestId: 'wrong-host',
+      method: 'POST',
+      url: 'http://localhost:${server.port}/v1/chat',
+      headers: const {},
+      body: '{}',
+      api: 'openai-completions',
+      authorizedBaseUrl: 'http://127.0.0.1:${server.port}/v1',
+    );
+
+    expect(requests, 0);
+    expect(
+      events.any(
+        (event) =>
+            event['type'] == 'chunk' &&
+            utf8
+                .decode(base64Decode(event['data']! as String))
+                .contains('授权端点'),
+      ),
+      isTrue,
+    );
+    expect(jsonEncode(events), isNot(contains('sk-host-secret')));
   });
 }
