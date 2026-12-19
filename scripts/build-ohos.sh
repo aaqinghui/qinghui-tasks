@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+./scripts/fetch-agent-runtime.sh
+
 : "${FLUTTER_OHOS:?Set FLUTTER_OHOS to the CPF Flutter bin/flutter path}"
 if [ -n "${OHOS_COMMAND_LINE_TOOLS:-}" ]; then
   if [ ! -d "$OHOS_COMMAND_LINE_TOOLS" ]; then

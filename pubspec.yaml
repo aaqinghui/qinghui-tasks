@@ -24,6 +24,8 @@ dependencies:
   sqlite3_flutter_libs: 0.5.42
   timezone: 0.11.2
   uuid: 4.5.1
+  webview_flutter: 4.14.1
+  webview_flutter_ohos: 3.15.0
 
 dev_dependencies:
   flutter_lints: 6.0.0
@@ -34,3 +36,4 @@ flutter:
   uses-material-design: true
   assets:
     - design/icons/svg/
+    - assets/agent/index.html

@@ -17,6 +17,7 @@ restore() {
 trap restore EXIT INT TERM
 
 ./scripts/check-toolchain.sh
+./scripts/fetch-agent-runtime.sh
 dart run tool/generate_design.dart --check
 dart run tool/generate_lunar_calendar.dart --check
 dart format --output=none --set-exit-if-changed $files

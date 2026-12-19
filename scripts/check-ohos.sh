@@ -38,6 +38,7 @@ if [ ! -f pubspec.lock.ohos ]; then
   echo "Missing pubspec.lock.ohos for the pinned CPF toolchain." >&2
   exit 1
 fi
+./scripts/fetch-agent-runtime.sh
 
 backup="$(mktemp)"
 cp pubspec.lock "$backup"

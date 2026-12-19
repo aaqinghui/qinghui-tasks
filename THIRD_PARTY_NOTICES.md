@@ -16,8 +16,33 @@ License 2.0，许可原文保存在
 - `pubspec.lock` 与 `pubspec.lock.ohos` 中直接和间接使用的 Dart 包遵循各包许可证，
   主要包括 MIT、BSD 与 Apache License 2.0；发布包中应保留其版权和许可文本。
 - SQLite 使用公有领域许可；应用通过 `sqlite3_flutter_libs` 打包 SQLite。
+- 助手运行时使用 `webview_flutter`、`webview_flutter_ohos` 及其平台实现承载隐藏
+  WebView，遵循各自 MIT/BSD 类许可证。
 - 应用通知、桌面卡片与平台适配代码使用 Android SDK、Apple SDK 和 HarmonyOS SDK，
   受对应平台 SDK 和工具许可约束。
+
+## 清辉助手 Pi 运行时
+
+`assets/agent/index.html` 是由上游仓库
+`aaqinghui/qinghui-tasks` 固定提交
+`b98f06d6b63af9380f3cd0d1c95bae50ad01cd58` 的
+`app/src/main/assets/agent/index.html` 构建产物，已由 `scripts/fetch-agent-runtime.sh`
+按 SHA-256
+`550197de65835d730496a41237ab04b3930670394ff113fca340b3f3ee1a5731`
+锁定。该文件是公开的上游运行时源码包，不是个人数据或本机构建产物。
+
+打包内容包含（直接依赖，按上游构建版本）：
+
+- `@earendil-works/chord`、`@earendil-works/pi-ai`、`@earendil-works/pi-durable`、
+  `@earendil-works/pi-schema` 1.8.0：MIT License；
+- `markdown-it` 15.0.3：MIT License；
+- `@google/genai` 及其传递依赖：Apache License 2.0；
+- 其他随 `pi-ai` 打包的模型提供商 SDK 与传递依赖：按其各自许可证（MIT、BSD、
+  Apache License 2.0 等）执行。
+
+完整依赖清单和许可证原文可在上游仓库
+`tools/agent-runtime/package.json`、`tools/agent-runtime/package-lock.json` 及对应
+`node_modules` 中核对。对外分发前应重新生成完整第三方许可清单。
 
 发布 APK、IPA 或 HAP 前，发布者应使用固定版本的依赖许可工具生成完整清单，并随发布物
 保留上游要求的版权和许可文本。本文件不是法律意见，也不替代对各上游许可证原文的核对。
