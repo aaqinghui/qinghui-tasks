@@ -4,24 +4,24 @@
 
 | 阶段 | 状态 | 已执行证据 | 主要未完成项 |
 | --- | --- | --- | --- |
-| M0 基线与规格 | 核心完成 | 设计 token/布局/向量/图标迁入；生成器和隐私路径检查；Dart MCP、项目技能和英文提交规范入库；官方 Flutter 3.50.3（commit、Dart 3.14.3、Xcode 27）与 CPF 3.44.9（完整 commit、Dart 3.12.2）校验和双锁文件入库；MIT 许可与第三方声明入库 | 本人真实备份只做人工核对，不入库；实际旧安装导出入口尚未运行 |
-| M1 产品化基础纵切 | 通过，签名与真机待验 | 真实 SQLite 2.9.4 + 原生库与 v4→v8 实库升级测试；Android debug APK、iOS simulator `.app`（含 WidgetKit 与 QinghuiShare 扩展）构建成功；两套 SDK 的 analyze 与 92 个主机测试通过；CPF `--no-codesign` 生成含 ShareReceiverAbility 的未签名 HAP；Android release 未配置受控签名时明确失败 | 本机未配置 CPF 调试签名，尚未产出可安装的签名 HAP；没有真机运行证据 |
-| M2 本地闭环 | 核心通过 | 快速录入、任务增删改、父任务选择与提醒管理、检查项、完成撤销、回收站、主题/配色/字号、SQLite 重开与事务回滚测试；跨夏令时本地日期测试通过；重复实例的修改本次/跳过/恢复本次、手动上移/下移和普通入口可达性测试通过 | 图片/OCR、导入实际旧备份、完整 Android 视觉逐页对齐、200% 字号与读屏真机验收 |
-| M3 同步与恢复 | HTTP 路径通过，S3/后台按 ADR 0005 暂缓 | 两设备 Dart 客户端对真实 Go 服务端完成注册、项目创建、组织器与重复任务 push/pull 往返；单库工作区绑定隔离；多冲突清理与“采用服务端/保留本地”测试；个人 JSON 备份导入统一事务、父子关系进入 outbox、失败全量回滚；同步回显保持提醒稳定 ID 和实例守卫 | S3 客户端、后台无头同步（ADR 0005 暂缓）；完整旧 Android/HarmonyOS 交错编辑矩阵和设备实网验收 |
-| M4 任务组织与时间规则 | 部分完成，常用路径可用 | 自定义清单创建及项目改名/配色/归档/恢复同步、归档任务继续可编辑、标签/检查项、优先级、搜索/排序、矩阵、看板、清单模板、每日安排、每周回顾、截止日、农历重复、重复次数限制/排除日期、实例覆盖投影与跳过恢复、实例编辑中的全天/沿用系列、用户时区墙上时间 | 独立文件夹、保存的筛选器模型与同步/页面、分类与标签元数据管理、艾宾浩斯/自定义重复投影界面、拖拽排序；项目删除未做，按服务端契约以归档代替 |
-| M5 日历与外部日程 | 核心通过，设备待验 | 月、周网格/周列表、三日、日、年、日程列表；日/三日/周时间轴、重叠分栏、全天行、当前时间线、空白半小时槽快速添加、跨日投影；农历、节气、节假日；经服务端代理的只读外部日历新增/列出/启停/删除、独立 SQLite 缓存和离线展示 | 日历筛选完整交互、直接日历源细节与设备手势/键盘/性能验收 |
-| M6 系统表面 | 核心完成，设备待验 | Android/iOS：本地通知、完成/稍后命令、今日/五日周历/快捷添加卡片、持久入口队列、文件选择器；Android `ACTION_SEND`/`PROCESS_TEXT`、`ACTION_VIEW` 深链（today/quick-add/calendar/task，禁用 Flutter 自动深链），主队列失败时写入无备份备用目录、保存实例状态并以 `volatile` 显式提示；iOS URL/快捷动作校验、禁用自动深链、Share Extension 经 App Group 写入快速录入队列（容器不可用显式报错，队列排除系统备份）；鸿蒙：原生提醒点击回任务、Form Kit 卡片、文件选择器、Want 入口、`qinghui://` scheme 技能与解析、ShareReceiverAbility 文本/链接接收；快照 v2 原子发布、时区/失效、重复实例定义指纹、数据空间代次和回执 | 所有真机系统触发、Share Extension/App Group、鸿蒙深链路由、跨午夜/时区、后台唤醒和桌面宿主验收；CPF 签名构建 |
-| M7 清辉助手 | 未开始 | 仅占位页 | Pi 宿主、模型设置、工具审批与会话 |
-| M8 个人使用验收与切换 | 未开始 | 无 | 个人数据核对、真实设备体验和切换 |
+| M0 基线与规格 | 核心完成 | 设计 token/布局/向量/图标迁入；生成器与隐私路径检查；Dart MCP、项目技能和英文提交规范入库；官方 Flutter 3.50.3（commit、Dart 3.14.3、Xcode 27）与 CPF 3.44.9（完整 commit、Dart 3.12.2）校验和双锁文件入库；MIT 许可与第三方声明入库，Pi 运行时来源已登记 | 本人真实备份只做人工核对，不入库；真实旧安装导出入口尚未在本机操作验证 |
+| M1 产品化基础纵切 | 通过，签名与真机待验 | SQLite v4→v11 实库升级测试；Android debug APK、iOS simulator `.app`（含 WidgetKit 与 QinghuiShare 扩展）构建成功；两套 SDK 的 analyze 与 152 个主机测试通过；CPF `--no-codesign` 生成未签名 HAP | 本机未配置 CPF 调试签名；没有真机运行证据 |
+| M2 本地闭环 | 核心通过 | 快速录入、任务增删改、父任务与提醒、检查项、完成撤销、回收站、主题/配色/字号、SQLite 重开与事务回滚；跨夏令时日期；重复实例修改/跳过/恢复、手动上移下移和入口可达性测试 | 图片/OCR、真实旧备份人工导入、完整 Android 视觉逐页对齐、200% 字号与读屏真机验收 |
+| M3 同步与恢复 | HTTP 路径通过，S3/后台按 ADR 0005 暂缓 | 两设备 Dart 客户端对真实 Go 服务端完成注册、项目创建、组织器与重复任务 push/pull 往返；工作区绑定隔离；冲突解决；个人 JSON 备份统一事务、失败回滚；同步回显稳定提醒 ID 与实例守卫 | S3 客户端、后台无头同步（ADR 0005 暂缓）；完整旧 Android/HarmonyOS 交错编辑矩阵和设备实网验收 |
+| M4 任务组织与时间规则 | 源码与主机自动测试完成，设备待验 | 独立文件夹（含父子保护、折叠和侧栏展示）；保存的筛选器条件模型、CRUD、任务页应用和偏好；分类与标签元数据增删改、删除保护、tombstone、项目标签与任务关联；文件夹/筛选器/分类/标签进入 HTTP 同步与个人备份往返；艾宾浩斯与自定义重复投影/界面、结束条件、排除日期与实例覆盖；任务列表拖拽排序及 Repository 分组/置顶校验；`/projects` 以标签页集中管理 | 真机 200% 字号、读屏、长列表拖拽与复杂重复交互的逐项视觉验收；项目删除按服务端契约继续以归档代替 |
+| M5 日历与外部日程 | 源码与主机自动测试完成，设备待验 | 月、周网格/周列表、三日、日、年、日程列表；日/三日/周时间轴、重叠分栏、全天行、当前时间线、空白时段快速添加、跨日投影；农历、节气、节假日；服务端代理的只读外部日历新增/列出/启停/删除、独立缓存与离线展示；日历入口筛选 sheet 支持分类/清单/标签/优先级组合、清除/应用、空态和本机持久化 | 真机手势、键盘、滚动性能和跨时区验收；真实外部日历源与设备同步稳定性 |
+| M6 系统表面 | 核心完成，设备待验 | Android/iOS 本地通知、完成/稍后命令、今日/五日周历/快捷添加卡片、持久入口队列、文件选择器；Android `ACTION_SEND`/`PROCESS_TEXT`/`ACTION_VIEW` 深链（禁用自动深链）和主队列失败备用目录；iOS URL/快捷动作校验、Share Extension 经 App Group 写入快速录入队列；鸿蒙提醒点击回任务、Form Kit 卡片、文件选择器、Want 入口、`qinghui://` scheme 与 ShareReceiverAbility；快照 v2、时区/重复实例守卫、数据空间代次和回执 | 所有真机系统触发、Share Extension/App Group、鸿蒙深链路由、跨午夜/时区、后台唤醒和桌面宿主验收；CPF 签名构建 |
+| M7 清辉助手 | 源码与主机自动测试完成，真机 WebView/安全存储待验 | 固定提交与 SHA-256 的 Pi bundle 已入仓；隐藏 WebView 宿主与配置/审批/消息桥；宿主持有 API Key 的流式 HTTP/SSE 桥（认证头替换、Gemini 托管查询参数、分块顺序、取消/错误边界与非法 Key 脱敏）；24 个工具与 `agent_operations` 操作账本、幂等重放、版本冲突和批量部分成功；逐次审批与删除二次确认，审批按会话归属过滤并拒绝迟到结果；Markdown AST 块级渲染、思考/工具行、业务结果卡和任务详情入口；按工作区隔离的会话表（v11 复合主键）、历史/重命名/删除、删除墓碑重开保护、打开/手动新会话切换门禁、WebView 存储丢失时本机快照回退；多提供商档案新增/命名/启停/切换、档案级模型与独立 Key 及端点绑定（先持久化端点标记再写新 Key，失败撤销可信 Key；端点标记缺失 fail-closed）、分组模型菜单、全新安装空档案与旧单配置迁移；本地提示词库 CRUD/迁移与空态应用、自定义系统提示词变量校验/插入与即时生效；无本地模型时可确认刷新远端模型并逐项手动加入；旧 Key 迁移持久重试与错误条重试入口；宿主端点连通性探测、离线自动重探与发送门禁；Android Keystore、iOS Keychain、鸿蒙 Asset Store 凭据渠道 | 真机 WebView 首次加载、JS prompt 桥、IndexedDB/localStorage 持久化、流式滚动/输入法和首包体验；三端系统安全存储真实读写与锁屏场景；真实 Pi 运行时多提供商推理与工具链验收；未启动设备验收 |
+| M8 个人使用验收与切换 | 离线准备完成，真实交接与设备验收未做 | `tool/handoff_check.dart` 可离线输出备份摘要、完整性计数和交接前后差异；`test/handoff_check_test.dart` 覆盖零差异、新增差异、损坏备份和退出码；[docs/HANDOFF.md](HANDOFF.md) 固化停写、同步/离线交接、比较、回退和故障矩阵 | 本人真实备份导出/导入与比较、真实个人数据演练、Android/iOS/鸿蒙真机系统验收、设备性能和最终停用旧应用；签名包 |
 
 ## 已执行命令
 
-- `./scripts/check.sh`：工具链校验、生成物、格式、analyze、92 个主机测试、隐私路径检查通过。
+- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、格式、analyze、152 个主机测试、隐私路径检查通过。
 - `TZ=America/New_York flutter test test/recurrence_test.dart test/quick_add_parser_test.dart`：跨夏令时投影、跨度与日期文案用例通过。
-- `flutter build apk --debug`：通过。
-- `flutter build ios --simulator --no-codesign --no-pub`：通过，产物含 WidgetKit 今日/周历扩展、App Intent 与 QinghuiShare Share Extension；当前用 CocoaPods，见 ADR 0004。
-- `flutter build apk --release`：未配置 `android/key.properties` 时按预期失败，避免默认 debug 签名发布。
-- CPF Flutter `3.44.9+ohos-1.0.0`：按 `pubspec.lock.ohos` 强制锁解析，`flutter analyze` 与 92 个主机测试通过；`flutter build hap --debug --no-codesign` 生成 `build/ohos/hap/entry-default-unsigned.hap`，ArkTS 编译与 ShareReceiverAbility 注册通过；带签名 debug 构建仍停在未配置调试签名。
-- `dart run tool/sync_smoke.dart http://127.0.0.1:8080`：真实 Go 服务端双设备往返通过（测试使用临时数据库和合成账号）。
+- `flutter build apk --debug`：通过，产物为 `build/app/outputs/flutter-apk/app-debug.apk`。
+- `cd ios && pod install && cd .. && flutter build ios --simulator --no-codesign --no-pub`：通过，产物为 `build/ios/iphonesimulator/Runner.app`，包含 WidgetKit 与 QinghuiShare Share Extension；当前固定使用 CocoaPods，见 ADR 0004。
+- CPF Flutter `3.44.9+ohos-1.0.0`：`./scripts/build-ohos.sh` 内执行的 `check-ohos.sh` analyze 与 152 个主机测试通过，并生成 `build/ohos/hap/entry-default-unsigned.hap`。
+- `flutter build apk --release`：未配置 `android/key.properties` 时按预期在 Gradle 阶段失败，避免默认调试签名发布。
+- `dart run tool/sync_smoke.dart http://127.0.0.1:8080`：此前对真实 Go 服务端完成临时数据库与合成账号双设备往返。
 
-没有启动模拟器或真机。本页“通过”不等于系统通知、桌面宿主、输入法或视觉已经设备验收。
+没有启动模拟器或真机。本页“通过”不等于系统通知、桌面宿主、输入法、WebView、安全存储或真实个人交接已经设备验收。

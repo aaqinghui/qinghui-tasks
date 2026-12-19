@@ -13,17 +13,19 @@
 - 本地 SQLite 任务、子步骤、标签、提醒、回收站和事务 outbox；
 - 中文快速录入、任务编辑、父任务与提醒管理、完成撤销、搜索排序、手动上移下移、矩阵；
 - 自定义清单创建、改名、配色、归档/恢复与同步，日/周/月/年/农历重复、截止日、单次实例修改/跳过/恢复与整系列编辑；
+- 独立文件夹、保存的筛选器、分类与标签元数据管理、艾宾浩斯/自定义重复和任务拖拽排序；
 - 月、周网格/周列表、三日、日、年和日程列表，时间轴重叠分栏、跨日投影、空白时段创建，农历、节气与节假日；
-- 经服务端代理的只读外部日历订阅管理（新增/启停/删除）与独立离线缓存；
+- 经服务端代理的只读外部日历订阅管理、独立离线缓存，以及日历分类/清单/标签/优先级筛选；
 - 每日安排、清单模板、看板、每周回顾、个人 JSON 备份；
 - HTTPS 登录、任务与组织器增量同步、冲突选择和单工作区隔离；
+- 清辉助手：固定版本 Pi 运行时、流式 HTTP/SSE 桥、24 个本地工具、逐次审批、Markdown 与任务结果卡、会话历史与本地快照回退、多提供商档案、提示词库、自定义系统提示词和系统安全凭据；
 - Android/iOS/鸿蒙的本地提醒、文件选择器与完成/稍后命令，分享文本接收与深链入口；鸿蒙提醒点击打开对应任务；
 - Android/iOS 今日、五日周历与快速添加入口；鸿蒙 Form Kit 今日、五日周历与快速添加入口；
 - Material 3 主题、四种清辉配色、浅深色、字号和已完成显示偏好。
 
 Android/iOS 的桌面卡片可把完成动作持久化后交给 Dart；iOS 17+ 使用 App Intent，Android 直接写命令收件箱。iOS 通过 Share Extension、Android 与鸿蒙通过系统分享入口把文本/链接放入启动队列，再在应用内打开快速录入。鸿蒙桌面卡片和提醒采用“打开应用处理”的显式降级，不承诺冷进程内直接改任务。
 
-同步服务器是可选增强，默认无需登录。本轮个人迁移以 HTTP 服务端同步和本地 JSON 备份为主；S3 与后台无头同步暂缓，范围见 [ADR 0005](docs/adr/0005-personal-sync-scope.md)。助手 M7、签名 HAP 与真机系统验收仍按阶段推进。
+同步服务器是可选增强，默认无需登录。本轮个人迁移以 HTTP 服务端同步和本地 JSON 备份为主；S3 与后台无头同步暂缓，范围见 [ADR 0005](docs/adr/0005-personal-sync-scope.md)。M8 的离线交接核对工具与手册见 [docs/HANDOFF.md](docs/HANDOFF.md)；签名 HAP、真实个人数据演练和各端真机系统验收仍需本人现场完成，源码与主机测试通过不等同于设备验收。
 
 ## 开发
 
@@ -35,6 +37,13 @@ Android/iOS 的桌面卡片可把完成动作持久化后交给 Dart；iOS 17+ �
 iOS 模拟器构建使用 `cd ios && pod install && cd .. && flutter build ios --simulator --no-codesign --no-pub`。鸿蒙未签名 HAP 使用 `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/build-ohos.sh`，签名包需要在本机配置 DevEco 调试证书。
 
 固定工具链、设计来源与 AI 开发约定见 [AGENTS.md](AGENTS.md)。架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，Android 行为参照见 [docs/UI_PARITY.md](docs/UI_PARITY.md)。
+
+离线核对个人备份可使用：
+
+```sh
+dart run tool/handoff_check.dart backup <backup.json>
+dart run tool/handoff_check.dart compare <before.json> <after.json>
+```
 
 ## 参考
 
