@@ -5,6 +5,7 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../app/app_preferences.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -403,79 +404,116 @@ class _FilterSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (filters.isEmpty) {
-      return QhEmptyState(
-        icon: Symbols.filter_alt_rounded,
-        title: '还没有保存的筛选器',
-        message: '把常用条件保存下来，之后从侧栏一键打开。',
-        action: FilledButton.icon(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => _FilterEditorDialog(
-              ref: ref,
-              projects: projects,
-              categories: categories,
-              tags: tags,
-            ),
-          ),
-          icon: const Icon(Symbols.add_rounded, size: 18),
-          label: const Text('新建筛选器'),
-        ),
-      );
-    }
-    return ListView.separated(
+    final hidden = ref.watch(appPreferencesProvider).hiddenFilterKeys;
+    final systemFilters = <(String, String)>[
+      ('system:all', '所有任务'),
+      ('system:inbox', '收集箱'),
+      ('system:today', '今天'),
+      ('system:upcoming', '未来 7 天'),
+      ('system:completed', '已完成'),
+      for (final category in categories)
+        ('category:${category.id}', category.name),
+    ];
+    return ListView(
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
         QhSpacing.sm,
         QhSpacing.md,
         QhSpacing.xxl,
       ),
-      itemCount: filters.length,
-      separatorBuilder: (_, _) => const SizedBox(height: QhSpacing.xs),
-      itemBuilder: (context, index) {
-        final filter = filters[index];
-        return Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: const Icon(Symbols.filter_alt_rounded),
-            title: Text(filter.name),
-            subtitle: Text(
-              _criteriaSummary(
-                filter.criteria,
-                projects: projects,
-                categories: categories,
-                tags: tags,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: '编辑筛选器',
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => _FilterEditorDialog(
-                      ref: ref,
-                      projects: projects,
-                      categories: categories,
-                      tags: tags,
-                      filter: filter,
-                    ),
+      children: [
+        Text(
+          '开关控制侧栏显示，关闭后可在这里重新打开。',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: QhPalette.of(context).mutedStrong,
+          ),
+        ),
+        const SizedBox(height: QhSpacing.sm),
+        Text('系统筛选器', style: Theme.of(context).textTheme.titleMedium),
+        for (final (key, title) in systemFilters)
+          SwitchListTile(
+            key: ValueKey('filter-visible-$key'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(title),
+            value: !hidden.contains(key),
+            onChanged: (value) => ref
+                .read(appPreferencesProvider.notifier)
+                .setFilterVisible(key, value),
+          ),
+        const SizedBox(height: QhSpacing.sm),
+        Text('自定义筛选器', style: Theme.of(context).textTheme.titleMedium),
+        if (filters.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: QhSpacing.sm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _FilterEditorDialog(
+                    ref: ref,
+                    projects: projects,
+                    categories: categories,
+                    tags: tags,
                   ),
-                  icon: const Icon(Symbols.edit_rounded),
                 ),
-                IconButton(
-                  tooltip: '删除筛选器',
-                  onPressed: () => _confirmDeleteFilter(context, ref, filter),
-                  icon: const Icon(Symbols.delete_outline_rounded),
-                ),
-              ],
+                icon: const Icon(Symbols.add_rounded, size: 18),
+                label: const Text('新建筛选器'),
+              ),
             ),
           ),
-        );
-      },
+        for (final filter in filters) ...[
+          const SizedBox(height: QhSpacing.xs),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Symbols.filter_alt_rounded),
+              title: Text(filter.name),
+              subtitle: Text(
+                _criteriaSummary(
+                  filter.criteria,
+                  projects: projects,
+                  categories: categories,
+                  tags: tags,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Switch(
+                    key: ValueKey('filter-visible-custom:${filter.id}'),
+                    value: !hidden.contains('custom:${filter.id}'),
+                    onChanged: (value) => ref
+                        .read(appPreferencesProvider.notifier)
+                        .setFilterVisible('custom:${filter.id}', value),
+                  ),
+                  IconButton(
+                    tooltip: '编辑筛选器',
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _FilterEditorDialog(
+                        ref: ref,
+                        projects: projects,
+                        categories: categories,
+                        tags: tags,
+                        filter: filter,
+                      ),
+                    ),
+                    icon: const Icon(Symbols.edit_rounded),
+                  ),
+                  IconButton(
+                    tooltip: '删除筛选器',
+                    onPressed: () => _confirmDeleteFilter(context, ref, filter),
+                    icon: const Icon(Symbols.delete_outline_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -779,6 +817,9 @@ Future<void> _confirmDeleteFilter(
   );
   if (confirmed == true) {
     ref.read(organizerControllerProvider.notifier).deleteFilter(filter.id);
+    ref
+        .read(appPreferencesProvider.notifier)
+        .setFilterVisible('custom:${filter.id}', true);
   }
 }
 
@@ -824,6 +865,9 @@ Future<void> _confirmDeleteCategory(
   if (confirmed != true || !context.mounted) return;
   try {
     ref.read(taskControllerProvider.notifier).deleteCategory(category.id);
+    ref
+        .read(appPreferencesProvider.notifier)
+        .setFilterVisible('category:${category.id}', true);
   } on Exception catch (error) {
     if (context.mounted) {
       showQhMessage(ScaffoldMessenger.of(context), error.toString());

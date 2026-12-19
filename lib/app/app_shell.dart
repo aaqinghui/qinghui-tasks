@@ -543,6 +543,16 @@ class _QinghuiDrawer extends ConsumerWidget {
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final location = ref.watch(taskLocationProvider);
+    final preferences = ref.watch(appPreferencesProvider);
+    final hiddenFilters = preferences.hiddenFilterKeys;
+    final visibleCategories = store.categories
+        .where((category) => !hiddenFilters.contains('category:${category.id}'))
+        .toList(growable: false);
+    final visibleFilters = organizer.filters
+        .where((filter) => !hiddenFilters.contains('custom:${filter.id}'))
+        .toList(growable: false);
+    final showAllShortcut = !hiddenFilters.contains('system:all');
+    final shortcutCount = visibleCategories.length + (showAllShortcut ? 1 : 0);
     final palette = QhPalette.of(context);
     final today = dateOnly(DateTime.now());
     final activeTasks = store.tasks
@@ -668,120 +678,126 @@ class _QinghuiDrawer extends ConsumerWidget {
                   ],
                 ),
               ),
-              SizedBox(
-                height: largeFont
-                    ? QhControl.drawerShortcutLargeHeight
-                    : QhControl.drawerShortcutHeight,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: store.categories.length + 1,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: QhSpacing.xs),
-                  itemBuilder: (context, index) {
-                    final shortcutWidth = largeFont
-                        ? QhControl.drawerShortcutLargeWidth
-                        : QhControl.drawerShortcutWidth;
-                    if (index == store.categories.length) {
-                      final selected = location.view == TaskView.all;
+              if (shortcutCount > 0)
+                SizedBox(
+                  height: largeFont
+                      ? QhControl.drawerShortcutLargeHeight
+                      : QhControl.drawerShortcutHeight,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: shortcutCount,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(width: QhSpacing.xs),
+                    itemBuilder: (context, index) {
+                      final shortcutWidth = largeFont
+                          ? QhControl.drawerShortcutLargeWidth
+                          : QhControl.drawerShortcutWidth;
+                      if (showAllShortcut &&
+                          index == visibleCategories.length) {
+                        final selected = location.view == TaskView.all;
+                        return SizedBox(
+                          width: shortcutWidth,
+                          child: _DrawerShortcutCard(
+                            selected: selected,
+                            background: selected
+                                ? palette.primarySoft
+                                : palette.canvas,
+                            onTap: () => select(const TaskLocation.all()),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Symbols.tune_rounded,
+                                  size: 21,
+                                  color: palette.primary,
+                                ),
+                                const SizedBox(height: QhSpacing.xxs),
+                                Text(
+                                  '所有任务',
+                                  maxLines: 2,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(color: palette.ink),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+                      final category = visibleCategories[index];
+                      final color = colorFromHex(category.color);
+                      final selected =
+                          location.view == TaskView.category &&
+                          location.categoryId == category.id;
                       return SizedBox(
                         width: shortcutWidth,
                         child: _DrawerShortcutCard(
                           selected: selected,
                           background: selected
-                              ? palette.primarySoft
+                              ? color.withValues(alpha: 0.13)
                               : palette.canvas,
-                          onTap: () => select(const TaskLocation.all()),
+                          onTap: () =>
+                              select(TaskLocation.category(category.id)),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(
-                                Symbols.tune_rounded,
-                                size: 21,
-                                color: palette.primary,
+                              Text(
+                                category.icon.isEmpty ? '•' : category.icon,
+                                style: const TextStyle(fontSize: 24),
                               ),
                               const SizedBox(height: QhSpacing.xxs),
                               Text(
-                                '所有任务',
+                                category.name,
                                 maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: palette.ink),
+                                    ?.copyWith(
+                                      color: selected ? color : palette.ink,
+                                    ),
                               ),
                             ],
                           ),
                         ),
                       );
-                    }
-                    final category = store.categories[index];
-                    final color = colorFromHex(category.color);
-                    final selected =
-                        location.view == TaskView.category &&
-                        location.categoryId == category.id;
-                    return SizedBox(
-                      width: shortcutWidth,
-                      child: _DrawerShortcutCard(
-                        selected: selected,
-                        background: selected
-                            ? color.withValues(alpha: 0.13)
-                            : palette.canvas,
-                        onTap: () => select(TaskLocation.category(category.id)),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              category.icon.isEmpty ? '•' : category.icon,
-                              style: const TextStyle(fontSize: 24),
-                            ),
-                            const SizedBox(height: QhSpacing.xxs),
-                            Text(
-                              category.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: selected ? color : palette.ink,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                    },
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Divider(height: 1, color: palette.line),
               ),
-              _DrawerEntry(
-                icon: Symbols.inbox_rounded,
-                label: '收集箱',
-                count: inboxCount,
-                selected: location.view == TaskView.inbox,
-                onTap: () => select(const TaskLocation.inbox()),
-              ),
-              _DrawerEntry(
-                icon: Symbols.today_rounded,
-                label: '今天',
-                count: todayCount,
-                selected: location.view == TaskView.today,
-                onTap: () => select(const TaskLocation.today()),
-              ),
-              _DrawerEntry(
-                icon: Symbols.event_note_rounded,
-                label: '未来 7 天',
-                count: upcomingCount,
-                selected: location.view == TaskView.upcoming,
-                onTap: () => select(const TaskLocation.upcoming()),
-              ),
+              if (!hiddenFilters.contains('system:inbox'))
+                _DrawerEntry(
+                  icon: Symbols.inbox_rounded,
+                  label: '收集箱',
+                  count: inboxCount,
+                  selected: location.view == TaskView.inbox,
+                  onTap: () => select(const TaskLocation.inbox()),
+                ),
+              if (!hiddenFilters.contains('system:today'))
+                _DrawerEntry(
+                  icon: Symbols.today_rounded,
+                  label: '今天',
+                  count: todayCount,
+                  selected: location.view == TaskView.today,
+                  onTap: () => select(const TaskLocation.today()),
+                ),
+              if (!hiddenFilters.contains('system:upcoming'))
+                _DrawerEntry(
+                  icon: Symbols.event_note_rounded,
+                  label: '未来 7 天',
+                  count: upcomingCount,
+                  selected: location.view == TaskView.upcoming,
+                  onTap: () => select(const TaskLocation.upcoming()),
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Divider(height: 1, color: palette.line),
               ),
-              if (organizer.filters.isNotEmpty) ...[
+              if (visibleFilters.isNotEmpty) ...[
                 const _DrawerSectionLabel('我的筛选器'),
-                for (final filter in organizer.filters)
+                for (final filter in visibleFilters)
                   _DrawerEntry(
                     icon: Symbols.filter_alt_rounded,
                     label: filter.name,
@@ -815,13 +831,14 @@ class _QinghuiDrawer extends ConsumerWidget {
                 ),
               ],
               const _DrawerSectionLabel('历史记录'),
-              _DrawerEntry(
-                icon: Symbols.check_circle_rounded,
-                label: '已完成',
-                count: store.tasks.where((task) => task.completed).length,
-                selected: false,
-                onTap: () => push('/completed'),
-              ),
+              if (!hiddenFilters.contains('system:completed'))
+                _DrawerEntry(
+                  icon: Symbols.check_circle_rounded,
+                  label: '已完成',
+                  count: store.tasks.where((task) => task.completed).length,
+                  selected: false,
+                  onTap: () => push('/completed'),
+                ),
               _DrawerEntry(
                 icon: Symbols.delete_outline_rounded,
                 label: '最近删除',

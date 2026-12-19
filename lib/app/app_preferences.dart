@@ -85,6 +85,7 @@ class AppPreferences {
     this.calendarProjectId = '全部',
     this.calendarTagId = '全部',
     this.calendarPriority = '全部',
+    this.hiddenFilterKeys = const {},
     this.appearance = const AppearanceConfig(),
   });
 
@@ -104,6 +105,7 @@ class AppPreferences {
   final String calendarProjectId;
   final String calendarTagId;
   final String calendarPriority;
+  final Set<String> hiddenFilterKeys;
   final AppearanceConfig appearance;
 
   AppPreferences copyWith({
@@ -123,6 +125,7 @@ class AppPreferences {
     String? calendarProjectId,
     String? calendarTagId,
     String? calendarPriority,
+    Set<String>? hiddenFilterKeys,
     AppearanceConfig? appearance,
   }) {
     return AppPreferences(
@@ -143,6 +146,7 @@ class AppPreferences {
       calendarProjectId: calendarProjectId ?? this.calendarProjectId,
       calendarTagId: calendarTagId ?? this.calendarTagId,
       calendarPriority: calendarPriority ?? this.calendarPriority,
+      hiddenFilterKeys: hiddenFilterKeys ?? this.hiddenFilterKeys,
       appearance: appearance ?? this.appearance,
     );
   }
@@ -201,6 +205,8 @@ class AppPreferencesController extends Notifier<AppPreferences> {
       calendarProjectId: _preferences.getString(_calendarProjectIdKey) ?? '全部',
       calendarTagId: _preferences.getString(_calendarTagIdKey) ?? '全部',
       calendarPriority: _preferences.getString(_calendarPriorityKey) ?? '全部',
+      hiddenFilterKeys:
+          _preferences.getStringList(_hiddenFilterKeysKey)?.toSet() ?? const {},
       appearance: appearance,
     );
   }
@@ -337,6 +343,25 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     }
   }
 
+  void setFilterVisible(String key, bool visible) {
+    if (key.isEmpty) return;
+    final next = {...state.hiddenFilterKeys};
+    if (visible) {
+      next.remove(key);
+    } else {
+      next.add(key);
+    }
+    state = state.copyWith(hiddenFilterKeys: next);
+    if (next.isEmpty) {
+      _preferences.remove(_hiddenFilterKeysKey);
+    } else {
+      _preferences.setStringList(
+        _hiddenFilterKeysKey,
+        next.toList(growable: false)..sort(),
+      );
+    }
+  }
+
   /// Applies one complete appearance draft and rolls back on storage failure.
   Future<void> applyAppearance(AppearanceConfig config) async {
     final encoded = _appearanceCodec.write(config);
@@ -424,6 +449,7 @@ const _calendarCategoryIdsKey = 'calendar.filter_categories';
 const _calendarProjectIdKey = 'calendar.filter_project';
 const _calendarTagIdKey = 'calendar.filter_tag';
 const _calendarPriorityKey = 'calendar.filter_priority';
+const _hiddenFilterKeysKey = 'filters.hidden_navigation';
 const _appearanceRulesKey = 'appearance.rules_v2';
 
 ThemeMode _themeMode(String? value) {
