@@ -1,3 +1,6 @@
+// Shared agent conversation, approval and 24-tool catalog models.
+// Tool names, write flags and labels mirror the embedded Pi runtime and Android
+// catalog; approval requests carry normalized arguments for host-side binding.
 import 'dart:convert';
 
 class AgentToolDefinition {
@@ -14,6 +17,7 @@ class AgentToolDefinition {
   final bool write;
 }
 
+/// Frozen catalog of the 24 agent tools and their read/write contract.
 abstract final class AgentToolCatalog {
   static const version = 2;
 

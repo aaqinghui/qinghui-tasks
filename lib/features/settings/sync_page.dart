@@ -1,6 +1,9 @@
+// Account, conflict, and personal backup settings page.
+// Session tokens stay in memory; conflicts resolve through repository commands
+// and local writes remain authoritative even when sync fails.
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';

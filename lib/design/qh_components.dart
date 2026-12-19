@@ -1,6 +1,9 @@
+// Shared Material 3 components styled only from generated design tokens.
+// Pages reuse these primitives instead of restyling default controls or
+// scattering raw colors/spacing; large-font and dark-mode states stay shared.
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'generated/qh_tokens.dart';

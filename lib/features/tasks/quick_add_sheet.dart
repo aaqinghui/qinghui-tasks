@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Quick-add sheet for parsed text, context defaults and detailed editor handoff.
+// Source context (date/project/category/tags) is inherited explicitly; new tag
+// metadata is persisted before task creation and drafts survive handoff.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';

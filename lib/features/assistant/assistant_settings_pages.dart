@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Agent settings pages for providers, credentials, tools and prompt library.
+// Credentials are written only through the platform secure store; endpoint
+// binding and provider profile changes invalidate stale runtime sessions.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 

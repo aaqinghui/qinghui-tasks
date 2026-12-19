@@ -1,5 +1,8 @@
+// Markdown AST parser and renderer for assistant messages.
+// Keeps links on the shared safe external-open channel and avoids HTML/script
+// execution inside the WebView-hosted agent surface.
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 

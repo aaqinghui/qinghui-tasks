@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Project board view grouped by kanban columns with drag and menu moves.
+// Repeating occurrences use repository atomic move commands and undo snapshots;
+// unknown or collapsed columns remain reachable without gesture-only actions.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 

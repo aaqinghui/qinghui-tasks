@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Assistant conversation page: host state, messages, tool cards and approvals.
+// Rendering is driven by AgentController snapshots; approval actions are
+// one-shot and scoped to the active workspace conversation.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:webview_flutter/webview_flutter.dart';

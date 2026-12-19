@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND.
 // Source: design/tokens.json
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 
 abstract final class QhColors {
   static const Color qinghuiPrimary = Color(0xFF4D6EF5);

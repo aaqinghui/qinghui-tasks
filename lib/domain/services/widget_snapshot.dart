@@ -1,3 +1,6 @@
+// Builds versioned read-only snapshots for native today/week/quick-add widgets.
+// Snapshots carry the data-space identity and writer generation so native hosts
+// can reject stale surfaces without opening the task database.
 import 'dart:convert';
 
 import '../models/task.dart';

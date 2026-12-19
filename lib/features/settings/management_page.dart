@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Management pages for projects, folders, categories, tags and saved filters.
+// All mutations go through OrganizerController/repository transaction paths
+// so local metadata and sync outbox records stay consistent.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 

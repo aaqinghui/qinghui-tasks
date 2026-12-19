@@ -1,3 +1,6 @@
+// Deterministic parser for natural-language quick entry.
+// Recognizes dates, clocks, reminders, priorities, tags and project hints;
+// outputs are checked against the shared behavior-vectors.json cases.
 import '../models/task.dart';
 import 'local_date.dart';
 

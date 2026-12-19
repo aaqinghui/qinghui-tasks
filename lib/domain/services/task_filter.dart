@@ -1,3 +1,6 @@
+// Pure task filtering shared by views, saved filters and agent queries.
+// Applies date scope, completion visibility, label/project/category matches
+// and archived-project exclusion consistently across pages.
 import '../models/organizer.dart';
 import '../models/task.dart';
 import 'local_date.dart';

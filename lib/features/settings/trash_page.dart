@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Recently deleted page with restore, purge, multi-select and undo flows.
+// Restore targets are validated against active projects before the atomic
+// repository command; tombstone undo keeps deletions recoverable.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
