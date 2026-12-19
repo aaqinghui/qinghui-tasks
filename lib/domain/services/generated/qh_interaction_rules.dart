@@ -727,6 +727,8 @@ abstract final class QhInteractionRulesData {
     "calendarNowScrollLead": 120,
     "timelineHourHeight": 60,
     "timelineHourHeightLarge": 96,
+    "timelineHourHeightDense": 48,
+    "timelineHourHeightDenseLarge": 76,
     "timelineAllDayHeight": 76,
     "timelineAllDayHeightLarge": 120,
     "timelineDateHeaderHeight": 32,
