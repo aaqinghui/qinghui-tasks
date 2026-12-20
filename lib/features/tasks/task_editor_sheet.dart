@@ -28,6 +28,7 @@ import '../../domain/services/task_editor_merge.dart';
 
 part 'task_detail_route.dart';
 part 'task_editor_board_column.dart';
+part 'task_editor_relations.dart';
 part 'task_occurrence_editor_sheet.dart';
 
 Future<bool?> showTaskEditor(
@@ -325,19 +326,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     if (value == _projectId) return;
     setState(() {
       _projectId = value;
-      final validTags = ref
-          .read(organizerControllerProvider)
-          .tags
-          .where((tag) => tag.projectId == value && !tag.deleted)
-          .expand((tag) => [tag.id, tag.name.toLowerCase()])
-          .toSet();
-      _labels = _labels
-          .where(
-            (label) =>
-                validTags.contains(label) ||
-                validTags.contains(label.toLowerCase()),
-          )
-          .toList();
+      _labels = _labelsForDestination(
+        _labels,
+        ref.read(organizerControllerProvider).tags,
+        value,
+      );
       _kanbanColumnId = '';
       _dirty = true;
     });
@@ -2877,66 +2870,14 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                             )
                             .toList(growable: false),
                       ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(
-                        title: '上级任务',
-                        icon: Symbols.account_tree_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      Builder(
-                        builder: (context) {
-                          final candidates = state.tasks
-                              .where(
-                                (item) =>
-                                    item.id != widget.taskId &&
-                                    !item.deleted &&
-                                    !item.purged &&
-                                    item.parentId == null &&
-                                    item.repeatKind == TaskRepeatKind.none,
-                              )
-                              .toList();
-                          if (_parentId != null &&
-                              !candidates.any((item) => item.id == _parentId)) {
-                            final currentParent = state.tasks
-                                .where((item) => item.id == _parentId)
-                                .firstOrNull;
-                            if (currentParent != null) {
-                              candidates.add(currentParent);
-                            }
-                          }
-                          return DropdownButtonFormField<String>(
-                            initialValue:
-                                _parentId != null &&
-                                    candidates.any(
-                                      (item) => item.id == _parentId,
-                                    )
-                                ? _parentId
-                                : '',
-                            isExpanded: true,
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('无上级任务'),
-                              ),
-                              for (final candidate in candidates)
-                                DropdownMenuItem(
-                                  value: candidate.id,
-                                  child: Text(
-                                    candidate.title,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                            ],
-                            onChanged: (value) {
-                              setState(() {
-                                _parentId = value == null || value.isEmpty
-                                    ? null
-                                    : value;
-                                _dirty = true;
-                              });
-                            },
-                          );
-                        },
+                      _EditorParentField(
+                        tasks: state.tasks,
+                        taskId: widget.taskId,
+                        parentId: _parentId,
+                        onChanged: (value) => setState(() {
+                          _parentId = value;
+                          _dirty = true;
+                        }),
                       ),
                       const SizedBox(height: QhSpacing.lg),
                       _FieldLabel(title: '清单', icon: Symbols.inbox_rounded),

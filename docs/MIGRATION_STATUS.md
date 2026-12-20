@@ -25,6 +25,8 @@
 
 **详情遮罩增量：** 预览上推或点按展开时，遮罩随面板移动变淡；取消拖动恢复原遮罩，完全展开后仍保留模态屏障。`./scripts/check.sh` 通过（317 项主机测试，含拖过半程后取消、窗口变化、返回及深色大字号下的减少动态效果用例）。`flutter build apk --debug --no-pub` 通过，更新后的 `build/app/outputs/flutter-apk/app-debug.apk` SHA-256 为 `d7fedaa72e64f92cc6f68ce0a68db7c8ed2f3dfce1025d6f418873c010edcf4b`。未安装，未做设备验收。
 
+**上级任务与跨清单标签增量：** 上级候选排除子任务、重复任务、自身与已删除任务；不可用的旧关联不会被自动清除。页头、高级属性和单次实例编辑切换清单时只保留目标清单的有效标签 ID；目标同名标签需显式选择，单次实例的变更不影响系列。`./scripts/check.sh` 通过（321 项主机测试），`flutter build apk --debug --no-pub` 通过，当前 Debug APK 的 SHA-256 为 `9a94defc43881655d4e2447ed225c442d79061180db0c8bf9181ce6722e89733`。未安装，未做设备验收。
+
 ## 已执行命令（第二轮基线）
 
 - `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、229 个主机测试、隐私路径检查通过。

@@ -362,19 +362,11 @@ class _TaskOccurrenceEditorSheetState
     if (value == _projectId) return;
     setState(() {
       _projectId = value;
-      final validTags = ref
-          .read(organizerControllerProvider)
-          .tags
-          .where((tag) => tag.projectId == value && !tag.deleted)
-          .expand((tag) => [tag.id, tag.name.toLowerCase()])
-          .toSet();
-      _labels = _labels
-          .where(
-            (label) =>
-                validTags.contains(label) ||
-                validTags.contains(label.toLowerCase()),
-          )
-          .toList();
+      _labels = _labelsForDestination(
+        _labels,
+        ref.read(organizerControllerProvider).tags,
+        value,
+      );
     });
   }
 
