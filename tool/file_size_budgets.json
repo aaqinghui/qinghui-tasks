@@ -7,10 +7,7 @@
   "lib/domain/models/agent.dart": 1051,
   "lib/features/assistant/assistant_page.dart": 1755,
   "lib/features/assistant/assistant_settings_pages.dart": 1675,
-  "lib/features/calendar/calendar_page.dart": 3673,
   "lib/features/matrix/matrix_page.dart": 1140,
   "lib/features/settings/management_page.dart": 905,
-  "lib/features/tasks/quick_add_sheet.dart": 1292,
-  "lib/features/tasks/task_editor_sheet.dart": 3246,
-  "lib/features/tasks/task_page.dart": 2417
+  "lib/features/tasks/quick_add_sheet.dart": 1292
 }

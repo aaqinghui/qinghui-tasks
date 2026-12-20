@@ -1,0 +1,319 @@
+// Builds task sections from current, overdue, completed and search projections.
+// Shares the parent library so private state and callbacks stay private.
+// Existing layout, action order and navigation semantics are preserved.
+part of 'task_page.dart';
+
+extension _TaskPageSections on _TaskPageState {
+  Widget _buildBody({
+    required BuildContext context,
+    required TaskStoreState store,
+    required OrganizerStoreState organizer,
+    required TaskLocation location,
+    required DateTime today,
+    required List<Task> open,
+    required List<Task> currentOpen,
+    required List<Task> overdue,
+    required List<Task> completed,
+    required String query,
+    required bool showCompleted,
+    required bool completedExpanded,
+    required bool filterActive,
+    required String? filterTitle,
+    required bool manualAllowed,
+    required bool selecting,
+    required Set<String> selectedKeys,
+    required ValueChanged<Task> onToggleSelection,
+    required List<TaskProject> projectResults,
+    required List<TaskTag> tagResults,
+    required ValueChanged<TaskProject> onOpenProjectResult,
+    required ValueChanged<TaskTag> onOpenTagResult,
+    required Map<String, String> tagNames,
+    required ValueChanged<List<String>> onReorder,
+    required void Function(Task task, Task target, bool before) onMoveRelative,
+  }) {
+    final palette = QhPalette.of(context);
+    final completedVisible = showCompleted && completed.isNotEmpty;
+    if (open.isEmpty &&
+        !completedVisible &&
+        projectResults.isEmpty &&
+        tagResults.isEmpty) {
+      final completedHidden =
+          completed.isNotEmpty &&
+          ref.read(appPreferencesProvider).completedMode ==
+              CompletedDisplayMode.hide;
+      final (title, message, icon) = query.isNotEmpty
+          ? ('没有找到匹配任务', '换个关键词再试试', Symbols.search_off_rounded)
+          : completedHidden
+          ? ('待办都完成了', '可在已完成任务中查看', Symbols.task_alt_rounded)
+          : filterActive
+          ? ('这里暂时没有待办', '点「＋」记一件事，或换个筛选条件看看。', Symbols.tune_rounded)
+          : switch (location.view) {
+              TaskView.today => ('今天没有安排', '', Symbols.today_rounded),
+              TaskView.upcoming => ('未来没有待办', '', Symbols.event_note_rounded),
+              TaskView.inbox => ('收集箱是空的', '', Symbols.inbox_rounded),
+              TaskView.project => ('这份清单还没有任务', '', Symbols.tune_rounded),
+              TaskView.category => ('这个分类还没有任务', '', Symbols.tune_rounded),
+              _ => ('这里还没有任务', '', Symbols.tune_rounded),
+            };
+      return QhEmptyState(icon: icon, title: title, message: message);
+    }
+    final children = <Widget>[];
+    void addGroup({
+      required String title,
+      required List<Task> tasks,
+      required Color dotColor,
+      String? groupDate,
+      String? actionLabel,
+      VoidCallback? onAction,
+      String? emptyText,
+      VoidCallback? onToggleCompleted,
+      bool? completedExpanded,
+      int? count,
+      bool reorderable = false,
+      bool headerInCard = true,
+    }) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: QhSpacing.xs),
+          child: TaskGroupSection(
+            title: title,
+            dotColor: dotColor,
+            tasks: tasks,
+            emptyText: emptyText,
+            actionLabel: actionLabel,
+            onAction: onAction,
+            expanded: completedExpanded,
+            onToggleExpanded: onToggleCompleted,
+            count: count,
+            headerInCard: headerInCard,
+            store: store,
+            organizer: organizer,
+            today: today,
+            groupDate: groupDate,
+            tagNames: tagNames,
+            onOpen: _openTask,
+            onToggle: (task) => _toggleTask(task, open),
+            completingKeys: _completionHolds.keys.toSet(),
+            onLongPress: _showTaskActions,
+            onSkipTask: _skipOccurrenceFromRow,
+            selecting: selecting,
+            selectedKeys: selectedKeys,
+            onToggleSelection: onToggleSelection,
+            onReorder: reorderable ? onReorder : null,
+            onMoveRelative: reorderable ? onMoveRelative : null,
+          ),
+        ),
+      );
+    }
+
+    if (query.isNotEmpty) {
+      if (open.isNotEmpty) {
+        addGroup(
+          title: '任务',
+          tasks: open,
+          dotColor: palette.primary,
+          reorderable: false,
+        );
+      }
+      if (projectResults.isNotEmpty) {
+        children.add(
+          _SearchOrganizationGroup(
+            title: '清单',
+            children: [
+              for (final project in projectResults)
+                _SearchOrganizationRow(
+                  title: store.project(project.id).name,
+                  subtitle: project.archived ? '已归档' : '',
+                  icon: Symbols.folder_open_rounded,
+                  onTap: () => onOpenProjectResult(project),
+                ),
+            ],
+          ),
+        );
+      }
+      if (tagResults.isNotEmpty) {
+        children.add(
+          _SearchOrganizationGroup(
+            title: '标签',
+            children: [
+              for (final tag in tagResults)
+                _SearchOrganizationRow(
+                  title: '#${tag.name}',
+                  subtitle: store.project(tag.projectId).name,
+                  icon: Symbols.label_rounded,
+                  onTap: () => onOpenTagResult(tag),
+                ),
+            ],
+          ),
+        );
+      }
+    } else {
+      switch (location.view) {
+        case TaskView.today:
+          if (overdue.isNotEmpty) {
+            final reschedulable = overdue
+                .where((task) => !_completionHolds.containsKey(_taskKey(task)))
+                .toList();
+            final canReschedule = !selecting && reschedulable.isNotEmpty;
+            addGroup(
+              title: '已过期',
+              tasks: overdue,
+              dotColor: palette.highRed,
+              actionLabel: canReschedule ? '顺延' : null,
+              onAction: canReschedule
+                  ? () => _moveOverdueToToday(reschedulable, today)
+                  : null,
+            );
+          }
+          if (currentOpen.isNotEmpty ||
+              overdue.isNotEmpty ||
+              completedVisible) {
+            addGroup(
+              title: '今天',
+              tasks: currentOpen,
+              dotColor: palette.primary,
+              groupDate: isoDate(today),
+              emptyText: '这一天没有安排',
+            );
+          }
+        case TaskView.upcoming:
+          final tomorrow = addCalendarDays(today, 1);
+          final tomorrowRows = open
+              .where(
+                (task) =>
+                    task.dueDate != null && dateOnly(task.dueDate!) == tomorrow,
+              )
+              .toList(growable: false);
+          final weekend = open
+              .where(
+                (task) =>
+                    task.dueDate != null &&
+                    dateOnly(task.dueDate!) != tomorrow &&
+                    dateOnly(task.dueDate!).weekday >= 6,
+              )
+              .toList(growable: false);
+          final other = open
+              .where(
+                (task) =>
+                    task.dueDate == null ||
+                    (dateOnly(task.dueDate!) != tomorrow &&
+                        dateOnly(task.dueDate!).weekday < 6),
+              )
+              .toList(growable: false);
+          if (tomorrowRows.isNotEmpty) {
+            addGroup(
+              title: calendarAgendaDateLabel(tomorrow, today),
+              tasks: tomorrowRows,
+              dotColor: palette.primary,
+            );
+          }
+          if (weekend.isNotEmpty) {
+            addGroup(title: '周末', tasks: weekend, dotColor: palette.primary);
+          }
+          if (other.isNotEmpty) {
+            addGroup(title: '未来 7 天', tasks: other, dotColor: palette.primary);
+          }
+        case TaskView.inbox:
+          if (open.isNotEmpty) {
+            addGroup(
+              title: '收集箱',
+              tasks: open,
+              dotColor: palette.primary,
+              reorderable: manualAllowed,
+            );
+          }
+        case TaskView.all:
+        case TaskView.project:
+        case TaskView.category:
+        case TaskView.filter:
+          if (manualAllowed) {
+            addGroup(
+              title: _workspaceSectionTitle(
+                location,
+                store,
+                activeFilterName: filterTitle,
+              ),
+              tasks: open,
+              dotColor: palette.primary,
+              reorderable: true,
+            );
+          } else {
+            final todayRows = open
+                .where(
+                  (task) =>
+                      task.dueDate != null && dateOnly(task.dueDate!) == today,
+                )
+                .toList(growable: false);
+            final todayKeys = todayRows.map(_taskKey).toSet();
+            final later = open
+                .where((task) => !todayKeys.contains(_taskKey(task)))
+                .toList(growable: false);
+            if (todayRows.isNotEmpty) {
+              addGroup(
+                title: '今天',
+                tasks: todayRows,
+                dotColor: palette.primary,
+              );
+            }
+            if (later.isNotEmpty) {
+              addGroup(title: '稍后', tasks: later, dotColor: palette.primary);
+            }
+          }
+      }
+    }
+    if (completedVisible) {
+      final collapsible =
+          ref.read(appPreferencesProvider).completedMode ==
+          CompletedDisplayMode.collapse;
+      addGroup(
+        title: '已完成',
+        tasks: completedExpanded ? completed : const [],
+        count: completed.length,
+        dotColor: palette.green,
+        completedExpanded: collapsible ? completedExpanded : null,
+        headerInCard: true,
+        onToggleCompleted: collapsible
+            ? () => _updateState(() => _completedExpanded = !_completedExpanded)
+            : null,
+      );
+    }
+    return ListView(
+      key: PageStorageKey(
+        'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
+      ),
+      padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
+      children: children,
+    );
+  }
+
+  String _workspaceSectionTitle(
+    TaskLocation location,
+    TaskStoreState store, {
+    String? activeFilterName,
+  }) {
+    return switch (location.view) {
+      TaskView.inbox => '收集箱',
+      TaskView.project => store.project(location.projectId ?? 'inbox').name,
+      TaskView.category => store.category(location.categoryId ?? 'life').name,
+      TaskView.filter => activeFilterName ?? '筛选结果',
+      _ => '所有任务',
+    };
+  }
+
+  String _kanbanLabel(OrganizerStoreState organizer, Task task) {
+    if (task.kanbanColumnId.isEmpty) return '';
+    final columns = organizer.columnsFor(task.projectId);
+    final column = columns
+        .where((item) => item.id == task.kanbanColumnId)
+        .firstOrNull;
+    return column?.name ??
+        switch (task.kanbanColumnId) {
+          'doing' => '进行中',
+          'short_term' => '短期',
+          'long_term' => '长期',
+          'completed' => '已完成',
+          'abandoned' => '放弃',
+          _ => '自定义列 · ${task.kanbanColumnId}',
+        };
+  }
+}
