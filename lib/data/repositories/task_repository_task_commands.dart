@@ -1,0 +1,404 @@
+// Owns task upserts and exact occurrence mutations on the shared SQLite transaction.
+// Shares the repository connection, clock, and transaction owner.
+// Public calls still enter through TaskRepository; do not fork a second write path.
+part of 'task_repository.dart';
+
+extension _TaskTaskCommands on TaskRepository {
+  Task _implCreateTask(TaskDraft draft, {String? id}) {
+    final title = draft.title.trim();
+    if (title.isEmpty) {
+      throw const TaskValidationException('任务标题不能为空');
+    }
+    final now = _clock().toUtc();
+    final dueDate = draft.dueDate == null
+        ? (draft.repeatKind == TaskRepeatKind.none ? null : dateOnly(_clock()))
+        : dateOnly(draft.dueDate!);
+    final task = Task(
+      id: id ?? _uuid.v4(),
+      title: title,
+      note: draft.note.trim(),
+      projectId: draft.projectId,
+      categoryId: draft.categoryId,
+      parentId: draft.parentId,
+      priority: draft.priority,
+      pinned: draft.pinned,
+      dueDate: dueDate,
+      dueTimeMinutes: draft.dueTimeMinutes,
+      endDate: draft.endDate == null ? null : dateOnly(draft.endDate!),
+      endTimeMinutes: draft.endTimeMinutes,
+      deadlineDate: draft.deadlineDate == null
+          ? null
+          : dateOnly(draft.deadlineDate!),
+      labels: _cleanLabels(draft.labels),
+      checklistItems: _cleanChecklist(draft.checklistItems),
+      reminders: draft.reminders,
+      url: draft.url.trim(),
+      repeatKind: draft.repeatKind,
+      repeatInterval: draft.repeatInterval < 1 ? 1 : draft.repeatInterval,
+      repeatUntil: draft.repeatUntil == null
+          ? null
+          : dateOnly(draft.repeatUntil!),
+      repeatConfig: Map<String, dynamic>.from(draft.repeatConfig),
+      kanbanColumnId: draft.kanbanColumnId,
+      timezone: draft.timezone,
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+      dirty: true,
+    );
+    _validateRelations(task);
+    _database.transaction(() {
+      _db.execute('''
+        INSERT INTO tasks(
+          id, title, note, project_id, category_id, parent_id, status, priority,
+          pinned, due_date, due_time, end_date, end_time, timezone, sort_order,
+          created_at, updated_at, completed_at, deleted_at, purged_at,
+          version, dirty, url, repeat_kind, repeat_interval, repeat_until,
+          kanban_column_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', _taskParameters(task));
+      _replaceRelations(task);
+      _enqueue(task, operation: 'upsert', baseVersion: 0);
+    });
+    return task;
+  }
+
+  Task _implSaveTask(Task task) => _saveTask(task);
+
+  List<Task> _implCreateTasksWithIds(List<(String, TaskDraft)> items) {
+    return _database.transaction(() {
+      return [for (final item in items) createTask(item.$2, id: item.$1)];
+    });
+  }
+
+  Task _saveTask(Task task, {String operation = 'upsert'}) {
+    final existing = findById(task.id);
+    if (existing == null) {
+      throw const TaskValidationException('任务已不存在');
+    }
+    final title = task.title.trim();
+    if (title.isEmpty) {
+      throw const TaskValidationException('任务标题不能为空');
+    }
+    final now = _clock().toUtc();
+    final updated = task.copyWith(
+      title: title,
+      note: task.note.trim(),
+      url: task.url.trim(),
+      labels: _cleanLabels(task.labels),
+      checklistItems: _cleanChecklist(task.checklistItems),
+      dueDate: task.repeatKind == TaskRepeatKind.none
+          ? task.dueDate
+          : task.dueDate ?? dateOnly(_clock()),
+      repeatInterval: task.repeatInterval < 1 ? 1 : task.repeatInterval,
+      repeatUntil: task.repeatUntil == null
+          ? null
+          : dateOnly(task.repeatUntil!),
+      updatedAt: now,
+      version: existing.version + 1,
+      dirty: true,
+    );
+    _validateRelations(
+      updated,
+      allowArchivedProject: existing.projectId == updated.projectId,
+    );
+    _database.transaction(() {
+      _db.execute(
+        '''
+        UPDATE tasks SET
+          title = ?, note = ?, project_id = ?, category_id = ?, parent_id = ?,
+          status = ?, priority = ?, pinned = ?, due_date = ?, due_time = ?,
+          end_date = ?, end_time = ?, timezone = ?, sort_order = ?,
+          updated_at = ?, completed_at = ?, deleted_at = ?, purged_at = ?,
+          version = ?, dirty = ?, url = ?, repeat_kind = ?,
+          repeat_interval = ?, repeat_until = ?, kanban_column_id = ?
+        WHERE id = ?
+        ''',
+        [
+          updated.title,
+          updated.note,
+          updated.projectId,
+          updated.categoryId,
+          updated.parentId,
+          updated.status.wireValue,
+          updated.priority.wireValue,
+          updated.pinned ? 1 : 0,
+          updated.dueDate == null ? null : isoDate(updated.dueDate!),
+          updated.dueTimeMinutes,
+          updated.endDate == null ? null : isoDate(updated.endDate!),
+          updated.endTimeMinutes,
+          updated.timezone,
+          updated.sortOrder,
+          updated.updatedAt.millisecondsSinceEpoch,
+          updated.completedAt?.millisecondsSinceEpoch,
+          updated.deletedAt?.millisecondsSinceEpoch,
+          updated.purgedAt?.millisecondsSinceEpoch,
+          updated.version,
+          updated.dirty ? 1 : 0,
+          updated.url,
+          updated.repeatKind.wireValue,
+          updated.repeatInterval,
+          updated.repeatUntil == null ? null : isoDate(updated.repeatUntil!),
+          updated.kanbanColumnId,
+          updated.id,
+        ],
+      );
+      for (final date in _changedOccurrenceDates(existing, updated)) {
+        _bumpOccurrenceRevision(updated.id, date);
+      }
+      _replaceRelations(updated);
+      _enqueue(updated, operation: operation, baseVersion: existing.version);
+    });
+    return findById(updated.id) ?? updated;
+  }
+
+  Task _implSetCompleted(String id, bool completed) {
+    final task = _requireTask(id);
+    final now = _clock().toUtc();
+    return saveTask(
+      task.copyWith(
+        status: completed ? TaskStatus.completed : TaskStatus.open,
+        completedAt: completed ? now : null,
+        updatedAt: now,
+      ),
+    );
+  }
+
+  Task _implSetOccurrenceCompleted(
+    String taskId,
+    String occurrenceDate,
+    bool completed,
+  ) {
+    final task = _requireTask(taskId);
+    if (!task.repeats) {
+      return setCompleted(taskId, completed);
+    }
+    final rawState = _occurrenceOverride(task, occurrenceDate);
+    final stateHasCompleted = rawState.containsKey('completed');
+    final stateCompleted = rawState['completed'];
+    final tableCompleted = task.completedOccurrences.contains(occurrenceDate);
+    final needsTableChange = tableCompleted != completed;
+    final needsStateChange = completed
+        ? stateHasCompleted
+        : task.completed
+        ? stateCompleted != false
+        : stateHasCompleted;
+    if (!needsTableChange && !needsStateChange) return task;
+    return _database.transaction(() {
+      if (completed) {
+        _db.execute(
+          'INSERT OR REPLACE INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
+          [taskId, occurrenceDate, _clock().toUtc().millisecondsSinceEpoch],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM task_occurrence_completions WHERE task_id = ? AND occurrence_date = ?',
+          [taskId, occurrenceDate],
+        );
+      }
+      _db.execute(
+        '''
+        INSERT INTO task_occurrence_revisions(task_id, occurrence_date, revision)
+        VALUES (?, ?, 1)
+        ON CONFLICT(task_id, occurrence_date) DO UPDATE SET
+          revision = revision + 1
+        ''',
+        [taskId, occurrenceDate],
+      );
+      final rows = _db.select(
+        'SELECT occurrence_date FROM task_occurrence_completions WHERE task_id = ?',
+        [taskId],
+      );
+      final revisions = _db.select(
+        'SELECT occurrence_date, revision FROM task_occurrence_revisions WHERE task_id = ?',
+        [taskId],
+      );
+      final config = task.repeatConfig.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+            );
+      final rawInstances = config['instances'];
+      final instances = rawInstances is Map
+          ? Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(rawInstances)) as Map,
+            )
+          : <String, dynamic>{};
+      final rawCurrent = instances[occurrenceDate];
+      final current = rawCurrent is Map
+          ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawCurrent)) as Map)
+          : <String, dynamic>{};
+      if (completed) {
+        current.remove('completed');
+        current.remove('completedTime');
+      } else if (task.completed) {
+        current['completed'] = false;
+      } else {
+        current.remove('completed');
+        current.remove('completedTime');
+      }
+      if (current.isEmpty) {
+        instances.remove(occurrenceDate);
+      } else {
+        instances[occurrenceDate] = current;
+      }
+      if (instances.isEmpty && rawInstances is! Map) {
+        config.remove('instances');
+      } else {
+        config['instances'] = instances;
+      }
+      return _saveTask(
+        task.copyWith(
+          completedOccurrences: rows
+              .map((row) => row['occurrence_date'] as String)
+              .toSet(),
+          occurrenceRevisions: {
+            for (final row in revisions)
+              row['occurrence_date'] as String: row['revision'] as int,
+          },
+          repeatConfig: config,
+          updatedAt: _clock().toUtc(),
+        ),
+      );
+    });
+  }
+
+  Task _implMoveOccurrenceToColumn(
+    String taskId,
+    String occurrenceDate,
+    String columnId,
+  ) {
+    final task = _requireTask(taskId);
+    final originalDate = parseIsoDate(occurrenceDate);
+    if (!task.repeats || originalDate == null) {
+      throw const TaskValidationException('重复实例参数无效');
+    }
+    final occurrence = RecurrenceProjector.occurrenceAt(task, originalDate);
+    if (occurrence == null) {
+      throw const TaskValidationException('所选重复事项已变化，请重新选择');
+    }
+    final currentColumn = occurrence.completed
+        ? 'completed'
+        : occurrence.status == TaskStatus.cancelled
+        ? 'abandoned'
+        : occurrence.kanbanColumnId;
+    if (currentColumn == columnId) return task;
+    final targetCompleted = columnId == 'completed';
+    final targetKanban = switch (columnId) {
+      'completed' => null,
+      'abandoned' => 'abandoned',
+      '' => null,
+      _ => columnId,
+    };
+    return _database.transaction(() {
+      if (targetCompleted) {
+        _db.execute(
+          'INSERT OR REPLACE INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
+          [taskId, occurrenceDate, _clock().toUtc().millisecondsSinceEpoch],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM task_occurrence_completions WHERE task_id = ? AND occurrence_date = ?',
+          [taskId, occurrenceDate],
+        );
+      }
+      final rows = _db.select(
+        'SELECT occurrence_date FROM task_occurrence_completions WHERE task_id = ?',
+        [taskId],
+      );
+      final config = task.repeatConfig.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+            );
+      final rawInstances = config['instances'];
+      final instances = rawInstances is Map
+          ? Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(rawInstances)) as Map,
+            )
+          : <String, dynamic>{};
+      final rawCurrent = instances[occurrenceDate];
+      final current = rawCurrent is Map
+          ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawCurrent)) as Map)
+          : <String, dynamic>{};
+      if (targetCompleted) {
+        current.remove('completed');
+        current.remove('completedTime');
+      } else if (task.completed) {
+        current['completed'] = false;
+      } else {
+        current.remove('completed');
+        current.remove('completedTime');
+      }
+      if (targetKanban == null) {
+        current.remove('kanbanStatus');
+      } else {
+        current['kanbanStatus'] = targetKanban;
+      }
+      if (current.isEmpty) {
+        instances.remove(occurrenceDate);
+      } else {
+        instances[occurrenceDate] = current;
+      }
+      if (instances.isEmpty && rawInstances is! Map) {
+        config.remove('instances');
+      } else {
+        config['instances'] = instances;
+      }
+      final beforeRevision = task.occurrenceRevisions[occurrenceDate] ?? 0;
+      final saved = _saveTask(
+        task.copyWith(
+          completedOccurrences: rows
+              .map((row) => row['occurrence_date'] as String)
+              .toSet(),
+          repeatConfig: config,
+          updatedAt: _clock().toUtc(),
+        ),
+      );
+      if ((saved.occurrenceRevisions[occurrenceDate] ?? 0) <= beforeRevision) {
+        _bumpOccurrenceRevision(taskId, occurrenceDate);
+      }
+      return _requireTask(taskId);
+    });
+  }
+
+  Task _implSetOccurrenceOverride(
+    String taskId,
+    String occurrenceDate,
+    Map<String, Object?> patch,
+  ) {
+    final task = _requireTask(taskId);
+    if (!task.repeats || !_isIsoDate(occurrenceDate)) {
+      throw const TaskValidationException('重复实例参数无效');
+    }
+    final config = task.repeatConfig.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(
+            jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+          );
+    final rawInstances = config['instances'];
+    final instances = rawInstances is Map
+        ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawInstances)) as Map)
+        : <String, dynamic>{};
+    final rawCurrent = instances[occurrenceDate];
+    final current = rawCurrent is Map
+        ? Map<String, dynamic>.from(rawCurrent)
+        : <String, dynamic>{};
+    for (final entry in patch.entries) {
+      if (entry.value == null) {
+        current.remove(entry.key);
+      } else {
+        current[entry.key] = entry.value;
+      }
+    }
+    if (current.isEmpty) {
+      instances.remove(occurrenceDate);
+    } else {
+      instances[occurrenceDate] = current;
+    }
+    config['instances'] = instances;
+    return _saveTask(
+      task.copyWith(repeatConfig: config, updatedAt: _clock().toUtc()),
+    );
+  }
+}

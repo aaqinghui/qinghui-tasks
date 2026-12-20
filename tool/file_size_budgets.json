@@ -2,7 +2,6 @@
   "lib/application/agent_controller.dart": 2404,
   "lib/application/agent_tool_executor.dart": 1774,
   "lib/data/backup/backup_service.dart": 836,
-  "lib/data/repositories/task_repository.dart": 5141,
   "lib/data/sync/qinghui_sync_client.dart": 761,
   "lib/design/qh_components.dart": 805,
   "lib/domain/models/agent.dart": 1051,
