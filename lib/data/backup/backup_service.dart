@@ -10,49 +10,7 @@ import '../../domain/services/local_date.dart';
 import '../../domain/services/system_timezone.dart';
 import '../repositories/task_repository.dart';
 
-class BackupDecodeResult {
-  const BackupDecodeResult({
-    required this.tasks,
-    required this.metadata,
-    required this.organizer,
-    required this.extras,
-  });
-
-  final List<Task> tasks;
-  final BackupMetadata metadata;
-  final List<BackupOrganizerEntry> organizer;
-  final Map<String, Object?> extras;
-}
-
-class BackupOrganizerEntry {
-  const BackupOrganizerEntry({
-    required this.kind,
-    required this.id,
-    required this.data,
-    required this.updatedAt,
-  });
-
-  final String kind;
-  final String id;
-  final Map<String, dynamic> data;
-  final int updatedAt;
-}
-
-class BackupMetadata {
-  const BackupMetadata({
-    required this.categories,
-    required this.projects,
-    required this.folders,
-    required this.filters,
-    required this.tags,
-  });
-
-  final List<TaskCategory> categories;
-  final List<TaskProject> projects;
-  final List<ProjectFolder> folders;
-  final List<SavedTaskFilter> filters;
-  final List<TaskTag> tags;
-}
+part 'backup_models.dart';
 
 /// Encodes and decodes the versioned personal backup format.
 class BackupService {
