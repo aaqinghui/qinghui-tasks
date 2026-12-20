@@ -1,6 +1,3 @@
 {
-  "lib/application/agent_controller.dart": 2404,
-  "lib/application/agent_tool_executor.dart": 1774,
-  "lib/data/sync/qinghui_sync_client.dart": 761,
-  "lib/domain/models/agent.dart": 1051
+  "lib/data/sync/qinghui_sync_client.dart": 761
 }
