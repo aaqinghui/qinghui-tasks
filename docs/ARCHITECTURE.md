@@ -28,6 +28,12 @@ lib/
 
 只有真实复用的契约才拆包。一个 Flutter 应用只有一个依赖图；若两套 SDK 必须解析不同插件，使用共享业务包和各自薄宿主，不用平台条件覆盖全局依赖。
 
+### 源文件边界
+
+- `data/repositories/task_repository.dart` 保留应用层调用入口；同目录的 `task_repository_*` 按任务、元数据、同步、备份、回收和账本划分实现。它们使用同一 SQLite 连接和事务，不是各自独立的写入者。
+- 任务页、详情和日历的入口 State 保留生命周期与公共接线；视图、筛选、投影和动作按同目录文件查找。需要共享私有状态的实现留在同一个 Dart library，独立模型不用依赖页面。
+- `application/agent_controller.dart` 保留宿主生命周期、工作区和 Riverpod 状态；`agent_host_*` 按凭据、配置、会话、事件和提示词划分。`agent_tool_executor.dart` 负责校验入口与账本调度，具体工具分文件实现；`domain/models/agent.dart` 继续导出原有数据类型。
+
 ## 提交边界
 
 - 写命令校验数据集身份和当前版本，在同一 SQLite 事务写实体、待同步记录、命令回执或操作账本，再提交页面投影。
