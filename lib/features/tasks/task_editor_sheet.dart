@@ -19,12 +19,14 @@ import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/models/task_draft.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/repeat_config_editor.dart';
 import '../../domain/services/task_editor_merge.dart';
 
+part 'task_detail_route.dart';
 part 'task_editor_board_column.dart';
 part 'task_occurrence_editor_sheet.dart';
 
@@ -39,22 +41,20 @@ Future<bool?> showTaskEditor(
   String initialNote = '',
   TaskDraft? initialDraft,
 }) {
-  return showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: false,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.28),
-    builder: (_) => TaskEditorSheet(
-      taskId: taskId,
-      occurrenceDate: occurrenceDate,
-      initialDate: initialDate,
-      initialDueTimeMinutes: initialDueTimeMinutes,
-      initialProjectId: initialProjectId,
-      initialTitle: initialTitle,
-      initialNote: initialNote,
-      initialDraft: initialDraft,
+  return Navigator.of(context).push(
+    _TaskDetailRoute(
+      context: context,
+      canExpand: taskId != null,
+      builder: (context) => TaskEditorSheet(
+        taskId: taskId,
+        occurrenceDate: occurrenceDate,
+        initialDate: initialDate,
+        initialDueTimeMinutes: initialDueTimeMinutes,
+        initialProjectId: initialProjectId,
+        initialTitle: initialTitle,
+        initialNote: initialNote,
+        initialDraft: initialDraft,
+      ),
     ),
   );
 }
@@ -182,9 +182,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   bool _completed = false;
   bool _showAdvanced = false;
   _DetailMode _mode = _DetailMode.edit;
-  double? _dragHeight;
-  double _dragMin = 216;
-  double _dragMax = 658;
+
+  AnimationController get _expansion =>
+      (ModalRoute.of(context)! as _TaskDetailRoute).expansion;
 
   @override
   void didChangeDependencies() {
@@ -1015,22 +1015,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final peekHeight = peekContentHeight
         .clamp(QhControl.taskDetailPeekMinHeight, peekMax)
         .toDouble();
-    final available = screenHeight - viewInsets.bottom;
-    final availableMax = (available - 12)
+    final availableMax = (screenHeight - viewInsets.bottom - 12)
         .clamp(QhControl.taskDetailPeekMinHeight, screenHeight)
         .toDouble();
-    final readHeight = availableMax;
-    final editHeight = availableMax;
-    final targetHeight = switch (_mode) {
-      _DetailMode.peek => peekHeight,
-      _DetailMode.read => readHeight,
-      _DetailMode.edit => editHeight,
-    };
-    final height = (_dragHeight ?? targetHeight)
-        .clamp(peekHeight * 0.78, readHeight)
-        .toDouble();
-    _dragMin = peekHeight * 0.78;
-    _dragMax = _mode == _DetailMode.edit ? editHeight : readHeight;
+    final travel = math.max(0.0, availableMax - peekHeight);
     final editing = _mode == _DetailMode.edit;
     final showSave = widget.taskId == null || editing || _dirty;
     final actionsAtTop =
@@ -1052,47 +1040,32 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       ),
     );
 
-    void handleDragStart(DragStartDetails _) {
-      setState(() {
-        _dragHeight = targetHeight;
-        _dragMin = peekHeight * 0.78;
-        _dragMax = editing ? editHeight : readHeight;
-      });
-    }
-
     void handleDragUpdate(DragUpdateDetails details) {
-      if (_dragHeight == null) return;
-      setState(() {
-        _dragHeight = (_dragHeight! - details.delta.dy).clamp(
-          _dragMin,
-          _dragMax,
-        );
-      });
+      if (travel == 0) return;
+      // Downward drag may compress the peek without making the scrim darker.
+      _expansion.value = (_expansion.value - details.delta.dy / travel).clamp(
+        -peekHeight * 0.22 / travel,
+        1.0,
+      );
     }
 
     void handleDragEnd(DragEndDetails details) {
-      final current = _dragHeight ?? targetHeight;
       final velocity = details.primaryVelocity ?? 0;
-      final midpoint = (peekHeight + readHeight) / 2;
-      final wasPeek = _mode == _DetailMode.peek;
-      setState(() => _dragHeight = null);
-      if (wasPeek) {
-        if (velocity < -350 || current > midpoint) {
-          setState(() => _mode = _DetailMode.read);
-        } else if (velocity > 350) {
-          _handleSheetBack();
-        }
+      if (velocity < -350 || (velocity <= 350 && _expansion.value > 0.5)) {
+        _changeDetailMode(_DetailMode.read);
+      } else {
+        _settleExpansion(0);
+        if (velocity > 350) _handleSheetBack();
       }
     }
 
     Widget dragRegion(Widget child) {
       if (_mode != _DetailMode.peek) return child;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragStart: handleDragStart,
-        onVerticalDragUpdate: handleDragUpdate,
-        onVerticalDragEnd: handleDragEnd,
-        onVerticalDragCancel: () => setState(() => _dragHeight = null),
+      return _DetailDragRegion(
+        onStart: _expansion.stop,
+        onUpdate: handleDragUpdate,
+        onEnd: handleDragEnd,
+        onCancel: () => _settleExpansion(0),
         child: child,
       );
     }
@@ -1109,20 +1082,27 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         },
         child: Align(
           alignment: Alignment.bottomCenter,
-          child: AnimatedContainer(
-            duration: _dragHeight == null
-                ? const Duration(milliseconds: QhMotionMs.emphasizedMs)
-                : Duration.zero,
-            curve: Curves.easeOutCubic,
-            height: height,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(QhRadii.sheet),
+          child: AnimatedBuilder(
+            animation: _expansion,
+            builder: (context, child) => Container(
+              height: math.min(
+                availableMax,
+                // Viewport changes also change travel; clamp stale drag fractions.
+                math.max(
+                  peekHeight * 0.78,
+                  peekHeight + travel * _expansion.value,
+                ),
               ),
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(QhRadii.sheet),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: child,
             ),
-            clipBehavior: Clip.antiAlias,
             child: SafeArea(
               top: false,
               child: Column(
@@ -1137,8 +1117,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                             button: true,
                             label: '全屏查看',
                             child: InkWell(
-                              onTap: () =>
-                                  setState(() => _mode = _DetailMode.read),
+                              onTap: () => _changeDetailMode(_DetailMode.read),
                               child: SizedBox(
                                 height: 22,
                                 width: double.infinity,
@@ -1206,6 +1185,23 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     );
   }
 
+  void _settleExpansion(double target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _expansion.value = target;
+      return;
+    }
+    _expansion.animateTo(
+      target,
+      duration: const Duration(milliseconds: QhMotionMs.emphasizedMs),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _changeDetailMode(_DetailMode mode) {
+    setState(() => _mode = mode);
+    _settleExpansion(mode == _DetailMode.peek ? 0 : 1);
+  }
+
   Future<void> _handleSheetBack() async {
     if (_showAdvanced) {
       setState(() => _showAdvanced = false);
@@ -1214,7 +1210,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     FocusScope.of(context).unfocus();
     if (_mode == _DetailMode.edit) {
       if (widget.taskId != null && !_dirty) {
-        setState(() => _mode = _DetailMode.peek);
+        _changeDetailMode(_DetailMode.peek);
         return;
       }
       if (widget.taskId == null && !_dirty) {
@@ -1228,7 +1224,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
 
   void _enterEdit({required bool title}) {
     FocusScope.of(context).unfocus();
-    setState(() => _mode = _DetailMode.edit);
+    _changeDetailMode(_DetailMode.edit);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       (title ? _titleFocus : _noteFocus).requestFocus();
@@ -1351,10 +1347,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             tooltip: '更多设置',
             onSelected: (action) {
               if (action == _EditorMoreAction.advanced) {
-                setState(() {
-                  if (_mode == _DetailMode.peek) _mode = _DetailMode.read;
-                  _showAdvanced = true;
-                });
+                if (_mode == _DetailMode.peek) {
+                  _changeDetailMode(_DetailMode.read);
+                }
+                setState(() => _showAdvanced = true);
               } else if (widget.occurrenceDate != null) {
                 _skipOccurrence();
               } else {

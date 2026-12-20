@@ -23,6 +23,8 @@
 - **构建：** `1263d22` 上运行 `flutter build apk --debug --no-pub` 成功。`build/app/outputs/flutter-apk/app-debug.apk` 的 SHA-256 为 `7c289a81bf987dbe60f658b509c913ba1b30033fd563a99e49e624c4cfdd0a39`。该产物未安装，不是正式签名包。
 - **设备：** 本轮未启动设备或模拟器，未复验通知、卡片、分享、系统读屏或真实 HTTPS。下方第一、二轮证据只适用于各自的历史版本；本轮设备试用由用户自行完成。
 
+**详情遮罩增量：** 预览上推或点按展开时，遮罩随面板移动变淡；取消拖动恢复原遮罩，完全展开后仍保留模态屏障。`./scripts/check.sh` 通过（317 项主机测试，含拖过半程后取消、窗口变化、返回及深色大字号下的减少动态效果用例）。`flutter build apk --debug --no-pub` 通过，更新后的 `build/app/outputs/flutter-apk/app-debug.apk` SHA-256 为 `d7fedaa72e64f92cc6f68ce0a68db7c8ed2f3dfce1025d6f418873c010edcf4b`。未安装，未做设备验收。
+
 ## 已执行命令（第二轮基线）
 
 - `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、229 个主机测试、隐私路径检查通过。
