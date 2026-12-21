@@ -238,7 +238,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
         endDate: _endDate,
         endTimeMinutes: _endTimeMinutes,
         deadlineDate: _deadlineDate,
-        kanbanColumnId: _kanbanColumnId,
+        kanbanColumnId: _kanbanColumnId == 'abandoned' ? '' : _kanbanColumnId,
         labels: persistedLabels,
         checklistItems: _checklist,
         reminders: _reminders,
@@ -246,7 +246,11 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
         repeatInterval: _repeatInterval,
         repeatUntil: draftRepeatUntil,
         repeatConfig: repeatConfig,
-        status: _completed ? TaskStatus.completed : TaskStatus.open,
+        status: _completed
+            ? TaskStatus.completed
+            : _kanbanColumnId == 'abandoned'
+            ? TaskStatus.cancelled
+            : TaskStatus.open,
         completedAt: _completed ? task.completedAt ?? now : null,
         updatedAt: now,
       );

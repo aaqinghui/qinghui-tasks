@@ -292,14 +292,14 @@ class TaskRow extends StatelessWidget {
                   ],
                   if (onSkipInstance != null && !selecting && !completing)
                     QhMenuButton<String>(
-                      tooltip: '更多操作',
+                      tooltip: '重复任务操作',
                       padding: EdgeInsets.zero,
                       onSelected: (_) => onSkipInstance!(),
                       itemBuilder: (context) => const [
                         PopupMenuItem(value: 'skip', child: Text('跳过本次')),
                       ],
                       icon: Icon(
-                        Symbols.more_horiz_rounded,
+                        Symbols.more_vert_rounded,
                         size: 20,
                         color: palette.mutedStrong,
                       ),

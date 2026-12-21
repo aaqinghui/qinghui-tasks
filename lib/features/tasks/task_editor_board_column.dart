@@ -24,18 +24,24 @@ class _EditorBoardColumn extends StatelessWidget {
         runSpacing: QhSpacing.xs,
         children: [
           ChoiceChip(
-            label: const Text('默认'),
+            label: Text(kanbanStatusLabel('', columns)),
             selected: value.isEmpty,
             onSelected: (_) => onChanged(''),
           ),
-          // Terminal columns belong to the completion flow, not this picker.
+          // Completed remains owned by the completion checkbox, matching Android.
           for (final column in columns)
-            if (column.id != 'completed' && column.id != 'abandoned')
+            if (column.id != 'completed')
               ChoiceChip(
                 label: Text(column.name),
                 selected: value == column.id,
                 onSelected: (_) => onChanged(column.id),
               ),
+          if (value.isNotEmpty && !columns.any((column) => column.id == value))
+            ChoiceChip(
+              label: Text(resolveBoardColumnLabel(value, columns)),
+              selected: true,
+              onSelected: (_) {},
+            ),
         ],
       ),
     ],

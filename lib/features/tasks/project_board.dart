@@ -58,17 +58,8 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     return task.kanbanColumnId;
   }
 
-  String _columnLabel(String columnId, List<BoardColumn> columns) {
-    if (columnId.isEmpty) return '待办';
-    for (final column in columns) {
-      if (column.id == columnId) return column.name;
-    }
-    return switch (columnId) {
-      'completed' => '已完成',
-      'abandoned' => '放弃',
-      _ => '自定义列 · $columnId',
-    };
-  }
+  String _columnLabel(String columnId, List<BoardColumn> columns) =>
+      resolveBoardColumnLabel(columnId, columns);
 
   Future<void> _runExclusive(Future<void> Function() action) async {
     if (_busy) return;
@@ -260,8 +251,15 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
             .tasks
             .where((item) => item.id == current.id)
             .firstOrNull;
-        if (latest == null ||
-            latest.status != updated.status ||
+        if (latest == null) {
+          showQhMessage(messenger, '任务已不可用');
+          return;
+        }
+        if (latest.projectId != widget.projectId) {
+          showQhMessage(messenger, '任务已移出清单');
+          return;
+        }
+        if (latest.status != updated.status ||
             latest.kanbanColumnId != updated.kanbanColumnId) {
           showQhMessage(messenger, '卡片已再次移动，无法撤销');
           return;
@@ -296,6 +294,21 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     }
     final beforeColumn = _effectiveColumn(occurrence);
     if (beforeColumn == columnId) return;
+    Map<String, Object?> beforeBoardFields() {
+      final rawInstances = current.repeatConfig['instances'];
+      if (rawInstances is! Map) return const {};
+      final rawState = rawInstances[originalDate];
+      if (rawState is! Map) return const {};
+      return {
+        for (final key in const ['kanbanStatus', 'completed', 'completedTime'])
+          if (rawState.containsKey(key)) key: rawState[key],
+      };
+    }
+
+    final savedFields = beforeBoardFields();
+    final wasInCompletionTable = current.completedOccurrences.contains(
+      originalDate,
+    );
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     container
@@ -312,19 +325,38 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
             .tasks
             .where((item) => item.id == current.id)
             .firstOrNull;
-        if (latest == null) return;
+        if (latest == null) {
+          showQhMessage(messenger, '任务已不可用');
+          return;
+        }
+        if (latest.projectId != widget.projectId) {
+          showQhMessage(messenger, '任务已移出清单');
+          return;
+        }
         final nowOccurrence = RecurrenceProjector.occurrenceAt(
           latest,
           parsedDate,
         );
-        if (nowOccurrence == null) return;
+        if (nowOccurrence == null) {
+          showQhMessage(messenger, '任务已不可用');
+          return;
+        }
+        if (nowOccurrence.projectId != widget.projectId) {
+          showQhMessage(messenger, '任务已移出清单');
+          return;
+        }
         if (_effectiveColumn(nowOccurrence) != columnId) {
           showQhMessage(messenger, '卡片已再次移动，无法撤销');
           return;
         }
         container
             .read(taskControllerProvider.notifier)
-            .moveOccurrenceToColumn(latest.id, originalDate, beforeColumn);
+            .restoreOccurrenceBoardMove(
+              latest.id,
+              originalDate,
+              overrideFields: savedFields,
+              inCompletionTable: wasInCompletionTable,
+            );
       },
     );
   }

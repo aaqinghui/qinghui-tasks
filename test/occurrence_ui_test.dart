@@ -148,4 +148,30 @@ void main() {
       expect(projected.dueTimeMinutes, isNull);
     },
   );
+  testWidgets('repeat occurrence row exposes the skip menu at row end', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '行尾菜单任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: today,
+      ),
+    );
+    await _pumpApp(tester, database);
+    expect(find.byTooltip('重复任务操作'), findsOneWidget);
+    await tester.tap(find.byTooltip('重复任务操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('跳过本次'), findsOneWidget);
+    await tester.tap(find.text('跳过本次'));
+    await tester.pumpAndSettle();
+    final stored = repository.findById(series.id)!;
+    final instances = stored.repeatConfig['instances'] as Map;
+    expect((instances[isoDate(today)] as Map)['deleted'], isTrue);
+  });
 }

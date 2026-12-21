@@ -91,4 +91,40 @@ void main() {
     )!;
     expect(occurrence.completed, isFalse);
   });
+  test('restoring occurrence board move removes inherited column override', () {
+    final today = DateTime(2026, 12, 19);
+    final task = repository.createTask(
+      TaskDraft(
+        title: '循环任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        kanbanColumnId: 'doing',
+      ),
+    );
+    final date = '2026-12-19';
+    repository.moveOccurrenceToColumn(task.id, date, 'completed');
+    expect(repository.findById(task.id)!.completedOccurrences, contains(date));
+    repository.moveOccurrenceToColumn(task.id, date, 'short_term');
+    final occurrence = RecurrenceProjector.occurrenceAt(
+      repository.findById(task.id)!,
+      today,
+    )!;
+    expect(occurrence.kanbanColumnId, 'short_term');
+
+    final restored = repository.restoreOccurrenceBoardMove(
+      task.id,
+      date,
+      overrideFields: const {},
+      inCompletionTable: false,
+    );
+    final rawInstances = restored.repeatConfig['instances'];
+    final instance = rawInstances is Map ? rawInstances[date] : null;
+    expect(instance is Map && instance.containsKey('kanbanStatus'), isFalse);
+    final moved = repository.saveTask(
+      restored.copyWith(kanbanColumnId: 'long_term'),
+    );
+    final inherited = RecurrenceProjector.occurrenceAt(moved, today)!;
+    expect(inherited.kanbanColumnId, 'long_term');
+    expect(inherited.completed, isFalse);
+  });
 }

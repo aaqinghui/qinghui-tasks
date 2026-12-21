@@ -370,19 +370,9 @@ extension _TaskPageSections on _TaskPageState {
   }
 
   String _kanbanLabel(OrganizerStoreState organizer, Task task) {
-    if (task.kanbanColumnId.isEmpty) return '';
-    final columns = organizer.columnsFor(task.projectId);
-    final column = columns
-        .where((item) => item.id == task.kanbanColumnId)
-        .firstOrNull;
-    return column?.name ??
-        switch (task.kanbanColumnId) {
-          'doing' => '进行中',
-          'short_term' => '短期',
-          'long_term' => '长期',
-          'completed' => '已完成',
-          'abandoned' => '放弃',
-          _ => '自定义列 · ${task.kanbanColumnId}',
-        };
+    return kanbanStatusLabel(
+      task.kanbanColumnId,
+      organizer.columnsFor(task.projectId),
+    );
   }
 }

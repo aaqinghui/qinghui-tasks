@@ -362,6 +362,82 @@ extension _TaskTaskCommands on TaskRepository {
     });
   }
 
+  Task _implRestoreOccurrenceBoardMove(
+    String taskId,
+    String occurrenceDate, {
+    required Map<String, Object?> overrideFields,
+    required bool inCompletionTable,
+  }) {
+    final task = _requireTask(taskId);
+    final originalDate = parseIsoDate(occurrenceDate);
+    if (!task.repeats || originalDate == null) {
+      throw const TaskValidationException('重复实例参数无效');
+    }
+    if (RecurrenceProjector.occurrenceAt(task, originalDate) == null) {
+      throw const TaskValidationException('任务已不可用');
+    }
+    return _database.transaction(() {
+      if (inCompletionTable) {
+        _db.execute(
+          'INSERT OR REPLACE INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
+          [taskId, occurrenceDate, _clock().toUtc().millisecondsSinceEpoch],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM task_occurrence_completions WHERE task_id = ? AND occurrence_date = ?',
+          [taskId, occurrenceDate],
+        );
+      }
+      final rows = _db.select(
+        'SELECT occurrence_date FROM task_occurrence_completions WHERE task_id = ?',
+        [taskId],
+      );
+      final config = task.repeatConfig.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(
+              jsonDecode(jsonEncode(task.repeatConfig)) as Map,
+            );
+      final rawInstances = config['instances'];
+      final instances = rawInstances is Map
+          ? Map<String, dynamic>.from(rawInstances)
+          : <String, dynamic>{};
+      final rawCurrent = instances[occurrenceDate];
+      final current = rawCurrent is Map
+          ? Map<String, dynamic>.from(rawCurrent)
+          : <String, dynamic>{};
+      for (final key in const ['kanbanStatus', 'completed', 'completedTime']) {
+        current.remove(key);
+      }
+      for (final entry in overrideFields.entries) {
+        current[entry.key] = entry.value;
+      }
+      if (current.isEmpty) {
+        instances.remove(occurrenceDate);
+      } else {
+        instances[occurrenceDate] = current;
+      }
+      if (instances.isEmpty && rawInstances is! Map) {
+        config.remove('instances');
+      } else {
+        config['instances'] = instances;
+      }
+      final beforeRevision = task.occurrenceRevisions[occurrenceDate] ?? 0;
+      final saved = _saveTask(
+        task.copyWith(
+          completedOccurrences: rows
+              .map((row) => row['occurrence_date'] as String)
+              .toSet(),
+          repeatConfig: config,
+          updatedAt: _clock().toUtc(),
+        ),
+      );
+      if ((saved.occurrenceRevisions[occurrenceDate] ?? 0) <= beforeRevision) {
+        _bumpOccurrenceRevision(taskId, occurrenceDate);
+      }
+      return _requireTask(taskId);
+    });
+  }
+
   Task _implSetOccurrenceOverride(
     String taskId,
     String occurrenceDate,

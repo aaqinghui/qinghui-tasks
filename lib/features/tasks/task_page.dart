@@ -22,6 +22,7 @@ import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/day_plan.dart';
 import '../../domain/services/interaction_rules.dart';
+import '../../domain/services/board.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';

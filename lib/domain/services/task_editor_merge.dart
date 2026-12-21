@@ -141,18 +141,9 @@ Task mergeTaskEditorChanges({
     }
   }
 
-  final completed = choose(
-    opened.completed,
-    draft.completed,
-    latest.completed,
-    '完成状态',
-  );
-  final status = completed == latest.completed
-      ? latest.status
-      : completed
-      ? TaskStatus.completed
-      : TaskStatus.open;
-  final completedAt = status == TaskStatus.completed
+  final status = choose(opened.status, draft.status, latest.status, '完成状态');
+  final completed = status == TaskStatus.completed;
+  final completedAt = completed
       ? (latest.completed
             ? latest.completedAt
             : (now ?? DateTime.now()).toUtc())

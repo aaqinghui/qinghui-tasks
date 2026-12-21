@@ -192,6 +192,22 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  Task restoreOccurrenceBoardMove(
+    String id,
+    String occurrenceDate, {
+    required Map<String, Object?> overrideFields,
+    required bool inCompletionTable,
+  }) {
+    final task = _repository.restoreOccurrenceBoardMove(
+      id,
+      occurrenceDate,
+      overrideFields: overrideFields,
+      inCompletionTable: inCompletionTable,
+    );
+    state = _read();
+    return task;
+  }
+
   Task setOccurrenceOverride(
     String id,
     String occurrenceDate,

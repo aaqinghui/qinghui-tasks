@@ -10,6 +10,7 @@ import '../../design/material.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
+import '../../domain/services/board.dart';
 import '../../domain/services/manual_sort.dart';
 import 'task_row.dart';
 
@@ -268,19 +269,10 @@ class TaskGroupSection extends StatelessWidget {
 
   String _kanbanLabel(OrganizerStoreState organizer, Task task) {
     if (task.kanbanColumnId.isEmpty) return '';
-    final columns = organizer.columnsFor(task.projectId);
-    final column = columns
-        .where((item) => item.id == task.kanbanColumnId)
-        .firstOrNull;
-    return column?.name ??
-        switch (task.kanbanColumnId) {
-          'doing' => '进行中',
-          'short_term' => '短期',
-          'long_term' => '长期',
-          'completed' => '已完成',
-          'abandoned' => '放弃',
-          _ => task.kanbanColumnId,
-        };
+    return resolveBoardColumnLabel(
+      task.kanbanColumnId,
+      organizer.columnsFor(task.projectId),
+    );
   }
 
   Color _kanbanColor(OrganizerStoreState organizer, Task task) {

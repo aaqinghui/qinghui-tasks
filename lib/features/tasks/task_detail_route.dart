@@ -16,7 +16,10 @@ class _TaskDetailRoute extends ModalBottomSheetRoute<bool> {
            context,
          ).scrimOnTapHint(MaterialLocalizations.of(context).bottomSheetLabel),
          isScrollControlled: true,
-         useSafeArea: true,
+         enableDrag: false,
+         constraints: const BoxConstraints(),
+         // The sheet applies horizontal safe insets and animated status padding.
+         useSafeArea: false,
          showDragHandle: false,
          backgroundColor: Colors.transparent,
          modalBarrierColor: Colors.transparent,
@@ -24,15 +27,25 @@ class _TaskDetailRoute extends ModalBottomSheetRoute<bool> {
 
   final bool canExpand;
   late final AnimationController expansion;
+  double statusTop = 0;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    // Capture the system status inset before ModalBottomSheetRoute removes the
+    // top padding for the full-height sheet content.
+    statusTop = MediaQuery.viewPaddingOf(context).top;
+    return super.buildPage(context, animation, secondaryAnimation);
+  }
 
   @override
   void install() {
     // The route owns both listeners, so a pop during a drag or settle cannot
     // leave the barrier listening to a controller disposed by the editor.
-    expansion = AnimationController.unbounded(
-      vsync: navigator!,
-      value: canExpand ? 0 : 1,
-    );
+    expansion = AnimationController.unbounded(vsync: navigator!, value: 0);
     super.install();
   }
 
@@ -116,4 +129,40 @@ class _DetailDragRegionState extends State<_DetailDragRegion> {
       child: widget.child,
     ),
   );
+}
+
+class _SizeReporter extends SingleChildRenderObjectWidget {
+  const _SizeReporter({required this.onSizeChanged, super.child});
+
+  final ValueChanged<Size> onSizeChanged;
+
+  @override
+  _RenderSizeReporter createRenderObject(BuildContext context) {
+    return _RenderSizeReporter(onSizeChanged);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderSizeReporter renderObject,
+  ) {
+    renderObject.onSizeChanged = onSizeChanged;
+  }
+}
+
+class _RenderSizeReporter extends RenderProxyBox {
+  _RenderSizeReporter(this.onSizeChanged);
+
+  ValueChanged<Size> onSizeChanged;
+  Size? _lastReported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final next = size;
+    if (next != _lastReported) {
+      _lastReported = next;
+      onSizeChanged(next);
+    }
+  }
 }

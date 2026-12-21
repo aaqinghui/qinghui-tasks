@@ -317,6 +317,19 @@ class TaskRepository {
     String columnId,
   ) => _implMoveOccurrenceToColumn(taskId, occurrenceDate, columnId);
 
+  /// Restores the exact occurrence board fields captured before a move.
+  Task restoreOccurrenceBoardMove(
+    String taskId,
+    String occurrenceDate, {
+    required Map<String, Object?> overrideFields,
+    required bool inCompletionTable,
+  }) => _implRestoreOccurrenceBoardMove(
+    taskId,
+    occurrenceDate,
+    overrideFields: overrideFields,
+    inCompletionTable: inCompletionTable,
+  );
+
   Task setOccurrenceOverride(
     String taskId,
     String occurrenceDate,

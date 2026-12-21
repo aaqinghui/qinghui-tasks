@@ -52,6 +52,35 @@ void main() {
     expect(groups[2].tasks.single.id, 'done');
     expect(groups[3].tasks.single.id, 'drop');
     expect(groups[4].sourceOnly, isTrue);
-    expect(groups[4].column.name, '自定义列 · legacy-column');
+    expect(groups[4].column.name, 'legacy-column');
+  });
+  test('unknown built-in column names use readable Android labels', () {
+    final doing = Task(
+      id: 'doing-task',
+      title: '进行中任务',
+      kanbanColumnId: 'doing',
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final groups = buildBoardGroups(
+      [doing],
+      const [BoardColumn(id: 'custom', name: '自定义', sort: 10)],
+    );
+    final source = groups.firstWhere((group) => group.column.id == 'doing');
+    expect(source.sourceOnly, isTrue);
+    expect(source.column.name, '进行中');
+    expect(
+      resolveBoardColumnLabel('doing', const [
+        BoardColumn(id: 'doing', name: '开发中', sort: 0),
+      ]),
+      '开发中',
+    );
+    expect(
+      kanbanStatusLabel('', const [
+        BoardColumn(id: 'doing', name: '开发中', sort: 0),
+      ]),
+      '默认（开发中）',
+    );
+    expect(kanbanStatusLabel('', const []), '默认（进行中）');
   });
 }
