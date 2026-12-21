@@ -205,7 +205,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 - 证据：`lib/features/settings/settings_options_pages.dart`；旧端 `AppearanceSettingsScreen.kt`、`AppearanceCodec.kt`。
 - 期望：兼容旧 V2/v1 规则导入导出，自定义与预览可用，应用/返回原子，超限拒绝。
 - 建议：属于完整设计系统子项目；若不纳入本轮集中修复，必须在外观验收项保持差异/暂缓，不能写成通过。
-- 状态：待修｜后续专项（建议单独立项）
+- 状态：源码与主机/Widget 回归已核对。V2/v1 规则导入导出、自定义范围/控件、草稿预览、64KiB 校验和原子应用保持；补齐页面作用域到真实页面，日历页紧凑时间轴、标题对齐、月历摘要/网格区序、筛选操作位置、矩阵象限/筛选与任务分组区序生效；搜索布局按 search 页、快速添加按 today 页、编辑器/删除弹窗继承所属页作用域，当前范围搜索沿用当前页区序；全量 Flutter 实际 403 项通过；未做设备验收。
 
 ## P2：本轮建议一并修复的残差
 
@@ -261,7 +261,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/platform/native_surfaces.dart`、`lib/features/settings/settings_options_pages.dart`、`lib/main.dart`、`ios/Runner/AppDelegate.swift`、`lib/features/assistant/assistant_markdown.dart`；旧端 `QhTaskRow.kt`、`QhMarkdown.kt`。
 - 动作：支持单标签主机/`localhost:8080` 后统一解析校验；不支持动态色的平台应用草稿时夹紧能力；应用恢复时重读系统强调色；iOS 与 Android/鸿蒙统一 scheme 小写；助手链接复用安全打开通道；补三端解析测试。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。外链统一经共享规范化，支持单标签主机和 `localhost:8080`，非法 scheme 拒绝；助手 Markdown 链接复用共享通道且叶节点可点击，格式化链接合并为单一语义链接节点；不支持动态色的平台应用草稿会清除持久化开关；恢复与配置变化重读平台强调色/完整方案；三端启动 scheme 大小写归一；补回归，全量 Flutter 实际 403 项通过，未做设备验收。
 
 ### R-P2-10 设置隐藏当前 tab、设置栈与焦点恢复
 
@@ -321,7 +321,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/main.dart`、`lib/design/qh_theme.dart`、`android/app/src/main/kotlin/com/qinghui/tasks/flutter/MainActivity.kt`、`ios/Runner/AppDelegate.swift`、`ohos/entry/src/main/ets/platform/NativeSurfacesHandler.ets`；旧端 `DesignSystem.kt`。
 - 动作：Android 使用完整动态 Light/Dark scheme 而非只取一个 seed 色；配置变化/恢复时重读；iOS/鸿蒙明确标记平台不支持或实现同等能力，验收表写清边界。
-- 状态：待修｜本轮修 Android 完整方案；其余平台记为能力边界
+- 状态：源码与主机/Widget 回归已核对。Android 宿主使用预组合 system_*_light/dark 角色返回完整 Light/Dark 动态方案（含 onSecondary/onTertiary/onError 及容器角色），Flutter 不再回退这些角色；配置变化/恢复重读；iOS 与鸿蒙验收表明确标记动态取色不适用并保持品牌配色；全量 Flutter 实际 403 项通过；未构建 APK、未做设备验收。
 
 ### R-P2-20 验收文档、测试与证据缺口
 
