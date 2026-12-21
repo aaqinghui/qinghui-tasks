@@ -285,7 +285,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/matrix/matrix_page.dart`、`lib/domain/services/matrix.dart`；旧端 `MatrixBoard.kt`、`QhAppearance.kt`、`TaskUiStateStore.kt`。
 - 动作：桶内排序使用 `dueDate ?? endDate`；1.75 倍字号或 sections 才改单列；筛选表高度/动作顺序对齐；投影按 tasks/today 缓存或异步化，避免每次 rebuild 重复扫描。
-- 状态：待修｜本轮修（缓存可后置，排序与阈值先修）
+- 状态：源码与主机/Widget 回归已核对。桶内排序对齐 Android taskListComparator（root/子任务调度、置顶、`dueDate ?? endDate`、`dueTime ?? endTime`、空日期顺序）；矩阵仅 1.75 倍字号或 sections 切单列，移除窄宽强制单列；筛选表按内容高度和 0.84 上限，键盘开启按可用视口、保留底部安全区/关闭首焦/清除筛选与应用动作；投影按 tasks/tags/today/筛选键缓存并在任务变化时刷新。全量 Flutter 实际 425 项通过；未做设备验收。
 
 ### R-P2-14 日历页头、筛选表、列表排序与外部拉取范围
 
@@ -297,7 +297,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/tasks/project_board.dart`、`lib/domain/services/board.dart`；旧端 `ProjectBoard.kt`。
 - 动作：展示待处理列同步/冲突状态；未知列用可读名称而不是 `来源列 · id`；确认对话框/撤销并发守卫与 R-P1-12 一起收口。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。看板列待同步/失败/冲突状态与采用服务器流程已验证；未知列和内置列统一使用 Android 可读名称（含空白默认标签以及矩阵/任务搜索匹配）；高级属性可分配放弃列并保存为已取消状态；看板移动撤销在换列、移出清单、任务/实例不可用时按 Android 文案拒绝，单次实例撤销恢复原 override 与完成表快照。全量 Flutter 实际 425 项通过；未做设备验收。与 R-P1-12 相关的其余范围继续单列跟踪。
 
 ### R-P2-16 回收站批量永久删除、撤销与分页
 
@@ -309,7 +309,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/tasks/task_page.dart`、`lib/features/tasks/task_row.dart`、`lib/features/tasks/task_editor_sheet.dart`、`lib/design/qh_components.dart`；旧端 `TaskCompletionFeedback.kt`、`QhTaskRow.kt`、`QhTaskDetailSheet.kt`、`QhTaskEditor.kt`。
 - 动作：完成反馈补乐观保留/忙碌/绿底（按成本和风险取舍）；重复行提供“跳过本次”行尾菜单；详情 Read 满高无把手、scrim 随展开淡出、未改动返回、上级任务过滤规则、看板列条件显示。
-- 状态：任务列表完成反馈已接入，Widget 测试覆盖原位反馈与重复实例独立撤销。详情的面板高度与遮罩共用展开进度，拖动取消恢复遮罩；完全展开后遮罩透明，仍保留 Material 模态屏障。Widget 测试覆盖拖过半程后取消、回弹过程中窗口变高、点按展开、返回、减少动态效果、大字号和新建草稿。其余详情几何仍待逐项复核；无本轮设备证据。
+- 状态：任务列表完成反馈已接入，重复实例行尾菜单按 Android 文案/图标提供“跳过本次”，Widget 测试覆盖原位反馈、独立撤销与行尾菜单。详情几何改用 `QhInteractionRules.taskDetailCompactCap`（阅读 0.78/草稿 0.95 与状态栏上限）、实际内容测量、整卡拖动/阈值与 0..1 进度、Route 禁用内置拖拽、Read 满高无把手、状态栏/横向安全区、高级属性安全区和未改动直接关闭；遮罩与面板共用进度，完全展开后保留透明 Material 模态屏障。Widget 测试覆盖拖动高度连续、文档区拖动、取消回弹、窗口变化、点按展开、遮罩返回、减少动态效果、大字号、草稿、键盘视口和安全区；全量 Flutter 实际 425 项通过，未做设备验收。
 
 ### R-P2-18 任务详情/高级属性其他残差
 
