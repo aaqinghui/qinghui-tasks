@@ -363,7 +363,11 @@ class AppPreferencesController extends Notifier<AppPreferences> {
   }
 
   /// Applies one complete appearance draft and rolls back on storage failure.
-  Future<void> applyAppearance(AppearanceConfig config) async {
+  /// When the platform lacks dynamic color, applying a draft clears the flag.
+  Future<void> applyAppearance(
+    AppearanceConfig config, {
+    bool? dynamicColorSupported,
+  }) async {
     final encoded = _appearanceCodec.write(config);
     final nextMode = config.mode == null
         ? state.themeMode
@@ -371,7 +375,8 @@ class AppPreferencesController extends Notifier<AppPreferences> {
     final nextPalette = config.brand == null
         ? state.palette
         : _paletteFromAppearance(config.brand!);
-    final nextDynamicColor = config.brand == null ? state.dynamicColor : false;
+    final clampDynamic = config.brand != null || dynamicColorSupported == false;
+    final nextDynamicColor = clampDynamic ? false : state.dynamicColor;
     final previousRules = _preferences.getString(_appearanceRulesKey);
     final previousMode = _preferences.getString(_themeModeKey);
     final previousPalette = _preferences.getString(_paletteKey);
@@ -383,6 +388,8 @@ class AppPreferencesController extends Notifier<AppPreferences> {
       }
       if (config.brand != null) {
         await _preferences.setString(_paletteKey, nextPalette.name);
+      }
+      if (clampDynamic) {
         await _preferences.setBool(_dynamicColorKey, false);
       }
     } catch (_) {

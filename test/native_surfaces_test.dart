@@ -58,6 +58,15 @@ void main() {
         normalizeExternalUrl('mailto:me@example.com', allowMailto: true),
         'mailto:me@example.com',
       );
+      expect(
+        normalizeExternalUrl('MAILTO:me@example.com', allowMailto: true),
+        'mailto:me@example.com',
+      );
+      expect(
+        normalizeExternalUrl('  intranet/report  '),
+        'https://intranet/report',
+      );
+      expect(normalizeExternalUrl('http://intranet'), 'http://intranet');
     },
   );
 }

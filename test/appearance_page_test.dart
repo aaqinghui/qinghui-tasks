@@ -10,13 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<SharedPreferences> _pumpApp(
   WidgetTester tester,
-  QhDatabase database,
-) async {
+  QhDatabase database, {
+  Map<String, Object> initialValues = const {},
+}) async {
   tester.view.physicalSize = const Size(1000, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(initialValues);
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -136,6 +137,26 @@ void main() {
     expect(stored, contains('"version": 2'));
     expect(stored, contains('"accent": "#123456"'));
     expect(stored, contains('"rhythm": "compact"'));
+  });
+
+  testWidgets('applying draft clears dynamic color without platform support', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final preferences = await _pumpApp(
+      tester,
+      database,
+      initialValues: const {'appearance.dynamic_color': true},
+    );
+    await _expandRules(tester);
+
+    await _importRules(tester, '{"version":2,"preset":"compact"}');
+    await tester.tap(find.byKey(const ValueKey('appearance-apply')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('外观已应用。'), findsOneWidget);
+    expect(preferences.getBool('appearance.dynamic_color'), isFalse);
   });
 
   testWidgets('advanced editor writes page and component exceptions', (

@@ -134,11 +134,29 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
     }
   }
 
+  int? _systemAccent() {
+    return ref.read(systemAccentRefreshedProvider) ??
+        ref.read(systemAccentColorValueProvider);
+  }
+
+  QhPlatformColorScheme? _systemScheme() {
+    return ref.read(systemDynamicSchemeRefreshedProvider) ??
+        ref.read(systemDynamicSchemeValueProvider);
+  }
+
+  bool get _dynamicColorSupported =>
+      _systemAccent() != null || _systemScheme() != null;
+
   Future<void> _apply() async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await ref.read(appPreferencesProvider.notifier).applyAppearance(_draft);
+      await ref
+          .read(appPreferencesProvider.notifier)
+          .applyAppearance(
+            _draft,
+            dynamicColorSupported: _dynamicColorSupported,
+          );
       if (!mounted) return;
       setState(() {
         _useImportedBrand = false;
@@ -157,12 +175,8 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
   }
 
   Future<void> _openPreview() {
-    final systemAccent =
-        ref.read(systemAccentRefreshedProvider) ??
-        ref.read(systemAccentColorValueProvider);
-    final systemScheme =
-        ref.read(systemDynamicSchemeRefreshedProvider) ??
-        ref.read(systemDynamicSchemeValueProvider);
+    final systemAccent = _systemAccent();
+    final systemScheme = _systemScheme();
     final preferences = ref.read(appPreferencesProvider);
     final useDynamicColor =
         preferences.dynamicColor && !_useImportedBrand && _draft.brand == null;
@@ -315,10 +329,13 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
   @override
   Widget build(BuildContext context) {
     final preferences = ref.watch(appPreferencesProvider);
-    final systemAccentAvailable =
-        (ref.watch(systemAccentRefreshedProvider) ??
-            ref.watch(systemAccentColorValueProvider)) !=
-        null;
+    final systemAccent =
+        ref.watch(systemAccentRefreshedProvider) ??
+        ref.watch(systemAccentColorValueProvider);
+    final systemScheme =
+        ref.watch(systemDynamicSchemeRefreshedProvider) ??
+        ref.watch(systemDynamicSchemeValueProvider);
+    final systemDynamicAvailable = systemAccent != null || systemScheme != null;
     final palette = QhPalette.of(context);
     final hasChanges =
         _draft != preferences.appearance ||
@@ -430,11 +447,11 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                     key: const ValueKey('appearance-dynamic-color'),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('动态取色'),
-                    subtitle: systemAccentAvailable
+                    subtitle: systemDynamicAvailable
                         ? null
                         : const Text('当前设备不支持系统动态取色'),
-                    value: systemAccentAvailable && preferences.dynamicColor,
-                    onChanged: systemAccentAvailable
+                    value: systemDynamicAvailable && preferences.dynamicColor,
+                    onChanged: systemDynamicAvailable
                         ? _changeDynamicColor
                         : null,
                   ),

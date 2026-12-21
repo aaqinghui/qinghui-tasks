@@ -72,11 +72,17 @@ void main() {
       'lightPrimaryContainer': 0xFFDDE8FF,
       'lightOnPrimaryContainer': 0xFF001A41,
       'lightSecondary': 0xFF55606F,
+      'lightOnSecondary': 0xFF101112,
       'lightSecondaryContainer': 0xFFD9E3F2,
+      'lightOnSecondaryContainer': 0xFF202122,
       'lightTertiary': 0xFF705574,
+      'lightOnTertiary': 0xFF303132,
       'lightTertiaryContainer': 0xFFFAD8FD,
+      'lightOnTertiaryContainer': 0xFF404142,
       'lightError': 0xFFBA1A1A,
+      'lightOnError': 0xFF505152,
       'lightErrorContainer': 0xFFFFDAD6,
+      'lightOnErrorContainer': 0xFF606162,
       'lightSurface': 0xFFF8F9FF,
       'lightOnSurface': 0xFF191C20,
       'lightOnSurfaceVariant': 0xFF43474E,
@@ -87,11 +93,17 @@ void main() {
       'darkPrimaryContainer': 0xFF004787,
       'darkOnPrimaryContainer': 0xFFD6E3FF,
       'darkSecondary': 0xFFBDC7DC,
+      'darkOnSecondary': 0xFF707172,
       'darkSecondaryContainer': 0xFF3D4857,
+      'darkOnSecondaryContainer': 0xFF808182,
       'darkTertiary': 0xFFDDBCE0,
+      'darkOnTertiary': 0xFF909192,
       'darkTertiaryContainer': 0xFF573E5C,
+      'darkOnTertiaryContainer': 0xFFA0A1A2,
       'darkError': 0xFFFFB4AB,
+      'darkOnError': 0xFFB0B1B2,
       'darkErrorContainer': 0xFF93000A,
+      'darkOnErrorContainer': 0xFFC0C1C2,
       'darkSurface': 0xFF111418,
       'darkOnSurface': 0xFFE1E2E8,
       'darkOnSurfaceVariant': 0xFFC3C6CF,
@@ -107,10 +119,22 @@ void main() {
     );
     expect(light.colorScheme.primary, const Color(0xFF123456));
     expect(light.colorScheme.secondary, const Color(0xFF55606F));
+    expect(light.colorScheme.onSecondary, const Color(0xFF101112));
+    expect(light.colorScheme.onSecondaryContainer, const Color(0xFF202122));
+    expect(light.colorScheme.onTertiary, const Color(0xFF303132));
+    expect(light.colorScheme.onTertiaryContainer, const Color(0xFF404142));
+    expect(light.colorScheme.onError, const Color(0xFF505152));
+    expect(light.colorScheme.onErrorContainer, const Color(0xFF606162));
     expect(light.colorScheme.surface, const Color(0xFFF8F9FF));
     expect(light.colorScheme.onSurface, const Color(0xFF191C20));
     expect(dark.colorScheme.primary, const Color(0xFFA8C7FA));
     expect(dark.colorScheme.secondary, const Color(0xFFBDC7DC));
+    expect(dark.colorScheme.onSecondary, const Color(0xFF707172));
+    expect(dark.colorScheme.onSecondaryContainer, const Color(0xFF808182));
+    expect(dark.colorScheme.onTertiary, const Color(0xFF909192));
+    expect(dark.colorScheme.onTertiaryContainer, const Color(0xFFA0A1A2));
+    expect(dark.colorScheme.onError, const Color(0xFFB0B1B2));
+    expect(dark.colorScheme.onErrorContainer, const Color(0xFFC0C1C2));
     expect(dark.colorScheme.surface, const Color(0xFF111418));
     expect(dark.colorScheme.onSurface, const Color(0xFFE1E2E8));
     expect(QhPlatformColorScheme.fromMap({'lightPrimary': 1}), isNull);
