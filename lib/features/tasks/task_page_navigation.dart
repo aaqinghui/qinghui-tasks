@@ -40,18 +40,25 @@ extension _TaskPageNavigation on _TaskPageState {
       query: _query,
       allLists: _searchAllLists,
     );
+    final inboxProject = tag.projectId == 'inbox';
     _closeSearch();
     _updateState(() {
-      _listCriteria = TaskFilterCriteria(
-        projectId: tag.projectId,
-        tagId: tag.id,
-      );
+      if (inboxProject) {
+        _inboxCriteria = TaskFilterCriteria(projectId: 'inbox', tagId: tag.id);
+        _listCriteria = const TaskFilterCriteria();
+      } else {
+        _inboxCriteria = const TaskFilterCriteria();
+        _listCriteria = TaskFilterCriteria(
+          projectId: tag.projectId,
+          tagId: tag.id,
+        );
+      }
     });
     _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
-          tag.projectId == 'inbox'
+          inboxProject
               ? const TaskLocation.inbox()
               : TaskLocation.project(tag.projectId),
         );
@@ -82,18 +89,27 @@ extension _TaskPageNavigation on _TaskPageState {
   void _applyTagSearchRequest(TaskTagFilterRequest request) {
     ref.read(taskTagFilterRequestProvider.notifier).clear();
     if (_searchOpen) _closeSearch();
+    final inboxProject = request.projectId == 'inbox';
     _updateState(() {
-      _inboxCriteria = const TaskFilterCriteria();
-      _listCriteria = TaskFilterCriteria(
-        projectId: request.projectId,
-        tagId: request.tagId,
-      );
+      if (inboxProject) {
+        _inboxCriteria = TaskFilterCriteria(
+          projectId: 'inbox',
+          tagId: request.tagId,
+        );
+        _listCriteria = const TaskFilterCriteria();
+      } else {
+        _inboxCriteria = const TaskFilterCriteria();
+        _listCriteria = TaskFilterCriteria(
+          projectId: request.projectId,
+          tagId: request.tagId,
+        );
+      }
     });
     _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
-          request.projectId == 'inbox'
+          inboxProject
               ? const TaskLocation.inbox()
               : TaskLocation.project(request.projectId),
         );

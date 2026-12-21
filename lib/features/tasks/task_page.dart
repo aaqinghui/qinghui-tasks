@@ -161,9 +161,10 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               .firstOrNull
         : null;
     final locationValid = switch (location.view) {
-      TaskView.project => store.projects.any(
-        (project) => project.id == (location.projectId ?? 'inbox'),
-      ),
+      TaskView.project => [
+        ...store.projects,
+        ...store.archivedProjects,
+      ].any((project) => project.id == (location.projectId ?? 'inbox')),
       TaskView.category => store.categories.any(
         (category) => category.id == (location.categoryId ?? 'life'),
       ),
