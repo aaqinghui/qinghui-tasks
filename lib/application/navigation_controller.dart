@@ -166,6 +166,13 @@ class ProfileEntryController extends Notifier<ProfileRootState> {
   @override
   ProfileRootState build() => const ProfileRootState();
 
+  MainTab _visibleTarget(MainTab requested) {
+    final configured = ref.read(appPreferencesProvider).mainTabs;
+    final visible = configured.isEmpty ? const [MainTab.tasks] : configured;
+    if (visible.contains(requested)) return requested;
+    return visible.contains(MainTab.tasks) ? MainTab.tasks : visible.first;
+  }
+
   void selectProfile() {
     state = const ProfileRootState(returnTab: MainTab.mine);
   }
@@ -174,14 +181,20 @@ class ProfileEntryController extends Notifier<ProfileRootState> {
     final current = ref.read(mainTabProvider);
     state = ProfileRootState(
       settingsMode: true,
-      returnTab: current == MainTab.mine ? MainTab.mine : current,
+      returnTab: _visibleTarget(current),
     );
   }
 
   MainTab closeSettings() {
-    final target = state.returnTab;
-    state = ProfileRootState(returnTab: target);
+    final target = _visibleTarget(state.returnTab);
+    state = const ProfileRootState();
     return target;
+  }
+
+  void reset() {
+    if (state.settingsMode || state.returnTab != MainTab.tasks) {
+      state = const ProfileRootState();
+    }
   }
 }
 

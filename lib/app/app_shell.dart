@@ -63,15 +63,25 @@ class _AppShellState extends ConsumerState<AppShell> {
     final profileRoot = ref.watch(profileRootProvider);
     final fullScreenSettings =
         activeTab == MainTab.mine && profileRoot.settingsMode;
-    if (!visibleTabs.contains(activeTab) && !fullScreenSettings) {
+    final settingsOriginVisible =
+        profileRoot.settingsMode && visibleTabs.contains(profileRoot.returnTab);
+    if (!visibleTabs.contains(activeTab) &&
+        !(fullScreenSettings && settingsOriginVisible)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
         final currentTabs = ref.read(appPreferencesProvider).mainTabs;
         final tabs = currentTabs.isEmpty ? const [MainTab.tasks] : currentTabs;
-        if (tabs.contains(ref.read(mainTabProvider))) return;
-        final target = tabs.contains(MainTab.tasks)
+        final current = ref.read(mainTabProvider);
+        if (tabs.contains(current)) return;
+        final profile = ref.read(profileRootProvider);
+        final target = profile.settingsMode
+            ? ref.read(profileRootProvider.notifier).closeSettings()
+            : tabs.contains(MainTab.tasks)
             ? MainTab.tasks
             : tabs.first;
+        if (!profile.settingsMode) {
+          ref.read(profileRootProvider.notifier).reset();
+        }
         ref.read(mainTabProvider.notifier).select(target);
       });
     }

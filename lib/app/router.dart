@@ -59,6 +59,10 @@ final appRouter = GoRouter(
       builder: (context, state) => const ListTemplatesPage(),
     ),
     GoRoute(path: '/sync', builder: (context, state) => const SyncPage()),
+    GoRoute(
+      path: '/account',
+      builder: (context, state) => const SyncPage(accountOnly: true),
+    ),
     GoRoute(path: '/backup', builder: (context, state) => const BackupPage()),
     GoRoute(
       path: '/projects',

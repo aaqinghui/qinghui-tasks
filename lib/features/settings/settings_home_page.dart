@@ -10,11 +10,43 @@ import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 
-class SettingsHomePage extends ConsumerWidget {
+class SettingsHomePage extends ConsumerStatefulWidget {
   const SettingsHomePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsHomePage> createState() => _SettingsHomePageState();
+}
+
+class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
+  final _focusNodes = <String, FocusNode>{};
+
+  FocusNode _focusFor(String id) {
+    return _focusNodes.putIfAbsent(id, FocusNode.new);
+  }
+
+  @override
+  void dispose() {
+    for (final node in _focusNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _pushAndRestoreFocus(String id, String location) async {
+    await context.push(location);
+    _restoreFocus(id);
+  }
+
+  void _restoreFocus(String id) {
+    if (!mounted) return;
+    final node = _focusFor(id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && node.context != null) node.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final profileRoot = ref.watch(profileRootProvider);
     final sync = ref.watch(syncControllerProvider);
     final palette = QhPalette.of(context);
@@ -24,46 +56,66 @@ class SettingsHomePage extends ConsumerWidget {
     final order = QhAppearanceScope.orderOf(context, 'settings');
     final preferenceItems = <_SettingsShortcut>[
       _SettingsShortcut(
+        id: 'appearance',
         icon: Symbols.palette_rounded,
         label: '外观',
-        onTap: () => context.push('/appearance'),
+        focusNode: _focusFor('appearance'),
+        onTap: () => _pushAndRestoreFocus('appearance', '/appearance'),
       ),
       _SettingsShortcut(
+        id: 'tabs',
         icon: Symbols.list_rounded,
         label: '底栏页面',
-        onTap: () => context.push('/settings/tabs'),
+        focusNode: _focusFor('tabs'),
+        onTap: () => _pushAndRestoreFocus('tabs', '/settings/tabs'),
       ),
       _SettingsShortcut(
+        id: 'calendar',
         icon: Symbols.calendar_month_rounded,
         label: '月视图显示',
-        onTap: () => context.push('/settings/calendar'),
+        focusNode: _focusFor('calendar'),
+        onTap: () => _pushAndRestoreFocus('calendar', '/settings/calendar'),
       ),
       _SettingsShortcut(
+        id: 'completed',
         icon: Symbols.task_alt_rounded,
         label: '已完成任务',
-        onTap: () => context.push('/settings/completed'),
+        focusNode: _focusFor('completed'),
+        onTap: () => _pushAndRestoreFocus('completed', '/settings/completed'),
       ),
       _SettingsShortcut(
+        id: 'trash',
         icon: Symbols.delete_outline_rounded,
         label: '最近删除',
-        onTap: () => context.push('/settings/recently-deleted'),
+        focusNode: _focusFor('trash'),
+        onTap: () =>
+            _pushAndRestoreFocus('trash', '/settings/recently-deleted'),
       ),
     ];
     final dataItems = <_SettingsShortcut>[
       _SettingsShortcut(
+        id: 'sync',
         icon: Symbols.cloud_sync_rounded,
         label: '同步与备份',
-        onTap: () => context.push('/sync'),
+        focusNode: _focusFor('sync'),
+        onTap: () => _pushAndRestoreFocus('sync', '/sync'),
       ),
       _SettingsShortcut(
+        id: 'external',
         icon: Symbols.link_rounded,
         label: '外部日历订阅',
-        onTap: () => context.push('/external-calendars'),
+        focusNode: _focusFor('external'),
+        onTap: () => _pushAndRestoreFocus('external', '/external-calendars'),
       ),
       _SettingsShortcut(
+        id: 'about',
         icon: Symbols.info_rounded,
         label: '关于清辉清单',
-        onTap: () => _showAbout(context),
+        focusNode: _focusFor('about'),
+        onTap: () async {
+          await _showAbout(context);
+          _restoreFocus('about');
+        },
       ),
     ];
 
@@ -103,8 +155,10 @@ class SettingsHomePage extends ConsumerWidget {
               Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  key: const ValueKey('settings-identity-row'),
+                  focusNode: _focusFor('identity'),
                   borderRadius: BorderRadius.circular(QhRadii.md),
-                  onTap: () => context.push('/sync'),
+                  onTap: () => _pushAndRestoreFocus('identity', '/account'),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: QhSpacing.xs,
@@ -149,6 +203,7 @@ class SettingsHomePage extends ConsumerWidget {
                         Icon(
                           Symbols.chevron_right_rounded,
                           color: palette.mutedStrong,
+                          semanticLabel: '账号设置',
                         ),
                       ],
                     ),
@@ -206,13 +261,17 @@ class SettingsHomePage extends ConsumerWidget {
 
 class _SettingsShortcut {
   const _SettingsShortcut({
+    required this.id,
     required this.icon,
     required this.label,
+    required this.focusNode,
     required this.onTap,
   });
 
+  final String id;
   final IconData icon;
   final String label;
+  final FocusNode focusNode;
   final VoidCallback onTap;
 }
 
@@ -235,6 +294,8 @@ class _SettingsShortcutGrid extends StatelessWidget {
                 for (final item in line)
                   Expanded(
                     child: InkWell(
+                      key: ValueKey('settings-shortcut-${item.id}'),
+                      focusNode: item.focusNode,
                       borderRadius: BorderRadius.circular(QhRadii.sm),
                       onTap: item.onTap,
                       child: ConstrainedBox(

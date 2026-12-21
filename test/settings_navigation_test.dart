@@ -1,0 +1,190 @@
+import 'package:qinghui_tasks/design/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qinghui_tasks/app/app_preferences.dart';
+import 'package:qinghui_tasks/app/app_shell.dart';
+import 'package:qinghui_tasks/app/qinghui_app.dart';
+import 'package:qinghui_tasks/application/navigation_controller.dart';
+import 'package:qinghui_tasks/application/task_controller.dart';
+import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<SharedPreferences> _pumpApp(
+  WidgetTester tester,
+  QhDatabase database, {
+  Map<String, Object> initialValues = const {},
+}) async {
+  tester.view.physicalSize = const Size(1000, 1800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  SharedPreferences.setMockInitialValues(initialValues);
+  final preferences = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        qhDatabaseProvider.overrideWithValue(database),
+      ],
+      child: const QinghuiApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return preferences;
+}
+
+Finder _bottomTab(String label) =>
+    find.descendant(of: find.byType(QhBottomBar), matching: find.text(label));
+
+void main() {
+  testWidgets('隐藏当前我的 tab 后回退到可见根页并清理返回状态', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('底栏页面'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('隐藏我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    expect(container.read(mainTabProvider), MainTab.tasks);
+    expect(container.read(profileRootProvider).settingsMode, isFalse);
+    expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
+    expect(_bottomTab('我的'), findsNothing);
+    expect(find.byTooltip('搜索任务'), findsOneWidget);
+  });
+
+  testWidgets('隐藏我的 tab 时抽屉设置仍可打开并返回原根页', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(
+      tester,
+      database,
+      initialValues: const {
+        'shell.main_tabs': ['tasks', 'matrix', 'calendar', 'assistant'],
+      },
+    );
+
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsOneWidget);
+    expect(find.byTooltip('返回'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    expect(container.read(profileRootProvider).settingsMode, isTrue);
+    expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
+
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(container.read(mainTabProvider), MainTab.tasks);
+    expect(container.read(profileRootProvider).settingsMode, isFalse);
+    expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
+    expect(find.byTooltip('搜索任务'), findsOneWidget);
+  });
+
+  testWidgets('从我 tab 打开抽屉设置后隐藏我的会退出设置回根页', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsOneWidget);
+
+    await tester.tap(find.text('底栏页面'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('隐藏我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    expect(container.read(mainTabProvider), MainTab.tasks);
+    expect(container.read(profileRootProvider).settingsMode, isFalse);
+    expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
+    expect(find.byTooltip('搜索任务'), findsOneWidget);
+    expect(find.text('设置'), findsNothing);
+  });
+
+  testWidgets('身份行打开账号设置，独立同步入口保留个人备份', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-identity-row')));
+    await tester.pumpAndSettle();
+    expect(find.text('账号设置'), findsOneWidget);
+    expect(find.text('同步与备份'), findsNothing);
+    expect(find.text('个人备份'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('同步与备份'));
+    await tester.pumpAndSettle();
+    expect(find.text('同步与备份'), findsOneWidget);
+    expect(find.text('个人备份'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('设置子页返回后焦点恢复到入口', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final preferences = await _pumpApp(
+      tester,
+      database,
+      initialValues: const {
+        'shell.main_tabs': ['tasks', 'matrix', 'calendar', 'mine', 'assistant'],
+      },
+    );
+    expect(preferences.getStringList('shell.main_tabs'), [
+      'tasks',
+      'matrix',
+      'calendar',
+      'mine',
+      'assistant',
+    ]);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    expect(container.read(mainTabProvider), MainTab.tasks);
+    expect(container.read(appPreferencesProvider).mainTabs, [
+      MainTab.tasks,
+      MainTab.matrix,
+      MainTab.calendar,
+      MainTab.mine,
+      MainTab.assistant,
+    ]);
+    expect(find.byType(QhBottomBar), findsOneWidget);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+
+    final shortcut = find.byKey(const ValueKey('settings-shortcut-appearance'));
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    final inkWell = tester.widget<InkWell>(
+      find.byKey(const ValueKey('settings-shortcut-appearance')),
+    );
+    expect(inkWell.focusNode?.hasFocus, isTrue);
+  });
+}
