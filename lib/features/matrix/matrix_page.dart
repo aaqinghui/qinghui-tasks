@@ -15,6 +15,7 @@ import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
+import '../../domain/services/board.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/matrix.dart';
 import '../tasks/task_editor_sheet.dart';
@@ -40,6 +41,11 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
   String _projectId = '全部';
   String _tagId = '全部';
   String _priority = '全部';
+  List<Task>? _cachedDisplayTasks;
+  Object? _cachedTasks;
+  Object? _cachedTags;
+  DateTime? _cachedToday;
+  String? _cachedFilterKey;
 
   @override
   void initState() {
@@ -105,18 +111,25 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     return true;
   }
 
-  bool _matchesQuery(Task task, List<TaskTag> tags) {
+  bool _matchesQuery(Task task, OrganizerStoreState organizer) {
     final query = _query.trim().toLowerCase();
     if (query.isEmpty) return true;
     final tagQuery = query.startsWith('#') ? query.substring(1) : query;
+    final kanban = kanbanStatusLabel(
+      task.kanbanColumnId,
+      organizer.columnsFor(task.projectId),
+    ).toLowerCase();
     return task.title.toLowerCase().contains(query) ||
         task.note.toLowerCase().contains(query) ||
         task.url.toLowerCase().contains(query) ||
+        kanban.contains(query) ||
         task.checklistItems.any(
           (item) => item.title.toLowerCase().contains(query),
         ) ||
         task.labels.any((label) {
-          final tag = tags.where((item) => item.id == label).firstOrNull;
+          final tag = organizer.tags
+              .where((item) => item.id == label)
+              .firstOrNull;
           final name = tag?.name ?? label;
           return name.toLowerCase().contains(tagQuery);
         });
@@ -233,18 +246,40 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     final query = _query.trim();
     final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;
     final workspaceResults = _searchOpen && _searchAllLists && query.isNotEmpty;
-    final displayTasks = _searchAllLists && query.isNotEmpty
-        ? store.tasks
-              .map((task) => matrixDisplayTask(task, today))
-              .whereType<Task>()
-              .where((task) => _matchesQuery(task, organizer.tags))
-              .toList(growable: false)
-        : store.tasks
-              .map((task) => matrixDisplayTask(task, today))
-              .whereType<Task>()
-              .where((task) => _matchesFilter(task, organizer.tags))
-              .where((task) => _matchesQuery(task, organizer.tags))
-              .toList(growable: false);
+    final filterKey = [
+      _searchAllLists ? 'all' : 'scope',
+      query,
+      (_categoryIds.toList()..sort()).join(','),
+      _projectId,
+      _tagId,
+      _priority,
+    ].join('|');
+    final List<Task> displayTasks;
+    if (_cachedDisplayTasks != null &&
+        identical(_cachedTasks, store.tasks) &&
+        identical(_cachedTags, organizer.tags) &&
+        _cachedToday == today &&
+        _cachedFilterKey == filterKey) {
+      displayTasks = _cachedDisplayTasks!;
+    } else {
+      displayTasks = _searchAllLists && query.isNotEmpty
+          ? store.tasks
+                .map((task) => matrixDisplayTask(task, today))
+                .whereType<Task>()
+                .where((task) => _matchesQuery(task, organizer))
+                .toList(growable: false)
+          : store.tasks
+                .map((task) => matrixDisplayTask(task, today))
+                .whereType<Task>()
+                .where((task) => _matchesFilter(task, organizer.tags))
+                .where((task) => _matchesQuery(task, organizer))
+                .toList(growable: false);
+      _cachedDisplayTasks = displayTasks;
+      _cachedTasks = store.tasks;
+      _cachedTags = organizer.tags;
+      _cachedToday = today;
+      _cachedFilterKey = filterKey;
+    }
     final normalizedQuery = query.toLowerCase();
     final projectResults = _searchAllLists && query.isNotEmpty
         ? [...store.projects, ...store.archivedProjects]
@@ -281,21 +316,14 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       };
       buckets[quadrant]!.add(task);
     }
+    final taskRoots = {for (final task in store.tasks) task.id: task};
     for (final tasks in buckets.values) {
-      tasks.sort((left, right) {
-        final leftDate = left.dueDate ?? left.endDate ?? DateTime(9999);
-        final rightDate = right.dueDate ?? right.endDate ?? DateTime(9999);
-        final date = leftDate.compareTo(rightDate);
-        if (date != 0) return date;
-        final time = (left.dueTimeMinutes ?? 1440).compareTo(
-          right.dueTimeMinutes ?? 1440,
-        );
-        return time != 0 ? time : left.id.compareTo(right.id);
-      });
+      tasks.sort(
+        (left, right) => compareMatrixTasks(left, right, roots: taskRoots),
+      );
     }
     final palette = QhPalette.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.75;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
     final sectionsLayout =
         QhAppearanceScope.layoutOf(context, 'matrix', page: 'matrix') ==
         'sections';
@@ -472,7 +500,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
                   title: '没有找到结果',
                   message: '换个关键词再试试',
                 )
-              : largeText || narrow || sectionsLayout
+              : largeText || sectionsLayout
               ? ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     QhSpacing.md,

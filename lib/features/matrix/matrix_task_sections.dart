@@ -22,7 +22,7 @@ class _MatrixSection {
 
   Widget build(BuildContext context, {required bool scrollable}) {
     final palette = QhPalette.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.5;
     final list = tasks.isEmpty
         ? const SizedBox.shrink()
         : scrollable

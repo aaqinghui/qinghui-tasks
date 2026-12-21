@@ -91,4 +91,76 @@ void main() {
     expect(projected, isNotNull);
     expect(projected!.dueDate, today);
   });
+  test('matrix comparator uses dueDate fallback and endTime fallback', () {
+    Task dated({
+      required String id,
+      DateTime? dueDate,
+      DateTime? endDate,
+      int? dueTimeMinutes,
+      int? endTimeMinutes,
+      bool pinned = false,
+      String? parentId,
+    }) {
+      return Task(
+        id: id,
+        title: id,
+        dueDate: dueDate,
+        endDate: endDate,
+        dueTimeMinutes: dueTimeMinutes,
+        endTimeMinutes: endTimeMinutes,
+        pinned: pinned,
+        parentId: parentId,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+    }
+
+    final laterDue = dated(id: 'later', dueDate: DateTime(2026, 12, 25));
+    final earlierEnd = dated(
+      id: 'end',
+      endDate: DateTime(2026, 12, 20),
+      endTimeMinutes: 9 * 60,
+    );
+    expect(compareMatrixTasks(earlierEnd, laterDue), lessThan(0));
+
+    final evening = dated(
+      id: 'evening',
+      endDate: DateTime(2026, 12, 20),
+      endTimeMinutes: 18 * 60,
+    );
+    expect(compareMatrixTasks(earlierEnd, evening), lessThan(0));
+
+    final undated = dated(id: 'undated');
+    expect(compareMatrixTasks(undated, earlierEnd), lessThan(0));
+
+    final pinned = dated(
+      id: 'pinned',
+      dueDate: DateTime(2026, 12, 25),
+      pinned: true,
+    );
+    expect(compareMatrixTasks(pinned, earlierEnd), lessThan(0));
+
+    final root = dated(
+      id: 'root',
+      dueDate: DateTime(2026, 12, 21),
+      pinned: true,
+    );
+    final child = dated(
+      id: 'child',
+      dueDate: DateTime(2026, 12, 26),
+      parentId: 'root',
+    );
+    final roots = {'root': root};
+    expect(
+      compareMatrixTasks(child, laterDue, roots: roots),
+      lessThan(0),
+      reason: 'children sort with their root schedule',
+    );
+    final early = dated(id: 'early', dueDate: DateTime(2026, 12, 20));
+    expect(
+      compareMatrixTasks(child, early, roots: roots),
+      greaterThan(0),
+      reason: 'a pinned parent does not pin its child row',
+    );
+  });
 }

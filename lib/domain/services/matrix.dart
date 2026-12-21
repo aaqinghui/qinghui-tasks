@@ -93,3 +93,54 @@ Task? matrixDisplayTask(Task task, DateTime today) {
         ..sort(scheduleOrder);
   return future.firstOrNull;
 }
+
+String matrixScheduleDateKey(Task task) {
+  final date = task.dueDate ?? task.endDate;
+  return date == null ? '' : isoDate(date);
+}
+
+int matrixScheduleTimeKey(Task task) {
+  final minutes = task.dueTimeMinutes ?? task.endTimeMinutes;
+  return minutes ?? -1;
+}
+
+/// Matches Android taskListComparator(Date) for matrix buckets: pinned/root
+/// metadata first, then dueDate ?? endDate and dueTime ?? endTime.
+int compareMatrixTasks(
+  Task left,
+  Task right, {
+  Map<String, Task> roots = const {},
+}) {
+  Task rootOf(Task task) {
+    final parentId = task.parentId;
+    if (parentId == null || parentId.isEmpty) return task;
+    return roots[parentId] ?? task;
+  }
+
+  final leftRoot = rootOf(left);
+  final rightRoot = rootOf(right);
+  final completed = (left.completed ? 1 : 0).compareTo(right.completed ? 1 : 0);
+  if (completed != 0) return completed;
+  final leftPinned = left.pinned;
+  final rightPinned = right.pinned;
+  if (leftPinned != rightPinned) return leftPinned ? -1 : 1;
+
+  int scheduleOrder(Task first, Task second) {
+    final date = matrixScheduleDateKey(
+      first,
+    ).compareTo(matrixScheduleDateKey(second));
+    if (date != 0) return date;
+    return matrixScheduleTimeKey(
+      first,
+    ).compareTo(matrixScheduleTimeKey(second));
+  }
+
+  final rootSchedule = scheduleOrder(leftRoot, rightRoot);
+  if (rootSchedule != 0) return rootSchedule;
+  final rootId = leftRoot.id.compareTo(rightRoot.id);
+  if (rootId != 0) return rootId;
+  final parentOrder = (left.parentId == null || left.parentId!.isEmpty ? 0 : 1)
+      .compareTo(right.parentId == null || right.parentId!.isEmpty ? 0 : 1);
+  if (parentOrder != 0) return parentOrder;
+  return scheduleOrder(left, right);
+}

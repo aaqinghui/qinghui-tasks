@@ -23,9 +23,15 @@ Future<void> _pumpApp(
   required QhDatabase database,
   required AppearanceConfig appearance,
   Map<String, Object> extra = const {},
+  Size size = const Size(1000, 1800),
+  double textScale = 1,
 }) async {
-  tester.view.physicalSize = const Size(1000, 1800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
+  if (textScale != 1) {
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   SharedPreferences.setMockInitialValues({
@@ -352,5 +358,128 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+  });
+  testWidgets('matrix keeps two columns on narrow default text', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    const config = AppearanceConfig(preset: 'calm');
+    await _pumpApp(
+      tester,
+      database: database,
+      appearance: config,
+      size: const Size(320, 900),
+    );
+    await tester.tap(find.text('矩阵'));
+    await tester.pumpAndSettle();
+
+    final first = find.byKey(const ValueKey('matrix-importantUrgent'));
+    final second = find.byKey(const ValueKey('matrix-importantLater'));
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    expect(
+      tester.getTopLeft(second).dy,
+      closeTo(tester.getTopLeft(first).dy, 0.01),
+    );
+    expect(
+      tester.getTopLeft(second).dx,
+      greaterThan(tester.getTopLeft(first).dx),
+    );
+  });
+
+  testWidgets('matrix switches to one column at 1.75 text scale', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    const config = AppearanceConfig(preset: 'calm');
+    await _pumpApp(
+      tester,
+      database: database,
+      appearance: config,
+      textScale: 1.75,
+    );
+    await tester.tap(find.text('矩阵'));
+    await tester.pumpAndSettle();
+
+    final first = find.byKey(const ValueKey('matrix-importantUrgent'));
+    final second = find.byKey(const ValueKey('matrix-importantLater'));
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    expect(
+      tester.getTopLeft(second).dy,
+      greaterThan(tester.getTopLeft(first).dy),
+    );
+    expect(
+      tester.getTopLeft(second).dx,
+      closeTo(tester.getTopLeft(first).dx, 0.01),
+    );
+  });
+
+  testWidgets('matrix filter sheet caps height and uses clear/apply actions', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    const config = AppearanceConfig(preset: 'calm');
+    await _pumpApp(
+      tester,
+      database: database,
+      appearance: config,
+      size: const Size(1000, 2000),
+    );
+    await tester.tap(find.text('矩阵'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('matrix-filter-button')));
+    await tester.pumpAndSettle();
+
+    final root = find.byKey(const ValueKey('matrix-filter-sheet-root'));
+    expect(root, findsOneWidget);
+    final height = tester.getSize(root).height;
+    expect(height, lessThanOrEqualTo(2000 * 0.84 + 0.01));
+    expect(height, lessThan(2000 * 0.84));
+    expect(find.text('清除筛选'), findsOneWidget);
+    expect(find.byKey(const ValueKey('matrix-filter-clear')), findsOneWidget);
+    expect(find.byKey(const ValueKey('matrix-filter-apply')), findsOneWidget);
+    expect(find.text('取消'), findsNothing);
+    expect(find.text('重置'), findsNothing);
+    expect(
+      tester
+          .getBottomLeft(find.byKey(const ValueKey('matrix-filter-apply')))
+          .dy,
+      lessThanOrEqualTo(2000 - 34 + 0.01),
+    );
+    final focus = FocusManager.instance.primaryFocus;
+    expect(focus, isNotNull);
+    expect(
+      focus!.context?.findAncestorWidgetOfExactType<IconButton>()?.tooltip,
+      '关闭筛选',
+    );
+  });
+  testWidgets('matrix filter sheet caps height above the keyboard', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetViewInsets);
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    const config = AppearanceConfig(preset: 'calm');
+    await _pumpApp(
+      tester,
+      database: database,
+      appearance: config,
+      size: const Size(1000, 1200),
+    );
+    await tester.tap(find.text('矩阵'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('matrix-filter-button')));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    await tester.pumpAndSettle();
+    final root = find.byKey(const ValueKey('matrix-filter-sheet-root'));
+    expect(root, findsOneWidget);
+    expect(tester.getSize(root).height, lessThanOrEqualTo(300 * 0.84 + 0.01));
   });
 }
