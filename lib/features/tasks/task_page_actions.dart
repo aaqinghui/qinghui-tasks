@@ -7,12 +7,22 @@ extension _TaskPageActions on _TaskPageState {
   void _moveOverdueToToday(List<Task> tasks, DateTime today) {
     if (tasks.isEmpty) return;
     final controller = ref.read(taskControllerProvider.notifier);
-    final undo = controller.rescheduleTasksWithUndo(tasks, today);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = controller.rescheduleTasksWithUndo(tasks, today);
     showQhMessage(
-      ScaffoldMessenger.of(context),
+      messenger,
       '已将 ${tasks.length} 项任务顺延到今天',
       actionLabel: '撤销',
-      onAction: () => controller.undoTaskSchedule(undo),
+      onAction: () {
+        final int restored;
+        try {
+          restored = controller.undoTaskOrganization(result.undo);
+        } on Exception {
+          showQhMessage(messenger, '撤销失败，请重试');
+          return;
+        }
+        showQhMessage(messenger, restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作');
+      },
     );
   }
 

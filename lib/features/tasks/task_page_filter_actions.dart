@@ -21,11 +21,25 @@ extension _TaskPageFilterActions on _TaskPageState {
                 InkWell(
                   borderRadius: BorderRadius.circular(10),
                   onTap: () {
-                    _updateState(() => _sort = sort);
-                    ref
-                        .read(sharedPreferencesProvider)
-                        .setString('tasks.sort_mode', sort.name);
+                    final previous = _sort;
                     Navigator.of(dialogContext).pop();
+                    if (previous == sort) return;
+                    final preferences = ref.read(sharedPreferencesProvider);
+                    _updateState(() => _sort = sort);
+                    preferences.setString('tasks.sort_mode', sort.name);
+                    final messenger = ScaffoldMessenger.of(context);
+                    showQhMessage(
+                      messenger,
+                      '已切换为${_sortLabel(sort)}',
+                      actionLabel: '撤销',
+                      onAction: () {
+                        preferences.setString('tasks.sort_mode', previous.name);
+                        if (mounted) {
+                          _updateState(() => _sort = previous);
+                        }
+                        showQhMessage(messenger, '已撤销本次操作');
+                      },
+                    );
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

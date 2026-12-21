@@ -190,6 +190,14 @@ void main() {
       repository.listActive().every((task) => task.projectId == project.id),
       isTrue,
     );
+
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(
+      repository.listActive().every((task) => task.projectId == 'inbox'),
+      isTrue,
+    );
+    expect(find.text('已撤销本次操作'), findsOneWidget);
   });
 
   testWidgets('global search returns lists and opens the selected list', (
@@ -359,6 +367,13 @@ void main() {
       tasksInManualOrder(repository.listActive()).map((task) => task.title),
       ['置顶项', '普通甲', '普通乙'],
     );
+    expect(find.text('已调整顺序'), findsOneWidget);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(
+      tasksInManualOrder(repository.listActive()).map((task) => task.title),
+      ['置顶项', '普通乙', '普通甲'],
+    );
   });
 
   testWidgets('manual sorting exposes completed group accessible moves', (
@@ -442,6 +457,203 @@ void main() {
           .toList(),
       ['未完成甲', '未完成乙'],
     );
+  });
+
+  testWidgets('batch reschedule offers guarded undo', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final first = repository.createTask(const TaskDraft(title: '改期甲'));
+    final second = repository.createTask(const TaskDraft(title: '改期乙'));
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('收集箱'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('多选任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('改期甲'));
+    await tester.tap(find.text('改期乙'));
+    await tester.pump();
+    await tester.tap(find.text('改期'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已改期 2 项任务'), findsOneWidget);
+    expect(repository.findById(first.id)!.dueDate, today);
+    expect(repository.findById(second.id)!.dueDate, today);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(repository.findById(first.id)!.dueDate, isNull);
+    expect(repository.findById(second.id)!.dueDate, isNull);
+    expect(find.text('已撤销本次操作'), findsOneWidget);
+  });
+
+  testWidgets('changing sort mode offers undo', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    repository.createTask(TaskDraft(title: '乙任务', dueDate: today));
+    repository.createTask(
+      TaskDraft(title: '甲任务', dueDate: addCalendarDays(today, 1)),
+    );
+
+    await _pumpApp(tester, database);
+    final preferences = await SharedPreferences.getInstance();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('收集箱'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('乙任务')).dy,
+      lessThan(tester.getTopLeft(find.text('甲任务')).dy),
+    );
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('排序方式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('标题'));
+    await tester.pumpAndSettle();
+    expect(preferences.getString('tasks.sort_mode'), 'title');
+    expect(find.text('已切换为标题'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('甲任务')).dy,
+      lessThan(tester.getTopLeft(find.text('乙任务')).dy),
+    );
+
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(preferences.getString('tasks.sort_mode'), 'date');
+    expect(find.text('已撤销本次操作'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('乙任务')).dy,
+      lessThan(tester.getTopLeft(find.text('甲任务')).dy),
+    );
+  });
+
+  testWidgets('all tasks and category views hide archived lists', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final active = repository.createProject(name: '活跃清单');
+    final archived = repository.createProject(name: '归档清单');
+    repository.createTask(
+      TaskDraft(title: '活跃任务', projectId: active.id, categoryId: 'life'),
+    );
+    repository.createTask(
+      TaskDraft(title: '归档任务', projectId: archived.id, categoryId: 'life'),
+    );
+    repository.updateProject(id: archived.id, archived: true);
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('所有任务')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('活跃任务'), findsOneWidget);
+    expect(find.text('归档任务'), findsNothing);
+
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('生活')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('活跃任务'), findsOneWidget);
+    expect(find.text('归档任务'), findsNothing);
+  });
+
+  testWidgets('drawer upcoming badge counts expanded repeat instances', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    repository.createTask(
+      TaskDraft(
+        title: '跨日重复',
+        dueDate: today,
+        endDate: addCalendarDays(today, 1),
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 10),
+      ),
+    );
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    final upcomingRow = find
+        .ancestor(of: find.text('未来 7 天'), matching: find.byType(InkWell))
+        .first;
+    expect(
+      find.descendant(of: upcomingRow, matching: find.text('7')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('未来 7 天'));
+    await tester.pumpAndSettle();
+    expect(find.text('跨日重复'), findsNWidgets(7));
+  });
+
+  testWidgets('inbox filter rail and sheet use aligned labels', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    repository.createTask(const TaskDraft(title: '待筛选'));
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('收集箱'));
+    await tester.pumpAndSettle();
+    expect(find.text('筛选 · 全部任务'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('inbox-filter-chip')));
+    await tester.pumpAndSettle();
+    expect(find.text('显示已完成'), findsOneWidget);
+  });
+
+  testWidgets('batch move undo reports failure when source list is archived', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final source = repository.createProject(name: '来源清单');
+    final target = repository.createProject(name: '目标清单');
+    final task = repository.createTask(
+      TaskDraft(title: '归档撤销', projectId: source.id, dueDate: today),
+    );
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('多选任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('归档撤销'));
+    await tester.pump();
+    await tester.tap(find.text('移动清单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('目标清单'));
+    await tester.pumpAndSettle();
+    expect(repository.findById(task.id)!.projectId, target.id);
+
+    repository.updateProject(id: source.id, archived: true);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(find.text('撤销失败，请重试'), findsOneWidget);
+    expect(repository.findById(task.id)!.projectId, target.id);
   });
 
   testWidgets('matrix keeps a repeat whose next instance is months away', (

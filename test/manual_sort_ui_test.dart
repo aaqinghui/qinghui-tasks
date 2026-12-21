@@ -88,5 +88,15 @@ void main() {
     final thirdY = tester.getTopLeft(find.text('第三项')).dy;
     expect(firstY, lessThan(thirdY));
     expect(thirdY, lessThan(secondY));
+    expect(repository.findById(third.id)!.sortOrder, 1536);
+    expect(find.text('已调整顺序'), findsOneWidget);
+
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(repository.findById(third.id)!.sortOrder, 3072);
+    expect(find.text('已撤销本次操作'), findsOneWidget);
+    final restoredSecondY = tester.getTopLeft(find.text('第二项')).dy;
+    final restoredThirdY = tester.getTopLeft(find.text('第三项')).dy;
+    expect(restoredSecondY, lessThan(restoredThirdY));
   });
 }

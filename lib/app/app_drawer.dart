@@ -46,6 +46,7 @@ class _QinghuiDrawer extends ConsumerWidget {
       start: addCalendarDays(today, 1),
       end: addCalendarDays(today, 7),
       maxPerTask: 64,
+      occurrencesStartInRange: true,
     ).where((task) => task.isOpen).length;
     final visibleProjects =
         store.projects

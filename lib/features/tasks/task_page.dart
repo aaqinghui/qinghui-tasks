@@ -597,9 +597,36 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                         .reorderTaskGroup(orderedIds);
                   },
                   onMoveRelative: (task, target, before) {
-                    ref
-                        .read(taskControllerProvider.notifier)
-                        .moveTaskRelative(task.id, target.id, before: before);
+                    final controller = ref.read(
+                      taskControllerProvider.notifier,
+                    );
+                    final result = controller.moveTaskRelativeWithUndo(
+                      task.id,
+                      target.id,
+                      before: before,
+                    );
+                    if (result.undo.isEmpty) return;
+                    final messenger = ScaffoldMessenger.of(context);
+                    showQhMessage(
+                      messenger,
+                      '已调整顺序',
+                      actionLabel: '撤销',
+                      onAction: () {
+                        final int restored;
+                        try {
+                          restored = controller.undoTaskOrganization(
+                            result.undo,
+                          );
+                        } on Exception {
+                          showQhMessage(messenger, '撤销失败，请重试');
+                          return;
+                        }
+                        showQhMessage(
+                          messenger,
+                          restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
+                        );
+                      },
+                    );
                   },
                 ),
         ),

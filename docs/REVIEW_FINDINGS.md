@@ -231,7 +231,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/domain/services/manual_sort.dart`、`lib/data/repositories/task_repository_task_organization.dart`、`lib/features/tasks/task_group_section.dart`、`lib/features/tasks/task_page.dart`；旧端 `TaskManualOrder.kt`。
 - 动作：按 manualGroup（父子、置顶、完成）计算兄弟组插入位；一次事务提交；过滤后拖拽不能移动隐藏任务；补混合组与回滚测试。
-- 状态：源码与主机/Widget 回归已核对。过滤视图先按完整清单手动投影再筛可见项，隐藏父任务仍锚定子任务，重复任务的多实例按实例键保持连续并按日期排序；已完成分区同样提供同组拖拽与读屏上移/下移；相对插入在单一事务内校验并写入，空隙耗尽时才按组重排且只写变化行，补齐负值、最大安全整数、零值尾部、空操作、重复实例、混合组、跨组拒绝与回滚测试；同组读屏上移/下移与拖拽只引用同组可见邻居，单任务分组不显示拖动把手。全量 Flutter 实际 340 项通过；未做设备验收。排序撤销仍见 R-P2-11。
+- 状态：源码与主机/Widget 回归已核对。过滤视图先按完整清单手动投影再筛可见项，隐藏父任务仍锚定子任务，重复任务的多实例按实例键保持连续并按日期排序；已完成分区同样提供同组拖拽与读屏上移/下移；相对插入在单一事务内校验并写入，空隙耗尽时才按组重排且只写变化行，补齐负值、最大安全整数、零值尾部、空操作、重复实例、混合组、跨组拒绝与回滚测试；同组读屏上移/下移与拖拽只引用同组可见邻居，单任务分组不显示拖动把手。全量 Flutter 实际 340 项通过；未做设备验收。排序撤销已在 R-P2-11 补齐。
 
 ### R-P2-05 搜索空白 Canvas、范围切换和全清单组织结果不一致
 
@@ -271,9 +271,9 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 ### R-P2-11 任务页归档过滤、未来 7 天计数、隐藏筛选器与筛选文案
 
-- 证据：`lib/features/tasks/task_page.dart`、`lib/application/task_controller.dart`、`lib/app/app_shell.dart`、`lib/features/settings/management_page.dart`；旧端 `TaskPageProjection.kt`、`QhDrawer.kt`、`WorkspaceManagementScreen.kt`、`TaskFilterUi.kt`。
+- 证据：`lib/features/tasks/task_page.dart`、`lib/features/tasks/task_page_filter_actions.dart`、`lib/data/repositories/task_repository_task_organization.dart`、`lib/application/task_controller.dart`、`lib/app/app_shell.dart`、`lib/features/settings/management_page.dart`；旧端 `TaskPageProjection.kt`、`QhDrawer.kt`、`WorkspaceManagementScreen.kt`、`TaskFilterUi.kt`。
 - 动作：所有任务/分类排除归档清单；未来 7 天按展开实例计数；筛选器支持隐藏；文案改“全部任务”“显示已完成”；排序/批量操作补撤销。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。所有任务/分类排除归档清单；抽屉和未来 7 天列表按窗口内开始的展开实例计数；管理页可隐藏系统/分类/筛选器；文案对齐“全部任务”“显示已完成”；排序方式切换、手动拖拽/读屏排序、批量改期和批量移动均提供撤销。组织编辑按任务合并快照，单事务校验并整批恢复；守卫包含组织字段、重复实例完成状态与修订，拒绝系列/实例混选与并发组织变更，异常时回滚且 UI 给出失败提示。全量 Flutter 实际 354 项通过；未做设备验收。
 
 ### R-P2-12 页面状态持久化与失效筛选归一化
 

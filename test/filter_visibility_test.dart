@@ -61,6 +61,22 @@ void main() {
       preferences.getStringList('filters.hidden_navigation'),
       contains('system:today'),
     );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('filter-visible-system:all')),
+    );
+    await tester.tap(find.byKey(const ValueKey('filter-visible-system:all')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('filter-visible-category:life')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('filter-visible-category:life')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      preferences.getStringList('filters.hidden_navigation'),
+      containsAll(['system:all', 'category:life']),
+    );
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('打开清单导航'));
@@ -71,6 +87,14 @@ void main() {
     );
     expect(
       find.descendant(of: find.byType(Drawer), matching: find.text('今天')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: find.byType(Drawer), matching: find.text('所有任务')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: find.byType(Drawer), matching: find.text('生活')),
       findsNothing,
     );
   });

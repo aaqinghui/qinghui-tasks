@@ -47,6 +47,7 @@ extension _TaskPageProjection on _TaskPageState {
           start: addCalendarDays(today, 1),
           end: addCalendarDays(today, 7),
           maxPerTask: 64,
+          occurrencesStartInRange: true,
         ).where((task) => task.status != TaskStatus.cancelled).toList();
       case TaskView.inbox:
         return TaskFilterProjector.project(

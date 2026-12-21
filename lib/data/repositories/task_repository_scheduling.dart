@@ -128,6 +128,8 @@ Map<String, Object?> _scheduleOverrideSnapshot(Map<String, dynamic> raw) {
 
 String _organizationSignature(Task task) {
   final labels = [...task.labels]..sort();
+  final completedOccurrences = [...task.completedOccurrences]..sort();
+  final revisionKeys = task.occurrenceRevisions.keys.toList()..sort();
   return _canonicalJsonValue({
     'dueDate': task.dueDate == null ? null : isoDate(task.dueDate!),
     'dueTime': task.dueTimeMinutes,
@@ -141,6 +143,10 @@ String _organizationSignature(Task task) {
     'parentId': task.parentId,
     'pinned': task.pinned,
     'completed': task.completed,
+    'completedOccurrences': completedOccurrences,
+    'occurrenceRevisions': {
+      for (final key in revisionKeys) key: task.occurrenceRevisions[key],
+    },
   });
 }
 

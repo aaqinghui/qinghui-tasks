@@ -22,6 +22,7 @@ abstract final class RecurrenceProjector {
     required DateTime end,
     int maxPerTask = 100000,
     DateTime? matrixNextAfter,
+    bool occurrencesStartInRange = false,
   }) {
     final rangeStart = dateOnly(start);
     final rangeEnd = dateOnly(end);
@@ -56,6 +57,7 @@ abstract final class RecurrenceProjector {
           rangeEnd: rangeEnd,
           maxInstances: maxPerTask,
           matrixNextAfter: matrixCutoff,
+          occurrencesStartInRange: occurrencesStartInRange,
         ),
       );
     }
@@ -69,6 +71,7 @@ abstract final class RecurrenceProjector {
     required DateTime rangeEnd,
     required int maxInstances,
     DateTime? matrixNextAfter,
+    required bool occurrencesStartInRange,
   }) {
     final until = _repeatLastDate(task);
     final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
@@ -87,6 +90,8 @@ abstract final class RecurrenceProjector {
         : _calendarDayDifference(anchor, rawSeriesEnd);
     var cursor = scansFromSeriesStart || !anchor.isBefore(rangeStart)
         ? anchor
+        : occurrencesStartInRange
+        ? rangeStart
         : addCalendarDays(rangeStart, -spanDays);
     if (cursor.isBefore(anchor)) cursor = anchor;
     final maxScannedDays = scansFromSeriesStart || matrixNextAfter != null
@@ -123,8 +128,12 @@ abstract final class RecurrenceProjector {
               final spanEnd = projectedEnd.isBefore(effective)
                   ? effective
                   : projectedEnd;
-              if (!spanEnd.isBefore(rangeStart) &&
-                  !effective.isAfter(rangeEnd)) {
+              final overlaps = occurrencesStartInRange
+                  ? !effective.isBefore(rangeStart) &&
+                        !effective.isAfter(rangeEnd)
+                  : !spanEnd.isBefore(rangeStart) &&
+                        !effective.isAfter(rangeEnd);
+              if (overlaps) {
                 results.add(projected);
                 if (matrixNextAfter != null &&
                     cursor.isAfter(matrixNextAfter) &&
@@ -188,7 +197,9 @@ abstract final class RecurrenceProjector {
       final spanEnd = projectedEnd.isBefore(effective)
           ? effective
           : projectedEnd;
-      if (spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
+      if (occurrencesStartInRange
+          ? effective.isBefore(rangeStart) || effective.isAfter(rangeEnd)
+          : spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
         continue;
       }
       results.add(projected);

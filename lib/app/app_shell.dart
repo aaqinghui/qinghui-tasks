@@ -295,13 +295,28 @@ class _TaskSelectionBar extends ConsumerWidget {
     if (date == null || !context.mounted) return;
     if (!await _confirmRepeatingSeries(context, selected, '修改')) return;
     if (!context.mounted) return;
-    final changed = ref
-        .read(taskControllerProvider.notifier)
-        .rescheduleTasks(selected, date);
+    final controller = ref.read(taskControllerProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = controller.rescheduleTasksWithUndo(selected, date);
     ref.read(taskSelectionProvider.notifier).exit();
+    if (result.changed == 0) {
+      showQhMessage(messenger, '所选任务无需更改');
+      return;
+    }
     showQhMessage(
-      ScaffoldMessenger.of(context),
-      changed == 0 ? '所选任务无需更改' : '已改期 $changed 项任务',
+      messenger,
+      '已改期 ${result.changed} 项任务',
+      actionLabel: '撤销',
+      onAction: () {
+        final int restored;
+        try {
+          restored = controller.undoTaskOrganization(result.undo);
+        } on Exception {
+          showQhMessage(messenger, '撤销失败，请重试');
+          return;
+        }
+        showQhMessage(messenger, restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作');
+      },
     );
   }
 
@@ -353,13 +368,28 @@ class _TaskSelectionBar extends ConsumerWidget {
     if (projectId == null || !context.mounted) return;
     if (!await _confirmRepeatingSeries(context, selected, '修改')) return;
     if (!context.mounted) return;
-    final changed = ref
-        .read(taskControllerProvider.notifier)
-        .moveTasksToProject(selected, projectId);
+    final controller = ref.read(taskControllerProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = controller.moveTasksToProjectWithUndo(selected, projectId);
     ref.read(taskSelectionProvider.notifier).exit();
+    if (result.changed == 0) {
+      showQhMessage(messenger, '所选任务无需更改');
+      return;
+    }
     showQhMessage(
-      ScaffoldMessenger.of(context),
-      changed == 0 ? '所选任务无需更改' : '已移动 $changed 项任务',
+      messenger,
+      '已移动 ${result.changed} 项任务',
+      actionLabel: '撤销',
+      onAction: () {
+        final int restored;
+        try {
+          restored = controller.undoTaskOrganization(result.undo);
+        } on Exception {
+          showQhMessage(messenger, '撤销失败，请重试');
+          return;
+        }
+        showQhMessage(messenger, restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作');
+      },
     );
   }
 

@@ -3,13 +3,55 @@
 // Public calls still enter through TaskRepository; do not fork a second write path.
 part of 'task_repository.dart';
 
+/// Snapshot for undoing task organization edits such as moves and manual sorting.
+class TaskOrganizationUndo {
+  const TaskOrganizationUndo({
+    required this.taskId,
+    required this.before,
+    required this.afterOrganizationSignature,
+  });
+
+  final String taskId;
+  final Task before;
+  final String afterOrganizationSignature;
+}
+
+class _UndoGuardFailure implements Exception {
+  const _UndoGuardFailure();
+}
+
 extension _TaskTaskOrganization on TaskRepository {
+  void _validateOrganizationTargets(
+    Iterable<({String id, String? occurrenceDate})> targets,
+  ) {
+    final selectionsByTask = <String, Set<String?>>{};
+    for (final target in targets) {
+      final occurrence = target.occurrenceDate;
+      final normalized = occurrence == null || occurrence.isEmpty
+          ? null
+          : occurrence;
+      (selectionsByTask[target.id] ??= <String?>{}).add(normalized);
+    }
+    for (final selections in selectionsByTask.values) {
+      if (selections.contains(null) && selections.length > 1) {
+        throw const TaskValidationException('请分别操作重复系列和本次任务');
+      }
+    }
+  }
+
   Task _implSetPinned(String id, bool pinned) {
     final task = _requireTask(id);
     return saveTask(task.copyWith(pinned: pinned, updatedAt: _clock().toUtc()));
   }
 
-  int _implMoveTasksToProject(Iterable<TaskTarget> targets, String projectId) {
+  int _implMoveTasksToProject(Iterable<TaskTarget> targets, String projectId) =>
+      _implMoveTasksToProjectWithUndo(targets, projectId).changed;
+
+  ({int changed, List<TaskOrganizationUndo> undo})
+  _implMoveTasksToProjectWithUndo(
+    Iterable<TaskTarget> targets,
+    String projectId,
+  ) {
     if (projectId != 'inbox') {
       final exists = _db.select(
         'SELECT 1 FROM projects WHERE id = ? AND archived = 0',
@@ -23,9 +65,17 @@ extension _TaskTaskOrganization on TaskRepository {
     for (final target in targets) {
       unique['${target.id}|${target.occurrenceDate ?? ''}'] = target;
     }
-    if (unique.isEmpty) return 0;
+    if (unique.isEmpty) return (changed: 0, undo: const []);
+    _validateOrganizationTargets(unique.values);
     return _database.transaction(() {
       var changed = 0;
+      final beforeById = <String, Task>{};
+      final afterSignatureById = <String, String>{};
+      void recordUndo(Task before, Task after) {
+        beforeById.putIfAbsent(after.id, () => before);
+        afterSignatureById[after.id] = _organizationSignature(after);
+      }
+
       // Destination tags are matched by exact active ID like Android's
       // taskTagsForProject; legacy names can collide across projects and must
       // not keep a source tag alive as if it belonged to the destination.
@@ -118,16 +168,17 @@ extension _TaskTaskOrganization on TaskRepository {
           final nextKanban = allowedColumns.contains(effectiveKanban)
               ? effectiveKanban
               : '';
-          setOccurrenceOverride(target.id, occurrence, {
+          final updated = setOccurrenceOverride(target.id, occurrence, {
             'projectId': projectId,
             'tagIds': filterLabels(effective.labels),
             'kanbanStatus': nextKanban,
           });
+          recordUndo(current, updated);
         } else {
           if (current.projectId == projectId) continue;
           // Only columns defined by the destination board stay valid; stale
           // source columns fall back to the unassigned todo lane.
-          _saveTask(
+          final updated = _saveTask(
             current.copyWith(
               projectId: projectId,
               labels: filterLabels(current.labels),
@@ -139,11 +190,60 @@ extension _TaskTaskOrganization on TaskRepository {
               updatedAt: _clock().toUtc(),
             ),
           );
+          recordUndo(current, updated);
         }
         changed++;
       }
-      return changed;
+      return (
+        changed: changed,
+        undo: [
+          for (final entry in beforeById.entries)
+            TaskOrganizationUndo(
+              taskId: entry.key,
+              before: entry.value,
+              afterOrganizationSignature: afterSignatureById[entry.key]!,
+            ),
+        ],
+      );
     });
+  }
+
+  int _implUndoTaskOrganization(List<TaskOrganizationUndo> undo) {
+    if (undo.isEmpty) return 0;
+    return _database.transaction(() {
+      final resolved = <(TaskOrganizationUndo, Task)>[];
+      for (final entry in undo) {
+        final current = findById(entry.taskId);
+        if (current == null ||
+            current.deleted ||
+            current.purged ||
+            _organizationSignature(current) !=
+                entry.afterOrganizationSignature) {
+          return 0;
+        }
+        resolved.add((entry, current));
+      }
+      for (final (entry, current) in resolved.reversed) {
+        _saveTask(_restoreOrganization(current, entry.before));
+      }
+      return resolved.length;
+    });
+  }
+
+  Task _restoreOrganization(Task current, Task before) {
+    return current.copyWith(
+      dueDate: before.dueDate,
+      dueTimeMinutes: before.dueTimeMinutes,
+      endDate: before.endDate,
+      endTimeMinutes: before.endTimeMinutes,
+      projectId: before.projectId,
+      labels: before.labels,
+      kanbanColumnId: before.kanbanColumnId,
+      repeatConfig: before.repeatConfig,
+      sortOrder: before.sortOrder,
+      parentId: before.parentId,
+      pinned: before.pinned,
+    );
   }
 
   Set<String> _allowedBoardColumnIds(String projectId) {
@@ -175,7 +275,7 @@ extension _TaskTaskOrganization on TaskRepository {
     return rescheduleTasksWithUndo(targets, date).changed;
   }
 
-  ({int changed, List<TaskScheduleUndo> undo}) _implRescheduleTasksWithUndo(
+  ({int changed, List<TaskOrganizationUndo> undo}) _implRescheduleTasksWithUndo(
     Iterable<TaskRescheduleTarget> targets,
     DateTime date,
   ) {
@@ -186,9 +286,16 @@ extension _TaskTaskOrganization on TaskRepository {
       unique['${item.id}|${item.occurrenceDate ?? ''}'] = item;
     }
     if (unique.isEmpty) return (changed: 0, undo: const []);
+    _validateOrganizationTargets(unique.values);
     return _database.transaction(() {
       var changed = 0;
-      final undo = <TaskScheduleUndo>[];
+      final beforeById = <String, Task>{};
+      final afterSignatureById = <String, String>{};
+      void recordUndo(Task before, Task after) {
+        beforeById.putIfAbsent(after.id, () => before);
+        afterSignatureById[after.id] = _organizationSignature(after);
+      }
+
       for (final item in unique.values) {
         final current = findById(item.id);
         if (current == null || current.deleted || current.purged) continue;
@@ -213,9 +320,6 @@ extension _TaskTaskOrganization on TaskRepository {
               ? null
               : addCalendarDays(dateOnly(effective.endDate!), shiftDays);
           if (nextEnd != null && nextEnd.isBefore(target)) nextEnd = target;
-          final rawState = _occurrenceOverride(current, occurrence);
-          final beforeDate = rawState['date'];
-          final beforeEnd = rawState['endDate'];
           // Null removes a key in setOccurrenceOverride. Omitting endDate when
           // the instance has no end (explicitly cleared or series has none)
           // keeps an explicit clear override from re-inheriting the series
@@ -223,20 +327,7 @@ extension _TaskTaskOrganization on TaskRepository {
           final patch = <String, Object?>{'date': targetIso};
           if (nextEnd != null) patch['endDate'] = isoDate(nextEnd);
           final updated = setOccurrenceOverride(item.id, occurrence, patch);
-          undo.add(
-            TaskScheduleUndo(
-              taskId: item.id,
-              occurrenceDate: occurrence,
-              dueTimeMinutes: effective.dueTimeMinutes,
-              endTimeMinutes: effective.endTimeMinutes,
-              hadDateOverride: rawState.containsKey('date'),
-              originalDateOverride: beforeDate,
-              hadEndDateOverride: rawState.containsKey('endDate'),
-              originalEndDateOverride: beforeEnd,
-              originalOccurrenceOverride: _scheduleOverrideSnapshot(rawState),
-              afterOrganizationSignature: _organizationSignature(updated),
-            ),
-          );
+          recordUndo(current, updated);
         } else {
           final currentStart = current.dueDate ?? current.endDate;
           if (currentStart != null && isoDate(currentStart) == targetIso) {
@@ -250,8 +341,6 @@ extension _TaskTaskOrganization on TaskRepository {
               ? null
               : addCalendarDays(dateOnly(current.endDate!), shiftDays);
           if (nextEnd != null && nextEnd.isBefore(target)) nextEnd = target;
-          final beforeDue = current.dueDate;
-          final beforeEnd = current.endDate;
           final updated = _saveTask(
             current.copyWith(
               dueDate: target,
@@ -259,80 +348,87 @@ extension _TaskTaskOrganization on TaskRepository {
               updatedAt: _clock().toUtc(),
             ),
           );
-          undo.add(
-            TaskScheduleUndo(
-              taskId: item.id,
-              dueDate: beforeDue,
-              dueTimeMinutes: current.dueTimeMinutes,
-              endDate: beforeEnd,
-              endTimeMinutes: current.endTimeMinutes,
-              afterOrganizationSignature: _organizationSignature(updated),
-            ),
-          );
+          recordUndo(current, updated);
         }
         changed++;
       }
-      return (changed: changed, undo: undo);
+      return (
+        changed: changed,
+        undo: [
+          for (final entry in beforeById.entries)
+            TaskOrganizationUndo(
+              taskId: entry.key,
+              before: entry.value,
+              afterOrganizationSignature: afterSignatureById[entry.key]!,
+            ),
+        ],
+      );
     });
   }
 
   int _implUndoTaskSchedule(List<TaskScheduleUndo> undo) {
     if (undo.isEmpty) return 0;
-    var restored = 0;
-    _database.transaction(() {
-      for (final entry in undo.reversed) {
-        final current = findById(entry.taskId);
-        if (current == null || current.deleted || current.purged) continue;
-        if (_organizationSignature(current) !=
-            entry.afterOrganizationSignature) {
-          continue;
+    try {
+      return _database.transaction(() {
+        var restored = 0;
+        for (final entry in undo.reversed) {
+          final current = findById(entry.taskId);
+          if (current == null ||
+              current.deleted ||
+              current.purged ||
+              _organizationSignature(current) !=
+                  entry.afterOrganizationSignature) {
+            throw const _UndoGuardFailure();
+          }
+          final occurrence = entry.occurrenceDate;
+          if (occurrence != null && occurrence.isNotEmpty) {
+            if (!current.repeats) throw const _UndoGuardFailure();
+            final original = entry.originalOccurrenceOverride;
+            final patch = <String, Object?>{
+              for (final key in _scheduleOverrideFields)
+                key: original == null
+                    ? (key == 'date'
+                          ? (entry.hadDateOverride
+                                ? entry.originalDateOverride
+                                : null)
+                          : key == 'endDate'
+                          ? (entry.hadEndDateOverride
+                                ? entry.originalEndDateOverride
+                                : null)
+                          : null)
+                    : original[key],
+            };
+            // Snapshot fields that explicitly stored null (for example Android's
+            // cleared endDate) must stay null instead of being treated as delete
+            // commands and reverting to the series value.
+            _writeOccurrenceOverride(
+              current.id,
+              occurrence,
+              patch,
+              preserveNullKeys: {
+                if (original != null)
+                  for (final key in _scheduleOverrideFields)
+                    if (original.containsKey(key) && original[key] == null) key,
+              },
+            );
+          } else {
+            _saveTask(
+              current.copyWith(
+                dueDate: entry.dueDate,
+                dueTimeMinutes: entry.dueTimeMinutes,
+                endDate: entry.endDate,
+                endTimeMinutes: entry.endTimeMinutes,
+                updatedAt: _clock().toUtc(),
+              ),
+            );
+          }
+          restored++;
         }
-        final occurrence = entry.occurrenceDate;
-        if (occurrence != null && occurrence.isNotEmpty) {
-          if (!current.repeats) continue;
-          final original = entry.originalOccurrenceOverride;
-          final patch = <String, Object?>{
-            for (final key in _scheduleOverrideFields)
-              key: original == null
-                  ? (key == 'date'
-                        ? (entry.hadDateOverride
-                              ? entry.originalDateOverride
-                              : null)
-                        : key == 'endDate'
-                        ? (entry.hadEndDateOverride
-                              ? entry.originalEndDateOverride
-                              : null)
-                        : null)
-                  : original[key],
-          };
-          // Snapshot fields that explicitly stored null (for example Android's
-          // cleared endDate) must stay null instead of being treated as delete
-          // commands and reverting to the series value.
-          _writeOccurrenceOverride(
-            current.id,
-            occurrence,
-            patch,
-            preserveNullKeys: {
-              if (original != null)
-                for (final key in _scheduleOverrideFields)
-                  if (original.containsKey(key) && original[key] == null) key,
-            },
-          );
-        } else {
-          _saveTask(
-            current.copyWith(
-              dueDate: entry.dueDate,
-              dueTimeMinutes: entry.dueTimeMinutes,
-              endDate: entry.endDate,
-              endTimeMinutes: entry.endTimeMinutes,
-              updatedAt: _clock().toUtc(),
-            ),
-          );
-        }
-        restored++;
-      }
-    });
-    return restored;
+        return restored;
+      });
+    } on _UndoGuardFailure {
+      return 0;
+    }
   }
 
   Map<String, dynamic> _occurrenceOverride(Task task, String occurrenceDate) {
@@ -380,10 +476,18 @@ extension _TaskTaskOrganization on TaskRepository {
     String taskId,
     String targetId, {
     required bool before,
+  }) => _implMoveTaskRelativeWithUndo(taskId, targetId, before: before).task;
+
+  ({Task task, List<TaskOrganizationUndo> undo}) _implMoveTaskRelativeWithUndo(
+    String taskId,
+    String targetId, {
+    required bool before,
   }) {
     return _database.transaction(() {
       final moved = _requireTask(taskId);
-      if (taskId == targetId) return moved;
+      if (taskId == targetId) {
+        return (task: moved, undo: const <TaskOrganizationUndo>[]);
+      }
       final target = _requireTask(targetId);
       if (moved.deleted || moved.purged || target.deleted || target.purged) {
         throw const TaskValidationException('不能在已删除任务之间排序');
@@ -394,16 +498,32 @@ extension _TaskTaskOrganization on TaskRepository {
       if (manualTaskGroup(moved) != manualTaskGroup(target)) {
         throw const TaskValidationException('任务分组已变化，请重新拖动');
       }
+      final siblings = _manualSiblings(moved);
       final changes = _planManualMove(
-        siblings: _manualSiblings(moved),
+        siblings: siblings,
         taskId: taskId,
         anchorId: targetId,
         before: before,
       );
-      for (final change in changes) {
-        _saveTask(change.task.copyWith(sortOrder: change.order));
+      if (changes.isEmpty) {
+        return (task: moved, undo: const <TaskOrganizationUndo>[]);
       }
-      return findById(moved.id) ?? moved;
+      final beforeById = {for (final task in siblings) task.id: task};
+      final undo = <TaskOrganizationUndo>[];
+      for (final change in changes) {
+        final before = beforeById[change.task.id] ?? change.task;
+        final updated = _saveTask(
+          change.task.copyWith(sortOrder: change.order),
+        );
+        undo.add(
+          TaskOrganizationUndo(
+            taskId: updated.id,
+            before: before,
+            afterOrganizationSignature: _organizationSignature(updated),
+          ),
+        );
+      }
+      return (task: findById(moved.id) ?? moved, undo: undo);
     });
   }
 

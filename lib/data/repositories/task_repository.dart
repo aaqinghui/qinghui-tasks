@@ -328,10 +328,18 @@ class TaskRepository {
   int moveTasksToProject(Iterable<TaskTarget> targets, String projectId) =>
       _implMoveTasksToProject(targets, projectId);
 
+  ({int changed, List<TaskOrganizationUndo> undo}) moveTasksToProjectWithUndo(
+    Iterable<TaskTarget> targets,
+    String projectId,
+  ) => _implMoveTasksToProjectWithUndo(targets, projectId);
+
+  int undoTaskOrganization(List<TaskOrganizationUndo> undo) =>
+      _implUndoTaskOrganization(undo);
+
   int rescheduleTasks(Iterable<TaskRescheduleTarget> targets, DateTime date) =>
       _implRescheduleTasks(targets, date);
 
-  ({int changed, List<TaskScheduleUndo> undo}) rescheduleTasksWithUndo(
+  ({int changed, List<TaskOrganizationUndo> undo}) rescheduleTasksWithUndo(
     Iterable<TaskRescheduleTarget> targets,
     DateTime date,
   ) => _implRescheduleTasksWithUndo(targets, date);
@@ -347,6 +355,12 @@ class TaskRepository {
     String targetId, {
     required bool before,
   }) => _implMoveTaskRelative(taskId, targetId, before: before);
+
+  ({Task task, List<TaskOrganizationUndo> undo}) moveTaskRelativeWithUndo(
+    String taskId,
+    String targetId, {
+    required bool before,
+  }) => _implMoveTaskRelativeWithUndo(taskId, targetId, before: before);
 
   void reorderTaskGroup(Iterable<String> orderedIds) =>
       _implReorderTaskGroup(orderedIds);

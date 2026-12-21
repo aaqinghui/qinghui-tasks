@@ -42,7 +42,7 @@ void main() {
     expect(stored.dueDate, today);
     expect(stored.endDate, addCalendarDays(today, 2));
 
-    repository.undoTaskSchedule(result.undo);
+    repository.undoTaskOrganization(result.undo);
     stored = repository.findById(task.id)!;
     expect(stored.title, '同步后的标题');
     expect(stored.dueDate, addCalendarDays(today, -2));
@@ -71,7 +71,7 @@ void main() {
       repository.saveTask(
         repository.findById(task.id)!.copyWith(title: '同步后的标题'),
       );
-      expect(repository.undoTaskSchedule(first.undo), 1);
+      expect(repository.undoTaskOrganization(first.undo), 1);
       var stored = repository.findById(task.id)!;
       expect(stored.title, '同步后的标题');
       expect(stored.dueDate, addCalendarDays(today, -2));
@@ -85,7 +85,7 @@ void main() {
             .findById(task.id)!
             .copyWith(projectId: otherProject.id, labels: const []),
       );
-      expect(repository.undoTaskSchedule(second.undo), 0);
+      expect(repository.undoTaskOrganization(second.undo), 0);
       stored = repository.findById(task.id)!;
       expect(stored.projectId, otherProject.id);
       expect(stored.dueDate, today);
@@ -123,7 +123,7 @@ void main() {
       expect(instance['endDate'], isoDate(addCalendarDays(tomorrow, 3)));
       expect(stored.dueDate, today);
 
-      repository.undoTaskSchedule(result.undo);
+      repository.undoTaskOrganization(result.undo);
       stored = repository.findById(series.id)!;
       instance =
           (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
@@ -178,7 +178,7 @@ void main() {
     expect(untouched?.dueDate, tomorrow);
     expect(untouched?.endDate, addCalendarDays(today, 3));
 
-    expect(repository.undoTaskSchedule(result.undo), 1);
+    expect(repository.undoTaskOrganization(result.undo), 1);
     stored = repository.findById(series.id)!;
     expect(stored.dueDate, today);
     expect(stored.endDate, seriesEnd);
@@ -236,7 +236,7 @@ void main() {
       expect(projected?.dueDate, tomorrow);
       expect(projected?.endDate, isNull);
 
-      expect(repository.undoTaskSchedule(result.undo), 1);
+      expect(repository.undoTaskOrganization(result.undo), 1);
       stored = repository.findById(series.id)!;
       expect(stored.dueDate, today);
       expect(stored.endDate, seriesEnd);
@@ -286,7 +286,7 @@ void main() {
       expect(untouched?.dueDate, tomorrow);
       expect(untouched?.endDate, addCalendarDays(today, 3));
 
-      expect(repository.undoTaskSchedule(result.undo), 1);
+      expect(repository.undoTaskOrganization(result.undo), 1);
       stored = repository.findById(series.id)!;
       expect(
         (stored.repeatConfig['instances'] as Map?)?.containsKey(
@@ -1293,6 +1293,336 @@ void main() {
       ordered.map((task) => '${task.title}:${task.occurrenceDate ?? ''}'),
       ['重复:2026-12-21', '重复:2026-12-22', '其他:'],
     );
+  });
+
+  test('move to project undo restores fields and guards later edits', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final source = repository.createProject(name: '来源');
+    final target = repository.createProject(name: '目标');
+    final other = repository.createProject(name: '其他');
+    final sourceTag = repository.saveTag(projectId: source.id, name: '来源标签');
+    final targetTag = repository.saveTag(projectId: target.id, name: '目标标签');
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: target.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+        ],
+      },
+    );
+    final today = dateOnly(DateTime.now());
+    final task = repository.createTask(
+      TaskDraft(
+        title: '移动撤销',
+        projectId: source.id,
+        labels: [sourceTag.id, targetTag.id],
+        kanbanColumnId: 'legacy',
+        dueDate: today,
+      ),
+    );
+    repository.saveTask(task.copyWith(sortOrder: 2048));
+
+    final moved = repository.moveTasksToProjectWithUndo([
+      (id: task.id, occurrenceDate: null),
+    ], target.id);
+    expect(moved.changed, 1);
+    expect(moved.undo, hasLength(1));
+    var stored = repository.findById(task.id)!;
+    expect(stored.projectId, target.id);
+    expect(stored.labels, unorderedEquals([targetTag.id]));
+    expect(stored.kanbanColumnId, '');
+    expect(stored.sortOrder, 0);
+
+    repository.saveTask(stored.copyWith(title: '移动后改名'));
+    expect(repository.undoTaskOrganization(moved.undo), 1);
+    stored = repository.findById(task.id)!;
+    expect(stored.title, '移动后改名');
+    expect(stored.projectId, source.id);
+    expect(stored.labels, unorderedEquals([sourceTag.id, targetTag.id]));
+    expect(stored.kanbanColumnId, 'legacy');
+    expect(stored.sortOrder, 2048);
+
+    final again = repository.moveTasksToProjectWithUndo([
+      (id: task.id, occurrenceDate: null),
+    ], target.id);
+    expect(again.changed, 1);
+    repository.saveTask(
+      repository.findById(task.id)!.copyWith(projectId: other.id),
+    );
+    expect(repository.undoTaskOrganization(again.undo), 0);
+    expect(repository.findById(task.id)!.projectId, other.id);
+  });
+
+  test('occurrence move undo restores the repeat config snapshot', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final source = repository.createProject(name: '来源');
+    final target = repository.createProject(name: '目标');
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: target.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+        ],
+      },
+    );
+    final today = dateOnly(DateTime.now());
+    final date = isoDate(today);
+    final secondDate = isoDate(addCalendarDays(today, 1));
+    final keptDate = isoDate(addCalendarDays(today, 2));
+    final series = repository.createTask(
+      TaskDraft(
+        title: '单次移动撤销',
+        projectId: source.id,
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 4),
+        repeatConfig: {
+          'instances': {
+            date: {'kanbanStatus': null},
+            secondDate: {'title': '移动标题'},
+            keptDate: {'title': '保留标题'},
+          },
+        },
+      ),
+    );
+    final before = repository.findById(series.id)!;
+    final result = repository.moveTasksToProjectWithUndo([
+      (id: series.id, occurrenceDate: date),
+      (id: series.id, occurrenceDate: secondDate),
+    ], target.id);
+    expect(result.changed, 2);
+    expect(result.undo, hasLength(1));
+    var stored = repository.findById(series.id)!;
+    final movedInstances = stored.repeatConfig['instances'] as Map;
+    expect((movedInstances[date] as Map)['projectId'], target.id);
+    expect((movedInstances[secondDate] as Map)['projectId'], target.id);
+    expect((movedInstances[keptDate] as Map)['projectId'], isNull);
+
+    repository.saveTask(stored.copyWith(title: '单次改名'));
+    expect(repository.undoTaskOrganization(result.undo), 1);
+    stored = repository.findById(series.id)!;
+    expect(stored.title, '单次改名');
+    expect(stored.repeatConfig, equals(before.repeatConfig));
+  });
+
+  test('manual reorder undo restores sparse moves and ignores same id', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final first = repository.createTask(
+      const TaskDraft(title: '首个'),
+      id: 'undo-sparse-a',
+    );
+    final second = repository.createTask(
+      const TaskDraft(title: '中间'),
+      id: 'undo-sparse-b',
+    );
+    final third = repository.createTask(
+      const TaskDraft(title: '末尾'),
+      id: 'undo-sparse-c',
+    );
+    repository.saveTask(first.copyWith(sortOrder: 1024));
+    repository.saveTask(second.copyWith(sortOrder: 2048));
+    repository.saveTask(third.copyWith(sortOrder: 3072));
+
+    final same = repository.moveTaskRelativeWithUndo(
+      third.id,
+      third.id,
+      before: true,
+    );
+    expect(same.undo, isEmpty);
+    final sparse = repository.moveTaskRelativeWithUndo(
+      third.id,
+      second.id,
+      before: true,
+    );
+    expect(sparse.task.sortOrder, 1536);
+    expect(sparse.undo, hasLength(1));
+    expect(repository.findById(second.id)!.sortOrder, 2048);
+    expect(repository.undoTaskOrganization(sparse.undo), 1);
+    expect(repository.findById(third.id)!.sortOrder, 3072);
+    expect(repository.findById(first.id)!.sortOrder, 1024);
+    expect(repository.findById(second.id)!.sortOrder, 2048);
+  });
+
+  test('manual reorder compaction undo is atomic on concurrent edits', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final first = repository.createTask(
+      const TaskDraft(title: '首个'),
+      id: 'undo-dense-a',
+    );
+    final second = repository.createTask(
+      const TaskDraft(title: '中间'),
+      id: 'undo-dense-b',
+    );
+    final third = repository.createTask(
+      const TaskDraft(title: '末尾'),
+      id: 'undo-dense-c',
+    );
+    repository.saveTask(first.copyWith(sortOrder: 1));
+    repository.saveTask(second.copyWith(sortOrder: 2));
+    repository.saveTask(third.copyWith(sortOrder: 3));
+
+    final compacted = repository.moveTaskRelativeWithUndo(
+      third.id,
+      second.id,
+      before: true,
+    );
+    expect(compacted.undo, hasLength(3));
+    expect(repository.findById(first.id)!.sortOrder, 1024);
+    expect(repository.findById(third.id)!.sortOrder, 2048);
+    expect(repository.findById(second.id)!.sortOrder, 3072);
+    expect(repository.undoTaskOrganization(compacted.undo), 3);
+    expect(repository.findById(first.id)!.sortOrder, 1);
+    expect(repository.findById(second.id)!.sortOrder, 2);
+    expect(repository.findById(third.id)!.sortOrder, 3);
+
+    final again = repository.moveTaskRelativeWithUndo(
+      third.id,
+      second.id,
+      before: true,
+    );
+    expect(again.undo, hasLength(3));
+    repository.saveTask(
+      repository.findById(first.id)!.copyWith(dueDate: DateTime(2026, 12, 21)),
+    );
+    expect(repository.undoTaskOrganization(again.undo), 0);
+    expect(repository.findById(first.id)!.sortOrder, 1024);
+    expect(repository.findById(third.id)!.sortOrder, 2048);
+    expect(repository.findById(second.id)!.sortOrder, 3072);
+  });
+
+  test('batch reschedule undo is atomic when one task changed', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    final first = repository.createTask(
+      TaskDraft(title: '改期甲', dueDate: today),
+    );
+    final second = repository.createTask(
+      TaskDraft(title: '改期乙', dueDate: today),
+    );
+    final result = repository.rescheduleTasksWithUndo([
+      (id: first.id, occurrenceDate: null),
+      (id: second.id, occurrenceDate: null),
+    ], tomorrow);
+    expect(result.changed, 2);
+    expect(result.undo, hasLength(2));
+    repository.saveTask(
+      repository
+          .findById(first.id)!
+          .copyWith(dueDate: addCalendarDays(today, 2)),
+    );
+
+    expect(repository.undoTaskOrganization(result.undo), 0);
+    expect(repository.findById(first.id)!.dueDate, addCalendarDays(today, 2));
+    expect(repository.findById(second.id)!.dueDate, tomorrow);
+  });
+
+  test(
+    'occurrence reschedule undo restores multiple instances in one series',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final series = repository.createTask(
+        TaskDraft(
+          title: '多实例改期',
+          dueDate: today,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: addCalendarDays(today, 4),
+        ),
+      );
+      final before = repository.findById(series.id)!;
+      final target = addCalendarDays(today, 2);
+      final result = repository.rescheduleTasksWithUndo([
+        (id: series.id, occurrenceDate: isoDate(today)),
+        (id: series.id, occurrenceDate: isoDate(addCalendarDays(today, 1))),
+      ], target);
+      expect(result.changed, 2);
+      expect(result.undo, hasLength(1));
+      expect(repository.undoTaskOrganization(result.undo), 1);
+      expect(
+        repository.findById(series.id)!.repeatConfig,
+        equals(before.repeatConfig),
+      );
+    },
+  );
+
+  test('batch organization rejects mixed series and occurrence selections', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final target = repository.createProject(name: '目标');
+    final series = repository.createTask(
+      TaskDraft(
+        title: '混合选择',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 4),
+      ),
+    );
+    final before = repository.findById(series.id)!;
+
+    expect(
+      () => repository.moveTasksToProjectWithUndo([
+        (id: series.id, occurrenceDate: null),
+        (id: series.id, occurrenceDate: isoDate(today)),
+      ], target.id),
+      throwsA(isA<TaskValidationException>()),
+    );
+    expect(
+      () => repository.rescheduleTasksWithUndo([
+        (id: series.id, occurrenceDate: null),
+        (id: series.id, occurrenceDate: isoDate(today)),
+      ], addCalendarDays(today, 1)),
+      throwsA(isA<TaskValidationException>()),
+    );
+    final stored = repository.findById(series.id)!;
+    expect(stored.projectId, before.projectId);
+    expect(stored.dueDate, before.dueDate);
+    expect(stored.repeatConfig, equals(before.repeatConfig));
+  });
+
+  test('occurrence completion blocks an old organization undo', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final date = isoDate(today);
+    final target = repository.createProject(name: '目标');
+    final series = repository.createTask(
+      TaskDraft(
+        title: '完成后撤销',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 4),
+      ),
+    );
+    final result = repository.moveTasksToProjectWithUndo([
+      (id: series.id, occurrenceDate: date),
+    ], target.id);
+    expect(result.changed, 1);
+    repository.setOccurrenceCompleted(series.id, date, true);
+
+    expect(repository.undoTaskOrganization(result.undo), 0);
+    final stored = repository.findById(series.id)!;
+    expect(stored.completedOccurrences, contains(date));
+    final occurrence = RecurrenceProjector.occurrenceAt(stored, today)!;
+    expect(occurrence.projectId, target.id);
+    expect(occurrence.completed, isTrue);
   });
 
   test('board column sync status reports pending and conflicted edits', () {
