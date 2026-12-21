@@ -193,26 +193,38 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       for (final category in store.categories) category.id,
     };
     final validProjects = {for (final project in store.projects) project.id};
-    final validTags = {
-      for (final tag in organizer.tags)
-        if (!tag.deleted) tag.id,
-    };
     final nextCategories = _categoryIds.intersection(validCategories);
     final nextProject = _projectId == '全部' || validProjects.contains(_projectId)
         ? _projectId
         : '全部';
-    final nextTag = _tagId == '全部' || validTags.contains(_tagId)
-        ? _tagId
+    final droppedProject = nextProject != _projectId;
+    var nextTag = _tagId;
+    if (nextTag != '全部') {
+      final tag = organizer.tags
+          .where((tag) => !tag.deleted && tag.id == nextTag)
+          .firstOrNull;
+      if (tag == null ||
+          droppedProject ||
+          (nextProject != '全部' && tag.projectId != nextProject)) {
+        nextTag = '全部';
+      }
+    }
+    final nextPriority =
+        _priority == '全部' ||
+            TaskPriority.values.any((item) => item.wireValue == _priority)
+        ? _priority
         : '全部';
     if (nextCategories.length != _categoryIds.length ||
         nextProject != _projectId ||
-        nextTag != _tagId) {
+        nextTag != _tagId ||
+        nextPriority != _priority) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
           _categoryIds = nextCategories;
           _projectId = nextProject;
           _tagId = nextTag;
+          _priority = nextPriority;
         });
         _persistFilter();
       });

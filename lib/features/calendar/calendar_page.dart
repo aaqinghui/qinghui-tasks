@@ -158,21 +158,31 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
-    var preferences = ref.watch(appPreferencesProvider);
-    if (preferences.calendarProjectId != '全部' &&
-        !store.projects.any(
-          (project) => project.id == preferences.calendarProjectId,
-        )) {
-      preferences = preferences.copyWith(
-        calendarProjectId: '全部',
-        calendarTagId: '全部',
-      );
-    }
-    if (preferences.calendarTagId != '全部' &&
-        !organizer.tags.any(
-          (tag) => !tag.deleted && tag.id == preferences.calendarTagId,
-        )) {
-      preferences = preferences.copyWith(calendarTagId: '全部');
+    final rawPreferences = ref.watch(appPreferencesProvider);
+    final preferences = _normalizeCalendarFilters(
+      rawPreferences,
+      store,
+      organizer,
+    );
+    if (!_sameCalendarFilter(rawPreferences, preferences)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final latest = ref.read(appPreferencesProvider);
+        final normalized = _normalizeCalendarFilters(
+          latest,
+          ref.read(taskControllerProvider),
+          ref.read(organizerControllerProvider),
+        );
+        if (_sameCalendarFilter(latest, normalized)) return;
+        ref
+            .read(appPreferencesProvider.notifier)
+            .setCalendarFilter(
+              categoryIds: normalized.calendarCategoryIds.toSet(),
+              projectId: normalized.calendarProjectId,
+              tagId: normalized.calendarTagId,
+              priority: normalized.calendarPriority,
+            );
+      });
     }
     _events = ref.watch(externalEventsProvider).events;
     final today = dateOnly(DateTime.now());

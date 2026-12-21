@@ -4,6 +4,66 @@
 part of 'calendar_page.dart';
 
 extension _CalendarFilters on _CalendarPageState {
+  AppPreferences _normalizeCalendarFilters(
+    AppPreferences preferences,
+    TaskStoreState store,
+    OrganizerStoreState organizer,
+  ) {
+    final validCategories = {
+      for (final category in store.categories) category.id,
+    };
+    final activeProjects = {for (final project in store.projects) project.id};
+    final projectId =
+        preferences.calendarProjectId == '全部' ||
+            activeProjects.contains(preferences.calendarProjectId)
+        ? preferences.calendarProjectId
+        : '全部';
+    final droppedProject = projectId != preferences.calendarProjectId;
+    var tagId = preferences.calendarTagId;
+    if (tagId != '全部') {
+      final tag = organizer.tags
+          .where((tag) => !tag.deleted && tag.id == tagId)
+          .firstOrNull;
+      if (tag == null ||
+          droppedProject ||
+          (projectId != '全部' && tag.projectId != projectId)) {
+        tagId = '全部';
+      }
+    }
+    final categories =
+        preferences.calendarCategoryIds
+            .where(validCategories.contains)
+            .toList(growable: false)
+          ..sort();
+    final priority =
+        preferences.calendarPriority == '全部' ||
+            TaskPriority.values.any(
+              (item) => item.wireValue == preferences.calendarPriority,
+            )
+        ? preferences.calendarPriority
+        : '全部';
+    return preferences.copyWith(
+      calendarCategoryIds: categories,
+      calendarProjectId: projectId,
+      calendarTagId: tagId,
+      calendarPriority: priority,
+    );
+  }
+
+  bool _sameCalendarFilter(AppPreferences left, AppPreferences right) {
+    if (left.calendarCategoryIds.length != right.calendarCategoryIds.length) {
+      return false;
+    }
+    for (var index = 0; index < left.calendarCategoryIds.length; index++) {
+      if (left.calendarCategoryIds[index] != right.calendarCategoryIds[index]) {
+        return false;
+      }
+    }
+    return left.calendarProjectId == right.calendarProjectId &&
+        left.calendarTagId == right.calendarTagId &&
+        left.calendarPriority == right.calendarPriority;
+  }
+
   Future<void> _showCalendarFilterSheet(BuildContext context) async {
     final store = ref.read(taskControllerProvider);
     final organizer = ref.read(organizerControllerProvider);

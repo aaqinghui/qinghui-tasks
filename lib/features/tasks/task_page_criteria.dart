@@ -39,34 +39,42 @@ extension _TaskPageCriteria on _TaskPageState {
     TaskStoreState store,
     OrganizerStoreState organizer,
   ) {
-    final projects = {
-      for (final project in [...store.projects, ...store.archivedProjects])
-        project.id,
-    };
+    final projects = {for (final project in store.projects) project.id};
     final categories = {for (final category in store.categories) category.id};
-    final tags = {
-      for (final tag in organizer.tags)
-        if (!tag.deleted) tag.id,
-    };
     final projectId =
         value.projectId == TaskFilterCriteria.all ||
             projects.contains(value.projectId)
         ? value.projectId
         : TaskFilterCriteria.all;
+    final droppedProject = projectId != value.projectId;
     final categoryId =
         value.categoryId == TaskFilterCriteria.all ||
             categories.contains(value.categoryId)
         ? value.categoryId
         : TaskFilterCriteria.all;
+    final tag = value.tagId == TaskFilterCriteria.all
+        ? null
+        : organizer.tags
+              .where((tag) => !tag.deleted && tag.id == value.tagId)
+              .firstOrNull;
     final tagId =
-        value.tagId == TaskFilterCriteria.all || tags.contains(value.tagId)
+        value.tagId == TaskFilterCriteria.all ||
+            (tag != null &&
+                !droppedProject &&
+                (projectId == TaskFilterCriteria.all ||
+                    tag.projectId == projectId))
         ? value.tagId
+        : TaskFilterCriteria.all;
+    final priority =
+        value.priority == TaskFilterCriteria.all ||
+            TaskPriority.values.any((item) => item.wireValue == value.priority)
+        ? value.priority
         : TaskFilterCriteria.all;
     return TaskFilterCriteria(
       projectId: projectId,
       categoryId: categoryId,
       tagId: tagId,
-      priority: value.priority,
+      priority: priority,
       dateScope: value.dateScope,
       includeCompleted: value.includeCompleted,
     );
