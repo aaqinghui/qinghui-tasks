@@ -57,67 +57,14 @@ extension _CalendarYearAgendaViews on _CalendarPageState {
     BuildContext context, {
     required TaskStoreState store,
     required DateTime today,
-    required Map<DateTime, List<Task>> tasksByDate,
+    required List<Task> tasks,
+    required CompletedDisplayMode completedMode,
     required Map<String, String> tagNames,
   }) {
-    final palette = QhPalette.of(context);
     final start = dateOnly(_selectedDate);
     final end = addCalendarDays(start, 6);
     final days = List.generate(7, (index) => addCalendarDays(start, index));
-    final eventsByDate = _eventsByDate(start, end);
-    final dates = <DateTime>{
-      ...tasksByDate.keys.where(
-        (date) => !date.isBefore(start) && !date.isAfter(end),
-      ),
-      ...eventsByDate.keys,
-    }.toList()..sort();
-    final children = <Widget>[];
-    for (final date in dates) {
-      final dayTasks = tasksByDate[date] ?? const <Task>[];
-      final dayEvents = eventsByDate[date] ?? const <ExternalEvent>[];
-      if (dayTasks.isEmpty && dayEvents.isEmpty) continue;
-      children.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            QhSpacing.md,
-            QhSpacing.sm,
-            QhSpacing.md,
-            QhSpacing.xs,
-          ),
-          child: Text(
-            calendarAgendaDateLabel(date, today),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: date.isBefore(today) ? palette.highRed : palette.ink,
-            ),
-          ),
-        ),
-      );
-      if (dayTasks.isNotEmpty) {
-        children.add(
-          _CalendarTaskCard(
-            tasks: dayTasks,
-            store: store,
-            today: today,
-            showDate: false,
-            tagNames: tagNames,
-            margin: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-          ),
-        );
-      }
-      for (final event in dayEvents) {
-        children.add(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              QhSpacing.xs,
-              QhSpacing.md,
-              QhSpacing.xs,
-            ),
-            child: _ExternalEventCard(event: event),
-          ),
-        );
-      }
-    }
+    final tasksByDate = _tasksByDate(start, end, tasks: tasks);
     return Column(
       children: [
         _CalendarDateStrip(
@@ -132,16 +79,19 @@ extension _CalendarYearAgendaViews on _CalendarPageState {
           onSwipeRange: _shiftPeriod,
         ),
         Expanded(
-          child: dates.isEmpty
-              ? const QhEmptyState(
-                  icon: Symbols.event_note_rounded,
-                  title: '这一周没有日程',
-                  message: '给任务设置日期后，会出现在这里。',
-                )
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 112),
-                  children: children,
-                ),
+          child: _CalendarAgendaList(
+            key: ValueKey('agenda-${isoDate(start)}'),
+            tasks: tasks,
+            events: _events,
+            rangeStart: start,
+            rangeEnd: end,
+            today: today,
+            store: store,
+            tagNames: tagNames,
+            completedMode: completedMode,
+            emptyTitle: '这一周没有日程',
+            emptyMessage: '给任务设置日期后，会出现在这里。',
+          ),
         ),
       ],
     );

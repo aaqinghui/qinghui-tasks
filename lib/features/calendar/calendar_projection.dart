@@ -132,33 +132,4 @@ extension _CalendarProjection on _CalendarPageState {
     final map = _tasksByDate(normalized, normalized, tasks: tasks);
     return map[normalized] ?? const <Task>[];
   }
-
-  Map<DateTime, List<ExternalEvent>> _eventsByDate(
-    DateTime start,
-    DateTime end,
-  ) {
-    final rangeStart = dateOnly(start);
-    final rangeEnd = dateOnly(end);
-    final map = <DateTime, List<ExternalEvent>>{};
-    for (final event in _events) {
-      var day = dateOnly(event.startDate);
-      final last = dateOnly(event.endDate);
-      if (last.isBefore(rangeStart) || day.isAfter(rangeEnd)) continue;
-      if (day.isBefore(rangeStart)) day = rangeStart;
-      final stop = last.isAfter(rangeEnd) ? rangeEnd : last;
-      while (!day.isAfter(stop)) {
-        (map[day] ??= []).add(event);
-        day = addCalendarDays(day, 1);
-      }
-    }
-    for (final list in map.values) {
-      list.sort((left, right) {
-        final time = (left.startTimeMinutes ?? 1440).compareTo(
-          right.startTimeMinutes ?? 1440,
-        );
-        return time != 0 ? time : left.title.compareTo(right.title);
-      });
-    }
-    return map;
-  }
 }

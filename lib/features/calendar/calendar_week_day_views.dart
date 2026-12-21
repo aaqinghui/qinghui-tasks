@@ -12,22 +12,17 @@ extension _CalendarWeekDayViews on _CalendarPageState {
   }) {
     final preferences = ref.watch(appPreferencesProvider);
     final monday = addCalendarDays(_selectedDate, -(_selectedDate.weekday - 1));
+    final sunday = addCalendarDays(monday, 6);
     final days = List.generate(7, (index) => addCalendarDays(monday, index));
     final tasks = _projectedTasks(
       store: store,
       preferences: preferences,
       start: monday,
-      end: addCalendarDays(monday, 6),
+      end: sunday,
       tagNames: tagNames,
       maxPerTask: 64,
     );
-    final byDate = _tasksByDate(
-      monday,
-      addCalendarDays(monday, 6),
-      tasks: tasks,
-    );
-    final eventsByDate = _eventsByDate(monday, addCalendarDays(monday, 6));
-    final palette = QhPalette.of(context);
+    final byDate = _tasksByDate(monday, sunday, tasks: tasks);
     return Column(
       children: [
         _CalendarDateStrip(
@@ -42,78 +37,20 @@ extension _CalendarWeekDayViews on _CalendarPageState {
           onSwipeRange: _shiftPeriod,
         ),
         Expanded(
-          child: tasks.isEmpty && eventsByDate.isEmpty
-              ? const QhEmptyState(
-                  icon: Symbols.event_note_rounded,
-                  title: '这段时间没有安排',
-                )
-              : ListView(
-                  padding: const EdgeInsets.only(
-                    top: QhSpacing.xs,
-                    bottom: 112,
-                  ),
-                  children: [
-                    for (final day in days)
-                      if ((byDate[dateOnly(day)] ?? const []).isNotEmpty ||
-                          (eventsByDate[dateOnly(day)] ?? const [])
-                              .isNotEmpty) ...[
-                        QhGroupHeading(
-                          title: calendarAgendaDateLabel(day, today),
-                          count:
-                              (byDate[dateOnly(day)] ?? const []).length +
-                              (eventsByDate[dateOnly(day)] ?? const []).length,
-                          dotColor: palette.primary,
-                        ),
-                        if ((byDate[dateOnly(day)] ?? const []).isNotEmpty)
-                          QhSectionCard(
-                            showDividers: false,
-                            children: [
-                              for (final task in byDate[dateOnly(day)]!)
-                                TaskRow(
-                                  task: task,
-                                  category: store.category(task.categoryId),
-                                  today: today,
-                                  tagNames: tagNames,
-                                  groupDate: isoDate(day),
-                                  onTap: () => showTaskEntry(context, task),
-                                  onToggle: () {
-                                    if (task.occurrenceDate == null) {
-                                      ref
-                                          .read(taskControllerProvider.notifier)
-                                          .setCompleted(
-                                            task.id,
-                                            !task.completed,
-                                          );
-                                    } else {
-                                      ref
-                                          .read(taskControllerProvider.notifier)
-                                          .setOccurrenceCompleted(
-                                            task.id,
-                                            task.occurrenceDate!,
-                                            !task.completed,
-                                          );
-                                    }
-                                  },
-                                  onLongPress: () =>
-                                      showTaskEntry(context, task),
-                                ),
-                            ],
-                          ),
-                        for (final event
-                            in eventsByDate[dateOnly(day)] ??
-                                const <ExternalEvent>[])
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              QhSpacing.md,
-                              QhSpacing.xs,
-                              QhSpacing.md,
-                              QhSpacing.xs,
-                            ),
-                            child: _ExternalEventCard(event: event),
-                          ),
-                      ],
-                  ],
-                ),
+          child: _CalendarAgendaList(
+            key: ValueKey('week-list-${isoDate(monday)}'),
+            expansionResetKey: isoDate(_selectedDate),
+            tasks: tasks,
+            events: _events,
+            rangeStart: monday,
+            rangeEnd: sunday,
+            today: today,
+            store: store,
+            tagNames: tagNames,
+            completedMode: preferences.completedMode,
+            emptyTitle: '这段时间没有安排',
+            emptyMessage: '',
+          ),
         ),
       ],
     );

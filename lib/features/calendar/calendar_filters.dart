@@ -43,6 +43,7 @@ extension _CalendarFilters on _CalendarPageState {
               bottom: MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: ConstrainedBox(
+              key: const ValueKey('calendar-filter-sheet-root'),
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * 0.84,
               ),
@@ -56,19 +57,34 @@ extension _CalendarFilters on _CalendarPageState {
                       QhSpacing.xs,
                       QhSpacing.xs,
                     ),
-                    child: Row(
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: Text(
-                            '筛选',
-                            style: Theme.of(context).textTheme.titleLarge,
+                        Container(
+                          width: QhControl.sheetHandleWidth,
+                          height: QhControl.sheetHandleHeight,
+                          decoration: BoxDecoration(
+                            color: palette.line,
+                            borderRadius: BorderRadius.circular(
+                              QhControl.sheetHandleHeight / 2,
+                            ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: '关闭筛选',
-                          autofocus: true,
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                          icon: const Icon(Symbols.close_rounded),
+                        const SizedBox(height: QhSpacing.xs),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '筛选',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '关闭筛选',
+                              autofocus: true,
+                              onPressed: () => Navigator.of(sheetContext).pop(),
+                              icon: const Icon(Symbols.close_rounded),
+                            ),
+                          ],
                         ),
                       ],
                     ),

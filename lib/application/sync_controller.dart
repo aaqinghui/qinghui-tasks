@@ -165,6 +165,19 @@ class SyncController extends Notifier<SyncViewState> {
     );
   }
 
+  void expireSession(String message) {
+    _sessionGeneration++;
+    _repository.recordSyncError(message);
+    state = state.copyWith(
+      clearToken: true,
+      workspaceId: '',
+      syncing: false,
+      message: '',
+      error: message,
+      syncState: _repository.readSyncState(),
+    );
+  }
+
   void resolveConflictWithServer(int conflictId) {
     try {
       _repository.resolveConflictWithServer(conflictId);

@@ -289,9 +289,9 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 ### R-P2-14 日历页头、筛选表、列表排序与外部拉取范围
 
-- 证据：`lib/features/calendar/calendar_page.dart`、`lib/application/external_calendar_controller.dart`；旧端 `QhCalendarPageHeader.kt`、`CalendarFilterSheet.kt`、`QhCalendarListView.kt`、`MainActivity.kt`。
+- 证据：`lib/features/calendar/calendar_page.dart`、`lib/features/calendar/calendar_agenda_task_card.dart`、`lib/features/calendar/calendar_filters.dart`、`lib/application/external_calendar_controller.dart`；旧端 `QhCalendarPageHeader.kt`、`CalendarFilterSheet.kt`、`QhCalendarListView.kt`、`MainActivity.kt`。
 - 动作：200% 字号页头改紧凑/分行；去掉筛选页多余横幅，对齐排序/首焦/最大高度；列表按日期合并并分离已完成；外部日历按可见范围拉取；投影缓存/异步化。
-- 状态：待修｜本轮修（性能缓存后续）
+- 状态：源码与主机/Widget 回归已核对。200% 字号页头使用紧凑两行布局；筛选弹层补齐把手并保持关闭首焦、0.84 最大高度与偏好排序；列表/周列表按日期卡片合并任务与只读外部日程并按时间排序（含仅结束时间回退），已完成任务独立分区并支持展开/折叠/隐藏，周内换日保留滚动位置并重置展开状态；外部日程按可见范围拉取，请求在途时保留最新可见范围与强制刷新并在结束后补拉，返回已覆盖范围、失败/401 会话失效与工作区切换均处理，缓存按会话代次隔离清理。全量 Flutter 实际 366 项通过；未做设备验收。投影缓存/异步化仍按台账后置。
 
 ### R-P2-15 看板状态条、未知列名称与移动对话框
 

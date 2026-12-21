@@ -311,7 +311,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           context,
           store: store,
           today: today,
-          tasksByDate: tasksByDate,
+          tasks: rangeTasks,
+          completedMode: preferences.completedMode,
           tagNames: tagNames,
         ),
       };

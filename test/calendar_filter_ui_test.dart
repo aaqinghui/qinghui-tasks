@@ -71,6 +71,96 @@ void main() {
     expect(preferences.getStringList('calendar.filter_categories'), isNull);
   });
 
+  testWidgets('calendar filter sheet keeps focus and capped height at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    repository.createTask(TaskDraft(title: '筛选弹层任务', dueDate: DateTime.now()));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('日历视图与更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('calendar-filter-menu-item')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final root = find.byKey(const ValueKey('calendar-filter-sheet-root'));
+    expect(root, findsOneWidget);
+    expect(tester.getSize(root).height, lessThanOrEqualTo(844 * 0.84 + 1));
+    final focus = FocusManager.instance.primaryFocus;
+    expect(focus, isNotNull);
+    expect(
+      focus!.context?.findAncestorWidgetOfExactType<IconButton>()?.tooltip,
+      '关闭筛选',
+    );
+  });
+
+  testWidgets('calendar filter sheet keeps focus and capped height at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    repository.createTask(TaskDraft(title: '筛选弹层任务', dueDate: DateTime.now()));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('日历视图与更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('calendar-filter-menu-item')));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final root = find.byKey(const ValueKey('calendar-filter-sheet-root'));
+    expect(root, findsOneWidget);
+    expect(tester.getSize(root).height, lessThanOrEqualTo(844 * 0.84 + 1));
+    final focus = FocusManager.instance.primaryFocus;
+    expect(focus, isNotNull);
+    expect(
+      focus!.context?.findAncestorWidgetOfExactType<IconButton>()?.tooltip,
+      '关闭筛选',
+    );
+  });
+
   testWidgets('calendar filter sheet persists and applies priority filters', (
     tester,
   ) async {
