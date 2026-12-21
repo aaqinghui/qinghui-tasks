@@ -73,7 +73,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
     final projects = widget.store.projects;
     final categories = widget.store.categories;
     final actionsAtTop =
-        QhAppearanceScope.layoutOf(context, 'actions') == 'top';
+        QhAppearanceScope.layoutOf(context, 'actions', page: 'matrix') == 'top';
     Widget footer() {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -119,176 +119,181 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
       );
     }
 
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.84,
-        child: Column(
-          children: [
-            const SizedBox(height: QhSpacing.xs),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: palette.line,
-                borderRadius: BorderRadius.circular(2),
+    return QhAppearancePage(
+      page: 'matrix',
+      child: SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.84,
+          child: Column(
+            children: [
+              const SizedBox(height: QhSpacing.xs),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: palette.line,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.lg,
-                QhSpacing.xs,
-                QhSpacing.xs,
-                QhSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭筛选',
-                    autofocus: true,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Symbols.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: palette.line),
-            if (actionsAtTop) footer(),
-            Expanded(
-              child: SingleChildScrollView(
+              Padding(
                 padding: const EdgeInsets.fromLTRB(
                   QhSpacing.lg,
-                  QhSpacing.md,
-                  QhSpacing.lg,
-                  QhSpacing.md,
+                  QhSpacing.xs,
+                  QhSpacing.xs,
+                  QhSpacing.xs,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Row(
                   children: [
-                    if (widget.allowProject && !widget.inboxOnly) ...[
-                      QhFilterSection(
-                        title: '清单',
-                        children: [
-                          ChoiceChip(
-                            label: const Text('全部'),
-                            selected: _projectId == TaskFilterCriteria.all,
-                            onSelected: (_) => setState(() {
-                              _projectId = TaskFilterCriteria.all;
-                              _tagId = TaskFilterCriteria.all;
-                            }),
-                          ),
-                          for (final project in projects)
-                            ChoiceChip(
-                              label: Text(project.name),
-                              selected: _projectId == project.id,
-                              onSelected: (_) => setState(() {
-                                _projectId = project.id;
-                                if (_tagId != TaskFilterCriteria.all &&
-                                    !widget.organizer.tags.any(
-                                      (tag) =>
-                                          tag.id == _tagId &&
-                                          tag.projectId == project.id,
-                                    )) {
-                                  _tagId = TaskFilterCriteria.all;
-                                }
-                              }),
-                            ),
-                        ],
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      const SizedBox(height: 14),
-                    ],
-                    if (widget.fixedCategoryId == null) ...[
-                      QhFilterSection(
-                        title: '分类',
-                        children: [
-                          ChoiceChip(
-                            label: const Text('全部'),
-                            selected: _categoryId == TaskFilterCriteria.all,
-                            onSelected: (_) => setState(
-                              () => _categoryId = TaskFilterCriteria.all,
-                            ),
-                          ),
-                          for (final category in categories)
-                            ChoiceChip(
-                              avatar: Text(category.icon),
-                              label: Text(category.name),
-                              selected: _categoryId == category.id,
-                              onSelected: (_) =>
-                                  setState(() => _categoryId = category.id),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-                    QhFilterSection(
-                      title: '标签',
-                      children: [
-                        ChoiceChip(
-                          label: const Text('全部'),
-                          selected: _tagId == TaskFilterCriteria.all,
-                          onSelected: (_) =>
-                              setState(() => _tagId = TaskFilterCriteria.all),
-                        ),
-                        for (final tag in tags)
-                          ChoiceChip(
-                            label: Text('#${tag.name}'),
-                            selected: _tagId == tag.id,
-                            onSelected: (_) => setState(() => _tagId = tag.id),
-                          ),
-                      ],
                     ),
-                    const SizedBox(height: 14),
-                    QhFilterSection(
-                      title: '优先级',
-                      children: [
-                        ChoiceChip(
-                          label: const Text('全部'),
-                          selected: _priority == TaskFilterCriteria.all,
-                          onSelected: (_) => setState(
-                            () => _priority = TaskFilterCriteria.all,
-                          ),
-                        ),
-                        for (final priority in TaskPriority.values)
-                          ChoiceChip(
-                            label: Text(priority.label),
-                            selected: _priority == priority.wireValue,
-                            onSelected: (_) =>
-                                setState(() => _priority = priority.wireValue),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    QhFilterSection(
-                      title: '日期',
-                      children: [
-                        for (final scope in TaskFilterDateScope.values)
-                          ChoiceChip(
-                            label: Text(scope.label),
-                            selected: _dateScope == scope,
-                            onSelected: (_) =>
-                                setState(() => _dateScope = scope),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: QhSpacing.xs),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('显示已完成'),
-                      value: _includeCompleted,
-                      onChanged: (value) =>
-                          setState(() => _includeCompleted = value),
+                    IconButton(
+                      tooltip: '关闭筛选',
+                      autofocus: true,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Symbols.close_rounded),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (!actionsAtTop) footer(),
-          ],
+              Divider(height: 1, color: palette.line),
+              if (actionsAtTop) footer(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.lg,
+                    QhSpacing.md,
+                    QhSpacing.lg,
+                    QhSpacing.md,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.allowProject && !widget.inboxOnly) ...[
+                        QhFilterSection(
+                          title: '清单',
+                          children: [
+                            ChoiceChip(
+                              label: const Text('全部'),
+                              selected: _projectId == TaskFilterCriteria.all,
+                              onSelected: (_) => setState(() {
+                                _projectId = TaskFilterCriteria.all;
+                                _tagId = TaskFilterCriteria.all;
+                              }),
+                            ),
+                            for (final project in projects)
+                              ChoiceChip(
+                                label: Text(project.name),
+                                selected: _projectId == project.id,
+                                onSelected: (_) => setState(() {
+                                  _projectId = project.id;
+                                  if (_tagId != TaskFilterCriteria.all &&
+                                      !widget.organizer.tags.any(
+                                        (tag) =>
+                                            tag.id == _tagId &&
+                                            tag.projectId == project.id,
+                                      )) {
+                                    _tagId = TaskFilterCriteria.all;
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (widget.fixedCategoryId == null) ...[
+                        QhFilterSection(
+                          title: '分类',
+                          children: [
+                            ChoiceChip(
+                              label: const Text('全部'),
+                              selected: _categoryId == TaskFilterCriteria.all,
+                              onSelected: (_) => setState(
+                                () => _categoryId = TaskFilterCriteria.all,
+                              ),
+                            ),
+                            for (final category in categories)
+                              ChoiceChip(
+                                avatar: Text(category.icon),
+                                label: Text(category.name),
+                                selected: _categoryId == category.id,
+                                onSelected: (_) =>
+                                    setState(() => _categoryId = category.id),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      QhFilterSection(
+                        title: '标签',
+                        children: [
+                          ChoiceChip(
+                            label: const Text('全部'),
+                            selected: _tagId == TaskFilterCriteria.all,
+                            onSelected: (_) =>
+                                setState(() => _tagId = TaskFilterCriteria.all),
+                          ),
+                          for (final tag in tags)
+                            ChoiceChip(
+                              label: Text('#${tag.name}'),
+                              selected: _tagId == tag.id,
+                              onSelected: (_) =>
+                                  setState(() => _tagId = tag.id),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      QhFilterSection(
+                        title: '优先级',
+                        children: [
+                          ChoiceChip(
+                            label: const Text('全部'),
+                            selected: _priority == TaskFilterCriteria.all,
+                            onSelected: (_) => setState(
+                              () => _priority = TaskFilterCriteria.all,
+                            ),
+                          ),
+                          for (final priority in TaskPriority.values)
+                            ChoiceChip(
+                              label: Text(priority.label),
+                              selected: _priority == priority.wireValue,
+                              onSelected: (_) => setState(
+                                () => _priority = priority.wireValue,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      QhFilterSection(
+                        title: '日期',
+                        children: [
+                          for (final scope in TaskFilterDateScope.values)
+                            ChoiceChip(
+                              label: Text(scope.label),
+                              selected: _dateScope == scope,
+                              onSelected: (_) =>
+                                  setState(() => _dateScope = scope),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('显示已完成'),
+                        value: _includeCompleted,
+                        onChanged: (value) =>
+                            setState(() => _includeCompleted = value),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!actionsAtTop) footer(),
+            ],
+          ),
         ),
       ),
     );

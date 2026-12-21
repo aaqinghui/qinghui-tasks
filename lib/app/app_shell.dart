@@ -48,6 +48,19 @@ class _AppShellState extends ConsumerState<AppShell> {
         ? const [MainTab.tasks]
         : preferences.mainTabs;
     final activeTab = ref.watch(mainTabProvider);
+    final taskLocation = ref.watch(taskLocationProvider);
+    final scenePage = switch (activeTab) {
+      MainTab.tasks => switch (taskLocation.view) {
+        TaskView.today => 'today',
+        TaskView.inbox => 'inbox',
+        TaskView.upcoming => 'upcoming',
+        _ => 'work',
+      },
+      MainTab.matrix => 'matrix',
+      MainTab.calendar => 'calendar',
+      MainTab.mine => 'settings',
+      MainTab.assistant => 'assistant',
+    };
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final searchActive = ref.watch(searchOverlayActiveProvider);
     final calendarExpanded = ref.watch(calendarExpandedActiveProvider);
@@ -222,15 +235,18 @@ class _AppShellState extends ConsumerState<AppShell> {
             ? const _TaskSelectionBar()
             : keyboardVisible || fullScreenSettings || visibleTabs.length <= 1
             ? null
-            : QhBottomBar(
-                tabs: visibleTabs,
-                selected: activeTab,
-                onSelected: (tab) {
-                  if (tab == MainTab.mine) {
-                    ref.read(profileRootProvider.notifier).selectProfile();
-                  }
-                  ref.read(mainTabProvider.notifier).select(tab);
-                },
+            : QhAppearancePage(
+                page: scenePage,
+                child: QhBottomBar(
+                  tabs: visibleTabs,
+                  selected: activeTab,
+                  onSelected: (tab) {
+                    if (tab == MainTab.mine) {
+                      ref.read(profileRootProvider.notifier).selectProfile();
+                    }
+                    ref.read(mainTabProvider.notifier).select(tab);
+                  },
+                ),
               ),
       ),
     );

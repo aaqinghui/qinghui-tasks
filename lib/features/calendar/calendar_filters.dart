@@ -98,237 +98,257 @@ extension _CalendarFilters on _CalendarPageState {
           }
           final palette = QhPalette.of(context);
           final filterOrder = QhAppearanceScope.orderOf(context, 'filter');
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: ConstrainedBox(
-              key: const ValueKey('calendar-filter-sheet-root'),
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.84,
+          final actionsAtTop =
+              QhAppearanceScope.layoutOf(
+                context,
+                'actions',
+                page: 'calendar',
+              ) ==
+              'top';
+          final footer = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Divider(height: 1, color: palette.line),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  QhSpacing.md,
+                  QhSpacing.xs,
+                  QhSpacing.md,
+                  QhSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    TextButton(
+                      key: const ValueKey('calendar-filter-clear'),
+                      onPressed: () => setSheetState(() {
+                        selectedCategories = <String>{};
+                        selectedProject = '全部';
+                        selectedTag = '全部';
+                        selectedPriority = '全部';
+                      }),
+                      child: const Text('清除筛选'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      key: const ValueKey('calendar-filter-apply'),
+                      onPressed: () => Navigator.of(sheetContext).pop(true),
+                      child: const Text('应用'),
+                    ),
+                  ],
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.lg,
-                      QhSpacing.sm,
-                      QhSpacing.xs,
-                      QhSpacing.xs,
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: QhControl.sheetHandleWidth,
-                          height: QhControl.sheetHandleHeight,
-                          decoration: BoxDecoration(
-                            color: palette.line,
-                            borderRadius: BorderRadius.circular(
-                              QhControl.sheetHandleHeight / 2,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: QhSpacing.xs),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '筛选',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '关闭筛选',
-                              autofocus: true,
-                              onPressed: () => Navigator.of(sheetContext).pop(),
-                              icon: const Icon(Symbols.close_rounded),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, color: palette.line),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
+            ],
+          );
+          return QhAppearancePage(
+            page: 'calendar',
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: ConstrainedBox(
+                key: const ValueKey('calendar-filter-sheet-root'),
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.84,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
                       padding: const EdgeInsets.fromLTRB(
                         QhSpacing.lg,
-                        QhSpacing.md,
-                        QhSpacing.lg,
-                        QhSpacing.md,
+                        QhSpacing.sm,
+                        QhSpacing.xs,
+                        QhSpacing.xs,
                       ),
-                      children: [
-                        QhFilterSection(
-                          title: '来源/分类',
-                          children: [
-                            ChoiceChip(
-                              key: const ValueKey('calendar-filter-all'),
-                              label: const Text('全部来源'),
-                              selected: selectedCategories.isEmpty,
-                              onSelected: (_) => setSheetState(
-                                () => selectedCategories = <String>{},
+                      child: Column(
+                        children: [
+                          Container(
+                            width: QhControl.sheetHandleWidth,
+                            height: QhControl.sheetHandleHeight,
+                            decoration: BoxDecoration(
+                              color: palette.line,
+                              borderRadius: BorderRadius.circular(
+                                QhControl.sheetHandleHeight / 2,
                               ),
                             ),
-                            for (final category in categories)
-                              ChoiceChip(
-                                key: ValueKey(
-                                  'calendar-filter-category-${category.id}',
+                          ),
+                          const SizedBox(height: QhSpacing.xs),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '筛选',
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                                avatar: Text(category.icon),
-                                label: Text(category.name),
-                                selected: selectedCategories.contains(
-                                  category.id,
-                                ),
-                                onSelected: (_) {
-                                  final next = {...selectedCategories};
-                                  if (next.contains(category.id)) {
-                                    next.remove(category.id);
-                                  } else {
-                                    next.add(category.id);
-                                  }
-                                  if (categories.isNotEmpty &&
-                                      next.containsAll(
-                                        categories.map((item) => item.id),
-                                      )) {
-                                    next.clear();
-                                  }
-                                  setSheetState(
-                                    () => selectedCategories = next,
-                                  );
-                                },
                               ),
-                          ],
+                              IconButton(
+                                tooltip: '关闭筛选',
+                                autofocus: true,
+                                onPressed: () =>
+                                    Navigator.of(sheetContext).pop(),
+                                icon: const Icon(Symbols.close_rounded),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: palette.line),
+                    if (actionsAtTop) footer,
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(
+                          QhSpacing.lg,
+                          QhSpacing.md,
+                          QhSpacing.lg,
+                          QhSpacing.md,
                         ),
-                        for (final slot in filterOrder) ...[
-                          const SizedBox(height: QhSpacing.md),
-                          switch (slot) {
-                            'project' => QhFilterSection(
-                              title: '清单',
-                              children: [
-                                ChoiceChip(
-                                  key: const ValueKey(
-                                    'calendar-filter-project-all',
-                                  ),
-                                  label: const Text('全部清单'),
-                                  selected: selectedProject == '全部',
-                                  onSelected: (_) => setSheetState(() {
-                                    selectedProject = '全部';
-                                    selectedTag = '全部';
-                                  }),
+                        children: [
+                          QhFilterSection(
+                            title: '来源/分类',
+                            children: [
+                              ChoiceChip(
+                                key: const ValueKey('calendar-filter-all'),
+                                label: const Text('全部来源'),
+                                selected: selectedCategories.isEmpty,
+                                onSelected: (_) => setSheetState(
+                                  () => selectedCategories = <String>{},
                                 ),
-                                for (final project in projects)
-                                  ChoiceChip(
-                                    key: ValueKey(
-                                      'calendar-filter-project-${project.id}',
-                                    ),
-                                    label: Text(project.name),
-                                    selected: selectedProject == project.id,
-                                    onSelected: (_) => setSheetState(() {
-                                      selectedProject = project.id;
-                                      if (selectedTag != '全部' &&
-                                          !allTags.any(
-                                            (tag) =>
-                                                tag.id == selectedTag &&
-                                                tag.projectId == project.id,
-                                          )) {
-                                        selectedTag = '全部';
-                                      }
-                                    }),
+                              ),
+                              for (final category in categories)
+                                ChoiceChip(
+                                  key: ValueKey(
+                                    'calendar-filter-category-${category.id}',
                                   ),
-                              ],
-                            ),
-                            'tag' when projectTags.isNotEmpty =>
-                              QhFilterSection(
-                                title: '标签',
+                                  avatar: Text(category.icon),
+                                  label: Text(category.name),
+                                  selected: selectedCategories.contains(
+                                    category.id,
+                                  ),
+                                  onSelected: (_) {
+                                    final next = {...selectedCategories};
+                                    if (next.contains(category.id)) {
+                                      next.remove(category.id);
+                                    } else {
+                                      next.add(category.id);
+                                    }
+                                    if (categories.isNotEmpty &&
+                                        next.containsAll(
+                                          categories.map((item) => item.id),
+                                        )) {
+                                      next.clear();
+                                    }
+                                    setSheetState(
+                                      () => selectedCategories = next,
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
+                          for (final slot in filterOrder) ...[
+                            const SizedBox(height: QhSpacing.md),
+                            switch (slot) {
+                              'project' => QhFilterSection(
+                                title: '清单',
                                 children: [
                                   ChoiceChip(
                                     key: const ValueKey(
-                                      'calendar-filter-tag-all',
+                                      'calendar-filter-project-all',
                                     ),
-                                    label: const Text('全部标签'),
-                                    selected: selectedTag == '全部',
-                                    onSelected: (_) =>
-                                        setSheetState(() => selectedTag = '全部'),
+                                    label: const Text('全部清单'),
+                                    selected: selectedProject == '全部',
+                                    onSelected: (_) => setSheetState(() {
+                                      selectedProject = '全部';
+                                      selectedTag = '全部';
+                                    }),
                                   ),
-                                  for (final tag in projectTags)
+                                  for (final project in projects)
                                     ChoiceChip(
                                       key: ValueKey(
-                                        'calendar-filter-tag-${tag.id}',
+                                        'calendar-filter-project-${project.id}',
                                       ),
-                                      label: Text('#${tag.name}'),
-                                      selected: selectedTag == tag.id,
+                                      label: Text(project.name),
+                                      selected: selectedProject == project.id,
+                                      onSelected: (_) => setSheetState(() {
+                                        selectedProject = project.id;
+                                        if (selectedTag != '全部' &&
+                                            !allTags.any(
+                                              (tag) =>
+                                                  tag.id == selectedTag &&
+                                                  tag.projectId == project.id,
+                                            )) {
+                                          selectedTag = '全部';
+                                        }
+                                      }),
+                                    ),
+                                ],
+                              ),
+                              'tag' when projectTags.isNotEmpty =>
+                                QhFilterSection(
+                                  title: '标签',
+                                  children: [
+                                    ChoiceChip(
+                                      key: const ValueKey(
+                                        'calendar-filter-tag-all',
+                                      ),
+                                      label: const Text('全部标签'),
+                                      selected: selectedTag == '全部',
                                       onSelected: (_) => setSheetState(
-                                        () => selectedTag = tag.id,
+                                        () => selectedTag = '全部',
+                                      ),
+                                    ),
+                                    for (final tag in projectTags)
+                                      ChoiceChip(
+                                        key: ValueKey(
+                                          'calendar-filter-tag-${tag.id}',
+                                        ),
+                                        label: Text('#${tag.name}'),
+                                        selected: selectedTag == tag.id,
+                                        onSelected: (_) => setSheetState(
+                                          () => selectedTag = tag.id,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              'priority' => QhFilterSection(
+                                title: '优先级',
+                                children: [
+                                  ChoiceChip(
+                                    key: const ValueKey(
+                                      'calendar-filter-priority-all',
+                                    ),
+                                    label: const Text('全部优先级'),
+                                    selected: selectedPriority == '全部',
+                                    onSelected: (_) => setSheetState(
+                                      () => selectedPriority = '全部',
+                                    ),
+                                  ),
+                                  for (final priority in TaskPriority.values)
+                                    ChoiceChip(
+                                      key: ValueKey(
+                                        'calendar-filter-priority-${priority.wireValue}',
+                                      ),
+                                      label: Text(priority.label),
+                                      selected:
+                                          selectedPriority ==
+                                          priority.wireValue,
+                                      onSelected: (_) => setSheetState(
+                                        () => selectedPriority =
+                                            priority.wireValue,
                                       ),
                                     ),
                                 ],
                               ),
-                            'priority' => QhFilterSection(
-                              title: '优先级',
-                              children: [
-                                ChoiceChip(
-                                  key: const ValueKey(
-                                    'calendar-filter-priority-all',
-                                  ),
-                                  label: const Text('全部优先级'),
-                                  selected: selectedPriority == '全部',
-                                  onSelected: (_) => setSheetState(
-                                    () => selectedPriority = '全部',
-                                  ),
-                                ),
-                                for (final priority in TaskPriority.values)
-                                  ChoiceChip(
-                                    key: ValueKey(
-                                      'calendar-filter-priority-${priority.wireValue}',
-                                    ),
-                                    label: Text(priority.label),
-                                    selected:
-                                        selectedPriority == priority.wireValue,
-                                    onSelected: (_) => setSheetState(
-                                      () =>
-                                          selectedPriority = priority.wireValue,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            _ => const SizedBox.shrink(),
-                          },
+                              _ => const SizedBox.shrink(),
+                            },
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  Divider(height: 1, color: palette.line),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.md,
-                      QhSpacing.xs,
-                      QhSpacing.md,
-                      QhSpacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        TextButton(
-                          key: const ValueKey('calendar-filter-clear'),
-                          onPressed: () => setSheetState(() {
-                            selectedCategories = <String>{};
-                            selectedProject = '全部';
-                            selectedTag = '全部';
-                            selectedPriority = '全部';
-                          }),
-                          child: const Text('清除筛选'),
-                        ),
-                        const Spacer(),
-                        FilledButton(
-                          key: const ValueKey('calendar-filter-apply'),
-                          onPressed: () => Navigator.of(sheetContext).pop(true),
-                          child: const Text('应用'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                    if (!actionsAtTop) footer,
+                  ],
+                ),
               ),
             ),
           );

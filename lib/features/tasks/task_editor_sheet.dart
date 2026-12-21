@@ -56,15 +56,18 @@ Future<bool?> showTaskEditor(
     _TaskDetailRoute(
       context: context,
       canExpand: taskId != null,
-      builder: (context) => TaskEditorSheet(
-        taskId: taskId,
-        occurrenceDate: occurrenceDate,
-        initialDate: initialDate,
-        initialDueTimeMinutes: initialDueTimeMinutes,
-        initialProjectId: initialProjectId,
-        initialTitle: initialTitle,
-        initialNote: initialNote,
-        initialDraft: initialDraft,
+      builder: (context) => QhAppearancePage(
+        page: 'editor',
+        child: TaskEditorSheet(
+          taskId: taskId,
+          occurrenceDate: occurrenceDate,
+          initialDate: initialDate,
+          initialDueTimeMinutes: initialDueTimeMinutes,
+          initialProjectId: initialProjectId,
+          initialTitle: initialTitle,
+          initialNote: initialNote,
+          initialDraft: initialDraft,
+        ),
       ),
     ),
   );

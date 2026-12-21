@@ -92,7 +92,9 @@ class QhSearchScopeLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
-    final inline = QhAppearanceScope.layoutOf(context, 'search') == 'inline';
+    final inline =
+        QhAppearanceScope.layoutOf(context, 'search', page: 'search') ==
+        'inline';
     return LayoutBuilder(
       builder: (context, constraints) {
         if (inline && !largeFont && constraints.maxWidth >= 380) {

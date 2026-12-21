@@ -57,8 +57,9 @@ extension _TaskPageSections on _TaskPageState {
             };
       return QhEmptyState(icon: icon, title: title, message: message);
     }
-    final children = <Widget>[];
+    final slots = <String, List<Widget>>{};
     void addGroup({
+      String slot = 'group1',
       required String title,
       required List<Task> tasks,
       required Color dotColor,
@@ -72,7 +73,7 @@ extension _TaskPageSections on _TaskPageState {
       bool reorderable = false,
       bool headerInCard = true,
     }) {
-      children.add(
+      (slots[slot] ??= []).add(
         Padding(
           padding: const EdgeInsets.only(bottom: QhSpacing.xs),
           child: TaskGroupSection(
@@ -106,9 +107,26 @@ extension _TaskPageSections on _TaskPageState {
       );
     }
 
+    final sceneOrder = query.isNotEmpty && _searchAllLists
+        ? QhAppearanceScope.orderOf(context, 'search')
+        : switch (location.view) {
+            TaskView.today => QhAppearanceScope.orderOf(context, 'today'),
+            TaskView.inbox => QhAppearanceScope.orderOf(context, 'inbox'),
+            TaskView.upcoming => QhAppearanceScope.orderOf(context, 'upcoming'),
+            _ => QhAppearanceScope.orderOf(context, 'work'),
+          };
+    final activeSearchSlot = query.isNotEmpty && !_searchAllLists
+        ? sceneOrder.firstWhere(
+            (slot) =>
+                slot != 'done' &&
+                (location.view != TaskView.today || slot != 'group2'),
+            orElse: () => 'group1',
+          )
+        : 'group1';
     if (query.isNotEmpty) {
       if (open.isNotEmpty) {
         addGroup(
+          slot: activeSearchSlot,
           title: '任务',
           tasks: open,
           dotColor: palette.primary,
@@ -116,7 +134,7 @@ extension _TaskPageSections on _TaskPageState {
         );
       }
       if (projectResults.isNotEmpty) {
-        children.add(
+        (slots['group1'] ??= []).add(
           _SearchOrganizationGroup(
             title: '清单',
             children: [
@@ -132,7 +150,7 @@ extension _TaskPageSections on _TaskPageState {
         );
       }
       if (tagResults.isNotEmpty) {
-        children.add(
+        (slots['group2'] ??= []).add(
           _SearchOrganizationGroup(
             title: '标签',
             children: [
@@ -156,6 +174,7 @@ extension _TaskPageSections on _TaskPageState {
                 .toList();
             final canReschedule = !selecting && reschedulable.isNotEmpty;
             addGroup(
+              slot: 'overdue',
               title: '已过期',
               tasks: overdue,
               dotColor: palette.highRed,
@@ -202,20 +221,32 @@ extension _TaskPageSections on _TaskPageState {
               .toList(growable: false);
           if (tomorrowRows.isNotEmpty) {
             addGroup(
+              slot: 'tomorrow',
               title: calendarAgendaDateLabel(tomorrow, today),
               tasks: tomorrowRows,
               dotColor: palette.primary,
             );
           }
           if (weekend.isNotEmpty) {
-            addGroup(title: '周末', tasks: weekend, dotColor: palette.primary);
+            addGroup(
+              slot: 'weekend',
+              title: '周末',
+              tasks: weekend,
+              dotColor: palette.primary,
+            );
           }
           if (other.isNotEmpty) {
-            addGroup(title: '未来 7 天', tasks: other, dotColor: palette.primary);
+            addGroup(
+              slot: 'other',
+              title: '未来 7 天',
+              tasks: other,
+              dotColor: palette.primary,
+            );
           }
         case TaskView.inbox:
           if (open.isNotEmpty) {
             addGroup(
+              slot: 'open',
               title: '收集箱',
               tasks: open,
               dotColor: palette.primary,
@@ -227,7 +258,13 @@ extension _TaskPageSections on _TaskPageState {
         case TaskView.category:
         case TaskView.filter:
           if (manualAllowed) {
+            final sceneOrder = QhAppearanceScope.orderOf(context, 'work');
+            final manualSlot = sceneOrder.firstWhere(
+              (slot) => slot != 'done',
+              orElse: () => 'group1',
+            );
             addGroup(
+              slot: manualSlot,
               title: _workspaceSectionTitle(
                 location,
                 store,
@@ -250,13 +287,19 @@ extension _TaskPageSections on _TaskPageState {
                 .toList(growable: false);
             if (todayRows.isNotEmpty) {
               addGroup(
+                slot: 'group1',
                 title: '今天',
                 tasks: todayRows,
                 dotColor: palette.primary,
               );
             }
             if (later.isNotEmpty) {
-              addGroup(title: '稍后', tasks: later, dotColor: palette.primary);
+              addGroup(
+                slot: 'group2',
+                title: '稍后',
+                tasks: later,
+                dotColor: palette.primary,
+              );
             }
           }
       }
@@ -265,7 +308,15 @@ extension _TaskPageSections on _TaskPageState {
       final collapsible =
           ref.read(appPreferencesProvider).completedMode ==
           CompletedDisplayMode.collapse;
+      final completedSlot = query.isNotEmpty && _searchAllLists
+          ? 'completed'
+          : switch (location.view) {
+              TaskView.today => 'group2',
+              TaskView.inbox => 'done',
+              _ => 'completed',
+            };
       addGroup(
+        slot: completedSlot,
         title: '已完成',
         tasks: completedExpanded ? completed : const [],
         count: completed.length,
@@ -277,6 +328,23 @@ extension _TaskPageSections on _TaskPageState {
             ? () => _updateState(() => _completedExpanded = !_completedExpanded)
             : null,
       );
+    }
+    final children = <Widget>[];
+    void emitSlot(String slot) {
+      final values = slots.remove(slot);
+      if (values != null) children.addAll(values);
+    }
+
+    if (query.isEmpty) emitSlot('overdue');
+    for (final slot in sceneOrder) {
+      emitSlot(slot);
+    }
+    if (query.isEmpty && location.view == TaskView.upcoming) {
+      emitSlot('other');
+    }
+    if (completedVisible) emitSlot('completed');
+    for (final slot in slots.keys.toList()) {
+      emitSlot(slot);
     }
     return ListView(
       key: PageStorageKey(

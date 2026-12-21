@@ -158,29 +158,35 @@ extension _TaskPageActions on _TaskPageState {
   }
 
   Future<void> _confirmDeleteTask(Task task) async {
+    final pageContext = context;
     final repeatingSeries = task.occurrenceDate != null || task.repeats;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(repeatingSeries ? '删除重复系列？' : '删除任务？'),
-        content: Text(
-          repeatingSeries
-              ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
-              : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
-        ),
-        actions: qhDialogActions(dialogContext, [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: QhPalette.of(context).highRed,
+      builder: (dialogContext) => qhAppearanceOverlay(
+        pageContext,
+        Builder(
+          builder: (context) => AlertDialog(
+            title: Text(repeatingSeries ? '删除重复系列？' : '删除任务？'),
+            content: Text(
+              repeatingSeries
+                  ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
+                  : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
             ),
-            child: const Text('删除'),
+            actions: qhDialogActions(context, [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                style: TextButton.styleFrom(
+                  foregroundColor: QhPalette.of(context).highRed,
+                ),
+                child: const Text('删除'),
+              ),
+            ]),
           ),
-        ]),
+        ),
       ),
     );
     if (confirmed == true && mounted) _deleteTask(task);

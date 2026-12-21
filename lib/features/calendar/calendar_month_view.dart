@@ -4,6 +4,52 @@
 part of 'calendar_page.dart';
 
 extension _CalendarMonthView on _CalendarPageState {
+  Widget _buildMonthWithOrder(
+    BuildContext context, {
+    required TaskStoreState store,
+    required OrganizerStoreState organizer,
+    required AppPreferences preferences,
+    required DateTime today,
+    required List<Task> selectedTasks,
+    required Map<String, String> tagNames,
+    required int pendingCount,
+    required List<String> order,
+  }) {
+    final grid = _buildMonth(
+      context,
+      store: store,
+      organizer: organizer,
+      preferences: preferences,
+      today: today,
+      selectedTasks: selectedTasks,
+      tagNames: tagNames,
+    );
+    if (order.firstOrNull == 'summary') return grid;
+    final summary = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: QhSpacing.md,
+        vertical: QhSpacing.xs,
+      ),
+      child: Text(
+        '${_monthStyle == _CalendarMonthStyle.schedule ? '日程月历' : '简约月历'}'
+        ' · $pendingCount 项待完成',
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: QhPalette.of(context).mutedStrong,
+        ),
+      ),
+    );
+    final children = <Widget>[];
+    for (final slot in order) {
+      if (slot == 'grid') {
+        children.add(Expanded(child: grid));
+      } else if (slot == 'summary') {
+        children.add(summary);
+      }
+    }
+    if (!order.contains('grid')) children.insert(0, Expanded(child: grid));
+    return Column(children: children);
+  }
+
   Widget _buildMonth(
     BuildContext context, {
     required TaskStoreState store,

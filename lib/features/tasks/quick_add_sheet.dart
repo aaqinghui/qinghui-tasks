@@ -35,8 +35,13 @@ Future<bool?> showQuickAddSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: false,
-    builder: (_) =>
-        QuickAddSheet(initialText: initialText, initialDraft: initialDraft),
+    builder: (_) => QhAppearancePage(
+      page: 'today',
+      child: QuickAddSheet(
+        initialText: initialText,
+        initialDraft: initialDraft,
+      ),
+    ),
   );
 }
 
@@ -352,7 +357,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final today = dateOnly(DateTime.now());
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
     final wideAction =
-        QhAppearanceScope.layoutOf(context, 'quick') == 'wide' || largeFont;
+        QhAppearanceScope.layoutOf(context, 'quick', page: 'today') == 'wide' ||
+        largeFont;
     final parsed = QuickAddParser.parse(_controller.text, today: today);
     final parsedProject = _manualProject
         ? null

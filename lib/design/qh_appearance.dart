@@ -104,3 +104,35 @@ class QhAppearanceScope extends InheritedWidget {
         catalog != oldWidget.catalog;
   }
 }
+
+/// Applies one page's rule overrides to everything below it.
+class QhAppearancePage extends StatelessWidget {
+  const QhAppearancePage({super.key, required this.page, required this.child});
+
+  final String page;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = QhAppearanceScope.maybeOf(context);
+    if (scope == null || scope.page == page) return child;
+    return QhAppearanceScope(
+      config: scope.config,
+      catalog: scope.catalog,
+      page: page,
+      child: child,
+    );
+  }
+}
+
+/// Carries a page's scope into a navigator overlay route or dialog builder.
+Widget qhAppearanceOverlay(BuildContext context, Widget child) {
+  final scope = QhAppearanceScope.maybeOf(context);
+  if (scope == null || scope.page == null) return child;
+  return QhAppearanceScope(
+    config: scope.config,
+    catalog: scope.catalog,
+    page: scope.page,
+    child: child,
+  );
+}

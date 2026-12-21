@@ -448,190 +448,199 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       }
     }
 
-    return Column(
-      children: [
-        QhPageHeader(
-          page: _searchOpen
-              ? 'search'
-              : switch (location.view) {
-                  TaskView.today => 'today',
-                  TaskView.inbox => 'inbox',
-                  TaskView.upcoming => 'upcoming',
-                  _ => 'work',
-                },
-          title: selection.selecting
-              ? '已选 ${selection.selectedKeys.length} 项'
-              : title,
-          leading: IconButton(
-            tooltip: selection.selecting ? '退出多选' : '打开清单导航',
-            onPressed: selection.selecting
-                ? () => ref.read(taskSelectionProvider.notifier).exit()
-                : () => Scaffold.of(context).openDrawer(),
-            icon: Icon(
-              selection.selecting
-                  ? Symbols.close_rounded
-                  : Symbols.menu_rounded,
-            ),
-          ),
-          actions: selection.selecting
-              ? const []
-              : [
-                  IconButton(
-                    tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
-                    onPressed: _searchOpen ? _closeSearch : _openSearch,
-                    icon: Icon(
-                      _searchOpen
-                          ? Symbols.close_rounded
-                          : Symbols.search_rounded,
-                    ),
-                  ),
-                  _TaskOverflowMenu(
-                    location: location,
-                    activeFilter: activeFilter,
-                    filterSummary: filterSummary,
-                    sort: effectiveSort,
-                    searchOpen: _searchOpen,
-                    onStartSelection: scoped.isNotEmpty
-                        ? () {
-                            if (_searchOpen) _closeSearch();
-                            ref.read(taskSelectionProvider.notifier).start();
-                          }
-                        : null,
-                    onWeeklyReview: () => context.push('/weekly-review'),
-                    onFilter:
-                        location.view == TaskView.today ||
-                            location.view == TaskView.upcoming
-                        ? null
-                        : () => _openFilterSheet(
-                            context,
-                            location: location,
-                            activeFilter: activeFilter,
-                            store: store,
-                            organizer: organizer,
-                          ),
-                    onTemplates:
-                        location.view == TaskView.inbox ||
-                            location.view == TaskView.today ||
-                            location.view == TaskView.upcoming
-                        ? null
-                        : () => context.push('/templates'),
-                    onSaveTemplate:
-                        location.view == TaskView.project &&
-                            (location.projectId ?? 'inbox') != 'inbox'
-                        ? () => showSaveProjectTemplateDialog(
-                            context,
-                            ref,
-                            location.projectId!,
-                          )
-                        : null,
-                    onSort: () => _showSortDialog(
-                      context,
-                      manualAllowed: manualAllowed,
-                      selected: effectiveSort,
-                    ),
-                  ),
-                ],
-          footer: headerFooter,
-        ),
-        if (isProjectView && !_searchOpen && !selection.selecting)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.md,
-              vertical: QhSpacing.xs,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: QhSegmented(
-                labels: const ['列表', '看板'],
-                selectedIndex: _projectBoard ? 1 : 0,
-                onSelect: (index) {
-                  setState(() => _projectBoard = index == 1);
-                },
+    final pageName = switch (location.view) {
+      TaskView.today => 'today',
+      TaskView.inbox => 'inbox',
+      TaskView.upcoming => 'upcoming',
+      _ => 'work',
+    };
+    return QhAppearancePage(
+      page: pageName,
+      child: Column(
+        children: [
+          QhPageHeader(
+            page: _searchOpen
+                ? 'search'
+                : switch (location.view) {
+                    TaskView.today => 'today',
+                    TaskView.inbox => 'inbox',
+                    TaskView.upcoming => 'upcoming',
+                    _ => 'work',
+                  },
+            title: selection.selecting
+                ? '已选 ${selection.selectedKeys.length} 项'
+                : title,
+            leading: IconButton(
+              tooltip: selection.selecting ? '退出多选' : '打开清单导航',
+              onPressed: selection.selecting
+                  ? () => ref.read(taskSelectionProvider.notifier).exit()
+                  : () => Scaffold.of(context).openDrawer(),
+              icon: Icon(
+                selection.selecting
+                    ? Symbols.close_rounded
+                    : Symbols.menu_rounded,
               ),
             ),
+            actions: selection.selecting
+                ? const []
+                : [
+                    IconButton(
+                      tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
+                      onPressed: _searchOpen ? _closeSearch : _openSearch,
+                      icon: Icon(
+                        _searchOpen
+                            ? Symbols.close_rounded
+                            : Symbols.search_rounded,
+                      ),
+                    ),
+                    _TaskOverflowMenu(
+                      location: location,
+                      activeFilter: activeFilter,
+                      filterSummary: filterSummary,
+                      sort: effectiveSort,
+                      searchOpen: _searchOpen,
+                      onStartSelection: scoped.isNotEmpty
+                          ? () {
+                              if (_searchOpen) _closeSearch();
+                              ref.read(taskSelectionProvider.notifier).start();
+                            }
+                          : null,
+                      onWeeklyReview: () => context.push('/weekly-review'),
+                      onFilter:
+                          location.view == TaskView.today ||
+                              location.view == TaskView.upcoming
+                          ? null
+                          : () => _openFilterSheet(
+                              context,
+                              location: location,
+                              activeFilter: activeFilter,
+                              store: store,
+                              organizer: organizer,
+                            ),
+                      onTemplates:
+                          location.view == TaskView.inbox ||
+                              location.view == TaskView.today ||
+                              location.view == TaskView.upcoming
+                          ? null
+                          : () => context.push('/templates'),
+                      onSaveTemplate:
+                          location.view == TaskView.project &&
+                              (location.projectId ?? 'inbox') != 'inbox'
+                          ? () => showSaveProjectTemplateDialog(
+                              context,
+                              ref,
+                              location.projectId!,
+                            )
+                          : null,
+                      onSort: () => _showSortDialog(
+                        context,
+                        manualAllowed: manualAllowed,
+                        selected: effectiveSort,
+                      ),
+                    ),
+                  ],
+            footer: headerFooter,
           ),
-        Expanded(
-          child: blankSearch && !selection.selecting
-              ? ColoredBox(
-                  color: QhPalette.of(context).canvas,
-                  child: const SizedBox.expand(),
-                )
-              : boardMode && !selection.selecting
-              ? ProjectBoard(
-                  projectId: location.projectId!,
-                  tasks: [...open, ...completed],
-                  store: store,
-                  today: today,
-                  onOpen: _openTask,
-                )
-              : _buildBody(
-                  context: context,
-                  store: store,
-                  organizer: organizer,
-                  location: location,
-                  today: today,
-                  open: open,
-                  currentOpen: currentOpen,
-                  overdue: overdue,
-                  completed: completed,
-                  query: query,
-                  showCompleted: showCompleted,
-                  completedExpanded: completedExpanded,
-                  filterActive: filterActive,
-                  filterTitle: activeFilter?.name,
-                  manualAllowed:
-                      manualAllowed &&
-                      effectiveSort == _TaskSort.manual &&
-                      query.isEmpty,
-                  selecting: selection.selecting,
-                  selectedKeys: selection.selectedKeys,
-                  onToggleSelection: (task) =>
-                      ref.read(taskSelectionProvider.notifier).toggle(task),
-                  projectResults: projectResults,
-                  tagResults: tagResults,
-                  onOpenProjectResult: _openProjectSearchResult,
-                  onOpenTagResult: _openTagSearchResult,
-                  tagNames: tagNames,
-                  onReorder: (orderedIds) {
-                    ref
-                        .read(taskControllerProvider.notifier)
-                        .reorderTaskGroup(orderedIds);
-                  },
-                  onMoveRelative: (task, target, before) {
-                    final controller = ref.read(
-                      taskControllerProvider.notifier,
-                    );
-                    final result = controller.moveTaskRelativeWithUndo(
-                      task.id,
-                      target.id,
-                      before: before,
-                    );
-                    if (result.undo.isEmpty) return;
-                    final messenger = ScaffoldMessenger.of(context);
-                    showQhMessage(
-                      messenger,
-                      '已调整顺序',
-                      actionLabel: '撤销',
-                      onAction: () {
-                        final int restored;
-                        try {
-                          restored = controller.undoTaskOrganization(
-                            result.undo,
-                          );
-                        } on Exception {
-                          showQhMessage(messenger, '撤销失败，请重试');
-                          return;
-                        }
-                        showQhMessage(
-                          messenger,
-                          restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
-                        );
-                      },
-                    );
+          if (isProjectView && !_searchOpen && !selection.selecting)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.md,
+                vertical: QhSpacing.xs,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: QhSegmented(
+                  labels: const ['列表', '看板'],
+                  selectedIndex: _projectBoard ? 1 : 0,
+                  onSelect: (index) {
+                    setState(() => _projectBoard = index == 1);
                   },
                 ),
-        ),
-      ],
+              ),
+            ),
+          Expanded(
+            child: blankSearch && !selection.selecting
+                ? ColoredBox(
+                    color: QhPalette.of(context).canvas,
+                    child: const SizedBox.expand(),
+                  )
+                : boardMode && !selection.selecting
+                ? ProjectBoard(
+                    projectId: location.projectId!,
+                    tasks: [...open, ...completed],
+                    store: store,
+                    today: today,
+                    onOpen: _openTask,
+                  )
+                : _buildBody(
+                    context: context,
+                    store: store,
+                    organizer: organizer,
+                    location: location,
+                    today: today,
+                    open: open,
+                    currentOpen: currentOpen,
+                    overdue: overdue,
+                    completed: completed,
+                    query: query,
+                    showCompleted: showCompleted,
+                    completedExpanded: completedExpanded,
+                    filterActive: filterActive,
+                    filterTitle: activeFilter?.name,
+                    manualAllowed:
+                        manualAllowed &&
+                        effectiveSort == _TaskSort.manual &&
+                        query.isEmpty,
+                    selecting: selection.selecting,
+                    selectedKeys: selection.selectedKeys,
+                    onToggleSelection: (task) =>
+                        ref.read(taskSelectionProvider.notifier).toggle(task),
+                    projectResults: projectResults,
+                    tagResults: tagResults,
+                    onOpenProjectResult: _openProjectSearchResult,
+                    onOpenTagResult: _openTagSearchResult,
+                    tagNames: tagNames,
+                    onReorder: (orderedIds) {
+                      ref
+                          .read(taskControllerProvider.notifier)
+                          .reorderTaskGroup(orderedIds);
+                    },
+                    onMoveRelative: (task, target, before) {
+                      final controller = ref.read(
+                        taskControllerProvider.notifier,
+                      );
+                      final result = controller.moveTaskRelativeWithUndo(
+                        task.id,
+                        target.id,
+                        before: before,
+                      );
+                      if (result.undo.isEmpty) return;
+                      final messenger = ScaffoldMessenger.of(context);
+                      showQhMessage(
+                        messenger,
+                        '已调整顺序',
+                        actionLabel: '撤销',
+                        onAction: () {
+                          final int restored;
+                          try {
+                            restored = controller.undoTaskOrganization(
+                              result.undo,
+                            );
+                          } on Exception {
+                            showQhMessage(messenger, '撤销失败，请重试');
+                            return;
+                          }
+                          showQhMessage(
+                            messenger,
+                            restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

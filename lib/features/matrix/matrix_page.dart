@@ -297,7 +297,8 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.75;
     final narrow = MediaQuery.sizeOf(context).width < 360;
     final sectionsLayout =
-        QhAppearanceScope.layoutOf(context, 'matrix') == 'sections';
+        QhAppearanceScope.layoutOf(context, 'matrix', page: 'matrix') ==
+        'sections';
     final sections = [
       _MatrixSection(
         quadrant: _Quadrant.importantUrgent,

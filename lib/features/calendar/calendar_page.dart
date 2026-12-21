@@ -257,6 +257,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     final query = _query.trim();
     final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;
+    final monthOrder = QhAppearanceScope.orderOf(context, 'calendar');
+    final inlineSummary =
+        _mode != _CalendarMode.month || monthOrder.first == 'summary';
+    final centeredTitle =
+        QhAppearanceScope.layoutOf(context, 'title', page: 'calendar') ==
+        'centre';
     Widget body;
     if (blankSearch) {
       body = ColoredBox(
@@ -276,7 +282,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       );
     } else {
       body = switch (_mode) {
-        _CalendarMode.month => _buildMonth(
+        _CalendarMode.month => _buildMonthWithOrder(
           context,
           store: store,
           organizer: organizer,
@@ -284,6 +290,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           today: today,
           selectedTasks: selectedTasks,
           tagNames: tagNames,
+          pendingCount: pendingCount,
+          order: monthOrder,
         ),
         _CalendarMode.week =>
           _weekGrid
@@ -381,7 +389,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                           periodTitle,
                           maxLines: _mode == _CalendarMode.week ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.start,
+                          textAlign: centeredTitle
+                              ? TextAlign.center
+                              : TextAlign.start,
                           style: Theme.of(context).textTheme.headlineSmall,
                         ),
                       ),
@@ -401,15 +411,17 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          summaryLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: QhPalette.of(context).mutedStrong,
-                              ),
-                        ),
+                        child: inlineSummary
+                            ? Text(
+                                summaryLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: QhPalette.of(context).mutedStrong,
+                                    ),
+                              )
+                            : const SizedBox.shrink(),
                       ),
                       overflowMenu,
                     ],
@@ -439,23 +451,29 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          periodTitle,
-                          textAlign: TextAlign.start,
-                          maxLines: _mode == _CalendarMode.week ? 2 : 1,
-                          overflow: TextOverflow.clip,
-                          style: Theme.of(context).textTheme.headlineSmall,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            periodTitle,
+                            textAlign: centeredTitle
+                                ? TextAlign.center
+                                : TextAlign.start,
+                            maxLines: _mode == _CalendarMode.week ? 2 : 1,
+                            overflow: TextOverflow.clip,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
                         ),
-                        Text(
-                          summaryLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.start,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: QhPalette.of(context).mutedStrong,
-                              ),
-                        ),
+                        if (inlineSummary)
+                          Text(
+                            summaryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.start,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: QhPalette.of(context).mutedStrong,
+                                ),
+                          ),
                       ],
                     ),
                   ),
@@ -469,59 +487,63 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ),
             ),
           );
-    return Column(
-      children: [
-        Material(
-          color: QhPalette.of(context).surface,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              header,
-              if (_searchOpen) ...[
-                QhSearchScopeLayout(
-                  searchField: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.md,
-                      QhSpacing.xs,
-                      QhSpacing.md,
-                      QhSpacing.xs,
-                    ),
-                    child: TextField(
-                      key: const ValueKey('calendar-search-input'),
-                      controller: _searchController,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
-                        prefixIcon: const Icon(Symbols.search_rounded),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: '清空搜索',
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                                icon: const Icon(Symbols.close_rounded),
-                              ),
+    return QhAppearancePage(
+      page: 'calendar',
+      child: Column(
+        children: [
+          Material(
+            color: QhPalette.of(context).surface,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                header,
+                if (_searchOpen) ...[
+                  QhSearchScopeLayout(
+                    searchField: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.md,
+                        QhSpacing.xs,
+                        QhSpacing.md,
+                        QhSpacing.xs,
                       ),
-                      onChanged: (value) => setState(() => _query = value),
+                      child: TextField(
+                        key: const ValueKey('calendar-search-input'),
+                        controller: _searchController,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
+                          prefixIcon: const Icon(Symbols.search_rounded),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: '清空搜索',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: const Icon(Symbols.close_rounded),
+                                ),
+                        ),
+                        onChanged: (value) => setState(() => _query = value),
+                      ),
                     ),
+                    allLists: _searchAllLists,
+                    onChanged: (value) =>
+                        setState(() => _searchAllLists = value),
                   ),
-                  allLists: _searchAllLists,
-                  onChanged: (value) => setState(() => _searchAllLists = value),
+                ],
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: QhPalette.of(context).line,
                 ),
               ],
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: QhPalette.of(context).line,
-              ),
-            ],
+            ),
           ),
-        ),
-        Expanded(child: body),
-      ],
+          Expanded(child: body),
+        ],
+      ),
     );
   }
 }
