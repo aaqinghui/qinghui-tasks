@@ -237,7 +237,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/tasks/task_page.dart`、`lib/features/calendar/calendar_page.dart`、`lib/features/matrix/matrix_page.dart`、`lib/application/navigation_controller.dart`。
 - 动作：仅 `allLists && query.blank` 显示空白；当前范围空输入保留当前范围；矩阵/日历全清单搜索支持清单/标签结果；搜索时重复点当前 tab 也关闭搜索；补三个页面测试。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。仅全清单空输入显示空白，当前范围空输入保留当前视图，搜索时重复点当前 tab 关闭搜索；任务/日历/矩阵全清单搜索返回清单与标签结果并跳转；归档清单结果进入该清单而不跳回今天，收集箱标签结果打开收集箱并应用标签筛选；补三页回归。全量 Flutter 实际 390 项通过；未做设备验收。
 
 ### R-P2-06 月历有任务时吞掉外部日历事件
 
@@ -267,7 +267,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/settings/settings_options_pages.dart`、`lib/app/app_preferences.dart`、`lib/app/app_shell.dart`、`lib/application/navigation_controller.dart`、`lib/features/settings/settings_home_page.dart`；旧端 `MainShellState.kt`、`MainActivity.kt`、`SettingsShellHost.kt`、`SettingsHome.kt`。
 - 动作：隐藏当前 tab（尤其“我的”）时回退到可见根页；修正 `ProfileRootState.returnTab` 残留；评估持久化设置栈/焦点；身份行与“同步与备份”入口避免误导。
-- 状态：待修｜本轮修（栈/焦点持久化可只补关键回归）
+- 状态：源码与主机/Widget 回归已核对。隐藏当前主 tab 后回退可见根页并清理 `returnTab` 残留；从隐藏“我的”的抽屉仍可打开设置并返回来源页，从“我的”打开设置后隐藏她会退出设置回根页；设置子页返回恢复入口焦点；身份行进入独立的“账号设置”，同步与备份入口保留个人备份。栈/焦点补关键回归，未做设备验收；全量 Flutter 实际 390 项通过。
 
 ### R-P2-11 任务页归档过滤、未来 7 天计数、隐藏筛选器与筛选文案
 
@@ -279,7 +279,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/calendar/calendar_page.dart`、`lib/features/tasks/task_page.dart`、`lib/app/app_preferences.dart`、`lib/application/navigation_controller.dart`、`lib/features/matrix/matrix_page.dart`；旧端 `TaskUiStateStore.kt`、`MainActivity.kt`。
 - 动作：持久化选中日期、日历模式/月历样式/周显示、任务排序与筛选；清单归档/标签删除后清理失效筛选；矩阵筛选持久化。
-- 状态：待修｜本轮修（先覆盖重启恢复与归档清理）
+- 状态：源码与主机/Widget 回归已核对。日历选中日期/模式/月历样式/周显示、任务排序与筛选、矩阵筛选写入本机并在重建后恢复；清单归档（含联动清理所属清单标签）、标签删除、分类删除及无效优先级会清理或归一化任务、日历与矩阵的失效筛选并回写偏好；补重启恢复与清理回归，全量 Flutter 实际 390 项通过，未做设备验收。
 
 ### R-P2-13 矩阵排序、筛选表与投影性能
 
