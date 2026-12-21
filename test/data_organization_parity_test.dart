@@ -1219,6 +1219,82 @@ void main() {
     expect(repository.findById(hidden.id)!.sortOrder, 1024);
   });
 
+  test('manual reorder bypasses a full safe-integer tail with compaction', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final first = repository.createTask(
+      const TaskDraft(title: '首位'),
+      id: 'manual-max-first',
+    );
+    final last = repository.createTask(
+      const TaskDraft(title: '末位'),
+      id: 'manual-max-last',
+    );
+    repository.saveTask(first.copyWith(sortOrder: 1));
+    repository.saveTask(last.copyWith(sortOrder: 9007199254740991));
+
+    repository.moveTaskRelative(first.id, last.id, before: false);
+
+    expect(repository.findById(last.id)!.sortOrder, 1024);
+    expect(repository.findById(first.id)!.sortOrder, 2048);
+  });
+
+  test('manual reorder compacts only changed zero-tail siblings', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final ranked = repository.createTask(
+      const TaskDraft(title: '有序'),
+      id: 'manual-zero-a',
+    );
+    final moved = repository.createTask(
+      const TaskDraft(title: '乙'),
+      id: 'manual-zero-b',
+    );
+    final anchor = repository.createTask(
+      const TaskDraft(title: '丙'),
+      id: 'manual-zero-c',
+    );
+    repository.saveTask(ranked.copyWith(sortOrder: 1024));
+
+    repository.moveTaskRelative(moved.id, anchor.id, before: false);
+
+    expect(repository.findById(ranked.id)!.sortOrder, 1024);
+    expect(repository.findById(anchor.id)!.sortOrder, 2048);
+    expect(repository.findById(moved.id)!.sortOrder, 3072);
+  });
+
+  test('manual visible order keeps repeat instances grouped by date', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final repeated = repository.createTask(
+      const TaskDraft(title: '重复'),
+      id: 'manual-repeat',
+    );
+    final other = repository.createTask(
+      const TaskDraft(title: '其他'),
+      id: 'manual-other',
+    );
+    repository.saveTask(repeated.copyWith(sortOrder: 1024));
+    repository.saveTask(other.copyWith(sortOrder: 2048));
+    final full = repository.listActive();
+    final firstOccurrence = repeated.copyWith(occurrenceDate: '2026-12-21');
+    final secondOccurrence = repeated.copyWith(occurrenceDate: '2026-12-22');
+
+    final ordered = tasksInManualOrderForVisible(full, [
+      secondOccurrence,
+      other,
+      firstOccurrence,
+    ]);
+
+    expect(
+      ordered.map((task) => '${task.title}:${task.occurrenceDate ?? ''}'),
+      ['重复:2026-12-21', '重复:2026-12-22', '其他:'],
+    );
+  });
+
   test('board column sync status reports pending and conflicted edits', () {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

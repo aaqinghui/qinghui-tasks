@@ -109,15 +109,42 @@ List<Task> tasksInManualOrderForVisible(
 ) {
   final visible = visibleTasks.toList(growable: false);
   if (visible.isEmpty) return const [];
-  final visibleById = {for (final task in visible) task.id: task};
+  String keyOf(Task task) => '${task.id}|${task.occurrenceDate ?? ''}';
+  final pending = <String, List<Task>>{};
   final seen = <String>{};
+  for (final task in visible) {
+    if (!seen.add(keyOf(task))) continue;
+    (pending[task.id] ??= []).add(task);
+  }
   final result = <Task>[];
+  void emit(String id) {
+    final rows = pending.remove(id);
+    if (rows == null) return;
+    if (rows.length > 1) {
+      final inputOrder = {
+        for (var index = 0; index < rows.length; index++)
+          keyOf(rows[index]): index,
+      };
+      rows.sort((left, right) {
+        final leftDate = left.occurrenceDate;
+        final rightDate = right.occurrenceDate;
+        if (leftDate != rightDate) {
+          if (leftDate == null) return 1;
+          if (rightDate == null) return -1;
+          final byDate = leftDate.compareTo(rightDate);
+          if (byDate != 0) return byDate;
+        }
+        return inputOrder[keyOf(left)]!.compareTo(inputOrder[keyOf(right)]!);
+      });
+    }
+    result.addAll(rows);
+  }
+
   for (final task in tasksInManualOrder(projectTasks)) {
-    final match = visibleById[task.id];
-    if (match != null && seen.add(match.id)) result.add(match);
+    emit(task.id);
   }
   for (final task in visible) {
-    if (seen.add(task.id)) result.add(task);
+    if (pending.containsKey(task.id)) emit(task.id);
   }
   return result;
 }

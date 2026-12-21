@@ -272,6 +272,7 @@ extension _TaskPageSections on _TaskPageState {
         dotColor: palette.green,
         completedExpanded: collapsible ? completedExpanded : null,
         headerInCard: true,
+        reorderable: manualAllowed,
         onToggleCompleted: collapsible
             ? () => _updateState(() => _completedExpanded = !_completedExpanded)
             : null,

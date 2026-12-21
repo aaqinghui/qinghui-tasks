@@ -361,6 +361,89 @@ void main() {
     );
   });
 
+  testWidgets('manual sorting exposes completed group accessible moves', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final openFirst = repository.createTask(
+      const TaskDraft(title: '未完成甲'),
+      id: 'done-test-open-a',
+    );
+    final openSecond = repository.createTask(
+      const TaskDraft(title: '未完成乙'),
+      id: 'done-test-open-b',
+    );
+    final doneFirst = repository.createTask(
+      const TaskDraft(title: '已完成甲'),
+      id: 'done-test-done-a',
+    );
+    final doneSecond = repository.createTask(
+      const TaskDraft(title: '已完成乙'),
+      id: 'done-test-done-b',
+    );
+    repository.saveTask(openFirst.copyWith(sortOrder: 1024));
+    repository.saveTask(openSecond.copyWith(sortOrder: 2048));
+    repository.setCompleted(doneFirst.id, true);
+    repository.setCompleted(doneSecond.id, true);
+    repository.saveTask(
+      repository.findById(doneFirst.id)!.copyWith(sortOrder: 1024),
+    );
+    repository.saveTask(
+      repository.findById(doneSecond.id)!.copyWith(sortOrder: 2048),
+    );
+
+    await _pumpApp(
+      tester,
+      database,
+      initialValues: const {'tasks.completed_mode': 'show'},
+    );
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('收集箱'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('排序方式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('手动排序'));
+    await tester.pumpAndSettle();
+
+    List<Map<CustomSemanticsAction, VoidCallback>> moveHandles() {
+      return [
+        for (final element in find.byType(Semantics).evaluate())
+          if ((element.widget as Semantics).properties.label == '拖动排序' &&
+              (element.widget as Semantics).properties.customSemanticsActions !=
+                  null)
+            (element.widget as Semantics).properties.customSemanticsActions!,
+      ];
+    }
+
+    final actions = moveHandles();
+    expect(actions, hasLength(4));
+    expect(actions[2].keys.map((action) => action.label), ['下移']);
+    expect(actions[3].keys.map((action) => action.label), ['上移']);
+    actions[2].values.single();
+    await tester.pumpAndSettle();
+
+    final ordered = tasksInManualOrder(repository.listActive());
+    expect(
+      ordered
+          .where((task) => task.completed)
+          .map((task) => task.title)
+          .toList(),
+      ['已完成乙', '已完成甲'],
+    );
+    expect(
+      ordered
+          .where((task) => !task.completed)
+          .map((task) => task.title)
+          .toList(),
+      ['未完成甲', '未完成乙'],
+    );
+  });
+
   testWidgets('matrix keeps a repeat whose next instance is months away', (
     tester,
   ) async {
