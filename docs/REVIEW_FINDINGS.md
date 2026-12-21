@@ -229,9 +229,9 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 ### R-P2-04 手动排序缺父子分组/过滤子集，且可能跨组重写
 
-- 证据：`lib/features/tasks/task_page.dart`、`lib/data/repositories/task_repository.dart`；旧端 `TaskManualOrder.kt`。
+- 证据：`lib/domain/services/manual_sort.dart`、`lib/data/repositories/task_repository_task_organization.dart`、`lib/features/tasks/task_group_section.dart`、`lib/features/tasks/task_page.dart`；旧端 `TaskManualOrder.kt`。
 - 动作：按 manualGroup（父子、置顶、完成）计算兄弟组插入位；一次事务提交；过滤后拖拽不能移动隐藏任务；补混合组与回滚测试。
-- 状态：待修｜本轮修（若风险扩大则记录阻塞）
+- 状态：源码与主机/Widget 回归已核对。过滤视图先按完整清单手动投影再筛可见项，隐藏父任务仍锚定子任务；相对插入在单一事务内校验并写入，空隙耗尽时才按组重排且只写变化行，补齐负值/最大安全整数边界和空操作；同组读屏上移/下移与拖拽只引用同组可见邻居，单任务分组不显示拖动把手。全量 Flutter 实际 336 项通过；未做设备验收。排序撤销仍见 R-P2-11。
 
 ### R-P2-05 搜索空白 Canvas、范围切换和全清单组织结果不一致
 

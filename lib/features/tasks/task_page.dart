@@ -205,6 +205,17 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final effectiveSort = _sort == _TaskSort.manual && !manualAllowed
         ? _TaskSort.date
         : _sort;
+    final manualPool = manualAllowed && effectiveSort == _TaskSort.manual
+        ? store.tasks
+              .where(
+                (task) =>
+                    task.projectId ==
+                    (location.view == TaskView.inbox
+                        ? 'inbox'
+                        : location.projectId ?? 'inbox'),
+              )
+              .toList(growable: false)
+        : const <Task>[];
     List<Task> scoped = const [];
     if (!blankSearch) {
       if (query.isNotEmpty) {
@@ -223,6 +234,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               _taskKey(plannedTasks[index]): index,
           },
           manualAllowed: false,
+          manualPool: const [],
         );
       } else {
         scoped = _sortTasks(
@@ -235,6 +247,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               _taskKey(plannedTasks[index]): index,
           },
           manualAllowed: manualAllowed && effectiveSort == _TaskSort.manual,
+          manualPool: manualPool,
         );
       }
     }

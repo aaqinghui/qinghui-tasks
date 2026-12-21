@@ -147,10 +147,13 @@ extension _TaskPageProjection on _TaskPageState {
     required DateTime today,
     required Map<String, int> planOrder,
     required bool manualAllowed,
+    required List<Task> manualPool,
   }) {
     final tasks = input.toList(growable: true);
     if (manualAllowed) {
-      return tasksInManualOrder(tasks);
+      return manualPool.isEmpty
+          ? tasksInManualOrder(tasks)
+          : tasksInManualOrderForVisible(manualPool, tasks);
     }
     final mode = switch (sort) {
       _TaskSort.date => TaskSortMode.date,

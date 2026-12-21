@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
+import 'package:qinghui_tasks/domain/services/manual_sort.dart';
 import 'package:qinghui_tasks/domain/services/recurrence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -276,8 +278,9 @@ void main() {
     addTearDown(database.close);
     final repository = TaskRepository(database);
     repository.createTask(const TaskDraft(title: '置顶项', pinned: true));
-    repository.createTask(const TaskDraft(title: '普通甲'));
-    repository.createTask(const TaskDraft(title: '普通乙'));
+    final first = repository.createTask(const TaskDraft(title: '普通甲'));
+    final second = repository.createTask(const TaskDraft(title: '普通乙'));
+    repository.reorderTasks([first.id, second.id]);
 
     await _pumpApp(tester, database);
     await tester.tap(find.byTooltip('打开清单导航'));
@@ -292,14 +295,70 @@ void main() {
     await tester.pumpAndSettle();
 
     final handles = find.bySemanticsLabel('拖动排序');
-    expect(handles, findsNWidgets(3));
+    expect(handles, findsNWidgets(2));
     await tester.drag(handles.last, const Offset(0, -260));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    final tasks = repository.listActive();
-    expect(tasks.where((task) => task.pinned), hasLength(1));
-    expect(tasks.where((task) => !task.pinned), hasLength(2));
+    final ordered = tasksInManualOrder(repository.listActive());
+    expect(ordered.first.pinned, isTrue);
+    expect(ordered.where((task) => !task.pinned), hasLength(2));
+  });
+
+  testWidgets('manual sorting exposes only same-group accessible moves', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    repository.createTask(const TaskDraft(title: '置顶项', pinned: true));
+    final first = repository.createTask(const TaskDraft(title: '普通甲'));
+    final second = repository.createTask(const TaskDraft(title: '普通乙'));
+    repository.reorderTasks([first.id, second.id]);
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('收集箱'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('排序方式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('手动排序'));
+    await tester.pumpAndSettle();
+
+    List<Map<CustomSemanticsAction, VoidCallback>> moveHandles() {
+      return [
+        for (final element in find.byType(Semantics).evaluate())
+          if ((element.widget as Semantics).properties.label == '拖动排序' &&
+              (element.widget as Semantics).properties.customSemanticsActions !=
+                  null)
+            (element.widget as Semantics).properties.customSemanticsActions!,
+      ];
+    }
+
+    var actions = moveHandles();
+    expect(actions, hasLength(2));
+    expect(actions[0].keys.map((action) => action.label), ['下移']);
+    expect(actions[1].keys.map((action) => action.label), ['上移']);
+
+    actions[0].values.single();
+    await tester.pumpAndSettle();
+    expect(
+      tasksInManualOrder(repository.listActive()).map((task) => task.title),
+      ['置顶项', '普通乙', '普通甲'],
+    );
+
+    actions = moveHandles();
+    expect(actions[0].keys.map((action) => action.label), ['下移']);
+    expect(actions[1].keys.map((action) => action.label), ['上移']);
+    actions[1].values.single();
+    await tester.pumpAndSettle();
+    expect(
+      tasksInManualOrder(repository.listActive()).map((task) => task.title),
+      ['置顶项', '普通甲', '普通乙'],
+    );
   });
 
   testWidgets('matrix keeps a repeat whose next instance is months away', (

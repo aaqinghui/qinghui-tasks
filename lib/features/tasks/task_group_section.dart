@@ -76,6 +76,19 @@ class TaskGroupSection extends StatelessWidget {
     final holdingRows = tasks.any(
       (task) => completingKeys.contains(taskSelectionKey(task)),
     );
+    Task? neighborInGroup(int index, int step) {
+      final group = manualTaskGroup(tasks[index]);
+      for (
+        var cursor = index + step;
+        cursor >= 0 && cursor < tasks.length;
+        cursor += step
+      ) {
+        final candidate = tasks[cursor];
+        if (manualTaskGroup(candidate) == group) return candidate;
+      }
+      return null;
+    }
+
     Widget rowFor(Task task, {bool handle = false, int? index}) {
       final row = TaskRow(
         key: ValueKey('task-row-${task.id}-${task.occurrenceDate ?? ''}'),
@@ -101,8 +114,9 @@ class TaskGroupSection extends StatelessWidget {
         showDate: true,
       );
       if (!handle || holdingRows || index == null) return row;
-      final canMoveUp = index > 0;
-      final canMoveDown = index < tasks.length - 1;
+      final previous = neighborInGroup(index, -1);
+      final next = neighborInGroup(index, 1);
+      if (previous == null && next == null) return row;
       return Row(
         children: [
           Expanded(child: row),
@@ -110,12 +124,12 @@ class TaskGroupSection extends StatelessWidget {
             button: true,
             label: '拖动排序',
             customSemanticsActions: {
-              if (canMoveUp)
+              if (previous != null && onMoveRelative != null)
                 const CustomSemanticsAction(label: '上移'): () =>
-                    onMoveRelative?.call(task, tasks[index - 1], true),
-              if (canMoveDown)
+                    onMoveRelative!(task, previous, true),
+              if (next != null && onMoveRelative != null)
                 const CustomSemanticsAction(label: '下移'): () =>
-                    onMoveRelative?.call(task, tasks[index + 1], false),
+                    onMoveRelative!(task, next, false),
             },
             child: ReorderableDragStartListener(
               index: index,
@@ -187,41 +201,25 @@ class TaskGroupSection extends StatelessWidget {
               var adjusted = newIndex.clamp(0, tasks.length - 1);
               if (adjusted == oldIndex) return;
               final moved = tasks[oldIndex];
+              final reordered = [...tasks]
+                ..removeAt(oldIndex)
+                ..insert(adjusted, moved);
+              final group = manualTaskGroup(moved);
               if (onMoveRelative != null) {
-                final reordered = [...tasks]
-                  ..removeAt(oldIndex)
-                  ..insert(adjusted, moved);
-                final group = manualTaskGroup(moved);
-                Task? previous;
-                Task? next;
-                for (var index = adjusted - 1; index >= 0; index--) {
-                  if (manualTaskGroup(reordered[index]) == group) {
-                    previous = reordered[index];
-                    break;
-                  }
-                }
-                for (
-                  var index = adjusted + 1;
-                  index < reordered.length;
-                  index++
-                ) {
-                  if (manualTaskGroup(reordered[index]) == group) {
-                    next = reordered[index];
-                    break;
-                  }
-                }
-                if (previous != null) {
-                  onMoveRelative!(moved, previous, false);
-                } else if (next != null) {
-                  onMoveRelative!(moved, next, true);
+                // Match Android: only the row under the drop position can be
+                // the anchor, and only within the moved task's manual group.
+                final anchor = adjusted < oldIndex
+                    ? reordered[adjusted + 1]
+                    : reordered[adjusted - 1];
+                if (manualTaskGroup(anchor) == group) {
+                  onMoveRelative!(moved, anchor, adjusted < oldIndex);
                 }
                 return;
               }
-              final groupIds = tasks
-                  .map((task) => task.id)
-                  .toList(growable: true);
-              final movedId = groupIds.removeAt(oldIndex);
-              groupIds.insert(adjusted, movedId);
+              final groupIds = [
+                for (final task in reordered)
+                  if (manualTaskGroup(task) == group) task.id,
+              ];
               onReorder!(groupIds);
             },
             itemBuilder: (context, index) => Column(

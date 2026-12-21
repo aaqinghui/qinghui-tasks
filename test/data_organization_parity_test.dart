@@ -1027,13 +1027,15 @@ void main() {
     final otherChild = repository.createTask(
       TaskDraft(title: '另一个子任务', parentId: parent.id),
     );
-    repository.reorderTasks([
-      pinned.id,
-      parent.id,
-      child.id,
-      sibling.id,
-      otherChild.id,
-    ]);
+    for (final (index, task) in [
+      pinned,
+      parent,
+      child,
+      sibling,
+      otherChild,
+    ].indexed) {
+      repository.saveTask(task.copyWith(sortOrder: (index + 1) * 1024));
+    }
     final pinnedOrder = repository.findById(pinned.id)!.sortOrder;
 
     expect(
@@ -1062,6 +1064,159 @@ void main() {
       ordered.indexWhere((task) => task.id == parent.id),
       lessThan(ordered.indexWhere((task) => task.id == otherChild.id)),
     );
+  });
+
+  test('manual reorder keeps hidden siblings and ignores no-op moves', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final hidden = repository.createTask(const TaskDraft(title: '隐藏'));
+    final first = repository.createTask(const TaskDraft(title: '可见甲'));
+    final second = repository.createTask(const TaskDraft(title: '可见乙'));
+    repository.saveTask(hidden.copyWith(sortOrder: 1024));
+    repository.saveTask(first.copyWith(sortOrder: 2048));
+    repository.saveTask(second.copyWith(sortOrder: 3072));
+
+    repository.moveTaskRelative(second.id, first.id, before: true);
+
+    final ordered = tasksInManualOrder(
+      repository.listActive(),
+    ).map((task) => task.id).toList();
+    expect(ordered, [hidden.id, second.id, first.id]);
+    expect(repository.findById(hidden.id)!.sortOrder, 1024);
+
+    final mutationsBefore = repository.pendingMutations().length;
+    final moved = repository.moveTaskRelative(
+      first.id,
+      second.id,
+      before: false,
+    );
+    expect(moved.sortOrder, repository.findById(first.id)!.sortOrder);
+    expect(repository.pendingMutations().length, mutationsBefore);
+  });
+
+  test('manual reorder group updates stay in one transaction', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final first = repository.createTask(const TaskDraft(title: '甲'));
+    final second = repository.createTask(const TaskDraft(title: '乙'));
+    final third = repository.createTask(const TaskDraft(title: '丙'));
+    repository.saveTask(first.copyWith(sortOrder: 1));
+    repository.saveTask(second.copyWith(sortOrder: 2));
+    repository.saveTask(third.copyWith(sortOrder: 3));
+    database.raw.execute('''
+      CREATE TRIGGER fail_sort_outbox BEFORE INSERT ON sync_outbox
+      WHEN NEW.entity_id = '${second.id}'
+      BEGIN
+        SELECT RAISE(ABORT, 'outbox unavailable');
+      END
+    ''');
+    final before = repository.pendingMutations().length;
+
+    expect(
+      () => repository.moveTaskRelative(third.id, second.id, before: true),
+      throwsA(anything),
+    );
+
+    expect(repository.pendingMutations().length, before);
+    expect(repository.findById(first.id)!.sortOrder, 1);
+    expect(repository.findById(second.id)!.sortOrder, 2);
+    expect(repository.findById(third.id)!.sortOrder, 3);
+  });
+
+  test('manual reorder treats negative rank as zero boundary', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final first = repository.createTask(const TaskDraft(title: '负值'));
+    final second = repository.createTask(const TaskDraft(title: '正值'));
+    final moved = repository.createTask(const TaskDraft(title: '插入'));
+    repository.saveTask(first.copyWith(sortOrder: -50));
+    repository.saveTask(second.copyWith(sortOrder: 100));
+    repository.saveTask(moved.copyWith(sortOrder: 1000));
+
+    repository.moveTaskRelative(moved.id, second.id, before: true);
+
+    expect(repository.findById(moved.id)!.sortOrder, 50);
+  });
+
+  test('completed and parent groups stay isolated during manual reorder', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final parent = repository.createTask(const TaskDraft(title: '父'));
+    final open = repository.createTask(
+      TaskDraft(title: '未完成子', parentId: parent.id),
+    );
+    final done = repository.createTask(
+      TaskDraft(title: '已完成子', parentId: parent.id),
+    );
+    repository.setCompleted(done.id, true);
+    repository.saveTask(parent.copyWith(sortOrder: 1024));
+    repository.saveTask(open.copyWith(sortOrder: 2048));
+    repository.saveTask(
+      repository.findById(done.id)!.copyWith(sortOrder: 1024),
+    );
+
+    expect(
+      () => repository.moveTaskRelative(open.id, done.id, before: true),
+      throwsA(isA<TaskValidationException>()),
+    );
+    expect(
+      () => repository.reorderTasks([parent.id, done.id]),
+      throwsA(isA<TaskValidationException>()),
+    );
+
+    final ordered = tasksInManualOrder(repository.listActive());
+    expect(ordered.last.id, done.id);
+    expect(
+      ordered.indexWhere((task) => task.id == parent.id),
+      lessThan(ordered.indexWhere((task) => task.id == open.id)),
+    );
+  });
+
+  test('manual order keeps hidden parents above their visible children', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final parent = repository.createTask(const TaskDraft(title: '隐藏父'));
+    final child = repository.createTask(
+      TaskDraft(title: '可见子', parentId: parent.id),
+    );
+    final root = repository.createTask(const TaskDraft(title: '可见根'));
+    repository.saveTask(parent.copyWith(sortOrder: 1024));
+    repository.saveTask(root.copyWith(sortOrder: 2048));
+    repository.saveTask(child.copyWith(sortOrder: 3072));
+    final all = repository.listActive();
+
+    final ordered = tasksInManualOrderForVisible(
+      all,
+      all.where((task) => task.id != parent.id),
+    );
+
+    expect(ordered.map((task) => task.id), [child.id, root.id]);
+  });
+
+  test('group reorder preserves hidden prefix siblings', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final hidden = repository.createTask(const TaskDraft(title: '隐藏首项'));
+    final first = repository.createTask(const TaskDraft(title: '可见甲'));
+    final second = repository.createTask(const TaskDraft(title: '可见乙'));
+    repository.saveTask(hidden.copyWith(sortOrder: 1024));
+    repository.saveTask(first.copyWith(sortOrder: 2048));
+    repository.saveTask(second.copyWith(sortOrder: 3072));
+
+    repository.reorderTaskGroup([second.id, first.id]);
+
+    expect(tasksInManualOrder(repository.listActive()).map((task) => task.id), [
+      hidden.id,
+      second.id,
+      first.id,
+    ]);
+    expect(repository.findById(hidden.id)!.sortOrder, 1024);
   });
 
   test('board column sync status reports pending and conflicted edits', () {

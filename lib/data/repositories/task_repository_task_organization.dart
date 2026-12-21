@@ -349,10 +349,27 @@ extension _TaskTaskOrganization on TaskRepository {
     }
     if (ids.isEmpty) return;
     _database.transaction(() {
+      final first = _requireTask(ids.first);
+      if (first.deleted || first.purged) {
+        throw const TaskValidationException('不能在已删除任务之间排序');
+      }
+      final group = manualTaskGroup(first);
+      for (final id in ids) {
+        final task = _requireTask(id);
+        if (task.deleted || task.purged) {
+          throw const TaskValidationException('不能在已删除任务之间排序');
+        }
+        if (task.projectId != first.projectId) {
+          throw const TaskValidationException('只能在同一个清单内排序');
+        }
+        if (manualTaskGroup(task) != group) {
+          throw const TaskValidationException('不能跨越手动排序分组排序');
+        }
+      }
       var order = QhControlPolicy.stateManualGap;
       for (final id in ids) {
         final task = findById(id);
-        if (task == null || task.deleted || task.purged) continue;
+        if (task == null) continue;
         _saveTask(task.copyWith(sortOrder: order, updatedAt: _clock().toUtc()));
         order += QhControlPolicy.stateManualGap;
       }
@@ -364,48 +381,78 @@ extension _TaskTaskOrganization on TaskRepository {
     String targetId, {
     required bool before,
   }) {
-    final moved = _requireTask(taskId);
-    if (taskId == targetId) return moved;
-    final target = _requireTask(targetId);
-    if (moved.deleted || moved.purged || target.deleted || target.purged) {
-      throw const TaskValidationException('不能在已删除任务之间排序');
-    }
-    if (moved.projectId != target.projectId) {
-      throw const TaskValidationException('只能在同一个清单内排序');
-    }
-    if (manualTaskGroup(moved) != manualTaskGroup(target)) {
-      throw const TaskValidationException('任务分组已变化，请重新拖动');
-    }
     return _database.transaction(() {
-      final ordered = _manualSiblings(moved);
-      ordered.removeWhere((task) => task.id == moved.id);
-      final targetIndex = ordered.indexWhere((task) => task.id == target.id);
-      if (targetIndex < 0) {
+      final moved = _requireTask(taskId);
+      if (taskId == targetId) return moved;
+      final target = _requireTask(targetId);
+      if (moved.deleted || moved.purged || target.deleted || target.purged) {
+        throw const TaskValidationException('不能在已删除任务之间排序');
+      }
+      if (moved.projectId != target.projectId) {
+        throw const TaskValidationException('只能在同一个清单内排序');
+      }
+      if (manualTaskGroup(moved) != manualTaskGroup(target)) {
         throw const TaskValidationException('任务分组已变化，请重新拖动');
       }
-      final insertAt = before ? targetIndex : targetIndex + 1;
-      final previous = insertAt > 0 ? ordered[insertAt - 1] : null;
-      final next = insertAt < ordered.length ? ordered[insertAt] : null;
-      final position = _rankBetween(previous, next);
-      if (position != null) {
-        return _saveTask(
-          moved.copyWith(sortOrder: position, updatedAt: _clock().toUtc()),
-        );
-      }
-      final normalized = [...ordered]..insert(insertAt, moved);
-      final now = _clock().toUtc();
-      var order = QhControlPolicy.stateManualGap;
-      for (final task in normalized) {
-        if (task.sortOrder != order) {
-          _saveTask(
-            task.copyWith(sortOrder: order, updatedAt: now),
-            operation: 'upsert',
-          );
-        }
-        order += QhControlPolicy.stateManualGap;
+      final changes = _planManualMove(
+        siblings: _manualSiblings(moved),
+        taskId: taskId,
+        anchorId: targetId,
+        before: before,
+      );
+      for (final change in changes) {
+        _saveTask(change.task.copyWith(sortOrder: change.order));
       }
       return findById(moved.id) ?? moved;
     });
+  }
+
+  List<({Task task, int order})> _planManualMove({
+    required List<Task> siblings,
+    required String taskId,
+    required String anchorId,
+    required bool before,
+  }) {
+    final movedIndex = siblings.indexWhere((task) => task.id == taskId);
+    if (movedIndex < 0) {
+      throw const TaskValidationException('任务分组已变化，请重新拖动');
+    }
+    if (taskId == anchorId) return const [];
+    final moved = siblings[movedIndex];
+    final ordered = [...siblings]..removeAt(movedIndex);
+    final anchorIndex = ordered.indexWhere((task) => task.id == anchorId);
+    if (anchorIndex < 0) {
+      throw const TaskValidationException('任务分组已变化，请重新拖动');
+    }
+    final insertion = before ? anchorIndex : anchorIndex + 1;
+    ordered.insert(insertion, moved);
+    var unchanged = true;
+    for (var index = 0; index < ordered.length; index++) {
+      if (ordered[index].id != siblings[index].id) {
+        unchanged = false;
+        break;
+      }
+    }
+    if (unchanged) return const [];
+    final position = _rankBetween(
+      insertion > 0 ? ordered[insertion - 1] : null,
+      insertion + 1 < ordered.length ? ordered[insertion + 1] : null,
+    );
+    if (position != null) {
+      return moved.sortOrder == position
+          ? const []
+          : [(task: moved, order: position)];
+    }
+    final changes = <({Task task, int order})>[];
+    for (var index = 0; index < ordered.length; index++) {
+      final order = (index + 1) * QhControlPolicy.stateManualGap;
+      if (order > _maxTaskSortOrder) {
+        throw const TaskValidationException('任务数量超出手动排序范围');
+      }
+      final task = ordered[index];
+      if (task.sortOrder != order) changes.add((task: task, order: order));
+    }
+    return changes;
   }
 
   void _implReorderTaskGroup(Iterable<String> orderedIds) {
@@ -414,38 +461,44 @@ extension _TaskTaskOrganization on TaskRepository {
       if (id.isNotEmpty && !ids.contains(id)) ids.add(id);
     }
     if (ids.length < 2) return;
-    final first = _requireTask(ids.first);
-    if (first.deleted || first.purged) {
-      throw const TaskValidationException('不能在已删除任务之间排序');
-    }
-    final group = manualTaskGroup(first);
-    for (final id in ids) {
-      final task = _requireTask(id);
-      if (task.deleted || task.purged) {
+    _database.transaction(() {
+      final first = _requireTask(ids.first);
+      if (first.deleted || first.purged) {
         throw const TaskValidationException('不能在已删除任务之间排序');
       }
-      if (task.projectId != first.projectId) {
-        throw const TaskValidationException('只能在同一个清单内排序');
+      final group = manualTaskGroup(first);
+      for (final id in ids) {
+        final task = _requireTask(id);
+        if (task.deleted || task.purged) {
+          throw const TaskValidationException('不能在已删除任务之间排序');
+        }
+        if (task.projectId != first.projectId) {
+          throw const TaskValidationException('只能在同一个清单内排序');
+        }
+        if (manualTaskGroup(task) != group) {
+          throw const TaskValidationException('不能跨越手动排序分组排序');
+        }
       }
-      if (manualTaskGroup(task) != group) {
-        throw const TaskValidationException('不能跨越手动排序分组排序');
-      }
-    }
-    _database.transaction(() {
-      var current = _manualSiblings(
+      final currentIds = _manualSiblings(
         first,
       ).map((task) => task.id).toList(growable: false);
-      if (!ids.every(current.contains)) {
+      if (!ids.every(currentIds.contains)) {
         throw const TaskValidationException('排序任务已发生变化，请重试');
       }
-      for (var index = 0; index < ids.length; index++) {
-        final desired = ids[index];
-        if (index >= current.length || current[index] == desired) continue;
-        final anchor = current[index];
-        moveTaskRelative(desired, anchor, before: true);
-        current = _manualSiblings(
+      for (var index = ids.length - 2; index >= 0; index--) {
+        final leftId = ids[index];
+        final rightId = ids[index + 1];
+        final current = _manualSiblings(
           first,
         ).map((task) => task.id).toList(growable: false);
+        final leftIndex = current.indexOf(leftId);
+        final rightIndex = current.indexOf(rightId);
+        if (leftIndex < 0 || rightIndex < 0) {
+          throw const TaskValidationException('排序任务已发生变化，请重试');
+        }
+        if (leftIndex > rightIndex) {
+          moveTaskRelative(leftId, rightId, before: true);
+        }
       }
     });
   }
@@ -460,27 +513,26 @@ extension _TaskTaskOrganization on TaskRepository {
     final tasks = _withRelations(
       rows,
     ).where((task) => manualTaskGroup(task) == group).toList();
-    tasks.sort((left, right) {
-      final leftZero = left.sortOrder == 0;
-      final rightZero = right.sortOrder == 0;
-      if (leftZero != rightZero) return leftZero ? 1 : -1;
-      final order = left.sortOrder.compareTo(right.sortOrder);
-      if (order != 0) return order;
-      return left.id.compareTo(right.id);
-    });
+    tasks.sort(compareManualSiblings);
     return tasks;
   }
 
   int? _rankBetween(Task? previous, Task? next) {
     if (previous != null && previous.sortOrder == 0) return null;
-    final lower = previous?.sortOrder ?? 0;
+    final previousOrder = previous?.sortOrder ?? 0;
+    final lower = previousOrder < 0 ? 0 : previousOrder;
     final nextOrder = next?.sortOrder;
     final upper = nextOrder == null || nextOrder == 0 ? null : nextOrder;
     if (upper == null) {
       final candidate = lower + QhControlPolicy.stateManualGap;
-      return candidate > lower ? candidate : null;
+      final capped = candidate > _maxTaskSortOrder
+          ? _maxTaskSortOrder
+          : candidate;
+      return capped > lower ? capped : null;
     }
     final candidate = lower + (upper - lower) ~/ 2;
     return candidate > lower && candidate < upper ? candidate : null;
   }
 }
+
+const int _maxTaskSortOrder = 9007199254740991;

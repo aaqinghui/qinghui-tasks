@@ -28,7 +28,7 @@ class ManualTaskGroup {
 
 String? _normalizedParentId(Task task) {
   final parent = task.parentId;
-  return parent == null || parent.isEmpty ? null : parent;
+  return parent == null || parent.trim().isEmpty ? null : parent;
 }
 
 ManualTaskGroup manualTaskGroup(Task task) {
@@ -40,7 +40,7 @@ ManualTaskGroup manualTaskGroup(Task task) {
   );
 }
 
-int _siblingCompare(Task left, Task right) {
+int compareManualSiblings(Task left, Task right) {
   final leftZero = left.sortOrder == 0;
   final rightZero = right.sortOrder == 0;
   if (leftZero != rightZero) return leftZero ? 1 : -1;
@@ -48,6 +48,9 @@ int _siblingCompare(Task left, Task right) {
   if (order != 0) return order;
   return left.id.compareTo(right.id);
 }
+
+int _siblingCompare(Task left, Task right) =>
+    compareManualSiblings(left, right);
 
 List<Task> tasksInManualOrder(Iterable<Task> input) {
   final tasks = input.toList(growable: false);
@@ -94,6 +97,27 @@ List<Task> tasksInManualOrder(Iterable<Task> input) {
         appendBranch(task);
       }
     }
+  }
+  return result;
+}
+
+/// Orders visible rows using the full project pool so hidden parents still
+/// anchor their children, matching Android's filtered manual-order projection.
+List<Task> tasksInManualOrderForVisible(
+  Iterable<Task> projectTasks,
+  Iterable<Task> visibleTasks,
+) {
+  final visible = visibleTasks.toList(growable: false);
+  if (visible.isEmpty) return const [];
+  final visibleById = {for (final task in visible) task.id: task};
+  final seen = <String>{};
+  final result = <Task>[];
+  for (final task in tasksInManualOrder(projectTasks)) {
+    final match = visibleById[task.id];
+    if (match != null && seen.add(match.id)) result.add(match);
+  }
+  for (final task in visible) {
+    if (seen.add(task.id)) result.add(task);
   }
   return result;
 }
