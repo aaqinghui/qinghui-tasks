@@ -26,18 +26,16 @@ extension _TaskTaskOrganization on TaskRepository {
     if (unique.isEmpty) return 0;
     return _database.transaction(() {
       var changed = 0;
-      final allowedTags = listTags(projectId: projectId);
-      final allowed = {
-        for (final tag in allowedTags) ...[tag.id, tag.name.toLowerCase()],
+      // Destination tags are matched by exact active ID like Android's
+      // taskTagsForProject; legacy names can collide across projects and must
+      // not keep a source tag alive as if it belonged to the destination.
+      final allowedTagIds = {
+        for (final tag in listTags(projectId: projectId))
+          if (!tag.deleted) tag.id,
       };
       final allowedColumns = _allowedBoardColumnIds(projectId);
-      List<String> filterLabels(Iterable<String> labels) => labels
-          .where(
-            (label) =>
-                allowed.contains(label) ||
-                allowed.contains(label.toLowerCase()),
-          )
-          .toList(growable: false);
+      List<String> filterLabels(Iterable<String> labels) =>
+          labels.where(allowedTagIds.contains).toList(growable: false);
 
       Map<String, dynamic> sanitizeInheritedOverrides(Task task) {
         final rawConfig = task.repeatConfig;
@@ -62,10 +60,17 @@ extension _TaskTaskOrganization on TaskRepository {
             }
           }
           final kanban = state['kanbanStatus'];
-          if (kanban is String &&
+          if (state.containsKey('kanbanStatus') && kanban == null) {
+            // Android sync stores explicit clear as JSON null, which Dart's
+            // projector would inherit from the series; persist the explicit
+            // empty-string clear only on inherited instances moved with it.
+            state['kanbanStatus'] = '';
+          } else if (kanban is String &&
               kanban.isNotEmpty &&
               !allowedColumns.contains(kanban)) {
-            state.remove('kanbanStatus');
+            // Empty string is Dart's explicit clear; deleting the key would
+            // inherit the moved series column instead of clearing it.
+            state['kanbanStatus'] = '';
           }
           if (state.isEmpty) {
             instances.remove(date);
@@ -94,18 +99,41 @@ extension _TaskTaskOrganization on TaskRepository {
           );
           if (effective == null) continue;
           if (effective.projectId == projectId) continue;
+          final rawOverride = _occurrenceOverride(current, occurrence);
+          final rawKanban = rawOverride['kanbanStatus'];
+          // Android sync stores explicit clear as JSON null, which Dart's
+          // projector would inherit from the series; map a stored null only on
+          // the moved instance to the explicit empty-string clear. Projection
+          // also collapses terminal columns into status and blanks
+          // kanbanColumnId, so reuse the stored string to keep abandonment or
+          // completion from being cleared.
+          final effectiveKanban =
+              rawOverride.containsKey('kanbanStatus') && rawKanban == null
+              ? ''
+              : rawKanban is String
+              ? rawKanban
+              : effective.status == TaskStatus.cancelled
+              ? 'abandoned'
+              : effective.kanbanColumnId;
+          final nextKanban = allowedColumns.contains(effectiveKanban)
+              ? effectiveKanban
+              : '';
           setOccurrenceOverride(target.id, occurrence, {
             'projectId': projectId,
             'tagIds': filterLabels(effective.labels),
-            'kanbanStatus': '',
+            'kanbanStatus': nextKanban,
           });
         } else {
           if (current.projectId == projectId) continue;
+          // Only columns defined by the destination board stay valid; stale
+          // source columns fall back to the unassigned todo lane.
           _saveTask(
             current.copyWith(
               projectId: projectId,
               labels: filterLabels(current.labels),
-              kanbanColumnId: '',
+              kanbanColumnId: allowedColumns.contains(current.kanbanColumnId)
+                  ? current.kanbanColumnId
+                  : '',
               sortOrder: 0,
               repeatConfig: sanitizeInheritedOverrides(current),
               updatedAt: _clock().toUtc(),

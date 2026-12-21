@@ -308,25 +308,158 @@ void main() {
     final today = dateOnly(DateTime.now());
     final source = repository.createProject(name: '来源');
     final target = repository.createProject(name: '目标');
-    final sourceTag = repository.saveTag(projectId: source.id, name: '旧标签');
-    final targetTag = repository.saveTag(projectId: target.id, name: '新标签');
+    final sourceTag = repository.saveTag(projectId: source.id, name: '同名标签');
+    final targetTag = repository.saveTag(projectId: target.id, name: '同名标签');
+    final targetOnlyTag = repository.saveTag(
+      projectId: target.id,
+      name: '目标标签',
+    );
+    final deletedTargetTag = repository.saveTag(
+      projectId: target.id,
+      name: '已删标签',
+    );
+    repository.deleteTag(deletedTargetTag.id);
+    const softDeletedTagId = 'soft-deleted-target';
+    repository.saveOrganizerDocument(
+      kind: 'tag',
+      id: softDeletedTagId,
+      data: {
+        'projectId': target.id,
+        'name': '同步已删',
+        'color': '#4D6EF5',
+        'deleted': true,
+      },
+    );
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: target.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+          {'id': 'shared_col', 'name': '共享列', 'sort': 10},
+        ],
+      },
+    );
     final firstDate = isoDate(today);
     final secondDate = isoDate(addCalendarDays(today, 1));
+    final thirdDate = isoDate(addCalendarDays(today, 2));
     final task = repository.createTask(
       TaskDraft(
         title: '继承任务',
         projectId: source.id,
-        labels: [sourceTag.id],
-        kanbanColumnId: 'legacy_custom',
+        labels: [
+          sourceTag.id,
+          sourceTag.name,
+          targetTag.id,
+          targetOnlyTag.id,
+          deletedTargetTag.id,
+          softDeletedTagId,
+        ],
+        kanbanColumnId: 'shared_col',
         dueDate: today,
         repeatKind: TaskRepeatKind.daily,
         repeatConfig: {
           'instances': {
             firstDate: {
-              'tagIds': [sourceTag.id],
+              'tagIds': [
+                sourceTag.id,
+                sourceTag.name,
+                targetTag.id,
+                deletedTargetTag.id,
+                softDeletedTagId,
+              ],
               'kanbanStatus': 'legacy_custom',
             },
             secondDate: {
+              'projectId': target.id,
+              'tagIds': [sourceTag.id],
+              'kanbanStatus': 'legacy_custom',
+            },
+            thirdDate: {
+              'tagIds': [sourceTag.name, targetTag.id],
+              'kanbanStatus': 'shared_col',
+            },
+          },
+        },
+      ),
+    );
+    repository.saveTask(task.copyWith(sortOrder: 2048));
+
+    expect(
+      repository.moveTasksToProject([
+        (id: task.id, occurrenceDate: null),
+      ], target.id),
+      1,
+    );
+    final stored = repository.findById(task.id)!;
+    expect(stored.projectId, target.id);
+    expect(stored.labels, unorderedEquals([targetTag.id, targetOnlyTag.id]));
+    expect(stored.kanbanColumnId, 'shared_col');
+    expect(stored.sortOrder, 0);
+    final instances = stored.repeatConfig['instances'] as Map;
+    final first = instances[firstDate] as Map;
+    expect(first['tagIds'], [targetTag.id]);
+    expect(first.containsKey('kanbanStatus'), isTrue);
+    expect(first['kanbanStatus'], '');
+    final second = instances[secondDate] as Map;
+    expect(second['projectId'], target.id);
+    expect(second['tagIds'], [sourceTag.id]);
+    expect(second['kanbanStatus'], 'legacy_custom');
+    final third = instances[thirdDate] as Map;
+    expect(third['tagIds'], [targetTag.id]);
+    expect(third['kanbanStatus'], 'shared_col');
+    final firstOccurrence = RecurrenceProjector.occurrenceAt(stored, today)!;
+    expect(firstOccurrence.kanbanColumnId, '');
+    final thirdOccurrence = RecurrenceProjector.occurrenceAt(
+      stored,
+      addCalendarDays(today, 2),
+    )!;
+    expect(thirdOccurrence.labels, [targetTag.id]);
+    expect(thirdOccurrence.kanbanColumnId, 'shared_col');
+  });
+
+  test('moving one occurrence filters its effective labels', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final source = repository.createProject(name: '来源');
+    final target = repository.createProject(name: '目标');
+    final sourceTag = repository.saveTag(projectId: source.id, name: '共享');
+    final targetTag = repository.saveTag(projectId: target.id, name: '共享');
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: target.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+          {'id': 'shared_col', 'name': '共享列', 'sort': 10},
+        ],
+      },
+    );
+    final firstDate = isoDate(today);
+    final secondDate = isoDate(addCalendarDays(today, 1));
+    final thirdDate = isoDate(addCalendarDays(today, 2));
+    final task = repository.createTask(
+      TaskDraft(
+        title: '单次移动',
+        projectId: source.id,
+        labels: [targetTag.id],
+        kanbanColumnId: 'doing',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 4),
+        repeatConfig: {
+          'instances': {
+            firstDate: {
+              'tagIds': [sourceTag.id, sourceTag.name],
+              'kanbanStatus': 'legacy_custom',
+            },
+            secondDate: {
+              'tagIds': [targetTag.id, sourceTag.name],
+              'kanbanStatus': 'shared_col',
+            },
+            thirdDate: {
               'projectId': target.id,
               'tagIds': [sourceTag.id],
               'kanbanStatus': 'legacy_custom',
@@ -338,64 +471,414 @@ void main() {
 
     expect(
       repository.moveTasksToProject([
-        (id: task.id, occurrenceDate: null),
+        (id: task.id, occurrenceDate: firstDate),
       ], target.id),
       1,
     );
-    final stored = repository.findById(task.id)!;
-    expect(stored.projectId, target.id);
-    expect(stored.labels, isEmpty);
-    expect(stored.kanbanColumnId, isEmpty);
-    final instances = stored.repeatConfig['instances'] as Map;
-    final first = instances[firstDate] as Map;
-    expect(first['tagIds'], isEmpty);
-    expect(first.containsKey('kanbanStatus'), isFalse);
-    final second = instances[secondDate] as Map;
-    expect(second['projectId'], target.id);
-    expect(second['tagIds'], [sourceTag.id]);
-    expect(second['kanbanStatus'], 'legacy_custom');
-    expect(targetTag.projectId, target.id);
+    var stored = repository.findById(task.id)!;
+    expect(stored.projectId, source.id);
+    expect(stored.labels, [targetTag.id]);
+    expect(stored.kanbanColumnId, 'doing');
+    final firstInstance =
+        (stored.repeatConfig['instances'] as Map)[firstDate] as Map;
+    expect(firstInstance['projectId'], target.id);
+    expect(firstInstance['tagIds'], isEmpty);
+    expect(firstInstance['kanbanStatus'], '');
+    final firstOccurrence = RecurrenceProjector.occurrenceAt(stored, today)!;
+    expect(firstOccurrence.projectId, target.id);
+    expect(firstOccurrence.labels, isEmpty);
+    expect(firstOccurrence.kanbanColumnId, '');
+
+    expect(
+      repository.moveTasksToProject([
+        (id: task.id, occurrenceDate: secondDate),
+      ], target.id),
+      1,
+    );
+    stored = repository.findById(task.id)!;
+    final secondInstance =
+        (stored.repeatConfig['instances'] as Map)[secondDate] as Map;
+    expect(secondInstance['projectId'], target.id);
+    expect(secondInstance['tagIds'], [targetTag.id]);
+    expect(secondInstance['kanbanStatus'], 'shared_col');
+    final secondOccurrence = RecurrenceProjector.occurrenceAt(
+      stored,
+      addCalendarDays(today, 1),
+    )!;
+    expect(secondOccurrence.labels, [targetTag.id]);
+    expect(secondOccurrence.kanbanColumnId, 'shared_col');
+
+    expect(
+      repository.moveTasksToProject([
+        (id: task.id, occurrenceDate: thirdDate),
+      ], target.id),
+      0,
+    );
+    stored = repository.findById(task.id)!;
+    final thirdInstance =
+        (stored.repeatConfig['instances'] as Map)[thirdDate] as Map;
+    expect(thirdInstance['projectId'], target.id);
+    expect(thirdInstance['tagIds'], [sourceTag.id]);
+    expect(thirdInstance['kanbanStatus'], 'legacy_custom');
   });
 
-  test('moving one occurrence filters its effective labels', () {
+  test('moving a task keeps only valid target tags and board columns', () {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
     final repository = TaskRepository(database);
     final today = dateOnly(DateTime.now());
     final source = repository.createProject(name: '来源');
     final target = repository.createProject(name: '目标');
-    final sourceTag = repository.saveTag(projectId: source.id, name: '旧标签');
-    final targetTag = repository.saveTag(projectId: target.id, name: '新标签');
-    final task = repository.createTask(
+    final defaultTarget = repository.createProject(name: '默认列目标');
+    final sourceTag = repository.saveTag(projectId: source.id, name: '同名');
+    final targetTag = repository.saveTag(projectId: target.id, name: '同名');
+    final targetValidTag = repository.saveTag(
+      projectId: target.id,
+      name: '目标有效',
+    );
+    final deletedTargetTag = repository.saveTag(
+      projectId: target.id,
+      name: '目标已删',
+    );
+    repository.deleteTag(deletedTargetTag.id);
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: target.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+          {'id': 'shared_col', 'name': '共享列', 'sort': 10},
+        ],
+      },
+    );
+    final kept = repository.createTask(
       TaskDraft(
-        title: '单次移动',
+        title: '保留目标标签与列',
         projectId: source.id,
-        labels: [sourceTag.id],
+        labels: [
+          sourceTag.id,
+          sourceTag.name,
+          targetTag.id,
+          targetValidTag.id,
+          deletedTargetTag.id,
+        ],
+        kanbanColumnId: 'shared_col',
         dueDate: today,
-        repeatKind: TaskRepeatKind.daily,
-        repeatConfig: {
-          'instances': {
-            isoDate(today): {
-              'tagIds': [targetTag.id],
-            },
-          },
-        },
+      ),
+    );
+    repository.saveTask(kept.copyWith(sortOrder: 2048));
+    final cleared = repository.createTask(
+      TaskDraft(
+        title: '清除旧标签与列',
+        projectId: source.id,
+        labels: [sourceTag.id, sourceTag.name],
+        kanbanColumnId: 'short_term',
+        dueDate: today,
+      ),
+    );
+    repository.saveTask(cleared.copyWith(sortOrder: 4096));
+    final defaultColumnTask = repository.createTask(
+      TaskDraft(
+        title: '默认列任务',
+        projectId: source.id,
+        kanbanColumnId: 'short_term',
       ),
     );
 
     expect(
       repository.moveTasksToProject([
-        (id: task.id, occurrenceDate: isoDate(today)),
+        (id: kept.id, occurrenceDate: null),
+        (id: cleared.id, occurrenceDate: null),
       ], target.id),
+      2,
+    );
+    var stored = repository.findById(kept.id)!;
+    expect(stored.projectId, target.id);
+    expect(stored.labels, unorderedEquals([targetTag.id, targetValidTag.id]));
+    expect(stored.kanbanColumnId, 'shared_col');
+    expect(stored.sortOrder, 0);
+    stored = repository.findById(cleared.id)!;
+    expect(stored.projectId, target.id);
+    expect(stored.labels, isEmpty);
+    expect(stored.kanbanColumnId, isEmpty);
+    expect(stored.sortOrder, 0);
+    expect(
+      repository.moveTasksToProject([
+        (id: kept.id, occurrenceDate: null),
+      ], target.id),
+      0,
+    );
+    expect(
+      repository.moveTasksToProject([
+        (id: defaultColumnTask.id, occurrenceDate: null),
+      ], defaultTarget.id),
       1,
     );
-    final instance =
-        (repository.findById(task.id)!.repeatConfig['instances']
-                as Map)[isoDate(today)]
-            as Map;
-    expect(instance['projectId'], target.id);
-    expect(instance['tagIds'], [targetTag.id]);
+    stored = repository.findById(defaultColumnTask.id)!;
+    expect(stored.projectId, defaultTarget.id);
+    expect(stored.kanbanColumnId, 'short_term');
+    expect(
+      () => repository.moveTasksToProject([
+        (id: kept.id, occurrenceDate: null),
+      ], 'missing-project'),
+      throwsA(isA<TaskValidationException>()),
+    );
   });
+
+  test('moving terminal occurrences does not reopen them', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final source = repository.createProject(name: '来源');
+    final target = repository.createProject(name: '目标');
+    repository.saveOrganizerDocument(
+      kind: 'boardColumns',
+      id: target.id,
+      data: const {
+        'columns': [
+          {'id': 'doing', 'name': '进行中', 'sort': 0},
+          {'id': 'shared_col', 'name': '共享列', 'sort': 10},
+        ],
+      },
+    );
+    final abandonedDate = isoDate(addCalendarDays(today, 1));
+    final completedDate = isoDate(addCalendarDays(today, 2));
+    final task = repository.createTask(
+      TaskDraft(
+        title: '终态循环',
+        projectId: source.id,
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 4),
+      ),
+    );
+    repository.setOccurrenceOverride(task.id, abandonedDate, {
+      'kanbanStatus': 'abandoned',
+    });
+    repository.setOccurrenceCompleted(task.id, completedDate, true);
+    expect(
+      RecurrenceProjector.occurrenceAt(
+        repository.findById(task.id)!,
+        addCalendarDays(today, 1),
+      )?.status,
+      TaskStatus.cancelled,
+    );
+    expect(
+      RecurrenceProjector.occurrenceAt(
+        repository.findById(task.id)!,
+        addCalendarDays(today, 2),
+      )?.completed,
+      isTrue,
+    );
+
+    expect(
+      repository.moveTasksToProject([
+        (id: task.id, occurrenceDate: abandonedDate),
+        (id: task.id, occurrenceDate: completedDate),
+      ], target.id),
+      2,
+    );
+    final stored = repository.findById(task.id)!;
+    final instances = stored.repeatConfig['instances'] as Map;
+    final abandoned = instances[abandonedDate] as Map;
+    expect(abandoned['projectId'], target.id);
+    expect(abandoned['kanbanStatus'], 'abandoned');
+    final abandonedOccurrence = RecurrenceProjector.occurrenceAt(
+      stored,
+      addCalendarDays(today, 1),
+    )!;
+    expect(abandonedOccurrence.projectId, target.id);
+    expect(abandonedOccurrence.status, TaskStatus.cancelled);
+    expect(abandonedOccurrence.isOpen, isFalse);
+    final completedOccurrence = RecurrenceProjector.occurrenceAt(
+      stored,
+      addCalendarDays(today, 2),
+    )!;
+    expect(completedOccurrence.projectId, target.id);
+    expect(completedOccurrence.completed, isTrue);
+    expect(completedOccurrence.status, TaskStatus.completed);
+  });
+
+  test(
+    'moving one occurrence preserves an explicit null kanbanStatus clear',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final source = repository.createProject(name: '来源');
+      final target = repository.createProject(name: '目标');
+      repository.saveOrganizerDocument(
+        kind: 'boardColumns',
+        id: target.id,
+        data: const {
+          'columns': [
+            {'id': 'doing', 'name': '进行中', 'sort': 0},
+            {'id': 'shared_col', 'name': '共享列', 'sort': 10},
+          ],
+        },
+      );
+      final firstDate = isoDate(today);
+      final siblingDate = isoDate(addCalendarDays(today, 1));
+      final emptyDate = isoDate(addCalendarDays(today, 2));
+      final series = repository.createTask(
+        TaskDraft(
+          title: '空列单次',
+          projectId: source.id,
+          kanbanColumnId: 'shared_col',
+          dueDate: today,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: addCalendarDays(today, 4),
+          repeatConfig: {
+            'instances': {
+              firstDate: {'kanbanStatus': null},
+              siblingDate: {'kanbanStatus': null},
+              emptyDate: {'kanbanStatus': ''},
+            },
+          },
+        ),
+      );
+
+      expect(
+        repository.moveTasksToProject([
+          (id: series.id, occurrenceDate: firstDate),
+        ], target.id),
+        1,
+      );
+      var stored = repository.findById(series.id)!;
+      expect(stored.projectId, source.id);
+      expect(stored.kanbanColumnId, 'shared_col');
+      var instances = stored.repeatConfig['instances'] as Map;
+      final moved = instances[firstDate] as Map;
+      expect(moved['projectId'], target.id);
+      expect(moved.containsKey('kanbanStatus'), isTrue);
+      expect(moved['kanbanStatus'], '');
+      final movedOccurrence = RecurrenceProjector.occurrenceAt(stored, today)!;
+      expect(movedOccurrence.projectId, target.id);
+      expect(movedOccurrence.kanbanColumnId, '');
+      expect(instances[siblingDate], {'kanbanStatus': null});
+      expect(
+        RecurrenceProjector.occurrenceAt(
+          stored,
+          addCalendarDays(today, 1),
+        )?.projectId,
+        source.id,
+      );
+
+      expect(
+        repository.moveTasksToProject([
+          (id: series.id, occurrenceDate: emptyDate),
+        ], target.id),
+        1,
+      );
+      stored = repository.findById(series.id)!;
+      instances = stored.repeatConfig['instances'] as Map;
+      final movedEmpty = instances[emptyDate] as Map;
+      expect(movedEmpty['projectId'], target.id);
+      expect(movedEmpty['kanbanStatus'], '');
+      expect(
+        RecurrenceProjector.occurrenceAt(
+          stored,
+          addCalendarDays(today, 2),
+        )?.kanbanColumnId,
+        '',
+      );
+      expect(instances[siblingDate], {'kanbanStatus': null});
+    },
+  );
+
+  test(
+    'moving a series preserves explicit null kanbanStatus on inherited instances',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final source = repository.createProject(name: '来源');
+      final target = repository.createProject(name: '目标');
+      final other = repository.createProject(name: '其他');
+      repository.saveOrganizerDocument(
+        kind: 'boardColumns',
+        id: target.id,
+        data: const {
+          'columns': [
+            {'id': 'doing', 'name': '进行中', 'sort': 0},
+            {'id': 'shared_col', 'name': '共享列', 'sort': 10},
+          ],
+        },
+      );
+      final clearedDate = isoDate(addCalendarDays(today, 1));
+      final inheritedDate = isoDate(addCalendarDays(today, 2));
+      final emptyDate = isoDate(addCalendarDays(today, 3));
+      final explicitDate = isoDate(addCalendarDays(today, 4));
+      final series = repository.createTask(
+        TaskDraft(
+          title: '空列系列',
+          projectId: source.id,
+          kanbanColumnId: 'shared_col',
+          dueDate: today,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: addCalendarDays(today, 5),
+          repeatConfig: {
+            'instances': {
+              clearedDate: {'kanbanStatus': null},
+              inheritedDate: {'title': '继承标题'},
+              emptyDate: {'kanbanStatus': ''},
+              explicitDate: {'projectId': other.id, 'kanbanStatus': null},
+            },
+          },
+        ),
+      );
+
+      expect(
+        repository.moveTasksToProject([
+          (id: series.id, occurrenceDate: null),
+        ], target.id),
+        1,
+      );
+      final stored = repository.findById(series.id)!;
+      expect(stored.projectId, target.id);
+      expect(stored.kanbanColumnId, 'shared_col');
+      final instances = stored.repeatConfig['instances'] as Map;
+      final cleared = instances[clearedDate] as Map;
+      expect(cleared.containsKey('kanbanStatus'), isTrue);
+      expect(cleared['kanbanStatus'], '');
+      expect(
+        RecurrenceProjector.occurrenceAt(
+          stored,
+          addCalendarDays(today, 1),
+        )?.kanbanColumnId,
+        '',
+      );
+      final inherited = instances[inheritedDate] as Map;
+      expect(inherited.containsKey('kanbanStatus'), isFalse);
+      final inheritedOccurrence = RecurrenceProjector.occurrenceAt(
+        stored,
+        addCalendarDays(today, 2),
+      )!;
+      expect(inheritedOccurrence.kanbanColumnId, 'shared_col');
+      expect(inheritedOccurrence.title, '继承标题');
+      final empty = instances[emptyDate] as Map;
+      expect(empty['kanbanStatus'], '');
+      expect(
+        RecurrenceProjector.occurrenceAt(
+          stored,
+          addCalendarDays(today, 3),
+        )?.kanbanColumnId,
+        '',
+      );
+      expect(instances[explicitDate], {
+        'projectId': other.id,
+        'kanbanStatus': null,
+      });
+      final explicitOccurrence = RecurrenceProjector.occurrenceAt(
+        stored,
+        addCalendarDays(today, 4),
+      )!;
+      expect(explicitOccurrence.projectId, other.id);
+    },
+  );
 
   test(
     'occurrence board column moves atomically and reopens completed series instances',

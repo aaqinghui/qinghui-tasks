@@ -217,9 +217,9 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 ### R-P2-02 批量移动未清洗继承的实例标签/看板，单次移动用基任务标签覆盖实例标签
 
-- 证据：`lib/data/repositories/task_repository.dart`、`lib/domain/services/recurrence.dart`；旧端 `TaskOrganizationPlanner.kt`。
-- 动作：移除无显式 `projectId` 的实例标签/看板覆盖；单次移动按目标实例有效标签过滤，保留显式 `projectId`。
-- 状态：待修｜本轮修
+- 证据：`lib/data/repositories/task_repository_task_organization.dart`、`test/data_organization_parity_test.dart`；旧端 `TaskOrganizationPlanner.kt`。
+- 动作：按目标清单的有效标签 ID 和看板列过滤；单次移动用该实例的有效值，整系列只清洗继承清单的实例覆盖，不改另设清单的实例。
+- 状态：源码与主机回归已核对。目标同名标签不会自动继承；合法列保留、无效列清除、终态不重开。仅对实际移动且需清洗的实例，将旧端显式 JSON `null` 归为明确清空，不改通用投影或协议。定向 68 项、全量 329 项通过，未做设备验收。批量操作撤销仍见 R-P2-11。
 
 ### R-P2-03 高级属性页切换清单不裁剪旧标签
 

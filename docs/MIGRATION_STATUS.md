@@ -31,6 +31,8 @@
 
 **单次实例改期增量（R-P2-01）：** 显式清空的结束日期在改期后不再继承母系列；撤销恢复原覆盖，保留 JSON `null` 和缺失字段的区别。`./scripts/check.sh` 通过（Flutter 实际执行 325 项通过）；`TZ=America/New_York flutter test --no-pub test/data_organization_parity_test.dart test/calendar_schedule_repository_test.dart test/recurrence_test.dart` 通过（29 项）。本增量未重新构建 APK，未启动设备。
 
+**批量移清单增量（R-P2-02）：** 只按有效目标标签 ID 保留标签，保留目标支持的看板列，清除无效列或保持显式清空。移动单次实例不改系列状态；移动系列不改另设清单的实例。定向回归 68 项通过；`./scripts/check.sh` 通过（Flutter 实际通过 329 项）。本轮未重新构建 APK 或启动设备；批量撤销未改。
+
 ## 已执行命令（第二轮基线）
 
 - `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、229 个主机测试、隐私路径检查通过。

@@ -394,7 +394,7 @@ void main() {
     expect(stored.title, '同步后的新标题');
     expect(stored.projectId, project.id);
     expect(stored.labels, isEmpty);
-    expect(stored.kanbanColumnId, isEmpty);
+    expect(stored.kanbanColumnId, 'doing');
 
     final target = addCalendarDays(today, 3);
     expect(controller.rescheduleTasks([original], target), 1);
