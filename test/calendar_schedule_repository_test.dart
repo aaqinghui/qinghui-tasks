@@ -73,6 +73,61 @@ void main() {
   });
 
   test(
+    'occurrence scheduling undo restores an explicit null endDate override',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final task = repository.createTask(
+        TaskDraft(
+          title: '每日站会',
+          dueDate: DateTime(2026, 12, 20),
+          endDate: DateTime(2026, 12, 22),
+          repeatKind: TaskRepeatKind.daily,
+          repeatConfig: const {
+            'enabled': true,
+            'type': 'daily',
+            'interval': 1,
+            'instances': {
+              '2026-12-20': {'endDate': null},
+            },
+          },
+        ),
+      );
+
+      final scheduled = repository.scheduleTaskInterval(
+        taskId: task.id,
+        occurrenceDate: '2026-12-20',
+        start: DateTime(2026, 12, 20, 13),
+        durationMinutes: 60,
+      )!;
+      final override =
+          (scheduled.task.repeatConfig['instances'] as Map)['2026-12-20']
+              as Map;
+      expect(override['endDate'], '2026-12-20');
+
+      expect(repository.undoTaskSchedule([scheduled.undo]), 1);
+      final restored = repository.findById(task.id)!;
+      final restoredOverride =
+          (restored.repeatConfig['instances'] as Map)['2026-12-20'] as Map;
+      expect(restoredOverride, {'endDate': null});
+
+      final cleared = repository.setOccurrenceOverride(
+        task.id,
+        '2026-12-20',
+        const {'endDate': null},
+      );
+      expect(
+        (cleared.repeatConfig['instances'] as Map?)?.containsKey(
+              '2026-12-20',
+            ) ??
+            false,
+        isFalse,
+      );
+    },
+  );
+
+  test(
     'cross-day scheduling keeps the duration and exposes a wall-time span',
     () {
       final database = QhDatabase.inMemory();

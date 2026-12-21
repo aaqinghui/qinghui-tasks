@@ -366,7 +366,20 @@ extension _TaskTaskCommands on TaskRepository {
     String taskId,
     String occurrenceDate,
     Map<String, Object?> patch,
-  ) {
+  ) => _writeOccurrenceOverride(taskId, occurrenceDate, patch);
+
+  /// Applies an occurrence override through the single task save path.
+  ///
+  /// Null patch values remove keys for the public override command. Undo
+  /// restores schedule snapshots with [preserveNullKeys] for fields that
+  /// explicitly stored JSON null (Android's cleared endDate), so null values
+  /// are kept instead of deleting the key and reverting to series inheritance.
+  Task _writeOccurrenceOverride(
+    String taskId,
+    String occurrenceDate,
+    Map<String, Object?> patch, {
+    Set<String> preserveNullKeys = const {},
+  }) {
     final task = _requireTask(taskId);
     if (!task.repeats || !_isIsoDate(occurrenceDate)) {
       throw const TaskValidationException('重复实例参数无效');
@@ -385,7 +398,7 @@ extension _TaskTaskCommands on TaskRepository {
         ? Map<String, dynamic>.from(rawCurrent)
         : <String, dynamic>{};
     for (final entry in patch.entries) {
-      if (entry.value == null) {
+      if (entry.value == null && !preserveNullKeys.contains(entry.key)) {
         current.remove(entry.key);
       } else {
         current[entry.key] = entry.value;

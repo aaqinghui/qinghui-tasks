@@ -29,6 +29,8 @@
 
 **大文件拆分增量（R-P1-28）：** 14 个超过 800 行的非生成 Dart 文件全部降到默认上限内，当前最大为 `backup_service.dart`（794 行）。任务仓库和助手宿主保留原公开签名、单一事务和状态所有权；拆分前后核对了移动的方法与 UI 声明。`./scripts/check.sh` 全量通过（321 项主机测试、87 个行为向量、142 个交互样例），独立只读审查未发现回归。`flutter build apk --debug --no-pub` 通过，当前 Debug APK 的 SHA-256 为 `85f8b2398de2878d07bd0d989a6feb6495e0e8bdca567284cafccd8197881804`。未安装，未启动真机或模拟器。
 
+**单次实例改期增量（R-P2-01）：** 显式清空的结束日期在改期后不再继承母系列；撤销恢复原覆盖，保留 JSON `null` 和缺失字段的区别。`./scripts/check.sh` 通过（Flutter 实际执行 325 项通过）；`TZ=America/New_York flutter test --no-pub test/data_organization_parity_test.dart test/calendar_schedule_repository_test.dart test/recurrence_test.dart` 通过（29 项）。本增量未重新构建 APK，未启动设备。
+
 ## 已执行命令（第二轮基线）
 
 - `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、229 个主机测试、隐私路径检查通过。

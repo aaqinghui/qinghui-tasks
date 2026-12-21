@@ -188,10 +188,13 @@ extension _TaskTaskOrganization on TaskRepository {
           final rawState = _occurrenceOverride(current, occurrence);
           final beforeDate = rawState['date'];
           final beforeEnd = rawState['endDate'];
-          final updated = setOccurrenceOverride(item.id, occurrence, {
-            'date': targetIso,
-            'endDate': nextEnd == null ? null : isoDate(nextEnd),
-          });
+          // Null removes a key in setOccurrenceOverride. Omitting endDate when
+          // the instance has no end (explicitly cleared or series has none)
+          // keeps an explicit clear override from re-inheriting the series
+          // end date while leaving an inherited absence untouched.
+          final patch = <String, Object?>{'date': targetIso};
+          if (nextEnd != null) patch['endDate'] = isoDate(nextEnd);
+          final updated = setOccurrenceOverride(item.id, occurrence, patch);
           undo.add(
             TaskScheduleUndo(
               taskId: item.id,
@@ -260,7 +263,7 @@ extension _TaskTaskOrganization on TaskRepository {
         if (occurrence != null && occurrence.isNotEmpty) {
           if (!current.repeats) continue;
           final original = entry.originalOccurrenceOverride;
-          setOccurrenceOverride(current.id, occurrence, {
+          final patch = <String, Object?>{
             for (final key in _scheduleOverrideFields)
               key: original == null
                   ? (key == 'date'
@@ -273,7 +276,20 @@ extension _TaskTaskOrganization on TaskRepository {
                               : null)
                         : null)
                   : original[key],
-          });
+          };
+          // Snapshot fields that explicitly stored null (for example Android's
+          // cleared endDate) must stay null instead of being treated as delete
+          // commands and reverting to the series value.
+          _writeOccurrenceOverride(
+            current.id,
+            occurrence,
+            patch,
+            preserveNullKeys: {
+              if (original != null)
+                for (final key in _scheduleOverrideFields)
+                  if (original.containsKey(key) && original[key] == null) key,
+            },
+          );
         } else {
           _saveTask(
             current.copyWith(

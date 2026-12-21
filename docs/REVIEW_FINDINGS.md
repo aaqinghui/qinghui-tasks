@@ -211,9 +211,9 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 ### R-P2-01 循环实例改期不维护显式 `endDate`，DST 下跨度少算
 
-- 证据：`lib/data/repositories/task_repository.dart`、`lib/domain/services/recurrence.dart`；旧端 `TaskOrganizationPlanner.kt`。
-- 动作：实例改期同步写 `date/endDate`；使用 UTC 日历日差，不用本地 `difference`；补显式 override、多日和 DST 测试。
-- 状态：待修｜本轮修
+- 证据：`lib/data/repositories/task_repository_task_organization.dart`、`lib/data/repositories/task_repository_task_commands.dart`；旧端 `TaskOrganizationPlanner.kt`。
+- 动作：实例改期保留「继承／显式清空／显式日期」的区别，跨日跨度继续用 UTC 日历日差；日期改期和时间轴排期共用既有撤销写入路径，按快照区分缺失键和显式 JSON `null`。
+- 状态：源码和主机回归已核对。覆盖空串与 JSON `null` 清空、继承跨度、显式日期、撤销、系列及其他实例不变。全量 325 项通过，`America/New_York` 环境定向复验 29 项通过；未做设备验收。
 
 ### R-P2-02 批量移动未清洗继承的实例标签/看板，单次移动用基任务标签覆盖实例标签
 

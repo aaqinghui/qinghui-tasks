@@ -132,6 +132,175 @@ void main() {
     },
   );
 
+  test('occurrence reschedule keeps an explicitly cleared endDate cleared', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    final seriesEnd = addCalendarDays(today, 2);
+    final series = repository.createTask(
+      TaskDraft(
+        title: '跨日重复',
+        dueDate: today,
+        endDate: seriesEnd,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 5),
+      ),
+    );
+    repository.setOccurrenceOverride(series.id, isoDate(today), {
+      'endDate': '',
+    });
+    expect(
+      RecurrenceProjector.occurrenceAt(
+        repository.findById(series.id)!,
+        today,
+      )?.endDate,
+      isNull,
+    );
+
+    final result = repository.rescheduleTasksWithUndo([
+      (id: series.id, occurrenceDate: isoDate(today)),
+    ], tomorrow);
+    expect(result.changed, 1);
+    var stored = repository.findById(series.id)!;
+    expect(stored.dueDate, today);
+    expect(stored.endDate, seriesEnd);
+    var override =
+        (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(override['date'], isoDate(tomorrow));
+    expect(override.containsKey('endDate'), isTrue);
+    expect(override['endDate'], '');
+    var projected = RecurrenceProjector.occurrenceAt(stored, today);
+    expect(projected?.dueDate, tomorrow);
+    expect(projected?.endDate, isNull);
+    final untouched = RecurrenceProjector.occurrenceAt(stored, tomorrow);
+    expect(untouched?.dueDate, tomorrow);
+    expect(untouched?.endDate, addCalendarDays(today, 3));
+
+    expect(repository.undoTaskSchedule(result.undo), 1);
+    stored = repository.findById(series.id)!;
+    expect(stored.dueDate, today);
+    expect(stored.endDate, seriesEnd);
+    override = (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(override, {'endDate': ''});
+    projected = RecurrenceProjector.occurrenceAt(stored, today);
+    expect(projected?.dueDate, today);
+    expect(projected?.endDate, isNull);
+  });
+
+  test(
+    'occurrence reschedule keeps synced null endDate clear and undo restores it',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final tomorrow = addCalendarDays(today, 1);
+      final seriesEnd = addCalendarDays(today, 2);
+      final series = repository.createTask(
+        TaskDraft(
+          title: '同步清空结束日期',
+          dueDate: today,
+          endDate: seriesEnd,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: addCalendarDays(today, 5),
+          repeatConfig: {
+            'instances': {
+              isoDate(today): {'endDate': null},
+            },
+          },
+        ),
+      );
+      expect(
+        RecurrenceProjector.occurrenceAt(
+          repository.findById(series.id)!,
+          today,
+        )?.endDate,
+        isNull,
+      );
+
+      final result = repository.rescheduleTasksWithUndo([
+        (id: series.id, occurrenceDate: isoDate(today)),
+      ], tomorrow);
+      expect(result.changed, 1);
+      var stored = repository.findById(series.id)!;
+      expect(stored.dueDate, today);
+      expect(stored.endDate, seriesEnd);
+      var override =
+          (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+      expect(override['date'], isoDate(tomorrow));
+      expect(override.containsKey('endDate'), isTrue);
+      expect(override['endDate'], isNull);
+      var projected = RecurrenceProjector.occurrenceAt(stored, today);
+      expect(projected?.dueDate, tomorrow);
+      expect(projected?.endDate, isNull);
+
+      expect(repository.undoTaskSchedule(result.undo), 1);
+      stored = repository.findById(series.id)!;
+      expect(stored.dueDate, today);
+      expect(stored.endDate, seriesEnd);
+      override =
+          (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+      expect(override, {'endDate': null});
+      projected = RecurrenceProjector.occurrenceAt(stored, today);
+      expect(projected?.dueDate, today);
+      expect(projected?.endDate, isNull);
+    },
+  );
+
+  test(
+    'occurrence reschedule preserves inherited span without touching series',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final tomorrow = addCalendarDays(today, 1);
+      final seriesEnd = addCalendarDays(today, 2);
+      final series = repository.createTask(
+        TaskDraft(
+          title: '继承跨日重复',
+          dueDate: today,
+          endDate: seriesEnd,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: addCalendarDays(today, 5),
+        ),
+      );
+
+      final result = repository.rescheduleTasksWithUndo([
+        (id: series.id, occurrenceDate: isoDate(today)),
+      ], tomorrow);
+      expect(result.changed, 1);
+      var stored = repository.findById(series.id)!;
+      expect(stored.dueDate, today);
+      expect(stored.endDate, seriesEnd);
+      var override =
+          (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+      expect(override['date'], isoDate(tomorrow));
+      expect(override['endDate'], isoDate(addCalendarDays(tomorrow, 2)));
+      var projected = RecurrenceProjector.occurrenceAt(stored, today);
+      expect(projected?.dueDate, tomorrow);
+      expect(projected?.endDate, addCalendarDays(tomorrow, 2));
+      final untouched = RecurrenceProjector.occurrenceAt(stored, tomorrow);
+      expect(untouched?.dueDate, tomorrow);
+      expect(untouched?.endDate, addCalendarDays(today, 3));
+
+      expect(repository.undoTaskSchedule(result.undo), 1);
+      stored = repository.findById(series.id)!;
+      expect(
+        (stored.repeatConfig['instances'] as Map?)?.containsKey(
+              isoDate(today),
+            ) ??
+            false,
+        isFalse,
+      );
+      projected = RecurrenceProjector.occurrenceAt(stored, today);
+      expect(projected?.dueDate, today);
+      expect(projected?.endDate, seriesEnd);
+    },
+  );
+
   test('moving a series sanitizes inherited overrides and filters labels', () {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
