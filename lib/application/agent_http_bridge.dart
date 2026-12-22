@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 typedef AgentHttpEventSink = Future<void> Function(Map<String, Object?> event);
 
@@ -33,6 +34,12 @@ class AgentHttpBridge {
   final Set<String> _headersSent = {};
   Future<void> _eventChain = Future<void>.value();
   bool _disposed = false;
+  String? _fallbackSession;
+
+  String _newSession() {
+    final random = Random.secure();
+    return 'ses_${base64UrlEncode(List.generate(18, (_) => random.nextInt(256)))}';
+  }
 
   Future<void> start({
     required String requestId,
@@ -87,6 +94,13 @@ class AgentHttpBridge {
           'x-goog-api-key',
         }.contains(key.toLowerCase()),
       );
+      if (parsed.origin == 'https://opencode.ai' &&
+          parsed.path.startsWith('/inference/go/') &&
+          !outgoing.keys.any(
+            (name) => name.toLowerCase() == 'x-opencode-session',
+          )) {
+        outgoing['x-opencode-session'] = _fallbackSession ??= _newSession();
+      }
       if (api == 'anthropic-messages') {
         outgoing['x-api-key'] = apiKey;
         outgoing.putIfAbsent('anthropic-version', () => '2023-06-01');
@@ -123,6 +137,34 @@ class AgentHttpBridge {
         const Duration(seconds: 120),
       );
       if (_disposed || _cancelled.contains(requestId)) return;
+      final reason = switch (response.statusCode) {
+        401 || 403 => '认证失败，请检查 API Key 和模型权限',
+        404 => '未找到接口或模型，请检查 API 地址、协议和模型 ID',
+        429 => '请求受限，请检查额度或稍后重试',
+        _ => null,
+      };
+      if (reason != null) {
+        // Provider error bodies can contain credentials or parts of a prompt.
+        await _emit({
+          'type': 'headers',
+          'requestId': requestId,
+          'status': response.statusCode,
+          'headers': const {'content-type': 'application/json'},
+        });
+        await _emit({
+          'type': 'chunk',
+          'requestId': requestId,
+          'data': base64Encode(
+            utf8.encode(
+              jsonEncode({
+                'error': {'message': reason},
+              }),
+            ),
+          ),
+        });
+        await _emit({'type': 'end', 'requestId': requestId});
+        return;
+      }
       final responseHeaders = <String, String>{};
       response.headers.forEach((name, values) {
         responseHeaders[name.toLowerCase()] = values.join(',');

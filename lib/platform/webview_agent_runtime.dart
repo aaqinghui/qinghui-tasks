@@ -9,16 +9,13 @@ import '../application/agent_http_bridge.dart';
 import '../application/agent_runtime_transport.dart';
 import '../application/agent_tool_gate.dart';
 import '../domain/models/agent.dart';
-import 'agent_connectivity.dart';
 
 class WebViewAgentRuntime implements AgentRuntimeTransport {
   WebViewAgentRuntime({
     required this.invokeTool,
     required this.onEvent,
     required Future<String?> Function() readApiKey,
-    AgentConnectivityProbe connectivityProbe = const AgentConnectivityProbe(),
-  }) : _readApiKey = readApiKey,
-       _connectivityProbe = connectivityProbe {
+  }) : _readApiKey = readApiKey {
     _interfaceReady = _initialize();
     _httpBridge = AgentHttpBridge(readApiKey: _readApiKey, dispatch: _dispatch);
   }
@@ -28,7 +25,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   final AgentToolInvoker invokeTool;
   final AgentEventCallback onEvent;
   final Future<String?> Function() _readApiKey;
-  final AgentConnectivityProbe _connectivityProbe;
   final WebViewController controller = WebViewController();
   final AgentToolGate _toolGate = AgentToolGate();
   late final Future<void> _interfaceReady;
@@ -36,18 +32,42 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   Map<String, dynamic> _config = const {};
   String _activeRequestId = '';
   final Set<String> _pendingApprovalIds = {};
-  bool _online = true;
-  bool? _lastReportedOnline;
-  String _onlineBaseUrl = '';
-  DateTime _onlineCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
-  int _connectivityGeneration = 0;
-  Timer? _offlineRetryTimer;
   bool _loaded = false;
   bool _disposed = false;
 
   Future<void> _initialize() async {
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     await controller.setOnJavaScriptTextInputDialog(_handlePrompt);
+    // Only tool calls need synchronous replies. Streaming events and HTTP
+    // requests must not block the page behind a modal JS prompt.
+    await controller.addJavaScriptChannel(
+      'QhEvents',
+      onMessageReceived: (message) {
+        if (_disposed) return;
+        _handleEvent(message.message);
+      },
+    );
+    await controller.addJavaScriptChannel(
+      'QhNetwork',
+      onMessageReceived: (message) {
+        if (_disposed) return;
+        try {
+          final payload = jsonDecode(message.message);
+          if (payload is! Map<String, dynamic> ||
+              payload['requestId'] is! String)
+            return;
+          if (payload['op'] == 'cancelHttp') {
+            _httpBridge.cancel(payload['requestId'] as String);
+          } else if (payload['op'] == 'startHttp' &&
+              payload['url'] is String &&
+              payload['method'] is String) {
+            unawaited(_startHttp(payload));
+          }
+        } on FormatException {
+          // Never echo request bodies or headers.
+        }
+      },
+    );
     await controller.setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (request) {
@@ -72,9 +92,7 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   @override
   Future<void> configure(Map<String, dynamic> config) async {
     if (_disposed) return;
-    final previousBaseUrl = _config['baseUrl'] as String? ?? '';
     _config = Map<String, dynamic>.from(config);
-    final baseUrl = _config['baseUrl'] as String? ?? '';
     await _interfaceReady;
     await WidgetsBinding.instance.endOfFrame;
     final configJson = jsonEncode(_config).replaceAll('<', r'\u003c');
@@ -82,7 +100,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
       await controller.runJavaScript(
         'globalThis.__QH_AGENT_CONFIG__ = $configJson;',
       );
-      unawaited(_checkOnline(force: previousBaseUrl != baseUrl || !_online));
       return;
     }
     final source = await rootBundle.loadString('assets/agent/index.html');
@@ -91,19 +108,20 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
 <script>
 (function () {
   const call = (payload) => prompt('QH:' + JSON.stringify(payload)) || '';
+  const network = payload => QhNetwork.postMessage(JSON.stringify(payload));
   globalThis.QhHost = {
     callTool: (name, argsJson, operationId) => call({
       op: 'callTool', name, arguments: JSON.parse(argsJson), operationId
     }),
     approveOperation: (operationId) => call({ op: 'approveOperation', operationId }),
     getConfig: () => call({ op: 'config' }),
-    getOnline: () => call({ op: 'online' }),
-    startHttp: (requestId, method, url, headersJson, body) => call({
+    getOnline: () => navigator.onLine === false ? '0' : '1',
+    startHttp: (requestId, method, url, headersJson, body) => network({
       op: 'startHttp', requestId, method, url,
       headers: JSON.parse(headersJson), body
     }),
-    cancelHttp: (requestId) => call({ op: 'cancelHttp', requestId }),
-    postMessage: (json) => call({ op: 'postMessage', json })
+    cancelHttp: (requestId) => network({ op: 'cancelHttp', requestId }),
+    postMessage: (json) => QhEvents.postMessage(json)
   };
   globalThis.__QH_AGENT_CONFIG__ = $configJson;
 })();
@@ -115,7 +133,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
       throw StateError('助手运行时加载超时');
     }
     _loaded = true;
-    unawaited(_checkOnline(force: true));
   }
 
   @override
@@ -125,10 +142,15 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     _toolGate.clear();
     _pendingApprovalIds.clear();
     await _interfaceReady;
-    await controller.runJavaScript(
-      'window.QhAgent && window.QhAgent.send('
-      '${jsonEncode(text)}, ${jsonEncode(requestId)})',
+    final accepted = await controller.runJavaScriptReturningResult(
+      '(() => { if (!window.QhAgent?.send) return false; '
+      'window.QhAgent.send(${jsonEncode(text)}, ${jsonEncode(requestId)}); '
+      'return true; })()',
     );
+    if (accepted.toString() != 'true') {
+      _loaded = false;
+      throw StateError('助手运行时已断开');
+    }
   }
 
   @override
@@ -274,20 +296,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
         return '';
       case 'config':
         return jsonEncode(_config);
-      case 'online':
-        return await _checkOnline(force: !_online) ? '1' : '0';
-      case 'startHttp':
-        unawaited(_startHttp(payload));
-        return '';
-      case 'cancelHttp':
-        _httpBridge.cancel(payload['requestId'] as String? ?? '');
-        return '';
-      case 'postMessage':
-        final raw = payload['json'];
-        if (raw is String) {
-          _handleEvent(raw);
-        }
-        return '';
       default:
         return '';
     }
@@ -344,48 +352,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
     }
   }
 
-  Future<bool> _checkOnline({bool force = false}) async {
-    final baseUrl = (_config['baseUrl'] as String? ?? '').trim();
-    if (baseUrl.isEmpty) {
-      _connectivityGeneration++;
-      _onlineBaseUrl = '';
-      _onlineCheckedAt = DateTime.now();
-      _setOnline(true);
-      return true;
-    }
-    final now = DateTime.now();
-    if (!force &&
-        baseUrl == _onlineBaseUrl &&
-        now.difference(_onlineCheckedAt) < const Duration(seconds: 10)) {
-      return _online;
-    }
-    final generation = ++_connectivityGeneration;
-    final online = await _connectivityProbe.isReachable(baseUrl);
-    if (_disposed) return online;
-    if (generation != _connectivityGeneration) return _online;
-    _onlineBaseUrl = baseUrl;
-    _onlineCheckedAt = now;
-    _setOnline(online);
-    return online;
-  }
-
-  void _setOnline(bool online) {
-    if (_disposed) return;
-    _online = online;
-    if (_lastReportedOnline != online) {
-      _lastReportedOnline = online;
-      onEvent({'type': 'agentConnectivity', 'online': online});
-    }
-    if (online) {
-      _offlineRetryTimer?.cancel();
-      _offlineRetryTimer = null;
-    } else {
-      _offlineRetryTimer ??= Timer.periodic(const Duration(seconds: 5), (_) {
-        if (!_disposed) unawaited(_checkOnline(force: true));
-      });
-    }
-  }
-
   Future<void> _startHttp(Map<String, dynamic> payload) async {
     final requestId = payload['requestId'] as String? ?? '';
     await _httpBridge.start(
@@ -417,9 +383,6 @@ class WebViewAgentRuntime implements AgentRuntimeTransport {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _connectivityGeneration++;
-    _offlineRetryTimer?.cancel();
-    _offlineRetryTimer = null;
     _httpBridge.dispose();
     _toolGate.clear();
     _pendingApprovalIds.clear();

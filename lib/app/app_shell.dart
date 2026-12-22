@@ -122,6 +122,13 @@ class _AppShellState extends ConsumerState<AppShell> {
             drawerGestureEnabled && !selecting && !fullScreenSettings,
         body: Stack(
           children: [
+            const Positioned(
+              left: 0,
+              top: 0,
+              width: 1,
+              height: 1,
+              child: AgentRuntimeSurface(),
+            ),
             if (topInset > 0)
               Positioned(
                 left: 0,
@@ -141,13 +148,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ],
                 ),
               ),
-            ),
-            const Positioned(
-              left: -2,
-              top: -2,
-              width: 1,
-              height: 1,
-              child: AgentRuntimeSurface(),
             ),
           ],
         ),

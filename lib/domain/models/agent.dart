@@ -251,6 +251,18 @@ class AgentProviderProfile {
 }
 
 abstract final class AgentProviderCatalog {
+  // OpenCode Go's System One endpoint serves classifiers, not chat models.
+  // Only repair this exact first-party URL. Never redirect custom proxies.
+  static String chatBaseUrl(String raw, String api) {
+    final url = raw.trim();
+    const classifier = 'https://opencode.ai/inference/go/systemone/v1';
+    if ((api == 'openai-completions' || api == 'openai-responses') &&
+        (url == classifier || url == '$classifier/')) {
+      return find('opencode-go').baseUrlFor(api);
+    }
+    return url;
+  }
+
   static const providers = <AgentProviderProfile>[
     AgentProviderProfile(
       id: 'opencode-go',

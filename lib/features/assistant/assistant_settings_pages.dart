@@ -7,6 +7,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/agent.dart';
+import '../../platform/agent_connectivity.dart';
 
 const _thinkingOptions = <(String, String)>[
   ('off', '关闭'),
@@ -58,6 +59,24 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   late String _selectedModel;
   late String _thinking;
   bool _saving = false;
+  bool _probing = false;
+
+  Future<void> _checkEndpoint() async {
+    final url = AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api);
+    setState(() => _probing = true);
+    final reachable = await const AgentConnectivityProbe(
+      timeout: Duration(seconds: 8),
+    ).isReachable(url);
+    if (!mounted) return;
+    setState(() => _probing = false);
+    if (url != AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api)) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(reachable ? '服务器端口可达，尚未验证密钥和模型' : '无法连接服务器，请检查地址和网络'),
+      ),
+    );
+  }
+
   bool _apiKeyVisible = false;
   bool _searchOpen = false;
   String _localError = '';
@@ -160,6 +179,14 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         _localError = message;
       });
       return false;
+    }
+    if (profile.enabled && state.activeProfileId != _profileId) {
+      final activated = await controller.selectProviderProfile(_profileId);
+      if (!mounted) return;
+      if (!activated) {
+        setState(() => _saving = false);
+        return false;
+      }
     }
     await controller.saveThinking(_thinking);
     if (!mounted) return false;
@@ -345,7 +372,13 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         actions: [
           TextButton(
             onPressed: _saving ? null : () => _save(),
-            child: Text(_saving ? '保存中…' : '保存'),
+            child: Text(
+              _saving
+                  ? '保存中…'
+                  : profile.enabled && state.activeProfileId != _profileId
+                  ? '保存并使用'
+                  : '保存',
+            ),
           ),
         ],
       ),
@@ -423,7 +456,18 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                       ),
                       onChanged: (_) => setState(() => _localError = ''),
                     ),
-                    const SizedBox(height: QhSpacing.xs),
+                    if (AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api) !=
+                        _baseUrl.text.trim())
+                      const Text(
+                        'System One 用于分类。保存后将使用 OpenCode Go 的 openai/v1 对话接口。',
+                      ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _probing || _saving ? null : _checkEndpoint,
+                        child: Text(_probing ? '正在连接…' : '检查服务器连接'),
+                      ),
+                    ),
                     TextField(
                       key: const ValueKey('agent-api-key'),
                       controller: _apiKey,

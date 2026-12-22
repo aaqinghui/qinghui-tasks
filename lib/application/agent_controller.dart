@@ -256,6 +256,16 @@ class AgentHostController extends Notifier<AgentHostState> {
     }
   }
 
+  Future<void> reconnect() async {
+    if (state.awaiting) return;
+    state = state.copyWith(error: '');
+    if (_transport == null) {
+      await ensureStarted();
+    } else {
+      await _replaceTransport();
+    }
+  }
+
   Future<void> retryCredentialSync() async {
     await (_bootstrapFuture ?? Future<void>.value());
     if (!ref.mounted) return;
@@ -572,7 +582,7 @@ class AgentHostController extends Notifier<AgentHostState> {
       preset: template.id,
       name: name,
       api: api,
-      baseUrl: baseUrl,
+      baseUrl: AgentProviderCatalog.chatBaseUrl(baseUrl, api),
       selectedModel: model,
       models: models,
       enabled: true,
@@ -621,7 +631,10 @@ class AgentHostController extends Notifier<AgentHostState> {
           preset: profile.preset,
           name: profile.name,
           api: profile.api,
-          baseUrl: profile.baseUrl,
+          baseUrl: AgentProviderCatalog.chatBaseUrl(
+            profile.baseUrl,
+            profile.api,
+          ),
           selectedModel: selected,
           models: models,
           enabled: profile.enabled,
@@ -766,7 +779,7 @@ class AgentHostController extends Notifier<AgentHostState> {
       state = state.copyWith(error: '思考程度参数无效');
       return false;
     }
-    final normalizedUrl = baseUrl.trim();
+    final normalizedUrl = AgentProviderCatalog.chatBaseUrl(baseUrl, api);
     final uri = _parseApiUrl(normalizedUrl);
     if (uri == null) {
       state = state.copyWith(error: '模型 API 地址格式不正确');
@@ -1022,7 +1035,7 @@ class AgentHostController extends Notifier<AgentHostState> {
       state = state.copyWith(error: '接口协议不受当前提供商支持');
       return false;
     }
-    final normalizedUrl = baseUrl.trim();
+    final normalizedUrl = AgentProviderCatalog.chatBaseUrl(baseUrl, api);
     final uri = _parseApiUrl(normalizedUrl);
     if (uri == null) {
       state = state.copyWith(error: '模型 API 地址格式不正确');
@@ -1443,7 +1456,9 @@ class AgentHostController extends Notifier<AgentHostState> {
   Future<void> send(String text) async {
     final content = text.trim();
     if (content.isEmpty || state.awaiting) return;
+    final workspace = _workspaceKey;
     await ensureStarted();
+    if (!ref.mounted || workspace != _workspaceKey || state.awaiting) return;
     if (!state.online) {
       state = state.copyWith(error: '网络不可用，恢复连接后可继续。');
       return;
@@ -1506,7 +1521,30 @@ class AgentHostController extends Notifier<AgentHostState> {
           : state.conversationId,
       showingArchivedSnapshot: false,
     );
-    await _transport?.sendPrompt(content, requestId);
+    final generation = _generation;
+    try {
+      final transport = _transport;
+      if (transport == null) throw StateError('助手未启动');
+      await transport.sendPrompt(content, requestId);
+    } catch (_) {
+      if (!ref.mounted ||
+          generation != _generation ||
+          _activeRequestId != requestId ||
+          !state.awaiting) {
+        return;
+      }
+      _activeRequestId = '';
+      _lastSentText = '';
+      state = state.copyWith(
+        awaiting: false,
+        ready: false,
+        agentReady: false,
+        status: 'failed',
+        messages: baseMessages,
+        error: '助手连接中断，请重新连接后发送',
+        restorableDraft: content,
+      );
+    }
   }
 
   Future<void> stop() async {
