@@ -46,6 +46,7 @@ Future<void> _openCalendarView(WidgetTester tester, String actionName) async {
     await tester.pumpAndSettle();
     await tester.tap(find.text('视图与显示'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('calendar-menu-today')), findsNothing);
   }
 
   await openViewSubmenu();

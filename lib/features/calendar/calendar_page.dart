@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -1811,6 +1812,58 @@ class _CalendarOverflowMenu extends StatefulWidget {
 class _CalendarOverflowMenuState extends State<_CalendarOverflowMenu> {
   final _controller = MenuController();
 
+  LocalHistoryEntry? _menuEntry;
+  LocalHistoryEntry? _displayEntry;
+  bool get _display => _displayEntry != null;
+  final _levelFocus = FocusNode();
+
+  void _opened() {
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        _menuEntry = null;
+        if (mounted && _controller.isOpen) _controller.close();
+      },
+    );
+    _menuEntry = entry;
+    ModalRoute.of(context)!.addLocalHistoryEntry(entry);
+  }
+
+  void _closed() {
+    _displayEntry?.remove();
+    _menuEntry?.remove();
+  }
+
+  @override
+  void dispose() {
+    _closed();
+    _levelFocus.dispose();
+    super.dispose();
+  }
+
+  void _openDisplay() {
+    if (_display) return;
+    final entry = LocalHistoryEntry(
+      onRemove: () {
+        _displayEntry = null;
+        if (mounted && _controller.isOpen) {
+          setState(() {});
+          _levelFocus.requestFocus();
+        }
+      },
+    );
+    ModalRoute.of(context)!.addLocalHistoryEntry(entry);
+    setState(() => _displayEntry = entry);
+    _levelFocus.requestFocus();
+  }
+
+  void _back() {
+    if (_display) {
+      _displayEntry?.remove();
+    } else {
+      _controller.close();
+    }
+  }
+
   String _modeTitle(_CalendarMode mode) {
     return switch (mode) {
       _CalendarMode.agenda => '列表',
@@ -1854,146 +1907,194 @@ class _CalendarOverflowMenuState extends State<_CalendarOverflowMenu> {
         MenuAnchor(
           controller: _controller,
           alignmentOffset: const Offset(-188, 4),
+          onOpen: _opened,
+          onClose: _closed,
           menuChildren: [
-            if (!widget.searchOpen) ...[
-              MenuItemButton(
-                key: const ValueKey('calendar-menu-today'),
-                onPressed: () => _run(widget.onToday),
-                leadingIcon: const Icon(Symbols.today_rounded, size: 20),
-                child: const Text('回到今天'),
-              ),
-              MenuItemButton(
-                key: const ValueKey('calendar-menu-pick-date'),
-                onPressed: () => _run(widget.onPickDate),
-                leadingIcon: const Icon(
-                  Symbols.calendar_month_rounded,
-                  size: 20,
-                ),
-                child: const Text('选择日期'),
-              ),
-            ],
-            MenuItemButton(
-              key: const ValueKey('calendar-menu-search'),
-              onPressed: () => _run(widget.onToggleSearch),
-              leadingIcon: Icon(
-                widget.searchOpen
-                    ? Symbols.close_rounded
-                    : Symbols.search_rounded,
-                size: 20,
-              ),
-              child: Text(widget.searchOpen ? '关闭搜索' : '搜索任务'),
-            ),
-            if (!widget.searchOpen) ...[
-              MenuItemButton(
-                key: const ValueKey('calendar-filter-menu-item'),
-                onPressed: () => _run(widget.onOpenFilter),
-                leadingIcon: const Icon(Symbols.filter_alt_rounded, size: 20),
-                child: Row(
+            Focus(
+              canRequestFocus: false,
+              onKeyEvent: (_, event) {
+                if (event.logicalKey != LogicalKeyboardKey.escape) {
+                  return KeyEventResult.ignored;
+                }
+                if (event is KeyDownEvent) _back();
+                return KeyEventResult.handled;
+              },
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('筛选'),
-                    if (widget.filterActive) ...[
-                      const SizedBox(width: QhSpacing.sm),
-                      Text(
-                        '已启用',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: palette.mutedStrong,
-                        ),
+                    if (_display) ...[
+                      MenuItemButton(
+                        key: const ValueKey('calendar-display-back'),
+                        focusNode: _levelFocus,
+                        closeOnActivate: false,
+                        onPressed: _back,
+                        leadingIcon: const Icon(Symbols.arrow_back_rounded),
+                        child: const Text('视图与显示'),
                       ),
+                      const Divider(height: 1),
+
+                      _modeItem(context, _CalendarMode.agenda, 'list'),
+                      _modeItem(context, _CalendarMode.year, 'year'),
+                      _modeItem(context, _CalendarMode.month, 'month'),
+                      _modeItem(context, _CalendarMode.week, 'week'),
+                      _modeItem(context, _CalendarMode.threeDay, 'threeDay'),
+                      _modeItem(context, _CalendarMode.day, 'day'),
+                      if (widget.mode == _CalendarMode.month) ...[
+                        const Divider(height: 1),
+                        MenuItemButton(
+                          key: const ValueKey('calendar-style-compact'),
+                          onPressed: () => _run(
+                            () => widget.onMonthStyle(
+                              _CalendarMonthStyle.compact,
+                            ),
+                          ),
+                          leadingIcon: SizedBox(
+                            width: 18,
+                            child:
+                                widget.monthStyle == _CalendarMonthStyle.compact
+                                ? const Icon(Symbols.check_rounded, size: 18)
+                                : null,
+                          ),
+                          child: const Text('简约月历'),
+                        ),
+                        MenuItemButton(
+                          key: const ValueKey('calendar-style-schedule'),
+                          onPressed: () => _run(
+                            () => widget.onMonthStyle(
+                              _CalendarMonthStyle.schedule,
+                            ),
+                          ),
+                          leadingIcon: SizedBox(
+                            width: 18,
+                            child:
+                                widget.monthStyle ==
+                                    _CalendarMonthStyle.schedule
+                                ? const Icon(Symbols.check_rounded, size: 18)
+                                : null,
+                          ),
+                          child: const Text('日程月历'),
+                        ),
+                      ],
+                      if (widget.mode == _CalendarMode.week) ...[
+                        const Divider(height: 1),
+                        MenuItemButton(
+                          key: const ValueKey('calendar-action-weekGrid'),
+                          onPressed: () => _run(() {
+                            widget.onMode(_CalendarMode.week);
+                            widget.onWeekGrid(true);
+                          }),
+                          leadingIcon: SizedBox(
+                            width: 18,
+                            child: widget.weekGrid
+                                ? const Icon(Symbols.check_rounded, size: 18)
+                                : null,
+                          ),
+                          child: const Text('周网格'),
+                        ),
+                        MenuItemButton(
+                          key: const ValueKey('calendar-action-weekList'),
+                          onPressed: () => _run(() {
+                            widget.onMode(_CalendarMode.week);
+                            widget.onWeekGrid(false);
+                          }),
+                          leadingIcon: SizedBox(
+                            width: 18,
+                            child: !widget.weekGrid
+                                ? const Icon(Symbols.check_rounded, size: 18)
+                                : null,
+                          ),
+                          child: const Text('周列表'),
+                        ),
+                      ],
+                    ] else ...[
+                      if (!widget.searchOpen) ...[
+                        MenuItemButton(
+                          key: const ValueKey('calendar-menu-today'),
+                          onPressed: () => _run(widget.onToday),
+                          leadingIcon: const Icon(
+                            Symbols.today_rounded,
+                            size: 20,
+                          ),
+                          child: const Text('回到今天'),
+                        ),
+                        MenuItemButton(
+                          key: const ValueKey('calendar-menu-pick-date'),
+                          onPressed: () => _run(widget.onPickDate),
+                          leadingIcon: const Icon(
+                            Symbols.calendar_month_rounded,
+                            size: 20,
+                          ),
+                          child: const Text('选择日期'),
+                        ),
+                      ],
+                      MenuItemButton(
+                        key: const ValueKey('calendar-menu-search'),
+                        onPressed: () => _run(widget.onToggleSearch),
+                        leadingIcon: Icon(
+                          widget.searchOpen
+                              ? Symbols.close_rounded
+                              : Symbols.search_rounded,
+                          size: 20,
+                        ),
+                        child: Text(widget.searchOpen ? '关闭搜索' : '搜索任务'),
+                      ),
+                      if (!widget.searchOpen) ...[
+                        MenuItemButton(
+                          key: const ValueKey('calendar-filter-menu-item'),
+                          onPressed: () => _run(widget.onOpenFilter),
+                          leadingIcon: const Icon(
+                            Symbols.filter_alt_rounded,
+                            size: 20,
+                          ),
+                          child: Row(
+                            children: [
+                              const Text('筛选'),
+                              if (widget.filterActive) ...[
+                                const SizedBox(width: QhSpacing.sm),
+                                Text(
+                                  '已启用',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(color: palette.mutedStrong),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        MenuItemButton(
+                          closeOnActivate: false,
+                          focusNode: _levelFocus,
+                          onPressed: _openDisplay,
+                          key: const ValueKey('calendar-view-display-menu'),
+                          leadingIcon: const Icon(
+                            Symbols.tune_rounded,
+                            size: 20,
+                          ),
+                          trailingIcon: const Icon(
+                            Symbols.chevron_right_rounded,
+                            size: 18,
+                          ),
+
+                          child: Row(
+                            children: [
+                              const Text('视图与显示'),
+                              const SizedBox(width: QhSpacing.sm),
+                              Text(
+                                '${_modeTitle(widget.mode)}视图',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: palette.mutedStrong),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ],
                 ),
               ),
-              const Divider(height: 1),
-              SubmenuButton(
-                key: const ValueKey('calendar-view-display-menu'),
-                leadingIcon: const Icon(Symbols.tune_rounded, size: 20),
-                trailingIcon: const Icon(
-                  Symbols.chevron_right_rounded,
-                  size: 18,
-                ),
-                menuChildren: [
-                  _modeItem(context, _CalendarMode.agenda, 'list'),
-                  _modeItem(context, _CalendarMode.year, 'year'),
-                  _modeItem(context, _CalendarMode.month, 'month'),
-                  if (widget.mode == _CalendarMode.month) ...[
-                    const Divider(height: 1),
-                    MenuItemButton(
-                      key: const ValueKey('calendar-style-compact'),
-                      onPressed: () => _run(
-                        () => widget.onMonthStyle(_CalendarMonthStyle.compact),
-                      ),
-                      leadingIcon: SizedBox(
-                        width: 18,
-                        child: widget.monthStyle == _CalendarMonthStyle.compact
-                            ? const Icon(Symbols.check_rounded, size: 18)
-                            : null,
-                      ),
-                      child: const Text('简约月历'),
-                    ),
-                    MenuItemButton(
-                      key: const ValueKey('calendar-style-schedule'),
-                      onPressed: () => _run(
-                        () => widget.onMonthStyle(_CalendarMonthStyle.schedule),
-                      ),
-                      leadingIcon: SizedBox(
-                        width: 18,
-                        child: widget.monthStyle == _CalendarMonthStyle.schedule
-                            ? const Icon(Symbols.check_rounded, size: 18)
-                            : null,
-                      ),
-                      child: const Text('日程月历'),
-                    ),
-                  ],
-                  if (widget.mode == _CalendarMode.week) ...[
-                    const Divider(height: 1),
-                    MenuItemButton(
-                      key: const ValueKey('calendar-action-weekGrid'),
-                      onPressed: () => _run(() {
-                        widget.onMode(_CalendarMode.week);
-                        widget.onWeekGrid(true);
-                      }),
-                      leadingIcon: SizedBox(
-                        width: 18,
-                        child: widget.weekGrid
-                            ? const Icon(Symbols.check_rounded, size: 18)
-                            : null,
-                      ),
-                      child: const Text('周网格'),
-                    ),
-                    MenuItemButton(
-                      key: const ValueKey('calendar-action-weekList'),
-                      onPressed: () => _run(() {
-                        widget.onMode(_CalendarMode.week);
-                        widget.onWeekGrid(false);
-                      }),
-                      leadingIcon: SizedBox(
-                        width: 18,
-                        child: !widget.weekGrid
-                            ? const Icon(Symbols.check_rounded, size: 18)
-                            : null,
-                      ),
-                      child: const Text('周列表'),
-                    ),
-                  ],
-                  const Divider(height: 1),
-                  _modeItem(context, _CalendarMode.week, 'week'),
-                  _modeItem(context, _CalendarMode.threeDay, 'threeDay'),
-                  _modeItem(context, _CalendarMode.day, 'day'),
-                ],
-                child: Row(
-                  children: [
-                    const Text('视图与显示'),
-                    const SizedBox(width: QhSpacing.sm),
-                    Text(
-                      '${_modeTitle(widget.mode)}视图',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ],
           builder: (context, controller, _) => IconButton(
             key: const ValueKey('calendar-overflow-menu'),
