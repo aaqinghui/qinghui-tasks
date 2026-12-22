@@ -113,6 +113,72 @@ void main() {
     );
   });
 
+  test('rejects calendar dates that roll over instead of normalizing them', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final service = BackupService(TaskRepository(database));
+    final invalid = jsonEncode({
+      'format': BackupService.format,
+      'version': 1,
+      'tasks': [
+        {
+          'id': 'bad-date',
+          'title': '非法日期',
+          'dueDate': '2026-02-30',
+          'endDate': '2026-02-31',
+        },
+      ],
+    });
+    expect(() => service.decode(invalid), throwsA(isA<BackupException>()));
+    expect(
+      () => service.decode(
+        jsonEncode({
+          'format': BackupService.format,
+          'version': 1,
+          'tasks': [
+            {
+              'id': 'bad-repeat',
+              'title': '非法重复日期',
+              'repeatJson': jsonEncode({'until': '2026-04-31'}),
+            },
+          ],
+        }),
+      ),
+      throwsA(isA<BackupException>()),
+    );
+  });
+
+  test('maps Android backup tag ids to their readable names', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final service = BackupService(TaskRepository(database));
+    final decoded = service.decode(
+      jsonEncode({
+        'format': BackupService.format,
+        'version': 1,
+        'tasks': [
+          {
+            'id': 'legacy-tag-task',
+            'title': '旧标签任务',
+            'projectId': 'inbox',
+            'tagIdsJson': jsonEncode(['tag_week', '普通标签']),
+          },
+        ],
+        'projects': [
+          {
+            'id': 'inbox',
+            'name': '收集箱',
+            'tags': [
+              {'id': 'tag_week', 'name': '本周', 'color': '#123456'},
+            ],
+          },
+        ],
+      }),
+    );
+    expect(decoded.tasks.single.labels, ['本周', '普通标签']);
+    expect(decoded.metadata.tags.single.name, '本周');
+  });
+
   test('keeps parent links and enqueues them in the imported mutation', () {
     final source = QhDatabase.inMemory();
     final target = QhDatabase.inMemory();

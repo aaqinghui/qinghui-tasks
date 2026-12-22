@@ -1,0 +1,272 @@
+// Draft prompt controls, label resolution and conflict-checked task saves.
+// Shares the parent library so private state and callbacks stay private.
+// Existing layout, action order and navigation semantics are preserved.
+part of 'task_editor_sheet.dart';
+
+extension _TaskEditorDraftCommit on _TaskEditorSheetState {
+  Future<String?> _promptText({
+    required String title,
+    required String hint,
+  }) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _addLabel() async {
+    final value = await _promptText(title: '添加标签', hint: '标签名称');
+    if (value == null || value.isEmpty) return;
+    if (_labels.any((label) => label.toLowerCase() == value.toLowerCase())) {
+      return;
+    }
+    _updateState(() {
+      _labels = [..._labels, value];
+      _dirty = true;
+    });
+  }
+
+  Future<void> _addChecklistItem() async {
+    final value = await _promptText(title: '添加子步骤', hint: '步骤内容');
+    if (value == null || value.isEmpty) return;
+    _updateState(() {
+      _checklist = [
+        ..._checklist,
+        TaskChecklistItem(
+          id: const Uuid().v4(),
+          title: value,
+          sortOrder: _checklist.length,
+        ),
+      ];
+      _dirty = true;
+    });
+  }
+
+  Future<void> _addReminder() async {
+    if (_dueDate == null) {
+      _updateState(() => _error = '请先设置任务日期，再添加提醒');
+      return;
+    }
+    final initial = ((_dueTimeMinutes ?? 9 * 60) - 10).clamp(0, 1439);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    final minutes = picked.hour * 60 + picked.minute;
+    if (_reminders.any(
+      (item) => item.minuteOfDay == minutes && item.anchor == 'scheduled',
+    )) {
+      return;
+    }
+    _updateState(() {
+      _reminders = [
+        ..._reminders,
+        TaskReminder(
+          id: const Uuid().v4(),
+          minuteOfDay: minutes,
+          anchor: 'scheduled',
+        ),
+      ];
+      _error = null;
+      _dirty = true;
+    });
+  }
+
+  List<String> _persistedLabels() {
+    final organizer = ref.read(organizerControllerProvider);
+    final tags = organizer.tags
+        .where((tag) => tag.projectId == _projectId && !tag.deleted)
+        .toList();
+    final notifier = ref.read(organizerControllerProvider.notifier);
+    final result = <String>[];
+    for (final raw in _labels) {
+      final value = raw.trim();
+      if (value.isEmpty) continue;
+      var tag = tags
+          .where(
+            (item) =>
+                item.id == value ||
+                item.name.toLowerCase() == value.toLowerCase(),
+          )
+          .firstOrNull;
+      if (tag == null) {
+        tag = notifier.saveTag(projectId: _projectId, name: value);
+        tags.add(tag);
+      }
+      if (!result.any((item) => item.toLowerCase() == value.toLowerCase())) {
+        result.add(value);
+      }
+    }
+    return result;
+  }
+
+  void _save() {
+    final task = _task;
+    if (widget.taskId != null && task == null) {
+      _updateState(() => _error = '任务已移除，当前修改尚未保存');
+      return;
+    }
+    if (_titleController.text.trim().isEmpty) {
+      _updateState(() => _error = '任务标题不能为空');
+      return;
+    }
+    try {
+      final repeatConfig = _resolvedRepeatConfig();
+      final persistedLabels = _persistedLabels();
+      if (task == null) {
+        final dueDate =
+            _dueDate ??
+            (_repeatKind == TaskRepeatKind.none
+                ? null
+                : dateOnly(DateTime.now()));
+        ref
+            .read(taskControllerProvider.notifier)
+            .createTask(
+              TaskDraft(
+                title: _titleController.text,
+                note: _noteController.text,
+                projectId: _projectId,
+                categoryId: _categoryId,
+                parentId: _parentId,
+                priority: _priority,
+                pinned: _pinned,
+                dueDate: dueDate,
+                dueTimeMinutes: _dueTimeMinutes,
+                endDate: _endDate,
+                endTimeMinutes: _endTimeMinutes,
+                deadlineDate: _deadlineDate,
+                kanbanColumnId: _kanbanColumnId,
+                labels: persistedLabels,
+                checklistItems: _checklist,
+                reminders: _reminders,
+                url: _urlController.text,
+                repeatKind: _repeatKind,
+                repeatInterval: _repeatInterval,
+                repeatConfig: repeatConfig,
+                repeatUntil:
+                    _repeatKind != TaskRepeatKind.none &&
+                        _repeatEndType == 'date'
+                    ? _repeatUntil ?? dueDate
+                    : null,
+              ),
+            );
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final updateStatus = widget.occurrenceDate == null;
+      if (!updateStatus) {
+        ref
+            .read(taskControllerProvider.notifier)
+            .saveTask(
+              task.copyWith(
+                title: _titleController.text,
+                note: _noteController.text,
+                url: _urlController.text,
+                projectId: _projectId,
+                categoryId: _categoryId,
+                parentId: _parentId,
+                priority: _priority,
+                pinned: _pinned,
+                dueDate: _dueDate,
+                dueTimeMinutes: _dueTimeMinutes,
+                endDate: _endDate,
+                endTimeMinutes: _endTimeMinutes,
+                deadlineDate: _deadlineDate,
+                kanbanColumnId: _kanbanColumnId,
+                labels: persistedLabels,
+                checklistItems: _checklist,
+                reminders: _reminders,
+                repeatKind: _repeatKind,
+                repeatInterval: _repeatInterval,
+                repeatUntil:
+                    _repeatKind != TaskRepeatKind.none &&
+                        _repeatEndType == 'date'
+                    ? _repeatUntil ?? _dueDate
+                    : null,
+                repeatConfig: repeatConfig,
+                status: task.status,
+                completedAt: task.completedAt,
+                updatedAt: DateTime.now(),
+              ),
+            );
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final opened = _openedTask ?? task;
+      final draftRepeatUntil =
+          _repeatKind != TaskRepeatKind.none && _repeatEndType == 'date'
+          ? _repeatUntil ?? _dueDate
+          : null;
+      final now = DateTime.now().toUtc();
+      final draft = task.copyWith(
+        title: _titleController.text.trim(),
+        note: _noteController.text.trim(),
+        url: _urlController.text.trim(),
+        projectId: _projectId,
+        categoryId: _categoryId,
+        parentId: _parentId,
+        priority: _priority,
+        pinned: _pinned,
+        dueDate: _dueDate,
+        dueTimeMinutes: _dueTimeMinutes,
+        endDate: _endDate,
+        endTimeMinutes: _endTimeMinutes,
+        deadlineDate: _deadlineDate,
+        kanbanColumnId: _kanbanColumnId == 'abandoned' ? '' : _kanbanColumnId,
+        labels: persistedLabels,
+        checklistItems: _checklist,
+        reminders: _reminders,
+        repeatKind: _repeatKind,
+        repeatInterval: _repeatInterval,
+        repeatUntil: draftRepeatUntil,
+        repeatConfig: repeatConfig,
+        status: _completed
+            ? TaskStatus.completed
+            : _kanbanColumnId == 'abandoned'
+            ? TaskStatus.cancelled
+            : TaskStatus.open,
+        completedAt: _completed ? task.completedAt ?? now : null,
+        updatedAt: now,
+      );
+      final merged = mergeTaskEditorChanges(
+        opened: opened,
+        draft: draft,
+        latest: task,
+        repeatEdited: _repeatEdited(opened),
+        now: now,
+      );
+      if (!taskEditorContentEquals(merged, task)) {
+        ref.read(taskControllerProvider.notifier).saveTask(merged);
+      }
+      Navigator.of(context).pop(true);
+    } on Exception catch (error) {
+      _updateState(() => _error = error.toString());
+    }
+  }
+}

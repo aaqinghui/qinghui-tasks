@@ -123,4 +123,48 @@ void main() {
     );
     expect(error.toString(), contains('备份校验失败'));
   });
+
+  test('detects completion-time differences and rejects invalid dates', () {
+    final directory = Directory.systemTemp.createTempSync('qinghui_handoff_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final task = repository.createTask(const TaskDraft(title: '已验证任务'));
+    repository.setCompleted(task.id, true);
+    final beforePath = p.join(directory.path, 'before.json');
+    File(beforePath).writeAsStringSync(BackupService(repository).exportJson());
+
+    final edited =
+        jsonDecode(File(beforePath).readAsStringSync()) as Map<String, dynamic>;
+    final editedTask = (edited['tasks'] as List).single as Map<String, dynamic>;
+    editedTask['completedAt'] = '2024-01-02T03:04:05.000Z';
+    final editedPath = p.join(directory.path, 'edited.json');
+    File(editedPath).writeAsStringSync(jsonEncode(edited));
+    final output = StringBuffer();
+    expect(
+      handoff.runHandoffCheck(
+        ['compare', beforePath, editedPath],
+        out: output,
+        err: StringBuffer(),
+      ),
+      2,
+    );
+    final report = jsonDecode(output.toString()) as Map<String, dynamic>;
+    expect((report['differences'] as Map)['TaskChanged'], 1);
+
+    editedTask['dueDate'] = '2026-02-30';
+    final invalidPath = p.join(directory.path, 'invalid.json');
+    File(invalidPath).writeAsStringSync(jsonEncode(edited));
+    final error = StringBuffer();
+    expect(
+      handoff.runHandoffCheck(
+        ['compare', beforePath, invalidPath],
+        out: StringBuffer(),
+        err: error,
+      ),
+      65,
+    );
+    expect(error.toString(), contains('备份校验失败'));
+  });
 }

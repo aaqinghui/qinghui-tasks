@@ -1,11 +1,16 @@
+// Pure reminder scheduling over projected task occurrences.
+// Merges schedule time and explicit reminder times, caps the per-task plan,
+// and hides lock-screen details unless the user explicitly opts in.
 import '../../platform/native_surfaces.dart';
 import '../models/task.dart';
+import 'generated/qh_control_policy.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
 import 'task_definition.dart';
 
+/// Plans future reminders and keeps open task states for native reconciliation.
 abstract final class ReminderPlanner {
-  static const maxRemindersPerTask = 32;
+  static const maxRemindersPerTask = QhControlPolicy.reminderMaxPerTask;
 
   static List<ReminderTaskState> taskStates(
     Iterable<Task> tasks, {
@@ -44,6 +49,7 @@ abstract final class ReminderPlanner {
     required String dataSpaceId,
     required int writerGeneration,
     int limit = 64,
+    bool revealDetails = false,
   }) {
     final today = dateOnly(now);
     final projected = RecurrenceProjector.projectRange(
@@ -76,8 +82,12 @@ abstract final class ReminderPlanner {
             taskId: task.id,
             taskVersion: task.version,
             triggerAtUtcMs: localTrigger.toUtc().millisecondsSinceEpoch,
-            title: task.title,
-            body: task.note.isEmpty ? '点击完成或稍后提醒' : task.note,
+            // Lock-screen content defaults to the minimum detail; users opt in
+            // explicitly before task titles and notes reach the system surface.
+            title: revealDetails ? task.title : '清辉清单',
+            body: revealDetails
+                ? (task.note.isEmpty ? '点击完成或稍后提醒' : task.note)
+                : '你有任务提醒待处理',
             dataSpaceId: dataSpaceId,
             writerGeneration: writerGeneration,
             occurrenceDate: task.occurrenceDate,

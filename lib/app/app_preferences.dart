@@ -1,9 +1,15 @@
-import 'package:flutter/material.dart';
+// Single persisted-preferences boundary for display, navigation and layout.
+// Appearance V2 rules are validated before storage and legacy display keys
+// stay synchronized; task data never depends on these UI preferences.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../application/navigation_controller.dart';
+import '../design/qh_appearance.dart';
 import '../design/qh_theme.dart';
+import '../domain/models/appearance.dart';
+import '../domain/services/appearance_codec.dart';
 
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw StateError('sharedPreferencesProvider must be overridden at startup');
@@ -79,6 +85,8 @@ class AppPreferences {
     this.calendarProjectId = '全部',
     this.calendarTagId = '全部',
     this.calendarPriority = '全部',
+    this.hiddenFilterKeys = const {},
+    this.appearance = const AppearanceConfig(),
   });
 
   final ThemeMode themeMode;
@@ -97,6 +105,8 @@ class AppPreferences {
   final String calendarProjectId;
   final String calendarTagId;
   final String calendarPriority;
+  final Set<String> hiddenFilterKeys;
+  final AppearanceConfig appearance;
 
   AppPreferences copyWith({
     ThemeMode? themeMode,
@@ -115,6 +125,8 @@ class AppPreferences {
     String? calendarProjectId,
     String? calendarTagId,
     String? calendarPriority,
+    Set<String>? hiddenFilterKeys,
+    AppearanceConfig? appearance,
   }) {
     return AppPreferences(
       themeMode: themeMode ?? this.themeMode,
@@ -134,6 +146,8 @@ class AppPreferences {
       calendarProjectId: calendarProjectId ?? this.calendarProjectId,
       calendarTagId: calendarTagId ?? this.calendarTagId,
       calendarPriority: calendarPriority ?? this.calendarPriority,
+      hiddenFilterKeys: hiddenFilterKeys ?? this.hiddenFilterKeys,
+      appearance: appearance ?? this.appearance,
     );
   }
 }
@@ -151,13 +165,25 @@ enum CompletedDisplayMode {
 
 class AppPreferencesController extends Notifier<AppPreferences> {
   late SharedPreferences _preferences;
+  late final AppearanceCodec _appearanceCodec = AppearanceCodec(
+    qhAppearanceCatalog,
+  );
 
   @override
   AppPreferences build() {
     _preferences = ref.watch(sharedPreferencesProvider);
+    final appearance = _decodeAppearance(
+      _preferences.getString(_appearanceRulesKey),
+    );
+    final storedMode = _themeMode(_preferences.getString(_themeModeKey));
+    final storedPalette = _palette(_preferences.getString(_paletteKey));
     return AppPreferences(
-      themeMode: _themeMode(_preferences.getString(_themeModeKey)),
-      palette: _palette(_preferences.getString(_paletteKey)),
+      themeMode: appearance.mode == null
+          ? storedMode
+          : _themeModeFromAppearance(appearance.mode!),
+      palette: appearance.brand == null
+          ? storedPalette
+          : _paletteFromAppearance(appearance.brand!),
       textSize: _textSize(_preferences.getString(_textSizeKey)),
       dynamicColor: _preferences.getBool(_dynamicColorKey) ?? false,
       mainTabs: _mainTabs(_preferences.getStringList(_mainTabsKey)),
@@ -179,17 +205,38 @@ class AppPreferencesController extends Notifier<AppPreferences> {
       calendarProjectId: _preferences.getString(_calendarProjectIdKey) ?? '全部',
       calendarTagId: _preferences.getString(_calendarTagIdKey) ?? '全部',
       calendarPriority: _preferences.getString(_calendarPriorityKey) ?? '全部',
+      hiddenFilterKeys:
+          _preferences.getStringList(_hiddenFilterKeysKey)?.toSet() ?? const {},
+      appearance: appearance,
     );
   }
 
   void setThemeMode(ThemeMode value) {
-    state = state.copyWith(themeMode: value);
+    final appearance = state.appearance.copyWith(
+      mode: _appearanceFromThemeMode(value),
+    );
+    state = state.copyWith(themeMode: value, appearance: appearance);
     _preferences.setString(_themeModeKey, value.name);
+    _preferences.setString(
+      _appearanceRulesKey,
+      _appearanceCodec.write(appearance),
+    );
   }
 
   void setPalette(QhPaletteName value) {
-    state = state.copyWith(palette: value, dynamicColor: false);
+    final appearance = state.appearance.copyWith(
+      brand: _appearanceFromPalette(value),
+    );
+    state = state.copyWith(
+      palette: value,
+      dynamicColor: false,
+      appearance: appearance,
+    );
     _preferences.setString(_paletteKey, value.name);
+    _preferences.setString(
+      _appearanceRulesKey,
+      _appearanceCodec.write(appearance),
+    );
     _preferences.setBool(_dynamicColorKey, false);
   }
 
@@ -295,6 +342,97 @@ class AppPreferencesController extends Notifier<AppPreferences> {
       _preferences.setString(_calendarPriorityKey, nextPriority);
     }
   }
+
+  void setFilterVisible(String key, bool visible) {
+    if (key.isEmpty) return;
+    final next = {...state.hiddenFilterKeys};
+    if (visible) {
+      next.remove(key);
+    } else {
+      next.add(key);
+    }
+    state = state.copyWith(hiddenFilterKeys: next);
+    if (next.isEmpty) {
+      _preferences.remove(_hiddenFilterKeysKey);
+    } else {
+      _preferences.setStringList(
+        _hiddenFilterKeysKey,
+        next.toList(growable: false)..sort(),
+      );
+    }
+  }
+
+  /// Applies one complete appearance draft and rolls back on storage failure.
+  /// When the platform lacks dynamic color, applying a draft clears the flag.
+  Future<void> applyAppearance(
+    AppearanceConfig config, {
+    bool? dynamicColorSupported,
+  }) async {
+    final encoded = _appearanceCodec.write(config);
+    final nextMode = config.mode == null
+        ? state.themeMode
+        : _themeModeFromAppearance(config.mode!);
+    final nextPalette = config.brand == null
+        ? state.palette
+        : _paletteFromAppearance(config.brand!);
+    final clampDynamic = config.brand != null || dynamicColorSupported == false;
+    final nextDynamicColor = clampDynamic ? false : state.dynamicColor;
+    final previousRules = _preferences.getString(_appearanceRulesKey);
+    final previousMode = _preferences.getString(_themeModeKey);
+    final previousPalette = _preferences.getString(_paletteKey);
+    final previousDynamic = _preferences.getBool(_dynamicColorKey);
+    try {
+      await _preferences.setString(_appearanceRulesKey, encoded);
+      if (config.mode != null) {
+        await _preferences.setString(_themeModeKey, nextMode.name);
+      }
+      if (config.brand != null) {
+        await _preferences.setString(_paletteKey, nextPalette.name);
+      }
+      if (clampDynamic) {
+        await _preferences.setBool(_dynamicColorKey, false);
+      }
+    } catch (_) {
+      await _restoreString(_appearanceRulesKey, previousRules);
+      await _restoreString(_themeModeKey, previousMode);
+      await _restoreString(_paletteKey, previousPalette);
+      await _restoreBool(_dynamicColorKey, previousDynamic);
+      rethrow;
+    }
+    state = state.copyWith(
+      appearance: config,
+      themeMode: nextMode,
+      palette: nextPalette,
+      dynamicColor: nextDynamicColor,
+    );
+  }
+
+  Future<void> _restoreString(String key, String? value) async {
+    if (value == null) {
+      await _preferences.remove(key);
+    } else {
+      await _preferences.setString(key, value);
+    }
+  }
+
+  Future<void> _restoreBool(String key, bool? value) async {
+    if (value == null) {
+      await _preferences.remove(key);
+    } else {
+      await _preferences.setBool(key, value);
+    }
+  }
+
+  AppearanceConfig _decodeAppearance(String? raw) {
+    if (raw == null || raw.isEmpty) {
+      return AppearanceConfig(preset: qhAppearanceCatalog.defaultPreset);
+    }
+    try {
+      return _appearanceCodec.read(raw);
+    } on AppearanceFormatException {
+      return AppearanceConfig(preset: qhAppearanceCatalog.defaultPreset);
+    }
+  }
 }
 
 final appPreferencesProvider =
@@ -318,6 +456,8 @@ const _calendarCategoryIdsKey = 'calendar.filter_categories';
 const _calendarProjectIdKey = 'calendar.filter_project';
 const _calendarTagIdKey = 'calendar.filter_tag';
 const _calendarPriorityKey = 'calendar.filter_priority';
+const _hiddenFilterKeysKey = 'filters.hidden_navigation';
+const _appearanceRulesKey = 'appearance.rules_v2';
 
 ThemeMode _themeMode(String? value) {
   return switch (value) {
@@ -339,6 +479,30 @@ QhTextSize _textSize(String? value) {
     (item) => item.name == value,
     orElse: () => QhTextSize.standard,
   );
+}
+
+AppearanceMode _appearanceFromThemeMode(ThemeMode value) {
+  return switch (value) {
+    ThemeMode.light => AppearanceMode.light,
+    ThemeMode.dark => AppearanceMode.dark,
+    ThemeMode.system => AppearanceMode.system,
+  };
+}
+
+ThemeMode _themeModeFromAppearance(AppearanceMode value) {
+  return switch (value) {
+    AppearanceMode.light => ThemeMode.light,
+    AppearanceMode.dark => ThemeMode.dark,
+    AppearanceMode.system => ThemeMode.system,
+  };
+}
+
+AppearanceBrand _appearanceFromPalette(QhPaletteName value) {
+  return AppearanceBrand.values.firstWhere((item) => item.name == value.name);
+}
+
+QhPaletteName _paletteFromAppearance(AppearanceBrand value) {
+  return QhPaletteName.values.firstWhere((item) => item.name == value.name);
 }
 
 List<MainTab> _mainTabs(List<String>? values) {

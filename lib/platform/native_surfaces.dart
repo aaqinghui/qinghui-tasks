@@ -1,4 +1,9 @@
+// Versioned Dart port for native reminders, widget snapshots and launch actions.
+// Native code only stores intents/plans; task rules stay in Dart and every
+// result is inspectable so registration failures can be surfaced to the user.
 import 'dart:convert';
+
+import '../domain/services/external_url.dart';
 
 import 'package:flutter/services.dart';
 
@@ -6,32 +11,12 @@ Future<bool> launchExternalUrl(
   String rawUrl, {
   bool allowMailto = false,
 }) async {
-  final trimmed = rawUrl.trim();
-  if (trimmed.isEmpty) return false;
-  var normalized = trimmed;
-  final lower = trimmed.toLowerCase();
-  final hasScheme = trimmed.contains('://') || lower.startsWith('mailto:');
-  if (!hasScheme) {
-    if (RegExp(r'\s').hasMatch(trimmed)) return false;
-    normalized = 'https://$normalized';
-  }
-  final uri = Uri.tryParse(normalized);
-  if (uri == null) return false;
-  final scheme = uri.scheme.toLowerCase();
-  final allowed =
-      scheme == 'http' ||
-      scheme == 'https' ||
-      (allowMailto && scheme == 'mailto');
-  if (!allowed) return false;
-  if (scheme == 'mailto') {
-    if (uri.path.isEmpty || !uri.path.contains('@')) return false;
-  } else if (uri.host.isEmpty) {
-    return false;
-  }
+  final normalized = normalizeExternalUrl(rawUrl, allowMailto: allowMailto);
+  if (normalized == null) return false;
   try {
     final opened = await const MethodChannel(
       'qinghui/native_surfaces',
-    ).invokeMethod<bool>('openUrl', {'url': uri.toString()});
+    ).invokeMethod<bool>('openUrl', {'url': normalized});
     return opened ?? false;
   } on MissingPluginException {
     return false;
@@ -45,6 +30,35 @@ Future<int?> readSystemAccentColor() async {
     return await const MethodChannel(
       'qinghui/native_surfaces',
     ).invokeMethod<int>('systemAccentColor');
+  } on MissingPluginException {
+    return null;
+  } on PlatformException {
+    return null;
+  }
+}
+
+Future<Map<String, dynamic>?> readSystemDynamicScheme() async {
+  try {
+    final result = await const MethodChannel(
+      'qinghui/native_surfaces',
+    ).invokeMethod<Map<Object?, Object?>>('systemDynamicScheme');
+    if (result == null) return null;
+    return {
+      for (final entry in result.entries)
+        if (entry.key is String) entry.key as String: entry.value,
+    };
+  } on MissingPluginException {
+    return null;
+  } on PlatformException {
+    return null;
+  }
+}
+
+Future<String?> readSystemTimezone() async {
+  try {
+    return await const MethodChannel(
+      'qinghui/native_surfaces',
+    ).invokeMethod<String>('systemTimezone');
   } on MissingPluginException {
     return null;
   } on PlatformException {
@@ -155,6 +169,7 @@ class ReminderTaskState {
   };
 }
 
+/// Method-channel bridge for reminders, widgets, launch actions and diagnostics.
 class NativeSurfaces {
   NativeSurfaces({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('qinghui/native_surfaces') {
@@ -163,6 +178,8 @@ class NativeSurfaces {
         _onLaunchActionAvailable?.call();
       } else if (call.method == 'surfaceSyncRequested') {
         _onSurfaceSyncRequested?.call();
+      } else if (call.method == 'systemDynamicSchemeChanged') {
+        _onSystemDynamicSchemeChanged?.call();
       }
       return null;
     });
@@ -171,6 +188,7 @@ class NativeSurfaces {
   final MethodChannel _channel;
   void Function()? _onLaunchActionAvailable;
   void Function()? _onSurfaceSyncRequested;
+  void Function()? _onSystemDynamicSchemeChanged;
 
   void setLaunchActionListener(void Function()? listener) {
     _onLaunchActionAvailable = listener;
@@ -178,6 +196,10 @@ class NativeSurfaces {
 
   void setSurfaceSyncListener(void Function()? listener) {
     _onSurfaceSyncRequested = listener;
+  }
+
+  void setSystemDynamicSchemeListener(void Function()? listener) {
+    _onSystemDynamicSchemeChanged = listener;
   }
 
   Future<Map<String, dynamic>> syncReminders(

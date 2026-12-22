@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Quick-add sheet for parsed text, context defaults and detailed editor handoff.
+// Source context (date/project/category/tags) is inherited explicitly; new tag
+// metadata is persisted before task creation and drafts survive handoff.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
@@ -6,6 +9,8 @@ import 'package:uuid/uuid.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
+import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
@@ -14,6 +19,11 @@ import '../../domain/services/local_date.dart';
 import '../../domain/services/quick_add_parser.dart';
 import 'task_date_time_sheet.dart';
 import 'task_editor_sheet.dart';
+
+part 'quick_checklist_sheet.dart';
+
+part 'quick_add_controls.dart';
+part 'quick_add_draft.dart';
 
 Future<bool?> showQuickAddSheet(
   BuildContext context, {
@@ -25,8 +35,13 @@ Future<bool?> showQuickAddSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: false,
-    builder: (_) =>
-        QuickAddSheet(initialText: initialText, initialDraft: initialDraft),
+    builder: (_) => QhAppearancePage(
+      page: 'today',
+      child: QuickAddSheet(
+        initialText: initialText,
+        initialDraft: initialDraft,
+      ),
+    ),
   );
 }
 
@@ -275,85 +290,6 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     }
   }
 
-  List<String> _resolveLabels(String projectId, Iterable<String> labels) {
-    final organizer = ref.read(organizerControllerProvider);
-    final tags = organizer.tags
-        .where((tag) => tag.projectId == projectId && !tag.deleted)
-        .toList();
-    final notifier = ref.read(organizerControllerProvider.notifier);
-    final result = <String>[];
-    for (final raw in labels) {
-      final value = raw.trim();
-      if (value.isEmpty) continue;
-      var tag = tags
-          .where(
-            (item) =>
-                item.id == value ||
-                item.name.toLowerCase() == value.toLowerCase(),
-          )
-          .firstOrNull;
-      if (tag == null) {
-        tag = notifier.saveTag(projectId: projectId, name: value);
-        tags.add(tag);
-      }
-      if (!result.any((item) => item.toLowerCase() == value.toLowerCase())) {
-        result.add(value);
-      }
-    }
-    return result;
-  }
-
-  TaskDraft _composeDraft({
-    required String title,
-    required String projectId,
-    required String categoryId,
-    required TaskPriority priority,
-    required List<String> labels,
-    required DateTime? dueDate,
-    required int? dueTime,
-    required int? reminder,
-    bool resolveLabels = false,
-  }) {
-    final normalizedDate =
-        dueDate ??
-        ((dueTime != null ||
-                reminder != null ||
-                _endDate != null ||
-                _endTimeMinutes != null)
-            ? dateOnly(DateTime.now())
-            : null);
-    final repeatDate = _repeatKind == TaskRepeatKind.none
-        ? normalizedDate
-        : normalizedDate ?? dateOnly(DateTime.now());
-    final repeatConfig =
-        _repeatKind == TaskRepeatKind.custom ||
-            _repeatKind == TaskRepeatKind.weekly
-        ? <String, dynamic>{
-            'weekDays': [repeatDate!.weekday % 7],
-          }
-        : const <String, dynamic>{};
-    return TaskDraft(
-      title: title,
-      note: _noteController.text.trim(),
-      projectId: projectId,
-      categoryId: categoryId,
-      priority: priority,
-      labels: resolveLabels ? _resolveLabels(projectId, labels) : labels,
-      dueDate: repeatDate,
-      dueTimeMinutes: dueTime,
-      endDate: _endDate,
-      endTimeMinutes: _endTimeMinutes,
-      deadlineDate: null,
-      checklistItems: List.of(_checklist),
-      reminders: reminder == null || repeatDate == null
-          ? const []
-          : [TaskReminder(id: const Uuid().v4(), minuteOfDay: reminder)],
-      repeatKind: _repeatKind,
-      repeatInterval: 1,
-      repeatConfig: repeatConfig,
-    );
-  }
-
   void _openDetailedSettings() {
     final store = ref.read(taskControllerProvider);
     final today = dateOnly(DateTime.now());
@@ -419,6 +355,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final organizer = ref.watch(organizerControllerProvider);
     final today = dateOnly(DateTime.now());
     final largeFont = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final wideAction =
+        QhAppearanceScope.layoutOf(context, 'quick', page: 'today') == 'wide' ||
+        largeFont;
     final parsed = QuickAddParser.parse(_controller.text, today: today);
     final parsedProject = _manualProject
         ? null
@@ -622,7 +561,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             reminder: effectiveReminder,
                           ),
                         ),
-                        PopupMenuButton<TaskPriority>(
+                        QhMenuButton<TaskPriority>(
                           tooltip:
                               '优先级，${effectivePriority == TaskPriority.none ? '未设置' : effectivePriority.label}',
                           onSelected: (value) => setState(() {
@@ -646,7 +585,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectivePriority != TaskPriority.none,
                           ),
                         ),
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           tooltip: '标签',
                           onSelected: (value) {
                             if (value == '__new__') {
@@ -687,7 +626,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectiveLabels.isNotEmpty,
                           ),
                         ),
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           tooltip: '清单，${project.name}',
                           onSelected: (value) => setState(() {
                             _projectId = value;
@@ -727,7 +666,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           active: _checklist.isNotEmpty,
                           onTap: _openChecklistSheet,
                         ),
-                        PopupMenuButton<String>(
+                        QhMenuButton<String>(
                           tooltip: '更多属性',
                           onSelected: (value) {
                             if (value == '__details__') {
@@ -777,21 +716,29 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                         ),
                       ),
                     const SizedBox(height: QhSpacing.xs),
-                    FilledButton(
-                      key: const ValueKey('quick-add-submit'),
-                      onPressed: parsed.title.trim().isEmpty
-                          ? null
-                          : () => _submit(
-                              parsed: parsed,
-                              dueDate: effectiveDate,
-                              dueTime: effectiveTime,
-                              reminder: effectiveReminder,
-                              priority: effectivePriority,
-                              projectId: project.id,
-                              categoryId: categoryId,
-                              labels: effectiveLabels,
-                            ),
-                      child: const Text('添加任务'),
+                    Align(
+                      alignment: wideAction
+                          ? Alignment.center
+                          : Alignment.centerRight,
+                      child: SizedBox(
+                        width: wideAction ? double.infinity : null,
+                        child: FilledButton(
+                          key: const ValueKey('quick-add-submit'),
+                          onPressed: parsed.title.trim().isEmpty
+                              ? null
+                              : () => _submit(
+                                  parsed: parsed,
+                                  dueDate: effectiveDate,
+                                  dueTime: effectiveTime,
+                                  reminder: effectiveReminder,
+                                  priority: effectivePriority,
+                                  projectId: project.id,
+                                  categoryId: categoryId,
+                                  labels: effectiveLabels,
+                                ),
+                          child: const Text('添加任务'),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -810,254 +757,5 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       TaskPriority.low => palette.primary,
       TaskPriority.none => palette.mutedStrong,
     };
-  }
-}
-
-class _QuickToolButton extends StatelessWidget {
-  const _QuickToolButton({
-    required this.icon,
-    required this.semanticLabel,
-    required this.onTap,
-    this.value = '',
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String semanticLabel;
-  final VoidCallback onTap;
-  final String value;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final color = active ? palette.primary : palette.mutedStrong;
-    return Tooltip(
-      message: semanticLabel,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(QhRadii.input),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 22,
-                  color: color,
-                  semanticLabel: semanticLabel,
-                ),
-                if (value.isNotEmpty) ...[
-                  const SizedBox(width: 5),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: active ? palette.primary : palette.mutedStrong,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickToolIcon extends StatelessWidget {
-  const _QuickToolIcon({required this.icon, this.active = false, this.color});
-
-  final IconData icon;
-  final bool active;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final resolved = color ?? (active ? palette.primary : palette.mutedStrong);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
-        child: Icon(icon, size: 22, color: resolved),
-      ),
-    );
-  }
-}
-
-class _QuickChecklistSheet extends StatefulWidget {
-  const _QuickChecklistSheet({required this.items});
-
-  final List<TaskChecklistItem> items;
-
-  @override
-  State<_QuickChecklistSheet> createState() => _QuickChecklistSheetState();
-}
-
-class _QuickChecklistSheetState extends State<_QuickChecklistSheet> {
-  late List<TaskChecklistItem> _items;
-  final _controller = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _items = List.of(widget.items);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _add() {
-    final value = _controller.text.trim();
-    if (value.isEmpty) return;
-    setState(() {
-      _items = [
-        ..._items,
-        TaskChecklistItem(
-          id: const Uuid().v4(),
-          title: value,
-          sortOrder: _items.length,
-        ),
-      ];
-      _controller.clear();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return Material(
-      color: palette.surface,
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(QhRadii.sheet),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            QhSpacing.lg,
-            QhSpacing.xs,
-            QhSpacing.lg,
-            QhSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: QhSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: palette.line,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '待办',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (_items.isNotEmpty)
-                    TextButton(
-                      onPressed: () => setState(() => _items = []),
-                      child: const Text('清空'),
-                    ),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(_items),
-                    child: const Text('完成'),
-                  ),
-                ],
-              ),
-              if (_items.isNotEmpty)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 260),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (var index = 0; index < _items.length; index++)
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _items[index].completed,
-                          title: TextFormField(
-                            key: ValueKey(
-                              'quick-checklist-${_items[index].id}',
-                            ),
-                            initialValue: _items[index].title,
-                            decoration: const InputDecoration(
-                              filled: false,
-                              isDense: true,
-                              border: InputBorder.none,
-                            ),
-                            onChanged: (value) => setState(() {
-                              _items = [
-                                for (var i = 0; i < _items.length; i++)
-                                  i == index
-                                      ? _items[i].copyWith(title: value)
-                                      : _items[i],
-                              ];
-                            }),
-                          ),
-                          secondary: IconButton(
-                            tooltip: '移除待办',
-                            onPressed: () => setState(() {
-                              _items = [
-                                ..._items.sublist(0, index),
-                                ..._items.sublist(index + 1),
-                              ];
-                            }),
-                            icon: const Icon(Symbols.close_rounded, size: 18),
-                          ),
-                          onChanged: (value) => setState(() {
-                            _items = [
-                              for (var i = 0; i < _items.length; i++)
-                                i == index
-                                    ? _items[i].copyWith(
-                                        completed: value ?? false,
-                                      )
-                                    : _items[i],
-                            ];
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      decoration: const InputDecoration(hintText: '添加待办步骤'),
-                      onSubmitted: (_) => _add(),
-                    ),
-                  ),
-                  const SizedBox(width: QhSpacing.xs),
-                  IconButton.filled(
-                    tooltip: '添加待办',
-                    onPressed: _add,
-                    icon: const Icon(Symbols.add_rounded),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -1,3 +1,6 @@
+// Organizer metadata models: saved filters, projects, folders and tags.
+// Metadata is local-first and syncs separately from task mutations; tombstones
+// preserve deletion identity across clients.
 class OrganizerDocument {
   const OrganizerDocument({
     required this.kind,
@@ -124,6 +127,7 @@ enum TaskFilterDateScope {
   }
 }
 
+/// Filter conditions saved by a filter, task view or agent query.
 class TaskFilterCriteria {
   const TaskFilterCriteria({
     this.projectId = all,

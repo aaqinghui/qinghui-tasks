@@ -1,12 +1,14 @@
 # iOS 逐页验收表
 
-> 本轮仅 Android 执行；iOS 与鸿蒙所有条目保持未执行。
+> 当前整改分支只完成主机与 Widget 回归，未基于当前源码重新构建或启动 iOS 设备；iOS 与鸿蒙所有条目保持未执行。
+>
+> 历史基线：首轮/第二轮仅 Android 在 `3a6810c`/`a99b584` 上执行；当前源码基线 `edc6255` 包含后续整改修复，未做设备复验。
 >
 > 自动统计块由 `dart run tool/check_acceptance_docs.dart --update-summary` 生成，不要手改块内数字。
 
 <!-- acceptance-summary:start -->
 > 自动统计：场景 47｜注册动作 165｜补充交互 137｜手势 83｜系统表面 10｜跨场景观察 26
-> 实现状态：待判定 467｜已实现 0｜差异 0｜未实现 0｜暂缓 1｜不适用 0
+> 实现状态：待判定 466｜已实现 0｜差异 0｜未实现 0｜暂缓 1｜不适用 1
 > 执行结果：未执行 467｜通过 0｜失败 0｜阻塞 0｜暂缓 1｜不适用 0
 <!-- acceptance-summary:end -->
 
@@ -15,6 +17,7 @@
 - 每项都可用 `[ ]` → `[x]` 逐项勾选；任何 `[x]` 必须写证据编号。
 - 状态矩阵中的“不适用”必须在行后写明原因，不把未覆盖项留空当作通过。
 - `settings.s3` 与后台无头同步按 ADR 0005 暂缓；本地 JSON 备份仍须验收。
+- 动态取色是 Android 平台能力；iOS 与鸿蒙保持品牌配色，`appearance.dynamicColor` 实现状态记为不适用。
 - 场景对应的完整代码入口见 `docs/reference/legacy/PAGE_CATALOG.md`。
 
 <!-- scene:editor -->
@@ -1218,7 +1221,7 @@
 <!-- action:appearance.palette -->
 - [ ] `appearance.palette` — 外观 → 品牌配色；呈现：`inline`；实现：待判定｜执行：未执行｜证据：—
 <!-- action:appearance.dynamicColor -->
-- [ ] `appearance.dynamicColor` — 外观 → 动态取色；呈现：`inline`；实现：待判定｜执行：未执行｜证据：—
+- [ ] `appearance.dynamicColor` — 外观 → 动态取色；呈现：`inline`；实现：不适用｜执行：未执行｜证据：—
 
 ### 补充交互
 

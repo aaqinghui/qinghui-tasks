@@ -442,6 +442,8 @@ final class NativeSurfacesHandler {
         result(snapshot.map(WidgetSnapshotBridge.save) ?? false)
       case "consumeLaunchAction":
         result(LaunchActionInbox.peek())
+      case "systemTimezone":
+        result(TimeZone.current.identifier)
       case "ackLaunchAction":
         if let id = (call.arguments as? [String: Any])?["launchId"] as? String {
           LaunchActionInbox.ack(id)

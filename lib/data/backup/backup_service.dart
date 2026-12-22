@@ -1,54 +1,18 @@
+// Personal JSON backup codec for tasks, metadata and organizer documents.
+// Decoding validates dates, resolves legacy Android tag ids and keeps damaged
+// backups out of SQLite. Imports are additive and run in one repository transaction.
+// Never writes credentials, API keys or synchronization session state.
 import 'dart:convert';
 
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/system_timezone.dart';
 import '../repositories/task_repository.dart';
 
-class BackupDecodeResult {
-  const BackupDecodeResult({
-    required this.tasks,
-    required this.metadata,
-    required this.organizer,
-    required this.extras,
-  });
+part 'backup_models.dart';
 
-  final List<Task> tasks;
-  final BackupMetadata metadata;
-  final List<BackupOrganizerEntry> organizer;
-  final Map<String, Object?> extras;
-}
-
-class BackupOrganizerEntry {
-  const BackupOrganizerEntry({
-    required this.kind,
-    required this.id,
-    required this.data,
-    required this.updatedAt,
-  });
-
-  final String kind;
-  final String id;
-  final Map<String, dynamic> data;
-  final int updatedAt;
-}
-
-class BackupMetadata {
-  const BackupMetadata({
-    required this.categories,
-    required this.projects,
-    required this.folders,
-    required this.filters,
-    required this.tags,
-  });
-
-  final List<TaskCategory> categories;
-  final List<TaskProject> projects;
-  final List<ProjectFolder> folders;
-  final List<SavedTaskFilter> filters;
-  final List<TaskTag> tags;
-}
-
+/// Encodes and decodes the versioned personal backup format.
 class BackupService {
   BackupService(this._repository);
 
@@ -224,13 +188,19 @@ class BackupService {
     if (rawTasks.length > maxTasks) {
       throw const BackupException('备份中的任务数量过多');
     }
+    final tags = _tagsFromProjects(decoded['projects']);
+    final tagNames = <String, String>{
+      for (final tag in tags) '${tag.projectId}\u0000${tag.id}': tag.name,
+    };
     final tasks = <Task>[];
     for (var index = 0; index < rawTasks.length; index++) {
       final value = rawTasks[index];
       if (value is! Map) {
         throw BackupException('第 ${index + 1} 条任务格式错误');
       }
-      tasks.add(_taskFromBackup(Map<String, dynamic>.from(value)));
+      tasks.add(
+        _taskFromBackup(Map<String, dynamic>.from(value), tagNames: tagNames),
+      );
     }
     return BackupDecodeResult(
       tasks: tasks,
@@ -239,7 +209,7 @@ class BackupService {
         projects: _projectsFromBackup(decoded['projects']),
         folders: _foldersFromBackup(decoded['projectFolders']),
         filters: _filtersFromBackup(decoded['taskFilters']),
-        tags: _tagsFromProjects(decoded['projects']),
+        tags: tags,
       ),
       organizer: _organizerFromBackup(decoded),
       extras: {
@@ -431,11 +401,20 @@ class BackupService {
     };
   }
 
-  Task _taskFromBackup(Map<String, dynamic> json) {
+  Task _taskFromBackup(
+    Map<String, dynamic> json, {
+    Map<String, String> tagNames = const {},
+  }) {
     final id = (json['id'] as String? ?? '').trim();
     final title = (json['title'] as String? ?? '').trim();
     if (id.isEmpty) throw const BackupException('备份中有任务缺少 ID');
     if (title.isEmpty) throw BackupException('任务 $id 缺少标题');
+    final projectId = (json['projectId'] as String?)?.trim().isNotEmpty == true
+        ? (json['projectId'] as String).trim()
+        : 'inbox';
+    final dueDate = _backupDate(json['dueDate'], id, 'dueDate');
+    final endDate = _backupDate(json['endDate'], id, 'endDate');
+    final deadlineDate = _backupDate(json['deadlineDate'], id, 'deadlineDate');
     final checklist = <TaskChecklistItem>[];
     final rawChecklist = _decodeJsonArray(json['checklistItemsJson']);
     for (var index = 0; index < rawChecklist.length; index++) {
@@ -449,7 +428,7 @@ class BackupService {
         TaskChecklistItem(
           id: (value['id'] as String?)?.trim().isNotEmpty == true
               ? value['id'] as String
-              : 'checklist_$index',
+              : '$id:backup:checklist:$index',
           title: itemTitle,
           completed:
               value['completed'] == true ||
@@ -462,7 +441,8 @@ class BackupService {
     final labels = <String>[];
     for (final value in _decodeJsonArray(json['tagIdsJson'])) {
       if (value is String && value.trim().isNotEmpty) {
-        labels.add(value.trim());
+        final raw = value.trim();
+        labels.add(tagNames['$projectId\u0000$raw'] ?? raw);
       } else if (value is Map && value['name'] is String) {
         labels.add((value['name'] as String).trim());
       }
@@ -505,7 +485,7 @@ class BackupService {
       id: id,
       title: title,
       note: json['note'] as String? ?? '',
-      projectId: json['projectId'] as String? ?? 'inbox',
+      projectId: projectId,
       categoryId: json['categoryId'] as String? ?? 'life',
       parentId: (json['parentId'] as String?)?.trim().isNotEmpty == true
           ? json['parentId'] as String
@@ -517,14 +497,14 @@ class BackupService {
           : TaskStatus.open,
       priority: TaskPriority.fromWire(json['priority'] as String?),
       pinned: json['pinned'] == true,
-      dueDate: parseIsoDate(json['dueDate'] as String?),
+      dueDate: dueDate,
       dueTimeMinutes: _parseWallTime(json['dueTime']),
-      endDate: parseIsoDate(json['endDate'] as String?),
+      endDate: endDate,
       endTimeMinutes: _parseWallTime(json['endTime']),
-      deadlineDate: parseIsoDate(json['deadlineDate'] as String?),
+      deadlineDate: deadlineDate,
       timezone: (json['timezone'] as String?)?.isNotEmpty == true
           ? json['timezone'] as String
-          : 'Asia/Shanghai',
+          : systemTimezoneId(),
       sortOrder: _intValue(json['sortOrder'] ?? json['sort']) ?? 0,
       kanbanColumnId:
           rawKanban.isEmpty ||
@@ -536,8 +516,10 @@ class BackupService {
         repeat['type'] as String? ?? repeat['frequency'] as String?,
       ),
       repeatInterval: _intValue(repeat['interval']) ?? 1,
-      repeatUntil: parseIsoDate(
-        repeat['until'] as String? ?? repeat['untilDate'] as String?,
+      repeatUntil: _backupDate(
+        repeat['until'] ?? repeat['untilDate'],
+        id,
+        'repeat.until',
       ),
       repeatConfig: repeat,
       completedOccurrences: completedOccurrences,
@@ -553,6 +535,20 @@ class BackupService {
       reminders: reminders,
       url: json['url'] as String? ?? '',
     );
+  }
+
+  DateTime? _backupDate(Object? raw, String taskId, String field) {
+    if (raw == null) return null;
+    if (raw is! String) {
+      throw BackupException('任务 $taskId 的 $field 日期无效');
+    }
+    final normalized = raw.trim();
+    if (normalized.isEmpty) return null;
+    final parsed = parseIsoDate(normalized);
+    if (parsed == null || isoDate(parsed) != normalized) {
+      throw BackupException('任务 $taskId 的 $field 日期无效：$normalized');
+    }
+    return parsed;
   }
 
   List<TaskCategory> _categoriesFromBackup(Object? raw) {

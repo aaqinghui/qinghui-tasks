@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Shared single-date and ranged schedule draft for all editor entry points.
+// Changes remain local until confirmation. An empty value clears the schedule;
+// dismissing the sheet returns null and preserves the parent draft.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
 

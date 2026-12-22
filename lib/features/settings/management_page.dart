@@ -1,7 +1,11 @@
-import 'package:flutter/material.dart';
+// Management pages for projects, folders, categories, tags and saved filters.
+// All mutations go through OrganizerController/repository transaction paths
+// so local metadata and sync outbox records stay consistent.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../app/app_preferences.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -9,6 +13,9 @@ import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
+
+part 'management_actions.dart';
+part 'management_editors.dart';
 
 const _managementColors = <(String, String)>[
   ('蓝', '#4D6EF5'),
@@ -400,79 +407,116 @@ class _FilterSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (filters.isEmpty) {
-      return QhEmptyState(
-        icon: Symbols.filter_alt_rounded,
-        title: '还没有保存的筛选器',
-        message: '把常用条件保存下来，之后从侧栏一键打开。',
-        action: FilledButton.icon(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => _FilterEditorDialog(
-              ref: ref,
-              projects: projects,
-              categories: categories,
-              tags: tags,
-            ),
-          ),
-          icon: const Icon(Symbols.add_rounded, size: 18),
-          label: const Text('新建筛选器'),
-        ),
-      );
-    }
-    return ListView.separated(
+    final hidden = ref.watch(appPreferencesProvider).hiddenFilterKeys;
+    final systemFilters = <(String, String)>[
+      ('system:all', '所有任务'),
+      ('system:inbox', '收集箱'),
+      ('system:today', '今天'),
+      ('system:upcoming', '未来 7 天'),
+      ('system:completed', '已完成'),
+      for (final category in categories)
+        ('category:${category.id}', category.name),
+    ];
+    return ListView(
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
         QhSpacing.sm,
         QhSpacing.md,
         QhSpacing.xxl,
       ),
-      itemCount: filters.length,
-      separatorBuilder: (_, _) => const SizedBox(height: QhSpacing.xs),
-      itemBuilder: (context, index) {
-        final filter = filters[index];
-        return Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: const Icon(Symbols.filter_alt_rounded),
-            title: Text(filter.name),
-            subtitle: Text(
-              _criteriaSummary(
-                filter.criteria,
-                projects: projects,
-                categories: categories,
-                tags: tags,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: '编辑筛选器',
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => _FilterEditorDialog(
-                      ref: ref,
-                      projects: projects,
-                      categories: categories,
-                      tags: tags,
-                      filter: filter,
-                    ),
+      children: [
+        Text(
+          '开关控制侧栏显示，关闭后可在这里重新打开。',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: QhPalette.of(context).mutedStrong,
+          ),
+        ),
+        const SizedBox(height: QhSpacing.sm),
+        Text('系统筛选器', style: Theme.of(context).textTheme.titleMedium),
+        for (final (key, title) in systemFilters)
+          SwitchListTile(
+            key: ValueKey('filter-visible-$key'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(title),
+            value: !hidden.contains(key),
+            onChanged: (value) => ref
+                .read(appPreferencesProvider.notifier)
+                .setFilterVisible(key, value),
+          ),
+        const SizedBox(height: QhSpacing.sm),
+        Text('自定义筛选器', style: Theme.of(context).textTheme.titleMedium),
+        if (filters.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: QhSpacing.sm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _FilterEditorDialog(
+                    ref: ref,
+                    projects: projects,
+                    categories: categories,
+                    tags: tags,
                   ),
-                  icon: const Icon(Symbols.edit_rounded),
                 ),
-                IconButton(
-                  tooltip: '删除筛选器',
-                  onPressed: () => _confirmDeleteFilter(context, ref, filter),
-                  icon: const Icon(Symbols.delete_outline_rounded),
-                ),
-              ],
+                icon: const Icon(Symbols.add_rounded, size: 18),
+                label: const Text('新建筛选器'),
+              ),
             ),
           ),
-        );
-      },
+        for (final filter in filters) ...[
+          const SizedBox(height: QhSpacing.xs),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Symbols.filter_alt_rounded),
+              title: Text(filter.name),
+              subtitle: Text(
+                _criteriaSummary(
+                  filter.criteria,
+                  projects: projects,
+                  categories: categories,
+                  tags: tags,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Switch(
+                    key: ValueKey('filter-visible-custom:${filter.id}'),
+                    value: !hidden.contains('custom:${filter.id}'),
+                    onChanged: (value) => ref
+                        .read(appPreferencesProvider.notifier)
+                        .setFilterVisible('custom:${filter.id}', value),
+                  ),
+                  IconButton(
+                    tooltip: '编辑筛选器',
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _FilterEditorDialog(
+                        ref: ref,
+                        projects: projects,
+                        categories: categories,
+                        tags: tags,
+                        filter: filter,
+                      ),
+                    ),
+                    icon: const Icon(Symbols.edit_rounded),
+                  ),
+                  IconButton(
+                    tooltip: '删除筛选器',
+                    onPressed: () => _confirmDeleteFilter(context, ref, filter),
+                    icon: const Icon(Symbols.delete_outline_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -671,922 +715,4 @@ String _criteriaSummary(
     if (criteria.includeCompleted) '显示已完成',
   ];
   return parts.isEmpty ? '全部任务' : parts.join(' · ');
-}
-
-Future<void> _toggleArchive(
-  BuildContext context,
-  WidgetRef ref,
-  TaskProject project,
-) async {
-  if (project.archived) {
-    try {
-      ref
-          .read(taskControllerProvider.notifier)
-          .updateProject(project.id, archived: false);
-      if (context.mounted) {
-        showQhMessage(ScaffoldMessenger.of(context), '已恢复“${project.name}”');
-      }
-    } on Exception catch (error) {
-      if (context.mounted) {
-        showQhMessage(ScaffoldMessenger.of(context), error.toString());
-      }
-    }
-    return;
-  }
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('归档清单？'),
-      content: Text('“${project.name}”会从侧栏隐藏，任务仍会保留，之后可以恢复。'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('归档'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  try {
-    ref
-        .read(taskControllerProvider.notifier)
-        .updateProject(project.id, archived: true);
-    if (context.mounted) {
-      showQhMessage(ScaffoldMessenger.of(context), '已归档“${project.name}”');
-    }
-  } on Exception catch (error) {
-    if (context.mounted) {
-      showQhMessage(ScaffoldMessenger.of(context), error.toString());
-    }
-  }
-}
-
-Future<void> _confirmDeleteFolder(
-  BuildContext context,
-  WidgetRef ref,
-  ProjectFolder folder,
-) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('删除文件夹？'),
-      content: Text('“${folder.name}”中的清单和子文件夹会移到上一级，任务不会被删除。'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('删除'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed == true) {
-    ref.read(organizerControllerProvider.notifier).deleteFolder(folder.id);
-  }
-}
-
-Future<void> _confirmDeleteFilter(
-  BuildContext context,
-  WidgetRef ref,
-  SavedTaskFilter filter,
-) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('删除筛选器？'),
-      content: Text('将删除“${filter.name}”并同步删除状态，任务不会被删除。'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('删除'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed == true) {
-    ref.read(organizerControllerProvider.notifier).deleteFilter(filter.id);
-  }
-}
-
-Future<void> _confirmDeleteCategory(
-  BuildContext context,
-  WidgetRef ref,
-  TaskCategory category,
-  int usage,
-) async {
-  if (usage > 0) {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('暂时不能删除'),
-        content: Text('还有 $usage 项待完成任务使用“${category.name}”，请先调整分类。'),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
-    return;
-  }
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('删除分类？'),
-      content: Text('将删除“${category.name}”并同步到其他设备。'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('删除'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  try {
-    ref.read(taskControllerProvider.notifier).deleteCategory(category.id);
-  } on Exception catch (error) {
-    if (context.mounted) {
-      showQhMessage(ScaffoldMessenger.of(context), error.toString());
-    }
-  }
-}
-
-Future<void> _confirmDeleteTag(
-  BuildContext context,
-  WidgetRef ref,
-  TaskTag tag,
-) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('删除标签？'),
-      content: Text('将删除 #${tag.name}，任务本身不会被删除。'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('删除'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed == true) {
-    ref.read(organizerControllerProvider.notifier).deleteTag(tag.id);
-  }
-}
-
-Future<void> showProjectEditorDialog(
-  BuildContext context,
-  WidgetRef ref, {
-  TaskProject? project,
-}) {
-  return showDialog<void>(
-    context: context,
-    builder: (_) => _ProjectEditorDialog(ref: ref, project: project),
-  );
-}
-
-class _ProjectEditorDialog extends ConsumerStatefulWidget {
-  const _ProjectEditorDialog({required this.ref, this.project});
-
-  final WidgetRef ref;
-  final TaskProject? project;
-
-  @override
-  ConsumerState<_ProjectEditorDialog> createState() =>
-      _ProjectEditorDialogState();
-}
-
-class _ProjectEditorDialogState extends ConsumerState<_ProjectEditorDialog> {
-  late final TextEditingController _nameController;
-  late String _selectedColor;
-  late String _folderId;
-  late bool _archived;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    final project = widget.project;
-    _nameController = TextEditingController(text: project?.name ?? '');
-    _selectedColor = project?.color ?? _managementColors.first.$2;
-    _folderId = project?.folderId ?? '';
-    _archived = project?.archived ?? false;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final name = _nameController.text.trim();
-    try {
-      final controller = ref.read(taskControllerProvider.notifier);
-      final project = widget.project;
-      if (project == null) {
-        controller.createProject(
-          name,
-          color: _selectedColor,
-          folderId: _folderId,
-        );
-      } else {
-        controller.updateProject(
-          project.id,
-          name: name,
-          color: _selectedColor,
-          archived: _archived,
-          folderId: _folderId,
-        );
-      }
-      Navigator.of(context).pop();
-    } on Exception catch (exception) {
-      setState(() => _error = exception.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final project = widget.project;
-    final folders = ref.watch(organizerControllerProvider).folders;
-    return AlertDialog(
-      title: Text(project == null ? '新建清单' : '编辑清单'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _nameController,
-              autofocus: true,
-              decoration: const InputDecoration(hintText: '清单名称'),
-            ),
-            const SizedBox(height: QhSpacing.md),
-            DropdownButtonFormField<String>(
-              initialValue: folders.any((folder) => folder.id == _folderId)
-                  ? _folderId
-                  : '',
-              decoration: const InputDecoration(labelText: '所在文件夹'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('不放入文件夹')),
-                for (final folder in folders)
-                  DropdownMenuItem(
-                    value: folder.id,
-                    child: Text('${folder.icon} ${folder.name}'),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _folderId = value ?? ''),
-            ),
-            const SizedBox(height: QhSpacing.md),
-            Text('清单颜色', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: QhSpacing.xs),
-            Wrap(
-              spacing: QhSpacing.xs,
-              runSpacing: QhSpacing.xs,
-              children: [
-                for (final entry in _managementColors)
-                  ChoiceChip(
-                    avatar: CircleAvatar(
-                      radius: 7,
-                      backgroundColor: colorFromHex(entry.$2),
-                    ),
-                    label: Text(entry.$1),
-                    selected: _selectedColor == entry.$2,
-                    onSelected: (_) =>
-                        setState(() => _selectedColor = entry.$2),
-                  ),
-                if (!_managementColors.any(
-                  (entry) => entry.$2 == _selectedColor,
-                ))
-                  ChoiceChip(
-                    avatar: CircleAvatar(
-                      radius: 7,
-                      backgroundColor: colorFromHex(_selectedColor),
-                    ),
-                    label: const Text('当前'),
-                    selected: true,
-                    onSelected: (_) {},
-                  ),
-              ],
-            ),
-            if (project != null) ...[
-              const SizedBox(height: QhSpacing.sm),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('归档清单'),
-                subtitle: const Text('从侧栏隐藏，任务仍会保留'),
-                value: _archived,
-                onChanged: (value) => setState(() => _archived = value),
-              ),
-            ],
-            if (_error.isNotEmpty) ...[
-              const SizedBox(height: QhSpacing.xs),
-              Text(
-                _error,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: QhPalette.of(context).highRed,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: _save,
-          child: Text(project == null ? '创建' : '保存'),
-        ),
-      ],
-    );
-  }
-}
-
-class _FolderEditorDialog extends ConsumerStatefulWidget {
-  const _FolderEditorDialog({
-    required this.ref,
-    required this.folders,
-    this.folder,
-  });
-
-  final WidgetRef ref;
-  final List<ProjectFolder> folders;
-  final ProjectFolder? folder;
-
-  @override
-  ConsumerState<_FolderEditorDialog> createState() =>
-      _FolderEditorDialogState();
-}
-
-class _FolderEditorDialogState extends ConsumerState<_FolderEditorDialog> {
-  late final TextEditingController _nameController;
-  late String _parentId;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.folder?.name ?? '');
-    _parentId = widget.folder?.parentId ?? '';
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      ref
-          .read(organizerControllerProvider.notifier)
-          .saveFolder(
-            id: widget.folder?.id,
-            name: _nameController.text,
-            parentId: _parentId,
-          );
-      Navigator.of(context).pop();
-    } on Exception catch (error) {
-      setState(() => _error = error.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final parentOptions = widget.folders.where(
-      (folder) => folder.id != widget.folder?.id,
-    );
-    return AlertDialog(
-      title: Text(widget.folder == null ? '新建文件夹' : '编辑文件夹'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _nameController,
-            autofocus: true,
-            decoration: const InputDecoration(hintText: '文件夹名称'),
-          ),
-          const SizedBox(height: QhSpacing.md),
-          DropdownButtonFormField<String>(
-            initialValue: parentOptions.any((folder) => folder.id == _parentId)
-                ? _parentId
-                : '',
-            decoration: const InputDecoration(labelText: '上级文件夹'),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('顶层')),
-              for (final folder in parentOptions)
-                DropdownMenuItem(value: folder.id, child: Text(folder.name)),
-            ],
-            onChanged: (value) => setState(() => _parentId = value ?? ''),
-          ),
-          if (_error.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: QhSpacing.sm),
-              child: Text(
-                _error,
-                style: TextStyle(color: QhPalette.of(context).highRed),
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
-    );
-  }
-}
-
-class _FilterEditorDialog extends ConsumerStatefulWidget {
-  const _FilterEditorDialog({
-    required this.ref,
-    required this.projects,
-    required this.categories,
-    required this.tags,
-    this.filter,
-  });
-
-  final WidgetRef ref;
-  final List<TaskProject> projects;
-  final List<TaskCategory> categories;
-  final List<TaskTag> tags;
-  final SavedTaskFilter? filter;
-
-  @override
-  ConsumerState<_FilterEditorDialog> createState() =>
-      _FilterEditorDialogState();
-}
-
-class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
-  late final TextEditingController _nameController;
-  late String _projectId;
-  late String _categoryId;
-  late String _tagId;
-  late String _priority;
-  late TaskFilterDateScope _dateScope;
-  late bool _includeCompleted;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    final criteria = widget.filter?.criteria ?? const TaskFilterCriteria();
-    _nameController = TextEditingController(text: widget.filter?.name ?? '');
-    _projectId = criteria.projectId;
-    _categoryId = criteria.categoryId;
-    _tagId = criteria.tagId;
-    _priority = criteria.priority;
-    _dateScope = criteria.dateScope;
-    _includeCompleted = criteria.includeCompleted;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      ref
-          .read(organizerControllerProvider.notifier)
-          .saveFilter(
-            id: widget.filter?.id,
-            name: _nameController.text,
-            criteria: TaskFilterCriteria(
-              projectId: _projectId,
-              categoryId: _categoryId,
-              tagId: _tagId,
-              priority: _priority,
-              dateScope: _dateScope,
-              includeCompleted: _includeCompleted,
-            ),
-          );
-      Navigator.of(context).pop();
-    } on Exception catch (error) {
-      setState(() => _error = error.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final availableProjects = widget.projects
-        .where((project) => !project.archived || project.id == _projectId)
-        .toList(growable: false);
-    final availableTags = widget.tags
-        .where(
-          (tag) =>
-              !tag.deleted &&
-              (_projectId == TaskFilterCriteria.all ||
-                  tag.projectId == _projectId),
-        )
-        .toList(growable: false);
-    return AlertDialog(
-      title: Text(widget.filter == null ? '新建筛选器' : '编辑筛选器'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _nameController,
-                autofocus: true,
-                decoration: const InputDecoration(hintText: '筛选器名称'),
-              ),
-              const SizedBox(height: QhSpacing.sm),
-              DropdownButtonFormField<String>(
-                initialValue: _projectId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '清单'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部清单'),
-                  ),
-                  for (final project in availableProjects)
-                    DropdownMenuItem(
-                      value: project.id,
-                      child: Text(project.name),
-                    ),
-                ],
-                onChanged: (value) {
-                  final next = value ?? TaskFilterCriteria.all;
-                  setState(() {
-                    _projectId = next;
-                    if (_tagId != TaskFilterCriteria.all &&
-                        !availableTags.any((tag) => tag.id == _tagId)) {
-                      _tagId = TaskFilterCriteria.all;
-                    }
-                  });
-                },
-              ),
-              const SizedBox(height: QhSpacing.xs),
-              DropdownButtonFormField<String>(
-                initialValue: _categoryId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '分类'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部分类'),
-                  ),
-                  for (final category in widget.categories)
-                    DropdownMenuItem(
-                      value: category.id,
-                      child: Text(category.name),
-                    ),
-                ],
-                onChanged: (value) => setState(
-                  () => _categoryId = value ?? TaskFilterCriteria.all,
-                ),
-              ),
-              const SizedBox(height: QhSpacing.xs),
-              DropdownButtonFormField<String>(
-                initialValue: availableTags.any((tag) => tag.id == _tagId)
-                    ? _tagId
-                    : TaskFilterCriteria.all,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '标签'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部标签'),
-                  ),
-                  for (final tag in availableTags)
-                    DropdownMenuItem(
-                      value: tag.id,
-                      child: Text('#${tag.name}'),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _tagId = value ?? TaskFilterCriteria.all),
-              ),
-              const SizedBox(height: QhSpacing.xs),
-              DropdownButtonFormField<String>(
-                initialValue: _priority,
-                decoration: const InputDecoration(labelText: '优先级'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部优先级'),
-                  ),
-                  for (final priority in TaskPriority.values)
-                    DropdownMenuItem(
-                      value: priority.wireValue,
-                      child: Text(priority.label),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _priority = value ?? TaskFilterCriteria.all),
-              ),
-              const SizedBox(height: QhSpacing.sm),
-              Wrap(
-                spacing: QhSpacing.xs,
-                runSpacing: QhSpacing.xs,
-                children: [
-                  for (final scope in TaskFilterDateScope.values)
-                    ChoiceChip(
-                      label: Text(scope.label),
-                      selected: _dateScope == scope,
-                      onSelected: (_) => setState(() => _dateScope = scope),
-                    ),
-                ],
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('显示已完成'),
-                value: _includeCompleted,
-                onChanged: (value) => setState(() => _includeCompleted = value),
-              ),
-              if (_error.isNotEmpty)
-                Text(
-                  _error,
-                  style: TextStyle(color: QhPalette.of(context).highRed),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
-    );
-  }
-}
-
-class _CategoryEditorDialog extends ConsumerStatefulWidget {
-  const _CategoryEditorDialog({required this.ref, this.category});
-
-  final WidgetRef ref;
-  final TaskCategory? category;
-
-  @override
-  ConsumerState<_CategoryEditorDialog> createState() =>
-      _CategoryEditorDialogState();
-}
-
-class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
-  late final TextEditingController _nameController;
-  late final TextEditingController _iconController;
-  late String _color;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.category?.name ?? '');
-    _iconController = TextEditingController(
-      text: widget.category?.icon ?? '📌',
-    );
-    _color = widget.category?.color ?? _managementColors.first.$2;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _iconController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      final controller = ref.read(taskControllerProvider.notifier);
-      final category = widget.category;
-      if (category == null) {
-        controller.createCategory(
-          name: _nameController.text,
-          color: _color,
-          icon: _iconController.text,
-        );
-      } else {
-        controller.updateCategory(
-          category.id,
-          name: _nameController.text,
-          color: _color,
-          icon: _iconController.text,
-        );
-      }
-      Navigator.of(context).pop();
-    } on Exception catch (error) {
-      setState(() => _error = error.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.category == null ? '新建分类' : '编辑分类'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _nameController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '分类名称'),
-            ),
-            const SizedBox(height: QhSpacing.xs),
-            TextField(
-              controller: _iconController,
-              decoration: const InputDecoration(labelText: '图标'),
-            ),
-            const SizedBox(height: QhSpacing.sm),
-            Wrap(
-              spacing: QhSpacing.xs,
-              runSpacing: QhSpacing.xs,
-              children: [
-                for (final entry in _managementColors)
-                  ChoiceChip(
-                    avatar: CircleAvatar(
-                      radius: 7,
-                      backgroundColor: colorFromHex(entry.$2),
-                    ),
-                    label: Text(entry.$1),
-                    selected: _color == entry.$2,
-                    onSelected: (_) => setState(() => _color = entry.$2),
-                  ),
-              ],
-            ),
-            if (_error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: QhSpacing.sm),
-                child: Text(
-                  _error,
-                  style: TextStyle(color: QhPalette.of(context).highRed),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
-    );
-  }
-}
-
-class _TagEditorDialog extends ConsumerStatefulWidget {
-  const _TagEditorDialog({
-    required this.ref,
-    required this.projects,
-    required this.initialProjectId,
-    this.tag,
-  });
-
-  final WidgetRef ref;
-  final List<TaskProject> projects;
-  final String initialProjectId;
-  final TaskTag? tag;
-
-  @override
-  ConsumerState<_TagEditorDialog> createState() => _TagEditorDialogState();
-}
-
-class _TagEditorDialogState extends ConsumerState<_TagEditorDialog> {
-  late final TextEditingController _nameController;
-  late String _projectId;
-  late String _color;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.tag?.name ?? '');
-    _projectId = widget.tag?.projectId ?? widget.initialProjectId;
-    _color = widget.tag?.color ?? _managementColors.first.$2;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      ref
-          .read(organizerControllerProvider.notifier)
-          .saveTag(
-            id: widget.tag?.id,
-            projectId: _projectId,
-            name: _nameController.text,
-            color: _color,
-          );
-      Navigator.of(context).pop();
-    } on Exception catch (error) {
-      setState(() => _error = error.toString());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.tag == null ? '新建标签' : '编辑标签'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.tag == null)
-              DropdownButtonFormField<String>(
-                initialValue: _projectId,
-                decoration: const InputDecoration(labelText: '所属清单'),
-                items: [
-                  for (final project in widget.projects)
-                    DropdownMenuItem(
-                      value: project.id,
-                      child: Text(project.name),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _projectId = value ?? _projectId),
-              )
-            else
-              TextFormField(
-                initialValue: widget.projects
-                    .where((project) => project.id == _projectId)
-                    .map((project) => project.name)
-                    .firstOrNull,
-                enabled: false,
-                decoration: const InputDecoration(labelText: '所属清单'),
-              ),
-            const SizedBox(height: QhSpacing.xs),
-            TextField(
-              controller: _nameController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '标签名称'),
-            ),
-            const SizedBox(height: QhSpacing.sm),
-            Wrap(
-              spacing: QhSpacing.xs,
-              runSpacing: QhSpacing.xs,
-              children: [
-                for (final entry in _managementColors)
-                  ChoiceChip(
-                    avatar: CircleAvatar(
-                      radius: 7,
-                      backgroundColor: colorFromHex(entry.$2),
-                    ),
-                    label: Text(entry.$1),
-                    selected: _color == entry.$2,
-                    onSelected: (_) => setState(() => _color = entry.$2),
-                  ),
-              ],
-            ),
-            if (_error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: QhSpacing.sm),
-                child: Text(
-                  _error,
-                  style: TextStyle(color: QhPalette.of(context).highRed),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
-    );
-  }
 }

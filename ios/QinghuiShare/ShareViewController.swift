@@ -162,7 +162,8 @@ final class ShareViewController: UIViewController {
   private func applyLoadedText(_ candidates: [String]) {
     let preferred = candidates.first { value in
       guard !value.contains("\n"), let url = URL(string: value) else { return false }
-      return url.scheme == "http" || url.scheme == "https" || url.scheme == "webcal"
+      let scheme = url.scheme?.lowercased()
+      return scheme == "http" || scheme == "https" || scheme == "webcal"
     }
     sharedText = preferred ?? candidates.first ?? ""
     if sharedText.isEmpty {

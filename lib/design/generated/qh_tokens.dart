@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND.
 // Source: design/tokens.json
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 
 abstract final class QhColors {
   static const Color qinghuiPrimary = Color(0xFF4D6EF5);
@@ -115,6 +115,8 @@ abstract final class QhControl {
   static const double calendarNowScrollLead = 120.0;
   static const double timelineHourHeight = 60.0;
   static const double timelineHourHeightLarge = 96.0;
+  static const double timelineHourHeightDense = 48.0;
+  static const double timelineHourHeightDenseLarge = 76.0;
   static const double timelineAllDayHeight = 76.0;
   static const double timelineAllDayHeightLarge = 120.0;
   static const double timelineDateHeaderHeight = 32.0;

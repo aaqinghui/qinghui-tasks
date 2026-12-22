@@ -15,11 +15,38 @@ fi
 
 ./scripts/check-ohos.sh
 
-backup="$(mktemp)"
-cp pubspec.lock "$backup"
+backup="$(mktemp -d)"
+cp pubspec.lock "$backup/pubspec.lock"
+for path in \
+  .flutter-plugins \
+  .flutter-plugins-dependencies \
+  .dart_tool/package_config.json \
+  .dart_tool/package_graph.json \
+  .dart_tool/package_config_subset \
+  .dart_tool/version \
+  .dart_tool/native_assets.yaml; do
+  if [ -f "$path" ]; then
+    mkdir -p "$backup/$(dirname "$path")"
+    cp "$path" "$backup/$path"
+  fi
+done
 restore() {
-  cp "$backup" pubspec.lock
-  rm -f "$backup"
+  cp "$backup/pubspec.lock" pubspec.lock
+  for path in \
+    .flutter-plugins \
+    .flutter-plugins-dependencies \
+    .dart_tool/package_config.json \
+    .dart_tool/package_graph.json \
+    .dart_tool/package_config_subset \
+    .dart_tool/version \
+    .dart_tool/native_assets.yaml; do
+    if [ -f "$backup/$path" ]; then
+      cp "$backup/$path" "$path"
+    else
+      rm -f "$path"
+    fi
+  done
+  rm -rf "$backup"
 }
 trap restore EXIT INT TERM
 

@@ -1,4 +1,8 @@
+// Matrix quadrant classification and display-occurrence selection.
+// The latest completed/abandoned occurrence suppresses older missed instances;
+// far-future next instances are scanned using the shared matrix horizon.
 import '../models/task.dart';
+import 'generated/qh_control_policy.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
 
@@ -56,7 +60,10 @@ Task? matrixDisplayTask(Task task, DateTime today) {
 
   final previous = RecurrenceProjector.projectRange(
     [task],
-    start: addCalendarDays(reference, -400),
+    start: addCalendarDays(
+      reference,
+      -QhControlPolicy.filterOverdueLookbackDays,
+    ),
     end: reference,
     maxPerTask: 5000,
   ).where(tracked).toList()..sort(scheduleOrder);
@@ -67,7 +74,7 @@ Task? matrixDisplayTask(Task task, DateTime today) {
   final futureStart = anchorInFuture ? anchor : addCalendarDays(reference, 1);
   final horizonEnd = addCalendarDays(
     anchorInFuture ? anchor : reference,
-    100000,
+    QhControlPolicy.repeatMatrixNextMaxScannedDays,
   );
   if (futureStart.isAfter(horizonEnd)) return null;
   final future =
@@ -85,4 +92,55 @@ Task? matrixDisplayTask(Task task, DateTime today) {
         }).toList()
         ..sort(scheduleOrder);
   return future.firstOrNull;
+}
+
+String matrixScheduleDateKey(Task task) {
+  final date = task.dueDate ?? task.endDate;
+  return date == null ? '' : isoDate(date);
+}
+
+int matrixScheduleTimeKey(Task task) {
+  final minutes = task.dueTimeMinutes ?? task.endTimeMinutes;
+  return minutes ?? -1;
+}
+
+/// Matches Android taskListComparator(Date) for matrix buckets: pinned/root
+/// metadata first, then dueDate ?? endDate and dueTime ?? endTime.
+int compareMatrixTasks(
+  Task left,
+  Task right, {
+  Map<String, Task> roots = const {},
+}) {
+  Task rootOf(Task task) {
+    final parentId = task.parentId;
+    if (parentId == null || parentId.isEmpty) return task;
+    return roots[parentId] ?? task;
+  }
+
+  final leftRoot = rootOf(left);
+  final rightRoot = rootOf(right);
+  final completed = (left.completed ? 1 : 0).compareTo(right.completed ? 1 : 0);
+  if (completed != 0) return completed;
+  final leftPinned = left.pinned;
+  final rightPinned = right.pinned;
+  if (leftPinned != rightPinned) return leftPinned ? -1 : 1;
+
+  int scheduleOrder(Task first, Task second) {
+    final date = matrixScheduleDateKey(
+      first,
+    ).compareTo(matrixScheduleDateKey(second));
+    if (date != 0) return date;
+    return matrixScheduleTimeKey(
+      first,
+    ).compareTo(matrixScheduleTimeKey(second));
+  }
+
+  final rootSchedule = scheduleOrder(leftRoot, rightRoot);
+  if (rootSchedule != 0) return rootSchedule;
+  final rootId = leftRoot.id.compareTo(rightRoot.id);
+  if (rootId != 0) return rootId;
+  final parentOrder = (left.parentId == null || left.parentId!.isEmpty ? 0 : 1)
+      .compareTo(right.parentId == null || right.parentId!.isEmpty ? 0 : 1);
+  if (parentOrder != 0) return parentOrder;
+  return scheduleOrder(left, right);
 }

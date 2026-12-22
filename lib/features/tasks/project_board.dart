@@ -1,10 +1,16 @@
-import 'package:flutter/material.dart';
+// Project board view grouped by kanban columns with drag and menu moves.
+// Repeating occurrences use repository atomic move commands and undo snapshots;
+// unknown or collapsed columns remain reachable without gesture-only actions.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/organizer_controller.dart';
+import '../../application/sync_controller.dart';
 import '../../application/task_controller.dart';
+import '../../data/repositories/task_repository.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
@@ -39,31 +45,14 @@ class ProjectBoard extends ConsumerStatefulWidget {
 class _ProjectBoardState extends ConsumerState<ProjectBoard> {
   bool _busy = false;
 
-  Task? _currentTask(String id) {
-    return ref
-        .read(taskControllerProvider)
-        .tasks
-        .where((task) => task.id == id)
-        .firstOrNull;
-  }
-
   String _effectiveColumn(Task task) {
     if (task.completed) return 'completed';
     if (task.status == TaskStatus.cancelled) return 'abandoned';
     return task.kanbanColumnId;
   }
 
-  String _columnLabel(String columnId, List<BoardColumn> columns) {
-    if (columnId.isEmpty) return '待办';
-    for (final column in columns) {
-      if (column.id == columnId) return column.name;
-    }
-    return switch (columnId) {
-      'completed' => '已完成',
-      'abandoned' => '放弃',
-      _ => columnId,
-    };
-  }
+  String _columnLabel(String columnId, List<BoardColumn> columns) =>
+      resolveBoardColumnLabel(columnId, columns);
 
   Future<void> _runExclusive(Future<void> Function() action) async {
     if (_busy) return;
@@ -188,11 +177,18 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     final anchor = task.dueDate == null
         ? dateOnly(widget.today)
         : dateOnly(task.dueDate!);
-    final configuredUntil = task.repeatUntil != null
-        ? dateOnly(task.repeatUntil!)
-        : task.repeatConfig['endType'] == 'date'
+    final repeatUntil = task.repeatUntil == null
+        ? null
+        : dateOnly(task.repeatUntil!);
+    final configEnd = task.repeatConfig['endType'] == 'date'
         ? parseIsoDate(task.repeatConfig['endDate'] as String?)
         : null;
+    final configuredUntil = switch ((repeatUntil, configEnd)) {
+      (final a?, final b?) => a.isBefore(b) ? a : b,
+      (final a?, null) => a,
+      (null, final b?) => b,
+      _ => null,
+    };
     final lastDate =
         configuredUntil != null && !configuredUntil.isBefore(anchor)
         ? configuredUntil
@@ -215,62 +211,48 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     String columnId,
     List<BoardColumn> columns,
   ) async {
-    final current = _currentTask(task.id) ?? task;
-    final before = current;
-    final now = DateTime.now().toUtc();
-    final Task updated;
-    if (columnId == 'completed') {
-      updated = current.copyWith(
-        status: TaskStatus.completed,
-        completedAt: now,
-        kanbanColumnId: '',
-        updatedAt: now,
-      );
-    } else if (columnId == 'abandoned') {
-      updated = current.copyWith(
-        status: TaskStatus.cancelled,
-        completedAt: null,
-        kanbanColumnId: '',
-        updatedAt: now,
-      );
-    } else {
-      updated = current.copyWith(
-        status: TaskStatus.open,
-        completedAt: null,
-        kanbanColumnId: columnId,
-        updatedAt: now,
-      );
-    }
     final container = ProviderScope.containerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
-    container.read(taskControllerProvider.notifier).saveTask(updated);
+    final projectId = widget.projectId;
+    final repository = container.read(taskRepositoryProvider);
+    final current = repository.findById(task.id) ?? task;
+    final before = current;
+    final Task updated;
+    try {
+      updated = container
+          .read(taskControllerProvider.notifier)
+          .moveTaskToColumn(current.id, columnId, projectId: projectId);
+    } on TaskValidationException catch (error) {
+      showQhMessage(messenger, error.message);
+      return;
+    } catch (_) {
+      showQhMessage(messenger, '卡片移动失败');
+      return;
+    }
+    if (updated.version == before.version) return;
     if (!mounted) return;
     showQhMessage(
       messenger,
       '已移到「${_columnLabel(columnId, columns)}」',
       actionLabel: '撤销',
       onAction: () {
-        final latest = container
-            .read(taskControllerProvider)
-            .tasks
-            .where((item) => item.id == current.id)
-            .firstOrNull;
-        if (latest == null ||
-            latest.status != updated.status ||
-            latest.kanbanColumnId != updated.kanbanColumnId) {
-          showQhMessage(messenger, '卡片已再次移动，无法撤销');
-          return;
-        }
-        container
-            .read(taskControllerProvider.notifier)
-            .saveTask(
-              latest.copyWith(
+        try {
+          container
+              .read(taskControllerProvider.notifier)
+              .restoreTaskBoardMove(
+                before.id,
+                projectId: projectId,
+                expectedStatus: updated.status,
+                expectedKanbanColumnId: updated.kanbanColumnId,
                 status: before.status,
                 completedAt: before.completedAt,
                 kanbanColumnId: before.kanbanColumnId,
-                updatedAt: DateTime.now().toUtc(),
-              ),
-            );
+              );
+        } on TaskValidationException catch (error) {
+          showQhMessage(messenger, error.message);
+        } catch (_) {
+          showQhMessage(messenger, '撤销失败');
+        }
       },
     );
   }
@@ -281,21 +263,50 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     String columnId,
     List<BoardColumn> columns,
   ) async {
-    final current = _currentTask(task.id) ?? task;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    final projectId = widget.projectId;
+    final current =
+        container.read(taskRepositoryProvider).findById(task.id) ?? task;
+    if (current.deleted || current.purged) {
+      showQhMessage(messenger, '任务已不可用');
+      return;
+    }
     final parsedDate = parseIsoDate(originalDate);
     if (parsedDate == null) return;
     final occurrence = RecurrenceProjector.occurrenceAt(current, parsedDate);
-    if (occurrence == null || occurrence.projectId != widget.projectId) {
-      showQhMessage(ScaffoldMessenger.of(context), '这一天没有可移动的重复实例');
+    if (occurrence == null || occurrence.projectId != projectId) {
+      showQhMessage(messenger, '这一天没有可移动的重复实例');
       return;
     }
     final beforeColumn = _effectiveColumn(occurrence);
     if (beforeColumn == columnId) return;
-    final container = ProviderScope.containerOf(context, listen: false);
-    final messenger = ScaffoldMessenger.of(context);
-    container
-        .read(taskControllerProvider.notifier)
-        .moveOccurrenceToColumn(current.id, originalDate, columnId);
+    Map<String, Object?> beforeBoardFields() {
+      final rawInstances = current.repeatConfig['instances'];
+      if (rawInstances is! Map) return const {};
+      final rawState = rawInstances[originalDate];
+      if (rawState is! Map) return const {};
+      return {
+        for (final key in const ['kanbanStatus', 'completed', 'completedTime'])
+          if (rawState.containsKey(key)) key: rawState[key],
+      };
+    }
+
+    final savedFields = beforeBoardFields();
+    final wasInCompletionTable = current.completedOccurrences.contains(
+      originalDate,
+    );
+    try {
+      container
+          .read(taskControllerProvider.notifier)
+          .moveOccurrenceToColumn(current.id, originalDate, columnId);
+    } on TaskValidationException catch (error) {
+      showQhMessage(messenger, error.message);
+      return;
+    } catch (_) {
+      showQhMessage(messenger, '卡片移动失败');
+      return;
+    }
     if (!mounted) return;
     showQhMessage(
       messenger,
@@ -303,23 +314,46 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       actionLabel: '撤销',
       onAction: () {
         final latest = container
-            .read(taskControllerProvider)
-            .tasks
-            .where((item) => item.id == current.id)
-            .firstOrNull;
-        if (latest == null) return;
+            .read(taskRepositoryProvider)
+            .findById(current.id);
+        if (latest == null || latest.deleted || latest.purged) {
+          showQhMessage(messenger, '任务已不可用');
+          return;
+        }
+        if (latest.projectId != projectId) {
+          showQhMessage(messenger, '任务已移出清单');
+          return;
+        }
         final nowOccurrence = RecurrenceProjector.occurrenceAt(
           latest,
           parsedDate,
         );
-        if (nowOccurrence == null) return;
+        if (nowOccurrence == null) {
+          showQhMessage(messenger, '任务已不可用');
+          return;
+        }
+        if (nowOccurrence.projectId != projectId) {
+          showQhMessage(messenger, '任务已移出清单');
+          return;
+        }
         if (_effectiveColumn(nowOccurrence) != columnId) {
           showQhMessage(messenger, '卡片已再次移动，无法撤销');
           return;
         }
-        container
-            .read(taskControllerProvider.notifier)
-            .moveOccurrenceToColumn(latest.id, originalDate, beforeColumn);
+        try {
+          container
+              .read(taskControllerProvider.notifier)
+              .restoreOccurrenceBoardMove(
+                latest.id,
+                originalDate,
+                overrideFields: savedFields,
+                inCompletionTable: wasInCompletionTable,
+              );
+        } on TaskValidationException catch (error) {
+          showQhMessage(messenger, error.message);
+        } catch (_) {
+          showQhMessage(messenger, '撤销失败');
+        }
       },
     );
   }
@@ -334,7 +368,13 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       for (final tag in organizer.tags)
         if (!tag.deleted) tag.id: tag.name,
     };
-    final sections = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
+    final sections =
+        MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4 ||
+        QhAppearanceScope.layoutOf(context, 'board') == 'sections';
+    final sync = ref.watch(syncControllerProvider);
+    final boardSync = ref
+        .read(taskRepositoryProvider)
+        .boardColumnsSyncStatus(widget.projectId);
     final children = [
       for (final group in groups)
         _BoardColumn(
@@ -352,7 +392,7 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
           ),
         ),
     ];
-    return ListView(
+    final list = ListView(
       key: PageStorageKey('project-board-${widget.projectId}'),
       scrollDirection: sections ? Axis.vertical : Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(
@@ -362,6 +402,95 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
         112,
       ),
       children: children,
+    );
+    if (boardSync.conflictId == null && !boardSync.pending) return list;
+    return Column(
+      children: [
+        _BoardSyncStatus(
+          pending: boardSync.pending,
+          conflictId: boardSync.conflictId,
+          error: sync.error,
+          onSync: () => ref.read(syncControllerProvider.notifier).syncNow(),
+          onResolve: (useServer) {
+            final conflictId = boardSync.conflictId;
+            if (conflictId == null) return;
+            final notifier = ref.read(syncControllerProvider.notifier);
+            if (useServer) {
+              notifier.resolveConflictWithServer(conflictId);
+            } else {
+              notifier.resolveConflictKeepingLocal(conflictId);
+            }
+          },
+        ),
+        Expanded(child: list),
+      ],
+    );
+  }
+}
+
+class _BoardSyncStatus extends StatelessWidget {
+  const _BoardSyncStatus({
+    required this.pending,
+    required this.conflictId,
+    required this.error,
+    required this.onSync,
+    required this.onResolve,
+  });
+
+  final bool pending;
+  final int? conflictId;
+  final String error;
+  final VoidCallback onSync;
+  final ValueChanged<bool> onResolve;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final conflict = conflictId != null;
+    final failed = !conflict && pending && error.trim().isNotEmpty;
+    final message = conflict
+        ? '看板列有同步冲突'
+        : failed
+        ? '看板列同步失败：${error.trim()}'
+        : '看板列等待同步';
+    return Material(
+      color: conflict || failed ? palette.redSoft : palette.primarySoft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          QhSpacing.md,
+          QhSpacing.xs,
+          QhSpacing.sm,
+          QhSpacing.xs,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: conflict || failed ? palette.highRed : palette.ink,
+                ),
+              ),
+            ),
+            if (conflict) ...[
+              TextButton(
+                onPressed: () => onResolve(false),
+                child: const Text('保留本机'),
+              ),
+              TextButton(
+                onPressed: () => onResolve(true),
+                child: const Text('使用服务器'),
+              ),
+            ] else
+              TextButton(
+                onPressed: onSync,
+                child: Text(failed ? '重试' : '立即同步'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -398,12 +527,11 @@ class _BoardColumn extends StatelessWidget {
       today: today,
       tagNames: tagNames,
       palette: palette,
-      draggable: !group.sourceOnly,
+      draggable: true,
       onTap: () => onOpen(task),
       onToggle: () => onToggle(task),
       onChoose: () => onChooseColumn(task),
     );
-    if (group.sourceOnly) return card;
     return LongPressDraggable<Task>(
       data: task,
       delay: const Duration(milliseconds: 350),

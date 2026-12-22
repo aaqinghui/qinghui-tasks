@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Renders task and occurrence rows across task list surfaces.
+// Visual completion and selection are temporary states; callers own writes.
+// Keep row semantics and status colors aligned with Android QhTaskRow.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -6,6 +9,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../platform/native_surfaces.dart';
 
@@ -27,6 +31,7 @@ class TaskRow extends StatelessWidget {
     this.kanbanLabel = '',
     this.kanbanColor,
     this.onOpenLink,
+    this.completing = false,
     this.selecting = false,
     this.selected = false,
   });
@@ -46,6 +51,7 @@ class TaskRow extends StatelessWidget {
   final String kanbanLabel;
   final Color? kanbanColor;
   final VoidCallback? onOpenLink;
+  final bool completing;
   final bool selecting;
   final bool selected;
 
@@ -78,9 +84,10 @@ class TaskRow extends StatelessWidget {
         firstTag != null ||
         task.url.trim().isNotEmpty;
     final muted = palette.mutedStrong;
+    final completed = task.completed || completing;
     final row = Semantics(
       selected: selecting ? selected : null,
-      customSemanticsActions: selecting
+      customSemanticsActions: selecting || completing
           ? null
           : {
               const CustomSemanticsAction(label: '更多操作'): ?onLongPress,
@@ -88,13 +95,15 @@ class TaskRow extends StatelessWidget {
                   onToggle,
             },
       child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
+        onTap: completing ? null : onTap,
+        onLongPress: completing ? null : onLongPress,
         borderRadius: BorderRadius.circular(QhRadii.input),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: QhMotionMs.quickMs),
           decoration: BoxDecoration(
-            color: selecting && selected
+            color: completing
+                ? palette.greenSoft
+                : selecting && selected
                 ? palette.primarySoft.withValues(alpha: 0.75)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(QhRadii.input),
@@ -109,10 +118,13 @@ class TaskRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   QhTaskCheckbox(
-                    completed: selecting ? selected : task.completed,
+                    completed: selecting && !completing ? selected : completed,
+                    busy: completing,
                     color: selecting ? palette.primary : null,
                     onTap: onToggle,
-                    semanticLabel: selecting
+                    semanticLabel: completing
+                        ? '${QhInteractionRules.completionBusyLabel}：${task.title}'
+                        : selecting
                         ? (selected ? '取消选择：${task.title}' : '选择：${task.title}')
                         : (task.completed
                               ? '取消完成：${task.title}'
@@ -139,9 +151,9 @@ class TaskRow extends StatelessWidget {
                           maxLines: largeFont ? 4 : 2,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyLarge?.copyWith(
-                            color: task.completed ? palette.muted : palette.ink,
+                            color: completed ? palette.muted : palette.ink,
                             fontWeight: FontWeight.w500,
-                            decoration: task.completed
+                            decoration: completed
                                 ? TextDecoration.lineThrough
                                 : TextDecoration.none,
                             decorationColor: palette.muted,
@@ -154,7 +166,7 @@ class TaskRow extends StatelessWidget {
                             maxLines: largeFont ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodySmall?.copyWith(
-                              color: task.completed ? palette.muted : muted,
+                              color: completed ? palette.muted : muted,
                             ),
                           ),
                         ],
@@ -177,7 +189,7 @@ class TaskRow extends StatelessWidget {
                                   schedule,
                                   maxLines: 1,
                                   style: textTheme.labelSmall?.copyWith(
-                                    color: _isOverdue() && !task.completed
+                                    color: _isOverdue() && !completed
                                         ? palette.highRed
                                         : muted,
                                   ),
@@ -187,7 +199,7 @@ class TaskRow extends StatelessWidget {
                                   '${_deadlineOverdue() ? '截止已过' : '截止'} '
                                   '${isoDate(task.deadlineDate!)}',
                                   style: textTheme.labelSmall?.copyWith(
-                                    color: _deadlineOverdue() && !task.completed
+                                    color: _deadlineOverdue() && !completed
                                         ? palette.highRed
                                         : muted,
                                   ),
@@ -250,7 +262,7 @@ class TaskRow extends StatelessWidget {
                                     color: palette.primary,
                                   ),
                                 ),
-                              if (task.url.trim().isNotEmpty)
+                              if (task.url.trim().isNotEmpty && !completing)
                                 InkWell(
                                   borderRadius: BorderRadius.circular(12),
                                   onTap: onOpenLink ?? () => _showLink(context),
@@ -278,16 +290,16 @@ class TaskRow extends StatelessWidget {
                       color: colorFromHex(category.color),
                     ),
                   ],
-                  if (onSkipInstance != null && !selecting)
-                    PopupMenuButton<String>(
-                      tooltip: '更多操作',
+                  if (onSkipInstance != null && !selecting && !completing)
+                    QhMenuButton<String>(
+                      tooltip: '重复任务操作',
                       padding: EdgeInsets.zero,
                       onSelected: (_) => onSkipInstance!(),
                       itemBuilder: (context) => const [
                         PopupMenuItem(value: 'skip', child: Text('跳过本次')),
                       ],
                       icon: Icon(
-                        Symbols.more_horiz_rounded,
+                        Symbols.more_vert_rounded,
                         size: 20,
                         color: palette.mutedStrong,
                       ),

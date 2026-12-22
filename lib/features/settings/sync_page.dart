@@ -1,6 +1,9 @@
+// Account, conflict, and personal backup settings page.
+// Session tokens stay in memory; conflicts resolve through repository commands
+// and local writes remain authoritative even when sync fails.
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -12,7 +15,9 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 
 class SyncPage extends ConsumerStatefulWidget {
-  const SyncPage({super.key});
+  const SyncPage({super.key, this.accountOnly = false});
+
+  final bool accountOnly;
 
   @override
   ConsumerState<SyncPage> createState() => _SyncPageState();
@@ -59,7 +64,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text('同步与备份'),
+        title: Text(widget.accountOnly ? '账号设置' : '同步与备份'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -91,48 +96,54 @@ class _SyncPageState extends ConsumerState<SyncPage> {
               background: palette.greenSoft,
             ),
           ],
-          if (sync.conflicts.isNotEmpty) ...[
-            const SizedBox(height: QhSpacing.lg),
-            Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: QhSpacing.xs),
-            for (final conflict in sync.conflicts)
-              Card(
-                margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-                child: ListTile(
-                  leading: Icon(Symbols.warning_rounded, color: palette.amber),
-                  title: Text(conflict.entityId),
-                  subtitle: Text(
-                    '${conflict.createdAt.toLocal().month}月'
-                    '${conflict.createdAt.toLocal().day}日 '
-                    '${conflict.createdAt.toLocal().hour.toString().padLeft(2, '0')}:'
-                    '${conflict.createdAt.toLocal().minute.toString().padLeft(2, '0')}',
+          if (!widget.accountOnly) ...[
+            if (sync.conflicts.isNotEmpty) ...[
+              const SizedBox(height: QhSpacing.lg),
+              Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: QhSpacing.xs),
+              for (final conflict in sync.conflicts)
+                Card(
+                  margin: const EdgeInsets.only(bottom: QhSpacing.xs),
+                  child: ListTile(
+                    leading: Icon(
+                      Symbols.warning_rounded,
+                      color: palette.amber,
+                    ),
+                    title: Text(conflict.entityId),
+                    subtitle: Text(
+                      '${conflict.createdAt.toLocal().month}月'
+                      '${conflict.createdAt.toLocal().day}日 '
+                      '${conflict.createdAt.toLocal().hour.toString().padLeft(2, '0')}:'
+                      '${conflict.createdAt.toLocal().minute.toString().padLeft(2, '0')}',
+                    ),
+                    onTap: () => _resolveConflict(conflict),
                   ),
-                  onTap: () => _resolveConflict(conflict),
                 ),
+              Text(
+                '冲突不会自动覆盖。冲突期间本地任务保持可用，待解决前对应修改不会再次推送。',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
               ),
-            Text(
-              '冲突不会自动覆盖。冲突期间本地任务保持可用，待解决前对应修改不会再次推送。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+            ],
+            const SizedBox(height: QhSpacing.lg),
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.backup_rounded),
+                title: const Text('个人备份'),
+                subtitle: const Text('导出或导入本机 JSON 文件'),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => context.push('/backup'),
+              ),
+            ),
+            const SizedBox(height: QhSpacing.xs),
+            const _InfoCard(
+              icon: Symbols.lock_rounded,
+              title: '会话不落盘',
+              message:
+                  '登录令牌只保留在当前进程内。退出或重启应用后不会自动同步，需要重新登录。任务和同步游标保存在本机 SQLite。',
             ),
           ],
-          const SizedBox(height: QhSpacing.lg),
-          Card(
-            child: ListTile(
-              leading: const Icon(Symbols.backup_rounded),
-              title: const Text('个人备份'),
-              subtitle: const Text('导出或导入本机 JSON 文件'),
-              trailing: const Icon(Symbols.chevron_right_rounded),
-              onTap: () => context.push('/backup'),
-            ),
-          ),
-          const SizedBox(height: QhSpacing.xs),
-          _InfoCard(
-            icon: Symbols.lock_rounded,
-            title: '会话不落盘',
-            message: '登录令牌只保留在当前进程内。退出或重启应用后不会自动同步，需要重新登录。任务和同步游标保存在本机 SQLite。',
-          ),
         ],
       ),
     );

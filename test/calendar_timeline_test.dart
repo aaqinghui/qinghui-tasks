@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
@@ -17,6 +17,7 @@ Future<void> _pumpApp(
   required QhDatabase database,
   Size size = const Size(1000, 1800),
   double textScaleFactor = 1.0,
+  Map<String, Object> initialValues = const {},
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -24,7 +25,7 @@ Future<void> _pumpApp(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(initialValues);
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -109,6 +110,10 @@ void main() {
             startTimeMinutes: 10 * 60,
             endTimeMinutes: 11 * 60,
             allDay: false,
+            sourceName: '团队日历',
+            timezone: 'Asia/Shanghai',
+            url: 'https://calendar.example.com/event-1',
+            recurring: true,
           ),
         ],
       );
@@ -129,10 +134,11 @@ void main() {
       expect((first.dx - second.dx).abs(), greaterThan(10));
 
       await tester.tap(find.text('外部日程'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.textContaining('为只读日程'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('外部日历 · 只读'), findsOneWidget);
+      expect(find.text('来源：团队日历'), findsOneWidget);
+      expect(find.text('打开来源'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();
 
       final noon = tester.getRect(
@@ -420,6 +426,170 @@ void main() {
     expect(find.text('外部日程列表项'), findsOneWidget);
   });
 
+  testWidgets('agenda list merges rows by date and separates completed tasks', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    final repository = TaskRepository(database);
+    repository.createTask(
+      TaskDraft(title: '上午活动', dueDate: today, dueTimeMinutes: 9 * 60),
+    );
+    repository.createTask(
+      TaskDraft(title: '仅结束时间', dueDate: today, endTimeMinutes: 12 * 60),
+    );
+    repository.createTask(TaskDraft(title: '明日任务', dueDate: tomorrow));
+    final completed = repository.createTask(
+      TaskDraft(title: '已完成日程', dueDate: today, dueTimeMinutes: 10 * 60),
+    );
+    repository.setCompleted(completed.id, true);
+    final earlierCompleted = repository.createTask(
+      TaskDraft(title: '已完成较早', dueDate: today, dueTimeMinutes: 9 * 60 + 30),
+    );
+    repository.setCompleted(earlierCompleted.id, true);
+    ExternalCalendarRepository(database).replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 'team',
+          kind: 'ics',
+          name: '团队日历',
+          color: '#7B6DD8',
+          enabled: true,
+        ),
+      ],
+      events: [
+        ExternalEvent(
+          id: 'event-agenda-order',
+          subscriptionId: 'team',
+          calendarName: '团队日历',
+          title: '晨间外部日程',
+          startDate: today,
+          endDate: today,
+          startTimeMinutes: 8 * 60,
+          endTimeMinutes: 8 * 60 + 30,
+          allDay: false,
+        ),
+      ],
+    );
+
+    await _pumpApp(tester, database: database);
+    await _openCalendarView(tester, 'list');
+
+    expect(find.text('晨间外部日程'), findsOneWidget);
+    expect(find.text('上午活动'), findsOneWidget);
+    expect(find.text('明日任务'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('晨间外部日程')).dy,
+      lessThan(tester.getTopLeft(find.text('上午活动')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('上午活动')).dy,
+      lessThan(tester.getTopLeft(find.text('仅结束时间')).dy),
+    );
+    expect(find.text('已完成日程'), findsNothing);
+    expect(find.text('已完成较早'), findsNothing);
+    expect(find.text('已完成'), findsOneWidget);
+
+    await tester.tap(find.text('已完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('已完成较早'), findsOneWidget);
+    expect(find.text('已完成日程'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('已完成较早')).dy,
+      lessThan(tester.getTopLeft(find.text('已完成日程')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('已完成较早')).dy,
+      greaterThan(tester.getTopLeft(find.text('明日任务')).dy),
+    );
+  });
+
+  testWidgets('week list keeps scroll offset when selecting another day', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final today = dateOnly(DateTime.now());
+    final repository = TaskRepository(database);
+    for (var index = 0; index < 36; index++) {
+      repository.createTask(TaskDraft(title: '周列表滚动 $index', dueDate: today));
+    }
+    await _pumpApp(tester, database: database);
+    await _openCalendarView(tester, 'weekList');
+    final list = find.byKey(const ValueKey('calendar-agenda-list'));
+    await tester.drag(list, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final before = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(before, greaterThan(0));
+    final monday = addCalendarDays(today, -(today.weekday - 1));
+    final targetDay = monday == today ? addCalendarDays(today, 1) : monday;
+    await tester.tap(
+      find.byKey(ValueKey('calendar-strip-${isoDate(targetDay)}')),
+    );
+    await tester.pumpAndSettle();
+    final after = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const ValueKey('calendar-agenda-list')),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position
+        .pixels;
+    expect(after, closeTo(before, 0.5));
+  });
+
+  testWidgets('agenda list hides completed tasks in hide mode', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final today = dateOnly(DateTime.now());
+    final repository = TaskRepository(database);
+    repository.createTask(TaskDraft(title: '活动任务', dueDate: today));
+    final completed = repository.createTask(
+      TaskDraft(title: '隐藏完成', dueDate: today),
+    );
+    repository.setCompleted(completed.id, true);
+
+    await _pumpApp(
+      tester,
+      database: database,
+      initialValues: const {'tasks.completed_mode': 'hide'},
+    );
+    await _openCalendarView(tester, 'list');
+    expect(find.text('活动任务'), findsOneWidget);
+    expect(find.text('隐藏完成'), findsNothing);
+    expect(find.text('已完成'), findsNothing);
+  });
+
+  testWidgets('calendar header uses compact two-row layout at 200 percent', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(
+      tester,
+      database: database,
+      size: const Size(390, 844),
+      textScaleFactor: 2.0,
+    );
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final compactMonth = '${now.year}.${now.month.toString().padLeft(2, '0')}';
+    expect(find.text(compactMonth), findsOneWidget);
+    expect(find.textContaining('月视图 · 0 项'), findsOneWidget);
+    expect(find.byTooltip('打开清单导航'), findsOneWidget);
+    expect(find.byTooltip('上一个时间段'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('calendar drawer blocking does not leak to task tab', (
     tester,
   ) async {
@@ -464,4 +634,140 @@ void main() {
     expect(find.text('清辉清单'), findsNothing);
     expect(find.text('今天'), findsWidgets);
   });
+
+  testWidgets(
+    'month grid shows a task and a read-only external event together',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final today = dateOnly(DateTime.now());
+      TaskRepository(database).createTask(
+        TaskDraft(title: '月历任务', dueDate: today, dueTimeMinutes: 10 * 60),
+      );
+      ExternalCalendarRepository(database).replaceCache(
+        subscriptions: const [
+          ExternalCalendarSubscription(
+            id: 'team',
+            kind: 'ics',
+            name: '团队日历',
+            color: '#7B6DD8',
+            enabled: true,
+          ),
+        ],
+        events: [
+          ExternalEvent(
+            id: 'month-external-1',
+            subscriptionId: 'team',
+            calendarName: '团队日历',
+            title: '月历外部日程',
+            startDate: today,
+            endDate: today,
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 9 * 60 + 30,
+            allDay: false,
+          ),
+        ],
+      );
+
+      await _pumpApp(tester, database: database);
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+
+      final cell = find.byKey(ValueKey('month-day-${isoDate(today)}'));
+      expect(cell, findsOneWidget);
+      final external = find.descendant(of: cell, matching: find.text('月历外部日程'));
+      final task = find.descendant(of: cell, matching: find.text('月历任务'));
+      expect(external, findsOneWidget);
+      expect(task, findsOneWidget);
+      expect(
+        tester.getTopLeft(external).dy,
+        lessThan(tester.getTopLeft(task).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'month grid merges tasks and external events for maxTasks overflow',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final today = dateOnly(DateTime.now());
+      final repository = TaskRepository(database);
+      repository.createTask(
+        TaskDraft(title: '仅结束时间', dueDate: today, endTimeMinutes: 9 * 60 + 30),
+      );
+      repository.createTask(
+        TaskDraft(title: '十点任务', dueDate: today, dueTimeMinutes: 10 * 60),
+      );
+      ExternalCalendarRepository(database).replaceCache(
+        subscriptions: const [
+          ExternalCalendarSubscription(
+            id: 'team',
+            kind: 'ics',
+            name: '团队日历',
+            color: '#7B6DD8',
+            enabled: true,
+          ),
+        ],
+        events: [
+          ExternalEvent(
+            id: 'month-external-early',
+            subscriptionId: 'team',
+            calendarName: '团队日历',
+            title: '外部九点',
+            startDate: today,
+            endDate: today,
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 9 * 60 + 30,
+            allDay: false,
+          ),
+          ExternalEvent(
+            id: 'month-external-late',
+            subscriptionId: 'team',
+            calendarName: '团队日历',
+            title: '外部十一点',
+            startDate: today,
+            endDate: today,
+            startTimeMinutes: 11 * 60,
+            endTimeMinutes: 11 * 60 + 30,
+            allDay: false,
+          ),
+        ],
+      );
+
+      await _pumpApp(
+        tester,
+        database: database,
+        initialValues: const {'calendar.max_tasks_per_day': 3},
+      );
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+
+      final cell = find.byKey(ValueKey('month-day-${isoDate(today)}'));
+      expect(cell, findsOneWidget);
+      final early = find.descendant(of: cell, matching: find.text('外部九点'));
+      final endOnly = find.descendant(of: cell, matching: find.text('仅结束时间'));
+      final ten = find.descendant(of: cell, matching: find.text('十点任务'));
+      expect(early, findsOneWidget);
+      expect(endOnly, findsOneWidget);
+      expect(ten, findsOneWidget);
+      expect(
+        find.descendant(of: cell, matching: find.text('外部十一点')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: cell, matching: find.text('+1')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(early).dy,
+        lessThan(tester.getTopLeft(endOnly).dy),
+      );
+      expect(
+        tester.getTopLeft(endOnly).dy,
+        lessThan(tester.getTopLeft(ten).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

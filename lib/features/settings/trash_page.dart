@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Recently deleted page with restore, purge, multi-select and undo flows.
+// Restore targets are validated against active projects before the atomic
+// repository command; tombstone undo keeps deletions recoverable.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -6,6 +9,7 @@ import '../../app/app_preferences.dart';
 import '../../application/task_controller.dart';
 import '../../data/repositories/task_repository.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
@@ -43,7 +47,7 @@ class _TrashPageState extends ConsumerState<TrashPage> {
       builder: (context) => AlertDialog(
         title: const Text('删除这条任务？'),
         content: Text('「${task.title}」将从最近删除中移除，之后无法恢复。'),
-        actions: [
+        actions: qhDialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('取消'),
@@ -52,7 +56,7 @@ class _TrashPageState extends ConsumerState<TrashPage> {
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('删除'),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -72,13 +76,16 @@ class _TrashPageState extends ConsumerState<TrashPage> {
 
   Future<void> _deleteSelected() async {
     if (_selected.isEmpty) return;
-    final count = _selected.length;
+    // The confirmation applies to the IDs it described, not a selection that
+    // can change while another entry point refreshes the trash.
+    final ids = _selected.toList(growable: false);
+    final count = ids.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('删除选中的 $count 项任务？'),
         content: const Text('这些任务将从最近删除中移除，之后无法恢复。'),
-        actions: [
+        actions: qhDialogActions(context, [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('取消'),
@@ -87,13 +94,13 @@ class _TrashPageState extends ConsumerState<TrashPage> {
             onPressed: () => Navigator.of(context).pop(true),
             child: Text('删除 $count 项'),
           ),
-        ],
+        ]),
       ),
     );
     if (confirmed != true || !mounted) return;
     final purged = ref
         .read(taskControllerProvider.notifier)
-        .purgeTasksFromTrash(_selected.toList(growable: false));
+        .purgeTasksFromTrash(ids);
     if (purged.isEmpty || !mounted) return;
     setState(() {
       _selected.clear();
@@ -152,9 +159,23 @@ class _TrashPageState extends ConsumerState<TrashPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(taskControllerProvider.select((store) => store.trash), (
+      _,
+      next,
+    ) {
+      if (!_selecting) return;
+      // Sync and other command surfaces can remove a row without this page.
+      // Keep selection scoped to the current trash, not the visible page limit.
+      final available = next.map((task) => task.id).toSet();
+      setState(() {
+        _selected.retainAll(available);
+        if (available.isEmpty) _selecting = false;
+      });
+    });
     final store = ref.watch(taskControllerProvider);
     final trash = store.trash;
     final palette = QhPalette.of(context);
+    final order = QhAppearanceScope.orderOf(context, 'trash');
     final visible = trash.take(_visibleLimit).toList(growable: false);
     return PopScope(
       canPop: !_selecting && _restoreTarget == null,
@@ -227,23 +248,34 @@ class _TrashPageState extends ConsumerState<TrashPage> {
                   QhSpacing.xxl,
                 ),
                 children: [
-                  for (var index = 0; index < visible.length; index++) ...[
-                    if (index > 0) const SizedBox(height: QhSpacing.sm),
-                    _taskCard(context, store, visible[index], palette),
+                  for (final slot in order) ...[
+                    if (slot == 'items') ...[
+                      for (var index = 0; index < visible.length; index++) ...[
+                        if (index > 0) const SizedBox(height: QhSpacing.sm),
+                        _taskCard(context, store, visible[index], palette),
+                      ],
+                      if (trash.length > _visibleLimit)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () =>
+                                setState(() => _visibleLimit += 50),
+                            child: const Text('显示更多'),
+                          ),
+                        ),
+                    ],
+                    if (slot == 'dest')
+                      if (_restoreTarget case final target?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: QhSpacing.sm),
+                          child: _restorePicker(
+                            context,
+                            store,
+                            target,
+                            palette,
+                          ),
+                        ),
                   ],
-                  if (trash.length > _visibleLimit)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => setState(() => _visibleLimit += 50),
-                        child: const Text('显示更多'),
-                      ),
-                    ),
-                  if (_restoreTarget case final target?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: QhSpacing.sm),
-                      child: _restorePicker(context, store, target, palette),
-                    ),
                 ],
               ),
         bottomNavigationBar: _selecting

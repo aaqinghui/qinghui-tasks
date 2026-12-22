@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+// Matrix page with persisted filters and quadrant task cards.
+// Filter identifiers are sanitized when lists, categories or tags disappear;
+// task state and selection are shared with the task repository.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -7,13 +10,18 @@ import '../../application/organizer_controller.dart';
 import '../../application/navigation_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
+import '../../domain/services/board.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/matrix.dart';
 import '../tasks/task_editor_sheet.dart';
+
+part 'matrix_filter_sheet.dart';
+part 'matrix_task_sections.dart';
 
 enum _Quadrant { importantUrgent, importantLater, urgentOnly, later }
 
@@ -33,6 +41,11 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
   String _projectId = '全部';
   String _tagId = '全部';
   String _priority = '全部';
+  List<Task>? _cachedDisplayTasks;
+  Object? _cachedTasks;
+  Object? _cachedTags;
+  DateTime? _cachedToday;
+  String? _cachedFilterKey;
 
   @override
   void initState() {
@@ -98,18 +111,25 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     return true;
   }
 
-  bool _matchesQuery(Task task, List<TaskTag> tags) {
+  bool _matchesQuery(Task task, OrganizerStoreState organizer) {
     final query = _query.trim().toLowerCase();
     if (query.isEmpty) return true;
     final tagQuery = query.startsWith('#') ? query.substring(1) : query;
+    final kanban = kanbanStatusLabel(
+      task.kanbanColumnId,
+      organizer.columnsFor(task.projectId),
+    ).toLowerCase();
     return task.title.toLowerCase().contains(query) ||
         task.note.toLowerCase().contains(query) ||
         task.url.toLowerCase().contains(query) ||
+        kanban.contains(query) ||
         task.checklistItems.any(
           (item) => item.title.toLowerCase().contains(query),
         ) ||
         task.labels.any((label) {
-          final tag = tags.where((item) => item.id == label).firstOrNull;
+          final tag = organizer.tags
+              .where((item) => item.id == label)
+              .firstOrNull;
           final name = tag?.name ?? label;
           return name.toLowerCase().contains(tagQuery);
         });
@@ -144,6 +164,10 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       _tagId = result.tagId;
       _priority = result.priority;
     });
+    _persistFilter();
+  }
+
+  void _persistFilter() {
     final preferences = ref.read(sharedPreferencesProvider);
     if (_categoryIds.isEmpty) {
       preferences.remove('matrix.filter_categories');
@@ -177,22 +201,84 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     });
     final store = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
+    final validCategories = {
+      for (final category in store.categories) category.id,
+    };
+    final validProjects = {for (final project in store.projects) project.id};
+    final nextCategories = _categoryIds.intersection(validCategories);
+    final nextProject = _projectId == '全部' || validProjects.contains(_projectId)
+        ? _projectId
+        : '全部';
+    final droppedProject = nextProject != _projectId;
+    var nextTag = _tagId;
+    if (nextTag != '全部') {
+      final tag = organizer.tags
+          .where((tag) => !tag.deleted && tag.id == nextTag)
+          .firstOrNull;
+      if (tag == null ||
+          droppedProject ||
+          (nextProject != '全部' && tag.projectId != nextProject)) {
+        nextTag = '全部';
+      }
+    }
+    final nextPriority =
+        _priority == '全部' ||
+            TaskPriority.values.any((item) => item.wireValue == _priority)
+        ? _priority
+        : '全部';
+    if (nextCategories.length != _categoryIds.length ||
+        nextProject != _projectId ||
+        nextTag != _tagId ||
+        nextPriority != _priority) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _categoryIds = nextCategories;
+          _projectId = nextProject;
+          _tagId = nextTag;
+          _priority = nextPriority;
+        });
+        _persistFilter();
+      });
+    }
     final today = dateOnly(DateTime.now());
     final query = _query.trim();
     final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;
     final workspaceResults = _searchOpen && _searchAllLists && query.isNotEmpty;
-    final displayTasks = _searchAllLists && query.isNotEmpty
-        ? store.tasks
-              .map((task) => matrixDisplayTask(task, today))
-              .whereType<Task>()
-              .where((task) => _matchesQuery(task, organizer.tags))
-              .toList(growable: false)
-        : store.tasks
-              .map((task) => matrixDisplayTask(task, today))
-              .whereType<Task>()
-              .where((task) => _matchesFilter(task, organizer.tags))
-              .where((task) => _matchesQuery(task, organizer.tags))
-              .toList(growable: false);
+    final filterKey = [
+      _searchAllLists ? 'all' : 'scope',
+      query,
+      (_categoryIds.toList()..sort()).join(','),
+      _projectId,
+      _tagId,
+      _priority,
+    ].join('|');
+    final List<Task> displayTasks;
+    if (_cachedDisplayTasks != null &&
+        identical(_cachedTasks, store.tasks) &&
+        identical(_cachedTags, organizer.tags) &&
+        _cachedToday == today &&
+        _cachedFilterKey == filterKey) {
+      displayTasks = _cachedDisplayTasks!;
+    } else {
+      displayTasks = _searchAllLists && query.isNotEmpty
+          ? store.tasks
+                .map((task) => matrixDisplayTask(task, today))
+                .whereType<Task>()
+                .where((task) => _matchesQuery(task, organizer))
+                .toList(growable: false)
+          : store.tasks
+                .map((task) => matrixDisplayTask(task, today))
+                .whereType<Task>()
+                .where((task) => _matchesFilter(task, organizer.tags))
+                .where((task) => _matchesQuery(task, organizer))
+                .toList(growable: false);
+      _cachedDisplayTasks = displayTasks;
+      _cachedTasks = store.tasks;
+      _cachedTags = organizer.tags;
+      _cachedToday = today;
+      _cachedFilterKey = filterKey;
+    }
     final normalizedQuery = query.toLowerCase();
     final projectResults = _searchAllLists && query.isNotEmpty
         ? [...store.projects, ...store.archivedProjects]
@@ -229,21 +315,17 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       };
       buckets[quadrant]!.add(task);
     }
+    final taskRoots = {for (final task in store.tasks) task.id: task};
     for (final tasks in buckets.values) {
-      tasks.sort((left, right) {
-        final leftDate = left.dueDate ?? left.endDate ?? DateTime(9999);
-        final rightDate = right.dueDate ?? right.endDate ?? DateTime(9999);
-        final date = leftDate.compareTo(rightDate);
-        if (date != 0) return date;
-        final time = (left.dueTimeMinutes ?? 1440).compareTo(
-          right.dueTimeMinutes ?? 1440,
-        );
-        return time != 0 ? time : left.id.compareTo(right.id);
-      });
+      tasks.sort(
+        (left, right) => compareMatrixTasks(left, right, roots: taskRoots),
+      );
     }
     final palette = QhPalette.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.75;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final sectionsLayout =
+        QhAppearanceScope.layoutOf(context, 'matrix', page: 'matrix') ==
+        'sections';
     final sections = [
       _MatrixSection(
         quadrant: _Quadrant.importantUrgent,
@@ -360,41 +442,37 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
                 ),
               ),
               if (_searchOpen) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.md,
-                    QhSpacing.xs,
-                    QhSpacing.md,
-                    QhSpacing.xs,
-                  ),
-                  child: TextField(
-                    key: const ValueKey('matrix-search-input'),
-                    controller: _searchController,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
-                      prefixIcon: const Icon(Symbols.search_rounded),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: '清空搜索',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                              icon: const Icon(Symbols.close_rounded),
-                            ),
+                QhSearchScopeLayout(
+                  searchField: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.md,
+                      QhSpacing.xs,
+                      QhSpacing.md,
+                      QhSpacing.xs,
                     ),
-                    onChanged: (value) => setState(() => _query = value),
+                    child: TextField(
+                      key: const ValueKey('matrix-search-input'),
+                      controller: _searchController,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
+                        prefixIcon: const Icon(Symbols.search_rounded),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '清空搜索',
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const Icon(Symbols.close_rounded),
+                              ),
+                      ),
+                      onChanged: (value) => setState(() => _query = value),
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
-                  child: QhSearchScopeControl(
-                    allLists: _searchAllLists,
-                    onChanged: (value) =>
-                        setState(() => _searchAllLists = value),
-                  ),
+                  allLists: _searchAllLists,
+                  onChanged: (value) => setState(() => _searchAllLists = value),
                 ),
               ],
               Divider(height: 1, thickness: 1, color: palette.line),
@@ -421,7 +499,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
                   title: '没有找到结果',
                   message: '换个关键词再试试',
                 )
-              : largeText || narrow
+              : largeText || sectionsLayout
               ? ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     QhSpacing.md,
@@ -596,508 +674,5 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
         .read(taskTagFilterRequestProvider.notifier)
         .request(tag.projectId, tag.id);
     ref.read(mainTabProvider.notifier).select(MainTab.tasks);
-  }
-}
-
-class _MatrixSection {
-  const _MatrixSection({
-    required this.quadrant,
-    required this.title,
-    required this.color,
-    required this.background,
-    required this.tasks,
-    required this.today,
-  });
-
-  final _Quadrant quadrant;
-  final String title;
-  final Color color;
-  final Color background;
-  final List<Task> tasks;
-  final DateTime today;
-
-  Widget build(BuildContext context, {required bool scrollable}) {
-    final palette = QhPalette.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(16) / 16 >= 1.4;
-    final list = tasks.isEmpty
-        ? const SizedBox.shrink()
-        : scrollable
-        ? ListView.separated(
-            padding: EdgeInsets.fromLTRB(
-              QhSpacing.xs,
-              0,
-              QhSpacing.xs,
-              quadrant == _Quadrant.later
-                  ? QhControl.bottomBarHeight + QhSpacing.md
-                  : QhSpacing.sm,
-            ),
-            itemCount: tasks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: QhSpacing.xxs),
-            itemBuilder: (context, index) => _MatrixTaskCard(
-              task: tasks[index],
-              color: color,
-              today: today,
-              largeText: largeText,
-            ),
-          )
-        : SingleChildScrollView(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.xs,
-              0,
-              QhSpacing.xs,
-              QhSpacing.xs,
-            ),
-            child: Column(
-              children: [
-                for (var index = 0; index < tasks.length; index++) ...[
-                  if (index > 0) const SizedBox(height: QhSpacing.xxs),
-                  _MatrixTaskCard(
-                    task: tasks[index],
-                    color: color,
-                    today: today,
-                    largeText: largeText,
-                  ),
-                ],
-              ],
-            ),
-          );
-    return Material(
-      key: ValueKey('matrix-${quadrant.name}'),
-      color: background,
-      borderRadius: BorderRadius.circular(QhRadii.xl),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              QhSpacing.sm,
-              QhSpacing.xs,
-              QhSpacing.sm,
-              QhSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: largeText ? 4 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: palette.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: QhSpacing.xxs),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '${tasks.length}',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: palette.ink),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (scrollable) Expanded(child: list) else list,
-        ],
-      ),
-    );
-  }
-}
-
-class _MatrixTaskCard extends StatelessWidget {
-  const _MatrixTaskCard({
-    required this.task,
-    required this.color,
-    required this.today,
-    required this.largeText,
-  });
-
-  final Task task;
-  final Color color;
-  final DateTime today;
-  final bool largeText;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    String formatSchedule() {
-      final start = task.dueDate ?? task.endDate;
-      if (start == null) return '';
-      final startDate = dateOnly(start);
-      final startTime = task.dueDate != null
-          ? task.dueTimeMinutes
-          : task.endTimeMinutes;
-      var label = taskRowDateLabel(startDate, today);
-      if (startTime != null) label = '$label ${formatWallTime(startTime)}';
-      final end = task.endDate;
-      if (end != null) {
-        final endDate = dateOnly(end);
-        if (endDate != startDate) {
-          var endLabel = taskRowDateLabel(endDate, today);
-          if (task.endTimeMinutes != null) {
-            endLabel = '$endLabel ${formatWallTime(task.endTimeMinutes!)}';
-          }
-          return '$label – $endLabel';
-        }
-        if (task.endTimeMinutes != null &&
-            task.endTimeMinutes != task.dueTimeMinutes) {
-          return '$label–${formatWallTime(task.endTimeMinutes!)}';
-        }
-      }
-      return label;
-    }
-
-    final schedule = formatSchedule();
-    final metadata = [
-      if (schedule.isNotEmpty) schedule,
-      if (task.priority != TaskPriority.none) '${task.priority.label}优先级',
-    ].join(' · ');
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(QhRadii.md),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => showTaskEntry(context, task),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: QhControl.minTouch),
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: QhSpacing.xs),
-                child: Container(
-                  width: 3,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.xs,
-                    QhSpacing.xxs,
-                    QhSpacing.xs,
-                    QhSpacing.xxs,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        task.title,
-                        maxLines: largeText ? 6 : 2,
-                        overflow: TextOverflow.clip,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: palette.ink,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (metadata.isNotEmpty)
-                        Text(
-                          metadata,
-                          maxLines: largeText ? 4 : 2,
-                          overflow: TextOverflow.clip,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: palette.mutedStrong),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MatrixFilter {
-  const _MatrixFilter({
-    required this.categoryIds,
-    required this.projectId,
-    required this.tagId,
-    required this.priority,
-  });
-
-  final Set<String> categoryIds;
-  final String projectId;
-  final String tagId;
-  final String priority;
-}
-
-class _MatrixFilterSheet extends StatefulWidget {
-  const _MatrixFilterSheet({
-    required this.initial,
-    required this.store,
-    required this.organizer,
-  });
-
-  final _MatrixFilter initial;
-  final TaskStoreState store;
-  final OrganizerStoreState organizer;
-
-  @override
-  State<_MatrixFilterSheet> createState() => _MatrixFilterSheetState();
-}
-
-class _MatrixFilterSheetState extends State<_MatrixFilterSheet> {
-  late Set<String> _categoryIds;
-  late String _projectId;
-  late String _tagId;
-  late String _priority;
-
-  @override
-  void initState() {
-    super.initState();
-    _categoryIds = {...widget.initial.categoryIds};
-    _projectId = widget.initial.projectId;
-    _tagId = widget.initial.tagId;
-    _priority = widget.initial.priority;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final tags = widget.organizer.tags
-        .where(
-          (tag) =>
-              !tag.deleted &&
-              (_projectId == '全部' || tag.projectId == _projectId),
-        )
-        .toList(growable: false);
-    if (_tagId != '全部' && !tags.any((tag) => tag.id == _tagId)) {
-      _tagId = '全部';
-    }
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.84,
-        child: Column(
-          children: [
-            const SizedBox(height: QhSpacing.xs),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: palette.line,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.lg,
-                QhSpacing.xs,
-                QhSpacing.xs,
-                QhSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '筛选',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭筛选',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Symbols.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: palette.line),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.lg,
-                  QhSpacing.md,
-                  QhSpacing.lg,
-                  QhSpacing.md,
-                ),
-                children: [
-                  _MatrixFilterSection(
-                    title: '来源/分类',
-                    children: [
-                      ChoiceChip(
-                        key: const ValueKey('matrix-filter-all'),
-                        label: const Text('全部来源'),
-                        selected: _categoryIds.isEmpty,
-                        onSelected: (_) => setState(() => _categoryIds = {}),
-                      ),
-                      for (final category in widget.store.categories)
-                        ChoiceChip(
-                          key: ValueKey(
-                            'matrix-filter-category-${category.id}',
-                          ),
-                          avatar: Text(category.icon),
-                          label: Text(category.name),
-                          selected: _categoryIds.contains(category.id),
-                          onSelected: (_) => setState(() {
-                            if (_categoryIds.contains(category.id)) {
-                              _categoryIds.remove(category.id);
-                            } else {
-                              _categoryIds.add(category.id);
-                            }
-                            if (_categoryIds.length ==
-                                widget.store.categories.length) {
-                              _categoryIds = {};
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  _MatrixFilterSection(
-                    title: '清单',
-                    children: [
-                      ChoiceChip(
-                        label: const Text('全部清单'),
-                        selected: _projectId == '全部',
-                        onSelected: (_) => setState(() {
-                          _projectId = '全部';
-                          _tagId = '全部';
-                        }),
-                      ),
-                      for (final project in widget.store.projects)
-                        ChoiceChip(
-                          label: Text(project.name),
-                          selected: _projectId == project.id,
-                          onSelected: (_) => setState(() {
-                            _projectId = project.id;
-                            if (_tagId != '全部' &&
-                                !widget.organizer.tags.any(
-                                  (tag) =>
-                                      tag.id == _tagId &&
-                                      tag.projectId == project.id,
-                                )) {
-                              _tagId = '全部';
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                  if (tags.isNotEmpty) ...[
-                    const SizedBox(height: QhSpacing.md),
-                    _MatrixFilterSection(
-                      title: '标签',
-                      children: [
-                        ChoiceChip(
-                          label: const Text('全部标签'),
-                          selected: _tagId == '全部',
-                          onSelected: (_) => setState(() => _tagId = '全部'),
-                        ),
-                        for (final tag in tags)
-                          ChoiceChip(
-                            label: Text('#${tag.name}'),
-                            selected: _tagId == tag.id,
-                            onSelected: (_) => setState(() => _tagId = tag.id),
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: QhSpacing.md),
-                  _MatrixFilterSection(
-                    title: '优先级',
-                    children: [
-                      ChoiceChip(
-                        label: const Text('全部优先级'),
-                        selected: _priority == '全部',
-                        onSelected: (_) => setState(() => _priority = '全部'),
-                      ),
-                      for (final priority in TaskPriority.values)
-                        ChoiceChip(
-                          label: Text(priority.label),
-                          selected: _priority == priority.wireValue,
-                          onSelected: (_) =>
-                              setState(() => _priority = priority.wireValue),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: palette.line),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.md,
-                QhSpacing.xs,
-                QhSpacing.md,
-                QhSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _categoryIds = {};
-                      _projectId = '全部';
-                      _tagId = '全部';
-                      _priority = '全部';
-                    }),
-                    child: const Text('重置'),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('取消'),
-                  ),
-                  const SizedBox(width: QhSpacing.xs),
-                  FilledButton(
-                    key: const ValueKey('matrix-filter-apply'),
-                    onPressed: () => Navigator.of(context).pop(
-                      _MatrixFilter(
-                        categoryIds: {..._categoryIds},
-                        projectId: _projectId,
-                        tagId: _tagId,
-                        priority: _priority,
-                      ),
-                    ),
-                    child: const Text('应用'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MatrixFilterSection extends StatelessWidget {
-  const _MatrixFilterSection({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: QhSpacing.xs),
-        Wrap(
-          spacing: QhSpacing.xs,
-          runSpacing: QhSpacing.xs,
-          children: children,
-        ),
-      ],
-    );
   }
 }

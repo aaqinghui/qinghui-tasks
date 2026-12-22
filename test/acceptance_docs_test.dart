@@ -72,11 +72,11 @@ void main() {
     final android = File('${temp.path}/docs/acceptance/ANDROID.md');
     final current = android.readAsStringSync();
     android.writeAsStringSync(
-      current.replaceFirst(
-        '`task.work.open` — 清单 → 轻触任务行打开详情；呈现：`taskDetail`；'
-            '实现：差异｜执行：失败｜证据：A-WORK-01',
-        '`task.work.open` — 清单 → 轻触任务行打开详情；呈现：`taskDetail`；'
-            '实现：未实现｜执行：通过｜证据：A-WORK-01',
+      current.replaceFirstMapped(
+        RegExp(r'- \[ \] `task\.work\.open`[^\n]*'),
+        (match) =>
+            '- [ ] `task.work.open` — 清单 → 轻触任务行打开详情；'
+            '呈现：`taskDetail`；实现：未实现｜执行：通过｜证据：A-WORK-01',
       ),
     );
     final result = runCheck();

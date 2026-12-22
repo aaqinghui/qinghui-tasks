@@ -1,3 +1,7 @@
+// Orchestrates one foreground HTTP sync round.
+// Pulls remote pages, pushes task/organizer/metadata queues, applies ordered
+// echoes and isolates permanent rejections. Session generations stop late
+// callbacks after sign-out or workspace changes; server receipts stay idempotent.
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +12,7 @@ import '../app/app_preferences.dart';
 import '../data/repositories/task_repository.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../domain/models/sync_state.dart';
+import '../domain/services/generated/qh_control_policy.dart';
 import 'agent_controller.dart';
 import 'organizer_controller.dart';
 import 'task_controller.dart';
@@ -70,11 +75,13 @@ class SyncViewState {
   }
 }
 
+/// Coordinates foreground sync and session lifecycle for the active workspace.
 class SyncController extends Notifier<SyncViewState> {
   late TaskRepository _repository;
   late SharedPreferences _preferences;
   late QinghuiSyncClient _client;
   bool _categoryWrites = false;
+  int _sessionGeneration = 0;
 
   @override
   SyncViewState build() {
@@ -106,6 +113,7 @@ class SyncController extends Notifier<SyncViewState> {
     required String password,
     bool register = false,
   }) async {
+    final generation = ++_sessionGeneration;
     final normalized = QinghuiSyncClient.normalizeServerUrl(serverUrl);
     state = state.copyWith(
       syncing: true,
@@ -122,13 +130,16 @@ class SyncController extends Notifier<SyncViewState> {
         deviceId: state.deviceId,
         register: register,
       );
+      if (!_isCurrentSession(generation)) return;
       _repository.configureSync(
         serverUrl: normalized,
         workspaceId: session.workspaceId,
       );
       await ref.read(agentHostControllerProvider.notifier).resetForWorkspace();
+      if (!_isCurrentSession(generation)) return;
       await _preferences.setString(_serverUrlKey, normalized);
       await _preferences.setString(_emailKey, email.trim());
+      if (!_isCurrentSession(generation)) return;
       state = state.copyWith(
         token: session.token,
         workspaceId: session.workspaceId,
@@ -138,16 +149,32 @@ class SyncController extends Notifier<SyncViewState> {
       );
       await syncNow();
     } on Exception catch (error) {
+      if (!_isCurrentSession(generation)) return;
       state = state.copyWith(syncing: false, error: error.toString());
     }
   }
 
   void signOut() {
+    _sessionGeneration++;
     state = state.copyWith(
       clearToken: true,
       workspaceId: '',
+      syncing: false,
       message: '已退出。本机任务保留，下次登录后继续同步。',
       error: '',
+    );
+  }
+
+  void expireSession(String message) {
+    _sessionGeneration++;
+    _repository.recordSyncError(message);
+    state = state.copyWith(
+      clearToken: true,
+      workspaceId: '',
+      syncing: false,
+      message: '',
+      error: message,
+      syncState: _repository.readSyncState(),
     );
   }
 
@@ -191,30 +218,52 @@ class SyncController extends Notifier<SyncViewState> {
       state = state.copyWith(error: '请先登录同步账号');
       return;
     }
+    final generation = _sessionGeneration;
     state = state.copyWith(syncing: true, message: '正在同步', error: '');
     try {
-      final metadataFirstPull = await _pullMetadata(token);
-      final firstPull = await _pullAll(token);
-      final organizerFirstPull = await _pullOrganizerAll(token);
-      final pushed = await _pushPending(token);
-      final organizerPushed = await _pushOrganizer(token);
-      final metadataPushed = await _pushMetadata(token);
-      final secondPull = await _pullAll(token);
-      final organizerSecondPull = await _pullOrganizerAll(token);
-      final metadataSecondPull = await _pullMetadata(token);
+      final metadataFirstPull = await _pullMetadata(token, generation);
+      _ensureSession(generation);
+      final firstPull = await _pullAll(token, generation);
+      _ensureSession(generation);
+      final organizerFirstPull = await _pullOrganizerAll(token, generation);
+      _ensureSession(generation);
+      final pushed = await _pushPending(token, generation);
+      _ensureSession(generation);
+      final organizerPushed = await _pushOrganizer(token, generation);
+      _ensureSession(generation);
+      final metadataPushed = await _pushMetadata(token, generation);
+      _ensureSession(generation);
+      final secondPull = await _pullAll(token, generation);
+      _ensureSession(generation);
+      final organizerSecondPull = await _pullOrganizerAll(token, generation);
+      _ensureSession(generation);
+      final metadataSecondPull = await _pullMetadata(token, generation);
+      _ensureSession(generation);
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
+      final conflicts = _repository.listConflicts();
       state = state.copyWith(
         syncing: false,
         syncState: syncState,
-        conflicts: _repository.listConflicts(),
+        conflicts: conflicts,
         message:
             '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull + metadataFirstPull + metadataSecondPull} 项，'
             '推送 ${pushed.accepted + organizerPushed + metadataPushed} 项'
-            '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}',
+            '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}'
+            '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}',
+        error: conflicts.isNotEmpty
+            ? '${conflicts.length} 项存在版本冲突；本地修改已保留'
+            : pushed.rejections.isNotEmpty
+            ? pushed.rejections.first
+            : '',
       );
+    } on _SessionCancelledException {
+      if (_isCurrentSession(generation)) {
+        state = state.copyWith(syncing: false);
+      }
     } on SyncConflictException catch (conflict) {
+      if (!_isCurrentSession(generation)) return;
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
@@ -225,8 +274,10 @@ class SyncController extends Notifier<SyncViewState> {
         error: '${conflict.conflicts.length} 项存在版本冲突；本地修改已保留',
       );
     } on SyncApiException catch (error) {
+      if (!_isCurrentSession(generation)) return;
       _repository.recordSyncError(error.message);
       final clearSession = error.statusCode == 401;
+      if (clearSession) _sessionGeneration++;
       state = state.copyWith(
         syncing: false,
         clearToken: clearSession,
@@ -235,6 +286,7 @@ class SyncController extends Notifier<SyncViewState> {
         syncState: _repository.readSyncState(),
       );
     } on Exception catch (error) {
+      if (!_isCurrentSession(generation)) return;
       _repository.recordSyncError(error.toString());
       state = state.copyWith(
         syncing: false,
@@ -244,9 +296,28 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  Future<int> _pullAll(String token) async {
+  bool _isCurrentSession(int generation) => generation == _sessionGeneration;
+
+  void _ensureSession(int generation) {
+    if (!_isCurrentSession(generation) ||
+        state.token == null ||
+        state.workspaceId.isEmpty) {
+      throw const _SessionCancelledException();
+    }
+  }
+
+  void _ensureSessionForToken(String token, int generation) {
+    if (!_isCurrentSession(generation) ||
+        state.token != token ||
+        state.workspaceId.isEmpty) {
+      throw const _SessionCancelledException();
+    }
+  }
+
+  Future<int> _pullAll(String token, int generation) async {
     var count = 0;
     for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+      _ensureSessionForToken(token, generation);
       final current = _repository.readSyncState();
       final page = await _client.pull(
         serverUrl: state.serverUrl,
@@ -254,6 +325,7 @@ class SyncController extends Notifier<SyncViewState> {
         deviceId: state.deviceId,
         sinceRevision: current.lastRevision,
       );
+      _ensureSessionForToken(token, generation);
       _repository.applyRemotePage(
         page.changes,
         page.revision,
@@ -268,9 +340,10 @@ class SyncController extends Notifier<SyncViewState> {
     throw const SyncApiException('拉取分页超过安全上限');
   }
 
-  Future<int> _pullOrganizerAll(String token) async {
+  Future<int> _pullOrganizerAll(String token, int generation) async {
     var count = 0;
     for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+      _ensureSessionForToken(token, generation);
       final current = _repository.readSyncState();
       final page = await _client.pullOrganizer(
         serverUrl: state.serverUrl,
@@ -278,6 +351,7 @@ class SyncController extends Notifier<SyncViewState> {
         deviceId: state.deviceId,
         sinceCursor: current.organizerCursor,
       );
+      _ensureSessionForToken(token, generation);
       _repository.applyRemoteOrganizerPage(page.changes, page.revision);
       count += page.changes.length;
       if (!page.hasMore) return count;
@@ -288,13 +362,14 @@ class SyncController extends Notifier<SyncViewState> {
     throw const SyncApiException('organizer 拉取分页超过安全上限');
   }
 
-  Future<int> _pullMetadata(String token) async {
+  Future<int> _pullMetadata(String token, int generation) async {
     try {
       final snapshot = await _client.fetchMetadata(
         serverUrl: state.serverUrl,
         token: token,
         deviceId: state.deviceId,
       );
+      _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
       _repository.applyRemoteMetadata(snapshot.raw);
       var count = 0;
@@ -315,11 +390,15 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  Future<_PushCounts> _pushPending(String token) async {
+  Future<_PushCounts> _pushPending(String token, int generation) async {
     var accepted = 0;
     var duplicates = 0;
+    var rejected = 0;
+    final rejections = <String>[];
     final projects = _repository.pendingProjectMutations();
     for (final row in projects) {
+      _ensureSession(generation);
+      _ensureSessionForToken(token, generation);
       final mutationId = row['mutation_id'] as String;
       try {
         final payload =
@@ -348,6 +427,8 @@ class SyncController extends Notifier<SyncViewState> {
             mutation: mutation,
           );
         }
+        _ensureSession(generation);
+        _ensureSessionForToken(token, generation);
         _repository.markProjectMutationsDone([mutationId]);
         accepted++;
       } on SyncConflictException catch (conflict) {
@@ -359,41 +440,106 @@ class SyncController extends Notifier<SyncViewState> {
       }
     }
     for (var batch = 0; batch < 50; batch++) {
+      _ensureSession(generation);
+      _ensureSessionForToken(token, generation);
       final pending = _repository.pendingMutations();
       if (pending.isEmpty) break;
-      final current = _repository.readSyncState();
-      try {
-        final result = await _client.push(
-          serverUrl: state.serverUrl,
-          token: token,
-          deviceId: state.deviceId,
-          baseRevision: current.lastRevision,
-          mutations: pending.take(200).toList(growable: false),
-        );
-        _repository.markMutationsDone([
-          ...result.accepted,
-          ...result.duplicates,
-        ]);
-        _repository.applyPushEchoes(result.entities);
-        accepted += result.accepted.length;
-        duplicates += result.duplicates.length;
-      } on SyncConflictException catch (conflict) {
-        for (final item in conflict.conflicts) {
-          final mutationId = item['mutationId'] as String?;
-          if (mutationId != null) {
-            _repository.markMutationConflict(mutationId, item['serverEntity']);
-          }
-        }
-        rethrow;
-      }
+      final chunk = pending
+          .take(QhControlPolicy.syncPushBatch)
+          .toList(growable: false);
+      final counts = await _pushTaskBatch(token, generation, chunk, rejections);
+      accepted += counts.accepted;
+      duplicates += counts.duplicates;
+      rejected += counts.rejected;
     }
-    return _PushCounts(accepted: accepted, duplicates: duplicates);
+    return _PushCounts(
+      accepted: accepted,
+      duplicates: duplicates,
+      rejected: rejected,
+      rejections: rejections,
+    );
   }
 
-  Future<int> _pushOrganizer(String token) async {
+  Future<_PushCounts> _pushTaskBatch(
+    String token,
+    int generation,
+    List<Map<String, Object?>> batch,
+    List<String> rejections,
+  ) async {
+    if (batch.isEmpty) return const _PushCounts();
+    _ensureSession(generation);
+    _ensureSessionForToken(token, generation);
+    try {
+      final current = _repository.readSyncState();
+      final result = await _client.push(
+        serverUrl: state.serverUrl,
+        token: token,
+        deviceId: state.deviceId,
+        baseRevision: current.lastRevision,
+        mutations: batch,
+      );
+      _ensureSession(generation);
+      _ensureSessionForToken(token, generation);
+      _repository.acknowledgeTaskPush(sent: batch, entities: result.entities);
+      return _PushCounts(
+        accepted: result.accepted.length,
+        duplicates: result.duplicates.length,
+      );
+    } on SyncConflictException catch (conflict) {
+      for (final item in conflict.conflicts) {
+        final mutationId = item['mutationId'] as String?;
+        if (mutationId != null) {
+          _repository.markMutationConflict(mutationId, item['serverEntity']);
+        }
+      }
+      return const _PushCounts(conflicts: 1);
+    } on SyncApiException catch (error) {
+      if (error.statusCode == 401) rethrow;
+      final permanent =
+          error.code == 'TASK_PURGED' ||
+          const {400, 404, 422}.contains(error.statusCode);
+      if (!permanent) rethrow;
+      if (batch.length > 1) {
+        final middle = batch.length ~/ 2;
+        final left = await _pushTaskBatch(
+          token,
+          generation,
+          batch.sublist(0, middle),
+          rejections,
+        );
+        _ensureSession(generation);
+        _ensureSessionForToken(token, generation);
+        final right = await _pushTaskBatch(
+          token,
+          generation,
+          batch.sublist(middle),
+          rejections,
+        );
+        return _PushCounts(
+          accepted: left.accepted + right.accepted,
+          duplicates: left.duplicates + right.duplicates,
+          rejected: left.rejected + right.rejected,
+          conflicts: left.conflicts + right.conflicts,
+        );
+      }
+      final row = batch.single;
+      final mutationId = row['mutation_id'] as String;
+      final purged = error.code == 'TASK_PURGED';
+      _repository.rejectTaskMutation(mutationId, purged: purged);
+      rejections.add(
+        purged
+            ? '任务已彻底删除，无法恢复'
+            : (error.message.isEmpty ? '服务器拒绝了任务修改' : error.message),
+      );
+      return const _PushCounts(rejected: 1);
+    }
+  }
+
+  Future<int> _pushOrganizer(String token, int generation) async {
     var accepted = 0;
     final pending = _repository.pendingOrganizerMutations();
     for (final row in pending) {
+      _ensureSessionForToken(token, generation);
       final mutationId = row['mutation_id'] as String;
       final kind = row['kind'] as String;
       final documentId = row['document_id'] as String;
@@ -412,12 +558,27 @@ class SyncController extends Notifier<SyncViewState> {
           mutationId: mutationId,
           data: data,
         );
+        _ensureSessionForToken(token, generation);
         _repository.markOrganizerMutationsDone([mutationId]);
         if (result.entity != null) {
           _repository.applyRemoteOrganizerEntity(result.entity!);
         }
         accepted++;
       } on SyncConflictException catch (conflict) {
+        if (kind == 'tag') {
+          final serverEntity = conflict.conflicts.firstOrNull?['serverEntity'];
+          if (serverEntity is Map && _tagDocumentMatches(serverEntity, data)) {
+            // A task push may have created the same client-id tag first.
+            // Equal tag data is already synchronized, so adopt the server
+            // version instead of surfacing a false conflict.
+            _repository.markOrganizerMutationsDone([mutationId]);
+            _repository.applyRemoteOrganizerEntity(
+              Map<String, dynamic>.from(serverEntity),
+            );
+            accepted++;
+            continue;
+          }
+        }
         _repository.markOrganizerConflict(
           mutationId,
           conflict.conflicts.firstOrNull?['serverEntity'],
@@ -428,12 +589,29 @@ class SyncController extends Notifier<SyncViewState> {
     return accepted;
   }
 
-  Future<int> _pushMetadata(String token) async {
+  bool _tagDocumentMatches(
+    Map<Object?, Object?> server,
+    Map<String, dynamic> local,
+  ) {
+    final remoteData = server['data'];
+    if (remoteData is! Map) return false;
+    String value(Object? raw) => (raw as String? ?? '').trim();
+    return value(remoteData['projectId']) == value(local['projectId']) &&
+        value(remoteData['name']).toLowerCase() ==
+            value(local['name']).toLowerCase() &&
+        (local['color'] == null ||
+            value(remoteData['color']).toUpperCase() ==
+                value(local['color']).toUpperCase()) &&
+        (remoteData['deleted'] == true) == (local['deleted'] == true);
+  }
+
+  Future<int> _pushMetadata(String token, int generation) async {
     var accepted = 0;
     if (_categoryWrites) {
       for (final row in _repository.pendingMetadataMutations(
         entityType: 'category',
       )) {
+        _ensureSessionForToken(token, generation);
         try {
           final data = row.payload;
           final result = await _client.upsertOrganizer(
@@ -451,6 +629,7 @@ class SyncController extends Notifier<SyncViewState> {
               'deleted': data['deleted'] == true,
             },
           );
+          _ensureSessionForToken(token, generation);
           _repository.markMetadataMutationsDone([row.mutationId]);
           if (result.entity != null) {
             _repository.applyRemoteCategory(
@@ -472,6 +651,7 @@ class SyncController extends Notifier<SyncViewState> {
       entityType: 'filter',
     );
     if (pendingFilters.isNotEmpty) {
+      _ensureSessionForToken(token, generation);
       final response = await _client.syncFilters(
         serverUrl: state.serverUrl,
         token: token,
@@ -481,6 +661,7 @@ class SyncController extends Notifier<SyncViewState> {
             {...row.payload, 'mutationId': row.mutationId},
         ],
       );
+      _ensureSessionForToken(token, generation);
       _repository.markMetadataMutationsDone(
         pendingFilters.map((row) => row.mutationId),
       );
@@ -507,8 +688,21 @@ const _serverUrlKey = 'sync.server_url';
 const _emailKey = 'sync.email';
 
 class _PushCounts {
-  const _PushCounts({required this.accepted, required this.duplicates});
+  const _PushCounts({
+    this.accepted = 0,
+    this.duplicates = 0,
+    this.rejected = 0,
+    this.conflicts = 0,
+    this.rejections = const [],
+  });
 
   final int accepted;
   final int duplicates;
+  final int rejected;
+  final int conflicts;
+  final List<String> rejections;
+}
+
+class _SessionCancelledException implements Exception {
+  const _SessionCancelledException();
 }

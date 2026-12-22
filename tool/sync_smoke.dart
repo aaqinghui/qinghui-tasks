@@ -44,7 +44,12 @@ Future<void> main(List<String> args) async {
         dueDate: DateTime(2026, 12, 20),
         repeatKind: TaskRepeatKind.daily,
         labels: ['同步'],
-        checklistItems: [TaskChecklistItem(id: 'smoke-check', title: '确认往返')],
+        checklistItems: [
+          TaskChecklistItem(
+            id: 'smoke-check-${DateTime.now().microsecondsSinceEpoch}',
+            title: '确认往返',
+          ),
+        ],
       ),
     );
     await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
@@ -161,6 +166,125 @@ Future<void> main(List<String> args) async {
     if (backOnA == null || backOnA.title != '第二台设备创建的任务') {
       throw StateError('Device A did not see Device B task');
     }
+
+    // Create-only mutations must conflict instead of overwriting a newer server task.
+    final protected = deviceA.createTask(
+      const TaskDraft(title: 'server current'),
+    );
+    await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    deviceA.saveTask(
+      deviceA
+          .findById(protected.id)!
+          .copyWith(title: 'new on server', updatedAt: DateTime.now()),
+    );
+    await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    final oldDatabase = QhDatabase.inMemory();
+    final oldRepository = TaskRepository(oldDatabase);
+    oldRepository.createTask(
+      const TaskDraft(title: 'backup old'),
+      id: protected.id,
+    );
+    final staleRow = oldRepository.pendingMutations().single;
+    var conflicted = false;
+    try {
+      await client.push(
+        serverUrl: serverUrl,
+        token: session.token,
+        deviceId: 'flutter-smoke-stale',
+        baseRevision: deviceA.readSyncState().lastRevision,
+        mutations: [staleRow],
+      );
+    } on SyncConflictException {
+      conflicted = true;
+    } finally {
+      oldDatabase.close();
+    }
+    if (!conflicted) {
+      throw StateError('Create-only backup write did not conflict');
+    }
+    final verifierDatabase = QhDatabase.inMemory();
+    final verifier = TaskRepository(verifierDatabase);
+    verifier.configureSync(
+      serverUrl: serverUrl,
+      workspaceId: session.workspaceId,
+    );
+    await _sync(client, verifier, serverUrl, session, 'flutter-smoke-verify');
+    final protectedOnServer = verifier.findById(protected.id);
+    verifierDatabase.close();
+    if (protectedOnServer?.title != 'new on server') {
+      throw StateError('Create-only stale write overwrote the server task');
+    }
+
+    // Keeping local edits after a delete conflict must preserve content on both devices.
+    final kept = deviceA.createTask(
+      const TaskDraft(title: 'keep initial', note: 'old note'),
+    );
+    await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    await _sync(client, deviceB, serverUrl, sessionB, 'flutter-smoke-b');
+    deviceB.moveToTrash(kept.id);
+    await _sync(client, deviceB, serverUrl, sessionB, 'flutter-smoke-b');
+    deviceA.saveTask(
+      deviceA
+          .findById(kept.id)!
+          .copyWith(
+            title: 'newer local title',
+            note: 'important local note',
+            updatedAt: DateTime.now(),
+          ),
+    );
+    await _pullOnly(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    final keepConflict = deviceA.listConflicts().where(
+      (conflict) => conflict.entityId == kept.id,
+    );
+    if (keepConflict.isEmpty) {
+      throw StateError('Device A did not report the delete conflict');
+    }
+    deviceA.resolveConflictKeepingLocal(keepConflict.single.id);
+    await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    await _sync(client, deviceB, serverUrl, sessionB, 'flutter-smoke-b');
+    final keptOnA = deviceA.findById(kept.id);
+    final keptOnB = deviceB.findById(kept.id);
+    if (keptOnA?.title != 'newer local title' ||
+        keptOnA?.note != 'important local note' ||
+        keptOnB?.title != 'newer local title' ||
+        keptOnB?.note != 'important local note' ||
+        keptOnB?.deleted != false) {
+      throw StateError('Keeping local edits lost content after restore echo');
+    }
+
+    // Tags created locally and attached to a task must not duplicate on the server.
+    final localTag = deviceA.saveTag(projectId: 'inbox', name: '本周');
+    final tagged = deviceA.createTask(
+      const TaskDraft(title: '标签同步任务', labels: ['本周']),
+    );
+    await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    final metadata = await client.fetchMetadata(
+      serverUrl: serverUrl,
+      token: session.token,
+      deviceId: 'flutter-smoke-meta',
+    );
+    final inbox = (metadata.raw['projects'] as List)
+        .whereType<Map>()
+        .firstWhere((project) => project['id'] == 'inbox');
+    final serverTags = (inbox['tags'] as List? ?? const [])
+        .whereType<Map>()
+        .where((tag) => tag['name'] == '本周')
+        .toList(growable: false);
+    if (serverTags.length != 1 || serverTags.single['id'] != localTag.id) {
+      throw StateError(
+        'Expected one server tag ${localTag.id}, found '
+        '${serverTags.map((tag) => '${tag['id']}:${tag['name']}').join(',')}',
+      );
+    }
+    await _sync(client, deviceB, serverUrl, sessionB, 'flutter-smoke-b');
+    final localTagsOnB = deviceB
+        .listTags(projectId: 'inbox')
+        .where((tag) => tag.name == '本周')
+        .toList(growable: false);
+    if (localTagsOnB.length != 1 ||
+        !deviceB.findById(tagged.id)!.labels.contains('本周')) {
+      throw StateError('Device B duplicated or lost the synchronized tag');
+    }
     stdout.writeln('HTTP sync round-trip passed: ${created.id}, ${fromB.id}');
   } finally {
     databaseA.close();
@@ -168,13 +292,19 @@ Future<void> main(List<String> args) async {
   }
 }
 
-Future<void> _sync(
+Future<void> _pullOnly(
   QinghuiSyncClient client,
   TaskRepository repository,
   String serverUrl,
   SyncAuthSession session,
   String deviceId,
 ) async {
+  final metadata = await client.fetchMetadata(
+    serverUrl: serverUrl,
+    token: session.token,
+    deviceId: deviceId,
+  );
+  repository.applyRemoteMetadata(metadata.raw);
   for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
     final state = repository.readSyncState();
     final page = await client.pull(
@@ -197,7 +327,43 @@ Future<void> _sync(
     repository.applyRemoteOrganizerPage(page.changes, page.revision);
     if (!page.hasMore) break;
   }
-  final pending = repository.pendingMutations();
+}
+
+Future<void> _sync(
+  QinghuiSyncClient client,
+  TaskRepository repository,
+  String serverUrl,
+  SyncAuthSession session,
+  String deviceId,
+) async {
+  final metadata = await client.fetchMetadata(
+    serverUrl: serverUrl,
+    token: session.token,
+    deviceId: deviceId,
+  );
+  repository.applyRemoteMetadata(metadata.raw);
+  for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+    final state = repository.readSyncState();
+    final page = await client.pull(
+      serverUrl: serverUrl,
+      token: session.token,
+      deviceId: deviceId,
+      sinceRevision: state.lastRevision,
+    );
+    repository.applyRemotePage(page.changes, page.revision);
+    if (!page.hasMore) break;
+  }
+  for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+    final state = repository.readSyncState();
+    final page = await client.pullOrganizer(
+      serverUrl: serverUrl,
+      token: session.token,
+      deviceId: deviceId,
+      sinceCursor: state.organizerCursor,
+    );
+    repository.applyRemoteOrganizerPage(page.changes, page.revision);
+    if (!page.hasMore) break;
+  }
   final projects = repository.pendingProjectMutations();
   for (final row in projects) {
     final mutationId = row['mutation_id'] as String;
@@ -212,41 +378,62 @@ Future<void> _sync(
     );
     repository.markProjectMutationsDone([mutationId]);
   }
-  if (pending.isNotEmpty) {
+  for (var batch = 0; batch < 10; batch++) {
+    final pending = repository.pendingMutations();
+    if (pending.isEmpty) break;
+    final sent = pending.take(200).toList(growable: false);
     final result = await client.push(
       serverUrl: serverUrl,
       token: session.token,
       deviceId: deviceId,
       baseRevision: repository.readSyncState().lastRevision,
-      mutations: pending,
+      mutations: sent,
     );
-    repository.markMutationsDone([...result.accepted, ...result.duplicates]);
-    for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
-      final state = repository.readSyncState();
-      final page = await client.pull(
-        serverUrl: serverUrl,
-        token: session.token,
-        deviceId: deviceId,
-        sinceRevision: state.lastRevision,
-      );
-      repository.applyRemotePage(page.changes, page.revision);
-      if (!page.hasMore) break;
-    }
+    repository.acknowledgeTaskPush(sent: sent, entities: result.entities);
   }
-  for (final row in repository.pendingOrganizerMutations()) {
-    final mutationId = row['mutation_id'] as String;
-    final payload =
-        jsonDecode(row['payload'] as String) as Map<String, dynamic>;
-    await client.upsertOrganizer(
+  for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+    final state = repository.readSyncState();
+    final page = await client.pull(
       serverUrl: serverUrl,
       token: session.token,
       deviceId: deviceId,
-      kind: row['kind'] as String,
-      documentId: row['document_id'] as String,
-      baseVersion: row['base_version'] as int,
-      mutationId: mutationId,
-      data: payload,
+      sinceRevision: state.lastRevision,
     );
+    repository.applyRemotePage(page.changes, page.revision);
+    if (!page.hasMore) break;
+  }
+  for (final row in repository.pendingOrganizerMutations()) {
+    final mutationId = row['mutation_id'] as String;
+    final kind = row['kind'] as String;
+    final payload =
+        jsonDecode(row['payload'] as String) as Map<String, dynamic>;
+    try {
+      await client.upsertOrganizer(
+        serverUrl: serverUrl,
+        token: session.token,
+        deviceId: deviceId,
+        kind: kind,
+        documentId: row['document_id'] as String,
+        baseVersion: row['base_version'] as int,
+        mutationId: mutationId,
+        data: payload,
+      );
+    } on SyncConflictException catch (conflict) {
+      final serverEntity = conflict.conflicts.firstOrNull?['serverEntity'];
+      final remoteData = serverEntity is Map ? serverEntity['data'] : null;
+      final sameTag =
+          kind == 'tag' &&
+          remoteData is Map &&
+          remoteData['projectId'] == payload['projectId'] &&
+          remoteData['name'] == payload['name'] &&
+          (remoteData['deleted'] == true) == (payload['deleted'] == true);
+      if (!sameTag) rethrow;
+      repository.markOrganizerMutationsDone([mutationId]);
+      repository.applyRemoteOrganizerEntity(
+        Map<String, dynamic>.from(serverEntity as Map),
+      );
+      continue;
+    }
     repository.markOrganizerMutationsDone([mutationId]);
   }
   for (var pageIndex = 0; pageIndex < 50; pageIndex++) {

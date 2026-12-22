@@ -1,6 +1,11 @@
-import 'package:flutter/material.dart';
+// ThemeData builders for light, dark, brand and system dynamic color modes.
+// Token values come from generated qh_tokens.dart; accent colors stay scoped
+// to the platform capability contract and never leak into page widgets.
+import 'package:qinghui_tasks/design/material.dart';
 
+import '../domain/models/appearance.dart';
 import 'generated/qh_tokens.dart';
+import 'qh_appearance.dart';
 
 enum QhPaletteName {
   qinghui('清辉蓝', QhColors.qinghuiPrimary),
@@ -12,6 +17,73 @@ enum QhPaletteName {
 
   final String label;
   final Color color;
+}
+
+/// Complete Material color roles supplied by an OS dynamic-color provider.
+///
+/// The native side returns both light and dark roles in one map so a resume or
+/// configuration change can swap the whole scheme without re-seeding a single
+/// accent color. Unsupported platforms return `null` and keep brand palettes.
+class QhPlatformColorScheme {
+  const QhPlatformColorScheme({required this.light, required this.dark});
+
+  final Map<String, Color> light;
+  final Map<String, Color> dark;
+
+  static QhPlatformColorScheme? fromMap(Map<String, dynamic>? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    Color? parse(String key) {
+      final value = raw[key];
+      if (value is int) return Color(value);
+      if (value is num) return Color(value.toInt());
+      return null;
+    }
+
+    Map<String, Color> read(String prefix) {
+      final result = <String, Color>{};
+      for (final role in const [
+        'primary',
+        'onPrimary',
+        'primaryContainer',
+        'onPrimaryContainer',
+        'secondary',
+        'onSecondary',
+        'secondaryContainer',
+        'onSecondaryContainer',
+        'tertiary',
+        'onTertiary',
+        'tertiaryContainer',
+        'onTertiaryContainer',
+        'error',
+        'onError',
+        'errorContainer',
+        'onErrorContainer',
+        'background',
+        'onBackground',
+        'surface',
+        'onSurface',
+        'surfaceVariant',
+        'onSurfaceVariant',
+        'outline',
+        'outlineVariant',
+      ]) {
+        final color = parse(
+          '$prefix${role[0].toUpperCase()}${role.substring(1)}',
+        );
+        if (color != null) result[role] = color;
+      }
+      return result;
+    }
+
+    final light = read('light');
+    final dark = read('dark');
+    if (light['primary'] == null || dark['primary'] == null) return null;
+    return QhPlatformColorScheme(light: light, dark: dark);
+  }
+
+  Map<String, Color> forBrightness(Brightness brightness) {
+    return brightness == Brightness.dark ? dark : light;
+  }
 }
 
 class QhPalette extends ThemeExtension<QhPalette> {
@@ -132,35 +204,71 @@ abstract final class QhTheme {
   static ThemeData light({
     QhPaletteName palette = QhPaletteName.qinghui,
     Color? accentColor,
+    AppearanceConfig? appearance,
+    Map<String, Color>? platformColors,
   }) {
-    return _build(palette, Brightness.light, accentColor: accentColor);
+    return _build(
+      palette,
+      Brightness.light,
+      accentColor: accentColor,
+      appearance: appearance,
+      platformColors: platformColors,
+    );
   }
 
   static ThemeData dark({
     QhPaletteName palette = QhPaletteName.qinghui,
     Color? accentColor,
+    AppearanceConfig? appearance,
+    Map<String, Color>? platformColors,
   }) {
-    return _build(palette, Brightness.dark, accentColor: accentColor);
+    return _build(
+      palette,
+      Brightness.dark,
+      accentColor: accentColor,
+      appearance: appearance,
+      platformColors: platformColors,
+    );
   }
 
   static ThemeData _build(
     QhPaletteName name,
     Brightness brightness, {
     Color? accentColor,
+    AppearanceConfig? appearance,
+    Map<String, Color>? platformColors,
   }) {
     final dark = brightness == Brightness.dark;
+    final compactPreset =
+        appearance?.preset == 'compact' &&
+        appearance!.preset != qhAppearanceCatalog.defaultPreset;
+    double radius(String role, double fallback) {
+      if (appearance == null) return fallback;
+      final explicit = qhAppearanceCatalog
+          .resolveStyle(appearance, role: role)
+          .radius;
+      if (explicit != null) return explicit.toDouble();
+      if (compactPreset) {
+        return qhAppearanceCatalog.radiusFor(appearance, role: role).toDouble();
+      }
+      return fallback;
+    }
+
     final seed = _seed(name);
-    final dynamicScheme = accentColor == null
+    final platformScheme = platformColors == null
+        ? null
+        : _schemeFromPlatform(platformColors, brightness);
+    final accentScheme = accentColor == null
         ? null
         : ColorScheme.fromSeed(seedColor: accentColor, brightness: brightness);
     Color pressed(Color value) =>
         Color.lerp(value, Colors.black, dark ? 0.10 : 0.16)!;
-    final colors = dark
+    final brandColors = dark
         ? QhPalette(
             ink: QhColors.darkInk,
-            primary: dynamicScheme?.primary ?? seed.darkPrimary,
-            primaryPressed: pressed(dynamicScheme?.primary ?? seed.darkPrimary),
-            primarySoft: dynamicScheme?.primaryContainer ?? seed.darkSoft,
+            primary: accentScheme?.primary ?? seed.darkPrimary,
+            primaryPressed: pressed(accentScheme?.primary ?? seed.darkPrimary),
+            primarySoft: accentScheme?.primaryContainer ?? seed.darkSoft,
             canvas: QhColors.darkCanvas,
             surface: QhColors.darkSurface,
             muted: QhColors.darkMuted,
@@ -178,11 +286,9 @@ abstract final class QhTheme {
           )
         : QhPalette(
             ink: QhColors.lightInk,
-            primary: dynamicScheme?.primary ?? seed.lightPrimary,
-            primaryPressed: pressed(
-              dynamicScheme?.primary ?? seed.lightPrimary,
-            ),
-            primarySoft: dynamicScheme?.primaryContainer ?? seed.lightSoft,
+            primary: accentScheme?.primary ?? seed.lightPrimary,
+            primaryPressed: pressed(accentScheme?.primary ?? seed.lightPrimary),
+            primarySoft: accentScheme?.primaryContainer ?? seed.lightSoft,
             canvas: QhColors.lightCanvas,
             surface: QhColors.lightSurface,
             muted: QhColors.lightMuted,
@@ -198,24 +304,28 @@ abstract final class QhTheme {
             violetSoft: QhColors.lightVioletSoft,
             holidayRed: QhColors.lightHolidayRed,
           );
+    final colors = platformScheme == null
+        ? brandColors
+        : _paletteFromPlatform(platformScheme, brandColors, accentScheme);
 
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: colors.primary,
-          brightness: brightness,
-        ).copyWith(
-          primary: colors.primary,
-          onPrimary: Colors.white,
-          primaryContainer: colors.primarySoft,
-          onPrimaryContainer: colors.ink,
-          surface: colors.surface,
-          onSurface: colors.ink,
-          onSurfaceVariant: colors.mutedStrong,
-          outline: colors.line,
-          outlineVariant: colors.line,
-          error: colors.highRed,
-          errorContainer: colors.redSoft,
-        );
+    final baseScheme =
+        platformScheme ??
+        accentScheme ??
+        ColorScheme.fromSeed(seedColor: colors.primary, brightness: brightness);
+    final scheme = baseScheme.copyWith(
+      primary: colors.primary,
+      onPrimary: accentScheme?.onPrimary ?? baseScheme.onPrimary,
+      primaryContainer: colors.primarySoft,
+      onPrimaryContainer:
+          accentScheme?.onPrimaryContainer ?? baseScheme.onPrimaryContainer,
+      surface: colors.surface,
+      onSurface: colors.ink,
+      onSurfaceVariant: colors.mutedStrong,
+      outline: colors.line,
+      outlineVariant: colors.line,
+      error: colors.highRed,
+      errorContainer: colors.redSoft,
+    );
 
     final textTheme = _textTheme(
       colors,
@@ -237,7 +347,9 @@ abstract final class QhTheme {
         foregroundColor: colors.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
+        centerTitle:
+            appearance != null &&
+            qhAppearanceCatalog.resolveLayout(appearance)['title'] == 'centre',
         toolbarHeight: QhControl.topBarHeight,
         titleTextStyle: textTheme.headlineMedium,
         surfaceTintColor: Colors.transparent,
@@ -248,7 +360,7 @@ abstract final class QhTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(QhRadii.section),
+          borderRadius: BorderRadius.circular(radius('card', QhRadii.section)),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -260,15 +372,15 @@ abstract final class QhTheme {
         ),
         hintStyle: textTheme.bodyLarge?.copyWith(color: colors.muted),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QhRadii.input),
+          borderRadius: BorderRadius.circular(radius('input', QhRadii.input)),
           borderSide: BorderSide(color: colors.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QhRadii.input),
+          borderRadius: BorderRadius.circular(radius('input', QhRadii.input)),
           borderSide: BorderSide(color: colors.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QhRadii.input),
+          borderRadius: BorderRadius.circular(radius('input', QhRadii.input)),
           borderSide: BorderSide(color: colors.primary, width: 1.5),
         ),
       ),
@@ -276,7 +388,9 @@ abstract final class QhTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, QhControl.minTouch),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(QhRadii.button),
+            borderRadius: BorderRadius.circular(
+              radius('button', QhRadii.button),
+            ),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -285,7 +399,9 @@ abstract final class QhTheme {
         style: TextButton.styleFrom(
           minimumSize: const Size(48, QhControl.minTouch),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(QhRadii.button),
+            borderRadius: BorderRadius.circular(
+              radius('button', QhRadii.button),
+            ),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -295,7 +411,9 @@ abstract final class QhTheme {
           minimumSize: const Size(48, QhControl.minTouch),
           side: BorderSide(color: colors.line),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(QhRadii.button),
+            borderRadius: BorderRadius.circular(
+              radius('button', QhRadii.button),
+            ),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -311,9 +429,9 @@ abstract final class QhTheme {
         modalBackgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(QhRadii.sheet),
+            top: Radius.circular(radius('sheet', QhRadii.sheet)),
           ),
         ),
       ),
@@ -325,16 +443,16 @@ abstract final class QhTheme {
         hoverElevation: 8,
         highlightElevation: 8,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(QhRadii.fab),
+          borderRadius: BorderRadius.circular(radius('fab', QhRadii.fab)),
         ),
       ),
       drawerTheme: DrawerThemeData(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         width: QhControl.drawerWidth,
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.horizontal(
-            right: Radius.circular(QhRadii.drawer),
+            right: Radius.circular(radius('drawer', QhRadii.drawer)),
           ),
         ),
       ),
@@ -342,7 +460,7 @@ abstract final class QhTheme {
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(QhRadii.xl),
+          borderRadius: BorderRadius.circular(radius('dialog', QhRadii.xl)),
         ),
       ),
       menuTheme: MenuThemeData(
@@ -352,7 +470,7 @@ abstract final class QhTheme {
           elevation: const WidgetStatePropertyAll(4),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(QhRadii.menu),
+              borderRadius: BorderRadius.circular(radius('menu', QhRadii.menu)),
             ),
           ),
         ),
@@ -362,7 +480,7 @@ abstract final class QhTheme {
         backgroundColor: colors.ink,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.surface),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(QhRadii.md),
+          borderRadius: BorderRadius.circular(radius('feedback', QhRadii.md)),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -385,6 +503,86 @@ abstract final class QhTheme {
         selectionHandleColor: colors.primary,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.primary),
+    );
+  }
+
+  static ColorScheme _schemeFromPlatform(
+    Map<String, Color> roles,
+    Brightness brightness,
+  ) {
+    Color role(String key, Color fallback) => roles[key] ?? fallback;
+    final base = ColorScheme.fromSeed(
+      seedColor: role('primary', Colors.blue),
+      brightness: brightness,
+    );
+    return base.copyWith(
+      primary: role('primary', base.primary),
+      onPrimary: role('onPrimary', base.onPrimary),
+      primaryContainer: role('primaryContainer', base.primaryContainer),
+      onPrimaryContainer: role('onPrimaryContainer', base.onPrimaryContainer),
+      secondary: role('secondary', base.secondary),
+      onSecondary: role('onSecondary', base.onSecondary),
+      secondaryContainer: role('secondaryContainer', base.secondaryContainer),
+      onSecondaryContainer: role(
+        'onSecondaryContainer',
+        base.onSecondaryContainer,
+      ),
+      tertiary: role('tertiary', base.tertiary),
+      onTertiary: role('onTertiary', base.onTertiary),
+      tertiaryContainer: role('tertiaryContainer', base.tertiaryContainer),
+      onTertiaryContainer: role(
+        'onTertiaryContainer',
+        base.onTertiaryContainer,
+      ),
+      error: role('error', base.error),
+      onError: role('onError', base.onError),
+      errorContainer: role('errorContainer', base.errorContainer),
+      onErrorContainer: role('onErrorContainer', base.onErrorContainer),
+      surface: role('surface', role('background', base.surface)),
+      onSurface: role('onSurface', role('onBackground', base.onSurface)),
+      surfaceContainerHighest: role(
+        'surfaceVariant',
+        base.surfaceContainerHighest,
+      ),
+      onSurfaceVariant: role('onSurfaceVariant', base.onSurfaceVariant),
+      outline: role('outline', base.outline),
+      outlineVariant: role('outlineVariant', base.outlineVariant),
+    );
+  }
+
+  static QhPalette _paletteFromPlatform(
+    ColorScheme scheme,
+    QhPalette brand,
+    ColorScheme? accentScheme,
+  ) {
+    final primary = accentScheme?.primary ?? scheme.primary;
+    final primarySoft =
+        accentScheme?.primaryContainer ?? scheme.primaryContainer;
+    final dark = scheme.brightness == Brightness.dark;
+    final primaryPressed = Color.lerp(
+      primary,
+      Colors.black,
+      dark ? 0.10 : 0.16,
+    )!;
+    return QhPalette(
+      ink: scheme.onSurface,
+      primary: primary,
+      primaryPressed: primaryPressed,
+      primarySoft: primarySoft,
+      canvas: scheme.surface,
+      surface: scheme.surface,
+      muted: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+      mutedStrong: scheme.onSurfaceVariant,
+      line: scheme.outlineVariant,
+      green: scheme.secondary,
+      greenSoft: scheme.secondaryContainer,
+      highRed: scheme.error,
+      redSoft: scheme.errorContainer,
+      amber: scheme.tertiary,
+      amberSoft: scheme.tertiaryContainer,
+      violet: brand.violet,
+      violetSoft: brand.violetSoft,
+      holidayRed: scheme.error,
     );
   }
 

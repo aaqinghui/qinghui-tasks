@@ -1,3 +1,6 @@
+// Authenticated HTTP bridge used by the embedded agent page.
+// Injects the stored API key only for the provider origin that authorized it
+// and enforces request/response size and redirect boundaries.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

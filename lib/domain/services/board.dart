@@ -42,6 +42,39 @@ List<BoardColumn> visibleBoardColumns(List<BoardColumn> configured) {
   ];
 }
 
+/// Matches Android kanbanStatusLabel fallbacks without a configured override.
+String boardColumnLabel(String id) {
+  return switch (id) {
+    '' => '待办',
+    'doing' => '进行中',
+    'short_term' => '短期',
+    'long_term' => '长期',
+    'completed' => '看板已完成',
+    'abandoned' => '放弃',
+    _ => id,
+  };
+}
+
+String resolveBoardColumnLabel(String id, Iterable<BoardColumn> columns) {
+  if (id.isEmpty) return '待办';
+  for (final column in columns) {
+    if (column.id == id) return column.name;
+  }
+  return boardColumnLabel(id);
+}
+
+/// Matches Android kanbanStatusLabel, including the blank default label.
+String kanbanStatusLabel(String status, Iterable<BoardColumn> columns) {
+  if (status.isEmpty) {
+    var doing = '进行中';
+    for (final column in columns) {
+      if (column.id == 'doing') doing = column.name;
+    }
+    return '默认（$doing）';
+  }
+  return resolveBoardColumnLabel(status, columns);
+}
+
 String taskBoardColumnId(Task task) {
   if (task.completed) return 'completed';
   if (task.status == TaskStatus.cancelled) return 'abandoned';
@@ -63,18 +96,10 @@ List<BoardGroup> buildBoardGroups(
     final id = taskBoardColumnId(task);
     var group = byId[id];
     if (group == null) {
-      final name = switch (id) {
-        'doing' => '进行中',
-        'short_term' => '短期',
-        'long_term' => '长期',
-        'completed' => '已完成',
-        'abandoned' => '放弃',
-        _ => id,
-      };
       group = BoardGroup(
         column: BoardColumn(
           id: id,
-          name: id.isEmpty ? '待办' : name,
+          name: resolveBoardColumnLabel(id, columns),
           isFixed: false,
         ),
         tasks: <Task>[],

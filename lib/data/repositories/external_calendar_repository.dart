@@ -1,13 +1,18 @@
+// Local read-only cache for external calendar subscriptions and occurrences.
+// Includes the fetched coverage window so an empty range can be distinguished
+// from a cache miss; nothing here is written into task tables or backups.
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
 import '../database/qh_database.dart';
 
+/// Persists the isolated read-only external calendar cache and its coverage.
 class ExternalCalendarRepository {
   ExternalCalendarRepository(this._database);
 
   final QhDatabase _database;
+  bool _syncing = false;
 
   Database get _db => _database.raw;
 
@@ -37,7 +42,10 @@ class ExternalCalendarRepository {
           (row) => ExternalEvent(
             id: row['id'] as String,
             subscriptionId: row['subscription_id'] as String,
+            calendarId: row['calendar_id'] as String,
             calendarName: row['calendar_name'] as String,
+            uid: row['uid'] as String,
+            recurrenceId: row['recurrence_id'] as String,
             title: row['title'] as String,
             startDate: parseIsoDate(row['start_date'] as String)!,
             endDate: parseIsoDate(row['end_date'] as String)!,
@@ -47,6 +55,11 @@ class ExternalCalendarRepository {
             color: row['color'] as String,
             location: row['location'] as String,
             description: row['description'] as String,
+            timezone: row['timezone'] as String,
+            status: row['status'] as String,
+            url: row['url'] as String,
+            sourceName: row['source_name'] as String,
+            recurring: (row['recurring'] as int) == 1,
           ),
         )
         .toList(growable: false);
@@ -62,9 +75,36 @@ class ExternalCalendarRepository {
         : null;
   }
 
+  bool get syncing => _syncing;
+
+  void setSyncing(bool value) {
+    _syncing = value;
+  }
+
+  ExternalCalendarCoverage? coverage() {
+    final rows = _db.select(
+      'SELECT * FROM external_calendar_coverage WHERE id = 1',
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    final from = parseIsoDate(row['from_date'] as String?);
+    final to = parseIsoDate(row['to_date'] as String?);
+    if (from == null || to == null) return null;
+    return ExternalCalendarCoverage(
+      from: from,
+      to: to,
+      fetchedAt: DateTime.fromMillisecondsSinceEpoch(
+        row['fetched_at'] as int,
+        isUtc: true,
+      ),
+    );
+  }
+
   void replaceCache({
     required List<ExternalCalendarSubscription> subscriptions,
     required List<ExternalEvent> events,
+    DateTime? coverageFrom,
+    DateTime? coverageTo,
   }) {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     _database.transaction(() {
@@ -91,14 +131,19 @@ class ExternalCalendarRepository {
         _db.execute(
           '''
           INSERT OR REPLACE INTO external_events_cache(
-            id, subscription_id, calendar_name, title, start_date, end_date,
-            start_time, end_time, all_day, color, location, description, fetched_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            id, subscription_id, calendar_id, calendar_name, uid,
+            recurrence_id, title, start_date, end_date, start_time, end_time,
+            all_day, color, location, description, timezone, status, url,
+            source_name, recurring, fetched_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''',
           [
             event.id,
             event.subscriptionId,
+            event.calendarId,
             event.calendarName,
+            event.uid,
+            event.recurrenceId,
             event.title,
             isoDate(event.startDate),
             isoDate(event.endDate),
@@ -108,9 +153,31 @@ class ExternalCalendarRepository {
             event.color,
             event.location,
             event.description,
+            event.timezone,
+            event.status,
+            event.url,
+            event.sourceName,
+            event.recurring ? 1 : 0,
             now,
           ],
         );
+      }
+      if (coverageFrom != null && coverageTo != null) {
+        _db.execute(
+          '''
+          INSERT INTO external_calendar_coverage(id, from_date, to_date, fetched_at)
+          VALUES (1, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            from_date = excluded.from_date,
+            to_date = excluded.to_date,
+            fetched_at = excluded.fetched_at
+          ''',
+          [isoDate(coverageFrom), isoDate(coverageTo), now],
+        );
+      } else {
+        // Replacing the cache without a known fetch window invalidates any
+        // previous coverage; an old window must not mark new data as complete.
+        _db.execute('DELETE FROM external_calendar_coverage');
       }
     });
   }
@@ -119,6 +186,24 @@ class ExternalCalendarRepository {
     _database.transaction(() {
       _db.execute('DELETE FROM external_calendar_subscriptions');
       _db.execute('DELETE FROM external_events_cache');
+      _db.execute('DELETE FROM external_calendar_coverage');
     });
+  }
+}
+
+class ExternalCalendarCoverage {
+  const ExternalCalendarCoverage({
+    required this.from,
+    required this.to,
+    required this.fetchedAt,
+  });
+
+  final DateTime from;
+  final DateTime to;
+  final DateTime fetchedAt;
+
+  bool covers(DateTime start, DateTime end) {
+    return !dateOnly(from).isAfter(dateOnly(start)) &&
+        !dateOnly(to).isBefore(dateOnly(end));
   }
 }

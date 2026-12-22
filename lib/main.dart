@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,6 +11,7 @@ import 'application/task_controller.dart';
 import 'data/database/qh_database.dart';
 import 'design/generated/qh_tokens.dart';
 import 'design/qh_theme.dart';
+import 'domain/services/system_timezone.dart';
 import 'platform/native_surfaces.dart';
 
 Future<void> main() async {
@@ -45,6 +46,7 @@ Future<void> main() async {
     );
     return;
   }
+  configureSystemTimezone(await readSystemTimezone());
   final systemAccentColor = await readSystemAccentColor();
   runApp(
     ProviderScope(

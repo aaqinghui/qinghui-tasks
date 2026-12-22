@@ -1,3 +1,6 @@
+// Pure lunar-date conversion over the generated lunar calendar table.
+// Supports yearly lunar repeats and date labels without platform clock APIs.
+// No platform or Flutter dependencies are allowed in this domain module.
 import '../generated/lunar_calendar_data.dart';
 
 class LunarDate {

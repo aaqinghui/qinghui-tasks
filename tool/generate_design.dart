@@ -3,6 +3,8 @@ import 'dart:io';
 
 const _sourcePath = 'design/tokens.json';
 const _outputPath = 'lib/design/generated/qh_tokens.dart';
+const _appearanceSourcePath = 'design/layout-v2.json';
+const _appearanceOutputPath = 'lib/design/generated/qh_appearance_catalog.dart';
 
 void main(List<String> args) {
   final check = args.contains('--check');
@@ -16,7 +18,18 @@ void main(List<String> args) {
   final tokens =
       jsonDecode(sourceFile.readAsStringSync()) as Map<String, dynamic>;
   final generated = _render(tokens);
+  final appearanceSource = File(_appearanceSourcePath);
+  if (!appearanceSource.existsSync()) {
+    stderr.writeln('Missing $_appearanceSourcePath');
+    exitCode = 1;
+    return;
+  }
+  final appearanceGenerated = _renderAppearance(
+    tokens,
+    appearanceSource.readAsStringSync(),
+  );
   final outputFile = File(_outputPath);
+  final appearanceOutputFile = File(_appearanceOutputPath);
 
   if (check) {
     if (!outputFile.existsSync() ||
@@ -26,18 +39,28 @@ void main(List<String> args) {
       );
       exitCode = 1;
     }
+    if (!appearanceOutputFile.existsSync() ||
+        appearanceOutputFile.readAsStringSync() != appearanceGenerated) {
+      stderr.writeln(
+        '$_appearanceOutputPath is out of date. '
+        'Run dart run tool/generate_design.dart.',
+      );
+      exitCode = 1;
+    }
     return;
   }
 
   outputFile.parent.createSync(recursive: true);
   outputFile.writeAsStringSync(generated);
+  appearanceOutputFile.parent.createSync(recursive: true);
+  appearanceOutputFile.writeAsStringSync(appearanceGenerated);
 }
 
 String _render(Map<String, dynamic> tokens) {
   final buffer = StringBuffer()
     ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND.')
     ..writeln('// Source: $_sourcePath')
-    ..writeln("import 'package:flutter/material.dart';")
+    ..writeln("import 'package:qinghui_tasks/design/material.dart';")
     ..writeln()
     ..writeln('abstract final class QhColors {');
 
@@ -113,6 +136,39 @@ String _render(Map<String, dynamic> tokens) {
       ..writeln('  static const int ${entry.key}Weight = ${value['weight']};');
   }
   buffer.writeln('}');
+  return buffer.toString();
+}
+
+String _renderAppearance(Map<String, dynamic> tokens, String layoutSource) {
+  final appearance = tokens['appearanceV2'] as Map<String, dynamic>;
+  final radii = appearance['roleRadius'] as Map<String, dynamic>;
+  final gaps = appearance['rhythmGap'] as Map<String, dynamic>;
+  final buffer = StringBuffer()
+    ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND.')
+    ..writeln('// Sources: $_appearanceSourcePath, $_sourcePath')
+    ..writeln()
+    ..writeln("const String qhAppearanceLayoutV2Json = r'''")
+    ..write(layoutSource.trimRight())
+    ..writeln()
+    ..writeln("''';")
+    ..writeln()
+    ..writeln(
+      'const int qhAppearanceCompactRadiusReduction = '
+      '${appearance['compactRadiusReduction']};',
+    )
+    ..writeln()
+    ..writeln('const Map<String, int> qhAppearanceRoleRadius = {');
+  for (final entry in radii.entries) {
+    buffer.writeln("  '${entry.key}': ${entry.value},");
+  }
+  buffer
+    ..writeln('};')
+    ..writeln()
+    ..writeln('const Map<String, int> qhAppearanceRhythmGap = {');
+  for (final entry in gaps.entries) {
+    buffer.writeln("  '${entry.key}': ${entry.value},");
+  }
+  buffer.writeln('};');
   return buffer.toString();
 }
 

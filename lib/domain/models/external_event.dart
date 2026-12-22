@@ -1,3 +1,6 @@
+// Read-only external calendar occurrence projected from the isolated cache.
+// It is never a task entity and never enters task tables, backups or sync logs.
+/// One read-only external calendar occurrence cached outside task storage.
 class ExternalEvent {
   const ExternalEvent({
     required this.id,
@@ -12,6 +15,14 @@ class ExternalEvent {
     this.color = '#7B6DD8',
     this.location = '',
     this.description = '',
+    this.calendarId = '',
+    this.uid = '',
+    this.recurrenceId = '',
+    this.timezone = '',
+    this.status = '',
+    this.url = '',
+    this.sourceName = '',
+    this.recurring = false,
   });
 
   final String id;
@@ -26,6 +37,14 @@ class ExternalEvent {
   final String color;
   final String location;
   final String description;
+  final String calendarId;
+  final String uid;
+  final String recurrenceId;
+  final String timezone;
+  final String status;
+  final String url;
+  final String sourceName;
+  final bool recurring;
 
   bool covers(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);

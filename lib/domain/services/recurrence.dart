@@ -1,13 +1,20 @@
+// Pure recurrence projection used by task lists, calendar, matrix and reminders.
+// Windows are scanned from the series anchor for count limits, while unlimited
+// rules may start at the window edge. Date/time rules mirror behavior-vectors.json
+// and the Android TaskRecurrence implementation.
 import 'dart:math' as math;
 
 import '../models/task.dart';
+import 'generated/qh_control_policy.dart';
 import 'local_date.dart';
 import 'lunar_calendar.dart';
 import 'task_definition.dart';
 
+/// Projects repeating series into concrete occurrences for a date window.
 abstract final class RecurrenceProjector {
-  static const _repeatMaxScannedDays = 3660;
-  static const _repeatCountMaxScannedDays = 100000;
+  static const _repeatMaxScannedDays = QhControlPolicy.repeatMaxScannedDays;
+  static const _repeatCountMaxScannedDays =
+      QhControlPolicy.repeatCountMaxScannedDays;
 
   static List<Task> projectRange(
     Iterable<Task> tasks, {
@@ -15,6 +22,7 @@ abstract final class RecurrenceProjector {
     required DateTime end,
     int maxPerTask = 100000,
     DateTime? matrixNextAfter,
+    bool occurrencesStartInRange = false,
   }) {
     final rangeStart = dateOnly(start);
     final rangeEnd = dateOnly(end);
@@ -49,6 +57,7 @@ abstract final class RecurrenceProjector {
           rangeEnd: rangeEnd,
           maxInstances: maxPerTask,
           matrixNextAfter: matrixCutoff,
+          occurrencesStartInRange: occurrencesStartInRange,
         ),
       );
     }
@@ -62,6 +71,7 @@ abstract final class RecurrenceProjector {
     required DateTime rangeEnd,
     required int maxInstances,
     DateTime? matrixNextAfter,
+    required bool occurrencesStartInRange,
   }) {
     final until = _repeatLastDate(task);
     final last = until != null && until.isBefore(rangeEnd) ? until : rangeEnd;
@@ -80,6 +90,8 @@ abstract final class RecurrenceProjector {
         : _calendarDayDifference(anchor, rawSeriesEnd);
     var cursor = scansFromSeriesStart || !anchor.isBefore(rangeStart)
         ? anchor
+        : occurrencesStartInRange
+        ? rangeStart
         : addCalendarDays(rangeStart, -spanDays);
     if (cursor.isBefore(anchor)) cursor = anchor;
     final maxScannedDays = scansFromSeriesStart || matrixNextAfter != null
@@ -116,8 +128,12 @@ abstract final class RecurrenceProjector {
               final spanEnd = projectedEnd.isBefore(effective)
                   ? effective
                   : projectedEnd;
-              if (!spanEnd.isBefore(rangeStart) &&
-                  !effective.isAfter(rangeEnd)) {
+              final overlaps = occurrencesStartInRange
+                  ? !effective.isBefore(rangeStart) &&
+                        !effective.isAfter(rangeEnd)
+                  : !spanEnd.isBefore(rangeStart) &&
+                        !effective.isAfter(rangeEnd);
+              if (overlaps) {
                 results.add(projected);
                 if (matrixNextAfter != null &&
                     cursor.isAfter(matrixNextAfter) &&
@@ -181,7 +197,9 @@ abstract final class RecurrenceProjector {
       final spanEnd = projectedEnd.isBefore(effective)
           ? effective
           : projectedEnd;
-      if (spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
+      if (occurrencesStartInRange
+          ? effective.isBefore(rangeStart) || effective.isAfter(rangeEnd)
+          : spanEnd.isBefore(rangeStart) || effective.isAfter(rangeEnd)) {
         continue;
       }
       results.add(projected);
@@ -341,6 +359,8 @@ abstract final class RecurrenceProjector {
     final kanban = override['kanbanStatus'] is String
         ? override['kanbanStatus'] as String
         : null;
+    final inheritedCancelled =
+        kanban == null && task.status == TaskStatus.cancelled;
     return task.copyWith(
       dueDate: occurrence,
       title: override['title'] is String ? override['title'] as String : null,
@@ -365,7 +385,7 @@ abstract final class RecurrenceProjector {
       kanbanColumnId: kanban == 'abandoned' || kanban == 'completed'
           ? ''
           : kanban ?? task.kanbanColumnId,
-      status: kanban == 'abandoned'
+      status: kanban == 'abandoned' || inheritedCancelled
           ? TaskStatus.cancelled
           : completed
           ? TaskStatus.completed
@@ -512,12 +532,14 @@ abstract final class RecurrenceProjector {
           config['ebbinghausPattern'],
         ).where((day) => day >= 0).toSet();
         final pattern =
-            (configured.isEmpty ? const [1, 2, 4, 7, 15] : configured.toList())
+            (configured.isEmpty
+                  ? QhControlPolicy.repeatEbbinghausPattern
+                  : configured.toList())
               ..sort();
         final maxPattern = pattern.isEmpty ? 0 : pattern.last;
         final step = config['interval'] is int
             ? math.max(1, config['interval'] as int)
-            : 15;
+            : QhControlPolicy.repeatEbbinghausIntervalDays;
         return days == 0 ||
             pattern.contains(days) ||
             (days > maxPattern && (days - maxPattern) % step == 0);
@@ -585,12 +607,12 @@ abstract final class RecurrenceProjector {
     final rawMonth = config['lunarMonth'];
     final rawDay = config['lunarDay'];
     final rawLeap = config['lunarLeap'];
-    final month = rawMonth is int && rawMonth >= 1 && rawMonth <= 12
-        ? rawMonth
-        : anchorLunar.month;
-    final day = rawDay is int && rawDay >= 1 && rawDay <= 30
-        ? rawDay
-        : anchorLunar.day;
+    if (rawMonth is! int || rawDay is! int) return false;
+    if (rawMonth < 1 || rawMonth > 12 || rawDay < 1 || rawDay > 30) {
+      return false;
+    }
+    final month = rawMonth;
+    final day = rawDay;
     final leap = rawLeap is bool ? rawLeap : anchorLunar.isLeapMonth;
     final yearDiff = candidate.year - anchorLunar.year;
     if (yearDiff < 0 || yearDiff % interval != 0) return false;

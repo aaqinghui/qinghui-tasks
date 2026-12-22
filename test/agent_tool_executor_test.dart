@@ -6,6 +6,8 @@ import 'package:qinghui_tasks/data/repositories/external_calendar_repository.dar
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/agent.dart';
 import 'package:qinghui_tasks/domain/models/external_event.dart';
+import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/services/system_timezone.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
 
 void main() {
@@ -366,6 +368,8 @@ void main() {
           allDay: false,
         ),
       ],
+      coverageFrom: DateTime(2026, 12, 1),
+      coverageTo: DateTime(2027, 1, 1),
     );
     final executor = AgentToolExecutor(
       repository: repository,
@@ -385,6 +389,8 @@ void main() {
     expect(events.single['id'], 'external::event-1');
     expect(events.single['readOnly'], isTrue);
     expect((list['external'] as Map)['status'], 'ok');
+    expect(list['warnings'], isEmpty);
+    expect((list['external'] as Map).containsKey('warnings'), isFalse);
 
     final event = executor.execute(
       name: 'task_get',
@@ -441,7 +447,7 @@ void main() {
       expect(needsApproval['code'], 'APPROVAL_REQUIRED');
       expect(writes, 0);
 
-      gate.approve('op-1');
+      gate.approve('op-1', name: 'task_create', arguments: const {});
       final allowed = gate.call(
         enabledTools: AgentToolCatalog.names,
         name: 'task_create',
@@ -625,13 +631,13 @@ void main() {
       7,
       15,
     ]);
-    expect(repeatTask['version'], 2);
+    expect(repeatTask['version'], 1);
 
     final updated = executor.execute(
       name: 'task_update',
       arguments: {
         'taskId': repeatTask['id'],
-        'expectedVersion': 2,
+        'expectedVersion': 1,
         'patch': const {
           'dueTime': '10:30',
           'timezone': 'Asia/Shanghai',
@@ -668,7 +674,7 @@ void main() {
       name: 'task_update',
       arguments: {
         'taskId': repeatTask['id'],
-        'expectedVersion': 3,
+        'expectedVersion': 2,
         'patch': const {
           'repeat': {'enabled': false},
         },
@@ -925,4 +931,245 @@ void main() {
       ),
     );
   });
+
+  test('rejects invalid IANA timezones before writing the queue', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final executor = AgentToolExecutor(
+      repository: repository,
+      externalCalendars: ExternalCalendarRepository(database),
+    );
+    expect(
+      () => executor.execute(
+        name: 'task_create',
+        arguments: const {'title': '不存在时区', 'timezone': 'Invalid/Place'},
+        operationId: 'invalid-zone',
+      ),
+      throwsA(
+        isA<AgentToolException>().having(
+          (error) => error.code,
+          'code',
+          'INVALID_ARGUMENT',
+        ),
+      ),
+    );
+    expect(repository.pendingMutations(), isEmpty);
+  });
+
+  test('approval binds tool, normalized arguments and write-space scope', () {
+    final gate = AgentToolGate();
+    const scope = AgentApprovalScope(
+      dataSpaceKey: 'workspace-a',
+      writerGeneration: 2,
+    );
+    gate.approve(
+      'op-bound',
+      name: 'task_update',
+      arguments: const {
+        'taskId': 'task-1',
+        'expectedVersion': 3,
+        'patch': {'title': '已确认'},
+      },
+      scope: scope,
+    );
+    expect(
+      gate.call(
+        enabledTools: AgentToolCatalog.names,
+        name: 'task_update',
+        arguments: const {
+          'patch': {'title': '已确认'},
+          'expectedVersion': 3,
+          'taskId': 'task-1',
+        },
+        operationId: 'op-bound',
+        invoke: () => {'id': 'task-1'},
+        scope: scope,
+      )['ok'],
+      isTrue,
+    );
+
+    gate.approve(
+      'op-mismatch',
+      name: 'task_update',
+      arguments: const {
+        'taskId': 'task-1',
+        'expectedVersion': 3,
+        'patch': {'title': '已确认'},
+      },
+      scope: scope,
+    );
+    final mismatch = gate.call(
+      enabledTools: AgentToolCatalog.names,
+      name: 'task_update',
+      arguments: const {
+        'taskId': 'task-1',
+        'expectedVersion': 3,
+        'patch': {'title': '被篡改'},
+      },
+      operationId: 'op-mismatch',
+      invoke: () => {'id': 'task-1'},
+      scope: scope,
+    );
+    expect(mismatch['code'], 'APPROVAL_MISMATCH');
+
+    gate.approve(
+      'op-stale-scope',
+      name: 'task_update',
+      arguments: const {'taskId': 'task-1', 'expectedVersion': 3},
+      scope: scope,
+    );
+    final stale = gate.call(
+      enabledTools: AgentToolCatalog.names,
+      name: 'task_update',
+      arguments: const {'taskId': 'task-1', 'expectedVersion': 3},
+      operationId: 'op-stale-scope',
+      invoke: () => {'id': 'task-1'},
+      scope: const AgentApprovalScope(
+        dataSpaceKey: 'workspace-a',
+        writerGeneration: 3,
+      ),
+    );
+    expect(stale['code'], 'APPROVAL_MISMATCH');
+  });
+
+  test('task_list reports cache_miss outside the covered external window', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final external = ExternalCalendarRepository(database);
+    external.replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 'sub-1',
+          kind: 'ics',
+          name: '团队日历',
+          color: '#5479D4',
+          enabled: true,
+        ),
+      ],
+      events: [
+        ExternalEvent(
+          id: 'event-1',
+          subscriptionId: 'sub-1',
+          calendarName: '团队日历',
+          title: '设计评审',
+          startDate: DateTime(2026, 12, 20),
+          endDate: DateTime(2026, 12, 20),
+        ),
+      ],
+      coverageFrom: DateTime(2025, 1, 1),
+      coverageTo: DateTime(2027, 12, 31),
+    );
+    final executor = AgentToolExecutor(
+      repository: TaskRepository(database),
+      externalCalendars: external,
+      clock: () => DateTime(2026, 12, 19, 10),
+    );
+    final outside = executor.execute(
+      name: 'task_list',
+      arguments: const {'from': '2035-01-01', 'to': '2035-01-02'},
+      operationId: 'outside-cache',
+    );
+    expect((outside['external'] as Map)['status'], 'cache_miss');
+    expect((outside['external'] as Map)['available'], isFalse);
+    expect(outside['warnings'], isNotEmpty);
+    expect((outside['external'] as Map).containsKey('warnings'), isFalse);
+
+    final inside = executor.execute(
+      name: 'task_list',
+      arguments: const {'from': '2026-06-01', 'to': '2026-06-07'},
+      operationId: 'inside-cache',
+    );
+    expect((inside['external'] as Map)['status'], 'ok');
+  });
+
+  test(
+    'task_list validates limits, filters end dates and ignores disabled calendars',
+    () {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      repository.createTask(const TaskDraft(title: '只有结束日期'));
+      final endDateOnly = repository.listActive().single;
+      repository.saveTask(
+        endDateOnly.copyWith(dueDate: null, endDate: DateTime(2026, 12, 20)),
+      );
+      final external = ExternalCalendarRepository(database);
+      external.replaceCache(
+        subscriptions: const [
+          ExternalCalendarSubscription(
+            id: 'disabled',
+            kind: 'ics',
+            name: '停用日历',
+            color: '#5479D4',
+            enabled: false,
+          ),
+        ],
+        events: [
+          ExternalEvent(
+            id: 'disabled-event',
+            subscriptionId: 'disabled',
+            calendarName: '停用日历',
+            title: '不应出现',
+            startDate: DateTime(2026, 12, 20),
+            endDate: DateTime(2026, 12, 20),
+          ),
+        ],
+        coverageFrom: DateTime(2026, 1, 1),
+        coverageTo: DateTime(2026, 12, 31),
+      );
+      final executor = AgentToolExecutor(
+        repository: repository,
+        externalCalendars: external,
+        clock: () => DateTime(2026, 12, 19, 10),
+      );
+
+      final byEndDate = executor.execute(
+        name: 'task_list',
+        arguments: const {'from': '2026-12-20', 'to': '2026-12-20'},
+        operationId: 'end-date-filter',
+      );
+      expect(byEndDate['tasks'], hasLength(1));
+      expect(byEndDate['externalEvents'], isEmpty);
+      expect((byEndDate['external'] as Map)['status'], 'not_configured');
+
+      for (final limit in const [0, 1001, 1.5]) {
+        expect(
+          () => executor.execute(
+            name: 'task_list',
+            arguments: {'limit': limit},
+            operationId: 'bad-limit-$limit',
+          ),
+          throwsA(
+            isA<AgentToolException>().having(
+              (error) => error.code,
+              'code',
+              'INVALID_ARGUMENT',
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'current_time and runtime configuration use the platform IANA timezone',
+    () {
+      addTearDown(resetSystemTimezoneForTesting);
+      configureSystemTimezone('America/New_York');
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final executor = AgentToolExecutor(
+        repository: TaskRepository(database),
+        externalCalendars: ExternalCalendarRepository(database),
+        clock: () => DateTime(2026, 12, 19, 10),
+      );
+      final result = executor.execute(
+        name: 'current_time',
+        arguments: const {},
+        operationId: 'current-time-zone',
+      );
+      expect(result['timezone'], 'America/New_York');
+    },
+  );
 }

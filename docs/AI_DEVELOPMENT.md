@@ -9,6 +9,8 @@
   - `qinghui-ui-parity`：从 Android 入口追到状态和返回。
   - `qinghui-review-gate`：功能收口前做只读反查。
 - `scripts/bootstrap.sh` 获取锁定依赖，可选运行 `dart run tool/generate_design.dart`；`scripts/check.sh` 运行生成物检查、格式、分析和测试。
+- 共享规则生成：`tool/generate_control_policy.dart`（控制策略）、`tool/generate_interaction_rules.dart`（142 项交互规则）和设计/农历生成器都必须通过 `--check`；测试完整性、隐私、文件预算和注释另有独立脚本。
+- 新任务用 `python3 tools/agent_worktree.py start "<type>/<slug>"` 在仓库同级 `../worktree/<repo>/<slug>` 创建独立 worktree，`main` 只用于合并发布；分支不用 `codex/` 前缀，见 [BRANCHING.md](BRANCHING.md)。
 - `design/parity/*.json` 与 `docs/reference/legacy/` 是上游项目迁入的独立验收预言。
 
 MCP 的设备列表、启动应用和截屏工具默认不用。读取上游截图或源码不等于真机验收。
@@ -20,6 +22,12 @@ MCP 的设备列表、启动应用和截屏工具默认不用。读取上游截�
 3. 先让测试或行为向量失败，再实现最小生产路径。
 4. AI 运行格式化、分析、单测和相关 Widget 测试；数据变化另跑真实驱动与迁移测试。
 5. 负责人检查差异和测试是否真的覆盖入口。设备权限、输入法、系统提醒、后台和卡片留作单独证据。
+
+## 注释与职责约束
+
+- 英文注释只写原因、约束和契约；超过 400 行或承担同步/迁移/跨端/原生/Agent 契约的文件写 3–6 行文件头。
+- 公共模型、Repository、同步客户端、助手工具与原生桥接的公共入口写 `///` 文档注释。
+- 单文件以 800 行为约束；存量超限文件登记在 `tool/file_size_budgets.json`，只能逐步拆小。
 
 ## 上游仓库参照
 

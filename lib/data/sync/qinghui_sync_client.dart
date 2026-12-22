@@ -1,89 +1,22 @@
+// HTTP transport for login, pull, push, metadata and organizer sync.
+// Validates every ordered response before the repository commits a cursor.
+// Base-version-zero creates use the create-only sentinel; conflicts, permanent
+// rejections and missing receipts remain distinct typed failures.
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../../domain/services/generated/qh_control_policy.dart';
+
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
 import 'sync_pull_validation.dart';
+import 'sync_protocol.dart';
 
-class SyncAuthSession {
-  const SyncAuthSession({
-    required this.token,
-    required this.workspaceId,
-    required this.revision,
-    required this.email,
-  });
+export 'sync_protocol.dart';
 
-  final String token;
-  final String workspaceId;
-  final int revision;
-  final String email;
-}
-
-class SyncPullPage {
-  const SyncPullPage({
-    required this.changes,
-    required this.revision,
-    required this.hasMore,
-  });
-
-  final List<Map<String, dynamic>> changes;
-  final int revision;
-  final bool hasMore;
-}
-
-class SyncPushResult {
-  const SyncPushResult({
-    required this.revision,
-    required this.accepted,
-    required this.duplicates,
-    this.entity,
-    this.entities = const [],
-  });
-
-  final int revision;
-  final List<String> accepted;
-  final List<String> duplicates;
-  final Map<String, dynamic>? entity;
-  final List<Map<String, dynamic>> entities;
-}
-
-class SyncMetadataSnapshot {
-  const SyncMetadataSnapshot({
-    required this.revision,
-    required this.categoryWrites,
-    required this.raw,
-  });
-
-  final int revision;
-  final bool categoryWrites;
-  final Map<String, dynamic> raw;
-}
-
-class SyncConflictException implements Exception {
-  const SyncConflictException({
-    required this.revision,
-    required this.conflicts,
-  });
-
-  final int revision;
-  final List<Map<String, dynamic>> conflicts;
-
-  @override
-  String toString() => '有 ${conflicts.length} 个同步冲突等待处理';
-}
-
-class SyncApiException implements Exception {
-  const SyncApiException(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
-}
-
+/// Typed HTTP client for the server sync protocol.
 class QinghuiSyncClient {
   QinghuiSyncClient({http.Client? client}) : _client = client ?? http.Client();
 
@@ -151,7 +84,11 @@ class QinghuiSyncClient {
     final base = normalizeServerUrl(serverUrl);
     final response = await _post(
       Uri.parse('$base/v1/sync/pull'),
-      {'sinceRevision': sinceRevision, 'deviceId': deviceId, 'limit': 200},
+      {
+        'sinceRevision': sinceRevision,
+        'deviceId': deviceId,
+        'limit': QhControlPolicy.syncPullLimit,
+      },
       token: token,
       deviceId: deviceId,
     );
@@ -187,7 +124,7 @@ class QinghuiSyncClient {
               'entityType': row['entity_type'],
               'entityId': row['entity_id'],
               'op': row['operation'],
-              'baseVersion': row['base_version'],
+              'baseVersion': SyncProtocol.wireBaseVersion(row),
               'entity': jsonDecode(row['payload'] as String),
             },
           )
@@ -201,15 +138,43 @@ class QinghuiSyncClient {
       allowConflict: true,
     );
     if (response['error'] is Map) {
-      final conflicts = response['conflicts'];
+      final error = response['error'] as Map;
+      if (error['code'] != 'CONFLICT') {
+        throw SyncApiException(
+          error['message'] as String? ?? '任务同步失败',
+          statusCode: 409,
+          code: error['code'] as String?,
+        );
+      }
+      final rawConflicts = response['conflicts'];
+      if (rawConflicts is! List || rawConflicts.isEmpty) {
+        throw const SyncApiException('冲突回执不完整，请保留待发送队列后重试');
+      }
+      final expectedByMutation = {
+        for (final mutation in mutations)
+          mutation['mutation_id'] as String: mutation['entity_id'] as String,
+      };
+      final conflicts = <Map<String, dynamic>>[];
+      for (final rawConflict in rawConflicts) {
+        if (rawConflict is! Map) {
+          throw const SyncApiException('冲突回执不完整，请保留待发送队列后重试');
+        }
+        final conflict = Map<String, dynamic>.from(rawConflict);
+        final mutationId = conflict['mutationId'];
+        final entityId = conflict['entityId'];
+        final serverEntity = conflict['serverEntity'];
+        if (mutationId is! String ||
+            expectedByMutation[mutationId] == null ||
+            entityId != expectedByMutation[mutationId] ||
+            serverEntity is! Map ||
+            serverEntity['id'] != entityId) {
+          throw const SyncApiException('冲突回执与待发送队列不匹配，请重试');
+        }
+        conflicts.add(conflict);
+      }
       throw SyncConflictException(
         revision: response['revision'] as int? ?? baseRevision,
-        conflicts: conflicts is List
-            ? conflicts
-                  .whereType<Map>()
-                  .map((value) => Map<String, dynamic>.from(value))
-                  .toList(growable: false)
-            : const [],
+        conflicts: conflicts,
       );
     }
     final rawRevision = response['revision'];
@@ -235,7 +200,9 @@ class QinghuiSyncClient {
     for (var index = 0; index < mutations.length; index++) {
       final rawEntity = rawEntities[index];
       if (rawEntity is! Map ||
-          rawEntity['id'] != mutations[index]['entity_id']) {
+          rawEntity['id'] != mutations[index]['entity_id'] ||
+          rawEntity['version'] is! num ||
+          (rawEntity['version'] as num) <= 0) {
         throw const SyncApiException('同步回执顺序不匹配，请保留待发送队列后重试');
       }
       entities.add(Map<String, dynamic>.from(rawEntity));
@@ -559,10 +526,13 @@ class QinghuiSyncClient {
         ExternalEvent(
           id: data['id'] as String? ?? '',
           subscriptionId: data['subscriptionId'] as String? ?? '',
+          calendarId: data['calendarId'] as String? ?? '',
           calendarName:
               data['calendarName'] as String? ??
               data['sourceName'] as String? ??
               '外部日历',
+          uid: data['uid'] as String? ?? '',
+          recurrenceId: data['recurrenceId'] as String? ?? '',
           title: data['title'] as String? ?? '未命名日程',
           startDate: start,
           endDate: end.isBefore(start) ? start : end,
@@ -572,6 +542,11 @@ class QinghuiSyncClient {
           color: data['calendarColor'] as String? ?? '#7B6DD8',
           location: data['location'] as String? ?? '',
           description: data['description'] as String? ?? '',
+          timezone: data['timezone'] as String? ?? '',
+          status: data['status'] as String? ?? '',
+          url: data['url'] as String? ?? '',
+          sourceName: data['sourceName'] as String? ?? '',
+          recurring: data['recurring'] == true,
         ),
       );
     }
@@ -610,7 +585,11 @@ class QinghuiSyncClient {
       final message = error is Map
           ? error['message'] as String? ?? '同步请求失败'
           : '服务器返回 ${response.statusCode}';
-      throw SyncApiException(message, statusCode: response.statusCode);
+      throw SyncApiException(
+        message,
+        statusCode: response.statusCode,
+        code: error is Map ? error['code'] as String? : null,
+      );
     } on SyncApiException {
       rethrow;
     } on SocketException {
@@ -658,7 +637,11 @@ class QinghuiSyncClient {
       final message = error is Map
           ? error['message'] as String? ?? '同步请求失败'
           : '服务器返回 ${response.statusCode}';
-      throw SyncApiException(message, statusCode: response.statusCode);
+      throw SyncApiException(
+        message,
+        statusCode: response.statusCode,
+        code: error is Map ? error['code'] as String? : null,
+      );
     } on SyncApiException {
       rethrow;
     } on SocketException {
@@ -698,6 +681,7 @@ class QinghuiSyncClient {
             ? error['message'] as String? ?? '请求失败'
             : '服务器返回 ${response.statusCode}',
         statusCode: response.statusCode,
+        code: error is Map ? error['code'] as String? : null,
       );
     } on SyncApiException {
       rethrow;
@@ -746,6 +730,7 @@ class QinghuiSyncClient {
             ? error['message'] as String? ?? '请求失败'
             : '服务器返回 ${response.statusCode}',
         statusCode: response.statusCode,
+        code: error is Map ? error['code'] as String? : null,
       );
     } on SyncApiException {
       rethrow;

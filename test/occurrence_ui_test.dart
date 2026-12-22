@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
+import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -148,4 +149,129 @@ void main() {
       expect(projected.dueTimeMinutes, isNull);
     },
   );
+  testWidgets('repeat occurrence row exposes the skip menu at row end', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '行尾菜单任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: today,
+      ),
+    );
+    await _pumpApp(tester, database);
+    expect(find.byTooltip('重复任务操作'), findsOneWidget);
+    await tester.tap(find.byTooltip('重复任务操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('跳过本次'), findsOneWidget);
+    await tester.tap(find.text('跳过本次'));
+    await tester.pumpAndSettle();
+    final stored = repository.findById(series.id)!;
+    final instances = stored.repeatConfig['instances'] as Map;
+    expect((instances[isoDate(today)] as Map)['deleted'], isTrue);
+  });
+
+  testWidgets('skip undo keeps a rescheduled instance date', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    final series = repository.createTask(
+      TaskDraft(
+        title: '改期跳过任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    final rescheduled = repository.rescheduleTasksWithUndo([
+      (id: series.id, occurrenceDate: isoDate(today)),
+    ], tomorrow);
+    expect(rescheduled.changed, 1);
+
+    await _pumpApp(tester, database);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    container
+        .read(taskLocationProvider.notifier)
+        .select(const TaskLocation.upcoming());
+    await tester.pumpAndSettle();
+
+    final row = find.byKey(ValueKey('task-row-${series.id}-${isoDate(today)}'));
+    expect(row, findsOneWidget);
+    final menu = find.descendant(of: row, matching: find.byTooltip('重复任务操作'));
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跳过本次'));
+    await tester.pumpAndSettle();
+    var stored = repository.findById(series.id)!;
+    var instance =
+        (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(instance['deleted'], isTrue);
+    expect(instance['date'], isoDate(tomorrow));
+    expect(find.text('撤销'), findsOneWidget);
+
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    stored = repository.findById(series.id)!;
+    instance = (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(instance['deleted'], isNull);
+    expect(instance['date'], isoDate(tomorrow));
+    final projected = RecurrenceProjector.occurrenceAt(stored, today);
+    expect(projected, isNotNull);
+    expect(projected!.dueDate, tomorrow);
+  });
+
+  testWidgets('restoring a skipped rescheduled instance keeps its date', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    final series = repository.createTask(
+      TaskDraft(
+        title: '已改期跳过',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    repository.rescheduleTasksWithUndo([
+      (id: series.id, occurrenceDate: isoDate(today)),
+    ], tomorrow);
+    repository.setOccurrenceOverride(series.id, isoDate(today), {
+      'deleted': true,
+    });
+
+    await _pumpApp(tester, database);
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('所有任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('已改期跳过'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('更多属性'));
+    await tester.pumpAndSettle();
+    expect(find.text('已跳过 ${isoDate(today)}'), findsOneWidget);
+    await tester.tap(find.text('恢复本次'));
+    await tester.pumpAndSettle();
+
+    final stored = repository.findById(series.id)!;
+    final instance =
+        (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(instance['deleted'], isNull);
+    expect(instance['date'], isoDate(tomorrow));
+    expect(RecurrenceProjector.occurrenceAt(stored, today)?.dueDate, tomorrow);
+  });
 }

@@ -2,9 +2,10 @@
 
 ## 默认门禁
 
-`./scripts/check.sh` 会校验固定工具链、拉取并校验固定版本的 Pi 运行时包、检查设计令牌与
-农历生成物、校验分平台验收表与注册表的精确覆盖、检查格式和静态分析、运行全部主机测试，
-最后检查隐私路径。
+`./scripts/check.sh` 会校验固定工具链、拉取并校验固定版本的 Pi 运行时包、检查设计令牌、
+控制策略、交互规则与农历生成物、校验分平台验收表与注册表的精确覆盖、检查测试完整性
+（数量/断言/向量不得缩水、不得跳过）、检查格式和静态分析、运行全部主机测试，最后检查
+隐私路径、文件大小预算和注释约束。
 
 两份锁文件中的 hosted URL 统一为 `https://pub.dev`。使用镜像环境运行包命令后若看到
 `pub.flutter-io.cn` 差异，不要提交该噪声；`check.sh` 和 `check-ohos.sh` 会恢复锁文件。
@@ -16,11 +17,15 @@
 3. Widget 测试：Android 参照布局、输入、点击、拖拽、返回、弹层、菜单、语义树、深色和 200% 字号。当前覆盖快速录入、日历时间轴重叠/全天/空白时段/滚动、周网格与周列表、三日窗口锚点、重复实例动作与恢复、外部日历时间轴只读展示、手动上移下移、清单管理与归档任务编辑、日历筛选、子页面导航和深链入口。
 4. 助手测试：HTTP/SSE 桥（认证头替换、Gemini 托管查询参数、分块顺序、超时/错误脱敏）、24 工具执行与幂等账本、任务字段与重复/全天语义、标签归属、批量部分成功、审批一次性 token 与会话归属过滤、多提供商档案及独立 Key/端点绑定（端点标记先于新 Key 写入、写入失败撤销可信状态、缺失端点标记 fail-closed）、全新安装空档案、无本地模型刷新远端目录、旧单配置与提示词迁移及持久重试、工作区会话隔离、删除会话墓碑重开保护、打开与手动新会话切换门禁、WebView 存储丢失后的 SQLite 快照回退、宿主端点连通性探测与离线自动重探、提示词库 CRUD、自定义系统提示词变量校验、模型目录错误隔离、Markdown AST 渲染、业务结果卡、审批二次确认及 200% 字号设置页。
 5. 交接测试：`tool/handoff_check.dart` 的 `backup` 摘要、完整性计数、`compare` 零差异与新增差异、用法错误及损坏备份退出码。
-6. 协议测试：使用 `docs/reference/legacy/testdata/` 的同步契约；服务端可用时测试新旧客户端交错编辑。
+6. 协议测试：`test/behavior_vectors_test.dart` 消费 87 项共享行为向量（含 9 条应拒绝同步响应），
+   `test/interaction_contract_test.dart` 消费 142 项交互样例并核对生产偏好常量；
+   `test/sync_controller_test.dart` 覆盖拒绝隔离与退出取消；服务端可用时测试新旧客户端交错编辑。
 7. 原生集成：提醒、通知动作、后台、卡片、深链和凭据渠道。只编译或静态审阅时写“编译/未做设备验收”，不能写成设备通过。
 8. 逐页验收：按 [acceptance/README.md](acceptance/README.md) 与三份平台表逐项打勾；
    状态必须区分实现状态与执行结果，任何通过项绑定证据编号。Android 首轮结果见
    [acceptance/ANDROID.md](acceptance/ANDROID.md)，当前未通过。
+
+整改分支新增实际入口回归：任务勾选原位反馈、重复日期独立撤销、回收站分页/批量撤销/失效选区、详情看板属性显示条件。2026-12-22 已完成验收文档、证据编号、台账主机整理及日历投影缓存/异步搜索修复（当前分支含 `97d4d78`，`A-HOST-01`：Flutter 实际 457 项通过），未重新构建 APK 或做设备复验；最近一轮命令和数量见 [迁移状态](MIGRATION_STATUS.md#整改分支主机核验2026-12-20) 与 [Android 验收表](acceptance/ANDROID.md)。
 
 Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、桌面卡片、WebView 持久化、Result Card 点击后的真实编辑器或系统安全存储已经验收。
 
@@ -40,7 +45,7 @@ Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、�
 
 ## 已执行门禁
 
-- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、格式、analyze、156 个主机测试与隐私路径检查通过。
+- `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、测试完整性、格式、analyze、主机测试、隐私路径、文件预算与注释检查通过。
 - `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/check-ohos.sh`：CPF `3.44.9+ohos-1.0.0` 的 analyze 与 152 个主机测试通过。
 - `flutter build apk --debug`：通过，生成 `build/app/outputs/flutter-apk/app-debug.apk`。
 - `cd ios && pod install && cd .. && flutter build ios --simulator --no-codesign --no-pub`：通过，生成 `build/ios/iphonesimulator/Runner.app`，包含 WidgetKit 与 QinghuiShare 扩展；当前固定使用 CocoaPods，见 [ADR 0004](adr/0004-ios-cocoapods.md)。

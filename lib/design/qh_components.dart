@@ -1,10 +1,16 @@
-import 'dart:math' as math;
-
-import 'package:flutter/material.dart';
+// Shared Material 3 components styled only from generated design tokens.
+// Pages reuse these primitives instead of restyling default controls or
+// scattering raw colors/spacing; large-font and dark-mode states stay shared.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'generated/qh_tokens.dart';
+import 'qh_appearance.dart';
 import 'qh_theme.dart';
+
+export 'qh_settings_components.dart';
+
+part 'qh_filter_menu_components.dart';
 
 class QhPageHeader extends StatelessWidget {
   const QhPageHeader({
@@ -14,6 +20,7 @@ class QhPageHeader extends StatelessWidget {
     this.leading,
     this.actions = const [],
     this.footer,
+    this.page,
   });
 
   final String title;
@@ -21,11 +28,14 @@ class QhPageHeader extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
   final Widget? footer;
+  final String? page;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final centered =
+        QhAppearanceScope.layoutOf(context, 'title', page: page) == 'centre';
     return Material(
       color: palette.surface,
       child: Column(
@@ -48,7 +58,9 @@ class QhPageHeader extends StatelessWidget {
                   const SizedBox(width: QhSpacing.xxs),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: centered
+                          ? CrossAxisAlignment.center
+                          : CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -56,6 +68,9 @@ class QhPageHeader extends StatelessWidget {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          textAlign: centered
+                              ? TextAlign.center
+                              : TextAlign.start,
                           style: textTheme.headlineMedium,
                         ),
                         if (subtitle != null && subtitle!.isNotEmpty)
@@ -63,6 +78,9 @@ class QhPageHeader extends StatelessWidget {
                             subtitle!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            textAlign: centered
+                                ? TextAlign.center
+                                : TextAlign.start,
                             style: textTheme.labelMedium?.copyWith(
                               color: palette.mutedStrong,
                             ),
@@ -100,11 +118,17 @@ class QhSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    final dividerMode = QhAppearanceScope.layoutOf(context, 'divider');
     final rows = <Widget>[];
     for (var index = 0; index < children.length; index++) {
-      if (showDividers && index > 0) {
+      if (showDividers && dividerMode != 'none' && index > 0) {
         rows.add(
-          Divider(height: 1, thickness: 1, indent: 64, color: palette.line),
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: dividerMode == 'inset' ? 64 : 0,
+            color: palette.line,
+          ),
         );
       }
       rows.add(children[index]);
@@ -283,12 +307,14 @@ class QhTaskCheckbox extends StatelessWidget {
     required this.onTap,
     this.semanticLabel,
     this.color,
+    this.busy = false,
   });
 
   final bool completed;
   final VoidCallback onTap;
   final String? semanticLabel;
   final Color? color;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -297,11 +323,12 @@ class QhTaskCheckbox extends StatelessWidget {
     final tint = color ?? palette.green;
     return Semantics(
       button: true,
+      enabled: !busy,
       checked: completed,
       label: semanticLabel ?? (completed ? '取消完成' : '完成'),
       child: InkResponse(
         key: ValueKey('task-checkbox-$completed'),
-        onTap: onTap,
+        onTap: busy ? null : onTap,
         radius: QhControl.minTouch / 2,
         child: SizedBox(
           width: QhControl.minTouch,
@@ -392,79 +419,6 @@ class QhEmptyState extends StatelessWidget {
   }
 }
 
-class QhSearchScopeControl extends StatelessWidget {
-  const QhSearchScopeControl({
-    super.key,
-    required this.allLists,
-    required this.onChanged,
-  });
-
-  final bool allLists;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    Widget option(String label, bool selected, VoidCallback onTap) {
-      return Expanded(
-        child: Semantics(
-          selected: selected,
-          button: true,
-          child: Material(
-            color: selected ? palette.primarySoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(QhRadii.button),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(QhRadii.button),
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (selected) ...[
-                      Icon(
-                        Symbols.check_rounded,
-                        size: 16,
-                        color: palette.primary,
-                      ),
-                      const SizedBox(width: QhSpacing.xxs),
-                    ],
-                    Text(
-                      label,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: selected ? palette.primary : palette.ink,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.all(QhSpacing.xxs),
-      decoration: BoxDecoration(
-        color: palette.line.withValues(alpha: 0.38),
-        borderRadius: BorderRadius.circular(QhRadii.lg),
-      ),
-      child: Row(
-        children: [
-          option('当前范围', !allLists, () => onChanged(false)),
-          const SizedBox(width: QhSpacing.xxs),
-          option('全部清单', allLists, () => onChanged(true)),
-        ],
-      ),
-    );
-  }
-}
-
 class QhSegmented extends StatelessWidget {
   const QhSegmented({
     super.key,
@@ -488,44 +442,69 @@ class QhSegmented extends StatelessWidget {
         minWidth: width,
         maxWidth: width,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.line,
-          borderRadius: BorderRadius.circular(QhRadii.chip),
-        ),
+      child: Material(
+        color: palette.line,
+        borderRadius: BorderRadius.circular(QhRadii.chip),
+        clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              for (var index = 0; index < labels.length; index++)
+              for (var index = 0; index < labels.length; index++) ...[
+                if (index > 0) const SizedBox(width: QhSpacing.xxs),
                 Expanded(
                   child: Semantics(
                     selected: index == selectedIndex,
                     button: true,
                     child: Material(
-                      color: index == selectedIndex
-                          ? palette.surface
-                          : Colors.transparent,
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(QhRadii.chip),
+                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(QhRadii.chip),
                         onTap: () => onSelect(index),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 36),
+                          constraints: const BoxConstraints(
+                            minHeight: QhControl.minTouch,
+                          ),
                           child: Center(
-                            child: Text(
-                              labels[index],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(
-                                    color: index == selectedIndex
-                                        ? palette.primary
-                                        : palette.mutedStrong,
-                                    fontWeight: index == selectedIndex
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 36),
+                              child: Ink(
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: index == selectedIndex
+                                      ? palette.surface
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(
+                                    QhRadii.chip,
                                   ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: QhSpacing.xxs,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      labels[index],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: index == selectedIndex
+                                                ? palette.primary
+                                                : palette.mutedStrong,
+                                            fontWeight: index == selectedIndex
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -533,255 +512,8 @@ class QhSegmented extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class QhSettingsSectionTitle extends StatelessWidget {
-  const QhSettingsSectionTitle(this.title, {super.key});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.xxs,
-        QhSpacing.md,
-        QhSpacing.xxs,
-        QhSpacing.xs,
-      ),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: QhPalette.of(context).mutedStrong,
-        ),
-      ),
-    );
-  }
-}
-
-class QhSettingsSurface extends StatelessWidget {
-  const QhSettingsSurface({super.key, required this.child, this.padding});
-
-  final Widget child;
-  final EdgeInsetsGeometry? padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: QhPalette.of(context).surface,
-      borderRadius: BorderRadius.circular(QhRadii.lg),
-      clipBehavior: Clip.antiAlias,
-      child: padding == null ? child : Padding(padding: padding!, child: child),
-    );
-  }
-}
-
-class QhSettingsActionRow extends StatelessWidget {
-  const QhSettingsActionRow({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.value = '',
-    this.trailing,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String value;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: QhControl.minTouch),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QhSpacing.md,
-            vertical: 14,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: QhControl.settingsIconTile,
-                height: QhControl.settingsIconTile,
-                decoration: BoxDecoration(
-                  color: palette.canvas,
-                  borderRadius: BorderRadius.circular(QhRadii.icon),
-                ),
-                child: Icon(icon, size: 19, color: palette.mutedStrong),
-              ),
-              const SizedBox(width: QhSpacing.sm),
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              if (value.isNotEmpty) ...[
-                const SizedBox(width: QhSpacing.sm),
-                Expanded(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.mutedStrong,
-                    ),
-                  ),
-                ),
-              ] else
-                const Spacer(),
-              const SizedBox(width: QhSpacing.xs),
-              trailing ??
-                  Icon(
-                    Symbols.chevron_right_rounded,
-                    size: 18,
-                    color: palette.mutedStrong,
-                  ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class QhSettingsChoiceGrid<T> extends StatelessWidget {
-  const QhSettingsChoiceGrid({
-    super.key,
-    required this.values,
-    required this.selected,
-    required this.labelOf,
-    required this.onSelected,
-    this.maxColumns = 3,
-    this.leadingBuilder,
-  });
-
-  final List<T> values;
-  final T? selected;
-  final String Function(T value) labelOf;
-  final ValueChanged<T> onSelected;
-  final int maxColumns;
-  final Widget Function(T value)? leadingBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final fontScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableColumns = (constraints.maxWidth / (68 * fontScale))
-            .floor()
-            .clamp(1, maxColumns)
-            .clamp(1, values.length)
-            .toInt();
-        final columns = math.min(availableColumns, maxColumns);
-        final gap = QhSpacing.xxs;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var offset = 0; offset < values.length; offset += columns)
-              Padding(
-                padding: EdgeInsets.only(
-                  bottom: offset + columns < values.length ? gap : 0,
-                ),
-                child: Row(
-                  children: [
-                    for (
-                      var index = offset;
-                      index < math.min(offset + columns, values.length);
-                      index++
-                    ) ...[
-                      if (index > offset) SizedBox(width: gap),
-                      SizedBox(
-                        width: width,
-                        child: _QhSettingsChoice(
-                          selected: values[index] == selected,
-                          label: labelOf(values[index]),
-                          leading: leadingBuilder?.call(values[index]),
-                          onTap: () => onSelected(values[index]),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _QhSettingsChoice extends StatelessWidget {
-  const _QhSettingsChoice({
-    required this.selected,
-    required this.label,
-    required this.onTap,
-    this.leading,
-  });
-
-  final bool selected;
-  final String label;
-  final VoidCallback onTap;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? palette.primarySoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(QhRadii.md),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(QhRadii.md),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: QhControl.minTouch),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: QhSpacing.xs,
-                vertical: QhSpacing.xs,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (leading != null) ...[
-                    leading!,
-                    const SizedBox(width: QhSpacing.xs),
-                  ],
-                  if (selected) ...[
-                    Icon(
-                      Symbols.check_rounded,
-                      size: 16,
-                      color: palette.primary,
-                    ),
-                    const SizedBox(width: QhSpacing.xxs),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: selected ? palette.primary : palette.mutedStrong,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -794,17 +526,19 @@ void showQhMessage(
   String message, {
   String? actionLabel,
   VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 4),
+  bool replaceCurrent = true,
 }) {
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: actionLabel == null || onAction == null
-            ? null
-            : SnackBarAction(label: actionLabel, onPressed: onAction),
-      ),
-    );
+  if (replaceCurrent) messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: duration,
+      action: actionLabel == null || onAction == null
+          ? null
+          : SnackBarAction(label: actionLabel, onPressed: onAction),
+    ),
+  );
 }
 
 Color colorFromHex(String hex, {Color fallback = QhColors.qinghuiPrimary}) {

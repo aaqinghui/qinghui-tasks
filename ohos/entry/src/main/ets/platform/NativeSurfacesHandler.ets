@@ -1,5 +1,6 @@
 import { common, Want } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { systemDateTime } from '@kit.BasicServicesKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
@@ -296,6 +297,11 @@ export class NativeSurfacesHandler {
             console.error(`${TAG} consumeTaskCommands failed: ${errorMessage(error)}`);
             result.success('[]');
           });
+        return;
+      case 'systemTimezone':
+        systemDateTime.getTimezone()
+          .then((value: string) => result.success(value))
+          .catch(() => result.success(''));
         return;
       case 'ackTaskCommand': {
         const commandArg: ESObject = call.argument('commandId');

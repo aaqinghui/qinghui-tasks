@@ -1,12 +1,19 @@
-import 'package:flutter/material.dart';
+// Application composition root: database, preferences, routing and native bridges.
+// Projects reminders/widgets after local writes and surfaces native failures.
+// Native identity and reminder contracts live in platform/native_surfaces.dart.
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/task_controller.dart';
 import '../application/navigation_controller.dart';
+import '../application/reminder_sync_feedback.dart';
+import '../design/qh_appearance.dart';
 import '../design/qh_theme.dart';
 import '../domain/models/task_draft.dart';
 import '../domain/services/local_date.dart';
+import '../domain/services/system_timezone.dart';
+import 'localization_delegates.dart';
 import '../domain/services/reminder_planner.dart';
 import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
@@ -38,6 +45,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   bool _consumeDirty = false;
   bool _launchActionRunning = false;
   bool _launchActionDirty = false;
+  String _lastReminderWarning = '';
   late NativeSurfaces _nativeSurfaces;
 
   @override
@@ -47,11 +55,14 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     _nativeSurfaces = ref.read(nativeSurfacesProvider);
     _nativeSurfaces.setLaunchActionListener(_requestLaunchAction);
     _nativeSurfaces.setSurfaceSyncListener(_requestSurfaceSync);
+    _nativeSurfaces.setSystemDynamicSchemeListener(
+      _refreshPlatformCapabilities,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
-      _refreshSystemAccent();
+      _refreshPlatformCapabilities();
     });
   }
 
@@ -60,6 +71,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     WidgetsBinding.instance.removeObserver(this);
     _nativeSurfaces.setLaunchActionListener(null);
     _nativeSurfaces.setSurfaceSyncListener(null);
+    _nativeSurfaces.setSystemDynamicSchemeListener(null);
     super.dispose();
   }
 
@@ -69,8 +81,13 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
-      _refreshSystemAccent();
+      _refreshPlatformCapabilities();
     }
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    _refreshPlatformCapabilities();
   }
 
   void _requestLaunchAction() {
@@ -78,10 +95,15 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     if (!_launchActionRunning) _drainLaunchActions();
   }
 
-  Future<void> _refreshSystemAccent() async {
+  Future<void> _refreshPlatformCapabilities() async {
+    configureSystemTimezone(await readSystemTimezone());
     final value = await readSystemAccentColor();
+    final scheme = QhPlatformColorScheme.fromMap(
+      await readSystemDynamicScheme(),
+    );
     if (!mounted) return;
     ref.read(systemAccentRefreshedProvider.notifier).setValue(value);
+    ref.read(systemDynamicSchemeRefreshedProvider.notifier).setValue(scheme);
   }
 
   Future<void> _drainLaunchActions() async {
@@ -355,13 +377,25 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
           dataSpaceId: identity.dataSpaceId,
           writerGeneration: identity.writerGeneration,
         );
-        await ref
+        final reminderResult = await ref
             .read(nativeSurfacesProvider)
             .syncReminders(
               plan,
               taskStates: taskStates,
               requestPermission: plan.isNotEmpty,
             );
+        final warning = reminderSyncWarning(
+          reminderResult,
+          hasPlan: plan.isNotEmpty,
+        );
+        if (warning != _lastReminderWarning) {
+          _lastReminderWarning = warning;
+          if (warning.isNotEmpty) {
+            rootScaffoldMessengerKey.currentState?.showSnackBar(
+              SnackBar(content: Text(warning)),
+            );
+          }
+        }
         final snapshot = WidgetSnapshotPlanner.build(
           tasks,
           now: now,
@@ -386,9 +420,20 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     final systemAccentValue =
         ref.watch(systemAccentRefreshedProvider) ??
         ref.watch(systemAccentColorValueProvider);
-    final dynamicAccent = preferences.dynamicColor && systemAccentValue != null
+    final systemScheme =
+        ref.watch(systemDynamicSchemeRefreshedProvider) ??
+        ref.watch(systemDynamicSchemeValueProvider);
+    final appearance = preferences.appearance;
+    final appearanceStyle = qhAppearanceCatalog.resolveStyle(appearance);
+    final appearanceAccent = qhAppearanceAccentColor(appearanceStyle.accent);
+    final usePlatformScheme = preferences.dynamicColor && systemScheme != null;
+    final fallbackDynamicAccent =
+        preferences.dynamicColor &&
+            !usePlatformScheme &&
+            systemAccentValue != null
         ? Color(systemAccentValue)
         : null;
+    final accentColor = appearanceAccent ?? fallbackDynamicAccent;
     ref.listen(taskControllerProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _requestSurfaceSync();
@@ -401,30 +446,42 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       routerConfig: appRouter,
       theme: QhTheme.light(
         palette: preferences.palette,
-        accentColor: dynamicAccent,
+        accentColor: accentColor,
+        appearance: appearance,
+        platformColors: usePlatformScheme
+            ? systemScheme.forBrightness(Brightness.light)
+            : null,
       ),
       darkTheme: QhTheme.dark(
         palette: preferences.palette,
-        accentColor: dynamicAccent,
+        accentColor: accentColor,
+        appearance: appearance,
+        platformColors: usePlatformScheme
+            ? systemScheme.forBrightness(Brightness.dark)
+            : null,
       ),
       themeMode: preferences.themeMode,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
       localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
+        qhMaterialLocalizationsDelegate,
         GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+        qhCupertinoLocalizationsDelegate,
       ],
       builder: (context, child) {
         final media = MediaQuery.of(context);
         final systemFactor = media.textScaler.scale(16) / 16;
-        return MediaQuery(
-          data: media.copyWith(
-            textScaler: TextScaler.linear(
-              systemFactor * preferences.textSize.scale,
+        return QhAppearanceScope(
+          config: appearance,
+          catalog: qhAppearanceCatalog,
+          child: MediaQuery(
+            data: media.copyWith(
+              textScaler: TextScaler.linear(
+                systemFactor * preferences.textSize.scale,
+              ),
             ),
+            child: child!,
           ),
-          child: child!,
         );
       },
     );

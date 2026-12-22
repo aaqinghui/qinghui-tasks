@@ -1,3 +1,6 @@
+// Task store notifier and command facade for UI callers.
+// All writes enter through TaskRepository and refresh the in-memory snapshot.
+// Board moves and undo delegate to atomic repository transactions.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/qh_database.dart';
@@ -192,6 +195,58 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  Task moveTaskToColumn(
+    String id,
+    String columnId, {
+    required String projectId,
+  }) {
+    final task = _repository.moveTaskToColumn(
+      id,
+      columnId,
+      projectId: projectId,
+    );
+    state = _read();
+    return task;
+  }
+
+  Task restoreTaskBoardMove(
+    String id, {
+    required String projectId,
+    required TaskStatus expectedStatus,
+    required String expectedKanbanColumnId,
+    required TaskStatus status,
+    required String kanbanColumnId,
+    required DateTime? completedAt,
+  }) {
+    final task = _repository.restoreTaskBoardMove(
+      id,
+      projectId: projectId,
+      expectedStatus: expectedStatus,
+      expectedKanbanColumnId: expectedKanbanColumnId,
+      status: status,
+      kanbanColumnId: kanbanColumnId,
+      completedAt: completedAt,
+    );
+    state = _read();
+    return task;
+  }
+
+  Task restoreOccurrenceBoardMove(
+    String id,
+    String occurrenceDate, {
+    required Map<String, Object?> overrideFields,
+    required bool inCompletionTable,
+  }) {
+    final task = _repository.restoreOccurrenceBoardMove(
+      id,
+      occurrenceDate,
+      overrideFields: overrideFields,
+      inCompletionTable: inCompletionTable,
+    );
+    state = _read();
+    return task;
+  }
+
   Task setOccurrenceOverride(
     String id,
     String occurrenceDate,
@@ -208,25 +263,32 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
-  int moveTasksToProject(Iterable<Task> tasks, String projectId) {
-    final changed = _repository.moveTasksToProject(
+  int moveTasksToProject(Iterable<Task> tasks, String projectId) =>
+      moveTasksToProjectWithUndo(tasks, projectId).changed;
+
+  ({int changed, List<TaskOrganizationUndo> undo}) moveTasksToProjectWithUndo(
+    Iterable<Task> tasks,
+    String projectId,
+  ) {
+    final result = _repository.moveTasksToProjectWithUndo(
       tasks.map((task) => (id: task.id, occurrenceDate: task.occurrenceDate)),
       projectId,
     );
-    if (changed > 0) state = _read();
-    return changed;
+    if (result.changed > 0) state = _read();
+    return result;
   }
 
-  int rescheduleTasks(Iterable<Task> tasks, DateTime date) {
-    final changed = _repository.rescheduleTasks(
-      tasks.map((task) => (id: task.id, occurrenceDate: task.occurrenceDate)),
-      date,
-    );
-    if (changed > 0) state = _read();
-    return changed;
+  int undoTaskOrganization(List<TaskOrganizationUndo> undo) {
+    if (undo.isEmpty) return 0;
+    final restored = _repository.undoTaskOrganization(undo);
+    if (restored > 0) state = _read();
+    return restored;
   }
 
-  List<TaskScheduleUndo> rescheduleTasksWithUndo(
+  int rescheduleTasks(Iterable<Task> tasks, DateTime date) =>
+      rescheduleTasksWithUndo(tasks, date).changed;
+
+  ({int changed, List<TaskOrganizationUndo> undo}) rescheduleTasksWithUndo(
     Iterable<Task> tasks,
     DateTime date,
   ) {
@@ -235,13 +297,30 @@ class TaskController extends Notifier<TaskStoreState> {
       date,
     );
     if (result.changed > 0) state = _read();
-    return result.undo;
+    return result;
   }
 
-  void undoTaskSchedule(List<TaskScheduleUndo> undo) {
-    if (undo.isEmpty) return;
-    _repository.undoTaskSchedule(undo);
+  int undoTaskSchedule(List<TaskScheduleUndo> undo) {
+    if (undo.isEmpty) return 0;
+    final restored = _repository.undoTaskSchedule(undo);
     state = _read();
+    return restored;
+  }
+
+  ({Task task, TaskScheduleUndo undo})? scheduleTaskInterval({
+    required String taskId,
+    String? occurrenceDate,
+    required DateTime start,
+    required int durationMinutes,
+  }) {
+    final result = _repository.scheduleTaskInterval(
+      taskId: taskId,
+      occurrenceDate: occurrenceDate,
+      start: start,
+      durationMinutes: durationMinutes,
+    );
+    if (result != null) state = _read();
+    return result;
   }
 
   void reorderTasks(Iterable<String> orderedIds) {
@@ -253,10 +332,20 @@ class TaskController extends Notifier<TaskStoreState> {
     String taskId,
     String targetId, {
     required bool before,
+  }) => moveTaskRelativeWithUndo(taskId, targetId, before: before).task;
+
+  ({Task task, List<TaskOrganizationUndo> undo}) moveTaskRelativeWithUndo(
+    String taskId,
+    String targetId, {
+    required bool before,
   }) {
-    final task = _repository.moveTaskRelative(taskId, targetId, before: before);
-    state = _read();
-    return task;
+    final result = _repository.moveTaskRelativeWithUndo(
+      taskId,
+      targetId,
+      before: before,
+    );
+    if (result.undo.isNotEmpty) state = _read();
+    return result;
   }
 
   void reorderTaskGroup(Iterable<String> orderedIds) {

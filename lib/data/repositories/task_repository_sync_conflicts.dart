@@ -1,0 +1,323 @@
+// Resolves existing sync conflicts under the shared transaction without changing conflict policy.
+// Shares the repository connection, clock, and transaction owner.
+// Public calls still enter through TaskRepository; do not fork a second write path.
+part of 'task_repository.dart';
+
+extension _TaskSyncConflicts on TaskRepository {
+  List<SyncConflictRecord> _implListConflicts() {
+    return _db
+        .select(
+          'SELECT * FROM sync_conflicts ORDER BY created_at DESC, id DESC',
+        )
+        .map(
+          (row) => SyncConflictRecord(
+            id: row['id'] as int,
+            entityType: row['entity_type'] as String,
+            entityId: row['entity_id'] as String,
+            mutationId: row['mutation_id'] as String,
+            serverJson: row['server_json'] as String,
+            createdAt: DateTime.fromMillisecondsSinceEpoch(
+              row['created_at'] as int,
+              isUtc: true,
+            ),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  void _implResolveConflictWithServer(int conflictId) {
+    _database.transaction(() {
+      final rows = _db.select('SELECT * FROM sync_conflicts WHERE id = ?', [
+        conflictId,
+      ]);
+      if (rows.isEmpty) return;
+      final row = rows.single;
+      final entityId = row['entity_id'] as String;
+      if (row['entity_type'] == 'project') {
+        _db.execute(
+          "UPDATE project_outbox SET state = 'done' WHERE project_id = ? AND state IN ('pending', 'conflict')",
+          [entityId],
+        );
+        _db.execute(
+          "DELETE FROM sync_conflicts WHERE entity_type = 'project' AND entity_id = ?",
+          [entityId],
+        );
+        final server = jsonDecode(row['server_json'] as String);
+        if (server is Map) {
+          _applyRemoteProject(entityId, Map<String, dynamic>.from(server));
+        }
+        return;
+      }
+      if (row['entity_type'] == 'category' || row['entity_type'] == 'filter') {
+        final entityType = row['entity_type'] as String;
+        _db.execute(
+          '''
+          UPDATE metadata_outbox SET state = 'done'
+          WHERE entity_type = ? AND entity_id = ?
+            AND state IN ('pending', 'conflict')
+          ''',
+          [entityType, entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [entityType, entityId],
+        );
+        if (entityType == 'category') {
+          _db.execute('UPDATE categories SET dirty = 0 WHERE id = ?', [
+            entityId,
+          ]);
+        } else {
+          _db.execute('UPDATE saved_task_filters SET dirty = 0 WHERE id = ?', [
+            entityId,
+          ]);
+        }
+        final server = jsonDecode(row['server_json'] as String);
+        if (server is Map) {
+          final payload = Map<String, dynamic>.from(server);
+          if (entityType == 'category') {
+            _applyRemoteCategory(payload, deleted: payload['deleted'] == true);
+          } else {
+            _applyRemoteFilter(payload);
+          }
+        }
+        return;
+      }
+      if (TaskRepository.organizerSyncKinds.contains(row['entity_type'])) {
+        final kind = row['entity_type'] as String;
+        _db.execute(
+          "UPDATE organizer_outbox SET state = 'done' WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict')",
+          [kind, entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [kind, entityId],
+        );
+        final server = jsonDecode(row['server_json'] as String);
+        if (server is Map) {
+          final data = server['data'];
+          _db.execute(
+            '''
+            INSERT INTO organizer_documents(
+              kind, id, data_json, version, updated_at, dirty, deleted
+            ) VALUES (?, ?, ?, ?, ?, 0, ?)
+            ON CONFLICT(kind, id) DO UPDATE SET
+              data_json = excluded.data_json,
+              version = excluded.version,
+              updated_at = excluded.updated_at,
+              dirty = 0,
+              deleted = excluded.deleted
+            ''',
+            [
+              kind,
+              entityId,
+              jsonEncode(data is Map ? data : <String, Object?>{}),
+              server['version'] as int? ?? 1,
+              server['modifiedAt'] as int? ??
+                  _clock().toUtc().millisecondsSinceEpoch,
+              data is Map && data['deleted'] == true ? 1 : 0,
+            ],
+          );
+        }
+        return;
+      }
+      _db.execute(
+        "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state IN ('pending', 'conflict')",
+        [entityId],
+      );
+      _db.execute(
+        "DELETE FROM sync_conflicts WHERE entity_type = 'task' AND entity_id = ?",
+        [entityId],
+      );
+      final server = jsonDecode(row['server_json'] as String);
+      if (server is Map) {
+        final entity = Map<String, dynamic>.from(server);
+        entity['id'] = entity['id'] ?? entityId;
+        _applyRemoteTask(entity);
+      }
+    });
+  }
+
+  void _implResolveConflictKeepingLocal(int conflictId) {
+    _database.transaction(() {
+      final rows = _db.select('SELECT * FROM sync_conflicts WHERE id = ?', [
+        conflictId,
+      ]);
+      if (rows.isEmpty) return;
+      final row = rows.single;
+      final entityId = row['entity_id'] as String;
+      if (row['entity_type'] == 'project') {
+        throw StateError('项目冲突只能采用服务端快照');
+      }
+      if (row['entity_type'] == 'category' || row['entity_type'] == 'filter') {
+        final entityType = row['entity_type'] as String;
+        final server = jsonDecode(row['server_json'] as String);
+        final serverVersion = server is Map
+            ? server['version'] as int? ?? 0
+            : 0;
+        final now = _clock().toUtc().millisecondsSinceEpoch;
+        if (entityType == 'category') {
+          final current = listCategories(
+            includeDeleted: true,
+          ).where((category) => category.id == entityId).firstOrNull;
+          if (current == null) return;
+          _db.execute(
+            '''
+            UPDATE metadata_outbox SET state = 'done'
+            WHERE entity_type = 'category' AND entity_id = ?
+              AND state IN ('pending', 'conflict')
+            ''',
+            [entityId],
+          );
+          _db.execute(
+            'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+            [entityType, entityId],
+          );
+          final updated = current.copyWith(
+            version: serverVersion + 1,
+            updatedAt: now > current.updatedAt ? now : current.updatedAt + 1,
+            dirty: true,
+          );
+          _db.execute(
+            '''
+            UPDATE categories
+            SET version = ?, updated_at = ?, dirty = 1
+            WHERE id = ?
+            ''',
+            [updated.version, updated.updatedAt, entityId],
+          );
+          _enqueueCategoryMutation(updated, deleted: updated.deleted);
+          return;
+        }
+        final current = listSavedFilters(
+          includeDeleted: true,
+        ).where((filter) => filter.id == entityId).firstOrNull;
+        if (current == null) return;
+        _db.execute(
+          '''
+          UPDATE metadata_outbox SET state = 'done'
+          WHERE entity_type = 'filter' AND entity_id = ?
+            AND state IN ('pending', 'conflict')
+          ''',
+          [entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [entityType, entityId],
+        );
+        final updated = current.copyWith(
+          version: serverVersion + 1,
+          updatedAt: now > current.updatedAt ? now : current.updatedAt + 1,
+          dirty: true,
+        );
+        _db.execute(
+          '''
+          UPDATE saved_task_filters
+          SET version = ?, updated_at = ?, dirty = 1
+          WHERE id = ?
+          ''',
+          [updated.version, updated.updatedAt, entityId],
+        );
+        _enqueueFilterMutation(updated);
+        return;
+      }
+      if (TaskRepository.organizerSyncKinds.contains(row['entity_type'])) {
+        final kind = row['entity_type'] as String;
+        final server = jsonDecode(row['server_json'] as String);
+        final serverVersion = server is Map
+            ? server['version'] as int? ?? 0
+            : 0;
+        final document = findOrganizerDocument(kind, entityId);
+        if (document == null) return;
+        _db.execute(
+          "UPDATE organizer_outbox SET state = 'done' WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict')",
+          [kind, entityId],
+        );
+        _db.execute(
+          'DELETE FROM sync_conflicts WHERE entity_type = ? AND entity_id = ?',
+          [kind, entityId],
+        );
+        final now = _clock().toUtc();
+        final mutationId = _uuid.v4();
+        _db.execute(
+          '''
+          UPDATE organizer_documents
+          SET version = ?, updated_at = ?, dirty = 1, deleted = ?
+          WHERE kind = ? AND id = ?
+          ''',
+          [
+            serverVersion + 1,
+            now.millisecondsSinceEpoch,
+            document.deleted ? 1 : 0,
+            kind,
+            entityId,
+          ],
+        );
+        _db.execute(
+          '''
+          INSERT INTO organizer_outbox(
+            mutation_id, kind, document_id, base_version, payload,
+            created_at, state
+          ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
+          ''',
+          [
+            mutationId,
+            kind,
+            entityId,
+            serverVersion,
+            jsonEncode(document.data),
+            now.millisecondsSinceEpoch,
+          ],
+        );
+        return;
+      }
+      final server = jsonDecode(row['server_json'] as String);
+      final serverMap = server is Map
+          ? Map<String, dynamic>.from(server)
+          : const <String, dynamic>{};
+      final serverVersion = serverMap['version'] is num
+          ? (serverMap['version'] as num).toInt()
+          : 0;
+      final remoteDeleted =
+          serverMap['deletedAt'] is String &&
+          (serverMap['deletedAt'] as String).trim().isNotEmpty;
+      final remotePurged =
+          serverMap['purgedAt'] is String &&
+          (serverMap['purgedAt'] as String).trim().isNotEmpty;
+      final local = findById(entityId);
+      if (local == null) return;
+      if (!local.deleted && remotePurged) {
+        throw const TaskValidationException('任务已在服务器彻底删除，无法恢复；请保留本地内容为新任务');
+      }
+      _db.execute(
+        "UPDATE sync_outbox SET state = 'done' WHERE entity_type = 'task' "
+        "AND entity_id = ? AND state IN ('pending', 'conflict')",
+        [entityId],
+      );
+      _db.execute(
+        "DELETE FROM sync_conflicts WHERE entity_type = 'task' AND entity_id = ?",
+        [entityId],
+      );
+      if (local.deleted && local.purgedAt != null && !remoteDeleted) {
+        _db.execute('UPDATE tasks SET version = ?, dirty = 1 WHERE id = ?', [
+          serverVersion + 2,
+          entityId,
+        ]);
+        _enqueue(
+          local.copyWith(purgedAt: null),
+          operation: 'delete',
+          baseVersion: serverVersion,
+        );
+        _enqueue(local, operation: 'delete', baseVersion: serverVersion + 1);
+        return;
+      }
+      _db.execute('UPDATE tasks SET version = ?, dirty = 1 WHERE id = ?', [
+        serverVersion,
+        entityId,
+      ]);
+      final operation = local.deleted
+          ? 'delete'
+          : (remoteDeleted ? 'restore' : 'upsert');
+      _saveTask(findById(entityId)!, operation: operation);
+    });
+  }
+}

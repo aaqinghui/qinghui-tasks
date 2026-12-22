@@ -46,3 +46,25 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Private configuration, signing material and local data
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+key.properties
+!key.properties.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.apk
+*.aab
+*.hap
+*.ipa

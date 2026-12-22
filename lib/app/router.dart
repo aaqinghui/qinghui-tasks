@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
+import '../features/settings/appearance_page.dart';
 import '../features/settings/projects_page.dart';
 import '../features/settings/settings_options_pages.dart';
 import '../features/settings/sync_page.dart';
@@ -58,6 +59,10 @@ final appRouter = GoRouter(
       builder: (context, state) => const ListTemplatesPage(),
     ),
     GoRoute(path: '/sync', builder: (context, state) => const SyncPage()),
+    GoRoute(
+      path: '/account',
+      builder: (context, state) => const SyncPage(accountOnly: true),
+    ),
     GoRoute(path: '/backup', builder: (context, state) => const BackupPage()),
     GoRoute(
       path: '/projects',

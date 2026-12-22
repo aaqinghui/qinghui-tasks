@@ -1,6 +1,12 @@
+// Task detail/read/edit sheets and repeating-occurrence editor.
+// Saves perform field-level three-way merges against the latest row so edits
+// from another entry are preserved; checklists, reminders and tags are saved
+// through TaskController with merge conflicts surfaced to the user.
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:collection/collection.dart';
+import 'package:flutter/rendering.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
@@ -8,15 +14,36 @@ import 'package:uuid/uuid.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/models/task_draft.dart';
+import '../../domain/services/board.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
+import '../../domain/services/repeat_config_editor.dart';
+import '../../domain/services/task_editor_merge.dart';
+
 import 'task_date_time_sheet.dart';
+
+part 'task_detail_route.dart';
+part 'task_editor_board_column.dart';
+part 'task_editor_relations.dart';
+part 'task_occurrence_editor_sheet.dart';
+
+part 'task_editor_advanced_repeat.dart';
+part 'task_editor_advanced_view.dart';
+part 'task_editor_controls.dart';
+part 'task_editor_date_controls.dart';
+part 'task_editor_delete_actions.dart';
+part 'task_editor_document.dart';
+part 'task_editor_draft_commit.dart';
+part 'task_editor_schedule_picker.dart';
+part 'task_editor_secondary_pickers.dart';
 
 Future<bool?> showTaskEditor(
   BuildContext context,
@@ -29,22 +56,23 @@ Future<bool?> showTaskEditor(
   String initialNote = '',
   TaskDraft? initialDraft,
 }) {
-  return showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: false,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.28),
-    builder: (_) => TaskEditorSheet(
-      taskId: taskId,
-      occurrenceDate: occurrenceDate,
-      initialDate: initialDate,
-      initialDueTimeMinutes: initialDueTimeMinutes,
-      initialProjectId: initialProjectId,
-      initialTitle: initialTitle,
-      initialNote: initialNote,
-      initialDraft: initialDraft,
+  return Navigator.of(context).push(
+    _TaskDetailRoute(
+      context: context,
+      canExpand: taskId != null,
+      builder: (context) => QhAppearancePage(
+        page: 'editor',
+        child: TaskEditorSheet(
+          taskId: taskId,
+          occurrenceDate: occurrenceDate,
+          initialDate: initialDate,
+          initialDueTimeMinutes: initialDueTimeMinutes,
+          initialProjectId: initialProjectId,
+          initialTitle: initialTitle,
+          initialNote: initialNote,
+          initialDraft: initialDraft,
+        ),
+      ),
     ),
   );
 }
@@ -107,671 +135,6 @@ Future<void> showTaskOccurrenceActions(
   }
 }
 
-Future<void> showTaskOccurrenceEditor(
-  BuildContext context, {
-  required String taskId,
-  required String occurrenceDate,
-}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => _TaskOccurrenceEditorSheet(
-      taskId: taskId,
-      occurrenceDate: occurrenceDate,
-    ),
-  );
-}
-
-Map<String, dynamic> _occurrenceState(Task task, String occurrenceDate) {
-  final instances = task.repeatConfig['instances'];
-  if (instances is! Map) return const {};
-  final raw = instances[occurrenceDate];
-  return raw is Map ? Map<String, dynamic>.from(raw) : const {};
-}
-
-bool _occurrenceSkipped(Map<String, dynamic> state) {
-  return state['deleted'] == true ||
-      (state.containsKey('date') && state['date'] == null);
-}
-
-class _TaskOccurrenceEditorSheet extends ConsumerStatefulWidget {
-  const _TaskOccurrenceEditorSheet({
-    required this.taskId,
-    required this.occurrenceDate,
-  });
-
-  final String taskId;
-  final String occurrenceDate;
-
-  @override
-  ConsumerState<_TaskOccurrenceEditorSheet> createState() =>
-      _TaskOccurrenceEditorSheetState();
-}
-
-class _TaskOccurrenceEditorSheetState
-    extends ConsumerState<_TaskOccurrenceEditorSheet> {
-  final _titleController = TextEditingController();
-  final _noteController = TextEditingController();
-  final _urlController = TextEditingController();
-  DateTime? _date;
-  DateTime? _endDate;
-  int? _timeMinutes;
-  int? _endTimeMinutes;
-  TaskPriority _priority = TaskPriority.none;
-  String _categoryId = 'life';
-  String _projectId = 'inbox';
-  List<String> _labels = [];
-  List<TaskChecklistItem> _checklist = [];
-  List<TaskReminder> _reminders = [];
-  bool _completed = false;
-  Task? _baseTask;
-  Task? _occurrence;
-  bool _initialized = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialized) return;
-    _initialized = true;
-    final task = ref
-        .read(taskControllerProvider)
-        .tasks
-        .where((item) => item.id == widget.taskId)
-        .firstOrNull;
-    _baseTask = task;
-    if (task == null) return;
-    final occurrenceDate = parseIsoDate(widget.occurrenceDate);
-    if (occurrenceDate == null) return;
-    final occurrence = RecurrenceProjector.occurrenceAt(task, occurrenceDate);
-    _occurrence = occurrence;
-    if (occurrence == null) return;
-    _titleController.text = occurrence.title;
-    _noteController.text = occurrence.note;
-    _urlController.text = occurrence.url;
-    _date = occurrence.dueDate ?? occurrenceDate;
-    _timeMinutes = occurrence.dueTimeMinutes;
-    _endDate = occurrence.endDate;
-    _endTimeMinutes = occurrence.endTimeMinutes;
-    _priority = occurrence.priority;
-    _categoryId = occurrence.categoryId;
-    _projectId = occurrence.projectId;
-    _labels = List.of(occurrence.labels);
-    _checklist = List.of(occurrence.checklistItems);
-    _reminders = List.of(occurrence.reminders);
-    _completed = occurrence.completed;
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _noteController.dispose();
-    _urlController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _scheduleOccurrence() async {
-    final value = await showTaskDateTimeSheet(
-      context,
-      TaskSchedule(
-        date: _date,
-        dueTime: _timeMinutes,
-        endDate: _endDate,
-        endTime: _endTimeMinutes,
-        reminders: _reminders,
-      ),
-      allowRepeat: false,
-    );
-    if (!mounted || value == null) return;
-    setState(() {
-      _date = value.date ?? parseIsoDate(widget.occurrenceDate);
-      _timeMinutes = value.dueTime;
-      _endDate = value.endDate;
-      _endTimeMinutes = value.endTime;
-      _reminders = value.reminders;
-    });
-  }
-
-  void _save() {
-    final task = _baseTask;
-    final occurrence = _occurrence;
-    if (task == null || occurrence == null) return;
-    final title = _titleController.text.trim();
-    if (title.isEmpty) return;
-    final originalDate = parseIsoDate(widget.occurrenceDate)!;
-    final date = _date ?? originalDate;
-    final selectedDate = isoDate(date);
-    final state = _occurrenceState(task, widget.occurrenceDate);
-    final patch = <String, Object?>{};
-    final note = _noteController.text.trim();
-    final url = _urlController.text.trim();
-    if (title != occurrence.title) patch['title'] = title;
-    if (note != occurrence.note) patch['note'] = note;
-    if (url != occurrence.url) patch['url'] = url;
-    if (selectedDate == widget.occurrenceDate) {
-      if (state.containsKey('date')) patch['date'] = null;
-    } else if (selectedDate != isoDate(occurrence.dueDate ?? originalDate)) {
-      patch['date'] = selectedDate;
-    }
-    if (_timeMinutes != occurrence.dueTimeMinutes) {
-      patch['time'] = _timeMinutes == null ? '' : formatWallTime(_timeMinutes!);
-    }
-    if (state.containsKey('dueTime')) patch['dueTime'] = null;
-    final endDateChanged =
-        (_endDate == null) != (occurrence.endDate == null) ||
-        (_endDate != null &&
-            occurrence.endDate != null &&
-            isoDate(_endDate!) != isoDate(occurrence.endDate!));
-    if (endDateChanged) {
-      patch['endDate'] = _endDate == null ? '' : isoDate(_endDate!);
-    }
-    if (_endTimeMinutes != occurrence.endTimeMinutes) {
-      patch['endTime'] = _endTimeMinutes == null
-          ? ''
-          : formatWallTime(_endTimeMinutes!);
-    }
-    if (_priority != occurrence.priority) {
-      patch['priority'] = _priority.wireValue;
-    }
-    if (_categoryId != occurrence.categoryId) {
-      patch['categoryId'] = _categoryId;
-    }
-    if (_projectId != occurrence.projectId) {
-      patch['projectId'] = _projectId;
-    }
-    if (_labels.length != occurrence.labels.length ||
-        !_labels.every(occurrence.labels.contains)) {
-      patch['tagIds'] = List<String>.of(_labels);
-    }
-    if (_checklistChanged(occurrence.checklistItems)) {
-      patch['checklistItems'] = [
-        for (final item in _checklist)
-          {
-            'id': item.id,
-            'title': item.title,
-            'completed': item.completed,
-            'sortOrder': item.sortOrder,
-          },
-      ];
-    }
-    if (_remindersChanged(occurrence.reminders)) {
-      patch['reminderTimes'] = [
-        for (final item in _reminders) formatWallTime(item.minuteOfDay),
-      ];
-    }
-    if (patch.isNotEmpty) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceOverride(widget.taskId, widget.occurrenceDate, patch);
-    }
-    if (_completed != occurrence.completed) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(
-            widget.taskId,
-            widget.occurrenceDate,
-            _completed,
-          );
-    }
-    Navigator.of(context).pop();
-  }
-
-  bool _checklistChanged(List<TaskChecklistItem> original) {
-    if (original.length != _checklist.length) return true;
-    for (var index = 0; index < original.length; index++) {
-      final left = original[index];
-      final right = _checklist[index];
-      if (left.id != right.id ||
-          left.title != right.title ||
-          left.completed != right.completed) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  bool _remindersChanged(List<TaskReminder> original) {
-    if (original.length != _reminders.length) return true;
-    for (var index = 0; index < original.length; index++) {
-      if (original[index].minuteOfDay != _reminders[index].minuteOfDay) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  Future<String?> _promptText(String title, String hint) async {
-    final controller = TextEditingController();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: hint),
-          onSubmitted: (text) => Navigator.of(dialogContext).pop(text.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    return value;
-  }
-
-  Future<void> _addChecklistItem() async {
-    final value = await _promptText('添加待办', '步骤内容');
-    if (value == null || value.isEmpty || !mounted) return;
-    setState(() {
-      _checklist = [
-        ..._checklist,
-        TaskChecklistItem(
-          id: const Uuid().v4(),
-          title: value,
-          sortOrder: _checklist.length,
-        ),
-      ];
-    });
-  }
-
-  Future<void> _addReminder() async {
-    final initial = (_timeMinutes ?? 9 * 60) - 10 < 0
-        ? 0
-        : (_timeMinutes ?? 9 * 60) - 10;
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (picked == null || !mounted) return;
-    final minutes = picked.hour * 60 + picked.minute;
-    if (_reminders.any((item) => item.minuteOfDay == minutes)) return;
-    setState(() {
-      _reminders = [
-        ..._reminders,
-        TaskReminder(id: const Uuid().v4(), minuteOfDay: minutes),
-      ];
-    });
-  }
-
-  void _changeProject(String value) {
-    if (value == _projectId) return;
-    setState(() {
-      _projectId = value;
-      final validTags = ref
-          .read(organizerControllerProvider)
-          .tags
-          .where((tag) => tag.projectId == value && !tag.deleted)
-          .expand((tag) => [tag.id, tag.name.toLowerCase()])
-          .toSet();
-      _labels = _labels
-          .where(
-            (label) =>
-                validTags.contains(label) ||
-                validTags.contains(label.toLowerCase()),
-          )
-          .toList();
-    });
-  }
-
-  Future<void> _skipOccurrence() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('跳过本次？'),
-        content: const Text('这只会跳过当前日期的一次重复任务，其他日期不受影响。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('跳过本次'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    ref.read(taskControllerProvider.notifier).setOccurrenceOverride(
-      widget.taskId,
-      widget.occurrenceDate,
-      {'deleted': true},
-    );
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final store = ref.watch(taskControllerProvider);
-    final organizer = ref.watch(organizerControllerProvider);
-    final task = _baseTask;
-    final occurrence = _occurrence;
-    final today = dateOnly(DateTime.now());
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    if (task == null || occurrence == null) {
-      return Material(
-        color: palette.surface,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(QhSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '任务或本次实例已不存在',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: QhSpacing.md),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('关闭'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    final projectOptions =
-        store.projects.any((project) => project.id == _projectId)
-        ? store.projects
-        : [store.project(_projectId), ...store.projects];
-    final projectTags = organizer.tags
-        .where((tag) => tag.projectId == _projectId && !tag.deleted)
-        .toList(growable: false);
-    final tagNames = {for (final tag in projectTags) tag.id: tag.name};
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: QhMotionMs.quickMs),
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Material(
-        color: palette.surface,
-        child: SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screenHeight * 0.92),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.lg,
-                QhSpacing.md,
-                QhSpacing.lg,
-                QhSpacing.lg,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '修改本次实例',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Symbols.close_rounded),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    '只影响 ${widget.occurrenceDate} 这一天',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.mutedStrong,
-                    ),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  TextField(
-                    controller: _titleController,
-                    decoration: const InputDecoration(hintText: '任务标题'),
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  TextField(
-                    controller: _noteController,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(hintText: '本次备注'),
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  TextField(
-                    controller: _urlController,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(hintText: 'https://'),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('日期与时间'),
-                    subtitle: Text(
-                      [
-                        if (_date != null) taskRowDateLabel(_date!, today),
-                        if (_timeMinutes != null) formatWallTime(_timeMinutes!),
-                        if (_endDate != null)
-                          '– ${taskRowDateLabel(_endDate!, today)}',
-                        if (_endTimeMinutes != null)
-                          formatWallTime(_endTimeMinutes!),
-                      ].join(' '),
-                    ),
-                    trailing: const Icon(Symbols.chevron_right_rounded),
-                    onTap: _scheduleOccurrence,
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('本次已完成'),
-                    value: _completed,
-                    onChanged: (value) => setState(() => _completed = value),
-                  ),
-                  const SizedBox(height: QhSpacing.xs),
-                  Text('优先级', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (final priority in TaskPriority.values)
-                        ChoiceChip(
-                          label: Text(priority.label),
-                          selected: _priority == priority,
-                          onSelected: (_) =>
-                              setState(() => _priority = priority),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('分类', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (final category in store.categories)
-                        ChoiceChip(
-                          avatar: Text(category.icon),
-                          label: Text(category.name),
-                          selected: _categoryId == category.id,
-                          onSelected: (_) =>
-                              setState(() => _categoryId = category.id),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('清单', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  DropdownButtonFormField<String>(
-                    initialValue: _projectId,
-                    isExpanded: true,
-                    items: [
-                      for (final project in projectOptions)
-                        DropdownMenuItem(
-                          value: project.id,
-                          child: Text(project.name),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) _changeProject(value);
-                    },
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('标签', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (final label in _labels)
-                        InputChip(
-                          label: Text('#${tagNames[label] ?? label}'),
-                          onDeleted: () => setState(() {
-                            _labels = _labels
-                                .where((item) => item != label)
-                                .toList();
-                          }),
-                        ),
-                      for (final tag in projectTags)
-                        if (!_labels.contains(tag.id) &&
-                            !_labels.any(
-                              (label) =>
-                                  label.toLowerCase() == tag.name.toLowerCase(),
-                            ))
-                          ActionChip(
-                            avatar: Icon(
-                              Symbols.tag_rounded,
-                              size: 16,
-                              color: colorFromHex(tag.color),
-                            ),
-                            label: Text('#${tag.name}'),
-                            onPressed: () => setState(() {
-                              _labels = [..._labels, tag.id];
-                            }),
-                          ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('待办', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  for (final item in _checklist)
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: item.completed,
-                          onChanged: (value) => setState(() {
-                            _checklist = [
-                              for (final current in _checklist)
-                                current.id == item.id
-                                    ? current.copyWith(
-                                        completed: value ?? false,
-                                      )
-                                    : current,
-                            ];
-                          }),
-                        ),
-                        Expanded(
-                          child: TextFormField(
-                            initialValue: item.title,
-                            decoration: const InputDecoration(
-                              filled: false,
-                              isDense: true,
-                              border: InputBorder.none,
-                            ),
-                            onChanged: (value) => setState(() {
-                              _checklist = [
-                                for (final current in _checklist)
-                                  current.id == item.id
-                                      ? current.copyWith(title: value)
-                                      : current,
-                              ];
-                            }),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '移除待办',
-                          onPressed: () => setState(() {
-                            _checklist = _checklist
-                                .where((current) => current.id != item.id)
-                                .toList();
-                          }),
-                          icon: const Icon(Symbols.close_rounded, size: 18),
-                        ),
-                      ],
-                    ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _addChecklistItem,
-                      icon: const Icon(Symbols.add_rounded, size: 18),
-                      label: const Text('添加待办'),
-                    ),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('提醒', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (var index = 0; index < _reminders.length; index++)
-                        InputChip(
-                          avatar: const Icon(Symbols.alarm_rounded, size: 18),
-                          label: Text(
-                            formatWallTime(_reminders[index].minuteOfDay),
-                          ),
-                          onDeleted: () => setState(() {
-                            _reminders = [
-                              ..._reminders.sublist(0, index),
-                              ..._reminders.sublist(index + 1),
-                            ];
-                          }),
-                        ),
-                      ActionChip(
-                        avatar: const Icon(Symbols.add_alarm_rounded, size: 18),
-                        label: const Text('添加提醒'),
-                        onPressed: _addReminder,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.lg),
-                  Row(
-                    children: [
-                      OutlinedButton(
-                        onPressed: _skipOccurrence,
-                        child: const Text('跳过本次'),
-                      ),
-                      const SizedBox(width: QhSpacing.sm),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _save,
-                          child: const Text('保存本次修改'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 enum _DetailMode { peek, read, edit }
 
 enum _EditorMoreAction { advanced, delete }
@@ -803,6 +166,8 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
 }
 
 class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
+  void _updateState(VoidCallback change) => setState(change);
+
   late final TextEditingController _titleController;
   late final TextEditingController _noteController;
   late final TextEditingController _urlController;
@@ -831,14 +196,17 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late List<TaskChecklistItem> _checklist;
   late List<TaskReminder> _reminders;
   String? _error;
+  Task? _openedTask;
   bool _initialized = false;
   bool _dirty = false;
   bool _completed = false;
   bool _showAdvanced = false;
+  double _peekHeight = 0;
+  double _peekViewport = 0;
   _DetailMode _mode = _DetailMode.edit;
-  double? _dragHeight;
-  double _dragMin = 216;
-  double _dragMax = 658;
+
+  AnimationController get _expansion =>
+      (ModalRoute.of(context)! as _TaskDetailRoute).expansion;
 
   @override
   void didChangeDependencies() {
@@ -905,6 +273,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         }
       });
     } else {
+      _openedTask = task;
       _titleController = TextEditingController(text: task.title);
       _noteController = TextEditingController(text: task.note);
       _urlController = TextEditingController(text: task.url);
@@ -918,7 +287,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _endDate = task.endDate;
       _endTimeMinutes = task.endTimeMinutes;
       _deadlineDate = task.deadlineDate;
-      _kanbanColumnId = task.kanbanColumnId;
+      _kanbanColumnId = task.status == TaskStatus.cancelled
+          ? 'abandoned'
+          : task.kanbanColumnId;
       _repeatKind = task.repeatKind;
       _repeatInterval = task.repeatInterval;
       _repeatUntil = task.repeatUntil;
@@ -978,19 +349,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     if (value == _projectId) return;
     setState(() {
       _projectId = value;
-      final validTags = ref
-          .read(organizerControllerProvider)
-          .tags
-          .where((tag) => tag.projectId == value && !tag.deleted)
-          .expand((tag) => [tag.id, tag.name.toLowerCase()])
-          .toSet();
-      _labels = _labels
-          .where(
-            (label) =>
-                validTags.contains(label) ||
-                validTags.contains(label.toLowerCase()),
-          )
-          .toList();
+      _labels = _labelsForDestination(
+        _labels,
+        ref.read(organizerControllerProvider).tags,
+        value,
+      );
       _kanbanColumnId = '';
       _dirty = true;
     });
@@ -1040,554 +403,46 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     });
   }
 
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dueDate ?? now,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        _dueDate = dateOnly(picked);
-        _dirty = true;
-      });
+  static const _deepEquality = DeepCollectionEquality();
+
+  bool _repeatEdited(Task opened) {
+    if (_repeatKind != opened.repeatKind ||
+        _repeatInterval != opened.repeatInterval ||
+        !_sameDate(_repeatUntil, opened.repeatUntil) ||
+        !_deepEquality.equals(_repeatConfig, opened.repeatConfig)) {
+      return true;
     }
+    final rawExcluded = opened.repeatConfig['excludeDates'];
+    final openedExcluded = rawExcluded is List
+        ? rawExcluded.whereType<String>().toSet()
+        : const <String>{};
+    final currentExcluded = _excludeDates.toSet();
+    return currentExcluded.length != openedExcluded.length ||
+        !currentExcluded.containsAll(openedExcluded);
   }
 
-  Future<void> _pickTime() async {
-    final initial =
-        _dueTimeMinutes ?? TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-      builder: (context, child) {
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-          child: child!,
-        );
-      },
-    );
-    if (picked != null) {
-      setState(() {
-        _dueTimeMinutes = picked.hour * 60 + picked.minute;
-        _dirty = true;
-      });
-    }
-  }
-
-  Future<void> _pickEndDate() async {
-    final today = dateOnly(DateTime.now());
-    final first = _dueDate ?? today;
-    final initial = _endDate ?? first;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial.isBefore(first) ? first : initial,
-      firstDate: first,
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        _dueDate ??= first;
-        _endDate = dateOnly(picked);
-        if (_endDate!.isBefore(_dueDate!)) _endDate = _dueDate;
-        _dirty = true;
-      });
-    }
-  }
-
-  Future<void> _pickEndTime() async {
-    final initial =
-        _endTimeMinutes ??
-        _dueTimeMinutes ??
-        TimeOfDay.now().hour * 60 + TimeOfDay.now().minute;
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-      builder: (context, child) {
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-          child: child!,
-        );
-      },
-    );
-    if (picked != null) {
-      setState(() {
-        _dueDate ??= dateOnly(DateTime.now());
-        _endDate ??= _dueDate;
-        _endTimeMinutes = picked.hour * 60 + picked.minute;
-        _dirty = true;
-      });
-    }
-  }
-
-  Future<void> _pickDeadlineDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _deadlineDate ?? _dueDate ?? now,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      setState(() {
-        _deadlineDate = dateOnly(picked);
-        _dirty = true;
-      });
-    }
-  }
-
-  Future<void> _pickRepeatUntil() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _repeatUntil ?? _dueDate ?? now,
-      firstDate: _dueDate ?? now,
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      final date = dateOnly(picked);
-      setState(() {
-        _repeatUntil = date;
-        _repeatEndType = 'date';
-        _repeatConfig = {
-          ..._repeatConfig,
-          'endType': 'date',
-          'endDate': isoDate(date),
-        }..remove('endCount');
-        _dirty = true;
-      });
-    }
-  }
-
-  Future<void> _pickExcludeDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dueDate ?? DateTime.now(),
-      firstDate: _dueDate ?? DateTime(2000),
-      lastDate: DateTime(2100),
-    );
-    if (picked == null) return;
-    final value = isoDate(dateOnly(picked));
-    if (_excludeDates.contains(value)) return;
-    setState(() {
-      _excludeDates = [..._excludeDates, value]..sort();
-      _dirty = true;
-    });
-  }
-
-  void _selectRepeatKind(TaskRepeatKind repeat) {
-    setState(() {
-      _repeatKind = repeat;
-      if (repeat != TaskRepeatKind.none && _dueDate == null) {
-        _dueDate = dateOnly(DateTime.now());
-      }
-      if (repeat == TaskRepeatKind.none) {
-        _repeatUntil = null;
-        _repeatEndType = 'never';
-        _repeatEndCount = 1;
-        _repeatWeekDays = const {};
-        _repeatConfig = const {};
-      } else {
-        final anchor = _dueDate ?? dateOnly(DateTime.now());
-        final config = Map<String, dynamic>.from(_repeatConfig)
-          ..['enabled'] = true
-          ..['type'] = repeat.wireValue;
-        if (repeat == TaskRepeatKind.weekly ||
-            repeat == TaskRepeatKind.custom) {
-          if (_repeatWeekDays.isEmpty) {
-            _repeatWeekDays = {anchor.weekday % 7};
-          }
-          config['weekDays'] = _repeatWeekDays.toList()..sort();
-        }
-        if (repeat == TaskRepeatKind.ebbinghaus) {
-          config['ebbinghausPattern'] = const [1, 2, 4, 7, 15];
-          config['interval'] ??= 15;
-        }
-        if (repeat == TaskRepeatKind.monthly) {
-          config['monthDays'] = [anchor.day];
-        }
-        if (repeat == TaskRepeatKind.yearly) {
-          config['months'] = [anchor.month];
-          config['monthDays'] = [anchor.day];
-          config['monthlyRepeatMode'] = 'date';
-        }
-        _repeatConfig = config;
-      }
-      _dirty = true;
-    });
-  }
-
-  Future<String?> _promptText({
-    required String title,
-    required String hint,
-  }) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: hint),
-          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
-
-  Future<void> _addLabel() async {
-    final value = await _promptText(title: '添加标签', hint: '标签名称');
-    if (value == null || value.isEmpty) return;
-    if (_labels.any((label) => label.toLowerCase() == value.toLowerCase())) {
-      return;
-    }
-    setState(() {
-      _labels = [..._labels, value];
-      _dirty = true;
-    });
-  }
-
-  Future<void> _addChecklistItem() async {
-    final value = await _promptText(title: '添加子步骤', hint: '步骤内容');
-    if (value == null || value.isEmpty) return;
-    setState(() {
-      _checklist = [
-        ..._checklist,
-        TaskChecklistItem(
-          id: const Uuid().v4(),
-          title: value,
-          sortOrder: _checklist.length,
-        ),
-      ];
-      _dirty = true;
-    });
-  }
-
-  Future<void> _addReminder() async {
-    if (_dueDate == null) {
-      setState(() => _error = '请先设置任务日期，再添加提醒');
-      return;
-    }
-    final initial = ((_dueTimeMinutes ?? 9 * 60) - 10).clamp(0, 1439);
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (picked == null) return;
-    final minutes = picked.hour * 60 + picked.minute;
-    if (_reminders.any(
-      (item) => item.minuteOfDay == minutes && item.anchor == 'scheduled',
-    )) {
-      return;
-    }
-    setState(() {
-      _reminders = [
-        ..._reminders,
-        TaskReminder(
-          id: const Uuid().v4(),
-          minuteOfDay: minutes,
-          anchor: 'scheduled',
-        ),
-      ];
-      _error = null;
-      _dirty = true;
-    });
-  }
-
-  List<String> _persistedLabels() {
-    final organizer = ref.read(organizerControllerProvider);
-    final tags = organizer.tags
-        .where((tag) => tag.projectId == _projectId && !tag.deleted)
-        .toList();
-    final notifier = ref.read(organizerControllerProvider.notifier);
-    final result = <String>[];
-    for (final raw in _labels) {
-      final value = raw.trim();
-      if (value.isEmpty) continue;
-      var tag = tags
-          .where(
-            (item) =>
-                item.id == value ||
-                item.name.toLowerCase() == value.toLowerCase(),
-          )
-          .firstOrNull;
-      if (tag == null) {
-        tag = notifier.saveTag(projectId: _projectId, name: value);
-        tags.add(tag);
-      }
-      if (!result.any((item) => item.toLowerCase() == value.toLowerCase())) {
-        result.add(value);
-      }
-    }
-    return result;
-  }
-
-  void _save() {
-    final task = _task;
-    if (widget.taskId != null && task == null) {
-      Navigator.of(context).pop(false);
-      return;
-    }
-    if (_titleController.text.trim().isEmpty) {
-      setState(() => _error = '任务标题不能为空');
-      return;
-    }
-    try {
-      final repeatConfig = _resolvedRepeatConfig();
-      final persistedLabels = _persistedLabels();
-      if (task == null) {
-        final dueDate =
-            _dueDate ??
-            (_repeatKind == TaskRepeatKind.none
-                ? null
-                : dateOnly(DateTime.now()));
-        ref
-            .read(taskControllerProvider.notifier)
-            .createTask(
-              TaskDraft(
-                title: _titleController.text,
-                note: _noteController.text,
-                projectId: _projectId,
-                categoryId: _categoryId,
-                parentId: _parentId,
-                priority: _priority,
-                pinned: _pinned,
-                dueDate: dueDate,
-                dueTimeMinutes: _dueTimeMinutes,
-                endDate: _endDate,
-                endTimeMinutes: _endTimeMinutes,
-                deadlineDate: _deadlineDate,
-                kanbanColumnId: _kanbanColumnId,
-                labels: persistedLabels,
-                checklistItems: _checklist,
-                reminders: _reminders,
-                url: _urlController.text,
-                repeatKind: _repeatKind,
-                repeatInterval: _repeatInterval,
-                repeatConfig: repeatConfig,
-                repeatUntil:
-                    _repeatKind != TaskRepeatKind.none &&
-                        _repeatEndType == 'date'
-                    ? _repeatUntil ?? dueDate
-                    : null,
-              ),
-            );
-        Navigator.of(context).pop(true);
-        return;
-      }
-      final updateStatus = widget.occurrenceDate == null;
-      ref
-          .read(taskControllerProvider.notifier)
-          .saveTask(
-            task.copyWith(
-              title: _titleController.text,
-              note: _noteController.text,
-              url: _urlController.text,
-              projectId: _projectId,
-              categoryId: _categoryId,
-              parentId: _parentId,
-              priority: _priority,
-              pinned: _pinned,
-              dueDate: _dueDate,
-              dueTimeMinutes: _dueTimeMinutes,
-              endDate: _endDate,
-              endTimeMinutes: _endTimeMinutes,
-              deadlineDate: _deadlineDate,
-              kanbanColumnId: _kanbanColumnId,
-              labels: persistedLabels,
-              checklistItems: _checklist,
-              reminders: _reminders,
-              repeatKind: _repeatKind,
-              repeatInterval: _repeatInterval,
-              repeatUntil:
-                  _repeatKind != TaskRepeatKind.none && _repeatEndType == 'date'
-                  ? _repeatUntil ?? _dueDate
-                  : null,
-              repeatConfig: repeatConfig,
-              status: updateStatus
-                  ? (_completed ? TaskStatus.completed : TaskStatus.open)
-                  : task.status,
-              completedAt: updateStatus
-                  ? (_completed
-                        ? task.completedAt ?? DateTime.now().toUtc()
-                        : null)
-                  : task.completedAt,
-              updatedAt: DateTime.now(),
-            ),
-          );
-      Navigator.of(context).pop(true);
-    } on Exception catch (error) {
-      setState(() => _error = error.toString());
-    }
+  static bool _sameDate(DateTime? left, DateTime? right) {
+    if (left == null) return right == null;
+    if (right == null) return false;
+    return isoDate(left) == isoDate(right);
   }
 
   Map<String, dynamic> _resolvedRepeatConfig() {
-    if (_repeatKind == TaskRepeatKind.none) return const {};
-    final config = Map<String, dynamic>.from(_repeatConfig)
-      ..['enabled'] = true
-      ..['type'] = _repeatKind.wireValue
-      ..['interval'] = _repeatKind == TaskRepeatKind.ebbinghaus
-          ? (_repeatConfig['interval'] is int ? _repeatConfig['interval'] : 15)
-          : _repeatInterval;
-    final anchor = _dueDate ?? dateOnly(DateTime.now());
-    config['endType'] = _repeatEndType;
-    if (_repeatEndType == 'date') {
-      final end = _repeatUntil ?? anchor;
-      config['endDate'] = isoDate(end);
-      config.remove('endCount');
-    } else if (_repeatEndType == 'count') {
-      config['endCount'] = _repeatEndCount;
-      config.remove('endDate');
-    } else {
-      config.remove('endDate');
-      config.remove('endCount');
-    }
-    if (_excludeDates.isEmpty) {
-      config.remove('excludeDates');
-    } else {
-      final sorted = [..._excludeDates]..sort();
-      config['excludeDates'] = sorted;
-    }
-    if (_repeatKind == TaskRepeatKind.weekly ||
-        _repeatKind == TaskRepeatKind.custom) {
-      config['weekDays'] =
-          (_repeatWeekDays.isEmpty ? {anchor.weekday % 7} : _repeatWeekDays)
-              .toList()
-            ..sort();
-    }
-    if (_repeatKind == TaskRepeatKind.monthly) {
-      config['monthDays'] ??= [anchor.day];
-    }
-    if (_repeatKind == TaskRepeatKind.yearly) {
-      config['months'] = [anchor.month];
-      config['monthDays'] = [anchor.day];
-    }
-    if (_repeatKind == TaskRepeatKind.yearlyLunar) {
-      final lunar = LunarCalendar.fromSolar(anchor);
-      if (lunar != null) {
-        config['lunarMonth'] = lunar.month;
-        config['lunarDay'] = lunar.day;
-        config['lunarLeap'] = lunar.isLeapMonth;
-      }
-    }
-    if (_repeatKind == TaskRepeatKind.ebbinghaus) {
-      config['ebbinghausPattern'] ??= const [1, 2, 4, 7, 15];
-    }
-    return config;
-  }
-
-  Future<void> _delete() async {
-    final taskId = widget.taskId;
-    if (taskId == null) return;
-    final task = _task;
-    final repeatingSeries = task?.repeats ?? false;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(repeatingSeries ? '删除重复系列？' : '删除任务？'),
-        content: Text(
-          repeatingSeries
-              ? '这会删除整个重复系列，其他日期也不会再出现。'
-              : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    ref.read(taskControllerProvider.notifier).moveToTrash(taskId);
-    Navigator.of(context).pop(true);
-    showQhMessage(
-      messenger,
-      repeatingSeries ? '已删除重复系列' : '已删除任务',
-      actionLabel: '撤销',
-      onAction: () {
-        ref.read(taskControllerProvider.notifier).restoreFromTrash(taskId);
-      },
+    return resolveRepeatEditorConfig(
+      kind: _repeatKind,
+      repeatInterval: _repeatInterval,
+      config: _repeatConfig,
+      dueDate: _dueDate,
+      endType: _repeatEndType,
+      repeatUntil: _repeatUntil,
+      endCount: _repeatEndCount,
+      weekDays: _repeatWeekDays,
+      excludeDates: _excludeDates,
     );
   }
 
-  Future<void> _skipOccurrence() async {
-    final taskId = widget.taskId;
-    final occurrence = widget.occurrenceDate;
-    if (taskId == null || occurrence == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('跳过本次？'),
-        content: const Text('这只会跳过当前日期的一次重复任务，其他日期不受影响。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('跳过本次'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    ref.read(taskControllerProvider.notifier).setOccurrenceOverride(
-      taskId,
-      occurrence,
-      const {'deleted': true},
-    );
-    Navigator.of(context).pop(true);
-  }
-
-  Future<bool> _handleBack() async {
-    if (!_dirty) return true;
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('放弃未保存的修改？'),
-        content: const Text('当前编辑内容还没有保存，保存或放弃后再关闭。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('继续编辑'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: QhPalette.of(context).highRed,
-            ),
-            child: const Text('放弃修改'),
-          ),
-        ],
-      ),
-    );
-    return discard ?? false;
+  static void _clearRepeatKindFields(Map<String, dynamic> config) {
+    clearRepeatEditorKindFields(config);
   }
 
   @override
@@ -1595,15 +450,19 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final palette = QhPalette.of(context);
     final state = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
-    final task = _task;
+    final task = _task ?? _openedTask;
     if (widget.taskId != null && task == null) {
       return const SizedBox.shrink();
     }
     if (_showAdvanced) {
       return _buildAdvancedView(context);
     }
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final media = MediaQuery.of(context);
+    final viewInsets = media.viewInsets;
+    final statusTop =
+        (ModalRoute.of(context) as _TaskDetailRoute?)?.statusTop ??
+        math.max(media.viewPadding.top, media.padding.top);
+    final canExpand = widget.taskId != null;
     final projectTags = organizer.tags
         .where((tag) => tag.projectId == _projectId && !tag.deleted)
         .toList(growable: false);
@@ -1612,130 +471,132 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         state.projects.any((project) => project.id == _projectId)
         ? state.projects
         : [state.project(_projectId), ...state.projects];
-    final peekContentHeight =
-        QhControl.taskRowMinHeight * 4 +
-        QhSpacing.xl +
-        _checklist.length * QhControl.minTouch +
-        (_labels.isNotEmpty ? QhControl.minTouch : 0);
-    final peekMax = math.min(
-      QhControl.taskDetailPeekMaxHeight,
-      screenHeight * 0.78,
-    );
-    final peekHeight = peekContentHeight
-        .clamp(QhControl.taskDetailPeekMinHeight, peekMax)
-        .toDouble();
-    final available = screenHeight - viewInsets.bottom;
-    final availableMax = (available - 12)
-        .clamp(QhControl.taskDetailPeekMinHeight, screenHeight)
-        .toDouble();
-    final readHeight = availableMax;
-    final editHeight = availableMax;
-    final targetHeight = switch (_mode) {
-      _DetailMode.peek => peekHeight,
-      _DetailMode.read => readHeight,
-      _DetailMode.edit => editHeight,
-    };
-    final height = (_dragHeight ?? targetHeight)
-        .clamp(peekHeight * 0.78, readHeight)
-        .toDouble();
-    _dragMin = peekHeight * 0.78;
-    _dragMax = _mode == _DetailMode.edit ? editHeight : readHeight;
     final editing = _mode == _DetailMode.edit;
     final showSave = widget.taskId == null || editing || _dirty;
+    final actionsAtTop =
+        QhAppearanceScope.layoutOf(context, 'actions', page: 'editor') == 'top';
+    final saveButton = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        QhSpacing.editorDocument,
+        QhSpacing.xs,
+        QhSpacing.editorDocument,
+        QhSpacing.sm,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          key: const ValueKey('task-editor-save'),
+          onPressed: _save,
+          child: const Text('保存任务'),
+        ),
+      ),
+    );
 
-    void handleDragStart(DragStartDetails _) {
-      setState(() {
-        _dragHeight = targetHeight;
-        _dragMin = peekHeight * 0.78;
-        _dragMax = editing ? editHeight : readHeight;
-      });
-    }
-
-    void handleDragUpdate(DragUpdateDetails details) {
-      if (_dragHeight == null) return;
-      setState(() {
-        _dragHeight = (_dragHeight! - details.delta.dy).clamp(
-          _dragMin,
-          _dragMax,
-        );
-      });
-    }
-
-    void handleDragEnd(DragEndDetails details) {
-      final current = _dragHeight ?? targetHeight;
-      final velocity = details.primaryVelocity ?? 0;
-      final midpoint = (peekHeight + readHeight) / 2;
-      final wasPeek = _mode == _DetailMode.peek;
-      setState(() => _dragHeight = null);
-      if (wasPeek) {
-        if (velocity < -350 || current > midpoint) {
-          setState(() => _mode = _DetailMode.read);
-        } else if (velocity > 350) {
-          _handleSheetBack();
-        }
-      }
-    }
-
-    Widget dragRegion(Widget child) {
-      if (_mode != _DetailMode.peek) return child;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragStart: handleDragStart,
-        onVerticalDragUpdate: handleDragUpdate,
-        onVerticalDragEnd: handleDragEnd,
-        onVerticalDragCancel: () => setState(() => _dragHeight = null),
-        child: child,
-      );
-    }
-
-    final draft = widget.taskId == null;
-    // The IME already animates viewInsets. A second tween lags behind it.
+    // Follow the IME inset directly rather than animating every frame twice.
     return Padding(
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
-      child: PopScope(
-        canPop: !_dirty,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          _handleSheetBack();
-        },
-        child: Align(
-          // Keep the transparent area above the sheet on the modal barrier.
-          heightFactor: 1,
-          alignment: Alignment.bottomCenter,
-          child: AnimatedContainer(
-            duration: _dragHeight == null
-                ? const Duration(milliseconds: QhMotionMs.emphasizedMs)
-                : Duration.zero,
-            curve: Curves.easeOutCubic,
-            height: draft ? null : height,
-            constraints: draft
-                ? BoxConstraints(maxHeight: screenHeight * 0.95)
-                : null,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(QhRadii.sheet),
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final header = dragRegion(
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_mode == _DetailMode.peek)
-                          Semantics(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: media.padding.left,
+          right: media.padding.right,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final viewportHeight = constraints.maxHeight;
+            final compactCap = QhInteractionRules.taskDetailCompactCap(
+              viewportHeight,
+              statusTop,
+              canExpand,
+            );
+            final minPeek = canExpand
+                ? math.min(QhControl.taskDetailPeekMinHeight, compactCap)
+                : 0.0;
+
+            double effectivePeek() {
+              if (_peekHeight <= 0) return minPeek;
+              return _peekHeight.clamp(minPeek, compactCap);
+            }
+
+            double effectiveTravel() =>
+                math.max(0.0, viewportHeight - effectivePeek());
+
+            void handleDragUpdate(DragUpdateDetails details) {
+              final travel = effectiveTravel();
+              if (travel == 0) return;
+              _expansion.value = (_expansion.value - details.delta.dy / travel)
+                  .clamp(0.0, 1.0);
+            }
+
+            void handleDragEnd(DragEndDetails details) {
+              final velocity = details.primaryVelocity ?? 0;
+              final travel = effectiveTravel();
+              final threshold = math.min(36.0, travel / 2);
+              final open =
+                  velocity <= -360 ||
+                  (velocity < 360 && _expansion.value * travel >= threshold);
+              if (open) {
+                _changeDetailMode(_DetailMode.read);
+              } else {
+                _settleExpansion(0);
+              }
+            }
+
+            Widget dragRegion(Widget child) {
+              if (!canExpand || _mode != _DetailMode.peek) return child;
+              return _DetailDragRegion(
+                onStart: _expansion.stop,
+                onUpdate: handleDragUpdate,
+                onEnd: handleDragEnd,
+                onCancel: () => _settleExpansion(0),
+                child: child,
+              );
+            }
+
+            return PopScope(
+              canPop: !_dirty,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                _handleSheetBack();
+              },
+              child: Align(
+                heightFactor: 1,
+                alignment: Alignment.bottomCenter,
+                child: AnimatedBuilder(
+                  animation: _expansion,
+                  builder: (context, _) {
+                    final measuredPeek = effectivePeek();
+                    final travel = math.max(0.0, viewportHeight - measuredPeek);
+                    final progress = canExpand ? _expansion.value : 0.0;
+                    final expanded = canExpand && _mode != _DetailMode.peek;
+                    final explicit = expanded || progress != 0;
+                    final visualProgress = progress.clamp(0.0, 1.0);
+                    final storedTravel = math.max(
+                      0.0,
+                      (_peekViewport > 0 ? _peekViewport : viewportHeight) -
+                          measuredPeek,
+                    );
+                    final sheetHeight =
+                        (editing && canExpand
+                                ? viewportHeight -
+                                      storedTravel * (1 - visualProgress)
+                                : measuredPeek + travel * visualProgress)
+                            .clamp(0.0, viewportHeight);
+                    final handle = progress >= 1
+                        ? const SizedBox.shrink()
+                        : canExpand
+                        ? Semantics(
                             button: true,
                             label: '全屏查看',
                             child: InkWell(
-                              onTap: () =>
-                                  setState(() => _mode = _DetailMode.read),
+                              onTap: () {
+                                if (_mode == _DetailMode.peek) {
+                                  _changeDetailMode(_DetailMode.read);
+                                } else {
+                                  _settleExpansion(1);
+                                }
+                              },
                               child: SizedBox(
-                                height: 22,
+                                height: 32 * (1 - visualProgress),
                                 width: double.infinity,
                                 child: Center(
                                   child: Container(
@@ -1749,97 +610,143 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                                 ),
                               ),
                             ),
-                          ),
-                        _buildDetailHeader(
-                          context,
-                          task: task,
-                          projectOptions: projectOptions,
-                        ),
-                      ],
-                    ),
-                  );
-                  final document = Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.editorDocument,
-                      QhSpacing.xxs,
-                      QhSpacing.editorDocument,
-                      QhSpacing.xs,
-                    ),
-                    child: _buildDetailDocument(
-                      context,
-                      task: task,
-                      tagNames: tagNames,
-                    ),
-                  );
-                  final footer = <Widget>[
-                    _buildDetailTools(context),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: QhSpacing.editorDocument,
-                        ),
-                        child: Text(
-                          _error!,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: palette.highRed),
-                        ),
-                      ),
-                    if (showSave)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          QhSpacing.editorDocument,
-                          QhSpacing.xs,
-                          QhSpacing.editorDocument,
-                          QhSpacing.sm,
-                        ),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            key: const ValueKey('task-editor-save'),
-                            onPressed: _titleController.text.trim().isEmpty
-                                ? null
-                                : _save,
-                            child: const Text('保存任务'),
-                          ),
-                        ),
-                      ),
-                  ];
-                  final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                  if (draft ||
-                      bounds.maxHeight <
-                          QhControl.taskDetailPeekMinHeight * scale) {
-                    return SingleChildScrollView(
+                          )
+                        : SizedBox(
+                            height: 14,
+                            width: double.infinity,
+                            child: Center(
+                              child: Container(
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: palette.line,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                          );
+                    final document = SingleChildScrollView(
                       key: const ValueKey('editor-document'),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [header, document, ...footer],
+                      physics: _mode == _DetailMode.peek
+                          ? const NeverScrollableScrollPhysics()
+                          : const ClampingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.editorDocument,
+                        QhSpacing.xxs,
+                        QhSpacing.editorDocument,
+                        QhSpacing.xs,
+                      ),
+                      child: _buildDetailDocument(
+                        context,
+                        task: task,
+                        tagNames: tagNames,
                       ),
                     );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      Expanded(
-                        child: SingleChildScrollView(
-                          key: const ValueKey('editor-document'),
-                          physics: _mode == _DetailMode.peek
-                              ? const NeverScrollableScrollPhysics()
-                              : const ClampingScrollPhysics(),
-                          child: document,
+                    final surface = Container(
+                      key: const ValueKey('task-detail-sheet'),
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(
+                            QhRadii.sheet * (1 - visualProgress),
+                          ),
                         ),
                       ),
-                      ...footer,
-                    ],
-                  );
-                },
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: statusTop * visualProgress,
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          left: false,
+                          right: false,
+                          child: Column(
+                            mainAxisSize: explicit
+                                ? MainAxisSize.max
+                                : MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  handle,
+                                  _buildDetailHeader(
+                                    context,
+                                    task: task,
+                                    projectOptions: projectOptions,
+                                  ),
+                                ],
+                              ),
+                              if (showSave && actionsAtTop) saveButton,
+                              Flexible(
+                                fit: explicit ? FlexFit.tight : FlexFit.loose,
+                                child: document,
+                              ),
+                              _buildDetailTools(context),
+                              if (_error != null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: QhSpacing.editorDocument,
+                                  ),
+                                  child: Text(
+                                    _error!,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: palette.highRed),
+                                  ),
+                                ),
+                              if (showSave && !actionsAtTop) saveButton,
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                    return _SizeReporter(
+                      onSizeChanged: (size) {
+                        if (!explicit) {
+                          _peekHeight = size.height;
+                          _peekViewport = viewportHeight;
+                        }
+                      },
+                      child: SizedBox(
+                        height: explicit ? sheetHeight : null,
+                        child: ConstrainedBox(
+                          constraints: explicit
+                              ? const BoxConstraints()
+                              : BoxConstraints(
+                                  minHeight: minPeek,
+                                  maxHeight: compactCap,
+                                ),
+                          child: dragRegion(surface),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
+  }
+
+  void _settleExpansion(double target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _expansion.value = target;
+      return;
+    }
+    _expansion.animateTo(
+      target,
+      duration: const Duration(milliseconds: QhMotionMs.emphasizedMs),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _changeDetailMode(_DetailMode mode) {
+    setState(() => _mode = mode);
+    _settleExpansion(mode == _DetailMode.peek ? 0 : 1);
   }
 
   Future<void> _handleSheetBack() async {
@@ -1848,1708 +755,16 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       return;
     }
     FocusScope.of(context).unfocus();
-    if (_mode == _DetailMode.edit) {
-      if (widget.taskId != null && !_dirty) {
-        setState(() => _mode = _DetailMode.peek);
-        return;
-      }
-      if (widget.taskId == null && !_dirty) {
-        Navigator.of(context).pop();
-        return;
-      }
-    }
     final shouldPop = await _handleBack();
     if (shouldPop && mounted) Navigator.of(context).pop();
   }
 
   void _enterEdit({required bool title}) {
     FocusScope.of(context).unfocus();
-    setState(() => _mode = _DetailMode.edit);
+    _changeDetailMode(_DetailMode.edit);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       (title ? _titleFocus : _noteFocus).requestFocus();
     });
-  }
-
-  Widget _buildDetailHeader(
-    BuildContext context, {
-    required Task? task,
-    required List<TaskProject> projectOptions,
-  }) {
-    final palette = QhPalette.of(context);
-    final project = projectOptions.firstWhere(
-      (item) => item.id == _projectId,
-      orElse: () =>
-          const TaskProject(id: 'inbox', name: '收集箱', color: '#4772FA'),
-    );
-    final priorityColor = switch (_priority) {
-      TaskPriority.high => palette.highRed,
-      TaskPriority.medium => palette.amber,
-      TaskPriority.low => palette.primary,
-      TaskPriority.none => palette.mutedStrong,
-    };
-    final destructiveLabel = task?.repeats == true ? '删除重复系列' : '删除任务';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xxs),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: _mode == _DetailMode.edit ? '返回编辑' : '关闭任务详情',
-            onPressed: _handleSheetBack,
-            icon: Icon(Symbols.arrow_back_rounded, color: palette.mutedStrong),
-          ),
-          Flexible(
-            child: PopupMenuButton<String>(
-              tooltip: '选择清单',
-              padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
-              onSelected: (value) {
-                if (value == _projectId) return;
-                _changeProject(value);
-              },
-              itemBuilder: (context) => [
-                for (final item in projectOptions)
-                  PopupMenuItem(
-                    value: item.id,
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(item.name)),
-                        if (item.id == _projectId)
-                          Icon(
-                            Symbols.check_rounded,
-                            size: 18,
-                            color: palette.primary,
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Symbols.folder_open_rounded,
-                      size: 16,
-                      color: palette.mutedStrong,
-                    ),
-                    const SizedBox(width: QhSpacing.xs),
-                    Flexible(
-                      child: Text(
-                        project.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    const SizedBox(width: QhSpacing.xxs),
-                    Icon(
-                      Symbols.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: palette.muted,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const Spacer(),
-          PopupMenuButton<TaskPriority>(
-            tooltip: '优先级 ${_priority.label}',
-            onSelected: (value) => setState(() {
-              _priority = value;
-              _dirty = true;
-            }),
-            itemBuilder: (context) => [
-              for (final item in TaskPriority.values)
-                PopupMenuItem(
-                  value: item,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item == TaskPriority.none ? '无优先级' : item.label,
-                        ),
-                      ),
-                      if (item == _priority)
-                        Icon(
-                          Symbols.check_rounded,
-                          size: 18,
-                          color: palette.primary,
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-            icon: Icon(Symbols.flag_rounded, color: priorityColor),
-          ),
-          PopupMenuButton<_EditorMoreAction>(
-            tooltip: '更多设置',
-            onSelected: (action) {
-              if (action == _EditorMoreAction.advanced) {
-                setState(() {
-                  if (_mode == _DetailMode.peek) _mode = _DetailMode.read;
-                  _showAdvanced = true;
-                });
-              } else if (widget.occurrenceDate != null) {
-                _skipOccurrence();
-              } else {
-                _delete();
-              }
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: _EditorMoreAction.advanced,
-                child: Text('更多属性'),
-              ),
-              if (task != null)
-                PopupMenuItem(
-                  value: _EditorMoreAction.delete,
-                  child: Text(
-                    destructiveLabel,
-                    style: TextStyle(color: palette.highRed),
-                  ),
-                ),
-            ],
-            icon: const Icon(Symbols.more_vert_rounded),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailDocument(
-    BuildContext context, {
-    required Task? task,
-    required Map<String, String> tagNames,
-  }) {
-    final palette = QhPalette.of(context);
-    final editing = _mode == _DetailMode.edit;
-    final titleText = _titleController.text.trim();
-    final noteText = _noteController.text.trim();
-    final titleField = editing
-        ? TextField(
-            key: const ValueKey('task-editor-title'),
-            controller: _titleController,
-            focusNode: _titleFocus,
-            maxLines: 4,
-            minLines: 1,
-            style: Theme.of(context).textTheme.titleLarge,
-            decoration: const InputDecoration(
-              hintText: '准备做什么？',
-              filled: false,
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: QhSpacing.xs),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-            ),
-            onChanged: (_) => setState(() => _dirty = true),
-          )
-        : InkWell(
-            onTap: () => _enterEdit(title: true),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
-              child: Text(
-                titleText.isEmpty ? '准备做什么？' : titleText,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: titleText.isEmpty ? palette.mutedStrong : palette.ink,
-                ),
-              ),
-            ),
-          );
-    final noteField = editing
-        ? TextField(
-            key: const ValueKey('task-editor-note'),
-            controller: _noteController,
-            focusNode: _noteFocus,
-            minLines: 2,
-            maxLines: 6,
-            style: Theme.of(context).textTheme.bodyLarge,
-            decoration: const InputDecoration(
-              hintText: '描述',
-              filled: false,
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: QhSpacing.xs),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-            ),
-            onChanged: (_) => setState(() => _dirty = true),
-          )
-        : InkWell(
-            onTap: () => _enterEdit(title: false),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
-              child: Text(
-                noteText.isEmpty ? '添加描述' : noteText,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: noteText.isEmpty ? palette.mutedStrong : palette.ink,
-                ),
-              ),
-            ),
-          );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.occurrenceDate != null && editing)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-            padding: const EdgeInsets.all(QhSpacing.sm),
-            decoration: BoxDecoration(
-              color: palette.primarySoft,
-              borderRadius: BorderRadius.circular(QhRadii.md),
-            ),
-            child: Text(
-              '正在编辑整个重复系列；本次实例日期为 ${widget.occurrenceDate}。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: palette.primary),
-            ),
-          ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: titleField),
-            if (task != null && widget.occurrenceDate == null)
-              Semantics(
-                label: '标记完成',
-                child: Checkbox(
-                  value: _completed,
-                  onChanged: (value) => setState(() {
-                    _completed = value ?? false;
-                    _dirty = true;
-                  }),
-                ),
-              ),
-          ],
-        ),
-        noteField,
-        for (final item in _checklist)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Checkbox(
-                value: item.completed,
-                onChanged: (value) => setState(() {
-                  _checklist = [
-                    for (final current in _checklist)
-                      current.id == item.id
-                          ? current.copyWith(completed: value ?? false)
-                          : current,
-                  ];
-                  _dirty = true;
-                }),
-              ),
-              Expanded(
-                child: editing
-                    ? TextFormField(
-                        key: ValueKey('editor-checklist-${item.id}'),
-                        initialValue: item.title,
-                        decoration: const InputDecoration(
-                          filled: false,
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            vertical: QhSpacing.xs,
-                          ),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                        ),
-                        onChanged: (value) {
-                          setState(() {
-                            _checklist = [
-                              for (final current in _checklist)
-                                current.id == item.id
-                                    ? current.copyWith(title: value)
-                                    : current,
-                            ];
-                            _dirty = true;
-                          });
-                        },
-                      )
-                    : Text(
-                        item.title,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: item.completed ? palette.muted : palette.ink,
-                          decoration: item.completed
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-              ),
-              if (editing)
-                IconButton(
-                  tooltip: '移除待办',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {
-                    _checklist = _checklist
-                        .where((current) => current.id != item.id)
-                        .toList();
-                    _dirty = true;
-                  }),
-                  icon: Icon(
-                    Symbols.close_rounded,
-                    size: 18,
-                    color: palette.mutedStrong,
-                  ),
-                ),
-            ],
-          ),
-        if (_labels.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: QhSpacing.xs),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final label in _labels)
-                  editing
-                      ? InputChip(
-                          label: Text('#${tagNames[label] ?? label}'),
-                          selected: true,
-                          showCheckmark: false,
-                          backgroundColor: palette.primarySoft,
-                          selectedColor: palette.primarySoft,
-                          side: BorderSide.none,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(QhRadii.chip),
-                          ),
-                          labelStyle: Theme.of(
-                            context,
-                          ).textTheme.bodyMedium?.copyWith(color: palette.ink),
-                          onDeleted: () => setState(() {
-                            _labels = _labels
-                                .where((item) => item != label)
-                                .toList();
-                            _dirty = true;
-                          }),
-                        )
-                      : ActionChip(
-                          label: Text('#${tagNames[label] ?? label}'),
-                          backgroundColor: palette.primarySoft,
-                          side: BorderSide.none,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(QhRadii.chip),
-                          ),
-                          labelStyle: Theme.of(
-                            context,
-                          ).textTheme.bodyMedium?.copyWith(color: palette.ink),
-                          onPressed: _showTagPicker,
-                        ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildDetailTools(BuildContext context) {
-    final scheduleValue = _scheduleToolLabel();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(QhSpacing.md, 0, QhSpacing.md, 0),
-      child: Wrap(
-        spacing: QhSpacing.xxs,
-        runSpacing: QhSpacing.xxs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          _DetailToolButton(
-            icon: Symbols.checklist_rounded,
-            semanticLabel: '添加待办',
-            value: _checklist.isEmpty ? '' : '${_checklist.length}',
-            active: _checklist.isNotEmpty,
-            onTap: _showChecklistSheet,
-          ),
-          _DetailToolButton(
-            icon: Symbols.calendar_month_rounded,
-            semanticLabel: scheduleValue.isEmpty
-                ? '日期与时间'
-                : '日期与时间：$scheduleValue',
-            value: scheduleValue.isEmpty ? '日期与时间' : scheduleValue,
-            active: scheduleValue.isNotEmpty,
-            onTap: _showScheduleSheet,
-          ),
-          _DetailToolButton(
-            icon: Symbols.sell_rounded,
-            semanticLabel: '选择标签',
-            active: _labels.isNotEmpty,
-            onTap: _showTagPicker,
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _scheduleToolLabel() => taskScheduleLabel(
-    _dueDate,
-    _dueTimeMinutes,
-    _endDate,
-    _endTimeMinutes,
-    DateTime.now(),
-  );
-
-  Future<void> _showScheduleSheet() async {
-    final result = await showTaskDateTimeSheet(
-      context,
-      TaskSchedule(
-        date: _dueDate,
-        dueTime: _dueTimeMinutes,
-        endDate: _endDate,
-        endTime: _endTimeMinutes,
-        reminders: _reminders,
-        repeat: _repeatKind,
-      ),
-    );
-    if (result == null || !mounted) return;
-    final repeatChanged = result.repeat != _repeatKind;
-    setState(() {
-      _dueDate = result.date;
-      _endDate = result.endDate;
-      _dueTimeMinutes = result.dueTime;
-      _endTimeMinutes = result.endTime;
-      _reminders = result.reminders;
-      _dirty = true;
-      _error = null;
-    });
-    if (repeatChanged) _selectRepeatKind(result.repeat);
-  }
-
-  Future<void> _showChecklistSheet() async {
-    var items = List<TaskChecklistItem>.of(_checklist);
-    final addController = TextEditingController();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final palette = QhPalette.of(context);
-          void addItem() {
-            final value = addController.text.trim();
-            if (value.isEmpty) return;
-            setSheetState(() {
-              items = [
-                ...items,
-                TaskChecklistItem(
-                  id: const Uuid().v4(),
-                  title: value,
-                  sortOrder: items.length,
-                ),
-              ];
-              addController.clear();
-            });
-          }
-
-          return Material(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(QhRadii.sheet),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  QhSpacing.lg,
-                  QhSpacing.xs,
-                  QhSpacing.lg,
-                  QhSpacing.md + MediaQuery.viewInsetsOf(context).bottom,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: QhSpacing.sm),
-                        decoration: BoxDecoration(
-                          color: palette.line,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '待办',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            setState(() {
-                              _checklist = items;
-                              _dirty = true;
-                            });
-                            Navigator.of(context).pop();
-                          },
-                          child: const Text('完成'),
-                        ),
-                      ],
-                    ),
-                    if (items.isNotEmpty)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 260),
-                        child: ListView(
-                          shrinkWrap: true,
-                          children: [
-                            for (var index = 0; index < items.length; index++)
-                              CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                value: items[index].completed,
-                                title: Text(items[index].title),
-                                secondary: IconButton(
-                                  tooltip: '移除待办',
-                                  onPressed: () => setSheetState(() {
-                                    items = [
-                                      ...items.sublist(0, index),
-                                      ...items.sublist(index + 1),
-                                    ];
-                                  }),
-                                  icon: const Icon(
-                                    Symbols.close_rounded,
-                                    size: 18,
-                                  ),
-                                ),
-                                onChanged: (value) => setSheetState(() {
-                                  items = [
-                                    for (var i = 0; i < items.length; i++)
-                                      i == index
-                                          ? items[i].copyWith(
-                                              completed: value ?? false,
-                                            )
-                                          : items[i],
-                                  ];
-                                }),
-                              ),
-                          ],
-                        ),
-                      ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: addController,
-                            decoration: const InputDecoration(
-                              hintText: '添加待办步骤',
-                            ),
-                            onSubmitted: (_) => addItem(),
-                          ),
-                        ),
-                        const SizedBox(width: QhSpacing.xs),
-                        IconButton.filled(
-                          tooltip: '添加待办',
-                          onPressed: addItem,
-                          icon: const Icon(Symbols.add_rounded),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    addController.dispose();
-  }
-
-  Future<void> _showTagPicker() async {
-    final organizer = ref.read(organizerControllerProvider);
-    final projectTags = organizer.tags
-        .where((tag) => tag.projectId == _projectId && !tag.deleted)
-        .toList(growable: false);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final palette = QhPalette.of(context);
-          bool selected(TaskTag tag) {
-            return _labels.contains(tag.id) ||
-                _labels.any(
-                  (label) => label.toLowerCase() == tag.name.toLowerCase(),
-                );
-          }
-
-          return Material(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(QhRadii.sheet),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.lg,
-                  QhSpacing.xs,
-                  QhSpacing.lg,
-                  QhSpacing.md,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: QhSpacing.sm),
-                        decoration: BoxDecoration(
-                          color: palette.line,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '选择标签',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('完成'),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: QhSpacing.xs,
-                      runSpacing: QhSpacing.xs,
-                      children: [
-                        for (final tag in projectTags)
-                          FilterChip(
-                            label: Text('#${tag.name}'),
-                            selected: selected(tag),
-                            onSelected: (value) {
-                              setSheetState(() {
-                                if (value) {
-                                  _labels = [
-                                    ..._labels.where(
-                                      (label) =>
-                                          label != tag.id &&
-                                          label.toLowerCase() !=
-                                              tag.name.toLowerCase(),
-                                    ),
-                                    tag.id,
-                                  ];
-                                } else {
-                                  _labels = _labels
-                                      .where(
-                                        (label) =>
-                                            label != tag.id &&
-                                            label.toLowerCase() !=
-                                                tag.name.toLowerCase(),
-                                      )
-                                      .toList();
-                                }
-                                _dirty = true;
-                              });
-                            },
-                          ),
-                        ActionChip(
-                          avatar: const Icon(Symbols.add_rounded, size: 16),
-                          label: const Text('新建标签'),
-                          onPressed: () async {
-                            await _addLabel();
-                            if (mounted) setSheetState(() {});
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildAdvancedView(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final state = ref.watch(taskControllerProvider);
-    final organizer = ref.watch(organizerControllerProvider);
-    final task = _task;
-    final height = MediaQuery.sizeOf(context).height;
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-    if (widget.taskId != null && task == null) {
-      return const SizedBox.shrink();
-    }
-    final instanceEntries = _repeatKind == TaskRepeatKind.none
-        ? <(String, Map<String, dynamic>)>[]
-        : _instanceEntries;
-    final projectOptions =
-        state.projects.any((project) => project.id == _projectId)
-        ? state.projects
-        : [state.project(_projectId), ...state.projects];
-    final projectTags = organizer.tags
-        .where((tag) => tag.projectId == _projectId && !tag.deleted)
-        .toList(growable: false);
-    final tagNames = {for (final tag in projectTags) tag.id: tag.name};
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: QhMotionMs.quickMs),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: viewInsets.bottom),
-      child: SizedBox(
-        height: height * 0.94,
-        child: PopScope(
-          canPop: !_dirty && !_showAdvanced,
-          onPopInvokedWithResult: (didPop, result) async {
-            if (didPop) return;
-            if (_showAdvanced) {
-              setState(() => _showAdvanced = false);
-              return;
-            }
-            final shouldPop = await _handleBack();
-            if (shouldPop && context.mounted) Navigator.of(context).pop();
-          },
-          child: Material(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(QhRadii.sheet),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.xs,
-                    QhSpacing.xs,
-                    QhSpacing.xs,
-                    0,
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: '返回编辑',
-                        onPressed: () => setState(() => _showAdvanced = false),
-                        icon: const Icon(Symbols.arrow_back_rounded),
-                      ),
-                      Expanded(
-                        child: Text(
-                          widget.occurrenceDate != null ? '本次任务属性' : '任务属性',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      TextButton(onPressed: _save, child: const Text('保存')),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      QhSpacing.md,
-                      QhSpacing.xs,
-                      QhSpacing.md,
-                      QhSpacing.xxl,
-                    ),
-                    children: [
-                      if (widget.occurrenceDate != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(QhSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: palette.primarySoft,
-                            borderRadius: BorderRadius.circular(QhRadii.md),
-                          ),
-                          child: Text(
-                            '正在编辑整个重复系列；本次实例日期为 '
-                            '${widget.occurrenceDate}。',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: palette.primary),
-                          ),
-                        ),
-                        const SizedBox(height: QhSpacing.sm),
-                      ],
-                      _FieldLabel(
-                        title: '安排',
-                        icon: Symbols.event_note_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: [
-                          _DateAction(
-                            icon: Symbols.calendar_today_rounded,
-                            label: _dueDate == null
-                                ? '设置日期'
-                                : taskDateLabel(_dueDate!, DateTime.now()),
-                            onTap: _pickDate,
-                          ),
-                          _DateAction(
-                            icon: Symbols.schedule_rounded,
-                            label: _dueTimeMinutes == null
-                                ? '设置时间'
-                                : formatWallTime(_dueTimeMinutes!),
-                            onTap: _dueTimeMinutes == null && _dueDate == null
-                                ? () async {
-                                    await _pickDate();
-                                    if (_dueDate != null) await _pickTime();
-                                  }
-                                : _pickTime,
-                          ),
-                          _DateAction(
-                            icon: Symbols.event_rounded,
-                            label: _endDate == null
-                                ? '结束日期'
-                                : '结束 ${taskDateLabel(_endDate!, DateTime.now())}',
-                            onTap: _pickEndDate,
-                          ),
-                          _DateAction(
-                            icon: Symbols.schedule_rounded,
-                            label: _endTimeMinutes == null
-                                ? '结束时间'
-                                : formatWallTime(_endTimeMinutes!),
-                            onTap: _pickEndTime,
-                          ),
-                          if (_endDate != null || _endTimeMinutes != null)
-                            ActionChip(
-                              avatar: const Icon(
-                                Symbols.close_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('清除结束'),
-                              onPressed: () {
-                                setState(() {
-                                  _endDate = null;
-                                  _endTimeMinutes = null;
-                                  _dirty = true;
-                                });
-                              },
-                            ),
-                          _DateAction(
-                            icon: Symbols.flag_rounded,
-                            label: _deadlineDate == null
-                                ? '截止日'
-                                : '截止 ${taskDateLabel(_deadlineDate!, DateTime.now())}',
-                            onTap: _pickDeadlineDate,
-                          ),
-                          if (_deadlineDate != null)
-                            ActionChip(
-                              avatar: const Icon(
-                                Symbols.close_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('清除截止日'),
-                              onPressed: () {
-                                setState(() {
-                                  _deadlineDate = null;
-                                  _dirty = true;
-                                });
-                              },
-                            ),
-                          if (_dueDate != null || _dueTimeMinutes != null)
-                            ActionChip(
-                              avatar: const Icon(
-                                Symbols.close_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('清除'),
-                              onPressed: () {
-                                setState(() {
-                                  _dueDate = null;
-                                  _dueTimeMinutes = null;
-                                  _endDate = null;
-                                  _endTimeMinutes = null;
-                                  _dirty = true;
-                                });
-                              },
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(
-                        title: '提醒',
-                        icon: Symbols.notifications_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: [
-                          for (
-                            var index = 0;
-                            index < _reminders.length;
-                            index++
-                          )
-                            InputChip(
-                              avatar: const Icon(
-                                Symbols.alarm_rounded,
-                                size: 18,
-                              ),
-                              label: Text(
-                                formatWallTime(_reminders[index].minuteOfDay),
-                              ),
-                              onDeleted: () {
-                                setState(() {
-                                  _reminders = [
-                                    ..._reminders.sublist(0, index),
-                                    ..._reminders.sublist(index + 1),
-                                  ];
-                                  _dirty = true;
-                                });
-                              },
-                            ),
-                          ActionChip(
-                            avatar: const Icon(
-                              Symbols.add_alarm_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('添加提醒'),
-                            onPressed: _addReminder,
-                          ),
-                        ],
-                      ),
-                      if (_dueDate == null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: QhSpacing.xs),
-                          child: Text(
-                            '提醒需要任务日期；设置日期后才会登记到系统。',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: QhPalette.of(context).mutedStrong,
-                                ),
-                          ),
-                        ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(title: '重复', icon: Symbols.repeat_rounded),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: [
-                          for (final repeat in TaskRepeatKind.values)
-                            ChoiceChip(
-                              label: Text(repeat.label),
-                              selected: _repeatKind == repeat,
-                              onSelected: (_) => _selectRepeatKind(repeat),
-                            ),
-                        ],
-                      ),
-                      if (_repeatKind == TaskRepeatKind.yearlyLunar &&
-                          _dueDate != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: QhSpacing.xs),
-                          child: Builder(
-                            builder: (context) {
-                              final lunar = LunarCalendar.fromSolar(_dueDate!);
-                              if (lunar == null) return const SizedBox.shrink();
-                              return Text(
-                                '${LunarCalendar.repeatLabel(lunar.month, lunar.day, isLeapMonth: lunar.isLeapMonth)}；修改任务日期可同步调整',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: QhPalette.of(context).mutedStrong,
-                                    ),
-                              );
-                            },
-                          ),
-                        ),
-                      if (_repeatKind != TaskRepeatKind.none) ...[
-                        const SizedBox(height: QhSpacing.xs),
-                        Row(
-                          children: [
-                            Text(
-                              _repeatKind == TaskRepeatKind.ebbinghaus
-                                  ? '之后每'
-                                  : '间隔',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            const SizedBox(width: QhSpacing.xs),
-                            SizedBox(
-                              width: 76,
-                              child: TextFormField(
-                                initialValue:
-                                    _repeatKind == TaskRepeatKind.ebbinghaus &&
-                                        _repeatConfig['interval'] is int
-                                    ? '${_repeatConfig['interval']}'
-                                    : '$_repeatInterval',
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  suffixText:
-                                      _repeatKind == TaskRepeatKind.ebbinghaus
-                                      ? '天'
-                                      : null,
-                                ),
-                                onChanged: (value) {
-                                  final parsed = int.tryParse(value);
-                                  if (parsed == null ||
-                                      parsed < 1 ||
-                                      parsed > 99) {
-                                    return;
-                                  }
-                                  setState(() {
-                                    _repeatInterval = parsed;
-                                    if (_repeatKind ==
-                                        TaskRepeatKind.ebbinghaus) {
-                                      _repeatConfig = {
-                                        ..._repeatConfig,
-                                        'interval': parsed,
-                                      };
-                                    }
-                                    _dirty = true;
-                                  });
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_repeatKind == TaskRepeatKind.weekly ||
-                            _repeatKind == TaskRepeatKind.custom) ...[
-                          const SizedBox(height: QhSpacing.sm),
-                          Text(
-                            '星期',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: QhSpacing.xs),
-                          Wrap(
-                            spacing: QhSpacing.xs,
-                            runSpacing: QhSpacing.xs,
-                            children: [
-                              for (var day = 0; day < 7; day++)
-                                FilterChip(
-                                  label: Text(
-                                    '周${const ['日', '一', '二', '三', '四', '五', '六'][day]}',
-                                  ),
-                                  selected: _repeatWeekDays.contains(day),
-                                  onSelected: (selected) {
-                                    final next = {..._repeatWeekDays};
-                                    if (selected) {
-                                      next.add(day);
-                                    } else if (next.length > 1) {
-                                      next.remove(day);
-                                    }
-                                    setState(() {
-                                      _repeatWeekDays = next;
-                                      _repeatConfig = {
-                                        ..._repeatConfig,
-                                        'weekDays': next.toList()..sort(),
-                                      };
-                                      _dirty = true;
-                                    });
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                        if (_repeatKind == TaskRepeatKind.ebbinghaus)
-                          Padding(
-                            padding: const EdgeInsets.only(top: QhSpacing.xs),
-                            child: Text(
-                              '从任务日期起按 1、2、4、7、15 天复习；最后一次复习后按上方间隔继续。',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: palette.mutedStrong),
-                            ),
-                          ),
-                        const SizedBox(height: QhSpacing.sm),
-                        Text(
-                          '结束条件',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: QhSpacing.xs),
-                        Wrap(
-                          spacing: QhSpacing.xs,
-                          runSpacing: QhSpacing.xs,
-                          children: [
-                            for (final entry in const [
-                              ('never', '永不结束'),
-                              ('date', '指定日期'),
-                              ('count', '重复次数'),
-                            ])
-                              ChoiceChip(
-                                label: Text(entry.$2),
-                                selected: _repeatEndType == entry.$1,
-                                onSelected: (_) => setState(() {
-                                  _repeatEndType = entry.$1;
-                                  if (entry.$1 == 'never') {
-                                    _repeatUntil = null;
-                                    _repeatConfig =
-                                        {..._repeatConfig, 'endType': 'never'}
-                                          ..remove('endDate')
-                                          ..remove('endCount');
-                                  } else if (entry.$1 == 'date') {
-                                    _repeatUntil ??= _dueDate;
-                                    if (_repeatUntil != null) {
-                                      _repeatConfig = {
-                                        ..._repeatConfig,
-                                        'endType': 'date',
-                                        'endDate': isoDate(_repeatUntil!),
-                                      }..remove('endCount');
-                                    }
-                                  } else {
-                                    _repeatConfig = {
-                                      ..._repeatConfig,
-                                      'endType': 'count',
-                                      'endCount': _repeatEndCount,
-                                    }..remove('endDate');
-                                  }
-                                  _dirty = true;
-                                }),
-                              ),
-                          ],
-                        ),
-                        if (_repeatEndType == 'date') ...[
-                          const SizedBox(height: QhSpacing.xs),
-                          OutlinedButton(
-                            onPressed: _pickRepeatUntil,
-                            child: Text(
-                              _repeatUntil == null
-                                  ? '选择结束日期'
-                                  : '至 ${_repeatUntil!.year}年${_repeatUntil!.month}月${_repeatUntil!.day}日',
-                            ),
-                          ),
-                        ],
-                        if (_repeatEndType == 'count') ...[
-                          const SizedBox(height: QhSpacing.xs),
-                          Row(
-                            children: [
-                              Text(
-                                '共',
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                              const SizedBox(width: QhSpacing.xs),
-                              SizedBox(
-                                width: 88,
-                                child: TextFormField(
-                                  initialValue: '$_repeatEndCount',
-                                  keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    suffixText: '次',
-                                  ),
-                                  onChanged: (value) {
-                                    final parsed = int.tryParse(value);
-                                    if (parsed == null ||
-                                        parsed < 1 ||
-                                        parsed > 9999) {
-                                      return;
-                                    }
-                                    setState(() {
-                                      _repeatEndCount = parsed;
-                                      _repeatConfig = {
-                                        ..._repeatConfig,
-                                        'endCount': parsed,
-                                      };
-                                      _dirty = true;
-                                    });
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: QhSpacing.sm),
-                        Wrap(
-                          spacing: QhSpacing.xs,
-                          runSpacing: QhSpacing.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final date in _excludeDates)
-                              InputChip(
-                                label: Text('排除 $date'),
-                                onDeleted: () => setState(() {
-                                  _excludeDates = _excludeDates
-                                      .where((item) => item != date)
-                                      .toList();
-                                  _dirty = true;
-                                }),
-                              ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Symbols.event_busy_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('排除日期'),
-                              onPressed: _pickExcludeDate,
-                            ),
-                          ],
-                        ),
-                        if (instanceEntries.isNotEmpty) ...[
-                          const SizedBox(height: QhSpacing.sm),
-                          Text(
-                            '单次调整',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: QhSpacing.xs),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(QhRadii.md),
-                              border: Border.all(color: palette.line),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (
-                                  var index = 0;
-                                  index < instanceEntries.length;
-                                  index++
-                                ) ...[
-                                  if (index > 0)
-                                    Divider(height: 1, color: palette.line),
-                                  Builder(
-                                    builder: (context) {
-                                      final date = instanceEntries[index].$1;
-                                      final skipped = _occurrenceSkipped(
-                                        instanceEntries[index].$2,
-                                      );
-                                      return ListTile(
-                                        dense: true,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: QhSpacing.sm,
-                                            ),
-                                        leading: Icon(
-                                          skipped
-                                              ? Symbols.block_rounded
-                                              : Symbols.edit_calendar_rounded,
-                                          size: 20,
-                                          color: skipped
-                                              ? palette.highRed
-                                              : palette.primary,
-                                        ),
-                                        title: Text(
-                                          skipped ? '已跳过 $date' : '已调整 $date',
-                                        ),
-                                        trailing: TextButton(
-                                          onPressed: () =>
-                                              _updateInstanceOverride(
-                                                date,
-                                                skipped: skipped,
-                                              ),
-                                          child: Text(
-                                            skipped ? '恢复本次' : '清除调整',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(title: '优先级', icon: Symbols.flag_rounded),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: TaskPriority.values
-                            .map(
-                              (priority) => ChoiceChip(
-                                label: Text(priority.label),
-                                selected: _priority == priority,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _priority = priority;
-                                    _dirty = true;
-                                  });
-                                },
-                              ),
-                            )
-                            .toList(growable: false),
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(title: '分类', icon: Symbols.sell_rounded),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: state.categories
-                            .map(
-                              (category) => ChoiceChip(
-                                avatar: Text(category.icon),
-                                label: Text(category.name),
-                                selected: _categoryId == category.id,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _categoryId = category.id;
-                                    _dirty = true;
-                                  });
-                                },
-                              ),
-                            )
-                            .toList(growable: false),
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(
-                        title: '上级任务',
-                        icon: Symbols.account_tree_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      Builder(
-                        builder: (context) {
-                          final candidates = state.tasks
-                              .where(
-                                (item) =>
-                                    item.id != widget.taskId &&
-                                    !item.deleted &&
-                                    !item.purged &&
-                                    item.parentId == null &&
-                                    item.repeatKind == TaskRepeatKind.none,
-                              )
-                              .toList();
-                          if (_parentId != null &&
-                              !candidates.any((item) => item.id == _parentId)) {
-                            final currentParent = state.tasks
-                                .where((item) => item.id == _parentId)
-                                .firstOrNull;
-                            if (currentParent != null) {
-                              candidates.add(currentParent);
-                            }
-                          }
-                          return DropdownButtonFormField<String>(
-                            initialValue:
-                                _parentId != null &&
-                                    candidates.any(
-                                      (item) => item.id == _parentId,
-                                    )
-                                ? _parentId
-                                : '',
-                            isExpanded: true,
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('无上级任务'),
-                              ),
-                              for (final candidate in candidates)
-                                DropdownMenuItem(
-                                  value: candidate.id,
-                                  child: Text(
-                                    candidate.title,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                            ],
-                            onChanged: (value) {
-                              setState(() {
-                                _parentId = value == null || value.isEmpty
-                                    ? null
-                                    : value;
-                                _dirty = true;
-                              });
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(title: '清单', icon: Symbols.inbox_rounded),
-                      const SizedBox(height: QhSpacing.xs),
-                      DropdownButtonFormField<String>(
-                        initialValue: _projectId,
-                        isExpanded: true,
-                        items: projectOptions
-                            .map(
-                              (project) => DropdownMenuItem(
-                                value: project.id,
-                                child: Text(project.name),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (value) {
-                          if (value == null || value == _projectId) return;
-                          _changeProject(value);
-                        },
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(
-                        title: '看板列',
-                        icon: Symbols.view_kanban_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: [
-                          ChoiceChip(
-                            label: const Text('默认'),
-                            selected: _kanbanColumnId.isEmpty,
-                            onSelected: (_) => setState(() {
-                              _kanbanColumnId = '';
-                              _dirty = true;
-                            }),
-                          ),
-                          for (final column in organizer.columnsFor(_projectId))
-                            if (column.id != 'completed' &&
-                                column.id != 'abandoned')
-                              ChoiceChip(
-                                label: Text(column.name),
-                                selected: _kanbanColumnId == column.id,
-                                onSelected: (_) => setState(() {
-                                  _kanbanColumnId = column.id;
-                                  _dirty = true;
-                                }),
-                              ),
-                        ],
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(title: '标签', icon: Symbols.tag_rounded),
-                      const SizedBox(height: QhSpacing.xs),
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        runSpacing: QhSpacing.xs,
-                        children: [
-                          ..._labels.map(
-                            (label) => InputChip(
-                              label: Text('#${tagNames[label] ?? label}'),
-                              onDeleted: () {
-                                setState(() {
-                                  _labels = _labels
-                                      .where((item) => item != label)
-                                      .toList();
-                                  _dirty = true;
-                                });
-                              },
-                            ),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Symbols.add_rounded, size: 16),
-                            label: const Text('添加标签'),
-                            onPressed: _addLabel,
-                          ),
-                          for (final tag in projectTags)
-                            if (!_labels.contains(tag.id) &&
-                                !_labels.any(
-                                  (label) =>
-                                      label.toLowerCase() ==
-                                      tag.name.toLowerCase(),
-                                ))
-                              ActionChip(
-                                avatar: Icon(
-                                  Symbols.tag_rounded,
-                                  size: 16,
-                                  color: colorFromHex(tag.color),
-                                ),
-                                label: Text('#${tag.name}'),
-                                onPressed: () {
-                                  setState(() {
-                                    _labels = [..._labels, tag.id];
-                                    _dirty = true;
-                                  });
-                                },
-                              ),
-                        ],
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(
-                        title: '子步骤',
-                        icon: Symbols.checklist_rounded,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      ..._checklist.map(
-                        (item) => CheckboxListTile(
-                          value: item.completed,
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(item.title),
-                          secondary: IconButton(
-                            tooltip: '移除子步骤',
-                            onPressed: () {
-                              setState(() {
-                                _checklist = _checklist
-                                    .where((value) => value.id != item.id)
-                                    .toList();
-                                _dirty = true;
-                              });
-                            },
-                            icon: const Icon(Symbols.close_rounded, size: 18),
-                          ),
-                          onChanged: (value) {
-                            setState(() {
-                              _checklist = _checklist
-                                  .map(
-                                    (current) => current.id == item.id
-                                        ? current.copyWith(
-                                            completed: value ?? false,
-                                            sortOrder: current.sortOrder,
-                                          )
-                                        : current,
-                                  )
-                                  .toList();
-                              _dirty = true;
-                            });
-                          },
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _addChecklistItem,
-                          icon: const Icon(Symbols.add_rounded, size: 18),
-                          label: const Text('添加子步骤'),
-                        ),
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      _FieldLabel(title: '链接', icon: Symbols.link_rounded),
-                      const SizedBox(height: QhSpacing.xs),
-                      TextField(
-                        controller: _urlController,
-                        keyboardType: TextInputType.url,
-                        decoration: const InputDecoration(hintText: 'https://'),
-                        onChanged: (_) => _markDirty(),
-                      ),
-                      const SizedBox(height: QhSpacing.lg),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('置顶任务'),
-                        value: _pinned,
-                        onChanged: (value) {
-                          setState(() {
-                            _pinned = value;
-                            _dirty = true;
-                          });
-                        },
-                      ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: QhSpacing.sm),
-                          child: Text(
-                            _error!,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: palette.highRed),
-                          ),
-                        ),
-                      if (widget.taskId != null) ...[
-                        const SizedBox(height: QhSpacing.xl),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: palette.highRed,
-                            side: BorderSide(color: palette.redSoft),
-                          ),
-                          onPressed: widget.occurrenceDate != null
-                              ? _skipOccurrence
-                              : _delete,
-                          icon: const Icon(Symbols.delete_rounded, size: 18),
-                          label: Text(
-                            widget.occurrenceDate != null
-                                ? '跳过本次'
-                                : (task?.repeats ?? false)
-                                ? '删除重复系列'
-                                : '删除任务',
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel({required this.title, required this.icon});
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: palette.mutedStrong),
-        const SizedBox(width: 6),
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-      ],
-    );
-  }
-}
-
-class _DateAction extends StatelessWidget {
-  const _DateAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ActionChip(
-      avatar: Icon(icon, size: 17),
-      label: Text(label),
-      onPressed: onTap,
-    );
-  }
-}
-
-class _DetailToolButton extends StatelessWidget {
-  const _DetailToolButton({
-    required this.icon,
-    required this.semanticLabel,
-    required this.onTap,
-    this.value = '',
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String semanticLabel;
-  final VoidCallback onTap;
-  final String value;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final foreground = active ? palette.primary : palette.mutedStrong;
-    return Tooltip(
-      message: semanticLabel,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(QhRadii.input),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 22,
-                  color: foreground,
-                  semanticLabel: semanticLabel,
-                ),
-                if (value.isNotEmpty) ...[
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: active ? palette.primary : palette.mutedStrong,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

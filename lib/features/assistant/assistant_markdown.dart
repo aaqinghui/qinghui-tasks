@@ -1,11 +1,15 @@
+// Markdown AST parser and renderer for assistant messages.
+// Keeps links on the shared safe external-open channel and avoids HTML/script
+// execution inside the WebView-hosted agent surface.
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/agent.dart';
+import '../../domain/services/external_url.dart';
 import '../../platform/native_surfaces.dart';
 
 class AgentMarkdownBody extends StatelessWidget {
@@ -515,22 +519,25 @@ class _InlineParagraphState extends State<_InlineParagraph> {
           final recognizer = TapGestureRecognizer()
             ..onTap = () => _openLink(context, href);
           _recognizers.add(recognizer);
+          final linkStyle = base.copyWith(
+            color: palette.primary,
+            decoration: TextDecoration.underline,
+          );
+          final linkChildren = _withLinkRecognizer(
+            _inlineSpans(
+              context,
+              _inlineNodes(node['inlines']),
+              linkStyle,
+              palette,
+            ),
+            recognizer,
+          );
           spans.add(
-            TextSpan(
-              style: base.copyWith(
-                color: palette.primary,
-                decoration: TextDecoration.underline,
-              ),
-              recognizer: recognizer,
-              children: _inlineSpans(
-                context,
-                _inlineNodes(node['inlines']),
-                base.copyWith(
-                  color: palette.primary,
-                  decoration: TextDecoration.underline,
-                ),
-                palette,
-              ),
+            _SemanticLinkSpan(
+              linkLabel: TextSpan(children: linkChildren).toPlainText(),
+              linkRecognizer: recognizer,
+              style: linkStyle,
+              children: linkChildren,
             ),
           );
           break;
@@ -545,22 +552,70 @@ class _InlineParagraphState extends State<_InlineParagraph> {
     return spans;
   }
 
+  List<InlineSpan> _withLinkRecognizer(
+    List<InlineSpan> spans,
+    TapGestureRecognizer recognizer,
+  ) {
+    return [
+      for (final span in spans)
+        if (span is TextSpan)
+          TextSpan(
+            text: span.text,
+            style: span.style,
+            recognizer: span.recognizer ?? recognizer,
+            semanticsLabel: span.semanticsLabel,
+            locale: span.locale,
+            children: span.children == null
+                ? null
+                : _withLinkRecognizer(span.children!, recognizer),
+          )
+        else
+          span,
+    ];
+  }
+
   Future<void> _openLink(BuildContext context, String href) async {
-    final uri = Uri.tryParse(href);
-    if (uri == null ||
-        !const {'http', 'https', 'mailto'}.contains(uri.scheme)) {
-      return;
-    }
+    final normalized = normalizeExternalUrl(href, allowMailto: true);
+    if (normalized == null) return;
     final opened = await launchExternalUrl(
-      href,
-      allowMailto: uri.scheme.toLowerCase() == 'mailto',
+      normalized,
+      allowMailto: normalized.startsWith('mailto:'),
     );
     if (opened || !context.mounted) return;
-    await Clipboard.setData(ClipboardData(text: href));
+    await Clipboard.setData(ClipboardData(text: normalized));
     if (!context.mounted) return;
     ScaffoldMessenger.maybeOf(
       context,
-    )?.showSnackBar(SnackBar(content: Text('无法打开链接，已复制：$href')));
+    )?.showSnackBar(SnackBar(content: Text('无法打开链接，已复制：$normalized')));
+  }
+}
+
+/// Keeps leaf recognizers for glyph hit testing while exposing one semantic
+/// link node for the whole formatted link.
+class _SemanticLinkSpan extends TextSpan {
+  const _SemanticLinkSpan({
+    required this.linkLabel,
+    required this.linkRecognizer,
+    super.style,
+    super.children,
+  });
+
+  final String linkLabel;
+  final TapGestureRecognizer linkRecognizer;
+
+  @override
+  void computeSemanticsInformation(
+    List<InlineSpanSemanticsInformation> collector, {
+    Locale? inheritedLocale,
+    bool inheritedSpellOut = false,
+  }) {
+    collector.add(
+      InlineSpanSemanticsInformation(
+        linkLabel,
+        semanticsLabel: linkLabel,
+        recognizer: linkRecognizer,
+      ),
+    );
   }
 }
 
