@@ -69,7 +69,7 @@ class _EmptyAssistant extends StatelessWidget {
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-                )
+                ),
               if (prompts.isNotEmpty)
                 Wrap(
                   alignment: WrapAlignment.center,
