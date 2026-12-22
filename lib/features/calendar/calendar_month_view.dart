@@ -213,25 +213,28 @@ extension _CalendarMonthView on _CalendarPageState {
 
   void _onDayTap(DateTime date) {
     final normalized = dateOnly(date);
+    final visibleMonth =
+        '${_visibleMonth.year.toString().padLeft(4, '0')}-'
+        '${_visibleMonth.month.toString().padLeft(2, '0')}';
+    final currentExpanded = _expandedDate == null
+        ? ''
+        : isoDate(_expandedDate!);
+    final nextExpanded = QhInteractionRules.expandedMonthDate(
+      visibleMonth,
+      currentExpanded,
+      isoDate(normalized),
+      _monthStyle == _CalendarMonthStyle.schedule,
+    );
+    final nextAnchor = QhInteractionRules.monthExpansionAnchor(
+      _monthExpansionAnchor == null ? '' : isoDate(_monthExpansionAnchor!),
+      currentExpanded,
+      nextExpanded,
+    );
     _updateState(() {
-      final visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month);
-      final inVisibleMonth =
-          normalized.year == visibleMonth.year &&
-          normalized.month == visibleMonth.month;
-      final currentExpanded = _expandedDate;
       _selectedDate = normalized;
       _visibleMonth = DateTime(normalized.year, normalized.month);
-      if (_monthStyle == _CalendarMonthStyle.schedule &&
-          inVisibleMonth &&
-          normalized != currentExpanded) {
-        _expandedDate = normalized;
-        if (currentExpanded == null || _monthExpansionAnchor == null) {
-          _monthExpansionAnchor = normalized;
-        }
-      } else {
-        _expandedDate = null;
-        _monthExpansionAnchor = null;
-      }
+      _expandedDate = parseIsoDate(nextExpanded);
+      _monthExpansionAnchor = parseIsoDate(nextAnchor);
     });
   }
 }

@@ -21,6 +21,7 @@ import '../../domain/models/external_event.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/calendar_scheduling.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
