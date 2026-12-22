@@ -279,6 +279,19 @@ final taskSelectionProvider =
       TaskSelectionController.new,
     );
 
+final taskBoardModeProvider =
+    NotifierProvider<TaskBoardModeController, bool>(TaskBoardModeController.new);
+
+class TaskBoardModeController extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(taskLocationProvider);
+    return false;
+  }
+
+  void select(bool board) => state = board;
+}
+
 class DrawerGestureController extends Notifier<bool> {
   @override
   bool build() => true;

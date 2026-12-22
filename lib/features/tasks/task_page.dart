@@ -41,7 +41,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   bool _searchAllLists = true;
   _TaskSort _sort = _TaskSort.date;
   bool _completedExpanded = false;
-  bool _projectBoard = false;
   TaskFilterCriteria _inboxCriteria = const TaskFilterCriteria();
   TaskFilterCriteria _listCriteria = const TaskFilterCriteria();
   TaskLocation? _lastLocation;
@@ -158,7 +157,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final today = dateOnly(DateTime.now());
     if (_lastLocation != location) {
       _lastLocation = location;
-      _projectBoard = false;
       if (selection.selecting) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) ref.read(taskSelectionProvider.notifier).exit();
@@ -265,7 +263,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final isProjectView =
         location.view == TaskView.project &&
         (location.projectId ?? 'inbox') != 'inbox';
-    final boardMode = isProjectView && _projectBoard && query.isEmpty;
+    final projectBoard = ref.watch(taskBoardModeProvider);
+    final boardMode = isProjectView && projectBoard && query.isEmpty;
     final rawCriteria = location.view == TaskView.inbox
         ? _criteria(_inboxCriteria, projectId: 'inbox')
         : _listCriteria;
@@ -486,9 +485,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               alignment: Alignment.centerLeft,
               child: QhSegmented(
                 labels: const ['列表', '看板'],
-                selectedIndex: _projectBoard ? 1 : 0,
+                selectedIndex: projectBoard ? 1 : 0,
                 onSelect: (index) {
-                  setState(() => _projectBoard = index == 1);
+                  ref.read(taskBoardModeProvider.notifier).select(index == 1);
                 },
               ),
             ),

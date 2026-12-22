@@ -114,7 +114,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           }
         },
         drawer: const _QinghuiDrawer(),
-        drawerEdgeDragWidth: 48,
+        drawerEdgeDragWidth:
+            activeTab == MainTab.tasks && !ref.watch(taskBoardModeProvider)
+            ? MediaQuery.sizeOf(context).width
+            : QhControl.minTouch,
         drawerEnableOpenDragGesture:
             drawerGestureEnabled && !selecting && !fullScreenSettings,
         body: Stack(

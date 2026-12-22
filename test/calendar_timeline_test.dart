@@ -441,10 +441,10 @@ void main() {
           .drawerEnableOpenDragGesture,
       isTrue,
     );
-    expect(
-      tester.widget<Scaffold>(find.byType(Scaffold).first).drawerEdgeDragWidth,
-      48,
-    );
+    final body = tester.getRect(find.byType(Scaffold).first);
+    await tester.dragFrom(body.center, Offset(body.width * 0.45, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('清辉清单'), findsOneWidget);
   });
 
   testWidgets('system back closes the open drawer before leaving the app', (
