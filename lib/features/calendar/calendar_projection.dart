@@ -34,6 +34,23 @@ extension _CalendarProjection on _CalendarPageState {
     return true;
   }
 
+  String _projectionFilterKeyFor(
+    AppPreferences preferences,
+    Map<String, String> tagNames,
+  ) {
+    final categories = [...preferences.calendarCategoryIds]..sort();
+    final selectedTagName = preferences.calendarTagId == '全部'
+        ? ''
+        : tagNames[preferences.calendarTagId] ?? '';
+    final completedScope =
+        preferences.completedMode == CompletedDisplayMode.hide
+        ? 'hide'
+        : 'show';
+    return '${categories.join(',')}|${preferences.calendarProjectId}|'
+        '${preferences.calendarTagId}|$selectedTagName|'
+        '${preferences.calendarPriority}|$completedScope';
+  }
+
   List<Task> _projectedTasks({
     required TaskStoreState store,
     required AppPreferences preferences,
@@ -42,21 +59,44 @@ extension _CalendarProjection on _CalendarPageState {
     required Map<String, String> tagNames,
     int maxPerTask = 1000,
   }) {
-    return RecurrenceProjector.projectRange(
-          store.tasks,
-          start: start,
-          end: end,
-          maxPerTask: maxPerTask,
-        )
-        .where(
-          (task) =>
-              task.status != TaskStatus.cancelled &&
-              !task.deleted &&
-              _matchesCalendarFilter(task, preferences, tagNames) &&
-              (preferences.completedMode != CompletedDisplayMode.hide ||
-                  !task.completed),
-        )
-        .toList(growable: false);
+    final filterKey = _projectionFilterKeyFor(preferences, tagNames);
+    if (!identical(store.tasks, _projectionTasksSource) ||
+        filterKey != _projectionFilterKey) {
+      _projectionTasksSource = store.tasks;
+      _projectionFilterKey = filterKey;
+      _projectionGeneration++;
+      _projectedTaskCache.clear();
+      _tasksByDateCache.clear();
+    }
+    final rangeStart = dateOnly(start);
+    final rangeEnd = dateOnly(end);
+    final cacheKey =
+        '$_projectionGeneration|${isoDate(rangeStart)}|'
+        '${isoDate(rangeEnd)}|$maxPerTask';
+    final cached = _projectedTaskCache[cacheKey];
+    if (cached != null) return cached;
+    final projected =
+        RecurrenceProjector.projectRange(
+              store.tasks,
+              start: rangeStart,
+              end: rangeEnd,
+              maxPerTask: maxPerTask,
+            )
+            .where(
+              (task) =>
+                  task.status != TaskStatus.cancelled &&
+                  !task.deleted &&
+                  _matchesCalendarFilter(task, preferences, tagNames) &&
+                  (preferences.completedMode != CompletedDisplayMode.hide ||
+                      !task.completed),
+            )
+            .toList(growable: false);
+    if (_projectedTaskCache.length >= 24) {
+      _projectedTaskCache.remove(_projectedTaskCache.keys.first);
+    }
+    _projectedTaskCache[cacheKey] = projected;
+    _projectedListKeys[projected] = cacheKey;
+    return projected;
   }
 
   Map<DateTime, List<Task>> _tasksByDate(
@@ -66,6 +106,12 @@ extension _CalendarProjection on _CalendarPageState {
   }) {
     final start = dateOnly(rangeStart);
     final end = dateOnly(rangeEnd);
+    final listKey = _projectedListKeys[tasks];
+    final cacheKey = listKey == null
+        ? null
+        : '$listKey|${isoDate(start)}|${isoDate(end)}';
+    final cached = cacheKey == null ? null : _tasksByDateCache[cacheKey];
+    if (cached != null) return cached;
     final map = <DateTime, List<Task>>{};
     for (final task in tasks) {
       final rawStart = task.dueDate ?? task.endDate;
@@ -90,6 +136,12 @@ extension _CalendarProjection on _CalendarPageState {
         if (pinned != 0) return pinned;
         return left.id.compareTo(right.id);
       });
+    }
+    if (cacheKey != null) {
+      if (_tasksByDateCache.length >= 24) {
+        _tasksByDateCache.remove(_tasksByDateCache.keys.first);
+      }
+      _tasksByDateCache[cacheKey] = map;
     }
     return map;
   }

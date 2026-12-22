@@ -61,6 +61,19 @@ String _searchInputKey(String source) => switch (source) {
   _ => 'calendar-search-input',
 };
 
+Future<void> _enterSearchQuery(
+  WidgetTester tester,
+  String source,
+  String query,
+) async {
+  await tester.enterText(find.byKey(ValueKey(_searchInputKey(source))), query);
+  await tester.pump();
+  if (source == '日历') {
+    await tester.pump(const Duration(milliseconds: 150));
+  }
+  await tester.pumpAndSettle();
+}
+
 void main() {
   for (final source in ['任务', '矩阵', '日历']) {
     testWidgets('$source搜索可从全清单打开归档清单', (tester) async {
@@ -73,11 +86,7 @@ void main() {
 
       await _pumpApp(tester, database);
       await _openSearch(tester, source);
-      await tester.enterText(
-        find.byKey(ValueKey(_searchInputKey(source))),
-        '归档查找',
-      );
-      await tester.pumpAndSettle();
+      await _enterSearchQuery(tester, source, '归档查找');
       expect(find.text('清单'), findsOneWidget);
       await tester.tap(find.text('归档查找清单'));
       await tester.pumpAndSettle();
@@ -96,11 +105,7 @@ void main() {
 
       await _pumpApp(tester, database);
       await _openSearch(tester, source);
-      await tester.enterText(
-        find.byKey(ValueKey(_searchInputKey(source))),
-        '紧急标记',
-      );
-      await tester.pumpAndSettle();
+      await _enterSearchQuery(tester, source, '紧急标记');
       final tagResult = find.text('#紧急标记').last;
       expect(tagResult, findsOneWidget);
       await tester.tap(tagResult);

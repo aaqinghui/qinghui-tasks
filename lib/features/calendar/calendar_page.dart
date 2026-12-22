@@ -2,6 +2,7 @@
 // Owns gesture priority, expanded-day state, filters and read-only external
 // events; task writes go through TaskController so sync outbox stays atomic.
 // Layout values come from design tokens and shared interaction rules.
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:qinghui_tasks/design/material.dart';
@@ -83,6 +84,23 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   late final CalendarExpandedActiveController _expandedActiveController;
   String? _lastSavedCalendarState;
   String? _lastExternalRangeKey;
+  final Expando<String> _projectedListKeys = Expando<String>();
+  final Map<String, List<Task>> _projectedTaskCache = {};
+  final Map<String, Map<DateTime, List<Task>>> _tasksByDateCache = {};
+  final Map<DateTime, List<ExternalEvent>> _eventsByDateCache = {};
+  Object? _projectionTasksSource;
+  String? _projectionFilterKey;
+  int _projectionGeneration = 0;
+  Object? _eventsSource;
+  Object? _searchStoreSource;
+  Object? _searchOrganizerSource;
+  Object? _searchEventsSource;
+  int _searchSourceGeneration = 0;
+  Timer? _searchTimer;
+  String? _activeSearchKey;
+  String? _scheduledSearchKey;
+  String? _searchResultKey;
+  _CalendarSearchResult? _searchResult;
 
   @override
   void initState() {
@@ -112,6 +130,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   @override
   void dispose() {
+    _cancelCalendarSearchTimer();
     _timelineController.dispose();
     _searchController.dispose();
     _drawerBlockController.setBlocked(false);
@@ -120,7 +139,17 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   }
 
   List<ExternalEvent> _eventsOn(DateTime date) {
-    return _events.where((event) => event.covers(date)).toList(growable: false);
+    if (!identical(_events, _eventsSource)) {
+      _eventsSource = _events;
+      _eventsByDateCache.clear();
+    }
+    final normalized = dateOnly(date);
+    final cached = _eventsByDateCache[normalized];
+    if (cached != null) return cached;
+    if (_eventsByDateCache.length >= 512) _eventsByDateCache.clear();
+    return _eventsByDateCache[normalized] = _events
+        .where((event) => event.covers(normalized))
+        .toList(growable: false);
   }
 
   @override
@@ -267,22 +296,42 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         'centre';
     Widget body;
     if (blankSearch) {
+      _resetCalendarSearch();
       body = ColoredBox(
         color: QhPalette.of(context).canvas,
         child: const SizedBox.expand(),
       );
     } else if (query.isNotEmpty) {
-      body = _buildSearchResults(
-        context,
+      final searchKey = _calendarSearchKey(
         store: store,
         organizer: organizer,
+        events: _events,
         preferences: preferences,
-        rangeTasks: rangeTasks,
+        range: range,
         query: query,
-        today: today,
         tagNames: tagNames,
       );
+      final result = _searchResultKey == searchKey ? _searchResult : null;
+      if (result == null) {
+        _ensureCalendarSearch(
+          key: searchKey,
+          store: store,
+          organizer: organizer,
+          rangeTasks: rangeTasks,
+          events: _events,
+          range: range,
+          query: query,
+          tagNames: tagNames,
+        );
+      } else {
+        _activeSearchKey = searchKey;
+        _cancelCalendarSearchTimer();
+      }
+      body = result == null
+          ? _buildCalendarSearchLoading(context)
+          : _buildSearchResults(context, store: store, data: result);
     } else {
+      _resetCalendarSearch();
       body = switch (_mode) {
         _CalendarMode.month => _buildMonthWithOrder(
           context,
@@ -522,17 +571,16 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                                   tooltip: '清空搜索',
                                   onPressed: () {
                                     _searchController.clear();
-                                    setState(() => _query = '');
+                                    _onCalendarSearchChanged('');
                                   },
                                   icon: const Icon(Symbols.close_rounded),
                                 ),
                         ),
-                        onChanged: (value) => setState(() => _query = value),
+                        onChanged: _onCalendarSearchChanged,
                       ),
                     ),
                     allLists: _searchAllLists,
-                    onChanged: (value) =>
-                        setState(() => _searchAllLists = value),
+                    onChanged: _onCalendarSearchScopeChanged,
                   ),
                 ],
                 Divider(

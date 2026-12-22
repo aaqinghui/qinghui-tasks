@@ -162,6 +162,7 @@ extension _CalendarNavigation on _CalendarPageState {
   void _closeSearch() {
     if (!_searchOpen) return;
     _searchController.clear();
+    _resetCalendarSearch();
     _updateState(() {
       _searchOpen = false;
       _query = '';
