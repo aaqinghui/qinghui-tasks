@@ -263,12 +263,101 @@ extension _TaskTaskCommands on TaskRepository {
     });
   }
 
+  Task _implMoveTaskToColumn(
+    String taskId,
+    String columnId, {
+    required String projectId,
+  }) {
+    return _database.transaction(() {
+      final current = _requireTask(taskId);
+      if (current.deleted || current.purged) {
+        throw const TaskValidationException('任务已不可用');
+      }
+      if (current.projectId != projectId) {
+        throw const TaskValidationException('任务已移出清单');
+      }
+      if (columnId.isNotEmpty &&
+          !_allowedBoardColumnIds(projectId).contains(columnId)) {
+        throw const TaskValidationException('看板列已不可用');
+      }
+      final currentColumn = current.completed
+          ? 'completed'
+          : current.status == TaskStatus.cancelled
+          ? 'abandoned'
+          : current.kanbanColumnId == 'completed' ||
+                current.kanbanColumnId == 'abandoned'
+          ? ''
+          : current.kanbanColumnId;
+      if (currentColumn == columnId) return current;
+      final now = _clock().toUtc();
+      final Task updated;
+      if (columnId == 'completed') {
+        updated = current.copyWith(
+          status: TaskStatus.completed,
+          completedAt: current.completed ? current.completedAt ?? now : now,
+          kanbanColumnId: '',
+          updatedAt: now,
+        );
+      } else if (columnId == 'abandoned') {
+        updated = current.copyWith(
+          status: TaskStatus.cancelled,
+          completedAt: null,
+          kanbanColumnId: '',
+          updatedAt: now,
+        );
+      } else {
+        updated = current.copyWith(
+          status: TaskStatus.open,
+          completedAt: null,
+          kanbanColumnId: columnId,
+          updatedAt: now,
+        );
+      }
+      return _saveTask(updated);
+    });
+  }
+
+  Task _implRestoreTaskBoardMove(
+    String taskId, {
+    required String projectId,
+    required TaskStatus expectedStatus,
+    required String expectedKanbanColumnId,
+    required TaskStatus status,
+    required String kanbanColumnId,
+    required DateTime? completedAt,
+  }) {
+    return _database.transaction(() {
+      final latest = findById(taskId);
+      if (latest == null || latest.deleted || latest.purged) {
+        throw const TaskValidationException('任务已不可用');
+      }
+      if (latest.projectId != projectId) {
+        throw const TaskValidationException('任务已移出清单');
+      }
+      if (latest.status != expectedStatus ||
+          latest.kanbanColumnId != expectedKanbanColumnId) {
+        throw const TaskValidationException('卡片已再次移动，无法撤销');
+      }
+      return _saveTask(
+        latest.copyWith(
+          status: status,
+          completedAt: completedAt,
+          kanbanColumnId: kanbanColumnId,
+          updatedAt: _clock().toUtc(),
+        ),
+      );
+    });
+  }
+
   Task _implMoveOccurrenceToColumn(
     String taskId,
     String occurrenceDate,
     String columnId,
   ) {
     final task = _requireTask(taskId);
+    if (task.deleted || task.purged) {
+      throw const TaskValidationException('任务已不可用');
+    }
     final originalDate = parseIsoDate(occurrenceDate);
     if (!task.repeats || originalDate == null) {
       throw const TaskValidationException('重复实例参数无效');
@@ -285,7 +374,7 @@ extension _TaskTaskCommands on TaskRepository {
     if (currentColumn == columnId) return task;
     final targetCompleted = columnId == 'completed';
     final targetKanban = switch (columnId) {
-      'completed' => null,
+      'completed' => 'completed',
       'abandoned' => 'abandoned',
       '' => null,
       _ => columnId,
@@ -369,6 +458,9 @@ extension _TaskTaskCommands on TaskRepository {
     required bool inCompletionTable,
   }) {
     final task = _requireTask(taskId);
+    if (task.deleted || task.purged) {
+      throw const TaskValidationException('任务已不可用');
+    }
     final originalDate = parseIsoDate(occurrenceDate);
     if (!task.repeats || originalDate == null) {
       throw const TaskValidationException('重复实例参数无效');

@@ -1,3 +1,6 @@
+// Task store notifier and command facade for UI callers.
+// All writes enter through TaskRepository and refresh the in-memory snapshot.
+// Board moves and undo delegate to atomic repository transactions.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/database/qh_database.dart';
@@ -187,6 +190,42 @@ class TaskController extends Notifier<TaskStoreState> {
       id,
       occurrenceDate,
       columnId,
+    );
+    state = _read();
+    return task;
+  }
+
+  Task moveTaskToColumn(
+    String id,
+    String columnId, {
+    required String projectId,
+  }) {
+    final task = _repository.moveTaskToColumn(
+      id,
+      columnId,
+      projectId: projectId,
+    );
+    state = _read();
+    return task;
+  }
+
+  Task restoreTaskBoardMove(
+    String id, {
+    required String projectId,
+    required TaskStatus expectedStatus,
+    required String expectedKanbanColumnId,
+    required TaskStatus status,
+    required String kanbanColumnId,
+    required DateTime? completedAt,
+  }) {
+    final task = _repository.restoreTaskBoardMove(
+      id,
+      projectId: projectId,
+      expectedStatus: expectedStatus,
+      expectedKanbanColumnId: expectedKanbanColumnId,
+      status: status,
+      kanbanColumnId: kanbanColumnId,
+      completedAt: completedAt,
     );
     state = _read();
     return task;

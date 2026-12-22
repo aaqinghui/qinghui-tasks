@@ -319,4 +319,217 @@ void main() {
     expect(secondRect.top, greaterThan(firstRect.bottom));
     expect(secondRect.left, closeTo(firstRect.left, 0.5));
   });
+
+  testWidgets('board drag moves cards and rejects same-column drops', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '拖拽看板');
+    final task = repository.createTask(
+      TaskDraft(title: '拖拽任务', projectId: project.id),
+    );
+
+    await _pumpApp(tester, database);
+    await _openBoard(tester, project.name);
+    final mutationsBefore = repository.pendingMutations().length;
+
+    Future<void> dragTo(Finder target) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('拖拽任务')),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await gesture.moveTo(tester.getCenter(target));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await dragTo(find.text('待办'));
+    expect(repository.findById(task.id)!.kanbanColumnId, '');
+    expect(repository.pendingMutations().length, mutationsBefore);
+
+    await dragTo(find.text('进行中'));
+    expect(repository.findById(task.id)!.kanbanColumnId, 'doing');
+    expect(repository.pendingMutations().length, mutationsBefore + 1);
+    expect(find.text('已移到「进行中」'), findsOneWidget);
+  });
+
+  testWidgets('unknown column card still has a non-gesture move entry', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '来源列看板');
+    final task = repository.createTask(
+      TaskDraft(
+        title: '来源列移动',
+        projectId: project.id,
+        kanbanColumnId: 'legacy-column',
+      ),
+    );
+
+    await _pumpApp(tester, database);
+    await _openBoard(tester, project.name);
+    expect(find.text('移到…'), findsOneWidget);
+    await tester.tap(find.text('移到…'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('legacy-column'),
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.text('进行中').last);
+    await tester.pumpAndSettle();
+
+    expect(repository.findById(task.id)!.kanbanColumnId, 'doing');
+  });
+
+  testWidgets(
+    'repeating board move scopes, cancels and bounds single-day dates',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      final today = dateOnly(DateTime.now());
+      final project = repository.createProject(name: '重复看板');
+      final series = repository.createTask(
+        TaskDraft(
+          title: '重复看板任务',
+          projectId: project.id,
+          dueDate: today,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: today,
+        ),
+      );
+
+      await _pumpApp(tester, database);
+      await _openBoard(tester, project.name);
+      final mutationsBefore = repository.pendingMutations().length;
+
+      await tester.tap(find.text('移到…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('进行中').last);
+      await tester.pumpAndSettle();
+      expect(find.text('移动重复任务'), findsOneWidget);
+      expect(find.text('选择本次实例'), findsOneWidget);
+      expect(find.text('整个系列'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(repository.pendingMutations().length, mutationsBefore);
+      expect(repository.findById(series.id)!.kanbanColumnId, '');
+
+      await tester.tap(find.text('移到…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('进行中').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择本次实例'));
+      await tester.pumpAndSettle();
+      final picker = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      expect(picker.firstDate, today);
+      expect(picker.lastDate, today);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(repository.pendingMutations().length, mutationsBefore);
+      expect(repository.findById(series.id)!.kanbanColumnId, '');
+
+      await tester.tap(find.text('移到…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('进行中').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('整个系列'));
+      await tester.pumpAndSettle();
+      expect(repository.findById(series.id)!.kanbanColumnId, 'doing');
+      expect(repository.pendingMutations().length, mutationsBefore + 1);
+    },
+  );
+
+  testWidgets('board undo still works after leaving the board', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '离页撤销');
+    final task = repository.createTask(
+      TaskDraft(title: '离页撤销任务', projectId: project.id),
+    );
+
+    await _pumpApp(tester, database);
+    await _openBoard(tester, project.name);
+    await tester.tap(find.text('移到…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('进行中').last);
+    await tester.pumpAndSettle();
+    expect(repository.findById(task.id)!.kanbanColumnId, 'doing');
+
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('所有任务')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('移到…'), findsNothing);
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    expect(repository.findById(task.id)!.kanbanColumnId, '');
+  });
+
+  testWidgets('board move failure reports an error without escaping', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '失败看板');
+    final task = repository.createTask(
+      TaskDraft(title: '失败移动', projectId: project.id),
+    );
+    await _pumpApp(tester, database);
+    await _openBoard(tester, project.name);
+    database.raw.execute('''
+      CREATE TRIGGER fail_project_board_outbox BEFORE INSERT ON sync_outbox
+      WHEN NEW.entity_id = '${task.id}'
+      BEGIN
+        SELECT RAISE(ABORT, 'outbox unavailable');
+      END
+    ''');
+
+    await tester.tap(find.text('移到…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('进行中').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('卡片移动失败'), findsOneWidget);
+    expect(repository.findById(task.id)!.kanbanColumnId, '');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('board stale no-op move does not show success or write', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '无操作看板');
+    final task = repository.createTask(
+      TaskDraft(title: '无操作移动', projectId: project.id),
+    );
+    await _pumpApp(tester, database);
+    await _openBoard(tester, project.name);
+    repository.moveTaskToColumn(task.id, 'doing', projectId: project.id);
+    final mutationsBefore = repository.pendingMutations().length;
+
+    await tester.tap(find.text('移到…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('进行中').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('已移到「进行中」'), findsNothing);
+    expect(repository.pendingMutations().length, mutationsBefore);
+  });
 }

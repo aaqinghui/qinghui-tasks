@@ -359,6 +359,8 @@ abstract final class RecurrenceProjector {
     final kanban = override['kanbanStatus'] is String
         ? override['kanbanStatus'] as String
         : null;
+    final inheritedCancelled =
+        kanban == null && task.status == TaskStatus.cancelled;
     return task.copyWith(
       dueDate: occurrence,
       title: override['title'] is String ? override['title'] as String : null,
@@ -383,7 +385,7 @@ abstract final class RecurrenceProjector {
       kanbanColumnId: kanban == 'abandoned' || kanban == 'completed'
           ? ''
           : kanban ?? task.kanbanColumnId,
-      status: kanban == 'abandoned'
+      status: kanban == 'abandoned' || inheritedCancelled
           ? TaskStatus.cancelled
           : completed
           ? TaskStatus.completed

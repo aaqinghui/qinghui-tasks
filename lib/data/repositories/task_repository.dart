@@ -317,6 +317,32 @@ class TaskRepository {
     String columnId,
   ) => _implMoveOccurrenceToColumn(taskId, occurrenceDate, columnId);
 
+  /// Moves one root task or repeating series between board columns atomically.
+  Task moveTaskToColumn(
+    String taskId,
+    String columnId, {
+    required String projectId,
+  }) => _implMoveTaskToColumn(taskId, columnId, projectId: projectId);
+
+  /// Restores root task board fields when the latest row still matches.
+  Task restoreTaskBoardMove(
+    String taskId, {
+    required String projectId,
+    required TaskStatus expectedStatus,
+    required String expectedKanbanColumnId,
+    required TaskStatus status,
+    required String kanbanColumnId,
+    required DateTime? completedAt,
+  }) => _implRestoreTaskBoardMove(
+    taskId,
+    projectId: projectId,
+    expectedStatus: expectedStatus,
+    expectedKanbanColumnId: expectedKanbanColumnId,
+    status: status,
+    kanbanColumnId: kanbanColumnId,
+    completedAt: completedAt,
+  );
+
   /// Restores the exact occurrence board fields captured before a move.
   Task restoreOccurrenceBoardMove(
     String taskId,
