@@ -1,7 +1,7 @@
 name: qinghui_tasks
 description: "Local-first personal tasks, calendar, and reminders."
 publish_to: "none"
-version: 0.1.0+1
+version: 1.11.0+59
 
 environment:
   sdk: ">=3.10.0 <4.0.0"

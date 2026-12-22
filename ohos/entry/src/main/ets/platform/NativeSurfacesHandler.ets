@@ -14,7 +14,7 @@ import {
   MethodResult
 } from '@ohos/flutter_ohos';
 
-const BUNDLE_NAME = 'com.qinghui.qinghui_tasks';
+const BUNDLE_NAME = 'com.qinghui.tasks';
 const ABILITY_NAME = 'EntryAbility';
 const PREFS_NAME = 'qinghui_native_surfaces';
 const BINDINGS_KEY = 'reminder_bindings';

@@ -9,7 +9,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetClass="com.qinghui.tasks.flutter.MainActivity"
-            android:targetPackage="com.qinghui.tasks.flutter">
+            android:targetPackage="com.qinghui.tasks">
             <extra
                 android:name="qinghui_launch_action"
                 android:value="quick_add" />

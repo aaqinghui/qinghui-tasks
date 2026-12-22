@@ -8,7 +8,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 
 const DOMAIN: number = 0x0000;
 const TAG: string = 'QinghuiShareExtension';
-const BUNDLE_NAME: string = 'com.qinghui.qinghui_tasks';
+const BUNDLE_NAME: string = 'com.qinghui.tasks';
 const MODULE_NAME: string = 'entry';
 const ABILITY_NAME: string = 'EntryAbility';
 const UTD_HYPERLINK: string = 'general.hyperlink';
