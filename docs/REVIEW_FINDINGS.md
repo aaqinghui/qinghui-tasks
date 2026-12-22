@@ -160,7 +160,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 - 证据：`lib/features/tasks/project_board.dart`、`lib/data/repositories/task_repository.dart`；旧端 `ProjectBoard.kt`、`TaskBoardMove.kt`。
 - 期望：单事务写入实例完成/看板覆盖；撤销带状态守卫；生命周期安全；取消不做任何写入。
 - 建议：仓库提供原子实例移动命令；撤销通过根 messenger 与当前行校验；补本次/系列/取消、失败回滚、离页撤销测试。
-- 状态：部分在途｜本轮修
+- 状态：源码与主机/Widget 回归已核对。整系列移动改走仓库单事务命令并读取最新行，单次实例完成状态、看板覆盖与完成表同事务写入且仅生成一条 outbox；完成列覆盖对齐 Android `kanbanStatus`；撤销校验最新项目/字段并支持离开看板后撤销，删除/过期任务拒绝操作；重复任务保留本次/系列/取消、单日结束日期上界及无变化不写入；补失败回滚、离页撤销、范围取消、放弃系列投影与拖拽回归。全量 Flutter 实际 452 项通过；未做设备验收。
 
 ### R-P1-13 看板缺少拖拽与大字号纵向布局
 
@@ -169,7 +169,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 - 证据：`lib/features/tasks/project_board.dart`；旧端 `ProjectBoard.kt`。
 - 期望：保留“移到…”非手势入口，同时支持可用列拖拽与取消回弹；大字号改纵向布局。
 - 建议：在完成 R-P1-12 后补拖拽/命中测试和 200% 布局测试。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。看板卡片支持列间拖拽并高亮可用落点，同列与未知来源列拒绝作为目标；未知来源列卡片保留“移到…”非手势入口并可拖出；大字号/外观 sections 纵向排列与拖拽命中已补回归。全量 Flutter 实际 452 项通过；未做设备验收。
 
 ### R-P1-14 日历展开日缺少返回收起、内联展开与 FAB 处理
 
@@ -178,7 +178,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 - 证据：`lib/features/calendar/calendar_page.dart`、`lib/app/app_shell.dart`；旧端 `QhCalendarMonthPager.kt`、`QhCalendarMonthPage.kt`、`QhCalendarMonthGrid.kt`。
 - 期望：系统返回/关闭先收起；展开保留锚点行并平移选中周；展开时 FAB/翻月行为与旧端一致。
 - 建议：增加返回拦截与状态清理，补返回、切页、反向拖动和 FAB 测试。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。展开日接入共享 `QhInteractionRules.expandedMonthDate`/`monthExpansionAnchor`，保留首周锚点，展开时禁用横向翻月并隐藏 FAB；同日、关闭、系统返回、切换 tab 均收起并恢复，相邻月日期只切换月份不展开；补展开/返回/离页/锚点/相邻月回归。全量 Flutter 实际 452 项通过；未做设备验收。
 
 ### R-P1-15 外部事件字段、只读详情和来源打开缺失
 
