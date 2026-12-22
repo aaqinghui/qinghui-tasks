@@ -474,6 +474,8 @@ class _QhBottomBarItem extends StatelessWidget {
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minHeight: QhControl.bottomBarHeight,
