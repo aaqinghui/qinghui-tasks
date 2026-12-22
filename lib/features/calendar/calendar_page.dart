@@ -2358,12 +2358,13 @@ class _MonthGridPage extends StatelessWidget {
       for (var index = 0; index < days.length; index += 7)
         days.sublist(index, index + 7),
     ];
-    Widget weekRow(List<DateTime> week) {
+    Widget weekRow(List<DateTime> week, Animation<double> progress) {
       return Row(
         children: [
           for (final date in week)
             Expanded(
               child: _MonthDayCell(
+                progress: progress,
                 date: date,
                 month: month,
                 selected: dateOnly(date) == dateOnly(selectedDate),
@@ -2389,8 +2390,6 @@ class _MonthGridPage extends StatelessWidget {
         : weeks.indexWhere(
             (week) => week.any((date) => dateOnly(date) == dateOnly(anchor)),
           );
-    final isExpanded =
-        expandedDate != null && expandedPanel != null && anchorRow >= 0;
     final weekdayHeader = Row(
       children: [
         for (final label in const ['一', '二', '三', '四', '五', '六', '日'])
@@ -2415,56 +2414,23 @@ class _MonthGridPage extends StatelessWidget {
         children: [
           weekdayHeader,
           Expanded(
-            child: isExpanded
-                ? LayoutBuilder(
-                    builder: (context, constraints) {
-                      final bottomRow = anchorRow + 1 < weeks.length
-                          ? weeks[anchorRow + 1]
-                          : null;
-                      final retainedCount = bottomRow == null ? 1 : 2;
-                      final compactHeight = math.min(
-                        QhControl.calendarExpandedRowHeight,
-                        constraints.maxHeight / retainedCount,
-                      );
-                      return Column(
-                        children: [
-                          Divider(
-                            height: 0.7,
-                            thickness: 0.7,
-                            color: palette.line.withValues(alpha: 0.65),
-                          ),
-                          SizedBox(
-                            height: compactHeight,
-                            child: weekRow(weeks[anchorRow]),
-                          ),
-                          Expanded(child: expandedPanel!),
-                          if (bottomRow != null) ...[
-                            Divider(
-                              height: 0.7,
-                              thickness: 0.7,
-                              color: palette.line.withValues(alpha: 0.65),
-                            ),
-                            SizedBox(
-                              height: compactHeight,
-                              child: weekRow(bottomRow),
-                            ),
-                          ],
-                        ],
-                      );
-                    },
-                  )
-                : Column(
-                    children: [
-                      for (final week in weeks) ...[
-                        Divider(
-                          height: 0.7,
-                          thickness: 0.7,
-                          color: palette.line.withValues(alpha: 0.65),
-                        ),
-                        Expanded(child: weekRow(week)),
-                      ],
-                    ],
+            child: _ExpandingMonth(
+              key: ValueKey(month),
+              weekCount: weeks.length,
+              anchor: anchorRow,
+              panel: expandedPanel,
+              row: (index, progress) => DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      width: 0.7,
+                      color: palette.line.withValues(alpha: 0.65),
+                    ),
                   ),
+                ),
+                child: weekRow(weeks[index], progress),
+              ),
+            ),
           ),
         ],
       ),
@@ -2472,8 +2438,166 @@ class _MonthGridPage extends StatelessWidget {
   }
 }
 
+// Keep the week cells at their original layout height. Only their visible
+// bounds change, so the mark slots stay stable while bars shrink into dots.
+class _ExpandingMonth extends StatefulWidget {
+  const _ExpandingMonth({
+    super.key,
+    required this.weekCount,
+    required this.anchor,
+    required this.panel,
+    required this.row,
+  });
+
+  final int weekCount;
+  final int anchor;
+  final Widget? panel;
+  final Widget Function(int, Animation<double>) row;
+
+  @override
+  State<_ExpandingMonth> createState() => _ExpandingMonthState();
+}
+
+class _ExpandingMonthState extends State<_ExpandingMonth>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion;
+  late final Animation<double> _progress;
+  int _anchor = 0;
+  Widget? _panel;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: QhMotionMs.emphasizedMs),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.dismissed && mounted) {
+            setState(() => _panel = null);
+          }
+        });
+    _progress = _motion.drive(CurveTween(curve: Curves.fastOutSlowIn));
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_ExpandingMonth oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.panel != null && widget.anchor >= 0) {
+      _panel = widget.panel;
+      _anchor = widget.anchor;
+      if (_motion.isDismissed || _motion.status == AnimationStatus.reverse) {
+        _motion.forward();
+      }
+    } else if (_motion.isDismissed) {
+      _panel = null;
+    } else if (_motion.status != AnimationStatus.reverse) {
+      _motion.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = List.generate(
+      widget.weekCount,
+      (i) => widget.row(i, _progress),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final normal = height / rows.length;
+        final compact = math.min(normal, QhControl.calendarExpandedRowHeight);
+        final panelHeight =
+            height - compact * (_anchor + 1 < rows.length ? 2 : 1);
+        return AnimatedBuilder(
+          animation: _progress,
+          builder: (context, child) {
+            final t = _progress.value;
+            double mix(double start, double end) => start + (end - start) * t;
+            Widget layer(int index) {
+              final offset = index - _anchor;
+              final retained = offset == 0 || offset == 1;
+              final target = offset <= 0
+                  ? offset * normal
+                  : offset == 1
+                  ? height - compact
+                  : height + (offset - 2) * normal;
+              return Positioned(
+                left: 0,
+                right: 0,
+                top: mix(index * normal, target),
+                child: IgnorePointer(
+                  ignoring: t > 0 && !retained,
+                  child: Opacity(
+                    opacity: retained ? 1 : 1 - t,
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: retained && normal > 0
+                            ? mix(1, compact / normal)
+                            : 1,
+                        child: SizedBox(height: normal, child: rows[index]),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return ClipRect(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (var i = 0; i < rows.length; i++) layer(i),
+                  if (child != null && t > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: mix((_anchor + 1) * normal, compact),
+                      child: IgnorePointer(
+                        ignoring: widget.panel == null,
+                        child: Opacity(
+                          opacity: t,
+                          child: ClipRect(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              heightFactor: t,
+                              child: SizedBox(
+                                height: panelHeight,
+                                child: child,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+          child: _panel,
+        );
+      },
+    );
+  }
+}
+
 class _MonthDayCell extends StatelessWidget {
+  final Animation<double> progress;
+
   const _MonthDayCell({
+    required this.progress,
     required this.date,
     required this.month,
     required this.selected,
@@ -2609,10 +2733,10 @@ class _MonthDayCell extends StatelessWidget {
                   ),
                 Expanded(
                   child: _MonthTaskMarks(
+                    progress: progress,
                     tasks: tasks,
                     events: events,
                     categoryColors: categoryColors,
-                    selected: selected,
                     maxTasks: maxTasks,
                     maxTitleChars: maxTitleChars,
                   ),
@@ -2627,11 +2751,13 @@ class _MonthDayCell extends StatelessWidget {
 }
 
 class _MonthTaskMarks extends StatelessWidget {
+  final Animation<double> progress;
+
   const _MonthTaskMarks({
+    required this.progress,
     required this.tasks,
     required this.events,
     required this.categoryColors,
-    required this.selected,
     required this.maxTasks,
     required this.maxTitleChars,
   });
@@ -2639,7 +2765,6 @@ class _MonthTaskMarks extends StatelessWidget {
   final List<Task> tasks;
   final List<ExternalEvent> events;
   final Map<String, Color> categoryColors;
-  final bool selected;
   final int maxTasks;
   final int maxTitleChars;
 
@@ -2672,60 +2797,69 @@ class _MonthTaskMarks extends StatelessWidget {
       builder: (context, constraints) {
         final height = constraints.maxHeight;
         if (height <= 4) return const SizedBox.shrink();
-        final totalItems = entries.length;
-        final slots = maxTasks;
-        final gap = 1.0;
-        final computedSlot = (height - gap * (slots - 1)) / slots;
-        if (computedSlot < 4.2) {
-          final count = totalItems.clamp(0, 3);
-          return Align(
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+        // design/parity/interaction-rules.json — calendarMonth
+        const gap = 1.0;
+        const dot = 5.0;
+        const pitch = 9.0;
+        final dots = math.min(3, entries.length);
+        final slot = (height - gap * (maxTasks - 1)) / maxTasks;
+        final barHeight = slot.clamp(4.2, 14.0);
+        final visible = math.min(entries.length, maxTasks);
+        final width = constraints.maxWidth;
+        return AnimatedBuilder(
+          animation: progress,
+          builder: (context, _) {
+            final t = slot < 4.2 ? 1.0 : progress.value;
+            final w = width + (dot - width) * t;
+            final h = barHeight + (dot - barHeight) * t;
+            return Stack(
+              fit: StackFit.expand,
               children: [
-                for (var index = 0; index < count; index++)
-                  Container(
-                    width: 4,
-                    height: 4,
-                    margin: const EdgeInsets.symmetric(horizontal: 1),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? palette.primary
-                          : entries[index].color(categoryColors, palette),
-                      shape: BoxShape.circle,
+                for (var i = 0; i < (t == 1 ? dots : visible); i++)
+                  Positioned(
+                    left:
+                        ((width - dot) / 2 + (i - (dots - 1) / 2) * pitch) * t,
+                    top: i * (barHeight + gap) * (1 - t) + dot * t,
+                    width: w,
+                    height: h,
+                    child: Opacity(
+                      opacity: i < dots ? 1 : 1 - t,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(dot / 2),
+                          color: entries[i]
+                              .color(categoryColors, palette)
+                              .withValues(alpha: t),
+                        ),
+                        child: t == 1
+                            ? null
+                            : Opacity(
+                                opacity: 1 - t,
+                                child: FittedBox(
+                                  fit: BoxFit.fill,
+                                  child: SizedBox(
+                                    width: width,
+                                    height: barHeight,
+                                    child: _MonthTaskBar(
+                                      color: entries[i].color(
+                                        categoryColors,
+                                        palette,
+                                      ),
+                                      title: _truncate(entries[i].title),
+                                      completed: entries[i].completed,
+                                      overflow: i == visible - 1
+                                          ? entries.length - visible
+                                          : 0,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
                     ),
                   ),
               ],
-            ),
-          );
-        }
-        final slotHeight = computedSlot.clamp(4.2, 14.0);
-        final visible = entries.take(maxTasks).toList(growable: false);
-        final overflow = entries.length - visible.length;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var index = 0; index < slots; index++)
-              if (index < visible.length)
-                Padding(
-                  padding: EdgeInsets.only(
-                    bottom: index == slots - 1 ? 0 : gap,
-                  ),
-                  child: SizedBox(
-                    height: slotHeight,
-                    child: _MonthTaskBar(
-                      color: visible[index].color(categoryColors, palette),
-                      title: _truncate(visible[index].title),
-                      completed: visible[index].completed,
-                      overflow: overflow > 0 && index == visible.length - 1
-                          ? overflow
-                          : 0,
-                    ),
-                  ),
-                )
-              else
-                SizedBox(height: slotHeight + (index == slots - 1 ? 0 : gap)),
-          ],
+            );
+          },
         );
       },
     );
