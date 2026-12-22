@@ -1791,9 +1791,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       );
     }
 
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: QhMotionMs.quickMs),
-      curve: Curves.easeOutCubic,
+    final draft = widget.taskId == null;
+    // The IME already animates viewInsets. A second tween lags behind it.
+    return Padding(
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
       child: PopScope(
         canPop: !_dirty,
@@ -1810,7 +1810,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                 ? const Duration(milliseconds: QhMotionMs.emphasizedMs)
                 : Duration.zero,
             curve: Curves.easeOutCubic,
-            height: height,
+            height: draft ? null : height,
+            constraints: draft
+                ? BoxConstraints(maxHeight: screenHeight * 0.95)
+                : null,
             width: double.infinity,
             decoration: BoxDecoration(
               color: palette.surface,
@@ -1821,10 +1824,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             clipBehavior: Clip.antiAlias,
             child: SafeArea(
               top: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  dragRegion(
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final header = dragRegion(
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1858,57 +1860,83 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                         ),
                       ],
                     ),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      key: const ValueKey('editor-document'),
-                      physics: _mode == _DetailMode.peek
-                          ? const NeverScrollableScrollPhysics()
-                          : const ClampingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(
-                        QhSpacing.editorDocument,
-                        QhSpacing.xxs,
-                        QhSpacing.editorDocument,
-                        QhSpacing.xs,
-                      ),
-                      child: _buildDetailDocument(
-                        context,
-                        task: task,
-                        tagNames: tagNames,
-                      ),
+                  );
+                  final document = Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.editorDocument,
+                      QhSpacing.xxs,
+                      QhSpacing.editorDocument,
+                      QhSpacing.xs,
                     ),
-                  ),
-                  _buildDetailTools(context),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: QhSpacing.editorDocument,
-                      ),
-                      child: Text(
-                        _error!,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: palette.highRed),
-                      ),
+                    child: _buildDetailDocument(
+                      context,
+                      task: task,
+                      tagNames: tagNames,
                     ),
-                  if (showSave)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        QhSpacing.editorDocument,
-                        QhSpacing.xs,
-                        QhSpacing.editorDocument,
-                        QhSpacing.sm,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          key: const ValueKey('task-editor-save'),
-                          onPressed: _save,
-                          child: const Text('保存任务'),
+                  );
+                  final footer = <Widget>[
+                    _buildDetailTools(context),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: QhSpacing.editorDocument,
+                        ),
+                        child: Text(
+                          _error!,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: palette.highRed),
                         ),
                       ),
-                    ),
-                ],
+                    if (showSave)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          QhSpacing.editorDocument,
+                          QhSpacing.xs,
+                          QhSpacing.editorDocument,
+                          QhSpacing.sm,
+                        ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            key: const ValueKey('task-editor-save'),
+                            onPressed: _titleController.text.trim().isEmpty
+                                ? null
+                                : _save,
+                            child: const Text('保存任务'),
+                          ),
+                        ),
+                      ),
+                  ];
+                  final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                  if (draft ||
+                      bounds.maxHeight <
+                          QhControl.taskDetailPeekMinHeight * scale) {
+                    return SingleChildScrollView(
+                      key: const ValueKey('editor-document'),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [header, document, ...footer],
+                      ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      Expanded(
+                        child: SingleChildScrollView(
+                          key: const ValueKey('editor-document'),
+                          physics: _mode == _DetailMode.peek
+                              ? const NeverScrollableScrollPhysics()
+                              : const ClampingScrollPhysics(),
+                          child: document,
+                        ),
+                      ),
+                      ...footer,
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -2330,6 +2358,13 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           _DetailToolButton(
+            icon: Symbols.checklist_rounded,
+            semanticLabel: '添加待办',
+            value: _checklist.isEmpty ? '' : '${_checklist.length}',
+            active: _checklist.isNotEmpty,
+            onTap: _showChecklistSheet,
+          ),
+          _DetailToolButton(
             icon: Symbols.calendar_month_rounded,
             semanticLabel: scheduleValue.isEmpty
                 ? '日期与时间'
@@ -2337,13 +2372,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             value: scheduleValue.isEmpty ? '日期与时间' : scheduleValue,
             active: scheduleValue.isNotEmpty,
             onTap: _showScheduleSheet,
-          ),
-          _DetailToolButton(
-            icon: Symbols.checklist_rounded,
-            semanticLabel: '添加待办',
-            value: _checklist.isEmpty ? '' : '${_checklist.length}',
-            active: _checklist.isNotEmpty,
-            onTap: _showChecklistSheet,
           ),
           _DetailToolButton(
             icon: Symbols.sell_rounded,
@@ -2361,12 +2389,15 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final time = _dueTimeMinutes;
     if (date == null) return time == null ? '' : formatWallTime(time);
     var label = taskRowDateLabel(date, DateTime.now());
-    if (time != null) label = '$label ${formatWallTime(time)}';
-    if (_endDate != null) {
+    if (_endDate != null && _endDate != date) {
       label = '$label–${taskRowDateLabel(_endDate!, DateTime.now())}';
-      if (_endTimeMinutes != null) {
-        label = '$label ${formatWallTime(_endTimeMinutes!)}';
-      }
+    }
+    if (time != null) {
+      label = '$label，${formatWallTime(time)}';
+      if (_endTimeMinutes != null)
+        label += '–${formatWallTime(_endTimeMinutes!)}';
+    } else if (_endDate != null) {
+      label += '，全天';
     }
     return label;
   }
@@ -3949,12 +3980,14 @@ class _DetailToolButton extends StatelessWidget {
                 ),
                 if (value.isNotEmpty) ...[
                   const SizedBox(width: 5),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: active ? palette.primary : palette.mutedStrong,
+                  Flexible(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: active ? palette.primary : palette.mutedStrong,
+                      ),
                     ),
                   ),
                 ],
