@@ -426,9 +426,9 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
               ? ListView.separated(
                   padding: const EdgeInsets.fromLTRB(
                     QhSpacing.md,
-                    QhSpacing.xs,
+                    QhSpacing.sm,
                     QhSpacing.md,
-                    112,
+                    QhControl.bottomBarHeight + QhSpacing.md,
                   ),
                   itemCount: sections.length,
                   separatorBuilder: (_, _) =>
@@ -439,9 +439,9 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
               : Padding(
                   padding: const EdgeInsets.fromLTRB(
                     QhSpacing.md,
-                    QhSpacing.xs,
+                    QhSpacing.sm,
                     QhSpacing.md,
-                    112,
+                    QhSpacing.sm,
                   ),
                   child: Column(
                     children: [
@@ -624,11 +624,13 @@ class _MatrixSection {
         ? const SizedBox.shrink()
         : scrollable
         ? ListView.separated(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               QhSpacing.xs,
               0,
               QhSpacing.xs,
-              84,
+              quadrant == _Quadrant.later
+                  ? QhControl.bottomBarHeight + QhSpacing.md
+                  : QhSpacing.sm,
             ),
             itemCount: tasks.length,
             separatorBuilder: (_, _) => const SizedBox(height: QhSpacing.xxs),
