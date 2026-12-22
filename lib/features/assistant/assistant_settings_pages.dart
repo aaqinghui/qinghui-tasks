@@ -182,7 +182,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
     if (profile.enabled && state.activeProfileId != _profileId) {
       final activated = await controller.selectProviderProfile(_profileId);
-      if (!mounted) return;
+      if (!mounted) return false;
       if (!activated) {
         setState(() => _saving = false);
         return false;
