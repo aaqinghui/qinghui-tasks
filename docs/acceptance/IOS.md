@@ -1,6 +1,8 @@
 # iOS 逐页验收表
 
-> 本轮仅 Android 执行；iOS 与鸿蒙所有条目保持未执行。
+> 当前整改分支只完成主机与 Widget 回归，未基于当前源码重新构建或启动 iOS 设备；iOS 与鸿蒙所有条目保持未执行。
+>
+> 历史基线：首轮/第二轮仅 Android 在 `3a6810c`/`a99b584` 上执行；当前源码基线 `edc6255` 包含后续整改修复，未做设备复验。
 >
 > 自动统计块由 `dart run tool/check_acceptance_docs.dart --update-summary` 生成，不要手改块内数字。
 

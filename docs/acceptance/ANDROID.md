@@ -1,16 +1,32 @@
 # Android 逐页验收表
 
-> 第二轮仅 Android 执行；iOS 与鸿蒙所有条目保持未执行。
+> 当前整改分支仅完成主机与 Widget 回归；`3a6810c`/`a99b584` 的两轮设备记录仅作历史基线，当前分支未重新构建或执行 Android/iOS/鸿蒙设备验收。
 >
 > 自动统计块由 `dart run tool/check_acceptance_docs.dart --update-summary` 生成，不要手改块内数字。
 
 <!-- acceptance-summary:start -->
 > 自动统计：场景 47｜注册动作 165｜补充交互 137｜手势 83｜系统表面 23｜跨场景观察 26
-> 实现状态：待判定 171｜已实现 105｜差异 139｜未实现 65｜暂缓 1｜不适用 0
-> 执行结果：未执行 36｜通过 63｜失败 139｜阻塞 242｜暂缓 1｜不适用 0
+> 实现状态：待判定 0｜已实现 473｜差异 0｜未实现 7｜暂缓 1｜不适用 0
+> 执行结果：未执行 403｜通过 0｜失败 0｜阻塞 77｜暂缓 1｜不适用 0
 <!-- acceptance-summary:end -->
 
-## 第二轮 Android 复验记录（最终构建）
+## 整改分支主机核验与状态整理（2026-12-22）
+
+### 基线与范围
+
+- 源码基线：`fix/review-remediation`，本轮主机整理基于 `edc6255`（其后仅追加本次文档提交）；已包含 `b65db5b` 的外部事件模型、只读详情、来源打开与时间轴未安排队列/排期冲突实现，以及外观 V2、看板与日历展开等后续整改。
+- 设备状态：当前分支未重新构建 APK，未启动 Android/iOS/鸿蒙设备或模拟器，未重跑逐页验收；首轮 `3a6810c`（APK `c2ca3febcdcc93ad5e8fe0d64fbd525a85ad1c09353fc135e2e96cd5698dc57d`）和 2026-12-19 第二轮 `a99b584`（APK `8979fffefc011f6f3c47dca54f47315ae0ec6f39192890227cece3ac11a28943`）只保留为历史基线，不能作为当前分支“通过”的依据。
+- 主机门禁：`A-HOST-01` 记录当前分支 `./scripts/check.sh` 通过：Flutter 实际执行 452 项通过；测试完整性 68 个文件、443 项声明、2470 个断言、87 个行为向量、142 个交互样例；验收文档覆盖 47 个场景、165 个注册动作、137 个补充交互、26 条跨场景观察。静态分析、格式、生成物、预算、注释与隐私检查通过。主机回归不能替代真机系统验收。
+- 本次表内实现状态按当前源码与主机/Widget 回归更新；执行结果只写 `未执行`、`阻塞` 或 `暂缓`，不写当前分支“通过”。外部服务、模型、权限、桌面卡片宿主等依赖仍按原阻塞原因记录；`controls` Gallery 与 `external.editColor` 保持未实现，`settings.s3` 按 ADR 0005 暂缓。
+- 首轮/第二轮的证据编号继续保留在各自历史记录与下方证据索引；历史通过记录已降级为历史基线说明，当前分支需在新 APK 和独立 AVD 逐页复验后再逐项恢复“通过”。
+
+### 当前分支主机证据
+
+| 证据 ID | 对照内容 |
+| --- | --- |
+| A-HOST-01 | 当前整改分支 `edc6255` 的全量主机门禁（452 项 Flutter 测试、443 项测试声明、2470 个断言、87 个行为向量、142 个交互样例）与源码/Widget 回归；未做设备验收 |
+
+## 第二轮 Android 复验记录（历史构建）
 
 ### 环境与构建
 
@@ -32,11 +48,11 @@
 
 ### 本轮结论
 
-- 高影响页面差异已集中修复，自动回归增至 229 项并全部通过，三端构建通过。
+- 以上为 `a99b584`/`8979fffe` 历史构建记录：当时高影响页面差异已集中修复，自动回归增至 229 项并全部通过，三端构建通过；当前分支的后续实现与主机回归见上节 `A-HOST-01`。
 - 下方矩阵中仅本轮实际复验的条目改为“已实现｜通过”并标注 `A2-*` 证据；首轮未复验、仍存在差异/未实现/阻塞或按 ADR 暂缓的条目保持原有状态，不能视为全量逐页通过。
-- 仍待专项：R-P1-15 外部事件模型与只读详情、R-P1-16 时间轴未安排队列与排期冲突、R-P1-17 外观 V2 规则系统、R-P1-28 大文件职责拆分。
+- 历史专项进展：R-P1-15 外部事件模型与只读详情、R-P1-16 时间轴未安排队列与排期冲突已在 `b65db5b` 补齐源码与主机/Widget 测试；R-P1-17 外观 V2 规则系统已接入真实页面；R-P1-28 大文件职责拆分已完成。以上均未做当前分支设备验收。
 
-### 证据索引（本地目录 `build/acceptance/android/final/`）
+### 证据索引（历史构建 `a99b584` / `8979fffe…`，本地目录 `build/acceptance/android/final/`）
 
 | 证据 ID | 对照内容 |
 | --- | --- |
@@ -69,7 +85,9 @@
 
 ### 本轮结论
 
-当前 Flutter 客户端尚未达到“逐页与原 Android 保持一致”的验收标准。47 个场景中，几乎所有已实现页面的布局、信息密度、标题/操作位置、组件外观与弹层形态都存在差异；任务行额外出现了旧端没有的右滑删除（`Dismissible`），月历横向翻页在旧端会翻月而在 Flutter 无效。多个旧端场景没有 Flutter 入口或仅有替代流程：外观独立页与强调色/动态取色、底栏排序/隐藏、最近删除保留期、已完成独立归档页、任务多选与批量操作、任务筛选、全局搜索双范围、月历简约/日程样式、重复设置独立 sheet、管理页部分弹窗、S3（ADR 0005 暂缓）、桌面卡片、通知与真实 TalkBack 等。
+> 本节仅记录 `3a6810c` 首轮观察；其中右滑删除已移除，月历翻页/展开、动态取色、底栏/外观/回收站/归档等后续整改已更新源码与主机回归，当前状态见上节。
+
+以下为当时（`3a6810c`）的历史结论：当时 Flutter 客户端尚未达到“逐页与原 Android 保持一致”的验收标准。47 个场景中，几乎所有已实现页面的布局、信息密度、标题/操作位置、组件外观与弹层形态都存在差异；任务行额外出现了旧端没有的右滑删除（`Dismissible`），月历横向翻页在旧端会翻月而在 Flutter 无效。多个旧端场景没有 Flutter 入口或仅有替代流程：外观独立页与强调色/动态取色、底栏排序/隐藏、最近删除保留期、已完成独立归档页、任务多选与批量操作、任务筛选、全局搜索双范围、月历简约/日程样式、重复设置独立 sheet、管理页部分弹窗、S3（ADR 0005 暂缓）、桌面卡片、通知与真实 TalkBack 等。
 
 本轮没有把未执行项写成通过：仅确认了 Android `ACTION_SEND` 冷/热启动都把文本送入快速录入（`android.share.send`），其余涉及桌面卡片、通知权限/动作、WebView/安全存储、真实同步冲突、完整服务端登录切换、读屏与未触及弹窗分支的项目均保持阻塞或未实现。
 
@@ -110,7 +128,9 @@
 | A-ASSISTANT-01 | 助手空态、菜单、设置/历史/提示词/系统提示词/工具 |
 | A-ABOUT-01 | 关于弹窗内容、版本与按钮 |
 | A-CONTROLS-01 | 旧端 Gallery 与 Flutter 无 Gallery 路由 |
-| A-DATE-01 / A-TIME-01 / A-REPEAT-01 | 日期/时间选择器与重复面板形态 |
+| A-DATE-01 | 日期选择器与排期日期形态 |
+| A-TIME-01 | 时间选择器与时间设置形态 |
+| A-REPEAT-01 | 重复设置面板形态 |
 | A-STATE-01 | 浅/深色、100%/200% 字体、首屏与菜单状态 |
 | A-SYSTEM-01 | Android SEND 冷/热启动、today 深链的已执行部分 |
 | A-WIDGET-01 | 三张桌面卡片/宿主，未挂载所以未执行视觉验收 |
@@ -136,7 +156,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -161,49 +181,49 @@
 ### 注册动作
 
 <!-- action:task.edit.schedule -->
-- [ ] `task.edit.schedule` — 编辑 → 安排日期和时间；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.edit.schedule` — 编辑 → 安排日期和时间；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- action:task.edit.checklist -->
-- [ ] `task.edit.checklist` — 编辑 → 待办；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.edit.checklist` — 编辑 → 待办；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- action:task.edit.showLink -->
-- [ ] `task.edit.showLink` — 编辑 → 网页链接；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.edit.showLink` — 编辑 → 网页链接；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- action:task.edit.showReminders -->
-- [ ] `task.edit.showReminders` — 编辑 → 提醒；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.edit.showReminders` — 编辑 → 提醒；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- action:task.field.category -->
-- [ ] `task.field.category` — 任务属性 → 分类；呈现：`menu`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.field.category` — 任务属性 → 分类；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- action:task.field.parent -->
-- [ ] `task.field.parent` — 任务属性 → 上级任务；呈现：`menu`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.field.parent` — 任务属性 → 上级任务；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- action:task.field.board-column -->
-- [ ] `task.field.board-column` — 任务属性 → 看板列；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.field.board-column` — 任务属性 → 看板列；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 补充交互
 
 <!-- check:editor.toggleComplete -->
-- [ ] `editor.toggleComplete` — 任务详情：完成 / 恢复本次；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `editor.toggleComplete` — 任务详情：完成 / 恢复本次；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:editor.togglePin -->
-- [ ] `editor.togglePin` — 任务详情：置顶 / 取消置顶；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `editor.togglePin` — 任务详情：置顶 / 取消置顶；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- check:editor.repeat -->
-- [ ] `editor.repeat` — 任务详情：完整重复设置；实现：差异｜执行：失败｜证据：A-REPEAT-01
+- [ ] `editor.repeat` — 任务详情：完整重复设置；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-REPEAT-01
 <!-- check:editor.allDay -->
-- [ ] `editor.allDay` — 任务详情：全天开关；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `editor.allDay` — 任务详情：全天开关；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:editor.checklist -->
-- [ ] `editor.checklist` — 任务详情：添加 / 勾选 / 移除子步骤；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `editor.checklist` — 任务详情：添加 / 勾选 / 移除子步骤；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- check:editor.save -->
-- [ ] `editor.save` — 任务详情：保存；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `editor.save` — 任务详情：保存；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- check:editor.discard -->
-- [ ] `editor.discard` — 任务详情：有改动时返回，保留编辑 / 放弃修改；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `editor.discard` — 任务详情：有改动时返回，保留编辑 / 放弃修改；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:editor.delete -->
-- [ ] `editor.delete` — 任务详情：删除 / 确认 / 取消；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `editor.delete` — 任务详情：删除 / 确认 / 取消；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 
 ### 手势与返回
 
 <!-- gesture:editor:detail-sheet-drag -->
-- [ ] `任务详情面板上拖、停住、回拖与全屏切换`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `任务详情面板上拖、停住、回拖与全屏切换`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- gesture:editor:nested-sheet-back -->
-- [ ] `任务详情内的子面板逐层返回，保留父草稿`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `任务详情内的子面板逐层返回，保留父草稿`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:editor:keyboard-inset -->
-- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:editor:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:work -->
 ## `work` · 侧栏日程范围
@@ -217,7 +237,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -242,57 +262,57 @@
 ### 注册动作
 
 <!-- action:task.quickActions -->
-- [ ] `task.quickActions` — 长按任务 → 快捷操作；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.quickActions` — 长按任务 → 快捷操作；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:task.sort -->
-- [ ] `task.sort` — 任务 → 排序；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.sort` — 任务 → 排序；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:task.batchMove -->
-- [ ] `task.batchMove` — 任务 → 批量移动至清单；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.batchMove` — 任务 → 批量移动至清单；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:task.batchDate -->
-- [ ] `task.batchDate` — 任务多选 → 批量改期；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.batchDate` — 任务多选 → 批量改期；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:task.batchSeries -->
-- [ ] `task.batchSeries` — 批量修改 → 确认重复系列；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.batchSeries` — 批量修改 → 确认重复系列；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:task.work.open -->
-- [ ] `task.work.open` — 清单 → 轻触任务行打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.work.open` — 清单 → 轻触任务行打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:task.work.complete -->
-- [ ] `task.work.complete` — 清单 → 勾选任务完成或撤销；呈现：`inline`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.work.complete` — 清单 → 勾选任务完成或撤销；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:task.work.search -->
-- [ ] `task.work.search` — 清单 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.work.search` — 清单 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:task.work.menu -->
-- [ ] `task.work.menu` — 清单 → 页头更多操作；呈现：`menu`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.work.menu` — 清单 → 页头更多操作；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:task.work.selection -->
-- [ ] `task.work.selection` — 清单 → 更多操作 → 多选任务；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.work.selection` — 清单 → 更多操作 → 多选任务；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:task.completed.toggle -->
-- [ ] `task.completed.toggle` — 任务页 → 已完成分组展开或收起；呈现：`inline`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `task.completed.toggle` — 任务页 → 已完成分组展开或收起；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 
 ### 补充交互
 
 <!-- check:work.task.quick.edit -->
-- [ ] `work.task.quick.edit` — 长按快捷操作：编辑任务；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `work.task.quick.edit` — 长按快捷操作：编辑任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- check:work.task.quick.pin -->
-- [ ] `work.task.quick.pin` — 长按快捷操作：置顶 / 取消置顶；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `work.task.quick.pin` — 长按快捷操作：置顶 / 取消置顶；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- check:work.task.quick.skip -->
-- [ ] `work.task.quick.skip` — 长按快捷操作：跳过本次重复实例；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `work.task.quick.skip` — 长按快捷操作：跳过本次重复实例；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:work.task.quick.delete -->
-- [ ] `work.task.quick.delete` — 长按快捷操作：删除任务 / 删除重复系列；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `work.task.quick.delete` — 长按快捷操作：删除任务 / 删除重复系列；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- check:work.completed.clear -->
-- [ ] `work.completed.clear` — 更多操作：清除已完成；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `work.completed.clear` — 更多操作：清除已完成；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- check:work.selection.exit -->
-- [ ] `work.selection.exit` — 多选模式：退出多选 / 系统返回；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `work.selection.exit` — 多选模式：退出多选 / 系统返回；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:work.selection.selectAll -->
-- [ ] `work.selection.selectAll` — 多选模式：全选 / 取消全选；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `work.selection.selectAll` — 多选模式：全选 / 取消全选；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:work:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:work:task-manual-sort -->
-- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：差异｜执行：失败｜证据：A-SOURCE-01
+- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:work:task-long-press -->
-- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- gesture:work:pull-to-refresh -->
-- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:work:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:assistant -->
 ## `assistant` · 主分区
@@ -306,7 +326,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：已实现｜执行：阻塞｜证据：A2-ASSISTANT-01（模型未配置，仅验证空态与入口）
+- [ ] 页面整体｜实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A2-ASSISTANT-01（模型未配置，仅验证空态与入口）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -331,67 +351,67 @@
 ### 注册动作
 
 <!-- action:agent.composer -->
-- [ ] `agent.composer` — 助手会话 → 输入、发送或停止；呈现：`inline`；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.composer` — 助手会话 → 输入、发送或停止；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- action:agent.models -->
-- [ ] `agent.models` — 助手会话 → 模型菜单继承本页布局；呈现：`menu`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.models` — 助手会话 → 模型菜单继承本页布局；呈现：`menu`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- action:agent.messageMenu -->
-- [ ] `agent.messageMenu` — 助手消息 → 长按复制或选择文本；呈现：`inputSheet`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.messageMenu` — 助手消息 → 长按复制或选择文本；呈现：`inputSheet`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- action:agent.settings -->
-- [ ] `agent.settings` — 助手 → 助手设置；呈现：`assistantPage`；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.settings` — 助手 → 助手设置；呈现：`assistantPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- action:agent.history -->
-- [ ] `agent.history` — 助手 → 更多 → 会话历史；呈现：`assistantPage`；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.history` — 助手 → 更多 → 会话历史；呈现：`assistantPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- action:agent.prompts -->
-- [ ] `agent.prompts` — 助手 → 更多 → 自定义提示词管理；呈现：`assistantPage`；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.prompts` — 助手 → 更多 → 自定义提示词管理；呈现：`assistantPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- action:agent.systemPrompt -->
-- [ ] `agent.systemPrompt` — 助手 → 更多 → 自定义系统提示词；呈现：`assistantPage`；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.systemPrompt` — 助手 → 更多 → 自定义系统提示词；呈现：`assistantPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- action:agent.tools -->
-- [ ] `agent.tools` — 助手 → 更多 → 工具管理；呈现：`assistantPage`；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.tools` — 助手 → 更多 → 工具管理；呈现：`assistantPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- action:agent.approval -->
-- [ ] `agent.approval` — 助手写工具 → 审批面板；呈现：`inputSheet`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.approval` — 助手写工具 → 审批面板；呈现：`inputSheet`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- action:agent.providers -->
-- [ ] `agent.providers` — 助手设置 → 提供商；呈现：`assistantPage`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.providers` — 助手设置 → 提供商；呈现：`assistantPage`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- action:agent.providersAdd -->
-- [ ] `agent.providersAdd` — 助手设置 → 提供商 → 添加提供商；呈现：`inputSheet`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.providersAdd` — 助手设置 → 提供商 → 添加提供商；呈现：`inputSheet`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 
 ### 补充交互
 
 <!-- check:agent.suggestions -->
-- [ ] `agent.suggestions` — 助手空态：点击建议提示词；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.suggestions` — 助手空态：点击建议提示词；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- check:agent.newConversation -->
-- [ ] `agent.newConversation` — 助手：手动新建会话；实现：差异｜执行：失败｜证据：A-ASSISTANT-01
+- [ ] `agent.newConversation` — 助手：手动新建会话；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ASSISTANT-01
 <!-- check:agent.retry -->
-- [ ] `agent.retry` — 助手：失败后重试 / 取回输入；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.retry` — 助手：失败后重试 / 取回输入；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.stop -->
-- [ ] `agent.stop` — 助手：停止正在生成的回复；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.stop` — 助手：停止正在生成的回复；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.scrollLatest -->
-- [ ] `agent.scrollLatest` — 助手：回到最新 / 阅读历史保持位置；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.scrollLatest` — 助手：回到最新 / 阅读历史保持位置；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.copy -->
-- [ ] `agent.copy` — 助手消息长按：复制 / 选择文本；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.copy` — 助手消息长按：复制 / 选择文本；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.history.rename -->
-- [ ] `agent.history.rename` — 历史记录：重命名会话；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.history.rename` — 历史记录：重命名会话；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.history.delete -->
-- [ ] `agent.history.delete` — 历史记录：删除会话并确认；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.history.delete` — 历史记录：删除会话并确认；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.provider.toggle -->
-- [ ] `agent.provider.toggle` — 提供商：启停 / 切换 / 删除；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.provider.toggle` — 提供商：启停 / 切换 / 删除；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.provider.models -->
-- [ ] `agent.provider.models` — 提供商：刷新远端模型 / 手动添加模型；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.provider.models` — 提供商：刷新远端模型 / 手动添加模型；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.prompt.crud -->
-- [ ] `agent.prompt.crud` — 提示词管理：新建 / 编辑 / 删除；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.prompt.crud` — 提示词管理：新建 / 编辑 / 删除；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.tools.toggle -->
-- [ ] `agent.tools.toggle` — 工具管理：逐项启用 / 禁用 / 全部启用；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.tools.toggle` — 工具管理：逐项启用 / 禁用 / 全部启用；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- check:agent.approval.confirm -->
-- [ ] `agent.approval.confirm` — 审批面板：批准 / 取消 / 删除二次确认；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `agent.approval.confirm` — 审批面板：批准 / 取消 / 删除二次确认；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 
 ### 手势与返回
 
 <!-- gesture:assistant:assistant-scroll -->
-- [ ] `助手消息滚动、惯性、自动跟随与历史阅读位置`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `助手消息滚动、惯性、自动跟随与历史阅读位置`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- gesture:assistant:assistant-long-press -->
-- [ ] `助手消息长按只打开一个菜单并可复制`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `助手消息长按只打开一个菜单并可复制`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- gesture:assistant:keyboard-inset -->
-- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- gesture:assistant:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 
 <!-- scene:today -->
 ## `today` · 侧栏日程范围
@@ -405,7 +425,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-TODAY-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-TODAY-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -430,39 +450,39 @@
 ### 注册动作
 
 <!-- action:task.today.open -->
-- [ ] `task.today.open` — 今天 → 轻触任务行打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `task.today.open` — 今天 → 轻触任务行打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- action:task.today.complete -->
-- [ ] `task.today.complete` — 今天 → 勾选任务完成或撤销；呈现：`inline`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `task.today.complete` — 今天 → 勾选任务完成或撤销；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- action:task.today.search -->
-- [ ] `task.today.search` — 今天 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `task.today.search` — 今天 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- action:task.today.menu -->
-- [ ] `task.today.menu` — 今天 → 页头更多操作；呈现：`menu`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `task.today.menu` — 今天 → 页头更多操作；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- action:task.overdue.postpone -->
-- [ ] `task.overdue.postpone` — 今天 → 已过期 → 顺延到今天；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.overdue.postpone` — 今天 → 已过期 → 顺延到今天；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:task.today.plan -->
-- [ ] `task.today.plan` — 今天 → 安排今天；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `task.today.plan` — 今天 → 安排今天；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- action:task.today.review -->
-- [ ] `task.today.review` — 今天 → 每周回顾；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `task.today.review` — 今天 → 每周回顾；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 
 ### 补充交互
 
 <!-- check:today.plan.open -->
-- [ ] `today.plan.open` — 今天页头：安排今天；实现：差异｜执行：失败｜证据：A-PLAN-01
+- [ ] `today.plan.open` — 今天页头：安排今天；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-PLAN-01
 <!-- check:today.review.open -->
-- [ ] `today.review.open` — 今天更多操作：每周回顾；实现：差异｜执行：失败｜证据：A-REVIEW-01
+- [ ] `today.review.open` — 今天更多操作：每周回顾；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-REVIEW-01
 
 ### 手势与返回
 
 <!-- gesture:today:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DRAWER-01
 <!-- gesture:today:task-manual-sort -->
-- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:today:task-long-press -->
-- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:today:pull-to-refresh -->
-- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:today:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:inbox -->
 ## `inbox` · 侧栏日程范围
@@ -476,7 +496,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-INBOX-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-INBOX-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -501,33 +521,33 @@
 ### 注册动作
 
 <!-- action:task.inbox.open -->
-- [ ] `task.inbox.open` — 收集箱 → 轻触任务行打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-INBOX-01
+- [ ] `task.inbox.open` — 收集箱 → 轻触任务行打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-INBOX-01
 <!-- action:task.inbox.complete -->
-- [ ] `task.inbox.complete` — 收集箱 → 勾选任务完成或撤销；呈现：`inline`；实现：差异｜执行：失败｜证据：A-INBOX-01
+- [ ] `task.inbox.complete` — 收集箱 → 勾选任务完成或撤销；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-INBOX-01
 <!-- action:task.inbox.search -->
-- [ ] `task.inbox.search` — 收集箱 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：差异｜执行：失败｜证据：A-INBOX-01
+- [ ] `task.inbox.search` — 收集箱 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-INBOX-01
 <!-- action:task.inbox.menu -->
-- [ ] `task.inbox.menu` — 收集箱 → 页头更多操作；呈现：`menu`；实现：差异｜执行：失败｜证据：A-INBOX-01
+- [ ] `task.inbox.menu` — 收集箱 → 页头更多操作；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-INBOX-01
 <!-- action:task.inbox.filter -->
-- [ ] `task.inbox.filter` — 收集箱 → 筛选条；呈现：`inputSheet`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.inbox.filter` — 收集箱 → 筛选条；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 补充交互
 
 <!-- check:inbox.filter.open -->
-- [ ] `inbox.filter.open` — 收集箱筛选条：打开筛选；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `inbox.filter.open` — 收集箱筛选条：打开筛选；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:inbox:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DRAWER-01
 <!-- gesture:inbox:task-manual-sort -->
-- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:inbox:task-long-press -->
-- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:inbox:pull-to-refresh -->
-- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:inbox:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:upcoming -->
 ## `upcoming` · 侧栏日程范围
@@ -541,7 +561,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-UPCOMING-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-UPCOMING-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -566,26 +586,26 @@
 ### 注册动作
 
 <!-- action:task.upcoming.open -->
-- [ ] `task.upcoming.open` — 未来 7 天 → 轻触任务行打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-UPCOMING-01
+- [ ] `task.upcoming.open` — 未来 7 天 → 轻触任务行打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-UPCOMING-01
 <!-- action:task.upcoming.complete -->
-- [ ] `task.upcoming.complete` — 未来 7 天 → 勾选任务完成或撤销；呈现：`inline`；实现：差异｜执行：失败｜证据：A-UPCOMING-01
+- [ ] `task.upcoming.complete` — 未来 7 天 → 勾选任务完成或撤销；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-UPCOMING-01
 <!-- action:task.upcoming.search -->
-- [ ] `task.upcoming.search` — 未来 7 天 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：差异｜执行：失败｜证据：A-UPCOMING-01
+- [ ] `task.upcoming.search` — 未来 7 天 → 页头搜索当前范围或全部清单；呈现：`inlineSearch`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-UPCOMING-01
 <!-- action:task.upcoming.menu -->
-- [ ] `task.upcoming.menu` — 未来 7 天 → 页头更多操作；呈现：`menu`；实现：差异｜执行：失败｜证据：A-UPCOMING-01
+- [ ] `task.upcoming.menu` — 未来 7 天 → 页头更多操作；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-UPCOMING-01
 
 ### 手势与返回
 
 <!-- gesture:upcoming:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DRAWER-01
 <!-- gesture:upcoming:task-manual-sort -->
-- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `任务手动拖动排序、边缘滚动、取消与非手势替代入口`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:upcoming:task-long-press -->
-- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:upcoming:pull-to-refresh -->
-- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `下拉刷新：指示器、阻尼、取消与回落`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:upcoming:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:quick -->
 ## `quick` · 上下文表单
@@ -599,7 +619,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-QUICK-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-QUICK-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -624,35 +644,35 @@
 ### 注册动作
 
 <!-- action:task.create.schedule -->
-- [ ] `task.create.schedule` — 快速录入 → 安排日期和时间；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `task.create.schedule` — 快速录入 → 安排日期和时间；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 <!-- action:task.create.checklist -->
-- [ ] `task.create.checklist` — 快速录入 → 待办；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `task.create.checklist` — 快速录入 → 待办；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 <!-- action:task.new -->
-- [x] `task.new` — 任务／日历／快捷入口 → 快速录入；呈现：`inputSheet`；实现：已实现｜执行：通过｜证据：A2-QUICK-01
+- [ ] `task.new` — 任务／日历／快捷入口 → 快速录入；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-QUICK-01 仅对应旧构建）
 <!-- action:task.new.tag -->
-- [ ] `task.new.tag` — 快速录入 → 新建标签；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `task.new.tag` — 快速录入 → 新建标签；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 
 ### 补充交互
 
 <!-- check:quick.textInput -->
-- [ ] `quick.textInput` — 快速录入：输入并解析日期、时间、标签、优先级；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `quick.textInput` — 快速录入：输入并解析日期、时间、标签、优先级；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 <!-- check:quick.project -->
 - [ ] `quick.project` — 快速录入：选择清单；实现：已实现｜执行：未执行｜证据：A2-QUICK-01
 <!-- check:quick.category -->
 - [ ] `quick.category` — 快速录入：选择分类；实现：已实现｜执行：未执行｜证据：A2-QUICK-01
 <!-- check:quick.clear -->
-- [ ] `quick.clear` — 快速录入：清除 / 关闭 / 保留草稿；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `quick.clear` — 快速录入：清除 / 关闭 / 保留草稿；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 <!-- check:quick.save -->
-- [ ] `quick.save` — 快速录入：保存；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `quick.save` — 快速录入：保存；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 
 ### 手势与返回
 
 <!-- gesture:quick:sheet-drag -->
-- [ ] `底部面板拖动、遮罩点击与取消落点`；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `底部面板拖动、遮罩点击与取消落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 <!-- gesture:quick:keyboard-inset -->
-- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：差异｜执行：失败｜证据：A-QUICK-01
+- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-QUICK-01
 <!-- gesture:quick:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:search -->
 ## `search` · 原位搜索
@@ -666,7 +686,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TODAY-02
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-02
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -691,12 +711,12 @@
 ### 注册动作
 
 <!-- action:search.scope -->
-- [ ] `search.scope` — 搜索框 → 当前范围／全部清单；呈现：`inlineSearch`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `search.scope` — 搜索框 → 当前范围／全部清单；呈现：`inlineSearch`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:search:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:manage -->
 ## `manage` · 整屏子页
@@ -710,7 +730,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-MANAGE-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -735,41 +755,41 @@
 ### 注册动作
 
 <!-- action:manage.create.project -->
-- [ ] `manage.create.project` — 管理 → 新建清单；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.create.project` — 管理 → 新建清单；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- action:manage.edit.project -->
-- [ ] `manage.edit.project` — 管理 → 编辑清单；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.edit.project` — 管理 → 编辑清单；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- action:manage.create.category -->
-- [ ] `manage.create.category` — 管理 → 新建分类；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.create.category` — 管理 → 新建分类；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- action:manage.edit.category -->
-- [ ] `manage.edit.category` — 管理 → 编辑分类；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.edit.category` — 管理 → 编辑分类；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- action:manage.create.tag -->
-- [ ] `manage.create.tag` — 管理 → 新增标签；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.create.tag` — 管理 → 新增标签；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- action:manage.edit.tag -->
-- [ ] `manage.edit.tag` — 管理 → 重命名标签；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.edit.tag` — 管理 → 重命名标签；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 
 ### 补充交互
 
 <!-- check:manage.section.lists -->
-- [ ] `manage.section.lists` — 管理页签：清单；实现：差异｜执行：失败｜证据：A-MANAGE-01
+- [ ] `manage.section.lists` — 管理页签：清单；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- check:manage.section.filters -->
-- [ ] `manage.section.filters` — 管理页签：筛选器；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.section.filters` — 管理页签：筛选器；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- check:manage.section.categories -->
-- [ ] `manage.section.categories` — 管理页签：分类；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.section.categories` — 管理页签：分类；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- check:manage.section.tags -->
-- [ ] `manage.section.tags` — 管理页签：标签；实现：待判定｜执行：阻塞｜证据：A-MANAGE-01
+- [ ] `manage.section.tags` — 管理页签：标签；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MANAGE-01
 <!-- check:manage.project.archive -->
-- [ ] `manage.project.archive` — 清单行：归档 / 恢复；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `manage.project.archive` — 清单行：归档 / 恢复；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:manage.filter.create -->
-- [ ] `manage.filter.create` — 筛选器：新建；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `manage.filter.create` — 筛选器：新建；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:manage.filter.edit -->
-- [ ] `manage.filter.edit` — 筛选器：编辑；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `manage.filter.edit` — 筛选器：编辑；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:manage.filter.delete -->
-- [ ] `manage.filter.delete` — 筛选器：删除并确认；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `manage.filter.delete` — 筛选器：删除并确认；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:manage:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:board -->
 ## `board` · 页面内部内容
@@ -783,7 +803,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-BOARD-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BOARD-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -808,23 +828,23 @@
 ### 注册动作
 
 <!-- action:board.move -->
-- [ ] `board.move` — 看板 → 移动列；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-BOARD-01
+- [ ] `board.move` — 看板 → 移动列；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BOARD-01
 <!-- action:board.series -->
-- [ ] `board.series` — 看板 → 移动重复任务；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `board.series` — 看板 → 移动重复任务；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 补充交互
 
 <!-- check:board.column.choose -->
-- [ ] `board.column.choose` — 任务卡：打开移动到列；实现：差异｜执行：失败｜证据：A-BOARD-01
+- [ ] `board.column.choose` — 任务卡：打开移动到列；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BOARD-01
 <!-- check:board.column.apply -->
-- [ ] `board.column.apply` — 移动到列：确认后更新列与撤销；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `board.column.apply` — 移动到列：确认后更新列与撤销；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:board.column.cancel -->
-- [ ] `board.column.cancel` — 移动到列：取消或系统返回；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `board.column.cancel` — 移动到列：取消或系统返回；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:board:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:matrix -->
 ## `matrix` · 主分区
@@ -838,7 +858,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-MATRIX-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-MATRIX-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -863,22 +883,22 @@
 ### 注册动作
 
 <!-- action:matrix.openTask -->
-- [ ] `matrix.openTask` — 矩阵 → 轻触卡片打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-MATRIX-01
+- [ ] `matrix.openTask` — 矩阵 → 轻触卡片打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-MATRIX-01
 <!-- action:matrix.search -->
-- [ ] `matrix.search` — 矩阵 → 页头搜索；呈现：`inlineSearch`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `matrix.search` — 矩阵 → 页头搜索；呈现：`inlineSearch`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:matrix.filter -->
-- [ ] `matrix.filter` — 矩阵 → 筛选；呈现：`inputSheet`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `matrix.filter` — 矩阵 → 筛选；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:matrix.addTask -->
-- [ ] `matrix.addTask` — 矩阵 → 右下角 + 新建任务；呈现：`taskDetail`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `matrix.addTask` — 矩阵 → 右下角 + 新建任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:matrix:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DRAWER-01
 <!-- gesture:matrix:task-long-press -->
-- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:matrix:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:calendar -->
 ## `calendar` · 页面内部内容
@@ -892,7 +912,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -917,59 +937,59 @@
 ### 注册动作
 
 <!-- action:calendar.previous -->
-- [ ] `calendar.previous` — 日历 → 上一个时间段；呈现：`inline`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.previous` — 日历 → 上一个时间段；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- action:calendar.next -->
-- [ ] `calendar.next` — 日历 → 下一个时间段；呈现：`inline`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.next` — 日历 → 下一个时间段；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- action:calendar.today -->
-- [ ] `calendar.today` — 日历 → 回到今天；呈现：`menu`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.today` — 日历 → 回到今天；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- action:calendar.selectDate -->
-- [x] `calendar.selectDate` — 月历 → 轻触日期展开当天任务；呈现：`inline`；实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] `calendar.selectDate` — 月历 → 轻触日期展开当天任务；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 <!-- action:calendar.openTask -->
-- [ ] `calendar.openTask` — 月历当天任务 → 打开详情；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.openTask` — 月历当天任务 → 打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- action:calendar.completeTask -->
-- [ ] `calendar.completeTask` — 月历当天任务 → 勾选完成；呈现：`inline`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.completeTask` — 月历当天任务 → 勾选完成；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- action:calendar.quickActions -->
-- [ ] `calendar.quickActions` — 月历当天任务 → 长按快捷操作；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.quickActions` — 月历当天任务 → 长按快捷操作；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- action:calendar.addTask -->
-- [ ] `calendar.addTask` — 月历当天任务 → 添加任务；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `calendar.addTask` — 月历当天任务 → 添加任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 
 ### 补充交互
 
 <!-- check:calendar.mode.list -->
-- [x] `calendar.mode.list` — 日历视图：列表；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.mode.list` — 日历视图：列表；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.mode.year -->
-- [x] `calendar.mode.year` — 日历视图：年；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.mode.year` — 日历视图：年；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.mode.month -->
-- [x] `calendar.mode.month` — 日历视图：月；实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] `calendar.mode.month` — 日历视图：月；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 <!-- check:calendar.mode.week -->
-- [x] `calendar.mode.week` — 日历视图：周；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.mode.week` — 日历视图：周；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.mode.threeDay -->
-- [x] `calendar.mode.threeDay` — 日历视图：3 日；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.mode.threeDay` — 日历视图：3 日；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.mode.day -->
-- [x] `calendar.mode.day` — 日历视图：日；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.mode.day` — 日历视图：日；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.monthStyle.compact -->
 - [ ] `calendar.monthStyle.compact` — 月历显示：简约月历；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- check:calendar.monthStyle.schedule -->
-- [x] `calendar.monthStyle.schedule` — 月历显示：日程月历；实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] `calendar.monthStyle.schedule` — 月历显示：日程月历；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 <!-- check:calendar.weekGrid -->
-- [x] `calendar.weekGrid` — 周显示：周网格；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.weekGrid` — 周显示：周网格；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.weekList -->
-- [x] `calendar.weekList` — 周显示：周列表；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.weekList` — 周显示：周列表；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- check:calendar.dayPanel.close -->
-- [x] `calendar.dayPanel.close` — 展开日期后：关闭当天面板 / 返回月历；实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] `calendar.dayPanel.close` — 展开日期后：关闭当天面板 / 返回月历；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 
 ### 手势与返回
 
 <!-- gesture:calendar:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：差异｜执行：失败｜证据：A-DRAWER-01
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DRAWER-01
 <!-- gesture:calendar:month-swipe -->
-- [ ] `月历横向滑动：停住、反向、取消、松手最多翻一月`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `月历横向滑动：停住、反向、取消、松手最多翻一月`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- gesture:calendar:month-expanded-hold -->
-- [ ] `展开日期面板时按住、回拖与关闭后的锚点`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `展开日期面板时按住、回拖与关闭后的锚点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- gesture:calendar:task-long-press -->
-- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] `长按任务打开快捷操作，松手后焦点与滚动保持`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- gesture:calendar:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:timeline -->
 ## `timeline` · 页面内部内容
@@ -983,7 +1003,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1008,18 +1028,18 @@
 ### 注册动作
 
 <!-- action:calendar.blankSlot -->
-- [x] `calendar.blankSlot` — 日、三日和周时间轴 → 点击空档新建；呈现：`taskDetail`；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `calendar.blankSlot` — 日、三日和周时间轴 → 点击空档新建；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- action:calendar.slot -->
-- [ ] `calendar.slot` — 日周时间轴 → 选择排期时段；呈现：`formDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `calendar.slot` — 日周时间轴 → 选择排期时段；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:calendar.overlap -->
-- [ ] `calendar.overlap` — 排期 → 时段重叠确认；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `calendar.overlap` — 排期 → 时段重叠确认；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:timeline:timeline-scroll -->
-- [ ] `时间轴横向/纵向滚动、停住与边界`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `时间轴横向/纵向滚动、停住与边界`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:timeline:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:menu -->
 ## `menu` · 对象命令
@@ -1033,7 +1053,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1058,20 +1078,20 @@
 ### 注册动作
 
 <!-- action:menu.multiSelect -->
-- [ ] `menu.multiSelect` — 清单更多操作 → 多选任务；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `menu.multiSelect` — 清单更多操作 → 多选任务；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:menu.filter -->
-- [ ] `menu.filter` — 清单更多操作 → 筛选／编辑筛选器；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `menu.filter` — 清单更多操作 → 筛选／编辑筛选器；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:menu.templates -->
-- [ ] `menu.templates` — 清单更多操作 → 清单模板；呈现：`menu`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `menu.templates` — 清单更多操作 → 清单模板；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:menu.saveTemplate -->
-- [ ] `menu.saveTemplate` — 清单更多操作 → 保存为模板；呈现：`menu`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `menu.saveTemplate` — 清单更多操作 → 保存为模板；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 <!-- action:menu.sort -->
-- [ ] `menu.sort` — 清单更多操作 → 排序方式；呈现：`menu`；实现：差异｜执行：失败｜证据：A-WORK-01
+- [ ] `menu.sort` — 清单更多操作 → 排序方式；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WORK-01
 
 ### 手势与返回
 
 <!-- gesture:menu:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:todaymenu -->
 ## `todaymenu` · 对象命令
@@ -1085,7 +1105,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1110,14 +1130,14 @@
 ### 注册动作
 
 <!-- action:todaymenu.weeklyReview -->
-- [ ] `todaymenu.weeklyReview` — 今天更多操作 → 每周回顾；呈现：`menu`；实现：差异｜执行：失败｜证据：A-TODAY-01
+- [ ] `todaymenu.weeklyReview` — 今天更多操作 → 每周回顾；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-01
 <!-- action:todaymenu.multiSelect -->
-- [ ] `todaymenu.multiSelect` — 今天更多操作 → 多选任务；呈现：`menu`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `todaymenu.multiSelect` — 今天更多操作 → 多选任务；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:todaymenu:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:calmenu -->
 ## `calmenu` · 对象命令
@@ -1131,7 +1151,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1164,12 +1184,12 @@
 <!-- action:calmenu.filter -->
 - [ ] `calmenu.filter` — 日历更多操作 → 筛选；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:calmenu.display -->
-- [x] `calmenu.display` — 日历更多操作 → 视图与显示；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] `calmenu.display` — 日历更多操作 → 视图与显示；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 
 ### 手势与返回
 
 <!-- gesture:calmenu:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:caldisplay -->
 ## `caldisplay` · 对象命令
@@ -1183,7 +1203,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-CAL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1208,18 +1228,18 @@
 ### 注册动作
 
 <!-- action:caldisplay.views -->
-- [x] `caldisplay.views` — 视图与显示 → 日／三日／周／月视图；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `caldisplay.views` — 视图与显示 → 日／三日／周／月视图；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- action:caldisplay.monthStyle -->
 - [ ] `caldisplay.monthStyle` — 视图与显示 → 简约／日程月历；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A2-CAL-01
 <!-- action:caldisplay.weekGrid -->
-- [x] `caldisplay.weekGrid` — 视图与显示 → 周网格；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `caldisplay.weekGrid` — 视图与显示 → 周网格；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 <!-- action:caldisplay.weekList -->
-- [x] `caldisplay.weekList` — 视图与显示 → 周列表；呈现：`menu`；实现：已实现｜执行：通过｜证据：A2-CAL-02
+- [ ] `caldisplay.weekList` — 视图与显示 → 周列表；呈现：`menu`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-CAL-02 仅对应旧构建）
 
 ### 手势与返回
 
 <!-- gesture:caldisplay:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:filter -->
 ## `filter` · 上下文表单
@@ -1233,7 +1253,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-FILTER-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-FILTER-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1258,27 +1278,27 @@
 ### 注册动作
 
 <!-- action:task.filter -->
-- [ ] `task.filter` — 任务筛选；呈现：`inputSheet`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.filter` — 任务筛选；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:calendar.filter -->
-- [ ] `calendar.filter` — 日历与矩阵筛选；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-FILTER-01
+- [ ] `calendar.filter` — 日历与矩阵筛选；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-FILTER-01
 
 ### 补充交互
 
 <!-- check:filter.basic -->
-- [ ] `filter.basic` — 筛选：日期、分类、清单、标签、优先级组合；实现：差异｜执行：失败｜证据：A-FILTER-01
+- [ ] `filter.basic` — 筛选：日期、分类、清单、标签、优先级组合；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-FILTER-01
 <!-- check:filter.clear -->
-- [ ] `filter.clear` — 筛选：清除条件；实现：差异｜执行：失败｜证据：A-FILTER-01
+- [ ] `filter.clear` — 筛选：清除条件；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-FILTER-01
 <!-- check:filter.apply -->
-- [ ] `filter.apply` — 筛选：应用并回到父页面；实现：差异｜执行：失败｜证据：A-FILTER-01
+- [ ] `filter.apply` — 筛选：应用并回到父页面；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-FILTER-01
 
 ### 手势与返回
 
 <!-- gesture:filter:sheet-drag -->
-- [ ] `底部面板拖动、遮罩点击与取消落点`；实现：差异｜执行：失败｜证据：A-FILTER-01
+- [ ] `底部面板拖动、遮罩点击与取消落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-FILTER-01
 <!-- gesture:filter:keyboard-inset -->
-- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:filter:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:appearance -->
 ## `appearance` · 整屏子页
@@ -1292,7 +1312,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-APPEARANCE-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-APPEARANCE-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1317,9 +1337,9 @@
 ### 注册动作
 
 <!-- action:settings.appearance.accent -->
-- [ ] `settings.appearance.accent` — 外观 → 页面与控件 → 强调色；呈现：`formDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `settings.appearance.accent` — 外观 → 页面与控件 → 强调色；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:appearance.theme -->
-- [x] `appearance.theme` — 外观 → 显示模式；呈现：`inline`；实现：已实现｜执行：通过｜证据：A2-APPEARANCE-01
+- [ ] `appearance.theme` — 外观 → 显示模式；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-APPEARANCE-01 仅对应旧构建）
 <!-- action:appearance.textSize -->
 - [ ] `appearance.textSize` — 外观 → 字体大小；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A2-APPEARANCE-01
 <!-- action:appearance.palette -->
@@ -1330,20 +1350,20 @@
 ### 补充交互
 
 <!-- check:appearance.pageControls -->
-- [ ] `appearance.pageControls` — 自定义：页面与控件；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `appearance.pageControls` — 自定义：页面与控件；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:appearance.preview -->
-- [ ] `appearance.preview` — 预览草稿；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `appearance.preview` — 预览草稿；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:appearance.apply -->
-- [ ] `appearance.apply` — 应用外观；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `appearance.apply` — 应用外观；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:appearance.reset -->
-- [ ] `appearance.reset` — 恢复布局默认；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `appearance.reset` — 恢复布局默认；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:appearance.rules -->
-- [ ] `appearance.rules` — 主题规则：导入 / 导出 / 复制 / 超限错误；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `appearance.rules` — 主题规则：导入 / 导出 / 复制 / 超限错误；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:appearance:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:plan -->
 ## `plan` · 整屏子页
@@ -1357,7 +1377,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-PLAN-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-PLAN-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1382,21 +1402,21 @@
 ### 注册动作
 
 <!-- action:plan.date -->
-- [ ] `plan.date` — 安排今天 → 选择重复实例日；呈现：`choiceDialog`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `plan.date` — 安排今天 → 选择重复实例日；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 补充交互
 
 <!-- check:plan.search -->
-- [ ] `plan.search` — 安排今天：搜索任务或清单；实现：差异｜执行：失败｜证据：A-PLAN-01
+- [ ] `plan.search` — 安排今天：搜索任务或清单；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-PLAN-01
 <!-- check:plan.move -->
-- [ ] `plan.move` — 安排今天：上移 / 下移 / 移除；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `plan.move` — 安排今天：上移 / 下移 / 移除；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:plan.save -->
-- [ ] `plan.save` — 安排今天：保存并返回今天；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `plan.save` — 安排今天：保存并返回今天；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:plan:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:review -->
 ## `review` · 整屏子页
@@ -1410,7 +1430,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-REVIEW-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-REVIEW-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1435,19 +1455,19 @@
 ### 注册动作
 
 <!-- action:review.date -->
-- [ ] `review.date` — 每周回顾 → 改期；呈现：`choiceDialog`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `review.date` — 每周回顾 → 改期；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 补充交互
 
 <!-- check:review.shift -->
-- [ ] `review.shift` — 每周回顾：上一周 / 下一周 / 回到本周；实现：差异｜执行：失败｜证据：A-REVIEW-01
+- [ ] `review.shift` — 每周回顾：上一周 / 下一周 / 回到本周；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-REVIEW-01
 <!-- check:review.openTask -->
-- [ ] `review.openTask` — 每周回顾：打开任务；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `review.openTask` — 每周回顾：打开任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:review:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:templates -->
 ## `templates` · 整屏子页
@@ -1461,7 +1481,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TEMPLATES-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TEMPLATES-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1486,23 +1506,23 @@
 ### 注册动作
 
 <!-- action:template.browse -->
-- [ ] `template.browse` — 清单菜单 → 模板库；呈现：`childPage`；实现：差异｜执行：失败｜证据：A-TEMPLATES-01
+- [ ] `template.browse` — 清单菜单 → 模板库；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TEMPLATES-01
 <!-- action:template.save -->
-- [ ] `template.save` — 清单菜单 → 保存为模板；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `template.save` — 清单菜单 → 保存为模板；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- action:template.apply -->
-- [ ] `template.apply` — 模板库 → 套用并填写目标清单；呈现：`inline`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `template.apply` — 模板库 → 套用并填写目标清单；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 补充交互
 
 <!-- check:templates.apply.confirm -->
-- [ ] `templates.apply.confirm` — 模板库：填写新清单名与基准日并创建；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `templates.apply.confirm` — 模板库：填写新清单名与基准日并创建；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:templates.cancel -->
-- [ ] `templates.cancel` — 模板库：取消保存 / 取消套用；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `templates.cancel` — 模板库：取消保存 / 取消套用；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:templates:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:archive -->
 ## `archive` · 整屏子页
@@ -1516,7 +1536,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：未实现｜执行：阻塞｜证据：A-ARCHIVE-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-ARCHIVE-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1541,25 +1561,25 @@
 ### 注册动作
 
 <!-- action:task.archive.quickActions -->
-- [ ] `task.archive.quickActions` — 已完成归档 → 长按快捷操作；呈现：`inputSheet`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `task.archive.quickActions` — 已完成归档 → 长按快捷操作；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:archive.openTask -->
-- [ ] `archive.openTask` — 已完成 → 轻触任务打开详情；呈现：`taskDetail`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `archive.openTask` — 已完成 → 轻触任务打开详情；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:archive.completeTask -->
-- [ ] `archive.completeTask` — 已完成 → 取消完成并回到任务页；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `archive.completeTask` — 已完成 → 取消完成并回到任务页；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 补充交互
 
 <!-- check:archive.quick.edit -->
-- [ ] `archive.quick.edit` — 已完成长按：编辑任务；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `archive.quick.edit` — 已完成长按：编辑任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:archive.quick.restore -->
-- [ ] `archive.quick.restore` — 已完成长按：恢复未完成；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `archive.quick.restore` — 已完成长按：恢复未完成；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:archive.quick.delete -->
-- [ ] `archive.quick.delete` — 已完成长按：删除；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `archive.quick.delete` — 已完成长按：删除；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:archive:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:trash -->
 ## `trash` · 整屏子页
@@ -1573,7 +1593,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TRASH-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TRASH-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1598,31 +1618,31 @@
 ### 注册动作
 
 <!-- action:trash.chooseDestination -->
-- [ ] `trash.chooseDestination` — 最近删除 → 原清单失效 → 选择目标和返回；呈现：`inline`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `trash.chooseDestination` — 最近删除 → 原清单失效 → 选择目标和返回；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:trash.delete -->
-- [ ] `trash.delete` — 最近删除 → 删除 → 确认 → 撤销；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-TRASH-01
+- [ ] `trash.delete` — 最近删除 → 删除 → 确认 → 撤销；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TRASH-01
 <!-- action:trash.batchDelete -->
-- [ ] `trash.batchDelete` — 最近删除 → 多选 → 全选 → 批量删除 → 撤销；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `trash.batchDelete` — 最近删除 → 多选 → 全选 → 批量删除 → 撤销；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:trash.restore -->
-- [ ] `trash.restore` — 最近删除 → 恢复任务；呈现：`inline`；实现：待判定｜执行：阻塞｜证据：A-TRASH-01
+- [ ] `trash.restore` — 最近删除 → 恢复任务；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TRASH-01
 
 ### 补充交互
 
 <!-- check:trash.selection.enter -->
-- [ ] `trash.selection.enter` — 最近删除：进入多选；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `trash.selection.enter` — 最近删除：进入多选；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:trash.selection.exit -->
-- [ ] `trash.selection.exit` — 最近删除：退出多选 / 系统返回；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `trash.selection.exit` — 最近删除：退出多选 / 系统返回；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:trash.selection.selectAll -->
-- [ ] `trash.selection.selectAll` — 最近删除：全选 / 取消全选；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `trash.selection.selectAll` — 最近删除：全选 / 取消全选；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:trash.undo -->
-- [ ] `trash.undo` — 最近删除：删除后撤销；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `trash.undo` — 最近删除：删除后撤销；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:trash.showMore -->
-- [ ] `trash.showMore` — 最近删除：显示更多；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `trash.showMore` — 最近删除：显示更多；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:trash:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:settings -->
 ## `settings` · 整屏子页
@@ -1636,7 +1656,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1661,37 +1681,37 @@
 ### 注册动作
 
 <!-- action:settings.openAppearance -->
-- [x] `settings.openAppearance` — 设置 → 外观；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openAppearance` — 设置 → 外观；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- action:settings.openMainTabs -->
-- [x] `settings.openMainTabs` — 设置 → 底栏页面；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openMainTabs` — 设置 → 底栏页面；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- action:settings.openCalendarDisplay -->
-- [x] `settings.openCalendarDisplay` — 设置 → 日历显示；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openCalendarDisplay` — 设置 → 日历显示；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- action:settings.openCompletedOptions -->
-- [x] `settings.openCompletedOptions` — 设置 → 已完成选项；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openCompletedOptions` — 设置 → 已完成选项；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- action:settings.openRecentlyDeletedOptions -->
-- [x] `settings.openRecentlyDeletedOptions` — 设置 → 最近删除选项；呈现：`childPage`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openRecentlyDeletedOptions` — 设置 → 最近删除选项；呈现：`childPage`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- action:settings.openExternal -->
-- [ ] `settings.openExternal` — 设置 → 外部日历；呈现：`childPage`；实现：已实现｜执行：阻塞｜证据：A2-SETTINGS-01（需服务端会话）
+- [ ] `settings.openExternal` — 设置 → 外部日历；呈现：`childPage`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A2-SETTINGS-01（需服务端会话）
 <!-- action:settings.openAccount -->
-- [ ] `settings.openAccount` — 设置 → 账号与服务器；呈现：`formDialog`；实现：已实现｜执行：阻塞｜证据：A2-SETTINGS-01（账号表单位于同步与备份页，服务端流程未执行）
+- [ ] `settings.openAccount` — 设置 → 账号与服务器；呈现：`formDialog`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A2-SETTINGS-01（账号表单位于同步与备份页，服务端流程未执行）
 <!-- action:settings.openSync -->
-- [x] `settings.openSync` — 设置 → 同步与备份；呈现：`formDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openSync` — 设置 → 同步与备份；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- action:settings.openAbout -->
-- [x] `settings.openAbout` — 设置 → 关于；呈现：`choiceDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.openAbout` — 设置 → 关于；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 
 ### 补充交互
 
 <!-- check:settings.identity -->
-- [x] `settings.identity` — 设置页身份行：打开账号与服务器；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.identity` — 设置页身份行：打开账号与服务器；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- check:settings.group.preferences -->
-- [x] `settings.group.preferences` — 偏好设置分组：外观 / 底栏页面 / 月视图显示 / 已完成任务 / 最近删除；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.group.preferences` — 偏好设置分组：外观 / 底栏页面 / 月视图显示 / 已完成任务 / 最近删除；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 <!-- check:settings.group.account -->
-- [x] `settings.group.account` — 账号与数据分组：同步与备份 / 外部日历订阅 / 关于清辉清单；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.group.account` — 账号与数据分组：同步与备份 / 外部日历订阅 / 关于清辉清单；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 
 ### 手势与返回
 
 <!-- gesture:settings:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:sync -->
 ## `sync` · 居中表单
@@ -1705,7 +1725,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：已实现｜执行：阻塞｜证据：A2-SETTINGS-01（已核对登录表单与个人备份入口；服务端流程未执行）
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对）；A2-SETTINGS-01（已核对登录表单与个人备份入口；服务端流程未执行）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1730,29 +1750,29 @@
 ### 注册动作
 
 <!-- action:settings.sync -->
-- [x] `settings.sync` — 设置 → 同步与备份；呈现：`formDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `settings.sync` — 设置 → 同步与备份；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 
 ### 补充交互
 
 <!-- check:sync.backup.export -->
-- [ ] `sync.backup.export` — 本地备份：导出 JSON；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `sync.backup.export` — 本地备份：导出 JSON；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.import -->
-- [x] `sync.backup.import` — 本地备份：导入 JSON；实现：已实现｜执行：通过｜证据：A2-BACKUP-01
+- [ ] `sync.backup.import` — 本地备份：导入 JSON；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-BACKUP-01 仅对应旧构建）
 <!-- check:sync.backup.importCancel -->
-- [ ] `sync.backup.importCancel` — 本地备份：文件选择取消 / 确认取消；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `sync.backup.importCancel` — 本地备份：文件选择取消 / 确认取消；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.invalid -->
-- [ ] `sync.backup.invalid` — 本地备份：无效或损坏文件错误；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `sync.backup.invalid` — 本地备份：无效或损坏文件错误；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.oversize -->
-- [ ] `sync.backup.oversize` — 本地备份：超大文件拒绝；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `sync.backup.oversize` — 本地备份：超大文件拒绝；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.duplicate -->
-- [ ] `sync.backup.duplicate` — 本地备份：相同 ID 重复导入跳过；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `sync.backup.duplicate` — 本地备份：相同 ID 重复导入跳过；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:sync.backup.rollback -->
-- [ ] `sync.backup.rollback` — 本地备份：导入失败整事务回滚；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `sync.backup.rollback` — 本地备份：导入失败整事务回滚；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:sync:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:account -->
 ## `account` · 居中表单
@@ -1766,7 +1786,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-SYNC-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SYNC-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1791,31 +1811,31 @@
 ### 注册动作
 
 <!-- action:settings.account -->
-- [ ] `settings.account` — 设置 → 清辉服务器；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-SYNC-01
+- [ ] `settings.account` — 设置 → 清辉服务器；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SYNC-01
 <!-- action:account.firstLoginMerge -->
-- [ ] `account.firstLoginMerge` — 清辉服务器 → 登录后选择本机任务处理方式；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `account.firstLoginMerge` — 清辉服务器 → 登录后选择本机任务处理方式；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:account.switchConfirm -->
-- [ ] `account.switchConfirm` — 清辉服务器 → 切换账号前确认；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `account.switchConfirm` — 清辉服务器 → 切换账号前确认；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:account.logoutConfirm -->
-- [ ] `account.logoutConfirm` — 清辉服务器 → 退出前确认；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `account.logoutConfirm` — 清辉服务器 → 退出前确认；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:account.offlineLogout -->
-- [ ] `account.offlineLogout` — 清辉服务器 → 旧服务器不可用时退出；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `account.offlineLogout` — 清辉服务器 → 旧服务器不可用时退出；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:account.offlineSwitch -->
-- [ ] `account.offlineSwitch` — 清辉服务器 → 旧服务器不可用时切换账号；呈现：`choiceDialog`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `account.offlineSwitch` — 清辉服务器 → 旧服务器不可用时切换账号；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 补充交互
 
 <!-- check:account.login -->
-- [ ] `account.login` — 登录已有账号；实现：差异｜执行：失败｜证据：A-SYNC-01
+- [ ] `account.login` — 登录已有账号；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SYNC-01
 <!-- check:account.register -->
-- [ ] `account.register` — 注册首个账号；实现：差异｜执行：失败｜证据：A-SYNC-01
+- [ ] `account.register` — 注册首个账号；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SYNC-01
 <!-- check:account.passwordVisibility -->
-- [ ] `account.passwordVisibility` — 密码显示 / 隐藏；实现：差异｜执行：失败｜证据：A-SYNC-01
+- [ ] `account.passwordVisibility` — 密码显示 / 隐藏；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SYNC-01
 
 ### 手势与返回
 
 <!-- gesture:account:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:backup -->
 ## `backup` · 居中表单
@@ -1829,7 +1849,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-BACKUP-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-BACKUP-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1861,18 +1881,18 @@
 <!-- check:backup.local.export -->
 - [ ] `backup.local.export` — 独立 /backup 页：导出备份；实现：已实现｜执行：未执行｜证据：A2-BACKUP-01
 <!-- check:backup.local.import -->
-- [x] `backup.local.import` — 独立 /backup 页：导入备份；实现：已实现｜执行：通过｜证据：A2-BACKUP-01
+- [ ] `backup.local.import` — 独立 /backup 页：导入备份；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-BACKUP-01 仅对应旧构建）
 <!-- check:backup.local.cancel -->
-- [ ] `backup.local.cancel` — 独立 /backup 页：取消导出或导入；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `backup.local.cancel` — 独立 /backup 页：取消导出或导入；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:backup.local.invalid -->
-- [ ] `backup.local.invalid` — 独立 /backup 页：无效/损坏/超大文件错误；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `backup.local.invalid` — 独立 /backup 页：无效/损坏/超大文件错误；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- check:backup.local.duplicate -->
-- [ ] `backup.local.duplicate` — 独立 /backup 页：重复导入及数据空间轮换；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `backup.local.duplicate` — 独立 /backup 页：重复导入及数据空间轮换；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:backup:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:conflict -->
 ## `conflict` · 选择与确认
@@ -1886,7 +1906,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：待判定｜执行：阻塞｜证据：A-CONFLICT-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CONFLICT-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1911,12 +1931,12 @@
 ### 注册动作
 
 <!-- action:settings.conflicts -->
-- [ ] `settings.conflicts` — 设置 → 同步冲突；呈现：`choiceDialog`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] `settings.conflicts` — 设置 → 同步冲突；呈现：`choiceDialog`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 
 ### 手势与返回
 
 <!-- gesture:conflict:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:external -->
 ## `external` · 整屏子页
@@ -1930,7 +1950,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-EXTERNAL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EXTERNAL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -1960,16 +1980,16 @@
 ### 补充交互
 
 <!-- check:external.refresh -->
-- [ ] `external.refresh` — 外部日历页：手动刷新；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] `external.refresh` — 外部日历页：手动刷新；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 <!-- check:external.toggle -->
-- [ ] `external.toggle` — 订阅卡：启停只读订阅；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] `external.toggle` — 订阅卡：启停只读订阅；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 <!-- check:external.delete -->
-- [ ] `external.delete` — 订阅卡：删除并确认；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] `external.delete` — 订阅卡：删除并确认；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 
 ### 手势与返回
 
 <!-- gesture:external:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:agenda -->
 ## `agenda` · 页面内部内容
@@ -1983,7 +2003,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2008,29 +2028,29 @@
 ### 注册动作
 
 <!-- action:agenda.openTask -->
-- [ ] `agenda.openTask` — 日程列表 → 打开任务；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.openTask` — 日程列表 → 打开任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 <!-- action:agenda.completeTask -->
-- [ ] `agenda.completeTask` — 日程列表 → 勾选完成；呈现：`inline`；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.completeTask` — 日程列表 → 勾选完成；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 <!-- action:agenda.quickActions -->
-- [ ] `agenda.quickActions` — 日程列表 → 长按快捷操作；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.quickActions` — 日程列表 → 长按快捷操作；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 <!-- action:agenda.addTask -->
-- [ ] `agenda.addTask` — 日程时间轴 → 空白时段添加任务；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.addTask` — 日程时间轴 → 空白时段添加任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 
 ### 补充交互
 
 <!-- check:agenda.quick.edit -->
-- [ ] `agenda.quick.edit` — 日程长按：编辑任务；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.quick.edit` — 日程长按：编辑任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 <!-- check:agenda.quick.pin -->
-- [ ] `agenda.quick.pin` — 日程长按：置顶 / 取消置顶；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.quick.pin` — 日程长按：置顶 / 取消置顶；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 <!-- check:agenda.quick.skip -->
-- [ ] `agenda.quick.skip` — 日程长按：跳过本次；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `agenda.quick.skip` — 日程长按：跳过本次；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- check:agenda.quick.delete -->
-- [ ] `agenda.quick.delete` — 日程长按：删除；实现：差异｜执行：失败｜证据：A-AGENDA-01
+- [ ] `agenda.quick.delete` — 日程长按：删除；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-AGENDA-01
 
 ### 手势与返回
 
 <!-- gesture:agenda:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:year -->
 ## `year` · 页面内部内容
@@ -2044,7 +2064,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-YEAR-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-YEAR-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2069,12 +2089,12 @@
 ### 注册动作
 
 <!-- action:year.selectMonth -->
-- [ ] `year.selectMonth` — 年历 → 轻触月份回到月历；呈现：`inline`；实现：差异｜执行：失败｜证据：A-YEAR-01
+- [ ] `year.selectMonth` — 年历 → 轻触月份回到月历；呈现：`inline`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-YEAR-01
 
 ### 手势与返回
 
 <!-- gesture:year:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:drawer -->
 ## `drawer` · 侧栏
@@ -2088,7 +2108,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-DRAWER-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-DRAWER-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2113,9 +2133,9 @@
 ### 注册动作
 
 <!-- action:drawer.open -->
-- [x] `drawer.open` — 任务页／日历／矩阵页头 → 打开侧栏；呈现：`drawer`；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
+- [ ] `drawer.open` — 任务页／日历／矩阵页头 → 打开侧栏；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-DRAWER-01 仅对应旧构建）
 <!-- action:drawer.systemViews -->
-- [x] `drawer.systemViews` — 侧栏 → 收集箱、今天、未来 7 天；呈现：`drawer`；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
+- [ ] `drawer.systemViews` — 侧栏 → 收集箱、今天、未来 7 天；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-DRAWER-01 仅对应旧构建）
 <!-- action:drawer.all -->
 - [ ] `drawer.all` — 侧栏 → 所有任务；呈现：`drawer`；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- action:drawer.category -->
@@ -2140,20 +2160,20 @@
 <!-- check:drawer.system.today -->
 - [ ] `drawer.system.today` — 侧栏系统入口：今天；实现：已实现｜执行：未执行｜证据：A2-DRAWER-01
 <!-- check:drawer.system.inbox -->
-- [x] `drawer.system.inbox` — 侧栏系统入口：收集箱；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
+- [ ] `drawer.system.inbox` — 侧栏系统入口：收集箱；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-DRAWER-01 仅对应旧构建）
 <!-- check:drawer.system.upcoming -->
-- [x] `drawer.system.upcoming` — 侧栏系统入口：未来 7 天；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
+- [ ] `drawer.system.upcoming` — 侧栏系统入口：未来 7 天；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-DRAWER-01 仅对应旧构建）
 <!-- check:drawer.folder.collapse -->
-- [ ] `drawer.folder.collapse` — 侧栏文件夹：折叠 / 展开；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `drawer.folder.collapse` — 侧栏文件夹：折叠 / 展开；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ### 手势与返回
 
 <!-- gesture:drawer:drawer-edge-drag -->
-- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：阻塞｜证据：A2-DRAWER-01（已验证 30–47 dp 边缘拖动打开；停住与反向帧未采证）
+- [ ] `侧栏边缘拖动：跟手 → 停住 → 反向 → 取消/提交`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对）；A2-DRAWER-01（已验证 30–47 dp 边缘拖动打开；停住与反向帧未采证）
 <!-- gesture:drawer:drawer-cancel -->
-- [ ] `侧栏反向拖回取消与松手落点`；实现：已实现｜执行：阻塞｜证据：A2-DRAWER-01（未完成回拖取消中途帧采证）
+- [ ] `侧栏反向拖回取消与松手落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对）；A2-DRAWER-01（未完成回拖取消中途帧采证）
 <!-- gesture:drawer:system-back -->
-- [x] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：通过｜证据：A2-DRAWER-01
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-DRAWER-01 仅对应旧构建）
 
 <!-- scene:date -->
 ## `date` · 选择与确认
@@ -2167,7 +2187,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-DATE-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DATE-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2192,12 +2212,12 @@
 ### 注册动作
 
 <!-- action:schedule.date -->
-- [ ] `schedule.date` — 排期 → 选择日期；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-DATE-01
+- [ ] `schedule.date` — 排期 → 选择日期；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DATE-01
 
 ### 手势与返回
 
 <!-- gesture:date:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:time -->
 ## `time` · 选择与确认
@@ -2211,7 +2231,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TIME-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TIME-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2236,12 +2256,12 @@
 ### 注册动作
 
 <!-- action:schedule.time -->
-- [ ] `schedule.time` — 排期 → 选择时间；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-TIME-01
+- [ ] `schedule.time` — 排期 → 选择时间；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TIME-01
 
 ### 手势与返回
 
 <!-- gesture:time:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:repeat -->
 ## `repeat` · 上下文表单
@@ -2255,7 +2275,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-REPEAT-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-REPEAT-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2280,16 +2300,16 @@
 ### 注册动作
 
 <!-- action:date.repeat -->
-- [ ] `date.repeat` — 日期面板 → 重复；呈现：`inputSheet`；实现：差异｜执行：失败｜证据：A-REPEAT-01
+- [ ] `date.repeat` — 日期面板 → 重复；呈现：`inputSheet`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-REPEAT-01
 
 ### 手势与返回
 
 <!-- gesture:repeat:sheet-drag -->
-- [ ] `底部面板拖动、遮罩点击与取消落点`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `底部面板拖动、遮罩点击与取消落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- gesture:repeat:keyboard-inset -->
-- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `键盘弹起/收起时输入行可见、面板贴合与返回行为`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- gesture:repeat:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:confirm -->
 ## `confirm` · 选择与确认
@@ -2303,7 +2323,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2328,12 +2348,12 @@
 ### 注册动作
 
 <!-- action:task.delete.confirm -->
-- [ ] `task.delete.confirm` — 任务编辑 → 删除任务／跳过本次 → 确认；呈现：`choiceDialog`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.delete.confirm` — 任务编辑 → 删除任务／跳过本次 → 确认；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 
 ### 手势与返回
 
 <!-- gesture:confirm:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:controls -->
 ## `controls` · 组件演示
@@ -2402,7 +2422,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2427,23 +2447,23 @@
 ### 注册动作
 
 <!-- action:widget.openToday -->
-- [ ] `widget.openToday` — 今天小组件 → 打开今天；呈现：`systemWidget`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] `widget.openToday` — 今天小组件 → 打开今天；呈现：`systemWidget`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 <!-- action:widget.quickAdd -->
-- [ ] `widget.quickAdd` — 今天小组件 → 快速录入；呈现：`systemWidget`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] `widget.quickAdd` — 今天小组件 → 快速录入；呈现：`systemWidget`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 <!-- action:widget.openTask -->
-- [ ] `widget.openTask` — 今天小组件 → 打开任务；呈现：`systemWidget`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] `widget.openTask` — 今天小组件 → 打开任务；呈现：`systemWidget`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 
 ### 补充交互
 
 <!-- check:widget.today.taskComplete -->
-- [ ] `widget.today.taskComplete` — 今日卡：勾选完成任务并刷新计数；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `widget.today.taskComplete` — 今日卡：勾选完成任务并刷新计数；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- check:widget.today.empty -->
-- [ ] `widget.today.empty` — 今日卡：空态与长标题截断；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `widget.today.empty` — 今日卡：空态与长标题截断；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 
 ### 手势与返回
 
 <!-- gesture:widget:widget-resize -->
-- [ ] `桌面卡片缩放到最小/常用/最大尺寸后的布局`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `桌面卡片缩放到最小/常用/最大尺寸后的布局`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 
 <!-- scene:weekWidget -->
 ## `weekWidget` · 桌面卡片
@@ -2457,7 +2477,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2482,23 +2502,23 @@
 ### 注册动作
 
 <!-- action:weekWidget.openCalendar -->
-- [ ] `weekWidget.openCalendar` — 周历小组件 → 打开日历；呈现：`systemWidget`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] `weekWidget.openCalendar` — 周历小组件 → 打开日历；呈现：`systemWidget`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 <!-- action:weekWidget.quickAdd -->
-- [ ] `weekWidget.quickAdd` — 周历小组件 → 快速录入；呈现：`systemWidget`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01
+- [ ] `weekWidget.quickAdd` — 周历小组件 → 快速录入；呈现：`systemWidget`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-WIDGET-01
 
 ### 补充交互
 
 <!-- check:weekWidget.openDay -->
-- [ ] `weekWidget.openDay` — 周历卡：点击日期打开对应日视图；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `weekWidget.openDay` — 周历卡：点击日期打开对应日视图；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- check:weekWidget.openTask -->
-- [ ] `weekWidget.openTask` — 周历卡：点击任务打开详情；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `weekWidget.openTask` — 周历卡：点击任务打开详情；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- check:weekWidget.overflow -->
-- [ ] `weekWidget.overflow` — 周历卡：超过上限显示 +N / 更多；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `weekWidget.overflow` — 周历卡：超过上限显示 +N / 更多；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 
 ### 手势与返回
 
 <!-- gesture:weekWidget:widget-resize -->
-- [ ] `桌面卡片缩放到最小/常用/最大尺寸后的布局`；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `桌面卡片缩放到最小/常用/最大尺寸后的布局`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 
 <!-- scene:externalEvent -->
 ## `externalEvent` · 只读详情
@@ -2512,7 +2532,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：待判定｜执行：阻塞｜证据：A-EXTERNAL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EXTERNAL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2537,12 +2557,12 @@
 ### 注册动作
 
 <!-- action:external.read -->
-- [ ] `external.read` — 日历与搜索 → 只读订阅日程全文；呈现：`readDialog`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] `external.read` — 日历与搜索 → 只读订阅日程全文；呈现：`readDialog`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 
 ### 手势与返回
 
 <!-- gesture:externalEvent:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:subscriptionCreate -->
 ## `subscriptionCreate` · 居中表单
@@ -2556,7 +2576,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：待判定｜执行：阻塞｜证据：A-EXTERNAL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EXTERNAL-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2581,12 +2601,12 @@
 ### 注册动作
 
 <!-- action:external.create -->
-- [ ] `external.create` — 订阅 → 添加外部日历；呈现：`formDialog`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] `external.create` — 订阅 → 添加外部日历；呈现：`formDialog`；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 
 ### 手势与返回
 
 <!-- gesture:subscriptionCreate:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:tags -->
 ## `tags` · 选择与确认
@@ -2600,7 +2620,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2625,12 +2645,12 @@
 ### 注册动作
 
 <!-- action:task.edit.tags -->
-- [ ] `task.edit.tags` — 编辑 → 标签；呈现：`formDialog`；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] `task.edit.tags` — 编辑 → 标签；呈现：`formDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 
 ### 手势与返回
 
 <!-- gesture:tags:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:settingsOptions -->
 ## `settingsOptions` · 整屏子页
@@ -2644,7 +2664,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-OPTIONS-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-OPTIONS-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2682,9 +2702,9 @@
 <!-- check:settingsOptions.mainTabs.reorder -->
 - [ ] `settingsOptions.mainTabs.reorder` — 底栏页面：上移 / 下移；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.mainTabs.remove -->
-- [x] `settingsOptions.mainTabs.remove` — 底栏页面：移除（至少保留一项）；实现：已实现｜执行：通过｜证据：A2-OPTIONS-01
+- [ ] `settingsOptions.mainTabs.remove` — 底栏页面：移除（至少保留一项）；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-OPTIONS-01 仅对应旧构建）
 <!-- check:settingsOptions.mainTabs.add -->
-- [x] `settingsOptions.mainTabs.add` — 底栏页面：添加隐藏页面；实现：已实现｜执行：通过｜证据：A2-OPTIONS-01
+- [ ] `settingsOptions.mainTabs.add` — 底栏页面：添加隐藏页面；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-OPTIONS-01 仅对应旧构建）
 <!-- check:settingsOptions.calendar.lunar -->
 - [ ] `settingsOptions.calendar.lunar` — 日历显示：农历与节气；实现：已实现｜执行：未执行｜证据：A2-OPTIONS-01
 <!-- check:settingsOptions.calendar.holidays -->
@@ -2703,7 +2723,7 @@
 ### 手势与返回
 
 <!-- gesture:settingsOptions:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:about -->
 ## `about` · 选择与确认
@@ -2717,7 +2737,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2742,12 +2762,12 @@
 ### 注册动作
 
 <!-- action:about.close -->
-- [x] `about.close` — 关于 → 知道了；呈现：`choiceDialog`；实现：已实现｜执行：通过｜证据：A2-SETTINGS-01
+- [ ] `about.close` — 关于 → 知道了；呈现：`choiceDialog`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SETTINGS-01 仅对应旧构建）
 
 ### 手势与返回
 
 <!-- gesture:about:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:workspaceResults -->
 ## `workspaceResults` · 原位搜索
@@ -2761,7 +2781,7 @@
 
 ### 页面整体
 
-- [ ] 页面整体｜实现：差异｜执行：失败｜证据：A-TODAY-02
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-02
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2786,16 +2806,16 @@
 ### 注册动作
 
 <!-- action:search.openTask -->
-- [ ] `search.openTask` — 搜索结果 → 打开任务；呈现：`taskDetail`；实现：差异｜执行：失败｜证据：A-TODAY-02
+- [ ] `search.openTask` — 搜索结果 → 打开任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-02
 <!-- action:search.openList -->
-- [ ] `search.openList` — 搜索结果 → 打开清单；呈现：`taskHome`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `search.openList` — 搜索结果 → 打开清单；呈现：`taskHome`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 <!-- action:search.openTag -->
-- [ ] `search.openTag` — 搜索结果 → 打开标签；呈现：`taskHome`；实现：未实现｜执行：阻塞｜证据：A-SOURCE-01
+- [ ] `search.openTag` — 搜索结果 → 打开标签；呈现：`taskHome`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SOURCE-01
 
 ### 手势与返回
 
 <!-- gesture:workspaceResults:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 <!-- scene:shell -->
 ## `shell` · 主分区
@@ -2809,7 +2829,7 @@
 
 ### 页面整体
 
-- [x] 页面整体｜实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] 页面整体｜实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 - [ ] 视觉：信息层级、排布、触达位置、文案、图标、颜色、间距、圆角、阴影、反馈
 - [ ] 状态矩阵：
   - [ ] 空（不适用须写原因）
@@ -2834,149 +2854,149 @@
 ### 注册动作
 
 <!-- action:shell.bottomBar -->
-- [x] `shell.bottomBar` — 底栏 → 切换任务、矩阵、日历、我的、助手；呈现：`mainTab`；实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] `shell.bottomBar` — 底栏 → 切换任务、矩阵、日历、我的、助手；呈现：`mainTab`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 <!-- action:shell.fab -->
 - [ ] `shell.fab` — 右下角 + → 新建任务；呈现：`taskDetail`；实现：已实现｜执行：未执行｜证据：A2-SHELL-01
 
 ### 补充交互
 
 <!-- check:shell.bottomBar.tasks -->
-- [x] `shell.bottomBar.tasks` — 底栏第 1 项：任务；实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] `shell.bottomBar.tasks` — 底栏第 1 项：任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 <!-- check:shell.bottomBar.matrix -->
-- [x] `shell.bottomBar.matrix` — 底栏第 2 项：矩阵；实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] `shell.bottomBar.matrix` — 底栏第 2 项：矩阵；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 <!-- check:shell.bottomBar.calendar -->
-- [x] `shell.bottomBar.calendar` — 底栏第 3 项：日历；实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] `shell.bottomBar.calendar` — 底栏第 3 项：日历；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 <!-- check:shell.bottomBar.mine -->
-- [x] `shell.bottomBar.mine` — 底栏第 4 项：我的；实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] `shell.bottomBar.mine` — 底栏第 4 项：我的；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 <!-- check:shell.bottomBar.assistant -->
-- [x] `shell.bottomBar.assistant` — 底栏第 5 项：助手；实现：已实现｜执行：通过｜证据：A2-SHELL-01
+- [ ] `shell.bottomBar.assistant` — 底栏第 5 项：助手；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-SHELL-01 仅对应旧构建）
 <!-- check:shell.fab.tasks -->
-- [x] `shell.fab.tasks` — 任务分区右下角 +：快速添加任务；实现：已实现｜执行：通过｜证据：A2-QUICK-01
+- [ ] `shell.fab.tasks` — 任务分区右下角 +：快速添加任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A2-QUICK-01 仅对应旧构建）
 <!-- check:shell.fab.calendar -->
 - [ ] `shell.fab.calendar` — 日历分区右下角 +：带今天日期的快速添加；实现：已实现｜执行：未执行｜证据：A2-SHELL-01
 
 ### 手势与返回
 
 <!-- gesture:shell:system-back -->
-- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] `系统返回、顶栏返回与预测性返回的层级和落点`；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ## 跨场景交互观察
 
 ### `account`
 
 <!-- journey:account:0 -->
-- [ ] 已登录时等待服务器校验期间仍显示当前账号；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] 已登录时等待服务器校验期间仍显示当前账号；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 <!-- journey:account:1 -->
-- [ ] 旧账号的迟到响应不能修改新会话；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] 旧账号的迟到响应不能修改新会话；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 <!-- journey:account:2 -->
-- [ ] 关闭后回实际来源；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未搭本地 HTTPS 服务）
+- [ ] 关闭后回实际来源；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未搭本地 HTTPS 服务）
 
 ### `detail`
 
 <!-- journey:detail:0 -->
-- [ ] 日历、搜索和归档打开同一任务；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] 日历、搜索和归档打开同一任务；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- journey:detail:1 -->
-- [ ] 背景原位变暗白卡独立上移；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] 背景原位变暗白卡独立上移；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 <!-- journey:detail:2 -->
-- [ ] 子表单优先返回并恢复原来源；实现：差异｜执行：失败｜证据：A-EDITOR-01
+- [ ] 子表单优先返回并恢复原来源；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-EDITOR-01
 
 ### `schedule`
 
 <!-- journey:schedule:0 -->
-- [ ] 同日时间段的开始日提前后，两端同时移动结束日；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] 同日时间段的开始日提前后，两端同时移动结束日；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 <!-- journey:schedule:1 -->
-- [ ] 先关闭子选择器，再返回排期；实现：差异｜执行：失败｜证据：A-DATE-01
+- [ ] 先关闭子选择器，再返回排期；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DATE-01
 <!-- journey:schedule:2 -->
-- [ ] 取消保留父草稿；实现：差异｜执行：失败｜证据：A-DATE-01
+- [ ] 取消保留父草稿；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-DATE-01
 
 ### `assistant`
 
 <!-- journey:assistant:0 -->
-- [ ] 列表在尾部时点输入，键盘升起途中和停稳后均可见长回复末尾；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 列表在尾部时点输入，键盘升起途中和停稳后均可见长回复末尾；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:1 -->
-- [ ] 向上阅读历史时点输入，键盘升起和收起保持阅读位置；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 向上阅读历史时点输入，键盘升起和收起保持阅读位置；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:2 -->
-- [ ] 收起键盘使列表已经回到末尾时，再次点输入仍能看到末尾；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 收起键盘使列表已经回到末尾时，再次点输入仍能看到末尾；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:3 -->
-- [ ] 系统返回收起键盘期间标题栏固定，收起后仍在当前会话且草稿保留；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 系统返回收起键盘期间标题栏固定，收起后仍在当前会话且草稿保留；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:4 -->
-- [ ] 惯性滚动时进入历史记录或助手设置，返回首帧沿用退出时的位置和草稿；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 惯性滚动时进入历史记录或助手设置，返回首帧沿用退出时的位置和草稿；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:5 -->
-- [ ] 输入为空时发不了；200% 字号下停止文字仍能读清，两个状态均可被读屏识别；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 输入为空时发不了；200% 字号下停止文字仍能读清，两个状态均可被读屏识别；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:6 -->
-- [ ] 全局仍用锚定、仅给助手设置底部菜单后，助手模型菜单从底部打开，关闭返回模型按钮；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 全局仍用锚定、仅给助手设置底部菜单后，助手模型菜单从底部打开，关闭返回模型按钮；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:7 -->
-- [ ] 轻触和滑过回复不弹菜单；长按后只打开一个消息菜单，可复制，关闭不改变列表位置；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 轻触和滑过回复不弹菜单；长按后只打开一个消息菜单，可复制，关闭不改变列表位置；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:8 -->
-- [ ] 审批窗口打不开时保留原操作并可重试或拒绝；删除确认须等审批面板消失，不叠两层；切换页面不留旧窗口；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 审批窗口打不开时保留原操作并可重试或拒绝；删除确认须等审批面板消失，不叠两层；切换页面不留旧窗口；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:9 -->
-- [ ] 安卓删除确认按返回或取消后，回到原操作审批且不执行；再次进入确认并双击确认，只执行一次；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 安卓删除确认按返回或取消后，回到原操作审批且不执行；再次进入确认并双击确认，只执行一次；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- journey:assistant:10 -->
-- [ ] 同一主题的浅色、深色、只覆盖助手三组状态分别核对状态文案对比度、面板遮罩和导航栏边缘；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] 同一主题的浅色、深色、只覆盖助手三组状态分别核对状态文案对比度、面板遮罩和导航栏边缘；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 
 ### `calendar`
 
 <!-- journey:calendar:0 -->
-- [ ] 五周到五周与五周到六周的手指停住位置；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] 五周到五周与五周到六周的手指停住位置；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- journey:calendar:1 -->
-- [ ] 借位日期只切月；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] 借位日期只切月；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 <!-- journey:calendar:2 -->
-- [ ] 展开换选保留首次锚周；实现：差异｜执行：失败｜证据：A-CAL-01
+- [ ] 展开换选保留首次锚周；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-CAL-01
 
 ### `completion`
 
 <!-- journey:completion:0 -->
-- [ ] 普通任务与重复实例分别勾选；实现：差异｜执行：失败｜证据：A-TODAY-02
+- [ ] 普通任务与重复实例分别勾选；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-02
 <!-- journey:completion:1 -->
-- [ ] 撤销只反转本次操作；实现：差异｜执行：失败｜证据：A-TODAY-02
+- [ ] 撤销只反转本次操作；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-TODAY-02
 <!-- journey:completion:2 -->
-- [ ] 超时后任务保持完成；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未完成中途帧采证）
+- [ ] 超时后任务保持完成；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BLOCKED-01（未完成中途帧采证）
 
 ## 系统表面与原生能力
 
 <!-- surface:android.widget.today.layout -->
-- [ ] `android.widget.today.layout` — 今日卡：默认/缩放尺寸、标题、任务列表、空态和截断；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.today.layout` — 今日卡：默认/缩放尺寸、标题、任务列表、空态和截断；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.today.refresh -->
-- [ ] `android.widget.today.refresh` — 今日卡：任务变化、日期、时间与时区变化后的刷新；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.today.refresh` — 今日卡：任务变化、日期、时间与时区变化后的刷新；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.today.openToday -->
-- [ ] `android.widget.today.openToday` — 今日卡：点击主体打开「今天」；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.today.openToday` — 今日卡：点击主体打开「今天」；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.today.quickAdd -->
-- [ ] `android.widget.today.quickAdd` — 今日卡：点击加号打开快速录入；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.today.quickAdd` — 今日卡：点击加号打开快速录入；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.today.taskOpen -->
-- [ ] `android.widget.today.taskOpen` — 今日卡：点击任务打开任务详情；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.today.taskOpen` — 今日卡：点击任务打开任务详情；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.today.taskComplete -->
-- [ ] `android.widget.today.taskComplete` — 今日卡：勾选完成任务后刷新计数；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.today.taskComplete` — 今日卡：勾选完成任务后刷新计数；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.week.layout -->
-- [ ] `android.widget.week.layout` — 五日周历卡：日期、任务、空态、长标题和溢出 +N；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.week.layout` — 五日周历卡：日期、任务、空态、长标题和溢出 +N；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.week.refresh -->
-- [ ] `android.widget.week.refresh` — 五日周历卡：任务、日期、时间与时区变化后的刷新；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.week.refresh` — 五日周历卡：任务、日期、时间与时区变化后的刷新；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.week.openCalendar -->
-- [ ] `android.widget.week.openCalendar` — 五日周历卡：根区域与日期点击打开周历或日视图；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.week.openCalendar` — 五日周历卡：根区域与日期点击打开周历或日视图；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.week.quickAdd -->
-- [ ] `android.widget.week.quickAdd` — 五日周历卡：加号打开快速录入；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.week.quickAdd` — 五日周历卡：加号打开快速录入；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.week.taskOpen -->
-- [ ] `android.widget.week.taskOpen` — 五日周历卡：任务点击打开对应任务或日期；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.week.taskOpen` — 五日周历卡：任务点击打开对应任务或日期；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.widget.quickAdd -->
-- [ ] `android.widget.quickAdd` — 快捷添加卡片（未登记）：2x2 布局、点击打开快速录入；实现：待判定｜执行：阻塞｜证据：A-WIDGET-01（未挂载桌面卡片宿主）
+- [ ] `android.widget.quickAdd` — 快捷添加卡片（未登记）：2x2 布局、点击打开快速录入；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-WIDGET-01（未挂载桌面卡片宿主）
 <!-- surface:android.notification.permission -->
-- [ ] `android.notification.permission` — 通知权限：首次请求、拒绝、拒绝后引导系统设置、重新开启；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未做权限/通知设备验收）
+- [ ] `android.notification.permission` — 通知权限：首次请求、拒绝、拒绝后引导系统设置、重新开启；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未做权限/通知设备验收）
 <!-- surface:android.notification.exactAlarm -->
-- [ ] `android.notification.exactAlarm` — 精确闹钟权限：允许、拒绝、权限变化后重登记；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未做权限/通知设备验收）
+- [ ] `android.notification.exactAlarm` — 精确闹钟权限：允许、拒绝、权限变化后重登记；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未做权限/通知设备验收）
 <!-- surface:android.notification.delivery -->
-- [ ] `android.notification.delivery` — 通知发送：定时、渠道、声音、锁屏、重启后恢复、跨午夜/时区；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未做权限/通知设备验收）
+- [ ] `android.notification.delivery` — 通知发送：定时、渠道、声音、锁屏、重启后恢复、跨午夜/时区；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未做权限/通知设备验收）
 <!-- surface:android.notification.actions -->
-- [ ] `android.notification.actions` — 通知动作：完成、稍后、旧版本/旧数据空间拒绝、切换任务后不串账；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未做权限/通知设备验收）
+- [ ] `android.notification.actions` — 通知动作：完成、稍后、旧版本/旧数据空间拒绝、切换任务后不串账；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未做权限/通知设备验收）
 <!-- surface:android.share.send -->
-- [x] `android.share.send` — Android SEND：分享纯文本/URL，冷启动与热启动进入快速录入；实现：已实现｜执行：通过｜证据：A-SYSTEM-01
+- [ ] `android.share.send` — Android SEND：分享纯文本/URL，冷启动与热启动进入快速录入；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前整改分支主机回归；历史设备证据 A-SYSTEM-01 仅对应旧构建）
 <!-- surface:android.share.processText -->
-- [ ] `android.share.processText` — Android PROCESS_TEXT：划词处理文本进入快速录入；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未做权限/通知设备验收）
+- [ ] `android.share.processText` — Android PROCESS_TEXT：划词处理文本进入快速录入；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未做权限/通知设备验收）
 <!-- surface:android.deeplink.view -->
-- [ ] `android.deeplink.view` — qinghui:// 深链：today/calendar/quick-add/task 等冷热启动、非法参数和旧数据空间；实现：待判定｜执行：阻塞｜证据：A-SYSTEM-01（仅验证 today 热启动）
+- [ ] `android.deeplink.view` — qinghui:// 深链：today/calendar/quick-add/task 等冷热启动、非法参数和旧数据空间；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-SYSTEM-01（仅验证 today 热启动）
 <!-- surface:android.shortcut.quickAdd -->
-- [ ] `android.shortcut.quickAdd` — 应用快捷方式：快速添加；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（未做权限/通知设备验收）
+- [ ] `android.shortcut.quickAdd` — 应用快捷方式：快速添加；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（未做权限/通知设备验收）
 <!-- surface:android.saf.backup -->
-- [ ] `android.saf.backup` — 系统文件选择器：导出、导入、取消、无权限、损坏/超大文件；实现：待判定｜执行：阻塞｜证据：A-BACKUP-01（Flutter 导入成功，其余分支未验）
+- [ ] `android.saf.backup` — 系统文件选择器：导出、导入、取消、无权限、损坏/超大文件；实现：已实现｜执行：未执行｜证据：A-HOST-01（当前分支源码/主机核对，未做设备复验）；历史基线 A-BACKUP-01（Flutter 导入成功，其余分支未验）
 <!-- surface:android.webview.assistant -->
-- [ ] `android.webview.assistant` — 助手 WebView：首次加载、JS prompt 桥、流式渲染、IndexedDB/localStorage 持久化与丢失回退；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `android.webview.assistant` — 助手 WebView：首次加载、JS prompt 桥、流式渲染、IndexedDB/localStorage 持久化与丢失回退；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
 <!-- surface:android.keystore.credentials -->
-- [ ] `android.keystore.credentials` — Android Keystore：模型密钥保存、读取、清除、锁屏/不可用错误且不落日志；实现：待判定｜执行：阻塞｜证据：A-BLOCKED-01（无本地模型服务）
+- [ ] `android.keystore.credentials` — Android Keystore：模型密钥保存、读取、清除、锁屏/不可用错误且不落日志；实现：已实现｜执行：阻塞｜证据：A-HOST-01（当前分支源码/主机核对）；A-BLOCKED-01（无本地模型服务）
