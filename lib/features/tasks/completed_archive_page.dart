@@ -10,6 +10,7 @@ import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import 'task_delete_confirmation.dart';
 import 'task_editor_sheet.dart';
 import 'task_row.dart';
 
@@ -23,6 +24,11 @@ class CompletedArchivePage extends ConsumerWidget {
     final palette = QhPalette.of(context);
     final order = QhAppearanceScope.orderOf(context, 'archive');
     final today = dateOnly(DateTime.now());
+    final tagNamesByProject = <String, Map<String, String>>{};
+    for (final tag in organizer.tags) {
+      if (tag.deleted) continue;
+      (tagNamesByProject[tag.projectId] ??= {})[tag.id] = tag.name;
+    }
     final weekStart = addCalendarDays(today, -(today.weekday - 1));
     final completed =
         store.tasks
@@ -67,32 +73,9 @@ class CompletedArchivePage extends ConsumerWidget {
     }
 
     Future<void> confirmDelete(Task task) async {
-      final repeating = task.repeats;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(repeating ? '删除重复系列？' : '删除任务？'),
-          content: Text(
-            repeating
-                ? '这会删除「${task.title}」的整个重复系列，其他日期也不会再出现。'
-                : '删除后会从本机列表移除；已同步的任务会在下次同步时从云端清单移除。',
-          ),
-          actions: qhDialogActions(dialogContext, [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: TextButton.styleFrom(
-                foregroundColor: QhPalette.of(context).highRed,
-              ),
-              child: const Text('删除'),
-            ),
-          ]),
-        ),
-      );
-      if (confirmed == true && context.mounted) deleteNow(task);
+      if (await confirmTaskDeletion(context, task) && context.mounted) {
+        deleteNow(task);
+      }
     }
 
     Future<void> showActions(Task task) {
@@ -182,10 +165,9 @@ class CompletedArchivePage extends ConsumerWidget {
                   task: task,
                   category: store.category(task.categoryId),
                   today: today,
-                  tagNames: {
-                    for (final tag in organizer.tags)
-                      if (!tag.deleted) tag.id: tag.name,
-                  },
+                  tagNames:
+                      tagNamesByProject[task.projectId] ??
+                      const <String, String>{},
                   onTap: () => showTaskEntry(context, task),
                   onToggle: () => toggle(task),
                   onDelete: () => confirmDelete(task),

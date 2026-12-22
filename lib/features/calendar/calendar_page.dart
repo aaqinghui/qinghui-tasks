@@ -25,6 +25,7 @@ import '../../domain/services/local_date.dart';
 import '../../domain/services/lunar_calendar.dart';
 import '../../domain/services/recurrence.dart';
 import 'external_event_detail.dart';
+import '../tasks/task_delete_confirmation.dart';
 import '../tasks/task_editor_sheet.dart';
 import '../tasks/task_row.dart';
 import 'calendar_scheduling_ui.dart';

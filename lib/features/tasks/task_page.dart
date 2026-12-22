@@ -32,6 +32,7 @@ import '../../domain/services/task_filter.dart';
 import '../../domain/services/task_ordering.dart';
 import '../templates/list_templates_page.dart';
 import 'project_board.dart';
+import 'task_delete_confirmation.dart';
 import 'task_editor_sheet.dart';
 import 'task_group_section.dart';
 
