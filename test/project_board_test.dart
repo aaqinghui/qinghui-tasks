@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
+import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -11,11 +12,18 @@ import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _pumpApp(WidgetTester tester, QhDatabase database) async {
-  tester.view.physicalSize = const Size(2000, 1800);
+Future<void> _pumpApp(
+  WidgetTester tester,
+  QhDatabase database, {
+  Size size = const Size(2000, 1800),
+  double textScale = 1,
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
@@ -275,5 +283,40 @@ void main() {
     container.read(taskControllerProvider.notifier).setCompleted(task.id, true);
     await tester.pumpAndSettle();
     expect(find.text('缓存刷新任务'), findsNothing);
+  });
+
+  testWidgets('board stacks columns vertically at 200 percent text scale', (
+    tester,
+  ) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '大字号看板');
+
+    await _pumpApp(
+      tester,
+      database,
+      size: const Size(390, 1600),
+      textScale: 2.0,
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    container
+        .read(taskLocationProvider.notifier)
+        .select(TaskLocation.project(project.id));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('看板'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final first = find.text('待办');
+    final second = find.text('进行中');
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    final firstRect = tester.getRect(first);
+    final secondRect = tester.getRect(second);
+    expect(secondRect.top, greaterThan(firstRect.bottom));
+    expect(secondRect.left, closeTo(firstRect.left, 0.5));
   });
 }

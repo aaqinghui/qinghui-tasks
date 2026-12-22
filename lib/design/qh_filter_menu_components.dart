@@ -28,7 +28,9 @@ class QhSearchScopeControl extends StatelessWidget {
               borderRadius: BorderRadius.circular(QhRadii.button),
               onTap: onTap,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
+                constraints: const BoxConstraints(
+                  minHeight: QhControl.minTouch,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -40,13 +42,16 @@ class QhSearchScopeControl extends StatelessWidget {
                       ),
                       const SizedBox(width: QhSpacing.xxs),
                     ],
-                    Text(
-                      label,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: selected ? palette.primary : palette.ink,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                    Flexible(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: selected ? palette.primary : palette.ink,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],

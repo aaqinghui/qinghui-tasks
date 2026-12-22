@@ -6,7 +6,10 @@ import 'package:qinghui_tasks/app/qinghui_app.dart';
 import 'package:qinghui_tasks/app/system_accent.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:qinghui_tasks/design/qh_theme.dart';
+import 'package:qinghui_tasks/domain/models/task.dart';
+import 'package:qinghui_tasks/features/tasks/task_row.dart';
 import 'package:qinghui_tasks/platform/native_surfaces.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
@@ -198,4 +201,82 @@ void main() {
     app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.theme!.colorScheme.primary, const Color(0xFF654321));
   });
+
+  testWidgets(
+    'task row pinned color and completed link follow the dynamic palette',
+    (tester) async {
+      const channel = MethodChannel('qinghui/native_surfaces');
+      final calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      final scheme = QhPlatformColorScheme.fromMap({
+        'lightPrimary': 0xFF123456,
+        'darkPrimary': 0xFF654321,
+        'lightSurface': 0xFFFFFFFF,
+        'lightOnSurface': 0xFF101010,
+        'lightOnSurfaceVariant': 0xFF404040,
+        'lightOutlineVariant': 0xFFDDDDDD,
+        'lightPrimaryContainer': 0xFFDDE8FF,
+        'darkSurface': 0xFF111418,
+        'darkOnSurface': 0xFFE1E2E8,
+      });
+      expect(scheme, isNotNull);
+      final theme = QhTheme.light(
+        platformColors: scheme!.forBrightness(Brightness.light),
+      );
+      final palette = theme.extension<QhPalette>()!;
+      expect(palette.primary, const Color(0xFF123456));
+      final today = DateTime(2026, 12, 22);
+      final task = Task(
+        id: 'dynamic-row',
+        title: '动态色任务',
+        status: TaskStatus.completed,
+        pinned: true,
+        url: 'https://example.com/report',
+        dueDate: today,
+        createdAt: today,
+        updatedAt: today,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: TaskRow(
+              task: task,
+              category: const TaskCategory(
+                id: 'life',
+                name: '生活',
+                color: '#27AE60',
+                icon: '☘️',
+              ),
+              today: today,
+              onTap: () {},
+              onToggle: () {},
+              onLongPress: () {},
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final pin = tester.widget<Icon>(find.byIcon(Symbols.push_pin_rounded));
+      expect(pin.color, palette.primary);
+      expect(pin.color, isNot(const Color(0xFF4D6EF5)));
+      final link = tester.widget<Icon>(find.byIcon(Symbols.link_rounded));
+      expect(link.color, palette.primary);
+      await tester.tap(find.byIcon(Symbols.link_rounded));
+      await tester.pump();
+      expect(calls.single.method, 'openUrl');
+      expect(calls.single.arguments, {'url': 'https://example.com/report'});
+    },
+  );
 }

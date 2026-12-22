@@ -442,44 +442,69 @@ class QhSegmented extends StatelessWidget {
         minWidth: width,
         maxWidth: width,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.line,
-          borderRadius: BorderRadius.circular(QhRadii.chip),
-        ),
+      child: Material(
+        color: palette.line,
+        borderRadius: BorderRadius.circular(QhRadii.chip),
+        clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              for (var index = 0; index < labels.length; index++)
+              for (var index = 0; index < labels.length; index++) ...[
+                if (index > 0) const SizedBox(width: QhSpacing.xxs),
                 Expanded(
                   child: Semantics(
                     selected: index == selectedIndex,
                     button: true,
                     child: Material(
-                      color: index == selectedIndex
-                          ? palette.surface
-                          : Colors.transparent,
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(QhRadii.chip),
+                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(QhRadii.chip),
                         onTap: () => onSelect(index),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 36),
+                          constraints: const BoxConstraints(
+                            minHeight: QhControl.minTouch,
+                          ),
                           child: Center(
-                            child: Text(
-                              labels[index],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(
-                                    color: index == selectedIndex
-                                        ? palette.primary
-                                        : palette.mutedStrong,
-                                    fontWeight: index == selectedIndex
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 36),
+                              child: Ink(
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: index == selectedIndex
+                                      ? palette.surface
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(
+                                    QhRadii.chip,
                                   ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: QhSpacing.xxs,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      labels[index],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: index == selectedIndex
+                                                ? palette.primary
+                                                : palette.mutedStrong,
+                                            fontWeight: index == selectedIndex
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -487,6 +512,7 @@ class QhSegmented extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         ),
