@@ -191,6 +191,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     final state = ref.watch(agentHostControllerProvider);
     final palette = QhPalette.of(context);
     final approval = state.approval;
+    final configured =
+        state.settings.hasApiKey && state.settings.model.trim().isNotEmpty;
+    final connecting = configured && !state.ready && state.error.isEmpty;
+    final canSend =
+        configured && state.online && !connecting && _draft.trim().isNotEmpty;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final streamingSignature = [
       state.streamingText,
       state.streamingThinking,
@@ -289,7 +295,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                 ],
               ),
             ),
-            if (!state.settings.hasApiKey)
+            if (!configured && state.messages.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   QhSpacing.md,
@@ -357,6 +363,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
             Expanded(
               child: state.messages.isEmpty && !hasStreaming
                   ? _EmptyAssistant(
+                      configured: configured,
+                      connecting: connecting,
+                      hasKey: state.settings.hasApiKey,
+                      onConfigure: _openSettings,
                       prompts: state.prompts,
                       onPrompt: _fillPrompt,
                     )
@@ -461,7 +471,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                               .retryCredentialSync(),
                           child: const Text('重试'),
                         ),
-                      if (state.restorableDraft.isNotEmpty)
+                      if (configured &&
+                          !state.awaiting &&
+                          (!state.ready || !state.agentReady) &&
+                          state.error != '无法读取安全凭据，请重试')
+                        TextButton(
+                          onPressed: () => ref
+                              .read(agentHostControllerProvider.notifier)
+                              .reconnect(),
+                          child: const Text('重连'),
+                        ),
+                      if (state.restorableDraft.isNotEmpty && _draft.isEmpty)
                         TextButton(
                           onPressed: _restoreDraft,
                           child: const Text('取回输入'),
@@ -472,14 +492,23 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               ),
             SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                  QhSpacing.md,
-                  QhSpacing.sm,
+              bottom: MediaQuery.paddingOf(context).bottom > 0,
+              child: Container(
+                margin: const EdgeInsets.symmetric(
+                  horizontal: QhSpacing.md,
+                  vertical: QhSpacing.xxs,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: QhSpacing.xs,
+                  vertical: QhSpacing.xxs,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  border: Border.all(color: palette.line),
+                  borderRadius: BorderRadius.circular(QhRadii.xl),
                 ),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     TextField(
@@ -487,62 +516,102 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                       controller: _composerController,
                       focusNode: _composerFocusNode,
                       minLines: 1,
-                      maxLines: 5,
-                      textInputAction: TextInputAction.newline,
-                      decoration: const InputDecoration(
-                        hintText: '输入任务或问题',
-                        prefixIcon: Icon(Symbols.chat_rounded),
+                      maxLines:
+                          keyboard &&
+                              MediaQuery.sizeOf(context).height <
+                                  MediaQuery.viewInsetsOf(context).bottom +
+                                      QhControl.topBarHeight * 6
+                          ? 2
+                          : 5,
+                      readOnly: !configured,
+                      onTap: configured ? null : _openSettings,
+                      textInputAction: TextInputAction.send,
+                      decoration: InputDecoration(
+                        hintText: configured ? '输入任务或问题' : '配置模型后开始',
+                        filled: false,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.all(QhSpacing.xs),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                       onChanged: (value) => setState(() => _draft = value),
                       onSubmitted: (_) {
-                        if (!state.awaiting && _draft.trim().isNotEmpty) {
-                          _send();
-                        }
+                        if (!state.awaiting && canSend) _send();
                       },
                     ),
-                    const SizedBox(height: QhSpacing.xxs),
                     Row(
                       children: [
-                        PopupMenuButton<String>(
-                          key: const ValueKey('agent-thinking-chip'),
-                          tooltip: '思考程度',
-                          onSelected: (value) => ref
-                              .read(agentHostControllerProvider.notifier)
-                              .saveThinking(value),
-                          itemBuilder: (context) => [
-                            for (final option in _thinkingOptions)
-                              PopupMenuItem(
-                                value: option.$1,
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 24,
-                                      child:
-                                          option.$1 ==
-                                              state.settings.thinkingLevel
-                                          ? const Icon(
-                                              Symbols.check_rounded,
-                                              size: 18,
-                                            )
-                                          : null,
+                        Flexible(
+                          child: PopupMenuButton<String>(
+                            key: const ValueKey('agent-thinking-chip'),
+                            tooltip: '思考程度',
+                            onSelected: (value) => ref
+                                .read(agentHostControllerProvider.notifier)
+                                .saveThinking(value),
+                            itemBuilder: (context) => [
+                              for (final option in _thinkingOptions)
+                                PopupMenuItem(
+                                  value: option.$1,
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 24,
+                                        child:
+                                            option.$1 ==
+                                                state.settings.thinkingLevel
+                                            ? const Icon(
+                                                Symbols.check_rounded,
+                                                size: 18,
+                                              )
+                                            : null,
+                                      ),
+                                      Text(option.$2),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: QhControl.minTouch,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: 1,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: QhSpacing.sm,
+                                    vertical: QhSpacing.xxs,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.primarySoft,
+                                    borderRadius: BorderRadius.circular(
+                                      QhRadii.chip,
                                     ),
-                                    Text(option.$2),
-                                  ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          '思考·${_thinkingLabel(state.settings.thinkingLevel)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(color: palette.ink),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Symbols.expand_more_rounded,
+                                        color: palette.mutedStrong,
+                                        size: QhSpacing.lg,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                          ],
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: QhSpacing.sm,
-                              vertical: QhSpacing.xxs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(QhRadii.chip),
-                            ),
-                            child: Text(
-                              '思考·${_thinkingLabel(state.settings.thinkingLevel)}',
-                              style: Theme.of(context).textTheme.labelMedium,
                             ),
                           ),
                         ),
@@ -550,16 +619,22 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                         IconButton.filled(
                           key: const ValueKey('agent-send-stop'),
                           tooltip: state.awaiting ? '停止生成' : '发送',
+                          style: IconButton.styleFrom(
+                            shape: const CircleBorder(),
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onPrimary,
+                            backgroundColor: palette.primary,
+                            disabledBackgroundColor: palette.canvas,
+                            disabledForegroundColor: palette.mutedStrong,
+                          ),
                           onPressed: state.awaiting
                               ? () => ref
                                     .read(agentHostControllerProvider.notifier)
                                     .stop()
-                              : !state.settings.hasApiKey ||
-                                    state.settings.model.trim().isEmpty ||
-                                    !state.online ||
-                                    _draft.trim().isEmpty
-                              ? null
-                              : _send,
+                              : canSend
+                              ? _send
+                              : null,
                           icon: Icon(
                             state.awaiting
                                 ? Symbols.stop_rounded
@@ -834,7 +909,10 @@ class _AgentRuntimeSurfaceState extends ConsumerState<AgentRuntimeSurface> {
       height: 1,
       child: ExcludeSemantics(
         child: IgnorePointer(
-          child: WebViewWidget(controller: transport.controller),
+          child: WebViewWidget(
+            key: ObjectKey(transport),
+            controller: transport.controller,
+          ),
         ),
       ),
     );
@@ -842,83 +920,97 @@ class _AgentRuntimeSurfaceState extends ConsumerState<AgentRuntimeSurface> {
 }
 
 class _EmptyAssistant extends StatelessWidget {
-  const _EmptyAssistant({required this.prompts, required this.onPrompt});
+  const _EmptyAssistant({
+    required this.configured,
+    required this.connecting,
+    required this.hasKey,
+    required this.onConfigure,
+    required this.prompts,
+    required this.onPrompt,
+  });
 
+  final bool configured;
+  final bool connecting;
+  final bool hasKey;
+  final VoidCallback onConfigure;
   final List<AgentPromptItem> prompts;
   final ValueChanged<String> onPrompt;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        QhSpacing.lg,
-        QhSpacing.xxl,
-        QhSpacing.lg,
-        QhSpacing.lg,
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: QhSpacing.xl,
+          vertical: QhSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (connecting) ...[
+              const CircularProgressIndicator(),
+              const SizedBox(height: QhSpacing.md),
+              const Text('正在连接助手'),
+            ] else ...[
+              CircleAvatar(
+                radius: QhSpacing.xxl,
+                backgroundColor: palette.primarySoft,
+                child: Icon(
+                  Symbols.auto_awesome_rounded,
+                  color: palette.primary,
+                  size: QhSpacing.xxl,
+                ),
+              ),
+              const SizedBox(height: QhSpacing.md),
+              Text('清辉助手', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: QhSpacing.sm),
+              Text(
+                configured
+                    ? '可以直接创建、整理和查询任务。'
+                    : hasKey
+                    ? '选择模型后开始对话'
+                    : '先配置模型 API Key',
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+              ),
+              const SizedBox(height: QhSpacing.md),
+              if (!configured)
+                FilledButton(onPressed: onConfigure, child: const Text('去设置'))
+              else if (prompts.isEmpty)
+                Text(
+                  '还没有自定义提示词',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                )
+              else
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: QhSpacing.xs,
+                  runSpacing: QhSpacing.xs,
+                  children: [
+                    for (final prompt in prompts)
+                      Tooltip(
+                        message: prompt.content,
+                        child: ActionChip(
+                          key: ValueKey('agent-empty-prompt-${prompt.id}'),
+                          label: Text(
+                            prompt.label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => onPrompt(prompt.content),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ],
+        ),
       ),
-      children: [
-        Icon(
-          Symbols.auto_awesome_rounded,
-          size: 44,
-          color: QhPalette.of(context).primary,
-        ),
-        const SizedBox(height: QhSpacing.md),
-        Text(
-          '清辉助手',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: QhSpacing.xs),
-        Text(
-          '本地任务始终由清辉清单自己的命令层读写。写操作会逐次确认，外部日程只读。',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: QhPalette.of(context).mutedStrong,
-          ),
-        ),
-        const SizedBox(height: QhSpacing.xl),
-        if (prompts.isEmpty)
-          Text(
-            '还没有自定义提示词，可在右上角「更多」中管理。',
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-          ),
-        for (final prompt in prompts)
-          Padding(
-            padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-            child: OutlinedButton(
-              key: ValueKey('agent-empty-prompt-${prompt.id}'),
-              onPressed: () => onPrompt(prompt.content),
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.all(QhSpacing.md),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    prompt.label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    prompt.content,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
