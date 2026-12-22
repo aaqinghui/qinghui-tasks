@@ -633,4 +633,140 @@ void main() {
     expect(find.text('清辉清单'), findsNothing);
     expect(find.text('今天'), findsWidgets);
   });
+
+  testWidgets(
+    'month grid shows a task and a read-only external event together',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final today = dateOnly(DateTime.now());
+      TaskRepository(database).createTask(
+        TaskDraft(title: '月历任务', dueDate: today, dueTimeMinutes: 10 * 60),
+      );
+      ExternalCalendarRepository(database).replaceCache(
+        subscriptions: const [
+          ExternalCalendarSubscription(
+            id: 'team',
+            kind: 'ics',
+            name: '团队日历',
+            color: '#7B6DD8',
+            enabled: true,
+          ),
+        ],
+        events: [
+          ExternalEvent(
+            id: 'month-external-1',
+            subscriptionId: 'team',
+            calendarName: '团队日历',
+            title: '月历外部日程',
+            startDate: today,
+            endDate: today,
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 9 * 60 + 30,
+            allDay: false,
+          ),
+        ],
+      );
+
+      await _pumpApp(tester, database: database);
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+
+      final cell = find.byKey(ValueKey('month-day-${isoDate(today)}'));
+      expect(cell, findsOneWidget);
+      final external = find.descendant(of: cell, matching: find.text('月历外部日程'));
+      final task = find.descendant(of: cell, matching: find.text('月历任务'));
+      expect(external, findsOneWidget);
+      expect(task, findsOneWidget);
+      expect(
+        tester.getTopLeft(external).dy,
+        lessThan(tester.getTopLeft(task).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'month grid merges tasks and external events for maxTasks overflow',
+    (tester) async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final today = dateOnly(DateTime.now());
+      final repository = TaskRepository(database);
+      repository.createTask(
+        TaskDraft(title: '仅结束时间', dueDate: today, endTimeMinutes: 9 * 60 + 30),
+      );
+      repository.createTask(
+        TaskDraft(title: '十点任务', dueDate: today, dueTimeMinutes: 10 * 60),
+      );
+      ExternalCalendarRepository(database).replaceCache(
+        subscriptions: const [
+          ExternalCalendarSubscription(
+            id: 'team',
+            kind: 'ics',
+            name: '团队日历',
+            color: '#7B6DD8',
+            enabled: true,
+          ),
+        ],
+        events: [
+          ExternalEvent(
+            id: 'month-external-early',
+            subscriptionId: 'team',
+            calendarName: '团队日历',
+            title: '外部九点',
+            startDate: today,
+            endDate: today,
+            startTimeMinutes: 9 * 60,
+            endTimeMinutes: 9 * 60 + 30,
+            allDay: false,
+          ),
+          ExternalEvent(
+            id: 'month-external-late',
+            subscriptionId: 'team',
+            calendarName: '团队日历',
+            title: '外部十一点',
+            startDate: today,
+            endDate: today,
+            startTimeMinutes: 11 * 60,
+            endTimeMinutes: 11 * 60 + 30,
+            allDay: false,
+          ),
+        ],
+      );
+
+      await _pumpApp(
+        tester,
+        database: database,
+        initialValues: const {'calendar.max_tasks_per_day': 3},
+      );
+      await tester.tap(find.text('日历'));
+      await tester.pumpAndSettle();
+
+      final cell = find.byKey(ValueKey('month-day-${isoDate(today)}'));
+      expect(cell, findsOneWidget);
+      final early = find.descendant(of: cell, matching: find.text('外部九点'));
+      final endOnly = find.descendant(of: cell, matching: find.text('仅结束时间'));
+      final ten = find.descendant(of: cell, matching: find.text('十点任务'));
+      expect(early, findsOneWidget);
+      expect(endOnly, findsOneWidget);
+      expect(ten, findsOneWidget);
+      expect(
+        find.descendant(of: cell, matching: find.text('外部十一点')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: cell, matching: find.text('+1')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(early).dy,
+        lessThan(tester.getTopLeft(endOnly).dy),
+      );
+      expect(
+        tester.getTopLeft(endOnly).dy,
+        lessThan(tester.getTopLeft(ten).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

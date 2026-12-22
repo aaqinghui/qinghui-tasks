@@ -613,9 +613,12 @@ class _MonthEntry {
 
   bool get completed => task?.completed ?? false;
 
-  int? get timeMinutes =>
-      task?.dueTimeMinutes ??
-      (event != null && !event!.allDay ? event!.startTimeMinutes : null);
+  int? get timeMinutes {
+    final task = this.task;
+    if (task != null) return task.dueTimeMinutes ?? task.endTimeMinutes;
+    final event = this.event!;
+    return event.startTimeMinutes ?? event.endTimeMinutes;
+  }
 
   String get title {
     final value = task?.title ?? event?.title ?? '';
