@@ -8,6 +8,88 @@ import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('opens the v13 Flutter release store without resetting user data', () {
+    final directory = Directory.systemTemp.createTempSync('qinghui_upgrade_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = p.join(directory.path, 'tasks.db');
+    final before = QhDatabase.open(path);
+    final task = TaskRepository(
+      before,
+    ).createTask(const TaskDraft(title: '覆盖安装'));
+    before.raw.execute(
+      "INSERT INTO external_calendar_coverage VALUES (1,'2026-01-01','2026-12-31',7)",
+    );
+    before.raw.execute('PRAGMA user_version = 13');
+    before.close();
+
+    final reopened = QhDatabase.open(path);
+    addTearDown(reopened.close);
+    expect(TaskRepository(reopened).findById(task.id)!.title, '覆盖安装');
+    expect(reopened.userVersion, greaterThanOrEqualTo(13));
+    expect(
+      reopened.raw
+          .select('SELECT fetched_at FROM external_calendar_coverage')
+          .single['fetched_at'],
+      7,
+    );
+    expect(reopened.integrityCheck(), 'ok');
+  });
+
+  test('upgrades v11 cache rows through v12 and v13', () {
+    final directory = Directory.systemTemp.createTempSync('qinghui_upgrade_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = p.join(directory.path, 'tasks.db');
+    final before = QhDatabase.open(path);
+    before.raw.execute('DROP TABLE external_calendar_coverage');
+    for (final column in [
+      'calendar_id',
+      'uid',
+      'recurrence_id',
+      'timezone',
+      'status',
+      'url',
+      'source_name',
+      'recurring',
+    ]) {
+      before.raw.execute(
+        'ALTER TABLE external_events_cache DROP COLUMN $column',
+      );
+    }
+    before.raw.execute("""
+      INSERT INTO external_events_cache(id, subscription_id, calendar_name, title, start_date, end_date, fetched_at)
+      VALUES ('1','src','日历','旧事件','2026-12-23','2026-12-23',7)
+    """);
+    before.raw.execute('PRAGMA user_version = 11');
+    before.close();
+    final upgraded = QhDatabase.open(path);
+    addTearDown(upgraded.close);
+    expect(
+      upgraded.raw.select('SELECT * FROM external_calendar_coverage'),
+      isEmpty,
+    );
+    final event = upgraded.raw
+        .select('SELECT * FROM external_events_cache')
+        .single;
+    expect(event['title'], '旧事件');
+    expect(event['recurring'], 0);
+    expect(event['url'], '');
+    expect(upgraded.integrityCheck(), 'ok');
+  });
+
+  test('rejects future schemas without downgrading the file', () {
+    final directory = Directory.systemTemp.createTempSync('qinghui_upgrade_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = p.join(directory.path, 'tasks.db');
+    final future = QhDatabase.schemaVersion + 1;
+    final raw = sqlite3.open(path);
+    raw.execute('PRAGMA user_version = $future');
+    raw.dispose();
+    expect(() => QhDatabase.open(path), throwsA(isA<NewerTaskDatabase>()));
+    final untouched = sqlite3.open(path);
+    addTearDown(untouched.dispose);
+    expect(untouched.select('PRAGMA user_version').single.values.first, future);
+  });
+
   test('migrates a version 4 database to current schema without losing data', () {
     final directory = Directory.systemTemp.createTempSync('qinghui_migration_');
     addTearDown(() => directory.deleteSync(recursive: true));
