@@ -173,7 +173,7 @@ class SettingsHomePage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('版本 0.1.0'),
+              Text('版本 1.11.0'),
               SizedBox(height: QhSpacing.sm),
               Text(
                 '本地优先的个人待办、日历与提醒应用。任务默认保存在本机 SQLite，'
