@@ -8,6 +8,27 @@ import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/reminder_planner.dart';
 
+String taskScheduleLabel(
+  DateTime? date,
+  int? time,
+  DateTime? endDate,
+  int? endTime,
+  DateTime today,
+) {
+  if (date == null) return time == null ? '' : formatWallTime(time);
+  var label = taskRowDateLabel(date, today);
+  if (endDate != null && !DateUtils.isSameDay(date, endDate)) {
+    label += '–${taskRowDateLabel(endDate, today)}';
+  }
+  if (time != null) {
+    label += '，${formatWallTime(time)}';
+    if (endTime != null) label += '–${formatWallTime(endTime)}';
+  } else if (endDate != null) {
+    label += '，全天';
+  }
+  return label;
+}
+
 class TaskSchedule {
   const TaskSchedule({
     this.date,
@@ -59,6 +80,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   late DateTime start;
   late DateTime end;
   late bool range;
+  late bool _rangeInitialized;
   late bool allDay;
   late int? pointTime;
   late int from;
@@ -73,11 +95,16 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
     start = dateOnly(value.date ?? today);
     end = dateOnly(value.endDate ?? start);
     range = value.endDate != null || value.endTime != null;
+    _rangeInitialized = range;
     allDay = range && value.dueTime == null && value.endTime == null;
     pointTime = value.dueTime;
     from = pointTime ?? 9 * 60;
     until = value.endTime ?? (from + 60) % Duration.minutesPerDay;
-    if (!allDay && value.endTime == null && until <= from && end == start) {
+    if (range &&
+        !allDay &&
+        value.endTime == null &&
+        until <= from &&
+        end == start) {
       end = addCalendarDays(start, 1);
     }
     repeat = value.repeat;
@@ -87,6 +114,18 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   int get days => calendarDayDifference(start, end);
   int get minutes => days * Duration.minutesPerDay + until - from;
   bool get valid => !range || (days >= 0 && (allDay || minutes > 0));
+
+  void _selectMode(Set<bool> selection) {
+    setState(() {
+      range = selection.single;
+      if (range && !_rangeInitialized) {
+        _rangeInitialized = true;
+        from = pointTime ?? 9 * 60;
+        until = (from + 60) % Duration.minutesPerDay;
+        end = until <= from ? addCalendarDays(start, 1) : start;
+      }
+    });
+  }
 
   void _selectStart(DateTime date) {
     setState(() {
@@ -241,7 +280,10 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
         _value(
           '开始时间',
           formatWallTime(from),
-          () => _pickTime(from, (v) => from = v),
+          () => _pickTime(from, (v) {
+            from = v;
+            pointTime = v;
+          }),
         ),
         _value(
           '结束时间',
@@ -293,8 +335,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
                         ButtonSegment(value: true, label: Text('时间段')),
                       ],
                       selected: {range},
-                      onSelectionChanged: (selection) =>
-                          setState(() => range = selection.single),
+                      onSelectionChanged: _selectMode,
                     ),
                   ),
                 ),

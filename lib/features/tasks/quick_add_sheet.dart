@@ -486,7 +486,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       );
       recognition.add(exists ? '#$label' : '#$label 新标签');
     }
-    final scheduleValue = _scheduleValue(effectiveDate, effectiveTime, today);
+    final scheduleValue = taskScheduleLabel(
+      effectiveDate,
+      effectiveTime,
+      _endDate,
+      _endTimeMinutes,
+      today,
+    );
     final viewInsets = MediaQuery.viewInsetsOf(context);
     final maxHeight = largeFont ? 740.0 : QhControl.quickAddMaxHeight;
 
@@ -804,19 +810,6 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       TaskPriority.low => palette.primary,
       TaskPriority.none => palette.mutedStrong,
     };
-  }
-
-  String _scheduleValue(DateTime? date, int? time, DateTime today) {
-    if (date == null) return '';
-    var label = taskRowDateLabel(date, today);
-    if (time != null) label = '$label ${formatWallTime(time)}';
-    if (_endDate != null) {
-      label = '$label–${taskRowDateLabel(_endDate!, today)}';
-      if (_endTimeMinutes != null) {
-        label = '$label ${formatWallTime(_endTimeMinutes!)}';
-      }
-    }
-    return label;
   }
 }
 

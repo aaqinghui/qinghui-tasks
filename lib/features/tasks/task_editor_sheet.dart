@@ -2281,23 +2281,13 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     );
   }
 
-  String _scheduleToolLabel() {
-    final date = _dueDate;
-    final time = _dueTimeMinutes;
-    if (date == null) return time == null ? '' : formatWallTime(time);
-    var label = taskRowDateLabel(date, DateTime.now());
-    if (_endDate != null && _endDate != date) {
-      label = '$label–${taskRowDateLabel(_endDate!, DateTime.now())}';
-    }
-    if (time != null) {
-      label = '$label，${formatWallTime(time)}';
-      if (_endTimeMinutes != null)
-        label += '–${formatWallTime(_endTimeMinutes!)}';
-    } else if (_endDate != null) {
-      label += '，全天';
-    }
-    return label;
-  }
+  String _scheduleToolLabel() => taskScheduleLabel(
+    _dueDate,
+    _dueTimeMinutes,
+    _endDate,
+    _endTimeMinutes,
+    DateTime.now(),
+  );
 
   Future<void> _showScheduleSheet() async {
     final result = await showTaskDateTimeSheet(
