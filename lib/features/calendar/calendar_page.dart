@@ -283,7 +283,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      isDismissible: false,
       enableDrag: false,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) {

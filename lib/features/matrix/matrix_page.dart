@@ -125,7 +125,6 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      isDismissible: false,
       enableDrag: false,
       builder: (_) => _MatrixFilterSheet(
         initial: _MatrixFilter(

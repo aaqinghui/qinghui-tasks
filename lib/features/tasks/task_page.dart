@@ -1473,7 +1473,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      isDismissible: false,
       builder: (sheetContext) => _TaskFilterSheet(
         title: activeFilter != null
             ? '编辑筛选器'

@@ -1796,12 +1796,14 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       curve: Curves.easeOutCubic,
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
       child: PopScope(
-        canPop: !_dirty && !editing,
+        canPop: !_dirty,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           _handleSheetBack();
         },
         child: Align(
+          // Keep the transparent area above the sheet on the modal barrier.
+          heightFactor: 1,
           alignment: Alignment.bottomCenter,
           child: AnimatedContainer(
             duration: _dragHeight == null
