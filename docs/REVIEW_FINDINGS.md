@@ -243,19 +243,19 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
 
 - 证据：`lib/features/calendar/calendar_page.dart`；旧端 `CalendarProjection.kt`、`ExternalCalendar.kt`。
 - 动作：任务与外部事件统一排序分配可见条和 `+N` 溢出，补“1 任务 + 1 外部事件”“超过 maxTasks”测试。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。月历任务与外部事件按完成状态、时间（任务 `dueTime ?? endTime`、外部 `startTime ?? endTime`）和标题统一排序，共用可见条与 `+N` 溢出计数；补“1 任务 + 1 外部事件”、超过 maxTasks 与结束时间回退回归。全量 Flutter 实际 437 项通过；未做设备验收。
 
 ### R-P2-07 大字号、动态色与任务行视觉残差
 
 - 证据：`lib/design/qh_components.dart`、`lib/features/tasks/project_board.dart`、`lib/features/tasks/task_row.dart`。
 - 动作：`QhSegmented`、`QhSearchScopeControl` 改最小高度；看板大字号纵向；TaskRow 置顶色使用 `palette.primary`；已完成任务仍显示链接入口；补 200% 与动态色测试。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。`QhSegmented` 外层触控高度 48、可见段 36 并保留按压/焦点反馈；`QhSearchScopeControl` 选项最小高度 48 且窄内联容器不换行；看板大字号纵向排列；TaskRow 置顶使用动态 `palette.primary`，已完成任务保留链接入口；补 200% 控件/看板、动态色与行链接回归。全量 Flutter 实际 437 项通过；未做设备验收。
 
 ### R-P2-08 已完成页标签、删除确认与跳过撤销状态损失
 
 - 证据：`lib/features/tasks/completed_archive_page.dart`、`lib/features/tasks/task_page.dart`；旧端 `CompletedTasksArchiveScreen.kt`、`MainActivity.kt`。
 - 动作：传入项目标签名缓存；复用删除确认；跳过撤销只清 `deleted`，不把已改期实例的 `date` 重置回原键。
-- 状态：待修｜本轮修
+- 状态：源码与主机/Widget 回归已核对。已完成页按任务所属清单缓存标签名并回退原始 ID；归档、任务列表与日历共用同一外观作用域删除确认；跳过撤销仅清除 `deleted`，保留已改期实例 `date`，覆盖行尾菜单撤销与高级属性恢复。全量 Flutter 实际 437 项通过；未做设备验收。
 
 ### R-P2-09 原生外链、动态色平台能力与 iOS scheme 规范化
 
