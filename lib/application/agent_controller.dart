@@ -1864,7 +1864,7 @@ class AgentHostController extends Notifier<AgentHostState> {
         state = state.copyWith(
           agentReady: true,
           ready: true,
-          awaiting: false,
+          awaiting: state.awaiting && _activeRequestId.isNotEmpty,
           conversationId:
               state.showingArchivedSnapshot || conversationId.isEmpty
               ? state.conversationId

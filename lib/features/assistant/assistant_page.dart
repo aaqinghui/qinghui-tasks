@@ -105,11 +105,12 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
   }
 
   Future<void> _send() async {
-    final text = _composerController.text.trim();
-    if (text.isEmpty) return;
+    final submitted = _composerController.text;
+    final text = submitted.trim();
+    if (text.isEmpty || ref.read(agentHostControllerProvider).awaiting) return;
     final controller = ref.read(agentHostControllerProvider.notifier);
     await controller.send(text);
-    if (!mounted) return;
+    if (!mounted || _composerController.text != submitted) return;
     if (ref.read(agentHostControllerProvider).awaiting) {
       _draftsByConversation[ref
               .read(agentHostControllerProvider)
