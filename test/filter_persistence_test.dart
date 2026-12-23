@@ -368,9 +368,9 @@ void main() {
     await tester.tap(_bottomTab('日历'));
     await tester.pumpAndSettle();
     final today = dateOnly(DateTime.now());
-    DateTime selectedDate() =>
-        ProviderScope.containerOf(tester.element(find.byType(QinghuiApp)))
-            .read(calendarSelectedDateProvider);
+    DateTime selectedDate() => ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    ).read(calendarSelectedDateProvider);
     expect(selectedDate(), today);
     expect(find.text('${today.year}年${today.month}月'), findsOneWidget);
 

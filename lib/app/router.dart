@@ -87,8 +87,9 @@ GoRoute _settingsRoute(String path, Widget page) => GoRoute(
           child: child,
         );
         final route = ModalRoute.of(context);
-        if (theme.platform != TargetPlatform.android || route is! PageRoute)
+        if (theme.platform != TargetPlatform.android || route is! PageRoute) {
           return slide;
+        }
         // Keep the SDK's predictive-back detector attached. The slide already
         // tracks route progress, so suppress its ordinary fade-through layers.
         return const PredictiveBackPageTransitionsBuilder().buildTransitions(

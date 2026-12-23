@@ -183,8 +183,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     }
     if (focused != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !identical(ref.read(calendarFocusProvider), focused))
+        if (!mounted || !identical(ref.read(calendarFocusProvider), focused)) {
           return;
+        }
         setState(() {
           final requested = dateOnly(focused.date);
           _selectedDate = requested;
