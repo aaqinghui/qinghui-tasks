@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
-import 'package:flutter/widgets.dart';
+import '../design/material.dart';
+import '../design/generated/qh_tokens.dart';
 
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
@@ -21,31 +22,13 @@ final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
     GoRoute(path: '/', builder: (context, state) => const AppShell()),
-    GoRoute(path: '/trash', builder: (context, state) => const TrashPage()),
-    GoRoute(
-      path: '/settings/recently-deleted',
-      builder: (context, state) => const TrashOptionsPage(),
-    ),
-    GoRoute(
-      path: '/completed',
-      builder: (context, state) => const CompletedArchivePage(),
-    ),
-    GoRoute(
-      path: '/settings/completed',
-      builder: (context, state) => const CompletedOptionsPage(),
-    ),
-    GoRoute(
-      path: '/settings/calendar',
-      builder: (context, state) => const CalendarDisplaySettingsPage(),
-    ),
-    GoRoute(
-      path: '/settings/tabs',
-      builder: (context, state) => const MainTabsSettingsPage(),
-    ),
-    GoRoute(
-      path: '/appearance',
-      builder: (context, state) => const AppearancePage(),
-    ),
+    _settingsRoute('/trash', const TrashPage()),
+    _settingsRoute('/settings/recently-deleted', const TrashOptionsPage()),
+    _settingsRoute('/completed', const CompletedArchivePage()),
+    _settingsRoute('/settings/completed', const CompletedOptionsPage()),
+    _settingsRoute('/settings/calendar', const CalendarDisplaySettingsPage()),
+    _settingsRoute('/settings/tabs', const MainTabsSettingsPage()),
+    _settingsRoute('/appearance', const AppearancePage()),
     GoRoute(
       path: '/weekly-review',
       builder: (context, state) => const WeeklyReviewPage(),
@@ -58,20 +41,64 @@ final appRouter = GoRouter(
       path: '/templates',
       builder: (context, state) => const ListTemplatesPage(),
     ),
-    GoRoute(path: '/sync', builder: (context, state) => const SyncPage()),
-    GoRoute(
-      path: '/account',
-      builder: (context, state) => const SyncPage(accountOnly: true),
-    ),
-    GoRoute(path: '/backup', builder: (context, state) => const BackupPage()),
+    _settingsRoute('/sync', const SyncPage()),
+    _settingsRoute('/account', const SyncPage(accountOnly: true)),
+    _settingsRoute('/backup', const BackupPage()),
     GoRoute(
       path: '/projects',
       builder: (context, state) => const ProjectsPage(),
     ),
     GoRoute(path: '/manage', builder: (context, state) => const ProjectsPage()),
-    GoRoute(
-      path: '/external-calendars',
-      builder: (context, state) => const ExternalCalendarsPage(),
-    ),
+    _settingsRoute('/external-calendars', const ExternalCalendarsPage()),
   ],
+);
+
+// Keep dialogs and unrelated destinations on their platform defaults. Only
+// full-screen settings use an opaque slide so two text layers cannot blend.
+GoRoute _settingsRoute(String path, Widget page) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) {
+    final theme = Theme.of(context);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return NoTransitionPage<void>(key: state.pageKey, child: page);
+    }
+    if (theme.platform == TargetPlatform.iOS ||
+        theme.platform == TargetPlatform.macOS) {
+      // Preserve the native interactive edge-swipe and cancellation gesture.
+      return MaterialPage<void>(key: state.pageKey, child: page);
+    }
+    const duration = Duration(milliseconds: QhMotionMs.emphasizedMs);
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: duration,
+      reverseTransitionDuration: duration,
+      child: ColoredBox(
+        key: ValueKey('settings-route-$path'),
+        color: theme.scaffoldBackgroundColor,
+        child: page,
+      ),
+      transitionsBuilder: (context, animation, secondary, child) {
+        final slide = SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: Curves.easeInOutCubic)).animate(animation),
+          textDirection: Directionality.of(context),
+          child: child,
+        );
+        final route = ModalRoute.of(context);
+        if (theme.platform != TargetPlatform.android || route is! PageRoute)
+          return slide;
+        // Keep the SDK's predictive-back detector attached. The slide already
+        // tracks route progress, so suppress its ordinary fade-through layers.
+        return const PredictiveBackPageTransitionsBuilder().buildTransitions(
+          route,
+          context,
+          kAlwaysCompleteAnimation,
+          kAlwaysDismissedAnimation,
+          slide,
+        );
+      },
+    );
+  },
 );

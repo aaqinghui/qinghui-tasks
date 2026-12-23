@@ -166,6 +166,32 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('设置子页以不透明画布滑入且连点只入栈一次', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    final shortcut = find.byKey(const ValueKey('settings-shortcut-calendar'));
+    await tester.tap(shortcut);
+    await tester.tap(shortcut);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 130));
+    final surface = find.byKey(
+      const ValueKey('settings-route-/settings/calendar'),
+    );
+    expect(
+      tester.getTopLeft(surface).dx,
+      inExclusiveRange(0, tester.getSize(surface).width),
+    );
+    expect(tester.widget<ColoredBox>(surface).color.a, 1);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(surface).dx, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(shortcut, findsOneWidget);
+  });
+
   testWidgets('设置子页返回后焦点恢复到入口', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
