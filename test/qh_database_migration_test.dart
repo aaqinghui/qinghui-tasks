@@ -21,13 +21,25 @@ void main() {
     before.raw.execute(
       "INSERT INTO external_calendar_coverage VALUES (1,'2026-01-01','2026-12-31',7)",
     );
+    before.raw.execute(
+      'ALTER TABLE external_calendar_subscriptions DROP COLUMN sync_failed',
+    );
+    before.raw.execute(
+      'ALTER TABLE external_calendar_subscriptions DROP COLUMN calendars_json',
+    );
+    before.raw.execute(
+      "INSERT INTO external_calendar_subscriptions(id,name,updated_at) VALUES ('old','旧订阅',7)",
+    );
     before.raw.execute('PRAGMA user_version = 13');
     before.close();
 
     final reopened = QhDatabase.open(path);
     addTearDown(reopened.close);
     expect(TaskRepository(reopened).findById(task.id)!.title, '覆盖安装');
-    expect(reopened.userVersion, greaterThanOrEqualTo(13));
+    expect(reopened.userVersion, QhDatabase.schemaVersion);
+    final old = ExternalCalendarRepository(reopened).subscriptions().single;
+    expect(old.name, '旧订阅');
+    expect(old.calendars, isEmpty);
     expect(
       reopened.raw
           .select('SELECT fetched_at FROM external_calendar_coverage')

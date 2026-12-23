@@ -61,15 +61,27 @@ class _ControlledExternalClient extends QinghuiSyncClient {
   final Map<int, Completer<void>> started = {};
   final Map<int, Completer<void>> gates = {};
   final String? failToken;
+  bool failEvents = false;
+  List<ExternalCalendarSubscription> subscriptions = const [];
 
   _ControlledExternalClient({this.failToken});
+
+  @override
+  Future<void> deleteExternalCalendar({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String id,
+  }) async {
+    throw const SyncApiException('登录失效', statusCode: 401);
+  }
 
   @override
   Future<List<ExternalCalendarSubscription>> listExternalCalendars({
     required String serverUrl,
     required String token,
     required String deviceId,
-  }) async => const [];
+  }) async => subscriptions;
 
   @override
   Future<List<ExternalEvent>> fetchExternalEvents({
@@ -87,6 +99,7 @@ class _ControlledExternalClient extends QinghuiSyncClient {
     }
     final gate = gates[callNumber];
     if (gate != null) await gate.future;
+    if (failEvents) throw const SyncApiException('日程请求失败');
     if (token == failToken) {
       throw SyncApiException('登录已失效，请重新登录', statusCode: 401);
     }
@@ -274,6 +287,38 @@ void main() {
     );
   });
 
+  test(
+    'subscription list is cached even when the following event request fails',
+    () async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final client = _ControlledExternalClient()
+        ..failEvents = true
+        ..subscriptions = const [
+          ExternalCalendarSubscription(
+            id: 'sub-1',
+            kind: 'ics',
+            name: '工作',
+            color: '#5479D4',
+            enabled: true,
+          ),
+        ];
+      final setup = await _setup(database: database, client: client);
+      addTearDown(setup.container.dispose);
+      setup.container.read(externalEventsProvider);
+      await _waitFor(
+        () => setup.container.read(externalEventsProvider).error.isNotEmpty,
+      );
+      expect(
+        setup.container.read(externalEventsProvider).subscriptions.single.name,
+        '工作',
+      );
+      final cache = ExternalCalendarRepository(database);
+      expect(cache.subscriptions().single.id, 'sub-1');
+      expect(cache.coverage(), isNull);
+    },
+  );
+
   test('workspace change discards late fetch and isolates the cache', () async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
@@ -333,6 +378,107 @@ void main() {
     expect(state.events, isEmpty);
     expect(ExternalCalendarRepository(database).events(), isEmpty);
     expect(ExternalCalendarRepository(database).coverage(), isNull);
+  });
+
+  test(
+    'same owner keeps offline events while credentials are restored',
+    () async {
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final client = _ControlledExternalClient();
+      final setup = await _setup(database: database, client: client);
+      addTearDown(setup.container.dispose);
+      setup.container.read(syncControllerProvider);
+      setup.sync.setSession(token: null);
+      final day = DateTime(2026, 12, 23);
+      ExternalCalendarRepository(database).replaceCache(
+        subscriptions: const [],
+        events: [
+          ExternalEvent(
+            id: 'cached',
+            subscriptionId: 's',
+            calendarName: '工作',
+            title: '离线日程',
+            startDate: day,
+            endDate: day,
+          ),
+        ],
+      );
+      expect(
+        setup.container.read(externalEventsProvider).events.single.id,
+        'cached',
+      );
+      client.failEvents = true;
+      setup.sync.setSession(token: 'fresh');
+      await _waitFor(
+        () => setup.container
+            .read(externalEventsProvider)
+            .error
+            .contains('日程请求失败'),
+      );
+      expect(
+        setup.container.read(externalEventsProvider).events.single.id,
+        'cached',
+      );
+    },
+  );
+
+  test('a subscription write 401 expires only its own session', () async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final setup = await _setup(
+      database: database,
+      client: _ControlledExternalClient(),
+    );
+    addTearDown(setup.container.dispose);
+    final notifier = setup.container.read(externalEventsProvider.notifier);
+    await _waitFor(
+      () => setup.container.read(externalEventsProvider).events.isNotEmpty,
+    );
+    await expectLater(
+      notifier.deleteSubscription('sub-1'),
+      throwsA(isA<SyncApiException>()),
+    );
+    expect(setup.sync.expireCount, 1);
+    expect(setup.container.read(externalEventsProvider).events, isEmpty);
+  });
+
+  test('unbound workspace hides cached external calendar data', () async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final setup = await _setup(
+      database: database,
+      client: _ControlledExternalClient(),
+    );
+    addTearDown(setup.container.dispose);
+    setup.container.read(syncControllerProvider);
+    setup.sync.setSession(token: null, workspaceId: '');
+    final day = DateTime(2026, 12, 23);
+    ExternalCalendarRepository(database).replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 's',
+          kind: 'ics',
+          name: '旧订阅',
+          color: '#5479D4',
+          enabled: true,
+        ),
+      ],
+      events: [
+        ExternalEvent(
+          id: 'cached',
+          subscriptionId: 's',
+          calendarName: '工作',
+          title: '离线日程',
+          startDate: day,
+          endDate: day,
+        ),
+      ],
+    );
+    final state = setup.container.read(externalEventsProvider);
+    expect(state.cacheReadable, isFalse);
+    expect(state.events, isEmpty);
+    expect(state.subscriptions, isEmpty);
   });
 
   test('external fetch 401 expires the sync session', () async {

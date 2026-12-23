@@ -208,6 +208,34 @@ void main() {
     expect(state.syncing, isFalse);
   });
 
+  test(
+    'pending login never pairs existing credentials with a different server',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final client = _FakeSyncClient();
+      final container = await _container(client, database, preferences);
+      client.loginStarted = Completer<void>();
+      client.loginGate = Completer<void>();
+      final sync = container.read(syncControllerProvider.notifier);
+      final login = sync.authenticate(
+        serverUrl: 'https://other.example.com',
+        email: 'next@example.com',
+        password: 'pass',
+      );
+      await client.loginStarted!.future;
+      final pending = container.read(syncControllerProvider);
+      expect(pending.serverUrl, 'https://tasks.example.com');
+      expect(pending.email, 'me@example.com');
+      sync.signOut();
+      client.loginGate!.complete();
+      await login;
+      expect(container.read(syncControllerProvider).authenticated, isFalse);
+    },
+  );
+
   test('signing out during login ignores the late login result', () async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();

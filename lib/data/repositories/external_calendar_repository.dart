@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
 import '../database/qh_database.dart';
+import '../sync/external_subscriptions.dart';
 
 /// Persists the isolated read-only external calendar cache and its coverage.
 class ExternalCalendarRepository {
@@ -28,6 +29,8 @@ class ExternalCalendarRepository {
             name: row['name'] as String,
             color: row['color'] as String,
             enabled: (row['enabled'] as int) == 1,
+            syncFailed: row['sync_failed'] == 1,
+            calendars: decodeCalendarSources(row['calendars_json'] as String),
           ),
         )
         .toList(growable: false);
@@ -100,6 +103,73 @@ class ExternalCalendarRepository {
     );
   }
 
+  void _writeSubscriptions(
+    List<ExternalCalendarSubscription> subscriptions,
+    int now,
+  ) {
+    _db.execute('DELETE FROM external_calendar_subscriptions');
+    for (final subscription in subscriptions) {
+      _db.execute(
+        '''
+          INSERT INTO external_calendar_subscriptions(
+            id, kind, name, color, enabled, updated_at, calendars_json,sync_failed
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+        [
+          subscription.id,
+          subscription.kind,
+          subscription.name,
+          subscription.color,
+          subscription.enabled ? 1 : 0,
+          now,
+          encodeCalendarSources(subscription.calendars),
+          subscription.syncFailed ? 1 : 0,
+        ],
+      );
+    }
+  }
+
+  /// Commits validated metadata independently of event downloads. Removed
+  /// or disabled feeds must disappear offline even if the next request fails.
+  void replaceSubscriptions(List<ExternalCalendarSubscription> subscriptions) {
+    _database.transaction(() {
+      _writeSubscriptions(
+        subscriptions,
+        DateTime.now().toUtc().millisecondsSinceEpoch,
+      );
+      _db.execute('''
+        DELETE FROM external_events_cache WHERE subscription_id NOT IN
+        (SELECT id FROM external_calendar_subscriptions WHERE enabled = 1)
+      ''');
+      for (final parent in subscriptions) {
+        if (!parent.hasCalendarList) continue;
+        // An explicit server list is authoritative, including after a v13
+        // upgrade where the previous child metadata was not cached. Drop rows
+        // for removed, disabled or unknown children before a refresh can fail.
+        final visible = [
+          for (final child in parent.calendars)
+            if (child.enabled) child.id,
+        ];
+        if (visible.isEmpty) {
+          _db.execute(
+            'DELETE FROM external_events_cache WHERE subscription_id = ?',
+            [parent.id],
+          );
+        } else {
+          final placeholders = List.filled(visible.length, '?').join(', ');
+          _db.execute(
+            'DELETE FROM external_events_cache WHERE subscription_id = ? '
+            'AND calendar_id NOT IN ($placeholders)',
+            [parent.id, ...visible],
+          );
+        }
+      }
+      // A newly enabled feed has no known coverage until events arrive.
+      _db.execute('DELETE FROM external_calendar_coverage');
+    });
+  }
+
+  /// Replaces both lists atomically. Missing bounds invalidate previous coverage.
   void replaceCache({
     required List<ExternalCalendarSubscription> subscriptions,
     required List<ExternalEvent> events,
@@ -108,25 +178,8 @@ class ExternalCalendarRepository {
   }) {
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     _database.transaction(() {
-      _db.execute('DELETE FROM external_calendar_subscriptions');
+      _writeSubscriptions(subscriptions, now);
       _db.execute('DELETE FROM external_events_cache');
-      for (final subscription in subscriptions) {
-        _db.execute(
-          '''
-          INSERT INTO external_calendar_subscriptions(
-            id, kind, name, color, enabled, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?)
-          ''',
-          [
-            subscription.id,
-            subscription.kind,
-            subscription.name,
-            subscription.color,
-            subscription.enabled ? 1 : 0,
-            now,
-          ],
-        );
-      }
       for (final event in events) {
         _db.execute(
           '''

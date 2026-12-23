@@ -8,18 +8,18 @@
 - 每个独立变更形成一个逻辑提交。提交信息使用英文 Conventional Commits，例如 `feat(tasks): 支持左滑删除`、`fix(android): 修复提醒恢复`、`docs: 更新迁移记录`、`test(data): 覆盖事务重放`。类型和 scope 用英文，冒号后的描述可用中文；不要用“修复：”“文档：”作为类型。
 - 不提交凭据、个人任务、截图、签名材料、构建产物或 `.dart_tool`。不推送、不改写已有提交。
 - 修改前核对 `pwd`、`git status --short --branch`、`git worktree list`。主检出只用于合并和发布，不直接在 `main` 改动；从最新 `main` 用 `python3 tools/agent_worktree.py start "<type>/<slug>"` 创建独立 worktree（默认位于仓库同级 `../worktree/<repo>/<slug>`，不依赖 Codex），进入后运行 `python3 tools/agent_worktree.py check`。已在合规独立树（含宿主托管的外部树）则直接沿用，不覆盖用户已有修改。见 [docs/BRANCHING.md](docs/BRANCHING.md)。
-- 修改生产行为前，先读对应 Android 实现、[设计契约](design/README.md)和受影响测试。Android 是默认视觉与操作参照；差异必须落在已记录的平台能力内。
+- 修改生产行为前，先读对应 Android 实现、[设计契约](design/README.md)和受影响测试。Android 是默认交互与信息参照；视觉样式可按产品决定采用 Material 3 或经选型验证的开源组件，无需复刻旧组件的形状、尺寸或动效时长。
 - 高风险数据、同步、原生边界或交互回归必须先在实际入口写出失败测试或失败行为向量，再修生产代码，并保留同一测试直到通过；禁止删除、跳过或放宽验收样例来换取绿灯。
 - 用户未明确要求时不启动真机、模拟器、截图或安装应用。可以读取上游源码、视觉基线和现有截图。
 
 ## 2. 产品与 UI
 
 - 本地优先：不需要账号和网络也能新增、修改、完成、删除、提醒和恢复。同步失败不能把已提交的本地写入显示成失败。
-- 页面布局、信息层级、文案和用户动作以 Android 当前行为为准。先复现来源、内容、主要动作、取消/返回和状态恢复，再组合组件。
-- 优先使用 Flutter Material 3 和合适的成熟组件库；只在视觉、手势、动效或平台语义无法满足契约时自建。不要为了“统一”重新实现按钮、弹层、菜单、输入框和基础图标。
+- 页面入口、信息层级、文案、主要动作和取消/返回/状态恢复以 Android 当前行为为准；组件外观与动效可采用 Flutter Material 3 或经选型验证的开源组件，不要求逐像素复刻旧端。
+- 优先使用 Flutter Material 3 和合适的成熟组件库；只在视觉、手势、动效或平台语义无法满足契约时自建。不要为了“统一”重新实现按钮、弹层、菜单、输入框和基础图标，也不要为对齐旧端外观重写官方组件。候选库须固定版本、通过双 SDK 验证并遵守 [组件选型原则](docs/UI_PARITY.md)。
 - 所有品牌颜色、圆角、间距、字号和动效常量来自 `design/tokens.json` 或其生成物。不得在页面散落裸色值和魔法尺寸。
 - 新页面或交互要同步覆盖：浅/深色、200% 字号、安全区、键盘、返回、空态、加载、错误和读屏语义。滑动手势必须有非手势入口。
-- 开始 UI 工作前加载 [qinghui-ui-parity](.agents/skills/qinghui-ui-parity/SKILL.md)。新实现不得用旧原生组件库的默认外观覆盖 Android 参照。
+- 开始 UI 工作前加载 [qinghui-ui-parity](.agents/skills/qinghui-ui-parity/SKILL.md)。品牌颜色、圆角、间距、字号和动效常量仍须来自 `design/tokens.json` 或其生成物。
 
 ## 2.1 代码注释与文件职责
 

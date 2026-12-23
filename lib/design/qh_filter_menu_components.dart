@@ -202,8 +202,10 @@ class QhMenuButton<T> extends StatelessWidget {
     this.icon,
     this.child,
     this.padding,
+    this.position,
   });
 
+  final PopupMenuPosition? position;
   final List<PopupMenuEntry<T>> Function(BuildContext context) itemBuilder;
   final ValueChanged<T>? onSelected;
   final String? tooltip;
@@ -247,6 +249,7 @@ class QhMenuButton<T> extends StatelessWidget {
     if (!bottom) {
       return PopupMenuButton<T>(
         key: key,
+        position: position,
         tooltip: tooltip,
         padding: padding ?? const EdgeInsets.all(8),
         icon: icon,

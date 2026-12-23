@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +25,14 @@ Future<void> _pumpApp(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  SharedPreferences.setMockInitialValues(initialValues);
+  TaskRepository(
+    database,
+  ).configureSync(serverUrl: 'https://tasks.example.com', workspaceId: 'ws1');
+  SharedPreferences.setMockInitialValues({
+    'sync.server_url': 'https://tasks.example.com',
+    'sync.email': 'user@example.com',
+    ...initialValues,
+  });
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -50,6 +59,44 @@ Future<void> _openCalendarSearch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('两级日历菜单都跟随右上角，系统返回逐层关闭', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+    final trigger = find.byKey(const ValueKey('calendar-overflow-menu'));
+    final button = tester.getRect(trigger);
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    final display = find.byKey(const ValueKey('calendar-view-display-menu'));
+    // Material menus keep an 8px inset from the screen edge, while the trailing
+    // AppBar action sits 4px from it; the menu aligns to that safe boundary.
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final expectedRight = math.min(button.right, screenWidth - 8);
+    for (final item in [
+      display,
+      find.byKey(const ValueKey('calendar-display-back')),
+    ]) {
+      final surface = tester.getRect(
+        find.ancestor(of: item, matching: find.byType(Material)).last,
+      );
+      expect(surface.right, closeTo(expectedRight, 1));
+      expect(surface.top, greaterThanOrEqualTo(button.bottom));
+      if (item == display) {
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(display, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(display, findsNothing);
+  });
+
   testWidgets(
     'calendar search debounces with loading and ignores stale queries',
     (tester) async {

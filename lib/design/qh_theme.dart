@@ -463,6 +463,16 @@ abstract final class QhTheme {
           borderRadius: BorderRadius.circular(radius('dialog', QhRadii.xl)),
         ),
       ),
+      // PopupMenuButton and MenuAnchor consume separate Material themes.
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.line),
+          borderRadius: BorderRadius.circular(radius('menu', QhRadii.menu)),
+        ),
+      ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
           backgroundColor: WidgetStatePropertyAll(colors.surface),
@@ -488,7 +498,13 @@ abstract final class QhTheme {
         elevation: 0,
         height: QhControl.bottomBarHeight,
         indicatorColor: colors.primarySoft,
-        labelTextStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium?.copyWith(
+            color: selected ? colors.primary : colors.mutedStrong,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           return IconThemeData(
             color: states.contains(WidgetState.selected)

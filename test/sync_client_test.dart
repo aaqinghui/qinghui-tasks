@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
+import 'package:qinghui_tasks/domain/models/external_event.dart';
 
 void main() {
   test('requires HTTPS except for loopback development servers', () {
@@ -216,6 +217,84 @@ void main() {
     expect(events.single.recurring, isTrue);
   });
 
+  test(
+    'invalid subscription responses never become an empty snapshot',
+    () async {
+      for (final value in [
+        null,
+        {},
+        [
+          {'name': 'missing-id'},
+        ],
+        [
+          {
+            'id': '1',
+            'calendars': [{}],
+          },
+        ],
+      ]) {
+        final client = QinghuiSyncClient(
+          client: MockClient(
+            (_) async =>
+                http.Response(jsonEncode({'subscriptions': value}), 200),
+          ),
+        );
+        await expectLater(
+          client.listExternalCalendars(
+            serverUrl: 'https://tasks.example.com',
+            token: 'test',
+            deviceId: 'test',
+          ),
+          throwsA(isA<SyncApiException>()),
+        );
+      }
+    },
+  );
+
+  test(
+    'skips event entries without ids and rejects malformed event fields',
+    () async {
+      QinghuiSyncClient clientFor(Object? events) => QinghuiSyncClient(
+        client: MockClient(
+          (_) async => http.Response(jsonEncode({'events': events}), 200),
+        ),
+      );
+      Future<List<ExternalEvent>> fetch(QinghuiSyncClient client) =>
+          client.fetchExternalEvents(
+            serverUrl: 'https://tasks.example.com',
+            token: 'test',
+            deviceId: 'test',
+            from: DateTime(2026, 12, 1),
+            to: DateTime(2026, 12, 31),
+          );
+
+      final events = await fetch(
+        clientFor([
+          {'id': '', 'startDate': '2026-12-20'},
+          {'id': 'missing-start'},
+          {'id': 'event-1', 'startDate': '2026-12-20'},
+        ]),
+      );
+      expect(events.single.id, 'event-1');
+
+      for (final malformed in [
+        null,
+        [42],
+        [
+          {'id': 'e', 'startDate': 42},
+        ],
+        [
+          {'id': 'e', 'startDate': '2026-12-20', 'allDay': 'no'},
+        ],
+      ]) {
+        await expectLater(
+          fetch(clientFor(malformed)),
+          throwsA(isA<SyncApiException>()),
+        );
+      }
+    },
+  );
+
   test('lists, toggles and deletes external calendar subscriptions', () async {
     final requests = <String>[];
     final client = QinghuiSyncClient(
@@ -229,6 +308,10 @@ void main() {
                   'id': 'sub-1',
                   'kind': 'caldav',
                   'name': '账户日历',
+                  'calendars': [
+                    {'id': 'child-1', 'name': '工作', 'enabled': true},
+                    {'id': 'child-2', 'name': '家庭', 'enabled': false},
+                  ],
                   'color': '#5479D4',
                   'enabled': true,
                 },
@@ -262,6 +345,8 @@ void main() {
     );
 
     expect(subscriptions.single.name, '账户日历');
+    expect(subscriptions.single.calendars.map((c) => c.name), ['工作', '家庭']);
+    expect(subscriptions.single.calendars.last.enabled, isFalse);
     expect(subscriptions.single.kind, 'caldav');
     expect(requests, [
       'GET /v1/external-calendars',

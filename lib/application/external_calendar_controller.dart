@@ -1,3 +1,6 @@
+// Owns independent subscription and event refreshes for the active workspace.
+// The HTTP session lives in memory. Persist only metadata and dated occurrences.
+// Generation checks must cover all awaits across logout and account changes.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/external_calendar_repository.dart';
@@ -43,6 +46,8 @@ class ExternalEventsState {
     this.events = const [],
     this.subscriptions = const [],
     this.loading = false,
+    this.subscriptionsLoaded = false,
+    this.cacheReadable = false,
     this.error = '',
     this.loadedAt,
   });
@@ -50,6 +55,11 @@ class ExternalEventsState {
   final List<ExternalEvent> events;
   final List<ExternalCalendarSubscription> subscriptions;
   final bool loading;
+  final bool subscriptionsLoaded;
+
+  /// True when the live session or the persisted workspace binding proves
+  /// this database belongs to the signed-in or previously bound account.
+  final bool cacheReadable;
   final String error;
   final DateTime? loadedAt;
 
@@ -57,6 +67,8 @@ class ExternalEventsState {
     List<ExternalEvent>? events,
     List<ExternalCalendarSubscription>? subscriptions,
     bool? loading,
+    bool? subscriptionsLoaded,
+    bool? cacheReadable,
     String? error,
     DateTime? loadedAt,
   }) {
@@ -64,6 +76,8 @@ class ExternalEventsState {
       events: events ?? this.events,
       subscriptions: subscriptions ?? this.subscriptions,
       loading: loading ?? this.loading,
+      subscriptionsLoaded: subscriptionsLoaded ?? this.subscriptionsLoaded,
+      cacheReadable: cacheReadable ?? this.cacheReadable,
       error: error ?? this.error,
       loadedAt: loadedAt ?? this.loadedAt,
     );
@@ -75,8 +89,9 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
   bool _pendingRefresh = false;
   ({DateTime from, DateTime to})? _pendingVisible;
   bool _scheduled = false;
-  bool _sessionInitialized = false;
-  ({String serverUrl, String workspaceId, String token})? _sessionKey;
+  ({String serverUrl, String workspaceId, String? token, String email})?
+  _sessionKey;
+  bool _mutating = false;
   int _generation = 0;
 
   @override
@@ -86,32 +101,51 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       syncControllerProvider.select(
         (sync) => (
           authenticated: sync.authenticated,
+          email: sync.email,
           serverUrl: sync.serverUrl,
-          workspaceId: sync.workspaceId,
+          workspaceId: sync.authenticated
+              ? sync.workspaceId
+              : sync.syncState.workspaceId,
+          boundServerUrl: sync.syncState.serverUrl,
+          boundWorkspaceId: sync.syncState.workspaceId,
           token: sync.token,
         ),
       ),
     );
-    final sessionKey = sync.authenticated
-        ? (
-            serverUrl: sync.serverUrl,
-            workspaceId: sync.workspaceId,
-            token: sync.token!,
-          )
-        : null;
-    if (!_sessionInitialized) {
-      _sessionInitialized = true;
-      _sessionKey = sessionKey;
-    } else if (_sessionKey != sessionKey) {
-      _sessionKey = sessionKey;
+    final sessionKey = (
+      serverUrl: sync.serverUrl,
+      workspaceId: sync.workspaceId,
+      token: sync.token,
+      email: sync.email,
+    );
+    final previous = _sessionKey;
+    _sessionKey = sessionKey;
+    if (previous != null && previous != sessionKey) {
       _generation++;
       _pendingRefresh = false;
       _pendingVisible = null;
       _activeFetch = null;
-      cache.clear();
+      _mutating = false;
+      // Refreshing credentials for the same disk-bound account invalidates
+      // in-flight work, but must not erase its offline data before a fetch.
+      if (!sync.authenticated ||
+          previous.email != sync.email ||
+          previous.serverUrl != sync.serverUrl ||
+          previous.workspaceId != sync.workspaceId) {
+        cache.clear();
+      }
       cache.setSyncing(false);
     }
     final active = sync.authenticated;
+    // The HTTP token is process-only, so a cold start is unauthenticated.
+    // Read the disk cache only when the saved identity still matches the
+    // database binding; otherwise stale data could belong to another workspace.
+    final bound =
+        sync.boundWorkspaceId.isNotEmpty &&
+        sync.boundServerUrl.isNotEmpty &&
+        sync.serverUrl == sync.boundServerUrl &&
+        sync.email.isNotEmpty;
+    final cacheReadable = active || bound;
     final cachedEvents = cache.events();
     final cachedSubscriptions = cache.subscriptions();
     final cachedAt = cache.cachedAt();
@@ -119,14 +153,21 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       _scheduled = true;
       Future<void>.microtask(() async {
         _scheduled = false;
-        await refresh();
+        if (ref.mounted && _sessionKey?.token != null) await refresh();
       });
     }
     return ExternalEventsState(
-      events: cachedEvents,
-      subscriptions: cachedSubscriptions,
-      loadedAt: cachedAt,
-      error: active || cachedEvents.isNotEmpty ? '' : '登录同步账号后可读取外部日历',
+      events: cacheReadable ? cachedEvents : const [],
+      subscriptions: cacheReadable ? cachedSubscriptions : const [],
+      loadedAt: cacheReadable ? cachedAt : null,
+      subscriptionsLoaded:
+          cacheReadable &&
+          (cachedSubscriptions.isNotEmpty || cache.coverage() != null),
+      cacheReadable: cacheReadable,
+      loading: active,
+      error: active || (cacheReadable && cachedEvents.isNotEmpty)
+          ? ''
+          : '登录同步账号后可读取外部日历',
     );
   }
 
@@ -212,7 +253,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
   }
 
   Future<void> _fetchWindow(DateTime from, DateTime to, int generation) async {
-    if (generation != _generation) return;
+    if (!ref.mounted || generation != _generation) return;
     final sync = ref.read(syncControllerProvider);
     final token = sync.token;
     if (token == null || sync.workspaceId.isEmpty) return;
@@ -226,7 +267,20 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         token: token,
         deviceId: sync.deviceId,
       );
-      if (generation != _generation) return;
+      if (!ref.mounted || generation != _generation) return;
+      // Do not hide a successful lookup behind a slow or failed event request.
+      // Skip identical snapshots to retain coverage and avoid rewriting the
+      // cache on every viewport change.
+      if (!_sameSubscriptions(state.subscriptions, subscriptions)) {
+        cacheRepository.replaceSubscriptions(subscriptions);
+        state = state.copyWith(
+          subscriptions: subscriptions,
+          events: cacheRepository.events(),
+          subscriptionsLoaded: true,
+        );
+      } else {
+        state = state.copyWith(subscriptionsLoaded: true);
+      }
       final events = await client.fetchExternalEvents(
         serverUrl: sync.serverUrl,
         token: token,
@@ -234,7 +288,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         from: from,
         to: to,
       );
-      if (generation != _generation) return;
+      if (!ref.mounted || generation != _generation) return;
       cacheRepository.replaceCache(
         subscriptions: subscriptions,
         events: events,
@@ -245,92 +299,89 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         events: events,
         subscriptions: subscriptions,
         loadedAt: DateTime.now(),
+        subscriptionsLoaded: true,
+        cacheReadable: true,
       );
     } on SyncApiException catch (error) {
-      if (generation != _generation) return;
+      if (!ref.mounted || generation != _generation) return;
       if (error.statusCode == 401) {
-        state = ExternalEventsState(
-          events: state.events,
-          subscriptions: state.subscriptions,
-          loadedAt: state.loadedAt,
-          error: error.message,
-        );
         ref.read(syncControllerProvider.notifier).expireSession(error.message);
         return;
       }
-      state = ExternalEventsState(
-        events: state.events,
-        subscriptions: state.subscriptions,
-        loadedAt: state.loadedAt,
-        error: error.toString(),
-      );
-    } on Exception catch (error) {
-      if (generation != _generation) return;
-      state = ExternalEventsState(
-        events: state.events,
-        subscriptions: state.subscriptions,
-        loadedAt: state.loadedAt,
-        error: error.toString(),
-      );
+      state = state.copyWith(loading: false, error: error.message);
+    } on Exception {
+      if (!ref.mounted || generation != _generation) return;
+      state = state.copyWith(loading: false, error: '刷新外部日历失败，请稍后重试');
     } finally {
       if (generation == _generation) cacheRepository.setSyncing(false);
     }
   }
 
+  /// Creates a remote subscription and refreshes the read-only lists.
+  /// A refresh error is exposed in state separately from creation failure.
   Future<void> addSubscription({
     required String kind,
     required String name,
     required String url,
     String username = '',
     String password = '',
-  }) async {
-    final sync = ref.read(syncControllerProvider);
-    final token = sync.token;
-    if (token == null) throw StateError('请先登录同步账号');
-    await ref
-        .read(syncClientProvider)
-        .createExternalCalendar(
-          serverUrl: sync.serverUrl,
-          token: token,
-          deviceId: sync.deviceId,
-          kind: kind,
-          name: name,
-          url: url,
-          username: username,
-          password: password,
-        );
-    await refresh();
-  }
+  }) => _mutate(
+    (client, sync, token) => client.createExternalCalendar(
+      serverUrl: sync.serverUrl,
+      token: token,
+      deviceId: sync.deviceId,
+      kind: kind,
+      name: name,
+      url: url,
+      username: username,
+      password: password,
+    ),
+  );
 
-  Future<void> setEnabled(String id, bool enabled) async {
-    final sync = ref.read(syncControllerProvider);
-    final token = sync.token;
-    if (token == null) throw StateError('请先登录同步账号');
-    await ref
-        .read(syncClientProvider)
-        .setExternalCalendarEnabled(
-          serverUrl: sync.serverUrl,
-          token: token,
-          deviceId: sync.deviceId,
-          id: id,
-          enabled: enabled,
-        );
-    await refresh();
-  }
+  /// Updates one remote feed. Throws on a failed write or expired session.
+  Future<void> setEnabled(String id, bool enabled) => _mutate(
+    (client, sync, token) => client.setExternalCalendarEnabled(
+      serverUrl: sync.serverUrl,
+      token: token,
+      deviceId: sync.deviceId,
+      id: id,
+      enabled: enabled,
+    ),
+  );
 
-  Future<void> deleteSubscription(String id) async {
+  /// Removes a confirmed subscription and refreshes the current account only.
+  Future<void> deleteSubscription(String id) => _mutate(
+    (client, sync, token) => client.deleteExternalCalendar(
+      serverUrl: sync.serverUrl,
+      token: token,
+      deviceId: sync.deviceId,
+      id: id,
+    ),
+  );
+
+  Future<void> _mutate(
+    Future<void> Function(QinghuiSyncClient, SyncViewState, String) write,
+  ) async {
     final sync = ref.read(syncControllerProvider);
     final token = sync.token;
-    if (token == null) throw StateError('请先登录同步账号');
-    await ref
-        .read(syncClientProvider)
-        .deleteExternalCalendar(
-          serverUrl: sync.serverUrl,
-          token: token,
-          deviceId: sync.deviceId,
-          id: id,
-        );
-    await refresh();
+    if (!sync.authenticated || token == null) {
+      throw const SyncApiException('请先登录同步账号');
+    }
+    // A create may still be running after the sheet has been dismissed.
+    if (_mutating) throw const SyncApiException('正在更新订阅，请稍候');
+    _mutating = true;
+    final generation = _generation;
+    try {
+      await write(ref.read(syncClientProvider), sync, token);
+      if (ref.mounted && generation == _generation) await refresh();
+    } on SyncApiException catch (error) {
+      if (error.statusCode == 401 && ref.mounted && generation == _generation) {
+        ref.read(syncControllerProvider.notifier).expireSession(error.message);
+      }
+      rethrow;
+    } finally {
+      if (generation == _generation) _mutating = false;
+    }
   }
 }
 
@@ -342,3 +393,29 @@ final externalEventsProvider =
     NotifierProvider<ExternalEventsController, ExternalEventsState>(
       ExternalEventsController.new,
     );
+
+bool _sameSubscriptions(
+  List<ExternalCalendarSubscription> before,
+  List<ExternalCalendarSubscription> after,
+) {
+  if (before.length != after.length) return false;
+  for (var i = 0; i < before.length; i++) {
+    final a = before[i], b = after[i];
+    if (a.id != b.id ||
+        a.enabled != b.enabled ||
+        a.syncFailed != b.syncFailed ||
+        a.color != b.color ||
+        a.name != b.name ||
+        a.kind != b.kind ||
+        a.calendars.length != b.calendars.length) {
+      return false;
+    }
+    for (var j = 0; j < a.calendars.length; j++) {
+      final x = a.calendars[j], y = b.calendars[j];
+      if (x.id != y.id || x.name != y.name || x.enabled != y.enabled) {
+        return false;
+      }
+    }
+  }
+  return true;
+}

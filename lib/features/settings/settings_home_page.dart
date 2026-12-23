@@ -32,9 +32,18 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
     super.dispose();
   }
 
+  bool _opening = false;
+
   Future<void> _pushAndRestoreFocus(String id, String location) async {
-    await context.push(location);
-    _restoreFocus(id);
+    // The root remains mounted during a push and may receive another tap.
+    if (_opening) return;
+    _opening = true;
+    try {
+      await context.push(location);
+    } finally {
+      _opening = false;
+      _restoreFocus(id);
+    }
   }
 
   void _restoreFocus(String id) {

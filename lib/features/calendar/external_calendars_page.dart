@@ -1,6 +1,10 @@
+// Lists workspace-owned calendar feeds before any add form.
+// Only an authenticated session may change the server. After restart, the
+// bound local cache stays readable without persisting an HTTP token.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../application/external_calendar_controller.dart';
 import '../../application/sync_controller.dart';
@@ -18,6 +22,251 @@ class ExternalCalendarsPage extends ConsumerStatefulWidget {
 }
 
 class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
+  bool _working = false;
+
+  Future<void> _add() async {
+    final added = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      // Drag dismissal bypasses PopScope and could hide a pending creation.
+      enableDrag: false,
+      builder: (_) => const _AddSubscription(),
+    );
+    if (mounted && added == true) _feedback('已添加');
+  }
+
+  void _feedback(String success) {
+    final error = ref.read(externalEventsProvider).error;
+    showQhMessage(
+      ScaffoldMessenger.of(context),
+      error.isEmpty ? '$success，已更新订阅列表' : '$success，但刷新失败，请重试刷新',
+    );
+  }
+
+  Future<void> _change(
+    ExternalCalendarSubscription subscription, {
+    bool? enabled,
+  }) async {
+    if (_working) return;
+    final session = ref.read(syncControllerProvider);
+    if (enabled == null) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('删除外部日历'),
+          content: Text('将删除“${subscription.name}”及其服务端只读缓存。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('删除'),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true || !mounted || _working) return;
+    }
+    // Confirmation may outlive a session. Never apply an old ID to a new account.
+    if (!session.authenticated ||
+        !_sameSession(session, ref.read(syncControllerProvider))) {
+      return;
+    }
+    setState(() => _working = true);
+    try {
+      final controller = ref.read(externalEventsProvider.notifier);
+      if (enabled == null) {
+        await controller.deleteSubscription(subscription.id);
+      } else {
+        await controller.setEnabled(subscription.id, enabled);
+      }
+      if (mounted && _sameSession(session, ref.read(syncControllerProvider))) {
+        _feedback(enabled == null ? '已删除' : '已更新');
+      }
+    } on Exception {
+      if (mounted && _sameSession(session, ref.read(syncControllerProvider))) {
+        showQhMessage(ScaffoldMessenger.of(context), '日历操作失败，请稍后重试');
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = ref.watch(syncControllerProvider);
+    final external = ref.watch(externalEventsProvider);
+    final palette = QhPalette.of(context);
+    final online = sync.authenticated;
+    // Tokens are deliberately process-only. The local database is bound to
+    // one workspace. Never offer management controls for an offline snapshot.
+    final canRead = external.cacheReadable;
+    final busy = _working || external.loading;
+    final subscriptions = canRead
+        ? external.subscriptions
+        : const <ExternalCalendarSubscription>[];
+    final ids = {for (final item in subscriptions) item.id};
+    // A legacy event cache may have no matching subscription record. Surface
+    // the origin as a label only, never as a resource that can be deleted.
+    final unmatched = {
+      if (canRead)
+        for (final event in external.events)
+          if (!ids.contains(event.subscriptionId) &&
+              event.calendarName.trim().isNotEmpty)
+            event.calendarName,
+    };
+    return Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: () => Navigator.of(context).pop()),
+        title: const Text('外部日历订阅'),
+        actions: [
+          if (online) ...[
+            IconButton(
+              tooltip: '刷新外部日历',
+              onPressed: busy
+                  ? null
+                  : () => ref.read(externalEventsProvider.notifier).refresh(),
+              icon: const Icon(Symbols.refresh_rounded),
+            ),
+            IconButton(
+              tooltip: '添加订阅',
+              onPressed: busy ? null : _add,
+              icon: const Icon(Symbols.add_rounded),
+            ),
+          ],
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(QhSpacing.md),
+          children: [
+            if (busy) const LinearProgressIndicator(),
+            if (!online)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  canRead && (subscriptions.isNotEmpty || unmatched.isNotEmpty)
+                      ? '正在查看本机只读缓存'
+                      : '登录后查看和管理订阅',
+                ),
+                subtitle: const Text('登录同步账号后可刷新、添加和管理外部日历。'),
+                trailing: TextButton(
+                  onPressed: () => context.push('/account'),
+                  child: const Text('去登录'),
+                ),
+              ),
+            if (online && external.error.isNotEmpty)
+              Text(external.error, style: TextStyle(color: palette.highRed)),
+            if (subscriptions.isNotEmpty) ...[
+              Text('已订阅日历', style: Theme.of(context).textTheme.titleLarge),
+              for (final item in subscriptions)
+                Card(
+                  key: ValueKey('subscription-${item.id}'),
+                  margin: const EdgeInsets.only(top: QhSpacing.sm),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: Icon(
+                          Symbols.calendar_month_rounded,
+                          color: colorFromHex(item.color),
+                        ),
+                        title: Text(item.name),
+                        subtitle: Text(
+                          '${item.kind == 'caldav' ? 'CalDAV' : 'ICS / WebCal'} · ${item.enabled ? '只读' : '已停用'}',
+                        ),
+                        trailing: online
+                            ? Switch(
+                                value: item.enabled,
+                                onChanged: busy
+                                    ? null
+                                    : (enabled) =>
+                                          _change(item, enabled: enabled),
+                              )
+                            : null,
+                      ),
+                      if (item.syncFailed)
+                        ListTile(
+                          title: Text(
+                            '服务器未能同步此订阅，请检查地址或授权',
+                            style: TextStyle(color: palette.highRed),
+                          ),
+                        ),
+                      for (final calendar in item.calendars)
+                        ListTile(
+                          dense: true,
+                          title: Text(calendar.name),
+                          trailing: Text(
+                            item.enabled && calendar.enabled ? '只读' : '已隐藏',
+                          ),
+                        ),
+                      if (online)
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: IconButton(
+                            tooltip: '删除日历',
+                            onPressed: busy ? null : () => _change(item),
+                            icon: const Icon(Symbols.delete_rounded),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ] else if (online &&
+                !busy &&
+                external.error.isEmpty &&
+                external.subscriptionsLoaded &&
+                unmatched.isEmpty)
+              QhEmptyState(
+                icon: Symbols.calendar_add_on_rounded,
+                title: '还没有订阅日历',
+                message: '支持 ICS、WebCal 和 CalDAV。',
+                action: FilledButton(
+                  onPressed: _add,
+                  child: const Text('添加订阅'),
+                ),
+              ),
+            if (unmatched.isNotEmpty) ...[
+              const SizedBox(height: QhSpacing.md),
+              Text(
+                '仅在日程缓存中找到的来源',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              for (final name in unmatched)
+                ListTile(
+                  title: Text(name),
+                  subtitle: const Text('未匹配到订阅，刷新后再查看'),
+                ),
+            ],
+            if (canRead && external.loadedAt != null)
+              Padding(
+                padding: const EdgeInsets.only(top: QhSpacing.md),
+                child: Text('已缓存 ${external.events.length} 条只读日程'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+bool _sameSession(SyncViewState a, SyncViewState b) =>
+    a.token == b.token &&
+    a.workspaceId == b.workspaceId &&
+    a.serverUrl == b.serverUrl &&
+    a.email == b.email;
+
+class _AddSubscription extends ConsumerStatefulWidget {
+  const _AddSubscription();
+  @override
+  ConsumerState<_AddSubscription> createState() => _AddSubscriptionState();
+}
+
+class _AddSubscriptionState extends ConsumerState<_AddSubscription> {
   final _name = TextEditingController();
   final _url = TextEditingController();
   final _username = TextEditingController();
@@ -36,8 +285,18 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
     super.dispose();
   }
 
+  late final SyncViewState _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = ref.read(syncControllerProvider);
+  }
+
   Future<void> _create() async {
-    if (_working) return;
+    if (_working || !_sameSession(_session, ref.read(syncControllerProvider))) {
+      return;
+    }
     if (_name.text.trim().isEmpty || _url.text.trim().isEmpty) {
       setState(() {
         _error = true;
@@ -48,7 +307,6 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
     setState(() {
       _working = true;
       _message = '';
-      _error = false;
     });
     try {
       await ref
@@ -57,267 +315,134 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
             kind: _kind,
             name: _name.text,
             url: _url.text,
-            username: _username.text,
-            password: _password.text,
+            username: _kind == 'caldav' ? _username.text : '',
+            password: _kind == 'caldav' ? _password.text : '',
           );
-      if (!mounted) return;
-      setState(() {
-        _working = false;
-        _message = '已添加并刷新日历';
-        _name.clear();
-        _url.clear();
-        _username.clear();
-        _password.clear();
-      });
-    } on Exception catch (error) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      Navigator.of(
+        context,
+      ).pop(_sameSession(_session, ref.read(syncControllerProvider)));
+    } on Exception {
       if (!mounted) return;
       setState(() {
         _working = false;
         _error = true;
-        _message = error.toString();
+        _message = '添加失败，请检查日历地址、账号和网络';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final sync = ref.watch(syncControllerProvider);
-    final external = ref.watch(externalEventsProvider);
     final palette = QhPalette.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text('外部日历'),
-        actions: [
-          if (sync.authenticated)
-            IconButton(
-              tooltip: '刷新外部日历',
-              onPressed: external.loading
-                  ? null
-                  : () => ref.read(externalEventsProvider.notifier).refresh(),
-              icon: const Icon(Symbols.refresh_rounded),
-            ),
-        ],
-      ),
-      body: !sync.authenticated
-          ? QhEmptyState(
-              icon: Symbols.calendar_add_on_rounded,
-              title: '需要同步会话',
-              message: '登录你的清辉服务端后才能添加外部日历。凭据由服务端加密保存，Flutter 不把日历密码写入本机数据库。',
-              action: FilledButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('返回日历'),
+    if (!_sameSession(_session, ref.watch(syncControllerProvider))) {
+      return SafeArea(
+        child: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('登录已变更，请重新添加'),
+        ),
+      );
+    }
+    return PopScope<bool>(
+      canPop: !_working,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            QhSpacing.md,
+            QhSpacing.md,
+            QhSpacing.md,
+            MediaQuery.viewInsetsOf(context).bottom + QhSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('添加只读日历', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: QhSpacing.xs),
+              Text(
+                '支持 ICS/WebCal 与 CalDAV。外部事件不会进入任务表、完成统计或任务同步。',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
               ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.md,
-                QhSpacing.xs,
-                QhSpacing.md,
-                QhSpacing.xxl,
+              const SizedBox(height: QhSpacing.md),
+              Wrap(
+                spacing: QhSpacing.xs,
+                children: [
+                  ChoiceChip(
+                    label: const Text('ICS / WebCal'),
+                    selected: _kind == 'ics',
+                    onSelected: (_) => setState(() => _kind = 'ics'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('CalDAV'),
+                    selected: _kind == 'caldav',
+                    onSelected: (_) => setState(() => _kind = 'caldav'),
+                  ),
+                ],
               ),
-              children: [
-                Text('添加只读日历', style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: QhSpacing.xs),
-                Text(
-                  '支持 ICS/WebCal 与 CalDAV。外部事件不会进入任务表、完成统计或任务同步。',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+              const SizedBox(height: QhSpacing.sm),
+              TextField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: '日历名称'),
+              ),
+              const SizedBox(height: QhSpacing.sm),
+              TextField(
+                controller: _url,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: '地址',
+                  hintText: _kind == 'ics'
+                      ? 'https://example.com/calendar.ics'
+                      : 'https://dav.example.com',
                 ),
-                const SizedBox(height: QhSpacing.md),
-                Wrap(
-                  spacing: QhSpacing.xs,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('ICS / WebCal'),
-                      selected: _kind == 'ics',
-                      onSelected: (_) => setState(() => _kind = 'ics'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('CalDAV'),
-                      selected: _kind == 'caldav',
-                      onSelected: (_) => setState(() => _kind = 'caldav'),
-                    ),
-                  ],
-                ),
+              ),
+              if (_kind == 'caldav') ...[
                 const SizedBox(height: QhSpacing.sm),
                 TextField(
-                  controller: _name,
-                  decoration: const InputDecoration(labelText: '日历名称'),
-                ),
-                const SizedBox(height: QhSpacing.sm),
-                TextField(
-                  controller: _url,
-                  keyboardType: TextInputType.url,
+                  controller: _username,
                   autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: '地址',
-                    hintText: _kind == 'ics'
-                        ? 'https://example.com/calendar.ics'
-                        : 'https://dav.example.com',
-                  ),
+                  decoration: const InputDecoration(labelText: '用户名'),
                 ),
-                if (_kind == 'caldav') ...[
-                  const SizedBox(height: QhSpacing.sm),
-                  TextField(
-                    controller: _username,
-                    autocorrect: false,
-                    decoration: const InputDecoration(labelText: '用户名'),
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  TextField(
-                    controller: _password,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: '应用专用密码'),
-                  ),
-                ],
-                const SizedBox(height: QhSpacing.md),
-                FilledButton.icon(
-                  onPressed: _working ? null : _create,
-                  icon: _working
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Symbols.add_rounded, size: 19),
-                  label: const Text('添加并刷新'),
-                ),
-                if (_message.isNotEmpty) ...[
-                  const SizedBox(height: QhSpacing.sm),
-                  Text(
-                    _message,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: _error ? palette.highRed : palette.green,
-                    ),
-                  ),
-                ],
-                if (external.error.isNotEmpty) ...[
-                  const SizedBox(height: QhSpacing.md),
-                  Text(
-                    external.error,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: palette.highRed),
-                  ),
-                ],
-                if (external.subscriptions.isNotEmpty) ...[
-                  const SizedBox(height: QhSpacing.lg),
-                  Text('已订阅日历', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: QhSpacing.xs),
-                  for (final subscription in external.subscriptions)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: colorFromHex(
-                            subscription.color,
-                          ).withValues(alpha: 0.18),
-                          child: Icon(
-                            subscription.kind == 'caldav'
-                                ? Symbols.event_available_rounded
-                                : Symbols.calendar_month_rounded,
-                            color: colorFromHex(subscription.color),
-                          ),
-                        ),
-                        title: Text(subscription.name),
-                        subtitle: Text(
-                          subscription.kind == 'caldav'
-                              ? 'CalDAV · 只读'
-                              : 'ICS / WebCal · 只读',
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Switch(
-                              value: subscription.enabled,
-                              onChanged: external.loading
-                                  ? null
-                                  : (value) {
-                                      ref
-                                          .read(externalEventsProvider.notifier)
-                                          .setEnabled(subscription.id, value)
-                                          .catchError((Object error) {
-                                            if (mounted) {
-                                              setState(() {
-                                                _error = true;
-                                                _message = error.toString();
-                                              });
-                                            }
-                                          });
-                                    },
-                            ),
-                            IconButton(
-                              tooltip: '删除日历',
-                              onPressed: external.loading
-                                  ? null
-                                  : () => _deleteSubscription(subscription),
-                              icon: const Icon(Symbols.delete_rounded),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-                const SizedBox(height: QhSpacing.lg),
-                Text(
-                  external.loadedAt == null
-                      ? '尚未读取外部日程'
-                      : '已读取 ${external.events.length} 条只读日程 · '
-                            '${external.loadedAt!.hour.toString().padLeft(2, '0')}:'
-                            '${external.loadedAt!.minute.toString().padLeft(2, '0')}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                const SizedBox(height: QhSpacing.sm),
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: '应用专用密码'),
                 ),
               ],
-            ),
-    );
-  }
+              const SizedBox(height: QhSpacing.md),
+              FilledButton.icon(
+                onPressed: _working ? null : _create,
+                icon: _working
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Symbols.add_rounded, size: 19),
+                label: const Text('添加并刷新'),
+              ),
+              if (_message.isNotEmpty) ...[
+                const SizedBox(height: QhSpacing.sm),
+                Text(
+                  _message,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: _error ? palette.highRed : palette.green,
+                  ),
+                ),
+              ],
 
-  Future<void> _deleteSubscription(
-    ExternalCalendarSubscription subscription,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('删除外部日历'),
-        content: Text('将删除“${subscription.name}”及其服务端只读缓存。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+              TextButton(
+                onPressed: _working ? null : () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
+        ),
       ),
     );
-    if (confirmed != true || !mounted) return;
-    setState(() {
-      _working = true;
-      _error = false;
-      _message = '';
-    });
-    try {
-      await ref
-          .read(externalEventsProvider.notifier)
-          .deleteSubscription(subscription.id);
-      if (!mounted) return;
-      setState(() {
-        _working = false;
-        _message = '已删除外部日历';
-      });
-    } on Exception catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _working = false;
-        _error = true;
-        _message = error.toString();
-      });
-    }
   }
 }

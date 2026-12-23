@@ -206,6 +206,16 @@ void main() {
       runtimes: runtimes,
     );
 
+    tester.view.padding = const FakeViewPadding(top: 32);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpAndSettle();
+    final top = find.byKey(const ValueKey('shell-top-inset'));
+    final palette = QhPalette.of(tester.element(find.byType(AssistantPage)));
+    expect(tester.widget<ColoredBox>(top).color, palette.canvas);
+    expect(
+      tester.getTopLeft(find.byTooltip('助手更多操作')).dy,
+      greaterThanOrEqualTo(32),
+    );
     expect(find.text('今天未完成'), findsOneWidget);
     expect(find.text('规划今天'), findsOneWidget);
     expect(find.text('本周回顾'), findsOneWidget);
@@ -219,6 +229,18 @@ void main() {
 
     await tester.tap(find.byTooltip('助手更多操作'));
     await tester.pumpAndSettle();
+    final menu = find
+        .ancestor(of: find.text('工具管理'), matching: find.byType(Material))
+        .last;
+    expect(tester.widget<Material>(menu).color, palette.surface);
+    expect(
+      tester.getTopLeft(menu).dy,
+      greaterThan(
+        tester
+            .getCenter(find.byTooltip('助手更多操作', skipOffstage: false).first)
+            .dy,
+      ),
+    );
     expect(find.text('自定义提示词管理'), findsOneWidget);
     expect(find.text('自定义系统提示词'), findsOneWidget);
     await tester.tap(find.text('自定义提示词管理'));

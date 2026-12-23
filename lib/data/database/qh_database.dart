@@ -39,7 +39,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 13;
+  static const schemaVersion = 14;
 
   final Database raw;
   final String location;
@@ -95,6 +95,20 @@ class QhDatabase {
       }
       if (current < 13) {
         _migrateToVersionThirteen();
+      }
+      if (current < 14) {
+        // v13 keeps the parent only. A feed may have zero children, including
+        // while offline before its first successful metadata refresh.
+        _ensureColumn(
+          'external_calendar_subscriptions',
+          'sync_failed',
+          'INTEGER NOT NULL DEFAULT 0',
+        );
+        _ensureColumn(
+          'external_calendar_subscriptions',
+          'calendars_json',
+          "TEXT NOT NULL DEFAULT '[]'",
+        );
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });

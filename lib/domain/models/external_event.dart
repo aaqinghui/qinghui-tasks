@@ -52,6 +52,19 @@ class ExternalEvent {
   }
 }
 
+/// A read-only child of a subscription, including calendars without events.
+class ExternalCalendarSource {
+  const ExternalCalendarSource({
+    required this.id,
+    required this.name,
+    required this.enabled,
+  });
+  final String id;
+  final String name;
+  final bool enabled;
+}
+
+/// Parent subscription metadata. Empty [calendars] is valid for legacy feeds.
 class ExternalCalendarSubscription {
   const ExternalCalendarSubscription({
     required this.id,
@@ -59,8 +72,15 @@ class ExternalCalendarSubscription {
     required this.name,
     required this.color,
     required this.enabled,
+    this.calendars = const [],
+    this.hasCalendarList = true,
+    this.syncFailed = false,
   });
 
+  /// Absent lists on older servers cannot establish that a child was removed.
+  final bool hasCalendarList;
+  final bool syncFailed;
+  final List<ExternalCalendarSource> calendars;
   final String id;
   final String kind;
   final String name;
