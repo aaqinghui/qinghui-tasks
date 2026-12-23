@@ -104,12 +104,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
     final online = sync.authenticated;
     // Tokens are deliberately process-only. The local database is bound to
     // one workspace. Never offer management controls for an offline snapshot.
-    final bound =
-        sync.syncState.workspaceId.isNotEmpty &&
-        sync.syncState.serverUrl.isNotEmpty &&
-        sync.serverUrl == sync.syncState.serverUrl &&
-        sync.email.isNotEmpty;
-    final canRead = online || bound;
+    final canRead = external.cacheReadable;
     final busy = _working || external.loading;
     final subscriptions = canRead
         ? external.subscriptions
@@ -155,7 +150,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
-                  bound && (subscriptions.isNotEmpty || unmatched.isNotEmpty)
+                  canRead && (subscriptions.isNotEmpty || unmatched.isNotEmpty)
                       ? '正在查看本机只读缓存'
                       : '登录后查看和管理订阅',
                 ),

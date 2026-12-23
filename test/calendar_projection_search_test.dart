@@ -25,7 +25,14 @@ Future<void> _pumpApp(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  SharedPreferences.setMockInitialValues(initialValues);
+  TaskRepository(
+    database,
+  ).configureSync(serverUrl: 'https://tasks.example.com', workspaceId: 'ws1');
+  SharedPreferences.setMockInitialValues({
+    'sync.server_url': 'https://tasks.example.com',
+    'sync.email': 'user@example.com',
+    ...initialValues,
+  });
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(

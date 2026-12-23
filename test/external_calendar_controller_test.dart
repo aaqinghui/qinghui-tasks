@@ -443,6 +443,44 @@ void main() {
     expect(setup.container.read(externalEventsProvider).events, isEmpty);
   });
 
+  test('unbound workspace hides cached external calendar data', () async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final setup = await _setup(
+      database: database,
+      client: _ControlledExternalClient(),
+    );
+    addTearDown(setup.container.dispose);
+    setup.container.read(syncControllerProvider);
+    setup.sync.setSession(token: null, workspaceId: '');
+    final day = DateTime(2026, 12, 23);
+    ExternalCalendarRepository(database).replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 's',
+          kind: 'ics',
+          name: '旧订阅',
+          color: '#5479D4',
+          enabled: true,
+        ),
+      ],
+      events: [
+        ExternalEvent(
+          id: 'cached',
+          subscriptionId: 's',
+          calendarName: '工作',
+          title: '离线日程',
+          startDate: day,
+          endDate: day,
+        ),
+      ],
+    );
+    final state = setup.container.read(externalEventsProvider);
+    expect(state.cacheReadable, isFalse);
+    expect(state.events, isEmpty);
+    expect(state.subscriptions, isEmpty);
+  });
+
   test('external fetch 401 expires the sync session', () async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

@@ -1,9 +1,10 @@
-// Maps GET /v1/external-calendars to the safe subset used by the local cache.
-// Server responses may contain private URLs and usernames. Persist only the
-// child identifiers, display names and switches from server/internal/httpapi/external.go.
+// Validates GET /v1/external-calendars and /v1/external-events into the safe
+// subset used by the local cache. Responses may contain private URLs/usernames,
+// so only allowlisted identifiers, names, colors and switches are persisted.
 import 'dart:convert';
 
 import '../../domain/models/external_event.dart';
+import '../../domain/services/local_date.dart';
 import 'sync_protocol.dart';
 
 const _invalid = SyncApiException('订阅列表格式异常，请稍后重新刷新');
@@ -74,4 +75,76 @@ List<ExternalCalendarSource> decodeCalendarSources(String raw) {
   } on SyncApiException {
     return const [];
   }
+}
+
+const _invalidEvent = SyncApiException('外部日程数据格式异常');
+
+bool _bool(Object? value, bool fallback) {
+  if (value == null) return fallback;
+  if (value is! bool) throw _invalidEvent;
+  return value;
+}
+
+String? _optionalString(Object? value) {
+  if (value == null) return null;
+  if (value is! String) throw _invalidEvent;
+  return value;
+}
+
+int? _timeMinutes(Object? value) {
+  if (value == null) return null;
+  if (value is! String) throw _invalidEvent;
+  if (value.isEmpty) return null;
+  final parts = value.split(':');
+  if (parts.length < 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+  return hour * 60 + minute;
+}
+
+/// Parses `GET /v1/external-events` for the read-only cache. Entries without a
+/// stable id or valid start date are skipped like the Android client; a wrong
+/// field type rejects the whole response so it cannot replace valid cache.
+List<ExternalEvent> parseExternalEvents(Object? values) {
+  if (values is! List) throw _invalidEvent;
+  final events = <ExternalEvent>[];
+  for (final value in values) {
+    if (value is! Map) throw _invalidEvent;
+    final data = Map<String, dynamic>.from(value);
+    final id = _optionalString(data['id']);
+    if (id == null || id.trim().isEmpty) continue;
+    final start = parseIsoDate(_optionalString(data['startDate']));
+    if (start == null) continue;
+    final end = parseIsoDate(_optionalString(data['endDate'])) ?? start;
+    final calendarName =
+        _optionalString(data['calendarName']) ??
+        _optionalString(data['sourceName']) ??
+        '外部日历';
+    events.add(
+      ExternalEvent(
+        id: id,
+        subscriptionId: _optionalString(data['subscriptionId']) ?? '',
+        calendarId: _optionalString(data['calendarId']) ?? '',
+        calendarName: calendarName.trim().isEmpty ? '外部日历' : calendarName,
+        uid: _optionalString(data['uid']) ?? '',
+        recurrenceId: _optionalString(data['recurrenceId']) ?? '',
+        title: _optionalString(data['title']) ?? '未命名日程',
+        startDate: start,
+        endDate: end.isBefore(start) ? start : end,
+        startTimeMinutes: _timeMinutes(data['startTime']),
+        endTimeMinutes: _timeMinutes(data['endTime']),
+        allDay: _bool(data['allDay'], true),
+        color: _optionalString(data['calendarColor']) ?? '#7B6DD8',
+        location: _optionalString(data['location']) ?? '',
+        description: _optionalString(data['description']) ?? '',
+        timezone: _optionalString(data['timezone']) ?? '',
+        status: _optionalString(data['status']) ?? '',
+        url: _optionalString(data['url']) ?? '',
+        sourceName: _optionalString(data['sourceName']) ?? '',
+        recurring: _bool(data['recurring'], false),
+      ),
+    );
+  }
+  return events;
 }

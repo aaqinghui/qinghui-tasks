@@ -25,7 +25,16 @@ Future<void> _pumpApp(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  SharedPreferences.setMockInitialValues(initialValues);
+  // Cached external calendars are readable only for a database whose saved
+  // server identity still matches its workspace binding.
+  TaskRepository(
+    database,
+  ).configureSync(serverUrl: 'https://tasks.example.com', workspaceId: 'ws1');
+  SharedPreferences.setMockInitialValues({
+    'sync.server_url': 'https://tasks.example.com',
+    'sync.email': 'user@example.com',
+    ...initialValues,
+  });
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(

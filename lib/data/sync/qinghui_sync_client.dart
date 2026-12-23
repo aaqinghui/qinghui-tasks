@@ -504,43 +504,7 @@ class QinghuiSyncClient {
       token: token,
       deviceId: deviceId,
     );
-    final values = response['events'];
-    if (values is! List) throw const SyncApiException('外部日程数据格式异常');
-    final events = <ExternalEvent>[];
-    for (final value in values.whereType<Map>()) {
-      final data = Map<String, dynamic>.from(value);
-      final start = parseIsoDate(data['startDate'] as String?);
-      if (start == null) continue;
-      final end = parseIsoDate(data['endDate'] as String?) ?? start;
-      events.add(
-        ExternalEvent(
-          id: data['id'] as String? ?? '',
-          subscriptionId: data['subscriptionId'] as String? ?? '',
-          calendarId: data['calendarId'] as String? ?? '',
-          calendarName:
-              data['calendarName'] as String? ??
-              data['sourceName'] as String? ??
-              '外部日历',
-          uid: data['uid'] as String? ?? '',
-          recurrenceId: data['recurrenceId'] as String? ?? '',
-          title: data['title'] as String? ?? '未命名日程',
-          startDate: start,
-          endDate: end.isBefore(start) ? start : end,
-          startTimeMinutes: _timeMinutes(data['startTime']),
-          endTimeMinutes: _timeMinutes(data['endTime']),
-          allDay: data['allDay'] != false,
-          color: data['calendarColor'] as String? ?? '#7B6DD8',
-          location: data['location'] as String? ?? '',
-          description: data['description'] as String? ?? '',
-          timezone: data['timezone'] as String? ?? '',
-          status: data['status'] as String? ?? '',
-          url: data['url'] as String? ?? '',
-          sourceName: data['sourceName'] as String? ?? '',
-          recurring: data['recurring'] == true,
-        ),
-      );
-    }
-    return events;
+    return parseExternalEvents(response['events']);
   }
 
   Future<Map<String, dynamic>> _post(
@@ -731,16 +695,6 @@ class QinghuiSyncClient {
     } on Exception catch (error) {
       throw SyncApiException('更新外部日历失败：$error');
     }
-  }
-
-  static int? _timeMinutes(Object? value) {
-    if (value is! String || value.isEmpty) return null;
-    final parts = value.split(':');
-    if (parts.length < 2) return null;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return null;
-    return hour * 60 + minute;
   }
 
   List<String>? _strictStringList(Object? value) {

@@ -47,6 +47,7 @@ class ExternalEventsState {
     this.subscriptions = const [],
     this.loading = false,
     this.subscriptionsLoaded = false,
+    this.cacheReadable = false,
     this.error = '',
     this.loadedAt,
   });
@@ -55,6 +56,10 @@ class ExternalEventsState {
   final List<ExternalCalendarSubscription> subscriptions;
   final bool loading;
   final bool subscriptionsLoaded;
+
+  /// True when the live session or the persisted workspace binding proves
+  /// this database belongs to the signed-in or previously bound account.
+  final bool cacheReadable;
   final String error;
   final DateTime? loadedAt;
 
@@ -63,6 +68,7 @@ class ExternalEventsState {
     List<ExternalCalendarSubscription>? subscriptions,
     bool? loading,
     bool? subscriptionsLoaded,
+    bool? cacheReadable,
     String? error,
     DateTime? loadedAt,
   }) {
@@ -71,6 +77,7 @@ class ExternalEventsState {
       subscriptions: subscriptions ?? this.subscriptions,
       loading: loading ?? this.loading,
       subscriptionsLoaded: subscriptionsLoaded ?? this.subscriptionsLoaded,
+      cacheReadable: cacheReadable ?? this.cacheReadable,
       error: error ?? this.error,
       loadedAt: loadedAt ?? this.loadedAt,
     );
@@ -99,6 +106,8 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
           workspaceId: sync.authenticated
               ? sync.workspaceId
               : sync.syncState.workspaceId,
+          boundServerUrl: sync.syncState.serverUrl,
+          boundWorkspaceId: sync.syncState.workspaceId,
           token: sync.token,
         ),
       ),
@@ -128,6 +137,15 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       cache.setSyncing(false);
     }
     final active = sync.authenticated;
+    // The HTTP token is process-only, so a cold start is unauthenticated.
+    // Read the disk cache only when the saved identity still matches the
+    // database binding; otherwise stale data could belong to another workspace.
+    final bound =
+        sync.boundWorkspaceId.isNotEmpty &&
+        sync.boundServerUrl.isNotEmpty &&
+        sync.serverUrl == sync.boundServerUrl &&
+        sync.email.isNotEmpty;
+    final cacheReadable = active || bound;
     final cachedEvents = cache.events();
     final cachedSubscriptions = cache.subscriptions();
     final cachedAt = cache.cachedAt();
@@ -139,13 +157,17 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
       });
     }
     return ExternalEventsState(
-      events: cachedEvents,
-      subscriptions: cachedSubscriptions,
-      loadedAt: cachedAt,
+      events: cacheReadable ? cachedEvents : const [],
+      subscriptions: cacheReadable ? cachedSubscriptions : const [],
+      loadedAt: cacheReadable ? cachedAt : null,
       subscriptionsLoaded:
-          cachedSubscriptions.isNotEmpty || cache.coverage() != null,
+          cacheReadable &&
+          (cachedSubscriptions.isNotEmpty || cache.coverage() != null),
+      cacheReadable: cacheReadable,
       loading: active,
-      error: active || cachedEvents.isNotEmpty ? '' : '登录同步账号后可读取外部日历',
+      error: active || (cacheReadable && cachedEvents.isNotEmpty)
+          ? ''
+          : '登录同步账号后可读取外部日历',
     );
   }
 
@@ -278,6 +300,7 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
         subscriptions: subscriptions,
         loadedAt: DateTime.now(),
         subscriptionsLoaded: true,
+        cacheReadable: true,
       );
     } on SyncApiException catch (error) {
       if (!ref.mounted || generation != _generation) return;

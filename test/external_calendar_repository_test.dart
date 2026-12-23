@@ -116,6 +116,46 @@ void main() {
     expect(repo.coverage(), isNull);
   });
 
+  test('explicit child list prunes events unknown to a v13 cache', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repo = ExternalCalendarRepository(database);
+    final today = DateTime(2026, 12, 23);
+    ExternalCalendarSubscription parent(
+      List<ExternalCalendarSource> children,
+    ) => ExternalCalendarSubscription(
+      id: 'a',
+      kind: 'caldav',
+      name: '团队',
+      color: '#5479D4',
+      enabled: true,
+      calendars: children,
+    );
+    repo.replaceCache(
+      subscriptions: [parent(const [])],
+      events: [
+        ExternalEvent(
+          id: 'legacy',
+          subscriptionId: 'a',
+          calendarId: 'gone',
+          calendarName: '归档',
+          title: '旧日程',
+          startDate: today,
+          endDate: today,
+        ),
+      ],
+      coverageFrom: today,
+      coverageTo: today,
+    );
+    repo.replaceSubscriptions([
+      parent(const [
+        ExternalCalendarSource(id: 'keep', name: '工作', enabled: true),
+      ]),
+    ]);
+    expect(repo.events(), isEmpty);
+    expect(repo.coverage(), isNull);
+  });
+
   test('persists the fetched coverage window for cache-miss decisions', () {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

@@ -133,9 +133,6 @@ class ExternalCalendarRepository {
   /// or disabled feeds must disappear offline even if the next request fails.
   void replaceSubscriptions(List<ExternalCalendarSubscription> subscriptions) {
     _database.transaction(() {
-      final previous = {
-        for (final item in this.subscriptions()) item.id: item.calendars,
-      };
       _writeSubscriptions(
         subscriptions,
         DateTime.now().toUtc().millisecondsSinceEpoch,
@@ -146,21 +143,24 @@ class ExternalCalendarRepository {
       ''');
       for (final parent in subscriptions) {
         if (!parent.hasCalendarList) continue;
-        final visible = {
+        // An explicit server list is authoritative, including after a v13
+        // upgrade where the previous child metadata was not cached. Drop rows
+        // for removed, disabled or unknown children before a refresh can fail.
+        final visible = [
           for (final child in parent.calendars)
             if (child.enabled) child.id,
-        };
-        final removed = {
-          for (final child
-              in previous[parent.id] ?? const <ExternalCalendarSource>[])
-            if (!visible.contains(child.id)) child.id,
-          for (final child in parent.calendars)
-            if (!child.enabled) child.id,
-        };
-        for (final childId in removed) {
+        ];
+        if (visible.isEmpty) {
           _db.execute(
-            'DELETE FROM external_events_cache WHERE subscription_id = ? AND calendar_id = ?',
-            [parent.id, childId],
+            'DELETE FROM external_events_cache WHERE subscription_id = ?',
+            [parent.id],
+          );
+        } else {
+          final placeholders = List.filled(visible.length, '?').join(', ');
+          _db.execute(
+            'DELETE FROM external_events_cache WHERE subscription_id = ? '
+            'AND calendar_id NOT IN ($placeholders)',
+            [parent.id, ...visible],
           );
         }
       }
