@@ -388,6 +388,7 @@ void main() {
       final client = _ControlledExternalClient();
       final setup = await _setup(database: database, client: client);
       addTearDown(setup.container.dispose);
+      setup.container.read(syncControllerProvider);
       setup.sync.setSession(token: null);
       final day = DateTime(2026, 12, 23);
       ExternalCalendarRepository(database).replaceCache(

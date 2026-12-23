@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +63,11 @@ void main() {
     await tester.tap(trigger);
     await tester.pumpAndSettle();
     final display = find.byKey(const ValueKey('calendar-view-display-menu'));
+    // Material menus keep an 8px inset from the screen edge, while the trailing
+    // AppBar action sits 4px from it; the menu aligns to that safe boundary.
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final expectedRight = math.min(button.right, screenWidth - 8);
     for (final item in [
       display,
       find.byKey(const ValueKey('calendar-display-back')),
@@ -68,7 +75,7 @@ void main() {
       final surface = tester.getRect(
         find.ancestor(of: item, matching: find.byType(Material)).last,
       );
-      expect(surface.right, closeTo(button.right, 1));
+      expect(surface.right, closeTo(expectedRight, 1));
       expect(surface.top, greaterThanOrEqualTo(button.bottom));
       if (item == display) {
         await tester.tap(item);

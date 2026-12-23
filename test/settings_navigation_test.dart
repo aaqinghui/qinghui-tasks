@@ -81,6 +81,10 @@ void main() {
     expect(find.text('已隐藏'), findsOneWidget);
     expect(find.byTooltip('删除日历'), findsNothing);
     expect(find.byType(TextField), findsNothing);
+    // The router is shared by the test process; leave it at the root route.
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(_bottomTab('我的'), findsOneWidget);
   });
 
   testWidgets('任务切换到助手时旧指示器立即清除', (tester) async {

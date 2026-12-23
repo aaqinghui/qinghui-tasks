@@ -83,8 +83,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   bool _adjustSchedule = false;
   List<ExternalEvent> _events = const [];
   final _timelineController = ScrollController();
-  late final CalendarDrawerBlockController _drawerBlockController;
-  late final CalendarExpandedActiveController _expandedActiveController;
   String? _lastSavedCalendarState;
   String? _lastExternalRangeKey;
   final Expando<String> _projectedListKeys = Expando<String>();
@@ -108,10 +106,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   @override
   void initState() {
     super.initState();
-    _drawerBlockController = ref.read(calendarDrawerBlockedProvider.notifier);
-    _expandedActiveController = ref.read(
-      calendarExpandedActiveProvider.notifier,
-    );
     final preferences = ref.read(sharedPreferencesProvider);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -137,8 +131,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     _cancelCalendarSearchTimer();
     _timelineController.dispose();
     _searchController.dispose();
-    _drawerBlockController.setBlocked(false);
-    _expandedActiveController.setActive(false);
+    // Drawer-block and expanded flags live in the provider scope. Writing them
+    // while unmounting trips Riverpod's lifecycle assertion, and a rebuilt
+    // CalendarPage publishes fresh values from its first build instead.
     super.dispose();
   }
 
