@@ -6,7 +6,7 @@
 - `.mcp.json` 为支持通用 MCP 配置的客户端提供同一入口。
 - `.agents/skills/` 保存项目工作流：
   - `qinghui-flutter-implementation`：读契约、落代码、跑门禁。
-  - `qinghui-ui-parity`：从 Android 入口追到状态和返回。
+  - `qinghui-ui-parity`：从 Android 行为追到状态与返回，按 token 和组件选型原则实现 Flutter 视觉。
   - `qinghui-review-gate`：功能收口前做只读反查。
 - `scripts/bootstrap.sh` 获取锁定依赖，可选运行 `dart run tool/generate_design.dart`；`scripts/check.sh` 运行生成物检查、格式、分析和测试。
 - 共享规则生成：`tool/generate_control_policy.dart`（控制策略）、`tool/generate_interaction_rules.dart`（142 项交互规则）和设计/农历生成器都必须通过 `--check`；测试完整性、隐私、文件预算和注释另有独立脚本。

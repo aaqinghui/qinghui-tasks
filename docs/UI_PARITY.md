@@ -1,15 +1,15 @@
-# Android 视觉与交互参照
+# Android 交互参照与 Flutter 界面规范
 
-## 来源优先级
+## 参照优先级
 
-1. Android 当前生产调用路径和用户可见结果。
-2. `design/layout-v2.json`、`design/tokens.json`、`design/parity/*.json`。
-3. Android 合法视觉基线截图与上游项目的 Widget/UI 测试。
-4. 上游 HarmonyOS/iOS 实现只作差异参考，不覆盖 Android 默认行为。
+1. Android 当前生产调用路径定义功能与行为：入口、信息层级、文案、操作结果、取消、返回和状态恢复。
+2. 视觉沿用本项目产品决策：Material 3 主题、`design/tokens.json` 与在用的成熟组件，不要求复刻旧原生控件的形状、尺寸或动效时长；允许按产品决定更新外观。
+3. `design/layout-v2.json`、`design/tokens.json`、`design/parity/*.json` 是品牌与共享交互契约。
+4. Android 合法视觉基线截图与上游 Widget/UI 测试用于核对历史行为和信息完整性，不作为像素模板；上游 HarmonyOS/iOS 实现只作差异参考。
 
 上游截图可在其仓库的 `app/build/visual/actual/` 查看；不提交个人数据或新截图到本仓库。
 
-## 当前视觉特征
+## 视觉特征（品牌方向参考）
 
 - 画布为浅灰蓝 `#F7F8FB`，内容块为白色圆角卡片，正文深墨色，次要信息灰蓝。
 - 主色为清辉蓝 `#4D6EF5`，完成和标签使用绿色，重要度使用红色，提醒和计划使用蓝/橙色语义。
@@ -21,14 +21,14 @@
 
 ## 组件策略
 
-使用 Flutter Material 3 的 `Scaffold`、`NavigationBar`、`TextButton`、`IconButton`、`TextField`、`MenuAnchor`、`BottomSheet`、`SnackBar`、`Checkbox`、日期选择基础等。通过 `ThemeData`、`ThemeExtension` 和少量语义包装统一清辉外观。只有以下情况自建绘制或手势：
+选型按固定顺序进行：先查 Flutter SDK 与项目已有依赖，再用 `ThemeData`、`ThemeExtension` 与组件参数组合；确有缺口时才评估成熟开源组件。`Scaffold`、`NavigationBar`、`showMenu`、`MenuAnchor`、`PopupMenuThemeData`、`ListTile`、`BottomSheet` 等官方组件已覆盖的菜单、导航、列表和弹层不再另套一层 Qh 封装。只有以下情况自建绘制或手势：
 
-- 设计契约要求 Android 当前连续拖拽、侧栏、月历或卡片动效，平台组件无法表达；
-- 需要保持精确的紧凑布局和信息密度；
+- 平台组件无法表达已有的连续拖拽、侧栏、月历或卡片动效；
+- 需要保持契约规定的紧凑布局和信息密度；
 - 需要共享手势冲突、撤销反馈或无障碍语义。
 
-组件库必须兼容最低 Flutter/Dart 版本，不能在 Android/iOS 引入鸿蒙专用分叉实现。
+引入开源组件前须固定版本、核对许可证与传递依赖、在官方与鸿蒙 CPF 两套 SDK 上通过编译验证，不能用默认外观覆盖品牌 token。候选库与实测结论见 [Flutter 体验修复与组件选型执行书](FLUTTER_EXPERIENCE_PLAN.md) 的「组件选型与自建边界」和「现成组件的实测证据」；TDesign 1.1.2 目前仅为设置行与空态的备选，不在本批引入。
 
 ## 对比方法
 
-比较同一数据、日期、视口、主题和字号：先检查信息层级、排布、触达位置、文案和状态转换，再检查颜色/间距。Flutter 与 Compose 的字体栅格不完全一致，不要求宿主像素逐点相同；未经并排检查不宣称视觉一致。
+比较同一数据、日期、视口、主题和字号：先检查入口、信息层级、主要动作、取消/返回和状态转换，再检查浅深色、200% 字号、安全区与颜色间距。Flutter 与旧端不必逐像素相同；未经实际检查不宣称行为或视觉通过。
