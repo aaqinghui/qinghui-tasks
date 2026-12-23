@@ -1,4 +1,6 @@
 // Conversation, approval and rendered tool-result message contracts.
+// Runtime v2 embeds results per call. Older archives only expose the bounded
+// results list. Never correlate calls across snapshots or conversations.
 import 'dart:convert';
 
 import 'agent_tool_catalog.dart';
@@ -109,24 +111,28 @@ class AgentTaskResultView {
   final bool readOnly;
   final String sourceName;
 
-  static AgentTaskResultView? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'] as String? ?? '';
-    if (id.isEmpty) return null;
+  static AgentTaskResultView? fromJson(Object? raw, {bool deleted = false}) {
+    if (raw is! Map && !deleted) return null;
+    final data = raw is Map ? raw : const {};
+    final id = data['id'] as String? ?? '';
+    if (id.isEmpty && !deleted && (data['title'] as String? ?? '').isEmpty) {
+      return null;
+    }
     return AgentTaskResultView(
       taskId: id,
-      title: raw['title'] as String? ?? '',
-      dueDate: raw['dueDate'] as String? ?? '',
-      dueTime: raw['dueTime'] as String? ?? '',
-      projectId: raw['projectId'] as String? ?? '',
-      completed: raw['completed'] == true,
-      deleted: raw['deleted'] == true,
-      readOnly: raw['readOnly'] == true,
-      sourceName: raw['sourceName'] as String? ?? '',
+      title: data['title'] as String? ?? '',
+      dueDate: data['dueDate'] as String? ?? '',
+      dueTime: data['dueTime'] as String? ?? '',
+      projectId: data['projectId'] as String? ?? '',
+      completed: data['completed'] == true,
+      deleted: deleted || data['deleted'] == true,
+      readOnly: data['readOnly'] == true,
+      sourceName: data['sourceName'] as String? ?? '',
     );
   }
 }
 
+/// Read-only tool presentation. A result without a task still ends approval.
 class AgentToolCallView {
   const AgentToolCallView({
     required this.callId,
@@ -136,6 +142,8 @@ class AgentToolCallView {
     this.resultSummary = '',
     this.error = '',
     this.taskResult,
+    this.hasResult = false,
+    this.restoring = false,
   });
 
   final String callId;
@@ -145,33 +153,61 @@ class AgentToolCallView {
   final String resultSummary;
   final String error;
   final AgentTaskResultView? taskResult;
+  final bool hasResult;
+  final bool restoring;
+
+  String get label => name == 'task_complete'
+      ? (restoring ? '恢复任务' : '完成任务')
+      : AgentToolCatalog.labelOf(name);
 
   static List<AgentToolCallView> fromList(
     Object? raw, {
-    Map<String, AgentTaskResultView> resultsByCallId = const {},
+    Map<String, Map> resultsByCallId = const {},
   }) {
     if (raw is! List) return const [];
-    return [
-      for (final value in raw.whereType<Map>())
+    final calls = <AgentToolCallView>[];
+    for (final value in raw.whereType<Map>()) {
+      final id = value['callId'] as String? ?? '';
+      final name = value['name'] as String? ?? '';
+      if (id.isEmpty || name.isEmpty) continue;
+      // Top-level results only retain the last 20 business cards.
+      final nested = value['result'];
+      final result = nested is Map ? nested : resultsByCallId[id];
+      final args = value['arguments'];
+      final status = value['status'] as String? ?? 'unknown';
+      calls.add(
         AgentToolCallView(
-          callId: value['callId'] as String? ?? '',
-          name: value['name'] as String? ?? '',
-          status: value['status'] as String? ?? 'unknown',
+          callId: id,
+          name: name,
+          status: result?['rejected'] == true || status == 'rejected'
+              ? 'rejected'
+              : result?['isError'] == true
+              ? 'failed'
+              : status,
           inputSummary: value['inputSummary'] as String? ?? '',
           resultSummary: value['resultSummary'] as String? ?? '',
           error: value['error'] as String? ?? '',
-          taskResult: resultsByCallId[value['callId'] as String? ?? ''],
+          hasResult: result != null,
+          restoring: args is Map && args['completed'] == false,
+          taskResult: AgentTaskResultView.fromJson(
+            result?['task'],
+            deleted: result?['deleted'] == true,
+          ),
         ),
-    ].where((call) => call.callId.isNotEmpty && call.name.isNotEmpty).toList();
+      );
+    }
+    return calls;
   }
 }
 
+/// One user or assistant message. Missing thinking durations stay absent.
 class AgentChatMessage {
   const AgentChatMessage({
     required this.id,
     required this.user,
     required this.text,
     this.thinking = '',
+    this.thinkingSeconds,
     this.toolCalls = const [],
   });
 
@@ -179,6 +215,15 @@ class AgentChatMessage {
   final bool user;
   final String text;
   final String thinking;
+  final int? thinkingSeconds;
+
+  static int? _seconds(Map value) {
+    final ms = value['thinkingMs'];
+    if (ms is num && ms > 0) return ms < 1000 ? 1 : ms ~/ 1000;
+    final seconds = value['thinkingSeconds'];
+    return seconds is num && seconds >= 1 ? seconds.toInt() : null;
+  }
+
   final List<AgentToolCallView> toolCalls;
 
   static List<AgentChatMessage> fromSnapshot(Map<String, dynamic> snapshot) {
@@ -212,6 +257,7 @@ class AgentChatMessage {
           user: false,
           text: text,
           thinking: thinking,
+          thinkingSeconds: _seconds(value),
           toolCalls: tools,
         ),
       );
@@ -240,18 +286,17 @@ class AgentChatMessage {
       user: false,
       text: text,
       thinking: thinking,
+      thinkingSeconds: _seconds(value),
       toolCalls: tools,
     );
   }
 
-  static Map<String, AgentTaskResultView> _resultsByCallId(Object? raw) {
+  static Map<String, Map> _resultsByCallId(Object? raw) {
     if (raw is! List) return const {};
-    final result = <String, AgentTaskResultView>{};
+    final result = <String, Map>{};
     for (final value in raw.whereType<Map>()) {
       final callId = value['callId'] as String? ?? '';
-      final task = AgentTaskResultView.fromJson(value['task']);
-      if (callId.isEmpty || task == null) continue;
-      result[callId] = task;
+      if (callId.isNotEmpty) result[callId] = value;
     }
     return result;
   }

@@ -338,6 +338,17 @@ class AgentHostController extends Notifier<AgentHostState> {
 
   Future<bool> clearApiKey() => _implClearApiKey();
 
+  /// Mirrors session gates for the composer. The command still rechecks after
+  /// startup because the workspace or active conversation may have changed.
+  bool get canSubmitMessage =>
+      state.ready &&
+      !_awaitingFreshConversation &&
+      _openingConversationId == null &&
+      (state.conversationId.isEmpty || state.agentReady) &&
+      (!state.showingArchivedSnapshot ||
+          (_runtimeConversationId.isNotEmpty &&
+              _runtimeConversationId != state.conversationId));
+
   Future<void> send(String text) => _implSend(text);
 
   Future<void> stop() => _implStop();

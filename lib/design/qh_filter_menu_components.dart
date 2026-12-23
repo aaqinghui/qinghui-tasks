@@ -249,6 +249,9 @@ class QhMenuButton<T> extends StatelessWidget {
     if (!bottom) {
       return PopupMenuButton<T>(
         key: key,
+        // The SDK's staggered reveal and reverse hold make small action
+        // menus feel unresponsive, especially while switching overlays.
+        popUpAnimationStyle: AnimationStyle.noAnimation,
         position: position,
         tooltip: tooltip,
         padding: padding ?? const EdgeInsets.all(8),

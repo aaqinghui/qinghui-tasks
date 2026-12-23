@@ -632,3 +632,44 @@ List<Map<String, dynamic>> _mapList(Object? raw) {
     for (final value in raw.whereType<Map>()) Map<String, dynamic>.from(value),
   ];
 }
+
+/// Copies the same visible content as the renderer without stripping literal
+/// punctuation from code, task names, or links using Markdown regexes.
+String agentPlainText(AgentMarkdownDocument document) {
+  String inline(Object? raw) => _inlineNodes(raw).map((node) {
+    if (node['kind'] == 'break') return '\n';
+    return node['inlines'] != null
+        ? inline(node['inlines'])
+        : node['text'] as String? ?? '';
+  }).join();
+  String rows(Object? raw) => raw is List
+      ? raw.whereType<List>().map((r) => r.map(inline).join('\t')).join('\n')
+      : '';
+  String blocks(List<Map<String, dynamic>> values) => values
+      .map((block) {
+        switch (block['kind']) {
+          case 'quote':
+            return blocks(_mapList(block['blocks']));
+          case 'list':
+            final items = _mapList(block['items']);
+            final start = (block['start'] as num?)?.toInt() ?? 1;
+            return [
+              for (final (i, item) in items.indexed)
+                '${block['ordered'] == true ? '${start + i}.' : '•'} ${blocks(_mapList(item['blocks']))}',
+            ].join('\n');
+          case 'table':
+            return [
+              rows(block['header']),
+              rows(block['rows']),
+            ].where((s) => s.isNotEmpty).join('\n');
+          case 'code':
+            return block['text'] as String? ?? '';
+          case 'hr':
+            return '—';
+          default:
+            return inline(block['inlines']);
+        }
+      })
+      .join('\n\n');
+  return blocks(document.blocks);
+}

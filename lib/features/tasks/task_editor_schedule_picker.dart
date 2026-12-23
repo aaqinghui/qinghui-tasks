@@ -13,12 +13,14 @@ extension _TaskEditorSchedulePicker on _TaskEditorSheetState {
         endDate: _endDate,
         endTime: _endTimeMinutes,
         reminders: _reminders,
-        repeat: _repeatKind,
+        repeat: _rule,
       ),
     );
     if (result == null || !mounted) return;
-    final repeatChanged = result.repeat != _repeatKind;
+
     _updateState(() {
+      _rule = result.repeat;
+      if (_rule.kind == TaskRepeatKind.none) _excludeDates = const [];
       _dueDate = result.date;
       _endDate = result.endDate;
       _dueTimeMinutes = result.dueTime;
@@ -27,6 +29,5 @@ extension _TaskEditorSchedulePicker on _TaskEditorSheetState {
       _dirty = true;
       _error = null;
     });
-    if (repeatChanged) _selectRepeatKind(result.repeat);
   }
 }

@@ -6,10 +6,15 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_appearance.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/reminder_planner.dart';
+import '../../domain/services/schedule_repeat.dart';
+import 'schedule_repeat_sheet.dart';
+import 'schedule_time_range_dialog.dart';
 
 String taskScheduleLabel(
   DateTime? date,
@@ -39,7 +44,7 @@ class TaskSchedule {
     this.dueTime,
     this.endTime,
     this.reminders = const [],
-    this.repeat = TaskRepeatKind.none,
+    this.repeat = const ScheduleRepeat(),
   });
 
   final DateTime? date;
@@ -47,7 +52,7 @@ class TaskSchedule {
   final int? dueTime;
   final int? endTime;
   final List<TaskReminder> reminders;
-  final TaskRepeatKind repeat;
+  final ScheduleRepeat repeat;
 }
 
 Future<TaskSchedule?> showTaskDateTimeSheet(
@@ -63,7 +68,11 @@ Future<TaskSchedule?> showTaskDateTimeSheet(
     isScrollControlled: true,
     showDragHandle: false,
     clipBehavior: Clip.antiAlias,
-    builder: (_) => _DateTimeSheet(initial, allowRepeat, singleReminder),
+    isDismissible: false,
+    builder: (_) => QhAppearancePage(
+      page: 'date',
+      child: _DateTimeSheet(initial, allowRepeat, singleReminder),
+    ),
   );
 }
 
@@ -88,7 +97,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   late int? pointTime;
   late int from;
   late int until;
-  late TaskRepeatKind repeat;
+  late ScheduleRepeat repeat;
   late final List<TaskReminder> reminders;
 
   @override
@@ -116,7 +125,31 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
 
   int get days => calendarDayDifference(start, end);
   int get minutes => days * Duration.minutesPerDay + until - from;
-  bool get valid => !range || (days >= 0 && (allDay || minutes > 0));
+  bool get valid =>
+      !range ||
+      QhInteractionRules.scheduleRangeAllowed(
+        isoDate(start),
+        formatWallTime(from),
+        isoDate(end),
+        formatWallTime(until),
+        allDay,
+      );
+  bool get invalidEnd => repeat.effectiveUntil?.isBefore(start) ?? false;
+
+  Future<void> _pickRepeat() async {
+    final next = await showScheduleRepeatSheet(context, repeat, start);
+    if (next != null && mounted) setState(() => repeat = next);
+  }
+
+  Future<void> _pickRange() async {
+    final pair = await showScheduleRangeDialog(context, from, until, days);
+    if (pair == null || !mounted) return;
+    setState(() {
+      from = pair.$1;
+      pointTime = from;
+      until = pair.$2;
+    });
+  }
 
   void _selectMode(Set<bool> selection) {
     setState(() {
@@ -132,7 +165,14 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
 
   void _selectStart(DateTime date) {
     setState(() {
-      if (end == start || end.isBefore(date)) end = date;
+      end = parseIsoDate(
+        QhInteractionRules.scheduleEndAfterStart(
+          isoDate(start),
+          isoDate(end),
+          isoDate(date),
+        ),
+      )!;
+      repeat = repeat.moveAnchor(start, date);
       start = date;
     });
   }
@@ -168,11 +208,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   }
 
   void _reminder([int? index]) {
-    final initial = index == null
-        ? ((range && !allDay ? from : pointTime ?? 9 * 60) - 10)
-              .clamp(0, 1439)
-              .toInt()
-        : reminders[index].minuteOfDay;
+    final initial = index == null ? 9 * 60 : reminders[index].minuteOfDay;
     _pickTime(initial, (time) {
       if (reminders.any((r) => r.minuteOfDay == time)) return;
       if (index == null) {
@@ -189,7 +225,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   }
 
   void _done() {
-    if (!valid) return;
+    if (!valid || invalidEnd) return;
     Navigator.pop(
       context,
       TaskSchedule(
@@ -215,20 +251,30 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   );
 
   Widget _value(
+    IconData icon,
     String title,
     String value,
     VoidCallback tap, {
     VoidCallback? clear,
   }) {
+    final palette = QhPalette.of(context);
+    final muted = value == '无' || value == '未设置';
     return ListTile(
-      title: Text(title),
-      subtitle: Text(
-        value,
-        style: TextStyle(color: QhPalette.of(context).primary),
+      leading: Icon(icon, color: palette.primary),
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: QhSpacing.sm,
+        children: [
+          Text(title),
+          Text(
+            value,
+            style: TextStyle(color: muted ? palette.muted : palette.primary),
+          ),
+        ],
       ),
       onTap: tap,
       trailing: clear == null
-          ? const Icon(Symbols.chevron_right_rounded)
+          ? null
           : IconButton(
               tooltip: '清除$title',
               onPressed: clear,
@@ -244,13 +290,6 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
       '下周一': addCalendarDays(today, 8 - today.weekday),
     };
     return [
-      CalendarDatePicker(
-        key: ValueKey(start),
-        initialDate: start,
-        firstDate: DateTime(start.year < 1900 ? start.year : 1900),
-        lastDate: DateTime(start.year > 2100 ? start.year : 2100, 12, 31),
-        onDateChanged: _selectStart,
-      ),
       Wrap(
         alignment: WrapAlignment.spaceEvenly,
         spacing: QhSpacing.xs,
@@ -263,55 +302,99 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
             ),
         ],
       ),
+      CalendarDatePicker(
+        key: ValueKey(start),
+        initialDate: start,
+        firstDate: DateTime(start.year < 1900 ? start.year : 1900),
+        lastDate: DateTime(start.year > 2100 ? start.year : 2100, 12, 31),
+        onDateChanged: _selectStart,
+      ),
       const SizedBox(height: QhSpacing.sm),
     ];
   }
 
-  List<Widget> _rangePage() => [
-    _card([
-      _value('开始日期', isoDate(start), () => _pickDay(false)),
-      _value('结束日期', isoDate(end), () => _pickDay(true)),
-    ]),
-    const SizedBox(height: QhSpacing.sm),
-    _card([
-      SwitchListTile(
-        title: const Text('全天'),
-        value: allDay,
-        onChanged: (value) => setState(() => allDay = value),
-      ),
-      if (!allDay) ...[
-        _value(
-          '开始时间',
-          formatWallTime(from),
-          () => _pickTime(from, (v) {
-            from = v;
-            pointTime = v;
-          }),
-        ),
-        _value(
-          '结束时间',
-          formatWallTime(until),
-          () => _pickTime(until, (v) => until = v),
-        ),
-      ],
-      Padding(
-        padding: const EdgeInsets.all(QhSpacing.sm),
-        child: Text(
-          !valid
-              ? '结束日期和时间须晚于开始时间'
-              : allDay
-              ? '共 ${days + 1} 天'
-              : '时长 ${minutes ~/ 60} 小时 ${minutes % 60} 分钟',
-          style: TextStyle(
-            color: valid
-                ? QhPalette.of(context).mutedStrong
-                : QhPalette.of(context).highRed,
+  List<Widget> _rangePage() {
+    final palette = QhPalette.of(context);
+    Widget summary(
+      String label,
+      String text,
+      String detail,
+      VoidCallback? tap,
+    ) => Card(
+      color: palette.canvas,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: tap,
+        child: Padding(
+          padding: const EdgeInsets.all(QhSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: QhSpacing.xs),
+              Text(
+                text,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: tap == null ? palette.muted : palette.primary,
+                ),
+              ),
+              Text(detail, style: Theme.of(context).textTheme.bodySmall),
+            ],
           ),
         ),
       ),
-    ]),
-    const SizedBox(height: QhSpacing.sm),
-  ];
+    );
+    final date = summary(
+      '日期',
+      '${start.month}月${start.day}日，周${'日一二三四五六'[start.weekday % 7]}',
+      '${start.year}年',
+      () => _pickDay(false),
+    );
+    final time = summary(
+      '时间',
+      allDay ? '全天' : '${formatWallTime(from)}–${formatWallTime(until)}',
+      allDay
+          ? '不设具体时间'
+          : minutes <= 0
+          ? '未设置时长'
+          : '持续 ${minutes ~/ 60}小时${minutes % 60}分钟',
+      allDay ? null : _pickRange,
+    );
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(1) >= 1.4 ||
+        MediaQuery.sizeOf(context).width < QhControl.drawerWidth;
+    return [
+      if (stacked) ...[
+        date,
+        const SizedBox(height: QhSpacing.sm),
+        time,
+      ] else
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: date),
+            const SizedBox(width: QhSpacing.sm),
+            Expanded(child: time),
+          ],
+        ),
+      _value(
+        Symbols.calendar_month_rounded,
+        '结束日期',
+        isoDate(end),
+        () => _pickDay(true),
+      ),
+      if (!valid) Text('结束须晚于开始', style: TextStyle(color: palette.highRed)),
+      _card([
+        SwitchListTile(
+          title: const Text('全天'),
+          value: allDay,
+          onChanged: (v) => setState(() => allDay = v),
+        ),
+      ]),
+      const SizedBox(height: QhSpacing.sm),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -344,7 +427,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
                 ),
                 IconButton(
                   tooltip: '完成日期时间设置',
-                  onPressed: valid ? _done : null,
+                  onPressed: valid && !invalidEnd ? _done : null,
                   icon: const Icon(Symbols.check_rounded),
                 ),
               ],
@@ -358,6 +441,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
                   _card([
                     if (!range)
                       _value(
+                        Symbols.schedule_rounded,
                         '时间',
                         pointTime == null ? '未设置' : formatWallTime(pointTime!),
                         () => _pickTime(pointTime ?? from, (value) {
@@ -368,40 +452,44 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
                             ? null
                             : () => setState(() => pointTime = null),
                       ),
+                    if (!range) const Divider(height: QhSpacing.xxs),
+                    if (reminders.isEmpty)
+                      _value(
+                        Symbols.notifications_rounded,
+                        '提醒',
+                        '无',
+                        _reminder,
+                      ),
                     for (var i = 0; i < reminders.length; i++)
                       _value(
+                        Symbols.notifications_rounded,
                         '提醒',
                         formatWallTime(reminders[i].minuteOfDay),
                         () => _reminder(i),
                         clear: () => setState(() => reminders.removeAt(i)),
                       ),
-                    if (reminders.isEmpty ||
-                        (!widget.singleReminder &&
-                            reminders.length <
-                                ReminderPlanner.maxRemindersPerTask))
-                      ListTile(
-                        title: Text(reminders.isEmpty ? '提醒' : '添加提醒'),
-                        trailing: const Icon(Symbols.add_rounded),
-                        onTap: () => _reminder(),
+                    if (!widget.singleReminder &&
+                        reminders.isNotEmpty &&
+                        reminders.length < ReminderPlanner.maxRemindersPerTask)
+                      TextButton.icon(
+                        onPressed: _reminder,
+                        icon: const Icon(Symbols.add_rounded),
+                        label: const Text('添加提醒'),
                       ),
-                    if (widget.allowRepeat)
-                      ListTile(
-                        title: const Text('重复'),
-                        trailing: DropdownButton<TaskRepeatKind>(
-                          value: repeat,
-                          underline: const SizedBox.shrink(),
-                          items: [
-                            for (final kind in TaskRepeatKind.values)
-                              DropdownMenuItem(
-                                value: kind,
-                                child: Text(kind.label),
-                              ),
-                          ],
-                          onChanged: (kind) {
-                            if (kind != null) setState(() => repeat = kind);
-                          },
+                    if (widget.allowRepeat) ...[
+                      const Divider(height: QhSpacing.xxs),
+                      _value(
+                        Symbols.repeat_rounded,
+                        '重复',
+                        repeat.summary,
+                        _pickRepeat,
+                      ),
+                      if (invalidEnd)
+                        Text(
+                          '重复结束日期不能早于任务日期',
+                          style: TextStyle(color: palette.highRed),
                         ),
-                      ),
+                    ],
                   ]),
                   TextButton(
                     onPressed: () =>

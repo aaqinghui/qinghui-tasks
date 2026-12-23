@@ -104,11 +104,13 @@ class _MessageRow extends StatelessWidget {
     required this.message,
     required this.markdown,
     required this.pendingApprovalCallId,
+    required this.anchor,
   });
 
   final AgentChatMessage message;
   final AgentMarkdownDocument? markdown;
   final String pendingApprovalCallId;
+  final String anchor;
 
   @override
   Widget build(BuildContext context) {
@@ -127,184 +129,155 @@ class _MessageRow extends StatelessWidget {
             color: palette.primarySoft,
             borderRadius: BorderRadius.circular(QhRadii.md),
           ),
-          child: SelectableText(
-            message.text,
-            style: Theme.of(context).textTheme.bodyLarge,
+          child: GestureDetector(
+            onLongPress: () => _messageActions(context, message, markdown),
+            child: Text(
+              message.text,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
           ),
         ),
       );
     }
+    return _AssistantReply(
+      anchor: anchor,
+      message: message,
+      markdown: markdown,
+      pendingApprovalCallId: pendingApprovalCallId,
+    );
+  }
+}
+
+class _AssistantReply extends StatelessWidget {
+  const _AssistantReply({
+    required this.message,
+    required this.markdown,
+    required this.pendingApprovalCallId,
+    required this.anchor,
+    this.live = false,
+    this.awaiting = false,
+  });
+  final AgentChatMessage message;
+  final AgentMarkdownDocument? markdown;
+  final String pendingApprovalCallId;
+  final String anchor;
+  final bool live;
+  final bool awaiting;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final hasBody =
+        message.text.trim().isNotEmpty ||
+        (markdown?.blocks.isNotEmpty ?? false);
+    final thinking = message.thinking;
+    final thinkingNow =
+        live && awaiting && !hasBody && message.toolCalls.isEmpty;
+    final seconds = message.thinkingSeconds;
     return Padding(
       padding: const EdgeInsets.only(bottom: QhSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (message.thinking.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(
-                  left: QhSpacing.md,
-                  bottom: QhSpacing.xs,
-                ),
-                title: Text(
-                  '思考过程',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(color: palette.mutedStrong),
-                ),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      message.thinking,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    ),
-                  ),
-                ],
+          if (thinking.isNotEmpty)
+            _ProcessRow(
+              storageKey: 'thinking/$anchor',
+              label: thinkingNow
+                  ? '正在思考…'
+                  : seconds == null
+                  ? '思考过程'
+                  : '已思考 $seconds 秒',
+              icon: Icon(
+                Symbols.auto_awesome_rounded,
+                size: QhSpacing.md,
+                color: palette.mutedStrong,
+              ),
+              details: [Text(thinking)],
+            ),
+          if (hasBody)
+            GestureDetector(
+              onLongPress: live || message.text.isEmpty
+                  ? null
+                  : () => _messageActions(context, message, markdown),
+              child: AgentMarkdownBody(
+                document: markdown,
+                fallbackText: message.text,
+                selectable: false,
               ),
             ),
           for (final call in message.toolCalls)
-            _ToolCallCard(
-              call: call,
-              pendingApproval:
-                  call.callId == pendingApprovalCallId &&
-                  !const {'done', 'failed', 'rejected'}.contains(call.status),
+            _ToolCallRow(call, pendingApprovalCallId),
+          if (awaiting &&
+              !hasBody &&
+              (thinking.isEmpty || message.toolCalls.isNotEmpty))
+            Semantics(
+              label: '助手正在回复',
+              excludeSemantics: true,
+              child: Text(
+                '● ● ●  正在回复…',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+              ),
             ),
-          if (message.text.trim().isNotEmpty ||
-              (markdown?.blocks.isNotEmpty ?? false))
-            AgentMarkdownBody(document: markdown, fallbackText: message.text),
         ],
       ),
     );
   }
 }
 
-class _ToolCallCard extends ConsumerWidget {
-  const _ToolCallCard({required this.call, required this.pendingApproval});
-
-  final AgentToolCallView call;
-  final bool pendingApproval;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = QhPalette.of(context);
-    final failed = call.status == 'failed';
-    final rejected = call.status == 'rejected';
-    final done = call.status == 'done';
-    final color = failed
-        ? palette.highRed
-        : rejected
-        ? palette.mutedStrong
-        : done
-        ? palette.green
-        : pendingApproval
-        ? palette.amber
-        : palette.primary;
-    final icon = failed
-        ? Symbols.error_rounded
-        : rejected
-        ? Symbols.block_rounded
-        : done
-        ? Symbols.check_circle_rounded
-        : pendingApproval
-        ? Symbols.pending_actions_rounded
-        : Symbols.progress_activity_rounded;
-    final statusLabel = pendingApproval
-        ? '等待确认'
-        : switch (call.status) {
-            'done' => '已完成',
-            'failed' => '失败',
-            'rejected' => '已拒绝',
-            'pending' => '等待中',
-            'running' => '执行中',
-            'sleeping' => '等待中',
-            'waiting' => '等待中',
-            _ => '等待中',
-          };
-    final summary = [
-      call.inputSummary,
-      call.resultSummary,
-    ].where((value) => value.isNotEmpty).join(' · ');
-    final result = call.taskResult;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-      padding: const EdgeInsets.symmetric(
-        horizontal: QhSpacing.sm,
-        vertical: QhSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(QhRadii.md),
-        border: pendingApproval ? Border.all(color: palette.amber) : null,
-      ),
+// Keep the original Markdown available without putting a permanent toolbar
+// on each reply. Selection stays local to the chosen message.
+Future<void> _messageActions(
+  BuildContext context,
+  AgentChatMessage message,
+  AgentMarkdownDocument? markdown,
+) async {
+  final plain =
+      message.user ||
+          markdown == null ||
+          markdown.truncated ||
+          markdown.blocks.isEmpty
+      ? message.text
+      : agentPlainText(markdown);
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    builder: (context) => SafeArea(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: QhSpacing.xs),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            AgentToolCatalog.labelOf(call.name),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                        Text(
-                          statusLabel,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.labelMedium?.copyWith(color: color),
-                        ),
-                      ],
-                    ),
-                    if (summary.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          summary,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: palette.mutedStrong),
-                        ),
-                      ),
-                    if (call.error.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          call.error,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: palette.highRed,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (result != null)
-            _TaskResultCard(call: call, result: result, palette: palette),
+          for (final label in [
+            '复制文本',
+            if (!message.user) '复制 Markdown',
+            '选择文本',
+          ])
+            ListTile(
+              title: Text(label),
+              onTap: () => Navigator.pop(context, label),
+            ),
         ],
       ),
+    ),
+  );
+  if (!context.mounted || action == null) return;
+  if (action == '选择文本') {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(QhSpacing.md),
+          child: SelectableText(plain),
+        ),
+      ),
     );
+    return;
   }
+  await Clipboard.setData(
+    ClipboardData(text: action == '复制文本' ? plain : message.text),
+  );
 }
 
 class _TaskResultCard extends ConsumerWidget {
@@ -321,10 +294,12 @@ class _TaskResultCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(taskControllerProvider);
-    final liveTask = [
-      ...store.tasks,
-      ...store.trash,
-    ].where((task) => task.id == result.taskId).firstOrNull;
+    final liveTask = result.title.isNotEmpty
+        ? null
+        : store.tasks
+              .followedBy(store.trash)
+              .where((task) => task.id == result.taskId)
+              .firstOrNull;
     final title = result.title.isNotEmpty
         ? result.title
         : liveTask?.title ?? '任务';
@@ -337,7 +312,10 @@ class _TaskResultCard extends ConsumerWidget {
         call.name == 'task_delete' ||
         call.name == 'task_purge';
     final interactive =
-        !deleted && !result.readOnly && !call.name.contains('delete');
+        result.taskId.isNotEmpty &&
+        !deleted &&
+        !result.readOnly &&
+        !call.name.contains('delete');
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(0, QhSpacing.xs, 0, 2),
       child: Container(
@@ -418,116 +396,4 @@ String _scheduleLabel(AgentTaskResultView result) {
   final time = result.dueTime.trim();
   if (date.isEmpty) return '';
   return time.isEmpty ? '$date · 全天' : '$date $time';
-}
-
-class _StreamingMessage extends StatelessWidget {
-  const _StreamingMessage({
-    required this.text,
-    required this.thinking,
-    required this.toolCalls,
-    required this.markdown,
-    required this.awaiting,
-    required this.pendingApprovalCallId,
-  });
-
-  final String text;
-  final String thinking;
-  final List<AgentToolCallView> toolCalls;
-  final AgentMarkdownDocument? markdown;
-  final bool awaiting;
-  final String pendingApprovalCallId;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    final hasBody =
-        text.trim().isNotEmpty || (markdown?.blocks.isNotEmpty ?? false);
-    if (thinking.isEmpty && toolCalls.isEmpty && !hasBody) {
-      if (!awaiting) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(bottom: QhSpacing.md),
-        child: Semantics(
-          label: '助手正在回复',
-          child: Row(
-            children: [
-              Text(
-                '● ● ●',
-                style: TextStyle(
-                  color: palette.primary,
-                  fontSize: 9,
-                  letterSpacing: 2,
-                ),
-              ),
-              const SizedBox(width: QhSpacing.xs),
-              Text(
-                '正在回复…',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: QhSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (thinking.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(
-                  left: QhSpacing.md,
-                  bottom: QhSpacing.xs,
-                ),
-                title: Text(
-                  awaiting && !hasBody ? '正在思考…' : '思考过程',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(color: palette.mutedStrong),
-                ),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      thinking,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          for (final call in toolCalls)
-            _ToolCallCard(
-              call: call,
-              pendingApproval:
-                  call.callId == pendingApprovalCallId &&
-                  !const {'done', 'failed', 'rejected'}.contains(call.status),
-            ),
-          if (hasBody)
-            AgentMarkdownBody(
-              document: markdown,
-              fallbackText: text,
-              selectable: false,
-            ),
-          if (awaiting && !hasBody && toolCalls.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: QhSpacing.xs),
-              child: Text(
-                '● ● ●  正在回复…',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

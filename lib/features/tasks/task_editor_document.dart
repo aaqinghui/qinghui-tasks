@@ -3,6 +3,8 @@
 // Existing layout, action order and navigation semantics are preserved.
 part of 'task_editor_sheet.dart';
 
+enum _HeaderMenu { project, priority, more }
+
 extension _TaskEditorDocument on _TaskEditorSheetState {
   Widget _buildDetailHeader(
     BuildContext context, {
@@ -22,7 +24,73 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
       TaskPriority.none => palette.mutedStrong,
     };
     final destructiveLabel = task?.repeats == true ? '删除重复系列' : '删除任务';
-    return Padding(
+    final bottom = QhAppearanceScope.layoutOf(context, 'menupos') == 'bottom';
+    final current = _headerMenu;
+    void changePriority(TaskPriority value) => _updateState(() {
+      _priority = value;
+      _dirty = true;
+    });
+    void more(_EditorMoreAction action) {
+      if (action == _EditorMoreAction.advanced) {
+        if (_mode == _DetailMode.peek) _changeDetailMode(_DetailMode.read);
+        _updateState(() => _showAdvanced = true);
+      } else if (widget.occurrenceDate != null) {
+        _skipOccurrence();
+      } else {
+        _delete();
+      }
+    }
+
+    void toggle(_HeaderMenu item) {
+      if (_headerController.isOpen && current == item) {
+        _headerController.close();
+        return;
+      }
+      _updateState(() => _headerMenu = item);
+      if (!_headerController.isOpen) _headerController.open();
+    }
+
+    final projectLabel = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Symbols.folder_open_rounded,
+          size: QhSpacing.md,
+          color: palette.mutedStrong,
+        ),
+        const SizedBox(width: QhSpacing.xs),
+        Flexible(
+          child: Text(
+            project.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        const SizedBox(width: QhSpacing.xxs),
+        Icon(
+          current == _HeaderMenu.project
+              ? Symbols.keyboard_arrow_up_rounded
+              : Symbols.keyboard_arrow_down_rounded,
+          size: QhSpacing.md,
+          color: palette.muted,
+        ),
+      ],
+    );
+    final flag = Icon(Symbols.flag_rounded, color: priorityColor);
+    const dots = Icon(Symbols.more_vert_rounded);
+    String priorityLabel(TaskPriority item) =>
+        item == TaskPriority.none ? '无优先级' : item.label;
+    final check = Icon(
+      Symbols.check_rounded,
+      color: palette.primary,
+      size: QhSpacing.editorDocument,
+    );
+    final danger = Text(
+      destructiveLabel,
+      style: TextStyle(color: palette.highRed),
+    );
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xxs),
       child: Row(
         children: [
@@ -32,122 +100,137 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             icon: Icon(Symbols.arrow_back_rounded, color: palette.mutedStrong),
           ),
           Flexible(
-            child: QhMenuButton<String>(
-              tooltip: '选择清单',
-              padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
-              onSelected: (value) {
-                if (value == _projectId) return;
-                _changeProject(value);
-              },
-              itemBuilder: (context) => [
-                for (final item in projectOptions)
+            child: bottom
+                ? QhMenuButton<String>(
+                    tooltip: '选择清单',
+                    onSelected: _changeProject,
+                    itemBuilder: (_) => [
+                      for (final item in projectOptions)
+                        PopupMenuItem(
+                          value: item.id,
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(item.name)),
+                              if (item.id == _projectId) check,
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: projectLabel,
+                  )
+                : Tooltip(
+                    message: '选择清单',
+                    child: TextButton(
+                      focusNode: _headerFocus[_HeaderMenu.project],
+                      onPressed: () => toggle(_HeaderMenu.project),
+                      child: projectLabel,
+                    ),
+                  ),
+          ),
+          const Spacer(),
+          if (bottom) ...[
+            QhMenuButton<TaskPriority>(
+              tooltip: '优先级 ${_priority.label}',
+              icon: flag,
+              onSelected: changePriority,
+              itemBuilder: (_) => [
+                for (final item in TaskPriority.values)
                   PopupMenuItem(
-                    value: item.id,
+                    value: item,
                     child: Row(
                       children: [
-                        Expanded(child: Text(item.name)),
-                        if (item.id == _projectId)
-                          Icon(
-                            Symbols.check_rounded,
-                            size: 18,
-                            color: palette.primary,
-                          ),
+                        Expanded(child: Text(priorityLabel(item))),
+                        if (item == _priority) check,
                       ],
                     ),
                   ),
               ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Symbols.folder_open_rounded,
-                      size: 16,
-                      color: palette.mutedStrong,
-                    ),
-                    const SizedBox(width: QhSpacing.xs),
-                    Flexible(
-                      child: Text(
-                        project.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    const SizedBox(width: QhSpacing.xxs),
-                    Icon(
-                      Symbols.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: palette.muted,
-                    ),
-                  ],
-                ),
-              ),
             ),
-          ),
-          const Spacer(),
-          QhMenuButton<TaskPriority>(
-            tooltip: '优先级 ${_priority.label}',
-            onSelected: (value) => _updateState(() {
-              _priority = value;
-              _dirty = true;
-            }),
-            itemBuilder: (context) => [
-              for (final item in TaskPriority.values)
-                PopupMenuItem(
-                  value: item,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item == TaskPriority.none ? '无优先级' : item.label,
-                        ),
-                      ),
-                      if (item == _priority)
-                        Icon(
-                          Symbols.check_rounded,
-                          size: 18,
-                          color: palette.primary,
-                        ),
-                    ],
-                  ),
+            QhMenuButton<_EditorMoreAction>(
+              tooltip: '更多设置',
+              icon: dots,
+              onSelected: more,
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: _EditorMoreAction.advanced,
+                  child: Text('更多属性'),
                 ),
-            ],
-            icon: Icon(Symbols.flag_rounded, color: priorityColor),
-          ),
-          QhMenuButton<_EditorMoreAction>(
-            tooltip: '更多设置',
-            onSelected: (action) {
-              if (action == _EditorMoreAction.advanced) {
-                if (_mode == _DetailMode.peek) {
-                  _changeDetailMode(_DetailMode.read);
-                }
-                _updateState(() => _showAdvanced = true);
-              } else if (widget.occurrenceDate != null) {
-                _skipOccurrence();
-              } else {
-                _delete();
-              }
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: _EditorMoreAction.advanced,
-                child: Text('更多属性'),
-              ),
-              if (task != null)
-                PopupMenuItem(
-                  value: _EditorMoreAction.delete,
-                  child: Text(
-                    destructiveLabel,
-                    style: TextStyle(color: palette.highRed),
-                  ),
-                ),
-            ],
-            icon: const Icon(Symbols.more_vert_rounded),
-          ),
+                if (task != null)
+                  PopupMenuItem(value: _EditorMoreAction.delete, child: danger),
+              ],
+            ),
+          ] else ...[
+            IconButton(
+              tooltip: '优先级 ${_priority.label}',
+              icon: flag,
+              focusNode: _headerFocus[_HeaderMenu.priority],
+              onPressed: () => toggle(_HeaderMenu.priority),
+            ),
+            IconButton(
+              tooltip: '更多设置',
+              icon: dots,
+              focusNode: _headerFocus[_HeaderMenu.more],
+              onPressed: () => toggle(_HeaderMenu.more),
+            ),
+          ],
         ],
       ),
+    );
+    if (bottom) return row;
+    // One anchor keeps the entire trigger strip interactive while consuming
+    // outside taps. Replacing the menu contents needs no route pop or delay.
+    return MenuAnchor(
+      controller: _headerController,
+      consumeOutsideTap: true,
+      style: MenuStyle(
+        alignment: current == _HeaderMenu.project
+            ? AlignmentDirectional.bottomStart
+            : AlignmentDirectional.bottomEnd,
+        maximumSize: const WidgetStatePropertyAll(
+          Size(QhControl.menuMaxWidth, QhControl.menuMaxWidth),
+        ),
+      ),
+      onClose: () {
+        final previous = _headerMenu;
+        if (!mounted) return;
+        _updateState(() => _headerMenu = null);
+        if (FocusManager.instance.highlightMode ==
+            FocusHighlightMode.traditional) {
+          _headerFocus[previous]?.requestFocus();
+        }
+      },
+      menuChildren: [
+        if (current == _HeaderMenu.project)
+          for (final item in projectOptions)
+            MenuItemButton(
+              onPressed: () => _changeProject(item.id),
+              trailingIcon: item.id == _projectId ? check : null,
+              child: Text(
+                item.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            )
+        else if (current == _HeaderMenu.priority)
+          for (final item in TaskPriority.values)
+            MenuItemButton(
+              onPressed: () => changePriority(item),
+              trailingIcon: item == _priority ? check : null,
+              child: Text(priorityLabel(item)),
+            )
+        else if (current == _HeaderMenu.more) ...[
+          MenuItemButton(
+            onPressed: () => more(_EditorMoreAction.advanced),
+            child: const Text('更多属性'),
+          ),
+          if (task != null)
+            MenuItemButton(
+              onPressed: () => more(_EditorMoreAction.delete),
+              child: danger,
+            ),
+        ],
+      ],
+      child: row,
     );
   }
 

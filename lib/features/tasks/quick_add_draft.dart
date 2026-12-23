@@ -51,16 +51,12 @@ extension _QuickAddDraft on _QuickAddSheetState {
                 _endTimeMinutes != null)
             ? dateOnly(DateTime.now())
             : null);
-    final repeatDate = _repeatKind == TaskRepeatKind.none
+    final repeatDate = _rule.kind == TaskRepeatKind.none
         ? normalizedDate
         : normalizedDate ?? dateOnly(DateTime.now());
-    final repeatConfig =
-        _repeatKind == TaskRepeatKind.custom ||
-            _repeatKind == TaskRepeatKind.weekly
-        ? <String, dynamic>{
-            'weekDays': [repeatDate!.weekday % 7],
-          }
-        : const <String, dynamic>{};
+    final rule = repeatDate == null
+        ? _rule
+        : _rule.moveAnchor(_selectedDate, repeatDate);
     return TaskDraft(
       title: title,
       note: _noteController.text.trim(),
@@ -77,9 +73,10 @@ extension _QuickAddDraft on _QuickAddSheetState {
       reminders: reminder == null || repeatDate == null
           ? const []
           : [TaskReminder(id: const Uuid().v4(), minuteOfDay: reminder)],
-      repeatKind: _repeatKind,
-      repeatInterval: 1,
-      repeatConfig: repeatConfig,
+      repeatKind: _rule.kind,
+      repeatInterval: rule.interval,
+      repeatUntil: rule.effectiveUntil,
+      repeatConfig: rule.config,
     );
   }
 }

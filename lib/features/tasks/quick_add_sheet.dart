@@ -17,6 +17,7 @@ import '../../domain/models/task.dart';
 import '../../domain/models/task_draft.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/quick_add_parser.dart';
+import '../../domain/services/schedule_repeat.dart';
 import 'task_date_time_sheet.dart';
 import 'task_editor_sheet.dart';
 
@@ -67,7 +68,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   String? _projectId;
   String? _categoryId;
   TaskPriority _priority = TaskPriority.none;
-  TaskRepeatKind _repeatKind = TaskRepeatKind.none;
+  ScheduleRepeat _rule = const ScheduleRepeat();
   final Set<String> _labels = {};
   List<TaskChecklistItem> _checklist = const [];
   bool _manualDate = false;
@@ -99,7 +100,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       _categoryId = draft.categoryId;
       _priority = draft.priority;
       _manualPriority = draft.priority != TaskPriority.none;
-      _repeatKind = draft.repeatKind;
+      _rule = ScheduleRepeat(
+        kind: draft.repeatKind,
+        interval: draft.repeatInterval,
+        until: draft.repeatUntil,
+        config: draft.repeatConfig,
+      );
       _labels.addAll(draft.labels);
       _checklist = List.of(draft.checklistItems);
     }
@@ -129,7 +135,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         _manualTags ||
         _labels.isNotEmpty ||
         _checklist.isNotEmpty ||
-        _repeatKind != TaskRepeatKind.none;
+        _rule.kind != TaskRepeatKind.none;
   }
 
   Future<void> _requestDismiss() async {
@@ -179,7 +185,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           if (reminder != null)
             TaskReminder(id: const Uuid().v4(), minuteOfDay: reminder),
         ],
-        repeat: _repeatKind,
+        repeat: _rule,
       ),
       singleReminder: true,
     );
@@ -193,7 +199,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       _dueTimeMinutes = result.dueTime;
       _endTimeMinutes = result.endTime;
       _reminderMinutes = result.reminders.firstOrNull?.minuteOfDay;
-      _repeatKind = result.repeat;
+      _rule = result.repeat;
       _error = null;
     });
   }

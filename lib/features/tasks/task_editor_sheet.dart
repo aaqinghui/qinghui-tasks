@@ -23,11 +23,12 @@ import '../../domain/models/task_draft.dart';
 import '../../domain/services/board.dart';
 import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
-import '../../domain/services/lunar_calendar.dart';
+import '../../domain/services/schedule_repeat.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/repeat_config_editor.dart';
 import '../../domain/services/task_editor_merge.dart';
 
+import 'schedule_repeat_sheet.dart';
 import 'task_date_time_sheet.dart';
 
 part 'task_detail_route.dart';
@@ -173,6 +174,11 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late final TextEditingController _urlController;
   final _titleFocus = FocusNode();
   final _noteFocus = FocusNode();
+  final _headerController = MenuController();
+  _HeaderMenu? _headerMenu;
+  final _headerFocus = {
+    for (final item in _HeaderMenu.values) item: FocusNode(),
+  };
   late String _projectId;
   late String _categoryId;
   late TaskPriority _priority;
@@ -184,14 +190,15 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   int? _endTimeMinutes;
   DateTime? _deadlineDate;
   String _kanbanColumnId = '';
-  TaskRepeatKind _repeatKind = TaskRepeatKind.none;
-  int _repeatInterval = 1;
-  DateTime? _repeatUntil;
-  String _repeatEndType = 'never';
-  int _repeatEndCount = 1;
-  Set<int> _repeatWeekDays = const {};
+  ScheduleRepeat _rule = const ScheduleRepeat();
+  TaskRepeatKind get _repeatKind => _rule.kind;
+  int get _repeatInterval => _rule.interval;
+  DateTime? get _repeatUntil => _rule.effectiveUntil;
+  Map<String, dynamic> get _repeatConfig => _rule.config;
+  String get _repeatEndType =>
+      _repeatConfig['endType'] as String? ??
+      (_repeatUntil != null ? 'date' : 'never');
   List<String> _excludeDates = const [];
-  Map<String, dynamic> _repeatConfig = const {};
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
   late List<TaskReminder> _reminders;
@@ -239,30 +246,15 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _endTimeMinutes = draft?.endTimeMinutes;
       _deadlineDate = draft?.deadlineDate;
       _kanbanColumnId = draft?.kanbanColumnId ?? '';
-      _repeatKind = draft?.repeatKind ?? TaskRepeatKind.none;
-      _repeatInterval = draft?.repeatInterval ?? 1;
-      _repeatUntil = draft?.repeatUntil;
-      _repeatConfig = draft == null
-          ? const {}
-          : Map<String, dynamic>.from(draft.repeatConfig);
-      _repeatEndType =
-          _repeatConfig['endType'] as String? ??
-          (_repeatUntil != null ? 'date' : 'never');
-      _repeatEndCount = _repeatConfig['endCount'] is num
-          ? (_repeatConfig['endCount'] as num).toInt().clamp(1, 9999)
-          : 1;
-      _repeatWeekDays = {
-        if (_repeatConfig['weekDays'] is List)
-          for (final value
-              in (_repeatConfig['weekDays'] as List).whereType<num>())
-            if (value.toInt() >= 0 && value.toInt() <= 6) value.toInt(),
-      };
-      _excludeDates = [
-        if (_repeatConfig['excludeDates'] is List)
-          for (final value
-              in (_repeatConfig['excludeDates'] as List).whereType<String>())
-            if (value.isNotEmpty) value,
-      ];
+      _rule = draft == null
+          ? const ScheduleRepeat()
+          : ScheduleRepeat(
+              kind: draft.repeatKind,
+              interval: draft.repeatInterval,
+              until: draft.repeatUntil,
+              config: draft.repeatConfig,
+            );
+      _excludeDates = _rule.exclusions;
       _labels = List.of(draft?.labels ?? const []);
       _checklist = List.of(draft?.checklistItems ?? const []);
       _reminders = List.of(draft?.reminders ?? const []);
@@ -290,28 +282,13 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _kanbanColumnId = task.status == TaskStatus.cancelled
           ? 'abandoned'
           : task.kanbanColumnId;
-      _repeatKind = task.repeatKind;
-      _repeatInterval = task.repeatInterval;
-      _repeatUntil = task.repeatUntil;
-      _repeatConfig = Map<String, dynamic>.from(task.repeatConfig);
-      _repeatEndType =
-          _repeatConfig['endType'] as String? ??
-          (task.repeatUntil != null ? 'date' : 'never');
-      _repeatEndCount = _repeatConfig['endCount'] is num
-          ? (_repeatConfig['endCount'] as num).toInt().clamp(1, 9999)
-          : 1;
-      _repeatWeekDays = {
-        if (_repeatConfig['weekDays'] is List)
-          for (final value
-              in (_repeatConfig['weekDays'] as List).whereType<num>())
-            if (value.toInt() >= 0 && value.toInt() <= 6) value.toInt(),
-      };
-      _excludeDates = [
-        if (_repeatConfig['excludeDates'] is List)
-          for (final value
-              in (_repeatConfig['excludeDates'] as List).whereType<String>())
-            if (value.isNotEmpty) value,
-      ];
+      _rule = ScheduleRepeat(
+        kind: task.repeatKind,
+        interval: task.repeatInterval,
+        until: task.repeatUntil,
+        config: task.repeatConfig,
+      );
+      _excludeDates = _rule.exclusions;
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
       _reminders = List.of(task.reminders);
@@ -328,6 +305,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     _urlController.dispose();
     _titleFocus.dispose();
     _noteFocus.dispose();
+    for (final node in _headerFocus.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -399,7 +379,30 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         .setOccurrenceOverride(taskId, date, patch);
     if (!mounted) return;
     setState(() {
-      _repeatConfig = Map<String, dynamic>.from(updated.repeatConfig);
+      // Restoring an instance must not overwrite unsaved frequency edits.
+      Map<String, dynamic> withInstances(Map<String, dynamic> original) {
+        final result = Map<String, dynamic>.of(original)..remove('instances');
+        if (updated.repeatConfig.containsKey('instances')) {
+          result['instances'] = updated.repeatConfig['instances'];
+        }
+        return result;
+      }
+
+      // Advance just the committed instance baseline. Concurrent rule changes
+      // must still conflict with edits to the same pattern.
+      final opened = _openedTask;
+      if (opened != null) {
+        _openedTask = opened.copyWith(
+          repeatConfig: withInstances(opened.repeatConfig),
+        );
+      }
+      final config = withInstances(_repeatConfig);
+      _rule = ScheduleRepeat(
+        kind: _repeatKind,
+        interval: _repeatInterval,
+        until: _rule.until,
+        config: config,
+      );
     });
   }
 
@@ -408,7 +411,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   bool _repeatEdited(Task opened) {
     if (_repeatKind != opened.repeatKind ||
         _repeatInterval != opened.repeatInterval ||
-        !_sameDate(_repeatUntil, opened.repeatUntil) ||
+        !_sameDate(_rule.until, opened.repeatUntil) ||
         !_deepEquality.equals(_repeatConfig, opened.repeatConfig)) {
       return true;
     }
@@ -435,14 +438,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       dueDate: _dueDate,
       endType: _repeatEndType,
       repeatUntil: _repeatUntil,
-      endCount: _repeatEndCount,
-      weekDays: _repeatWeekDays,
+      endCount: int.tryParse(_repeatConfig['endCount'].toString()) ?? 1,
+      weekDays: _rule.weekdays,
       excludeDates: _excludeDates,
     );
-  }
-
-  static void _clearRepeatKindFields(Map<String, dynamic> config) {
-    clearRepeatEditorKindFields(config);
   }
 
   @override
@@ -553,7 +552,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
             }
 
             return PopScope(
-              canPop: !_dirty,
+              canPop: !_dirty && _headerMenu == null,
               onPopInvokedWithResult: (didPop, _) {
                 if (didPop) return;
                 _handleSheetBack();
@@ -750,6 +749,10 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   }
 
   Future<void> _handleSheetBack() async {
+    if (_headerController.isOpen) {
+      _headerController.close();
+      return;
+    }
     if (_showAdvanced) {
       setState(() => _showAdvanced = false);
       return;

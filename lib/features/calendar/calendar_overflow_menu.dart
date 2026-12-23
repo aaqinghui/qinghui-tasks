@@ -78,6 +78,7 @@ class _CalendarOverflowMenuState extends State<_CalendarOverflowMenu> {
           )
         : await showMenu<VoidCallback>(
             context: context,
+            popUpAnimationStyle: AnimationStyle.noAnimation,
             positionBuilder: (_, _) {
               if (button.mounted) lastPosition = position();
               return lastPosition;

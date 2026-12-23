@@ -14,6 +14,7 @@ extension _TaskEditorDateControls on _TaskEditorSheetState {
     );
     if (picked != null) {
       _updateState(() {
+        _rule = _rule.moveAnchor(_dueDate, picked);
         _dueDate = dateOnly(picked);
         _dirty = true;
       });
@@ -102,29 +103,6 @@ extension _TaskEditorDateControls on _TaskEditorSheetState {
     }
   }
 
-  Future<void> _pickRepeatUntil() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _repeatUntil ?? _dueDate ?? now,
-      firstDate: _dueDate ?? now,
-      lastDate: DateTime(2100),
-    );
-    if (picked != null) {
-      final date = dateOnly(picked);
-      _updateState(() {
-        _repeatUntil = date;
-        _repeatEndType = 'date';
-        _repeatConfig = {
-          ..._repeatConfig,
-          'endType': 'date',
-          'endDate': isoDate(date),
-        }..remove('endCount');
-        _dirty = true;
-      });
-    }
-  }
-
   Future<void> _pickExcludeDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -137,60 +115,6 @@ extension _TaskEditorDateControls on _TaskEditorSheetState {
     if (_excludeDates.contains(value)) return;
     _updateState(() {
       _excludeDates = [..._excludeDates, value]..sort();
-      _dirty = true;
-    });
-  }
-
-  void _selectRepeatKind(TaskRepeatKind repeat) {
-    if (repeat == _repeatKind) return;
-    _updateState(() {
-      _repeatKind = repeat;
-      if (repeat != TaskRepeatKind.none && _dueDate == null) {
-        _dueDate = dateOnly(DateTime.now());
-      }
-      if (repeat == TaskRepeatKind.none) {
-        _repeatUntil = null;
-        _repeatEndType = 'never';
-        _repeatEndCount = 1;
-        _repeatWeekDays = const {};
-        _repeatConfig = const {};
-      } else {
-        final anchor = _dueDate ?? dateOnly(DateTime.now());
-        final config = Map<String, dynamic>.from(_repeatConfig)
-          ..['enabled'] = true
-          ..['type'] = repeat.wireValue;
-        _TaskEditorSheetState._clearRepeatKindFields(config);
-        if (repeat == TaskRepeatKind.weekly) {
-          if (_repeatWeekDays.isEmpty) {
-            _repeatWeekDays = {anchor.weekday % 7};
-          }
-          config['weekDays'] = _repeatWeekDays.toList()..sort();
-        } else if (repeat == TaskRepeatKind.custom &&
-            _repeatWeekDays.isNotEmpty) {
-          config['weekDays'] = _repeatWeekDays.toList()..sort();
-        }
-        if (repeat == TaskRepeatKind.ebbinghaus) {
-          config['ebbinghausPattern'] = const [1, 2, 4, 7, 15];
-          config['interval'] ??= 15;
-        }
-        if (repeat == TaskRepeatKind.monthly) {
-          config['monthDays'] = [anchor.day];
-        }
-        if (repeat == TaskRepeatKind.yearly) {
-          config['months'] = [anchor.month];
-          config['monthDays'] = [anchor.day];
-          config['monthlyRepeatMode'] = 'date';
-        }
-        if (repeat == TaskRepeatKind.yearlyLunar) {
-          final lunar = LunarCalendar.fromSolar(anchor);
-          if (lunar != null) {
-            config['lunarMonth'] = lunar.month;
-            config['lunarDay'] = lunar.day;
-            config['lunarLeap'] = lunar.isLeapMonth;
-          }
-        }
-        _repeatConfig = config;
-      }
       _dirty = true;
     });
   }

@@ -136,6 +136,14 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
       _updateState(() => _error = '任务标题不能为空');
       return;
     }
+    if (_dueDate != null &&
+        (_repeatUntil?.isBefore(_dueDate!) ?? false) &&
+        (_openedTask == null ||
+            !_TaskEditorSheetState._sameDate(_dueDate, _openedTask?.dueDate) ||
+            _repeatEdited(_openedTask!))) {
+      _updateState(() => _error = '重复结束日期不能早于任务日期');
+      return;
+    }
     try {
       final repeatConfig = _resolvedRepeatConfig();
       final persistedLabels = _persistedLabels();

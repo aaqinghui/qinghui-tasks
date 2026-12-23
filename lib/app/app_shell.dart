@@ -67,7 +67,12 @@ class _AppShellState extends ConsumerState<AppShell> {
       MainTab.mine => 'settings',
       MainTab.assistant => 'assistant',
     };
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // Keep the conversation bar mounted behind the IME. Scaffold already
+    // reserves max(IME, bar); removing the bar at the first pixel reverses
+    // the viewport movement at both ends of the keyboard transition.
+    final keyboardVisible =
+        activeTab != MainTab.assistant &&
+        MediaQuery.viewInsetsOf(context).bottom > 0;
     final searchActive = ref.watch(searchOverlayActiveProvider);
     final calendarExpanded = ref.watch(calendarExpandedActiveProvider);
     final taskSearchOrigin = ref.watch(taskSearchOriginProvider);
@@ -507,6 +512,7 @@ class QhBottomBar extends StatelessWidget {
       // Resolve against visible order, never the enum index.
       final index = tabs.indexOf(selected);
       return NavigationBar(
+        maintainBottomViewPadding: selected == MainTab.assistant,
         selectedIndex: index < 0 ? 0 : index,
         // The SDK normally animates outgoing and incoming indicators together.
         animationDuration: Duration.zero,
@@ -522,6 +528,7 @@ class QhBottomBar extends StatelessWidget {
       color: palette.surface,
       child: SafeArea(
         top: false,
+        maintainBottomViewPadding: selected == MainTab.assistant,
         child: Row(
           children: [
             for (final tab in tabs)

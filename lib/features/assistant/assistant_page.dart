@@ -1,6 +1,9 @@
 // Assistant conversation page: host state, messages, tool cards and approvals.
 // Rendering is driven by AgentController snapshots; approval actions are
 // one-shot and scoped to the active workspace conversation.
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -12,6 +15,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/agent.dart';
+import '../../domain/services/interaction_rules.dart';
 import '../../platform/webview_agent_runtime.dart';
 import '../tasks/task_editor_sheet.dart';
 import 'assistant_markdown.dart';
@@ -21,6 +25,8 @@ part 'assistant_approval.dart';
 part 'assistant_history_tools.dart';
 part 'assistant_model_menu.dart';
 part 'assistant_transcript.dart';
+part 'assistant_process.dart';
+part 'assistant_viewport.dart';
 
 const _thinkingOptions = <(String, String)>[
   ('off', '关闭'),
@@ -56,19 +62,25 @@ class AssistantPage extends ConsumerStatefulWidget {
   ConsumerState<AssistantPage> createState() => _AssistantPageState();
 }
 
-class _AssistantPageState extends ConsumerState<AssistantPage> {
+class _AssistantPageState extends ConsumerState<AssistantPage>
+    with WidgetsBindingObserver {
   final _composerController = TextEditingController();
   final _composerFocusNode = FocusNode();
   final _scrollController = ScrollController();
   final Map<String, String> _draftsByConversation = {};
   String _draft = '';
-  int _lastMessageCount = -1;
-  String _lastStreamingSignature = '';
+  String? _conversation;
+  bool _scrollScheduled = false;
+  bool _keyboardWasOpen = false;
+  bool _compact = false;
+  bool _dragging = false;
+  final _messageStorage = PageStorageBucket();
   bool _followLatest = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(agentHostControllerProvider.notifier).ensureStarted();
@@ -78,6 +90,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _composerController.dispose();
     _composerFocusNode.dispose();
     _scrollController.dispose();
@@ -101,16 +114,22 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     if (mounted) setState(() => _draft = draft);
   }
 
-  void _scrollToLatest({bool force = false}) {
-    if ((!_followLatest && !force) || !_scrollController.hasClients) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
-    });
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    // Scaffold consumes the inset in its body. Read the FlutterView for the
+    // visibility edge only, never add another keyboard-sized padding here.
+    final view = View.of(context);
+    final bottom = view.viewInsets.bottom;
+    final compact =
+        bottom > 0 &&
+        (view.physicalSize.height - bottom) / view.devicePixelRatio <
+            QhControl.topBarHeight * 6;
+    if (compact != _compact) setState(() => _compact = compact);
+    if (_keyboardWasOpen && bottom == 0 && _composerFocusNode.hasFocus) {
+      _composerFocusNode.unfocus();
+    }
+    _keyboardWasOpen = bottom > 0;
   }
 
   Future<void> _send() async {
@@ -205,19 +224,14 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         state.settings.hasApiKey && state.settings.model.trim().isNotEmpty;
     final connecting = configured && !state.ready && state.error.isEmpty;
     final canSend =
-        configured && state.online && !connecting && _draft.trim().isNotEmpty;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final streamingSignature = [
-      state.streamingText,
-      state.streamingThinking,
-      state.streamingToolCalls.length,
-      state.streamingMarkdown?.blocks.length ?? 0,
-      state.awaiting,
-    ].join('\u0000');
-    if (state.messages.length != _lastMessageCount ||
-        streamingSignature != _lastStreamingSignature) {
-      _lastMessageCount = state.messages.length;
-      _lastStreamingSignature = streamingSignature;
+        configured &&
+        state.online &&
+        _draft.trim().isNotEmpty &&
+        ref.read(agentHostControllerProvider.notifier).canSubmitMessage;
+    if (_conversation != state.conversationId) {
+      _conversation = state.conversationId;
+      _followLatest = true;
+      _dragging = false;
       _scrollToLatest();
     }
     final hasStreaming =
@@ -228,458 +242,488 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         (state.streamingMarkdown?.blocks.isNotEmpty ?? false);
     final pendingApprovalCallId = approval?.callId ?? '';
 
-    return Stack(
-      children: [
-        Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.xs,
-                QhSpacing.xs,
-                QhSpacing.xs,
-                QhSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _ModelMenuButton(
-                      providerName: state.settings.providerName,
-                      currentModel: state.settings.model,
-                      groups: _modelGroups(state),
-                      selectedProfileId: state.activeProfileId,
-                      onOpenSettings: _openSettings,
-                      onSelect: (profileId, modelId) async {
-                        final configured = await ref
-                            .read(agentHostControllerProvider.notifier)
-                            .selectProfileModel(profileId, modelId);
-                        if (!configured && mounted) {
-                          await _openSettings();
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: _composerFocusNode.unfocus,
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  QhSpacing.xs,
+                  QhSpacing.xs,
+                  QhSpacing.xs,
+                  QhSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _ModelMenuButton(
+                        providerName: state.settings.providerName,
+                        currentModel: state.settings.model,
+                        groups: _modelGroups(state),
+                        selectedProfileId: state.activeProfileId,
+                        onOpenSettings: _openSettings,
+                        onSelect: (profileId, modelId) async {
+                          final configured = await ref
+                              .read(agentHostControllerProvider.notifier)
+                              .selectProfileModel(profileId, modelId);
+                          if (!configured && mounted) {
+                            await _openSettings();
+                          }
+                        },
+                      ),
+                    ),
+                    if (state.awaiting)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: QhSpacing.xs,
+                        ),
+                        child: Text(
+                          '正在回复',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: palette.mutedStrong),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: '新会话',
+                      onPressed: _newConversation,
+                      icon: const Icon(Symbols.add_comment_rounded),
+                    ),
+                    QhMenuButton<String>(
+                      tooltip: '助手更多操作',
+                      position: PopupMenuPosition.under,
+                      onSelected: (value) async {
+                        switch (value) {
+                          case 'history':
+                            await _openHistory();
+                          case 'settings':
+                            await _openSettings();
+                          case 'prompts':
+                            await _openPrompts();
+                          case 'systemPrompt':
+                            await _openSystemPrompt();
+                          case 'tools':
+                            await _openTools();
                         }
                       },
-                    ),
-                  ),
-                  if (state.awaiting)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: QhSpacing.xs,
-                      ),
-                      child: Text(
-                        '正在回复',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: palette.mutedStrong),
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: '新会话',
-                    onPressed: _newConversation,
-                    icon: const Icon(Symbols.add_comment_rounded),
-                  ),
-                  QhMenuButton<String>(
-                    tooltip: '助手更多操作',
-                    position: PopupMenuPosition.under,
-                    onSelected: (value) async {
-                      switch (value) {
-                        case 'history':
-                          await _openHistory();
-                        case 'settings':
-                          await _openSettings();
-                        case 'prompts':
-                          await _openPrompts();
-                        case 'systemPrompt':
-                          await _openSystemPrompt();
-                        case 'tools':
-                          await _openTools();
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      for (final (value, label, icon) in const [
-                        ('history', '历史记录', Symbols.history_rounded),
-                        ('settings', '助手设置', Symbols.settings_rounded),
-                        ('prompts', '自定义提示词管理', Symbols.edit_note_rounded),
-                        ('systemPrompt', '自定义系统提示词', Symbols.tune_rounded),
-                        ('tools', '工具管理', Symbols.build_rounded),
-                      ])
-                        PopupMenuItem<String>(
-                          value: value,
-                          enabled: value != 'history' || configured,
-                          child: Row(
-                            children: [
-                              Icon(icon, size: QhSpacing.lg),
-                              const SizedBox(width: QhSpacing.sm),
-                              Flexible(child: Text(label)),
-                            ],
-                          ),
-                        ),
-                    ],
-                    icon: const Icon(Symbols.more_vert_rounded),
-                  ),
-                ],
-              ),
-            ),
-            if (!configured && state.messages.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                ),
-                child: Material(
-                  color: palette.primarySoft,
-                  borderRadius: BorderRadius.circular(QhRadii.md),
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Symbols.key_rounded, color: palette.primary),
-                    title: const Text('先配置模型 API Key'),
-                    subtitle: const Text('密钥只保存到系统安全存储，不进入会话或备份。'),
-                    trailing: TextButton(
-                      onPressed: _openSettings,
-                      child: const Text('去设置'),
-                    ),
-                  ),
-                ),
-              ),
-            if (state.showingArchivedSnapshot)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  0,
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                ),
-                child: Material(
-                  color: palette.amberSoft,
-                  borderRadius: BorderRadius.circular(QhRadii.md),
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(
-                      Symbols.history_rounded,
-                      color: palette.amber,
-                    ),
-                    title: const Text('已显示本机保存的会话记录'),
-                    subtitle: const Text(
-                      '当前运行时上下文不可用；发送新消息会开启新上下文，原记录仍保留在历史中。',
-                    ),
-                  ),
-                ),
-              ),
-            if (!state.online)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  0,
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '网络不可用，恢复连接后可继续。',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: palette.amber),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: state.messages.isEmpty && !hasStreaming
-                  ? _EmptyAssistant(
-                      configured: configured,
-                      connecting: connecting,
-                      hasKey: state.settings.hasApiKey,
-                      onConfigure: _openSettings,
-                      prompts: state.prompts,
-                      onPrompt: _fillPrompt,
-                    )
-                  : Stack(
-                      children: [
-                        NotificationListener<UserScrollNotification>(
-                          onNotification: (notification) {
-                            final metrics = notification.metrics;
-                            final atBottom =
-                                metrics.pixels >= metrics.maxScrollExtent - 48;
-                            if (atBottom != _followLatest) {
-                              setState(() => _followLatest = atBottom);
-                            }
-                            return false;
-                          },
-                          child: ListView.builder(
-                            controller: _scrollController,
-                            padding: const EdgeInsets.fromLTRB(
-                              QhSpacing.md,
-                              QhSpacing.xs,
-                              QhSpacing.md,
-                              QhSpacing.md,
-                            ),
-                            itemCount:
-                                state.messages.length + (hasStreaming ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (index == state.messages.length) {
-                                return _StreamingMessage(
-                                  text: state.streamingText,
-                                  thinking: state.streamingThinking,
-                                  toolCalls: state.streamingToolCalls,
-                                  markdown: state.streamingMarkdown,
-                                  awaiting: state.awaiting,
-                                  pendingApprovalCallId: pendingApprovalCallId,
-                                );
-                              }
-                              final message = state.messages[index];
-                              return _MessageRow(
-                                message: message,
-                                markdown: state.markdown[message.id],
-                                pendingApprovalCallId: pendingApprovalCallId,
-                              );
-                            },
-                          ),
-                        ),
-                        if (!_followLatest &&
-                            state.messages.isNotEmpty &&
-                            _scrollController.hasClients &&
-                            _scrollController.position.maxScrollExtent > 0)
-                          Positioned(
-                            right: QhSpacing.xs,
-                            bottom: QhSpacing.sm,
-                            child: FloatingActionButton.small(
-                              heroTag: 'agent-back-to-latest',
-                              tooltip: '回到最新',
-                              onPressed: () {
-                                setState(() => _followLatest = true);
-                                _scrollToLatest(force: true);
-                              },
-                              child: const Icon(Symbols.arrow_downward_rounded),
+                      itemBuilder: (context) => [
+                        for (final (value, label, icon) in const [
+                          ('history', '历史记录', Symbols.history_rounded),
+                          ('settings', '助手设置', Symbols.settings_rounded),
+                          ('prompts', '自定义提示词管理', Symbols.edit_note_rounded),
+                          ('systemPrompt', '自定义系统提示词', Symbols.tune_rounded),
+                          ('tools', '工具管理', Symbols.build_rounded),
+                        ])
+                          PopupMenuItem<String>(
+                            value: value,
+                            enabled: value != 'history' || configured,
+                            child: Row(
+                              children: [
+                                Icon(icon, size: QhSpacing.lg),
+                                const SizedBox(width: QhSpacing.sm),
+                                Flexible(child: Text(label)),
+                              ],
                             ),
                           ),
                       ],
-                    ),
-            ),
-            if (state.error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  0,
-                  QhSpacing.md,
-                  QhSpacing.xs,
-                ),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(QhSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: palette.redSoft,
-                    borderRadius: BorderRadius.circular(QhRadii.md),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Symbols.error_rounded,
-                        color: palette.highRed,
-                        size: 20,
-                      ),
-                      const SizedBox(width: QhSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          state.error,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: palette.highRed),
-                        ),
-                      ),
-                      if (state.error == '无法读取安全凭据，请重试')
-                        TextButton(
-                          onPressed: () => ref
-                              .read(agentHostControllerProvider.notifier)
-                              .retryCredentialSync(),
-                          child: const Text('重试'),
-                        ),
-                      if (configured &&
-                          !state.awaiting &&
-                          (!state.ready || !state.agentReady) &&
-                          state.error != '无法读取安全凭据，请重试')
-                        TextButton(
-                          onPressed: () => ref
-                              .read(agentHostControllerProvider.notifier)
-                              .reconnect(),
-                          child: const Text('重连'),
-                        ),
-                      if (state.restorableDraft.isNotEmpty && _draft.isEmpty)
-                        TextButton(
-                          onPressed: _restoreDraft,
-                          child: const Text('取回输入'),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            SafeArea(
-              top: false,
-              bottom: MediaQuery.paddingOf(context).bottom > 0,
-              child: Container(
-                margin: const EdgeInsets.symmetric(
-                  horizontal: QhSpacing.md,
-                  vertical: QhSpacing.xxs,
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: QhSpacing.xs,
-                  vertical: QhSpacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  border: Border.all(color: palette.line),
-                  borderRadius: BorderRadius.circular(QhRadii.xl),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      key: const ValueKey('agent-composer'),
-                      controller: _composerController,
-                      focusNode: _composerFocusNode,
-                      minLines: 1,
-                      maxLines:
-                          keyboard &&
-                              MediaQuery.sizeOf(context).height <
-                                  MediaQuery.viewInsetsOf(context).bottom +
-                                      QhControl.topBarHeight * 6
-                          ? 2
-                          : 5,
-                      readOnly: !configured,
-                      onTap: configured ? null : _openSettings,
-                      textInputAction: TextInputAction.send,
-                      decoration: InputDecoration(
-                        hintText: configured ? '输入任务或问题' : '配置模型后开始',
-                        filled: false,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.all(QhSpacing.xs),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                      ),
-                      onChanged: (value) => setState(() => _draft = value),
-                      onSubmitted: (_) {
-                        if (!state.awaiting && canSend) _send();
-                      },
-                    ),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: QhMenuButton<String>(
-                            key: const ValueKey('agent-thinking-chip'),
-                            tooltip: '思考程度',
-                            onSelected: (value) => ref
-                                .read(agentHostControllerProvider.notifier)
-                                .saveThinking(value),
-                            itemBuilder: (context) => [
-                              for (final option in _thinkingOptions)
-                                PopupMenuItem(
-                                  value: option.$1,
-                                  child: Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 24,
-                                        child:
-                                            option.$1 ==
-                                                state.settings.thinkingLevel
-                                            ? const Icon(
-                                                Symbols.check_rounded,
-                                                size: 18,
-                                              )
-                                            : null,
-                                      ),
-                                      Text(option.$2),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: QhControl.minTouch,
-                              ),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: 1,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: QhSpacing.sm,
-                                    vertical: QhSpacing.xxs,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: palette.primarySoft,
-                                    borderRadius: BorderRadius.circular(
-                                      QhRadii.chip,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          '思考·${_thinkingLabel(state.settings.thinkingLevel)}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium
-                                              ?.copyWith(color: palette.ink),
-                                        ),
-                                      ),
-                                      Icon(
-                                        Symbols.expand_more_rounded,
-                                        color: palette.mutedStrong,
-                                        size: QhSpacing.lg,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton.filled(
-                          key: const ValueKey('agent-send-stop'),
-                          tooltip: state.awaiting ? '停止生成' : '发送',
-                          style: IconButton.styleFrom(
-                            shape: const CircleBorder(),
-                            foregroundColor: Theme.of(
-                              context,
-                            ).colorScheme.onPrimary,
-                            backgroundColor: palette.primary,
-                            disabledBackgroundColor: palette.canvas,
-                            disabledForegroundColor: palette.mutedStrong,
-                          ),
-                          onPressed: state.awaiting
-                              ? () => ref
-                                    .read(agentHostControllerProvider.notifier)
-                                    .stop()
-                              : canSend
-                              ? _send
-                              : null,
-                          icon: Icon(
-                            state.awaiting
-                                ? Symbols.stop_rounded
-                                : Symbols.arrow_upward_rounded,
-                          ),
-                        ),
-                      ],
+                      icon: const Icon(Symbols.more_vert_rounded),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
-        if (approval != null)
-          Positioned.fill(
-            child: _ApprovalOverlay(
-              approval: approval,
-              onDecision: (allow) => ref
-                  .read(agentHostControllerProvider.notifier)
-                  .approve(approval.operationId, allow),
-            ),
+              if (!configured && state.messages.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.md,
+                    QhSpacing.xs,
+                    QhSpacing.md,
+                    QhSpacing.xs,
+                  ),
+                  child: Material(
+                    color: palette.primarySoft,
+                    borderRadius: BorderRadius.circular(QhRadii.md),
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(
+                        Symbols.key_rounded,
+                        color: palette.primary,
+                      ),
+                      title: const Text('先配置模型 API Key'),
+                      subtitle: const Text('密钥只保存到系统安全存储，不进入会话或备份。'),
+                      trailing: TextButton(
+                        onPressed: _openSettings,
+                        child: const Text('去设置'),
+                      ),
+                    ),
+                  ),
+                ),
+              if (state.showingArchivedSnapshot)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.md,
+                    0,
+                    QhSpacing.md,
+                    QhSpacing.xs,
+                  ),
+                  child: Material(
+                    color: palette.amberSoft,
+                    borderRadius: BorderRadius.circular(QhRadii.md),
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(
+                        Symbols.history_rounded,
+                        color: palette.amber,
+                      ),
+                      title: const Text('已显示本机保存的会话记录'),
+                      subtitle: const Text(
+                        '当前运行时上下文不可用；发送新消息会开启新上下文，原记录仍保留在历史中。',
+                      ),
+                    ),
+                  ),
+                ),
+              if (!state.online)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.md,
+                    0,
+                    QhSpacing.md,
+                    QhSpacing.xs,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '网络不可用，恢复连接后可继续。',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: palette.amber),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: state.messages.isEmpty && !hasStreaming
+                    ? _EmptyAssistant(
+                        configured: configured,
+                        connecting: connecting,
+                        hasKey: state.settings.hasApiKey,
+                        onConfigure: _openSettings,
+                        prompts: state.prompts,
+                        onPrompt: _fillPrompt,
+                      )
+                    : Stack(
+                        children: [
+                          PageStorage(
+                            bucket: _messageStorage,
+                            child: KeyedSubtree(
+                              key: PageStorageKey(state.conversationId),
+                              child: NotificationListener<UserScrollNotification>(
+                                onNotification: (notification) {
+                                  if (notification.depth != 0) return false;
+                                  _dragging =
+                                      notification.direction !=
+                                      ScrollDirection.idle;
+                                  if (!_dragging) {
+                                    final next =
+                                        QhInteractionRules.agentFollowLatest(
+                                          _followLatest,
+                                          true,
+                                          notification.metrics.extentAfter,
+                                        );
+                                    if (next != _followLatest && mounted) {
+                                      setState(() => _followLatest = next);
+                                    }
+                                  }
+                                  return false;
+                                },
+                                child: ListView.builder(
+                                  controller: _scrollController,
+                                  physics: _AssistantScrollPhysics(
+                                    () => _followLatest && !_dragging,
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    QhSpacing.md,
+                                    QhSpacing.xs,
+                                    QhSpacing.md,
+                                    QhSpacing.md,
+                                  ),
+                                  itemCount:
+                                      state.messages.length +
+                                      (hasStreaming ? 1 : 0),
+                                  itemBuilder: (context, index) {
+                                    // The preceding committed message survives the live-to-final
+                                    // transition even when the runtime caps history at 100.
+                                    final anchor = index == 0
+                                        ? 'first'
+                                        : 'after/${state.messages[index - 1].id}';
+                                    if (index == state.messages.length) {
+                                      return _AssistantReply(
+                                        anchor: anchor,
+                                        live: true,
+                                        message: AgentChatMessage(
+                                          id: 'streaming',
+                                          user: false,
+                                          text: state.streamingText,
+                                          thinking: state.streamingThinking,
+                                          toolCalls: state.streamingToolCalls,
+                                        ),
+                                        markdown: state.streamingMarkdown,
+                                        awaiting: state.awaiting,
+                                        pendingApprovalCallId:
+                                            pendingApprovalCallId,
+                                      );
+                                    }
+                                    final message = state.messages[index];
+                                    return _MessageRow(
+                                      anchor: anchor,
+                                      message: message,
+                                      markdown: state.markdown[message.id],
+                                      pendingApprovalCallId:
+                                          pendingApprovalCallId,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!_followLatest &&
+                              state.messages.isNotEmpty &&
+                              _scrollController.hasClients &&
+                              _scrollController.position.maxScrollExtent > 0)
+                            Positioned(
+                              right: QhSpacing.xs,
+                              bottom: QhSpacing.sm,
+                              child: FloatingActionButton.small(
+                                heroTag: 'agent-back-to-latest',
+                                tooltip: '回到最新',
+                                onPressed: () {
+                                  setState(() => _followLatest = true);
+                                  _scrollToLatest(force: true);
+                                },
+                                child: const Icon(
+                                  Symbols.arrow_downward_rounded,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+              if (state.error.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.md,
+                    0,
+                    QhSpacing.md,
+                    QhSpacing.xs,
+                  ),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(QhSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: palette.redSoft,
+                      borderRadius: BorderRadius.circular(QhRadii.md),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Symbols.error_rounded,
+                          color: palette.highRed,
+                          size: 20,
+                        ),
+                        const SizedBox(width: QhSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            state.error,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: palette.highRed),
+                          ),
+                        ),
+                        if (state.error == '无法读取安全凭据，请重试')
+                          TextButton(
+                            onPressed: () => ref
+                                .read(agentHostControllerProvider.notifier)
+                                .retryCredentialSync(),
+                            child: const Text('重试'),
+                          ),
+                        if (configured &&
+                            !state.awaiting &&
+                            (!state.ready || !state.agentReady) &&
+                            state.error != '无法读取安全凭据，请重试')
+                          TextButton(
+                            onPressed: () => ref
+                                .read(agentHostControllerProvider.notifier)
+                                .reconnect(),
+                            child: const Text('重连'),
+                          ),
+                        if (state.restorableDraft.isNotEmpty && _draft.isEmpty)
+                          TextButton(
+                            onPressed: _restoreDraft,
+                            child: const Text('取回输入'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              SafeArea(
+                top: false,
+                bottom: MediaQuery.paddingOf(context).bottom > 0,
+                child: Container(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: QhSpacing.md,
+                    vertical: QhSpacing.xxs,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: QhSpacing.xs,
+                    vertical: QhSpacing.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    border: Border.all(color: palette.line),
+                    borderRadius: BorderRadius.circular(QhRadii.xl),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        key: const ValueKey('agent-composer'),
+                        controller: _composerController,
+                        focusNode: _composerFocusNode,
+                        minLines: 1,
+                        maxLines: _compact ? 2 : 5,
+                        readOnly: !configured,
+                        onTap: configured ? null : _openSettings,
+                        textInputAction: TextInputAction.send,
+                        decoration: InputDecoration(
+                          hintText: configured ? '输入任务或问题' : '配置模型后开始',
+                          filled: false,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.all(QhSpacing.xs),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
+                        onChanged: (value) {
+                          // Rebuild the transcript only when command availability changes.
+                          final refresh =
+                              value.trim().isEmpty != _draft.trim().isEmpty ||
+                              value.isEmpty != _draft.isEmpty;
+                          _draft = value;
+                          if (refresh) setState(() {});
+                        },
+                        onSubmitted: (_) {
+                          if (!state.awaiting && canSend) _send();
+                        },
+                      ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: QhMenuButton<String>(
+                              key: const ValueKey('agent-thinking-chip'),
+                              tooltip: '思考程度',
+                              onSelected: (value) => ref
+                                  .read(agentHostControllerProvider.notifier)
+                                  .saveThinking(value),
+                              itemBuilder: (context) => [
+                                for (final option in _thinkingOptions)
+                                  PopupMenuItem(
+                                    value: option.$1,
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 24,
+                                          child:
+                                              option.$1 ==
+                                                  state.settings.thinkingLevel
+                                              ? const Icon(
+                                                  Symbols.check_rounded,
+                                                  size: 18,
+                                                )
+                                              : null,
+                                        ),
+                                        Text(option.$2),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: QhControl.minTouch,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: 1,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: QhSpacing.sm,
+                                      vertical: QhSpacing.xxs,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: palette.primarySoft,
+                                      borderRadius: BorderRadius.circular(
+                                        QhRadii.chip,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            '思考·${_thinkingLabel(state.settings.thinkingLevel)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(color: palette.ink),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Symbols.expand_more_rounded,
+                                          color: palette.mutedStrong,
+                                          size: QhSpacing.lg,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          _ComposerAction(
+                            busy: state.awaiting,
+                            onPressed: state.awaiting
+                                ? () => ref
+                                      .read(
+                                        agentHostControllerProvider.notifier,
+                                      )
+                                      .stop()
+                                : canSend
+                                ? _send
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-      ],
+          if (approval != null)
+            Positioned.fill(
+              child: _ApprovalOverlay(
+                approval: approval,
+                onDecision: (allow) => ref
+                    .read(agentHostControllerProvider.notifier)
+                    .approve(approval.operationId, allow),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
