@@ -276,6 +276,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                   ),
                   QhMenuButton<String>(
                     tooltip: '助手更多操作',
+                    position: PopupMenuPosition.under,
                     onSelected: (value) async {
                       switch (value) {
                         case 'history':
@@ -290,15 +291,25 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                           await _openTools();
                       }
                     },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'history', child: Text('历史记录')),
-                      PopupMenuItem(value: 'settings', child: Text('助手设置')),
-                      PopupMenuItem(value: 'prompts', child: Text('自定义提示词管理')),
-                      PopupMenuItem(
-                        value: 'systemPrompt',
-                        child: Text('自定义系统提示词'),
-                      ),
-                      PopupMenuItem(value: 'tools', child: Text('工具管理')),
+                    itemBuilder: (context) => [
+                      for (final (value, label, icon) in const [
+                        ('history', '历史记录', Symbols.history_rounded),
+                        ('settings', '助手设置', Symbols.settings_rounded),
+                        ('prompts', '自定义提示词管理', Symbols.edit_note_rounded),
+                        ('systemPrompt', '自定义系统提示词', Symbols.tune_rounded),
+                        ('tools', '工具管理', Symbols.build_rounded),
+                      ])
+                        PopupMenuItem<String>(
+                          value: value,
+                          enabled: value != 'history' || configured,
+                          child: Row(
+                            children: [
+                              Icon(icon, size: QhSpacing.lg),
+                              const SizedBox(width: QhSpacing.sm),
+                              Flexible(child: Text(label)),
+                            ],
+                          ),
+                        ),
                     ],
                     icon: const Icon(Symbols.more_vert_rounded),
                   ),

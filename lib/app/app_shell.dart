@@ -1,6 +1,7 @@
 // App shell navigation, drawer, global search overlays and nested-back priority.
 // Owns the shared visible-tab policy and the Android-parity drawer gestures.
 // Keep navigation/state rules here aligned with navigation_controller.dart.
+import 'package:flutter/services.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -48,6 +49,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         ? const [MainTab.tasks]
         : preferences.mainTabs;
     final activeTab = ref.watch(mainTabProvider);
+    // Most tabs begin with a surface header. Chat starts directly on the canvas.
+    // Paint behind the system icons without consuming the inset twice.
+    final topColor = activeTab == MainTab.assistant
+        ? palette.canvas
+        : palette.surface;
     final taskLocation = ref.watch(taskLocationProvider);
     final scenePage = switch (activeTab) {
       MainTab.tasks => switch (taskLocation.view) {
@@ -111,7 +117,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         MainTab.matrix => const MatrixPage(),
         MainTab.calendar => const CalendarPage(),
         MainTab.mine => const SettingsHomePage(),
-        MainTab.assistant => const AssistantPage(),
+        MainTab.assistant => const QhAppearancePage(
+          page: 'assistant',
+          child: AssistantPage(),
+        ),
       };
     }
 
@@ -165,7 +174,18 @@ class _AppShellState extends ConsumerState<AppShell> {
                 right: 0,
                 top: 0,
                 height: topInset,
-                child: ColoredBox(color: palette.surface),
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value:
+                      (ThemeData.estimateBrightnessForColor(topColor) ==
+                                  Brightness.dark
+                              ? SystemUiOverlayStyle.light
+                              : SystemUiOverlayStyle.dark)
+                          .copyWith(statusBarColor: Colors.transparent),
+                  child: ColoredBox(
+                    key: const ValueKey('shell-top-inset'),
+                    color: topColor,
+                  ),
+                ),
               ),
             Positioned.fill(
               child: SafeArea(

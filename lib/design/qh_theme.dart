@@ -463,6 +463,16 @@ abstract final class QhTheme {
           borderRadius: BorderRadius.circular(radius('dialog', QhRadii.xl)),
         ),
       ),
+      // PopupMenuButton and MenuAnchor consume separate Material themes.
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.line),
+          borderRadius: BorderRadius.circular(radius('menu', QhRadii.menu)),
+        ),
+      ),
       menuTheme: MenuThemeData(
         style: MenuStyle(
           backgroundColor: WidgetStatePropertyAll(colors.surface),
