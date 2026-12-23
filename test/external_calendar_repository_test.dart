@@ -14,6 +14,9 @@ void main() {
       id: 'sub-1',
       kind: 'ics',
       name: '项目日历',
+      calendars: [
+        ExternalCalendarSource(id: 'child', name: '工作', enabled: false),
+      ],
       color: '#5479D4',
       enabled: true,
     );
@@ -40,6 +43,16 @@ void main() {
 
     repository.replaceCache(subscriptions: [subscription], events: [event]);
     expect(repository.subscriptions().single.name, '项目日历');
+    expect(repository.subscriptions().single.calendars.single.name, '工作');
+    expect(repository.subscriptions().single.calendars.single.enabled, isFalse);
+    expect(
+      () => repository.replaceCache(
+        subscriptions: [subscription, subscription],
+        events: const [],
+      ),
+      throwsA(anything),
+    );
+    expect(repository.subscriptions().single.calendars.single.id, 'child');
     final restored = repository.events().single;
     expect(restored.title, '评审');
     expect(restored.startDate, DateTime(2026, 12, 20));
@@ -58,6 +71,49 @@ void main() {
     repository.clear();
     expect(repository.subscriptions(), isEmpty);
     expect(repository.coverage(), isNull);
+  });
+
+  test('metadata refresh prunes removed children before events return', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repo = ExternalCalendarRepository(database);
+    final today = DateTime(2026, 12, 23);
+    ExternalCalendarSubscription parent(
+      List<ExternalCalendarSource> children,
+    ) => ExternalCalendarSubscription(
+      id: 'a',
+      kind: 'caldav',
+      name: '团队',
+      color: '#5479D4',
+      enabled: true,
+      calendars: children,
+    );
+    const keep = ExternalCalendarSource(id: '1', name: '工作', enabled: true);
+    const removed = ExternalCalendarSource(id: '2', name: '归档', enabled: true);
+    repo.replaceCache(
+      subscriptions: [
+        parent([keep, removed]),
+      ],
+      events: [
+        for (final c in [keep, removed])
+          ExternalEvent(
+            id: c.id,
+            subscriptionId: 'a',
+            calendarId: c.id,
+            calendarName: c.name,
+            title: '日程',
+            startDate: today,
+            endDate: today,
+          ),
+      ],
+      coverageFrom: today,
+      coverageTo: today,
+    );
+    repo.replaceSubscriptions([
+      parent([keep]),
+    ]);
+    expect(repo.events().single.calendarId, '1');
+    expect(repo.coverage(), isNull);
   });
 
   test('persists the fetched coverage window for cache-miss decisions', () {

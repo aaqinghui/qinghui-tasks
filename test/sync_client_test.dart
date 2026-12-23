@@ -216,6 +216,40 @@ void main() {
     expect(events.single.recurring, isTrue);
   });
 
+  test(
+    'invalid subscription responses never become an empty snapshot',
+    () async {
+      for (final value in [
+        null,
+        {},
+        [
+          {'name': 'missing-id'},
+        ],
+        [
+          {
+            'id': '1',
+            'calendars': [{}],
+          },
+        ],
+      ]) {
+        final client = QinghuiSyncClient(
+          client: MockClient(
+            (_) async =>
+                http.Response(jsonEncode({'subscriptions': value}), 200),
+          ),
+        );
+        await expectLater(
+          client.listExternalCalendars(
+            serverUrl: 'https://tasks.example.com',
+            token: 'test',
+            deviceId: 'test',
+          ),
+          throwsA(isA<SyncApiException>()),
+        );
+      }
+    },
+  );
+
   test('lists, toggles and deletes external calendar subscriptions', () async {
     final requests = <String>[];
     final client = QinghuiSyncClient(
@@ -229,6 +263,10 @@ void main() {
                   'id': 'sub-1',
                   'kind': 'caldav',
                   'name': '账户日历',
+                  'calendars': [
+                    {'id': 'child-1', 'name': '工作', 'enabled': true},
+                    {'id': 'child-2', 'name': '家庭', 'enabled': false},
+                  ],
                   'color': '#5479D4',
                   'enabled': true,
                 },
@@ -262,6 +300,8 @@ void main() {
     );
 
     expect(subscriptions.single.name, '账户日历');
+    expect(subscriptions.single.calendars.map((c) => c.name), ['工作', '家庭']);
+    expect(subscriptions.single.calendars.last.enabled, isFalse);
     expect(subscriptions.single.kind, 'caldav');
     expect(requests, [
       'GET /v1/external-calendars',

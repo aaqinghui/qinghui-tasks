@@ -11,6 +11,7 @@ import '../../domain/services/generated/qh_control_policy.dart';
 
 import '../../domain/models/external_event.dart';
 import '../../domain/services/local_date.dart';
+import 'external_subscriptions.dart';
 import 'sync_pull_validation.dart';
 import 'sync_protocol.dart';
 
@@ -452,18 +453,7 @@ class QinghuiSyncClient {
       token: token,
       deviceId: deviceId,
     );
-    final values = response['subscriptions'];
-    if (values is! List) return const [];
-    return [
-      for (final value in values.whereType<Map>())
-        ExternalCalendarSubscription(
-          id: value['id']?.toString() ?? '',
-          kind: value['kind'] as String? ?? 'ics',
-          name: value['name'] as String? ?? '外部日历',
-          color: value['color'] as String? ?? '#7B6DD8',
-          enabled: value['enabled'] != false,
-        ),
-    ].where((item) => item.id.isNotEmpty).toList(growable: false);
+    return parseExternalSubscriptions(response['subscriptions']);
   }
 
   Future<void> setExternalCalendarEnabled({
@@ -515,7 +505,7 @@ class QinghuiSyncClient {
       deviceId: deviceId,
     );
     final values = response['events'];
-    if (values is! List) return const [];
+    if (values is! List) throw const SyncApiException('外部日程数据格式异常');
     final events = <ExternalEvent>[];
     for (final value in values.whereType<Map>()) {
       final data = Map<String, dynamic>.from(value);

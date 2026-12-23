@@ -7,6 +7,9 @@ import 'package:qinghui_tasks/app/qinghui_app.dart';
 import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/repositories/external_calendar_repository.dart';
+import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/domain/models/external_event.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<SharedPreferences> _pumpApp(
@@ -37,6 +40,49 @@ Finder _bottomTab(String label) =>
     find.descendant(of: find.byType(QhBottomBar), matching: find.text(label));
 
 void main() {
+  testWidgets('冷启动后从我的查看绑定工作区的只读订阅与子日历', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    const server = 'https://tasks.example.com';
+    TaskRepository(
+      database,
+    ).configureSync(serverUrl: server, workspaceId: 'ws1');
+    ExternalCalendarRepository(database).replaceCache(
+      subscriptions: const [
+        ExternalCalendarSubscription(
+          id: 'parent',
+          kind: 'caldav',
+          name: '团队订阅',
+          color: '#5479D4',
+          enabled: true,
+          calendars: [
+            ExternalCalendarSource(id: 's1', name: '工作', enabled: true),
+            ExternalCalendarSource(id: 's2', name: '家庭', enabled: false),
+          ],
+        ),
+      ],
+      events: const [],
+    );
+    await _pumpApp(
+      tester,
+      database,
+      initialValues: const {
+        'sync.server_url': server,
+        'sync.email': 'user@example.com',
+      },
+    );
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('外部日历订阅'));
+    await tester.pumpAndSettle();
+    expect(find.text('团队订阅'), findsOneWidget);
+    expect(find.text('工作'), findsOneWidget);
+    expect(find.text('家庭'), findsOneWidget);
+    expect(find.text('已隐藏'), findsOneWidget);
+    expect(find.byTooltip('删除日历'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+  });
+
   testWidgets('任务切换到助手时旧指示器立即清除', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
