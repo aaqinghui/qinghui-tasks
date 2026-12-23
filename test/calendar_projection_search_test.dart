@@ -50,6 +50,39 @@ Future<void> _openCalendarSearch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('两级日历菜单都跟随右上角，系统返回逐层关闭', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(tester, database);
+    await tester.tap(find.text('日历'));
+    await tester.pumpAndSettle();
+    final trigger = find.byKey(const ValueKey('calendar-overflow-menu'));
+    final button = tester.getRect(trigger);
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    final display = find.byKey(const ValueKey('calendar-view-display-menu'));
+    for (final item in [
+      display,
+      find.byKey(const ValueKey('calendar-display-back')),
+    ]) {
+      final surface = tester.getRect(
+        find.ancestor(of: item, matching: find.byType(Material)).last,
+      );
+      expect(surface.right, closeTo(button.right, 1));
+      expect(surface.top, greaterThanOrEqualTo(button.bottom));
+      if (item == display) {
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(display, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(display, findsNothing);
+  });
+
   testWidgets(
     'calendar search debounces with loading and ignores stale queries',
     (tester) async {
