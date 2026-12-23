@@ -68,6 +68,7 @@ class CalendarPage extends ConsumerStatefulWidget {
 class _CalendarPageState extends ConsumerState<CalendarPage> {
   void _updateState(VoidCallback change) => setState(change);
 
+  bool _hasEnteredCalendar = false;
   late DateTime _selectedDate;
   late DateTime _visibleMonth;
   _CalendarMode _mode = _CalendarMode.month;
@@ -114,8 +115,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final preferences = ref.read(sharedPreferencesProvider);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    _selectedDate =
-        parseIsoDate(preferences.getString('calendar.selected_date')) ?? today;
+    // A browsing position is session state. Ignore legacy calendar.selected_date
+    // without erasing display preferences or the user's preferred launch tab.
+    _selectedDate = today;
     _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     final mode = preferences.getString('calendar.mode');
     _mode = _CalendarMode.values.firstWhere(
@@ -168,9 +170,21 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       }
     });
     final focused = ref.watch(calendarFocusProvider);
+    final active = ref.watch(
+      mainTabProvider.select((tab) => tab == MainTab.calendar),
+    );
+    // IndexedStack mounts hidden tabs eagerly, possibly before midnight.
+    // Explicit widget navigation always takes precedence over the first visit.
+    if (!_hasEnteredCalendar && (active || focused != null)) {
+      _hasEnteredCalendar = true;
+      final date = dateOnly(focused?.date ?? DateTime.now());
+      _selectedDate = date;
+      _visibleMonth = DateTime(date.year, date.month);
+    }
     if (focused != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted || !identical(ref.read(calendarFocusProvider), focused))
+          return;
         setState(() {
           final requested = dateOnly(focused.date);
           _selectedDate = requested;
@@ -278,12 +292,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           .read(calendarExpandedActiveProvider.notifier)
           .setActive(_expandedDate != null);
     });
-    final stateKey =
-        '${isoDate(_selectedDate)}|${_mode.name}|${_monthStyle.name}|$_weekGrid';
+    final stateKey = '${_mode.name}|${_monthStyle.name}|$_weekGrid';
     if (stateKey != _lastSavedCalendarState) {
       _lastSavedCalendarState = stateKey;
       final preferences = ref.read(sharedPreferencesProvider);
-      preferences.setString('calendar.selected_date', isoDate(_selectedDate));
       preferences.setString('calendar.mode', _mode.name);
       preferences.setString('calendar.month_style', _monthStyle.name);
       preferences.setBool('calendar.week_grid', _weekGrid);

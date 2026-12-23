@@ -350,14 +350,16 @@ void main() {
     expect(find.text('矩阵其他'), findsOneWidget);
   });
 
-  testWidgets('日历选中日期、模式与周显示在重启后恢复', (tester) async {
+  testWidgets('重启日历回到今天，保留模式、月历样式与周列表', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
     final preferences = await _pumpApp(
       tester,
       database,
       initialValues: {
-        'calendar.selected_date': '2025-01-15',
+        'calendar.selected_date': isoDate(
+          DateTime(DateTime.now().year + 1, 1, 15),
+        ),
         'calendar.mode': 'month',
         'calendar.month_style': 'schedule',
         'calendar.week_grid': true,
@@ -365,7 +367,12 @@ void main() {
     );
     await tester.tap(_bottomTab('日历'));
     await tester.pumpAndSettle();
-    expect(find.text('2025年1月'), findsOneWidget);
+    final today = dateOnly(DateTime.now());
+    DateTime selectedDate() =>
+        ProviderScope.containerOf(tester.element(find.byType(QinghuiApp)))
+            .read(calendarSelectedDateProvider);
+    expect(selectedDate(), today);
+    expect(find.text('${today.year}年${today.month}月'), findsOneWidget);
 
     await tester.tap(find.byTooltip('日历视图与更多'));
     await tester.pumpAndSettle();
@@ -392,20 +399,30 @@ void main() {
 
     await tester.tap(find.byTooltip('下一个时间段'));
     await tester.pumpAndSettle();
-    final selected = DateTime(2025, 1, 22);
-    expect(preferences.getString('calendar.selected_date'), isoDate(selected));
+    final selected = addCalendarDays(today, 7);
+    expect(selectedDate(), selected);
+    await tester.tap(_bottomTab('任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(_bottomTab('日历'));
+    await tester.pumpAndSettle();
+    expect(selectedDate(), selected);
     final monday = addCalendarDays(selected, -(selected.weekday - 1));
     expect(
       find.byKey(ValueKey('week-list-${isoDate(monday)}')),
       findsOneWidget,
     );
 
+    // Dispose the old IndexedStack and providers before reusing disk state.
+    await tester.pumpWidget(const SizedBox.shrink());
     await _pumpApp(tester, database, preferences: preferences);
-    expect(find.text('1月20日 – 1月26日'), findsOneWidget);
+    final start = addCalendarDays(today, 1 - today.weekday);
+    final end = addCalendarDays(start, 6);
+    expect(selectedDate(), today);
     expect(
-      find.byKey(ValueKey('week-list-${isoDate(monday)}')),
+      find.text('${start.month}月${start.day}日 – ${end.month}月${end.day}日'),
       findsOneWidget,
     );
+    expect(find.byKey(ValueKey('week-list-${isoDate(start)}')), findsOneWidget);
     expect(preferences.getString('calendar.month_style'), 'compact');
   });
 }
