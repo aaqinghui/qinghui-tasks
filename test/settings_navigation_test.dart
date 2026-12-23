@@ -37,6 +37,28 @@ Finder _bottomTab(String label) =>
     find.descendant(of: find.byType(QhBottomBar), matching: find.text(label));
 
 void main() {
+  testWidgets('任务切换到助手时旧指示器立即清除', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    await _pumpApp(
+      tester,
+      database,
+      initialValues: const {
+        'shell.main_tabs': ['tasks', 'matrix', 'calendar', 'mine', 'assistant'],
+      },
+    );
+    await tester.tap(_bottomTab('助手'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      tester
+          .widgetList<NavigationIndicator>(find.byType(NavigationIndicator))
+          .map((indicator) => indicator.animation.value),
+      [0, 0, 0, 0, 1],
+    );
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('隐藏当前我的 tab 后回退到可见根页并清理返回状态', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

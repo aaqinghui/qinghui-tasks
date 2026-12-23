@@ -482,36 +482,37 @@ class QhBottomBar extends StatelessWidget {
         QhAppearanceScope.layoutOf(context, 'nav') == 'inline' &&
         !largeFont &&
         MediaQuery.sizeOf(context).width >= 144 * tabs.length;
+    if (!inline) {
+      // The shell may briefly retain a hidden tab until the post-frame fallback.
+      // Resolve against visible order, never the enum index.
+      final index = tabs.indexOf(selected);
+      return NavigationBar(
+        selectedIndex: index < 0 ? 0 : index,
+        // The SDK normally animates outgoing and incoming indicators together.
+        animationDuration: Duration.zero,
+        onDestinationSelected: (index) => onSelected(tabs[index]),
+        destinations: [
+          for (final tab in tabs)
+            NavigationDestination(icon: Icon(_iconFor(tab)), label: tab.title),
+        ],
+      );
+    }
+    // NavigationBar stacks labels below icons. Keep the user's wide layout.
     return Material(
       color: palette.surface,
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Row(
           children: [
-            Container(
-              height: 0.75,
-              color: palette.line.withValues(alpha: 0.55),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: QhControl.bottomBarHeight,
+            for (final tab in tabs)
+              Expanded(
+                child: _InlineTab(
+                  label: tab.title,
+                  icon: _iconFor(tab),
+                  selected: tab == selected,
+                  onTap: () => onSelected(tab),
+                ),
               ),
-              child: Row(
-                children: [
-                  for (final tab in tabs)
-                    Expanded(
-                      child: _QhBottomBarItem(
-                        label: tab.title,
-                        icon: _iconFor(tab),
-                        selected: tab == selected,
-                        inline: inline,
-                        onTap: () => onSelected(tab),
-                      ),
-                    ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -519,38 +520,31 @@ class QhBottomBar extends StatelessWidget {
   }
 }
 
-class _QhBottomBarItem extends StatelessWidget {
-  const _QhBottomBarItem({
+class _InlineTab extends StatelessWidget {
+  const _InlineTab({
     required this.label,
     required this.icon,
     required this.selected,
-    required this.inline,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
-  final bool inline;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final foreground = selected ? palette.primary : palette.mutedStrong;
-    final indicator = AnimatedContainer(
-      duration: const Duration(milliseconds: QhMotionMs.standardMs),
-      width: inline ? 30 : QhControl.bottomIndicatorWidth,
+    final indicator = Container(
+      width: QhControl.bottomIndicatorHeight,
       height: QhControl.bottomIndicatorHeight,
       decoration: BoxDecoration(
         color: selected ? palette.primarySoft : Colors.transparent,
         borderRadius: BorderRadius.circular(QhRadii.pill),
       ),
-      child: Icon(
-        icon,
-        size: inline ? 18 : QhControl.bottomBarIcon,
-        color: foreground,
-      ),
+      child: Icon(icon, size: QhControl.bottomBarIcon, color: foreground),
     );
     final labelText = Text(
       label,
@@ -574,23 +568,14 @@ class _QhBottomBarItem extends StatelessWidget {
             constraints: const BoxConstraints(
               minHeight: QhControl.bottomBarHeight,
             ),
-            child: inline
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      indicator,
-                      const SizedBox(width: QhSpacing.xxs),
-                      Flexible(child: labelText),
-                    ],
-                  )
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      indicator,
-                      const SizedBox(height: QhSpacing.xxs),
-                      labelText,
-                    ],
-                  ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                indicator,
+                const SizedBox(width: QhSpacing.xxs),
+                Flexible(child: labelText),
+              ],
+            ),
           ),
         ),
       ),

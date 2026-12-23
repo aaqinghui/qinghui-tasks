@@ -488,7 +488,13 @@ abstract final class QhTheme {
         elevation: 0,
         height: QhControl.bottomBarHeight,
         indicatorColor: colors.primarySoft,
-        labelTextStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium?.copyWith(
+            color: selected ? colors.primary : colors.mutedStrong,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           return IconThemeData(
             color: states.contains(WidgetState.selected)
