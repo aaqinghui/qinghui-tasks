@@ -115,13 +115,9 @@ class SyncController extends Notifier<SyncViewState> {
   }) async {
     final generation = ++_sessionGeneration;
     final normalized = QinghuiSyncClient.normalizeServerUrl(serverUrl);
-    state = state.copyWith(
-      syncing: true,
-      message: '',
-      error: '',
-      serverUrl: normalized,
-      email: email.trim(),
-    );
+    // Keep the candidate identity private until login and workspace binding
+    // succeed. Observers must never send the previous token to a new server.
+    state = state.copyWith(syncing: true, message: '', error: '');
     try {
       final session = await _client.login(
         serverUrl: normalized,
@@ -141,6 +137,8 @@ class SyncController extends Notifier<SyncViewState> {
       await _preferences.setString(_emailKey, email.trim());
       if (!_isCurrentSession(generation)) return;
       state = state.copyWith(
+        serverUrl: normalized,
+        email: email.trim(),
         token: session.token,
         workspaceId: session.workspaceId,
         syncing: false,
