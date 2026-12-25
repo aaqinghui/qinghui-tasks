@@ -14,7 +14,7 @@
 
 1. 纯 Dart 领域测试：时间、重复、提醒投影、筛选、解析、同步合并与撤销。
 2. 数据库测试：真实 SQLite 事务、约束、v4→v11 迁移、WAL、重开、备份、离线重放和崩溃边界。
-3. Widget 测试：Android 参照布局、输入、点击、拖拽、返回、弹层、菜单、语义树、深色和 200% 字号。当前覆盖快速录入、日历时间轴重叠/全天/空白时段/滚动、周网格与周列表、三日窗口锚点、重复实例动作与恢复、外部日历时间轴只读展示、手动上移下移、清单管理与归档任务编辑、日历筛选、子页面导航和深链入口。
+3. Widget 测试：按本仓界面规范与交互规则覆盖布局、输入、点击、拖拽、返回、弹层、菜单、语义树、深色和 200% 字号。当前覆盖快速录入、日历时间轴重叠/全天/空白时段/滚动、周网格与周列表、三日窗口锚点、重复实例动作与恢复、外部日历时间轴只读展示、手动上移下移、清单管理与归档任务编辑、日历筛选、子页面导航和深链入口。
 4. 助手测试：HTTP/SSE 桥（认证头替换、Gemini 托管查询参数、分块顺序、超时/错误脱敏）、24 工具执行与幂等账本、任务字段与重复/全天语义、标签归属、批量部分成功、审批一次性 token 与会话归属过滤、多提供商档案及独立 Key/端点绑定（端点标记先于新 Key 写入、写入失败撤销可信状态、缺失端点标记 fail-closed）、全新安装空档案、无本地模型刷新远端目录、旧单配置与提示词迁移及持久重试、工作区会话隔离、删除会话墓碑重开保护、打开与手动新会话切换门禁、WebView 存储丢失后的 SQLite 快照回退、宿主端点连通性探测与离线自动重探、提示词库 CRUD、自定义系统提示词变量校验、模型目录错误隔离、Markdown AST 渲染、业务结果卡、审批二次确认及 200% 字号设置页。
 5. 交接测试：`tool/handoff_check.dart` 的 `backup` 摘要、完整性计数、`compare` 零差异与新增差异、用法错误及损坏备份退出码。
 6. 协议测试：`test/behavior_vectors_test.dart` 消费 87 项共享行为向量（含 9 条应拒绝同步响应），
@@ -28,6 +28,24 @@
 整改分支新增实际入口回归：任务勾选原位反馈、重复日期独立撤销、回收站分页/批量撤销/失效选区、详情看板属性显示条件。2026-12-22 已完成验收文档、证据编号、台账主机整理及日历投影缓存/异步搜索修复（当前分支含 `97d4d78`，`A-HOST-01`：Flutter 实际 457 项通过），未重新构建 APK 或做设备复验；最近一轮命令和数量见 [迁移状态](MIGRATION_STATUS.md#整改分支主机核验2026-12-20) 与 [Android 验收表](acceptance/ANDROID.md)。
 
 Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、桌面卡片、WebView 持久化、Result Card 点击后的真实编辑器或系统安全存储已经验收。
+
+## 助手与运行包的三层验证
+
+1. **运行包层**：`cd tools/agent-runtime && npm test`。覆盖工具 schema 与参数约束、
+   instructions/提示词、current_time、配置、模型目录、远端模型、快照、审批、模型事件、
+   配置页、Markdown AST 与运行时协议。
+2. **Flutter 层**：`test/agent_tool_contract_test.dart`、`test/agent_tool_executor_test.dart`、
+   `test/assistant_page_test.dart`、`test/agent_controller_test.dart`、
+   `test/agent_card_builder_test.dart` 等。覆盖工具契约、完成时间筛选、卡片与占位符协议、
+   展开状态、菜单、模型胶囊命中区、200% 字号与状态恢复。
+3. **完整门禁**：`./scripts/check.sh`。它先运行 `scripts/fetch-agent-runtime.sh` 重新构建
+   `assets/agent/index.html`，再跑 `npm test` 与 Flutter 全量检查。打包用
+   `./scripts/package-flutter.sh`，它同样在构建 APK/HAP 前重建运行包。
+
+- 改动 `tools/agent-runtime/` 源码后必须重新运行 `scripts/fetch-agent-runtime.sh`，并把更新后的
+  `assets/agent/index.html` 一并提交；不要手改压缩产物。
+- 设备验收单列：真实模型是否符合查询意图、卡片落位与展开手感、WebView 存储丢失后的恢复、
+  键盘/读屏/减少动态效果/深色与 200% 字号。源码或 Widget 测试通过不能写成设备验收通过。
 
 ## 数据与故障覆盖
 

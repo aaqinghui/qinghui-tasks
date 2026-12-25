@@ -1,5 +1,9 @@
 # 助手第三轮体验反馈与修正方案
 
+> **已归档的历史阶段文档。** 本文记录第三轮当时的需求、调研与实现结果；其中“运行包源码归属”
+> 等待决定项已在同轮实现并迁入 `tools/agent-runtime/`。当前契约以
+> [docs/ASSISTANT_ARCHITECTURE.md](../../ASSISTANT_ARCHITECTURE.md) 为准。
+
 ## 主人原始需求
 
 安装第二轮 Android 包后，主人反馈：

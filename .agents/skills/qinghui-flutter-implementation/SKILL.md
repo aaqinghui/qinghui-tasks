@@ -5,19 +5,19 @@ description: 清辉清单 Flutter 功能开发、缺陷修复和架构实现的�
 
 # 实施流程
 
-1. 读 [AGENTS.md](../../../AGENTS.md)、[架构](../../../docs/ARCHITECTURE.md)和当前阶段。
-2. 从功能入口追到 Android 参照、状态写入者、失败/取消/返回和最近测试。只扩读到足以动手。
+1. 读 [AGENTS.md](../../../AGENTS.md)、[架构](../../../docs/ARCHITECTURE.md)和当前阶段；助手相关改动另读 [助手架构](../../../docs/ASSISTANT_ARCHITECTURE.md)。
+2. 从功能入口追到本仓现有实现、状态写入者、失败/取消/返回和最近测试。只扩读到足以动手。
 3. 对行为变化先固定输入与预期；高风险数据或同步变化先让回归在生产入口失败。
    同一失败测试修复后必须保留并通过；不得删除/跳过共享行为向量或用中间状态断言替代最终数据库/另一端结果。
 4. 业务规则进入领域/应用层，页面不直接写 SQLite，原生层不复制任务规则。优先复用已有组件、Repository 和命令。
-5. 同步更新测试、生成物和状态文档。共享规则先改 `design/parity/*.json` 或 `tokens.json` 再生成；运行 `./scripts/check.sh`（含契约、测试完整性、隐私、文件预算和注释门禁）；数据变化另跑真实 SQLite/Go 服务端测试。
+5. 同步更新测试、生成物和状态文档。共享规则先改 `design/parity/*.json` 或 `tokens.json` 再生成；改动 `tools/agent-runtime/` 后运行 `./scripts/fetch-agent-runtime.sh` 重新生成并提交 `assets/agent/index.html`；运行 `./scripts/check.sh`（含契约、运行包测试、测试完整性、隐私、文件预算和注释门禁）；数据变化另跑真实 SQLite/Go 服务端测试。
 6. 按影响提交英文 Conventional Commit。设备与构建未执行时明确写未执行。
 
-不要把旧 Kotlin/ArkTS 文件逐行翻译成 Dart。复用产品行为、数据契约、设计 JSON 和测试向量，实现符合当前 Flutter 架构。
+旧原生项目只作迁移历史资料，不再作为实现参照。复用本仓数据契约、设计 JSON 和测试向量，实现符合当前 Flutter 架构。
 
 ## 注释与维护
 
 - 超过 400 行或承载同步/迁移/跨端/原生/Agent 契约的文件写 3–6 行英文文件头；公共类型和函数用 `///` 写契约。
 - 解释非显然的幂等、冲突、事务、时区/重复、缓存、恢复和手势原因；不写重复代码字面的噪声注释。
-- 单文件不超过 800 行；存量超限文件按 `tool/file_size_budgets.json` 的棘轮只减不增，新增职责抽到独立领域模块。
+- 单文件不超过 2000 行；存量超限文件按 `tool/file_size_budgets.json` 的棘轮只减不增，新增职责抽到独立领域模块。
 - 新任务在独立 worktree/分支开发（`python3 tools/agent_worktree.py start "<type>/<slug>"`，默认同级 `../worktree/<repo>/<slug>`），`main` 仅合并发布，不使用 `codex/` 分支前缀。

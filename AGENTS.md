@@ -8,15 +8,15 @@
 - 每个独立变更形成一个逻辑提交。提交信息使用英文 Conventional Commits，例如 `feat(tasks): 支持左滑删除`、`fix(android): 修复提醒恢复`、`docs: 更新迁移记录`、`test(data): 覆盖事务重放`。类型和 scope 用英文，冒号后的描述可用中文；不要用“修复：”“文档：”作为类型。
 - 不提交凭据、个人任务、截图、签名材料、构建产物或 `.dart_tool`。不推送、不改写已有提交。
 - 修改前核对 `pwd`、`git status --short --branch`、`git worktree list`。主检出只用于合并和发布，不直接在 `main` 改动；从最新 `main` 用 `python3 tools/agent_worktree.py start "<type>/<slug>"` 创建独立 worktree（默认位于仓库同级 `../worktree/<repo>/<slug>`，不依赖 Codex），进入后运行 `python3 tools/agent_worktree.py check`。已在合规独立树（含宿主托管的外部树）则直接沿用，不覆盖用户已有修改。见 [docs/BRANCHING.md](docs/BRANCHING.md)。
-- 修改生产行为前，先读对应 Android 实现、[设计契约](design/README.md)和受影响测试。Android 是默认交互与信息参照；视觉样式可按产品决定采用 Material 3 或经选型验证的开源组件，无需复刻旧组件的形状、尺寸或动效时长。
+- 修改生产行为前，先读本仓现有 Flutter 实现、[设计契约](design/README.md)和受影响测试。清辉清单已全面迁移到 Flutter：本仓是 Android、iOS、鸿蒙的唯一实现，旧原生仓库仅作迁移历史资料，不再作为开发、行为或验收参照；除主人明确要求外，不读取旧原生项目。视觉样式按产品决定采用 Material 3 或经选型验证的开源组件。
 - 高风险数据、同步、原生边界或交互回归必须先在实际入口写出失败测试或失败行为向量，再修生产代码，并保留同一测试直到通过；禁止删除、跳过或放宽验收样例来换取绿灯。
-- 用户未明确要求时不启动真机、模拟器、截图或安装应用。可以读取上游源码、视觉基线和现有截图。
+- 用户未明确要求时不启动真机、模拟器、截图或安装应用。可以读取本仓既有截图、验收记录和设计契约。
 
 ## 2. 产品与 UI
 
 - 本地优先：不需要账号和网络也能新增、修改、完成、删除、提醒和恢复。同步失败不能把已提交的本地写入显示成失败。
-- 页面入口、信息层级、文案、主要动作和取消/返回/状态恢复以 Android 当前行为为准；组件外观与动效可采用 Flutter Material 3 或经选型验证的开源组件，不要求逐像素复刻旧端。
-- 优先使用 Flutter Material 3 和合适的成熟组件库；只在视觉、手势、动效或平台语义无法满足契约时自建。不要为了“统一”重新实现按钮、弹层、菜单、输入框和基础图标，也不要为对齐旧端外观重写官方组件。候选库须固定版本、通过双 SDK 验证并遵守 [组件选型原则](docs/UI_PARITY.md)。
+- 页面入口、信息层级、文案、主要动作和取消/返回/状态恢复以本仓当前 Flutter 实现和主人本轮需求为准；组件外观与动效可采用 Flutter Material 3 或经选型验证的开源组件。通用交互规则见 [docs/UI_INTERACTION_RULES.md](docs/UI_INTERACTION_RULES.md)。
+- 优先使用 Flutter Material 3 和合适的成熟组件库；只在视觉、手势、动效或平台语义无法满足契约时自建。不要为了“统一”重新实现按钮、弹层、菜单、输入框和基础图标，也不要为对齐旧外观重写官方组件。候选库须固定版本、通过双 SDK 验证并遵守 [组件选型原则](docs/UI_PARITY.md)。
 - 所有品牌颜色、圆角、间距、字号和动效常量来自 `design/tokens.json` 或其生成物。不得在页面散落裸色值和魔法尺寸。
 - 新页面或交互要同步覆盖：浅/深色、200% 字号、安全区、键盘、返回、空态、加载、错误和读屏语义。滑动手势必须有非手势入口。
 - 开始 UI 工作前加载 [qinghui-ui-parity](.agents/skills/qinghui-ui-parity/SKILL.md)。品牌颜色、圆角、间距、字号和动效常量仍须来自 `design/tokens.json` 或其生成物。
@@ -47,7 +47,8 @@
 - 受支持的最低 SDK 决定语言和依赖上限。当前使用直接 SQLite：`sqlite3` 2.x 与 `sqlite3_flutter_libs` 2.x，不用 Drift 代码生成；升级前必须核对鸿蒙原生库支持，不直接随 pub 更新到 3.x/current。原因见 [ADR 0001](docs/adr/0001-direct-sqlite.md)。
 - 每次实现后运行 `./scripts/check.sh`。UI 变化另检查受控字体金图或 Widget 测试；数据/同步变化必须覆盖崩溃重放、重复回执、冲突和切号。不能用 Widget 测试代替真机系统验收。
 - `./scripts/check.sh` 同时运行控制策略/交互规则生成物校验、87 项行为向量、142 项交互样例、测试完整性、隐私路径、文件大小预算与注释约束；不要只跑局部 `flutter test` 就宣称完成。
-- 共享规则修改顺序：先改 `design/tokens.json`、`design/parity/control-policy.json`、`behavior-vectors.json`、`interaction-rules.json`，再运行对应 Dart 生成器或测试，不手改生成文件。测试样例不得通过删减数量、跳过或用弱断言绕过；行为向量文件保持与上游 Android 仓库一致。
+- 助手运行包源码在 `tools/agent-runtime/`；改动后运行 `./scripts/fetch-agent-runtime.sh` 重新生成并提交 `assets/agent/index.html`，`./scripts/check.sh` 与 `./scripts/package-flutter.sh` 会自动构建。不要手改压缩产物。
+- 共享规则修改顺序：先改 `design/tokens.json`、`design/parity/control-policy.json`、`behavior-vectors.json`、`interaction-rules.json`，再运行对应 Dart 生成器或测试，不手改生成文件。测试样例不得通过删减数量、跳过或用弱断言绕过；行为向量文件保持完整共享契约，修改须经明确评审并同步更新校验摘要。
 - 凭据、`.env`、数据库、签名材料、安装包不得入库；`scripts/check_privacy.sh` 依赖缺失或扫描失败会直接失败，修复工具链而不是忽略错误。
 - 功能批次完成时加载 [qinghui-review-gate](.agents/skills/qinghui-review-gate/SKILL.md)。大改动至少做一轮独立只读审查，先关闭 P0/P1 再提交。
 - 完成状态写 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)，明确区分源码、自动测试、构建和设备证据。
@@ -56,4 +57,4 @@
 
 - Codex 项目配置位于 `.codex/config.toml`，启用内置 Dart/Flutter MCP（分析、测试、诊断、运行状态和 Widget 检查）。客户端通用配置位于 `.mcp.json`。
 - 项目技能位于 `.agents/skills/`。先读任务对应技能，不把所有规则重复加载。
-- 调研与上游仓库说明见 [docs/AI_DEVELOPMENT.md](docs/AI_DEVELOPMENT.md)。使用 AI 生成测试和实现时，期望值来自固定契约或 Android 生产行为，不让模型同时决定功能与验收标准。
+- 调研、旧原生历史资料与助手运行包说明见 [docs/AI_DEVELOPMENT.md](docs/AI_DEVELOPMENT.md)，助手架构见 [docs/ASSISTANT_ARCHITECTURE.md](docs/ASSISTANT_ARCHITECTURE.md)。使用 AI 生成测试和实现时，期望值来自固定契约或本仓现有行为，不让模型同时决定功能与验收标准。

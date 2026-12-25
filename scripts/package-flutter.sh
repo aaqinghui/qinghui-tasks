@@ -31,6 +31,9 @@ usage() {
   QH_HARMONY_CERT             默认 ~/install/harmonyos/1.cer
   QH_HARMONY_PROFILE          默认 ~/install/harmonyos/1Debug.p7b
 
+打包前会先运行 scripts/fetch-agent-runtime.sh 构建助手运行包；若其生成物与源码不一致，
+工作区会变脏并中止，提交后重跑。
+
 签名材料不写入仓库；脚本只打包，不安装、不启动设备。
 EOF
 }
@@ -108,9 +111,13 @@ command -v python3 >/dev/null || die '找不到 python3'
 [[ -e "$QH_REPO/.git" ]] || die "不是 git 仓库：${QH_REPO}"
 cd "$QH_REPO"
 
+info '构建 Agent 运行包'
+command -v npm >/dev/null 2>&1 || die '找不到 npm（构建 Agent 运行包需要 Node.js/npm）'
+"$script_dir/fetch-agent-runtime.sh"
+
 if [[ -n "$(git status --porcelain)" && "$allow_dirty" != 1 ]]; then
   git status --short
-  die 'Flutter 仓库工作区不干净。提交改动后重跑，或显式设置 QH_ALLOW_DIRTY=1。'
+  die 'Flutter 仓库工作区不干净（若 assets/agent/index.html 刚被重新构建，请提交后重跑）。提交改动后重跑，或显式设置 QH_ALLOW_DIRTY=1。'
 fi
 
 commit=$(git rev-parse --short=8 HEAD)

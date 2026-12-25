@@ -2,6 +2,13 @@
 
 更新时间：2026-12-26。
 
+## 12 月 26 日 助手开发流程与文档沉淀
+
+- **规范与文档**　仓库规范统一 Flutter-only：`AGENTS.md`、`docs/UI_PARITY.md`、`docs/AI_DEVELOPMENT.md` 与 `.agents/skills/*/SKILL.md` 明确本仓是 Android/iOS/鸿蒙唯一实现、旧原生仓库仅作迁移历史资料，移除“以 Android 当前行为为准”“行为向量与上游仓库一致”等旧表述，并同步 2000 行文件预算。新增 `docs/UI_INTERACTION_RULES.md`（按压反馈/阴影裁剪、菜单向下不覆盖、助手卡片协议、展开与截断、减少动态/读屏/焦点）。新增 `docs/ASSISTANT_ARCHITECTURE.md`（运行包源码与构建、24 工具 schema 与完成时间语义、`cardRef`/`[[qh-card:...]]` 协议、持久化与生命周期、交互约定、三层验证）；三份助手阶段文档移入 `docs/history/assistant/` 并标注为历史归档。
+- **打包流程**　`scripts/package-flutter.sh` 打包前调用 `scripts/fetch-agent-runtime.sh` 重建 `assets/agent/index.html`；若生成物与已提交版本不一致，工作区变脏并中止，避免只改运行包源码却打进旧产物。`docs/ARCHITECTURE.md`、`docs/AI_DEVELOPMENT.md`、`docs/TESTING.md` 补充运行包源码/构建/测试入口与三层验证边界。
+- **自动测试**　`./scripts/check.sh` 通过：运行包 `npm test` 全过；Test integrity 78 个文件、507 项测试声明、2883 个断言、87 个行为向量、142 个交互样例；Flutter 实际执行 517 项通过；格式、生成物、注释、文件预算、验收文档和隐私扫描通过。
+- **构建与设备证据**　本批只改规范、文档与打包脚本，未构建 Android APK/HAP/iOS 产物，未启动真机或模拟器；`package-flutter.sh` 的改动仅经 shell 语法检查与 `check.sh` 验证，未实际执行完整打包。
+
 ## 12 月 26 日 助手第三轮查询与回复内卡片修复（Flutter）
 
 - **源码**　Agent 运行包源码迁入 `tools/agent-runtime/`，`scripts/fetch-agent-runtime.sh` 改为本地构建 `assets/agent/index.html`，不再从旧原生仓库拉取。`task_list` schema 补齐日期格式、到期日语义、`completedPreset=this_week`、`completedFrom/completedTo`、状态枚举和 limit 范围；`task_update.patch` 与 `task_create.repeat` 补充字段说明。Dart 执行器新增真实完成时间筛选，按本地时区周一到周日计算，支持重复任务 occurrence，排除外部日程，返回 `completedAt` 与 `completedOccurrenceDates`，旧 `from/to` 语义不变；同一用户轮内相同参数的只读工具调用复用宿主缓存。卡片不再挂在工具行下：宿主返回 `cardRef`，模型用 `[[qh-card:<cardRef>]]` 占位，Flutter 解析 Markdown AST 与纯文本 fallback，未知/伪造/重复引用忽略，漏写时卡片放到回复末尾；复制文本移除占位符。修复“显示全部”被 clamp 回 6 项的问题，卡片上限与默认查询上限对齐为 100，状态使用 PageStorage 和稳定 key。模型胶囊去掉 Expanded 命中区并使用局部 NoSplash，消除越界水波纹，菜单改为向下展开。

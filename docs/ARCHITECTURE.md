@@ -34,6 +34,17 @@ lib/
 - 任务页、详情和日历的入口 State 保留生命周期与公共接线；视图、筛选、投影和动作按同目录文件查找。需要共享私有状态的实现留在同一个 Dart library，独立模型不用依赖页面。
 - `application/agent_controller.dart` 保留宿主生命周期、工作区和 Riverpod 状态；`agent_host_*` 按凭据、配置、会话、事件和提示词划分。`agent_tool_executor.dart` 负责校验入口与账本调度，具体工具分文件实现；`domain/models/agent.dart` 继续导出原有数据类型。
 
+## 助手边界
+
+- 运行包源码在 `tools/agent-runtime/`（Pi 1.8.0），构建为 `assets/agent/index.html`
+  由隐藏 WebView 加载；`scripts/fetch-agent-runtime.sh` 负责构建与同步，`scripts/check.sh`
+  与 `scripts/package-flutter.sh` 都会先调用它。不要手改压缩产物。
+- Dart 宿主负责工具参数校验、账本、任务读写、会话快照与卡片缓存；模型只看工具 schema 与受控结果。
+- 回复卡片由 `lib/domain/services/agent_card_builder.dart` 从真实工具结果生成版本化
+  `AgentCardView`，由 `lib/features/assistant/assistant_cards.dart` 注册表渲染；模型只通过
+  `[[qh-card:<cardRef>]]` 占位符决定位置，卡片不挂在工具调用行下。
+- 详细契约、占位符协议、持久化与生命周期见 [ASSISTANT_ARCHITECTURE.md](ASSISTANT_ARCHITECTURE.md)。
+
 ## 提交边界
 
 - 写命令校验数据集身份和当前版本，在同一 SQLite 事务写实体、待同步记录、命令回执或操作账本，再提交页面投影。
@@ -54,5 +65,6 @@ lib/
 ## 工具链
 
 - Flutter 官方 SDK 负责 Android/iOS。鸿蒙发行物固定 CPF 正式标签及其 commit；候选分支只做独立试验。
+- 助手运行包由本仓 `tools/agent-runtime/` 本地构建（`scripts/fetch-agent-runtime.sh`），不再从旧原生仓库拉取产物。
 - M1 先直接使用 `sqlite3` 2.9.x 与 `sqlite3_flutter_libs` 0.5.42，保留真实 SQLite 的事务和查询语义。当前官方 Flutter 3.50 的 analyzer 14 与 Drift 2.31 的生成器约束冲突，而 Drift 2.36 又切到鸿蒙尚不适配的 sqlite3 3.x；因此不用 ORM 代码生成，自行维护范围很小的 SQL 和迁移。见 [ADR 0001](adr/0001-direct-sqlite.md)。不得因 pub 默认更新而无意切到 native-assets 3.x。
 - 关键原生能力放在内部接口后，适配器可替换。Material 3 和成熟组件库是默认 UI 基础。
