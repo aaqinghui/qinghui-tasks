@@ -293,52 +293,57 @@ class _SettingsShortcutGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final columns = QhControl.settingsShortcutColumns.round();
     final palette = QhPalette.of(context);
-    return QhSettingsSurface(
-      padding: const EdgeInsets.all(QhSpacing.xs),
-      child: Column(
-        children: [
-          for (final line in _chunked(items, columns))
-            Row(
-              children: [
-                for (final item in line)
-                  Expanded(
-                    child: InkWell(
-                      key: ValueKey('settings-shortcut-${item.id}'),
-                      focusNode: item.focusNode,
-                      borderRadius: BorderRadius.circular(QhRadii.sm),
-                      onTap: item.onTap,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: QhControl.minTouch + 24,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: QhSpacing.xxs,
-                            vertical: QhSpacing.sm,
+    // Card consumes the appearance `card` radius from CardTheme; antiAlias
+    // keeps shortcut row ripples clipped to the same rounded corners.
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(QhSpacing.xs),
+        child: Column(
+          children: [
+            for (final line in _chunked(items, columns))
+              Row(
+                children: [
+                  for (final item in line)
+                    Expanded(
+                      child: InkWell(
+                        key: ValueKey('settings-shortcut-${item.id}'),
+                        focusNode: item.focusNode,
+                        borderRadius: BorderRadius.circular(QhRadii.sm),
+                        onTap: item.onTap,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: QhControl.minTouch + 24,
                           ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(item.icon, size: 22, color: palette.ink),
-                              const SizedBox(height: QhSpacing.xs),
-                              Text(
-                                item.label,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.labelLarge,
-                              ),
-                            ],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: QhSpacing.xxs,
+                              vertical: QhSpacing.sm,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(item.icon, size: 22, color: palette.ink),
+                                const SizedBox(height: QhSpacing.xs),
+                                Text(
+                                  item.label,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.labelLarge,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                for (var index = line.length; index < columns; index++)
-                  const Expanded(child: SizedBox()),
-              ],
-            ),
-        ],
+                  for (var index = line.length; index < columns; index++)
+                    const Expanded(child: SizedBox()),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

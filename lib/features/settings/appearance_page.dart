@@ -396,70 +396,76 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
           ),
           children: [
             const QhSettingsSectionTitle('显示'),
-            QhSettingsSurface(
-              padding: const EdgeInsets.all(QhSpacing.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('显示模式', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  QhSettingsChoiceGrid<ThemeMode>(
-                    values: ThemeMode.values,
-                    selected: preferences.themeMode,
-                    labelOf: (value) => switch (value) {
-                      ThemeMode.system => '跟随系统',
-                      ThemeMode.light => '浅色',
-                      ThemeMode.dark => '深色',
-                    },
-                    onSelected: _changeMode,
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('字体大小', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  QhSettingsChoiceGrid<QhTextSize>(
-                    values: QhTextSize.values,
-                    selected: preferences.textSize,
-                    labelOf: (value) => value.label,
-                    onSelected: _changeTextSize,
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('品牌配色', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  QhSettingsChoiceGrid<QhPaletteName>(
-                    values: QhPaletteName.values,
-                    selected: preferences.dynamicColor
-                        ? null
-                        : preferences.palette,
-                    labelOf: (value) => value.label,
-                    maxColumns: 2,
-                    leadingBuilder: (value) => Container(
-                      width: QhSpacing.lg,
-                      height: QhSpacing.lg,
-                      decoration: BoxDecoration(
-                        color: value.color,
-                        shape: BoxShape.circle,
-                      ),
+            // Card consumes the appearance `card` radius from CardTheme;
+            // antiAlias keeps row ink clipped to the rounded corners.
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.all(QhSpacing.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('显示模式', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: QhSpacing.xs),
+                    QhSettingsChoiceGrid<ThemeMode>(
+                      values: ThemeMode.values,
+                      selected: preferences.themeMode,
+                      labelOf: (value) => switch (value) {
+                        ThemeMode.system => '跟随系统',
+                        ThemeMode.light => '浅色',
+                        ThemeMode.dark => '深色',
+                      },
+                      onSelected: _changeMode,
                     ),
-                    onSelected: _changePalette,
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  SwitchListTile(
-                    key: const ValueKey('appearance-dynamic-color'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('动态取色'),
-                    subtitle: systemDynamicAvailable
-                        ? null
-                        : const Text('当前设备不支持系统动态取色'),
-                    value: systemDynamicAvailable && preferences.dynamicColor,
-                    onChanged: systemDynamicAvailable
-                        ? _changeDynamicColor
-                        : null,
-                  ),
-                ],
+                    const SizedBox(height: QhSpacing.md),
+                    Text('字体大小', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: QhSpacing.xs),
+                    QhSettingsChoiceGrid<QhTextSize>(
+                      values: QhTextSize.values,
+                      selected: preferences.textSize,
+                      labelOf: (value) => value.label,
+                      onSelected: _changeTextSize,
+                    ),
+                    const SizedBox(height: QhSpacing.md),
+                    Text('品牌配色', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: QhSpacing.xs),
+                    QhSettingsChoiceGrid<QhPaletteName>(
+                      values: QhPaletteName.values,
+                      selected: preferences.dynamicColor
+                          ? null
+                          : preferences.palette,
+                      labelOf: (value) => value.label,
+                      maxColumns: 2,
+                      leadingBuilder: (value) => Container(
+                        width: QhSpacing.lg,
+                        height: QhSpacing.lg,
+                        decoration: BoxDecoration(
+                          color: value.color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      onSelected: _changePalette,
+                    ),
+                    const SizedBox(height: QhSpacing.sm),
+                    SwitchListTile(
+                      key: const ValueKey('appearance-dynamic-color'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('动态取色'),
+                      subtitle: systemDynamicAvailable
+                          ? null
+                          : const Text('当前设备不支持系统动态取色'),
+                      value: systemDynamicAvailable && preferences.dynamicColor,
+                      onChanged: systemDynamicAvailable
+                          ? _changeDynamicColor
+                          : null,
+                    ),
+                  ],
+                ),
               ),
             ),
             const QhSettingsSectionTitle('自定义'),
-            QhSettingsSurface(
+            Card(
+              clipBehavior: Clip.antiAlias,
               child: QhSettingsActionRow(
                 icon: Symbols.settings_suggest_rounded,
                 title: '页面与控件',
@@ -471,7 +477,8 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
             ),
             if (_pageControlsExpanded) ...[
               const SizedBox(height: QhSpacing.xs),
-              QhSettingsSurface(
+              Card(
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     QhSettingsActionRow(
@@ -599,96 +606,101 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
               ),
               if (scene != null && sceneKey != null) ...[
                 const SizedBox(height: QhSpacing.xs),
-                QhSettingsSurface(
-                  padding: const EdgeInsets.all(QhSpacing.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '区块顺序',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      OutlinedButton(
-                        key: const ValueKey('appearance-order-scene'),
-                        onPressed: () => _chooseValue<String>(
-                          title: '区块所属场景',
-                          current: sceneKey,
-                          choices: {
-                            for (final entry in orderableScenes.entries)
-                              entry.key: entry.value.label,
-                          },
-                          onSelected: (value) =>
-                              setState(() => _sceneKey = value),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.all(QhSpacing.sm),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '区块顺序',
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
-                        child: Text(scene.label),
-                      ),
-                      for (var index = 0; index < order.length; index++)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                scene.slots[order[index]] ?? order[index],
+                        const SizedBox(height: QhSpacing.xs),
+                        OutlinedButton(
+                          key: const ValueKey('appearance-order-scene'),
+                          onPressed: () => _chooseValue<String>(
+                            title: '区块所属场景',
+                            current: sceneKey,
+                            choices: {
+                              for (final entry in orderableScenes.entries)
+                                entry.key: entry.value.label,
+                            },
+                            onSelected: (value) =>
+                                setState(() => _sceneKey = value),
+                          ),
+                          child: Text(scene.label),
+                        ),
+                        for (var index = 0; index < order.length; index++)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  scene.slots[order[index]] ?? order[index],
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: '上移${scene.slots[order[index]]}',
-                              onPressed: index == 0
-                                  ? null
-                                  : () => setState(() {
-                                      final next = List<String>.of(order);
-                                      final item = next.removeAt(index);
-                                      next.insert(index - 1, item);
-                                      _draft = _draft.editLayer(
-                                        _selectedPage,
-                                        (layer) => layer.copyWith(
-                                          orders: {
-                                            ...layer.orders,
-                                            sceneKey: next,
-                                          },
-                                        ),
-                                      );
-                                    }),
-                              icon: const Icon(Symbols.arrow_upward_rounded),
-                            ),
-                            IconButton(
-                              tooltip: '下移${scene.slots[order[index]]}',
-                              onPressed: index == order.length - 1
-                                  ? null
-                                  : () => setState(() {
-                                      final next = List<String>.of(order);
-                                      final item = next.removeAt(index);
-                                      next.insert(index + 1, item);
-                                      _draft = _draft.editLayer(
-                                        _selectedPage,
-                                        (layer) => layer.copyWith(
-                                          orders: {
-                                            ...layer.orders,
-                                            sceneKey: next,
-                                          },
-                                        ),
-                                      );
-                                    }),
-                              icon: const Icon(Symbols.arrow_downward_rounded),
-                            ),
-                          ],
+                              IconButton(
+                                tooltip: '上移${scene.slots[order[index]]}',
+                                onPressed: index == 0
+                                    ? null
+                                    : () => setState(() {
+                                        final next = List<String>.of(order);
+                                        final item = next.removeAt(index);
+                                        next.insert(index - 1, item);
+                                        _draft = _draft.editLayer(
+                                          _selectedPage,
+                                          (layer) => layer.copyWith(
+                                            orders: {
+                                              ...layer.orders,
+                                              sceneKey: next,
+                                            },
+                                          ),
+                                        );
+                                      }),
+                                icon: const Icon(Symbols.arrow_upward_rounded),
+                              ),
+                              IconButton(
+                                tooltip: '下移${scene.slots[order[index]]}',
+                                onPressed: index == order.length - 1
+                                    ? null
+                                    : () => setState(() {
+                                        final next = List<String>.of(order);
+                                        final item = next.removeAt(index);
+                                        next.insert(index + 1, item);
+                                        _draft = _draft.editLayer(
+                                          _selectedPage,
+                                          (layer) => layer.copyWith(
+                                            orders: {
+                                              ...layer.orders,
+                                              sceneKey: next,
+                                            },
+                                          ),
+                                        );
+                                      }),
+                                icon: const Icon(
+                                  Symbols.arrow_downward_rounded,
+                                ),
+                              ),
+                            ],
+                          ),
+                        TextButton(
+                          onPressed: layer.orders.containsKey(sceneKey)
+                              ? () => setState(() {
+                                  _draft = _draft.editLayer(_selectedPage, (
+                                    layer,
+                                  ) {
+                                    final next = Map<String, List<String>>.of(
+                                      layer.orders,
+                                    )..remove(sceneKey);
+                                    return layer.copyWith(orders: next);
+                                  });
+                                })
+                              : null,
+                          child: const Text('恢复区块继承'),
                         ),
-                      TextButton(
-                        onPressed: layer.orders.containsKey(sceneKey)
-                            ? () => setState(() {
-                                _draft = _draft.editLayer(_selectedPage, (
-                                  layer,
-                                ) {
-                                  final next = Map<String, List<String>>.of(
-                                    layer.orders,
-                                  )..remove(sceneKey);
-                                  return layer.copyWith(orders: next);
-                                });
-                              })
-                            : null,
-                        child: const Text('恢复区块继承'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -705,7 +717,8 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
               ),
             ],
             const SizedBox(height: QhSpacing.xs),
-            QhSettingsSurface(
+            Card(
+              clipBehavior: Clip.antiAlias,
               child: QhSettingsActionRow(
                 icon: Symbols.palette_rounded,
                 title: '主题规则',
@@ -715,45 +728,48 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
             ),
             if (_rulesExpanded) ...[
               const SizedBox(height: QhSpacing.xs),
-              QhSettingsSurface(
-                padding: const EdgeInsets.all(QhSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      key: const ValueKey('appearance-rules'),
-                      controller: _rulesController,
-                      minLines: 4,
-                      maxLines: 8,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      decoration: const InputDecoration(
-                        labelText: '主题 JSON 或 v1 变量',
-                        alignLabelWithHint: true,
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(QhSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        key: const ValueKey('appearance-rules'),
+                        controller: _rulesController,
+                        minLines: 4,
+                        maxLines: 8,
+                        style: Theme.of(context).textTheme.bodySmall,
+                        decoration: const InputDecoration(
+                          labelText: '主题 JSON 或 v1 变量',
+                          alignLabelWithHint: true,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: QhSpacing.xs),
-                    Wrap(
-                      spacing: QhSpacing.xs,
-                      runSpacing: QhSpacing.xs,
-                      children: [
-                        TextButton(
-                          key: const ValueKey('appearance-import'),
-                          onPressed: _importDraft,
-                          child: const Text('导入到草稿'),
-                        ),
-                        TextButton(
-                          key: const ValueKey('appearance-export'),
-                          onPressed: _exportDraft,
-                          child: const Text('导出草稿'),
-                        ),
-                        TextButton(
-                          key: const ValueKey('appearance-copy'),
-                          onPressed: _copyDraft,
-                          child: const Text('复制规则'),
-                        ),
-                      ],
-                    ),
-                  ],
+                      const SizedBox(height: QhSpacing.xs),
+                      Wrap(
+                        spacing: QhSpacing.xs,
+                        runSpacing: QhSpacing.xs,
+                        children: [
+                          TextButton(
+                            key: const ValueKey('appearance-import'),
+                            onPressed: _importDraft,
+                            child: const Text('导入到草稿'),
+                          ),
+                          TextButton(
+                            key: const ValueKey('appearance-export'),
+                            onPressed: _exportDraft,
+                            child: const Text('导出草稿'),
+                          ),
+                          TextButton(
+                            key: const ValueKey('appearance-copy'),
+                            onPressed: _copyDraft,
+                            child: const Text('复制规则'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],

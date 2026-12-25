@@ -47,86 +47,101 @@ class MainTabsSettingsPage extends ConsumerWidget {
           QhSpacing.xxl,
         ),
         children: [
-          QhSettingsSurface(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.md,
-              vertical: QhSpacing.sm,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: palette.canvas,
-                        shape: BoxShape.circle,
+          // Card consumes the appearance `card` radius from CardTheme;
+          // antiAlias keeps row ink clipped to the rounded corners.
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.md,
+                vertical: QhSpacing.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: palette.canvas,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Symbols.settings_suggest_rounded,
+                          size: 20,
+                        ),
                       ),
-                      child: const Icon(
-                        Symbols.settings_suggest_rounded,
-                        size: 20,
+                      const SizedBox(width: QhSpacing.sm),
+                      Text(
+                        '底栏页面',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: QhSpacing.xs),
+                  for (var index = 0; index < tabs.length; index++)
+                    _MainTabRow(
+                      tab: tabs[index],
+                      index: index,
+                      count: tabs.length,
+                      onMoveUp: () => move(index, -1),
+                      onMoveDown: () => move(index, 1),
+                      onRemove: tabs.length > 1
+                          ? () => controller.setMainTabs(
+                              tabs
+                                  .where((item) => item != tabs[index])
+                                  .toList(),
+                            )
+                          : null,
+                    ),
+                  if (hidden.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: QhSpacing.xs,
+                      ),
+                      child: Divider(height: 1, color: palette.line),
+                    ),
+                    Text(
+                      '可添加页面',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: palette.mutedStrong,
                       ),
                     ),
-                    const SizedBox(width: QhSpacing.sm),
-                    Text('底栏页面', style: Theme.of(context).textTheme.titleSmall),
-                  ],
-                ),
-                const SizedBox(height: QhSpacing.xs),
-                for (var index = 0; index < tabs.length; index++)
-                  _MainTabRow(
-                    tab: tabs[index],
-                    index: index,
-                    count: tabs.length,
-                    onMoveUp: () => move(index, -1),
-                    onMoveDown: () => move(index, 1),
-                    onRemove: tabs.length > 1
-                        ? () => controller.setMainTabs(
-                            tabs.where((item) => item != tabs[index]).toList(),
-                          )
-                        : null,
-                  ),
-                if (hidden.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
-                    child: Divider(height: 1, color: palette.line),
-                  ),
-                  Text(
-                    '可添加页面',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: palette.mutedStrong,
-                    ),
-                  ),
-                  for (final tab in hidden)
-                    Semantics(
-                      button: true,
-                      label: '添加${tab.title}',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(QhRadii.md),
-                        onTap: () => controller.setMainTabs([...tabs, tab]),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: QhSpacing.xs,
-                            vertical: QhSpacing.sm,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Symbols.add_rounded, color: palette.primary),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(tab.title)),
-                              Text(
-                                '添加',
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(color: palette.primary),
-                              ),
-                            ],
+                    for (final tab in hidden)
+                      Semantics(
+                        button: true,
+                        label: '添加${tab.title}',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(QhRadii.md),
+                          onTap: () => controller.setMainTabs([...tabs, tab]),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: QhSpacing.xs,
+                              vertical: QhSpacing.sm,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Symbols.add_rounded,
+                                  color: palette.primary,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text(tab.title)),
+                                Text(
+                                  '添加',
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(color: palette.primary),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -224,65 +239,68 @@ class CalendarDisplaySettingsPage extends ConsumerWidget {
           QhSpacing.xxl,
         ),
         children: [
-          QhSettingsSurface(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.md,
-              vertical: QhSpacing.xs,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SwitchListTile(
-                  key: const ValueKey('calendar-show-lunar'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('农历与节气'),
-                  subtitle: const Text('在日期下显示农历日期和二十四节气'),
-                  value: preferences.showLunar,
-                  onChanged: controller.setShowLunar,
-                ),
-                SwitchListTile(
-                  key: const ValueKey('calendar-show-holidays'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('节假日'),
-                  subtitle: const Text('用节日名称替代农历，法定假期显示「休」，调休上班显示「班」'),
-                  value: preferences.showHolidays,
-                  onChanged: controller.setShowHolidays,
-                ),
-                SwitchListTile(
-                  key: const ValueKey('calendar-show-observances'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('纪念日'),
-                  subtitle: const Text('显示记者节、国家公祭日等纪念日'),
-                  value: preferences.showObservances,
-                  onChanged: preferences.showHolidays
-                      ? controller.setShowObservances
-                      : null,
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(height: 1, color: palette.line),
-                ),
-                Text('每天最多任务', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: QhSpacing.xs),
-                QhSettingsChoiceGrid<int>(
-                  values: QhPreferenceOptions.calendarTaskLimits,
-                  selected: preferences.calendarMaxTasksPerDay,
-                  labelOf: (value) => '$value 项',
-                  maxColumns: 4,
-                  onSelected: controller.setCalendarMaxTasksPerDay,
-                ),
-                const SizedBox(height: QhSpacing.md),
-                Text('标题最多字数', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: QhSpacing.xs),
-                QhSettingsChoiceGrid<int>(
-                  values: QhPreferenceOptions.calendarTitleChars,
-                  selected: preferences.calendarTitleChars,
-                  labelOf: (value) => '$value 字',
-                  maxColumns: 3,
-                  onSelected: controller.setCalendarTitleChars,
-                ),
-                const SizedBox(height: QhSpacing.sm),
-              ],
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.md,
+                vertical: QhSpacing.xs,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SwitchListTile(
+                    key: const ValueKey('calendar-show-lunar'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('农历与节气'),
+                    subtitle: const Text('在日期下显示农历日期和二十四节气'),
+                    value: preferences.showLunar,
+                    onChanged: controller.setShowLunar,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('calendar-show-holidays'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('节假日'),
+                    subtitle: const Text('用节日名称替代农历，法定假期显示「休」，调休上班显示「班」'),
+                    value: preferences.showHolidays,
+                    onChanged: controller.setShowHolidays,
+                  ),
+                  SwitchListTile(
+                    key: const ValueKey('calendar-show-observances'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('纪念日'),
+                    subtitle: const Text('显示记者节、国家公祭日等纪念日'),
+                    value: preferences.showObservances,
+                    onChanged: preferences.showHolidays
+                        ? controller.setShowObservances
+                        : null,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1, color: palette.line),
+                  ),
+                  Text('每天最多任务', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: QhSpacing.xs),
+                  QhSettingsChoiceGrid<int>(
+                    values: QhPreferenceOptions.calendarTaskLimits,
+                    selected: preferences.calendarMaxTasksPerDay,
+                    labelOf: (value) => '$value 项',
+                    maxColumns: 4,
+                    onSelected: controller.setCalendarMaxTasksPerDay,
+                  ),
+                  const SizedBox(height: QhSpacing.md),
+                  Text('标题最多字数', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: QhSpacing.xs),
+                  QhSettingsChoiceGrid<int>(
+                    values: QhPreferenceOptions.calendarTitleChars,
+                    selected: preferences.calendarTitleChars,
+                    labelOf: (value) => '$value 字',
+                    maxColumns: 3,
+                    onSelected: controller.setCalendarTitleChars,
+                  ),
+                  const SizedBox(height: QhSpacing.sm),
+                ],
+              ),
             ),
           ),
         ],
@@ -312,63 +330,68 @@ class CompletedOptionsPage extends ConsumerWidget {
           QhSpacing.xxl,
         ),
         children: [
-          QhSettingsSurface(
-            padding: const EdgeInsets.symmetric(
-              horizontal: QhSpacing.md,
-              vertical: QhSpacing.xs,
-            ),
-            child: Column(
-              children: [
-                for (final mode in CompletedDisplayMode.values)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(QhRadii.md),
-                    onTap: () => controller.setCompletedMode(mode),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: QhSpacing.xxs,
-                        vertical: QhSpacing.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            preferences.completedMode == mode
-                                ? Symbols.radio_button_checked_rounded
-                                : Symbols.radio_button_unchecked_rounded,
-                            color: preferences.completedMode == mode
-                                ? palette.primary
-                                : palette.mutedStrong,
-                          ),
-                          const SizedBox(width: QhSpacing.xs),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  mode.label,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                Text(
-                                  mode.description,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: palette.mutedStrong),
-                                ),
-                              ],
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.md,
+                vertical: QhSpacing.xs,
+              ),
+              child: Column(
+                children: [
+                  for (final mode in CompletedDisplayMode.values)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(QhRadii.md),
+                      onTap: () => controller.setCompletedMode(mode),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: QhSpacing.xxs,
+                          vertical: QhSpacing.xs,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              preferences.completedMode == mode
+                                  ? Symbols.radio_button_checked_rounded
+                                  : Symbols.radio_button_unchecked_rounded,
+                              color: preferences.completedMode == mode
+                                  ? palette.primary
+                                  : palette.mutedStrong,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: QhSpacing.xs),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    mode.label,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleSmall,
+                                  ),
+                                  Text(
+                                    mode.description,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: palette.mutedStrong),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
+                    child: Divider(height: 1, color: palette.line),
                   ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
-                  child: Divider(height: 1, color: palette.line),
-                ),
-                QhSettingsActionRow(
-                  icon: Symbols.task_alt_rounded,
-                  title: '查看已完成任务',
-                  onTap: () => context.push('/completed'),
-                ),
-              ],
+                  QhSettingsActionRow(
+                    icon: Symbols.task_alt_rounded,
+                    title: '查看已完成任务',
+                    onTap: () => context.push('/completed'),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -398,28 +421,31 @@ class TrashOptionsPage extends ConsumerWidget {
           QhSpacing.xxl,
         ),
         children: [
-          QhSettingsSurface(
-            padding: const EdgeInsets.all(QhSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('保留时间', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: QhSpacing.xs),
-                QhSettingsChoiceGrid<int>(
-                  values: QhPreferenceOptions.trashRetentionDays,
-                  selected: preferences.trashRetentionDays,
-                  labelOf: QhPreferenceOptions.trashRetentionLabel,
-                  maxColumns: 2,
-                  onSelected: controller.setTrashRetentionDays,
-                ),
-                const SizedBox(height: QhSpacing.sm),
-                Text(
-                  '超过保留时间后，任务会从最近删除中移除。',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-                ),
-              ],
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(QhSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('保留时间', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: QhSpacing.xs),
+                  QhSettingsChoiceGrid<int>(
+                    values: QhPreferenceOptions.trashRetentionDays,
+                    selected: preferences.trashRetentionDays,
+                    labelOf: QhPreferenceOptions.trashRetentionLabel,
+                    maxColumns: 2,
+                    onSelected: controller.setTrashRetentionDays,
+                  ),
+                  const SizedBox(height: QhSpacing.sm),
+                  Text(
+                    '超过保留时间后，任务会从最近删除中移除。',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

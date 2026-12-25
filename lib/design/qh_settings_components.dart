@@ -32,23 +32,6 @@ class QhSettingsSectionTitle extends StatelessWidget {
   }
 }
 
-class QhSettingsSurface extends StatelessWidget {
-  const QhSettingsSurface({super.key, required this.child, this.padding});
-
-  final Widget child;
-  final EdgeInsetsGeometry? padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: QhPalette.of(context).surface,
-      borderRadius: BorderRadius.circular(QhRadii.lg),
-      clipBehavior: Clip.antiAlias,
-      child: padding == null ? child : Padding(padding: padding!, child: child),
-    );
-  }
-}
-
 class QhSettingsActionRow extends StatelessWidget {
   const QhSettingsActionRow({
     super.key,
