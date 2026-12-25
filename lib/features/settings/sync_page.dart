@@ -1,6 +1,6 @@
 // Account, conflict, and personal backup settings page.
-// Session tokens stay in memory; conflicts resolve through repository commands
-// and local writes remain authoritative even when sync fails.
+// Session tokens persist in platform secure storage; conflicts resolve through
+// repository commands and local writes remain authoritative when sync fails.
 import 'dart:convert';
 
 import 'package:qinghui_tasks/design/material.dart';

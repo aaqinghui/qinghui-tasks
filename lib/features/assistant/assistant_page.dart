@@ -241,6 +241,16 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
         state.streamingToolCalls.isNotEmpty ||
         (state.streamingMarkdown?.blocks.isNotEmpty ?? false);
     final pendingApprovalCallId = approval?.callId ?? '';
+    final displayMessages = <AgentChatMessage>[
+      ...state.archivedPrefix,
+      ...state.messages,
+    ];
+    final showContextResetNotice = state.contextResetNotice;
+    final hasTranscript = displayMessages.isNotEmpty || showContextResetNotice;
+    final transcriptItemCount =
+        displayMessages.length +
+        (showContextResetNotice ? 1 : 0) +
+        (hasStreaming ? 1 : 0);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -359,30 +369,6 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                     ),
                   ),
                 ),
-              if (state.showingArchivedSnapshot)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    QhSpacing.md,
-                    0,
-                    QhSpacing.md,
-                    QhSpacing.xs,
-                  ),
-                  child: Material(
-                    color: palette.amberSoft,
-                    borderRadius: BorderRadius.circular(QhRadii.md),
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(
-                        Symbols.history_rounded,
-                        color: palette.amber,
-                      ),
-                      title: const Text('已显示本机保存的会话记录'),
-                      subtitle: const Text(
-                        '当前运行时上下文不可用；发送新消息会开启新上下文，原记录仍保留在历史中。',
-                      ),
-                    ),
-                  ),
-                ),
               if (!state.online)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -402,7 +388,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                   ),
                 ),
               Expanded(
-                child: state.messages.isEmpty && !hasStreaming
+                child: !hasTranscript && !hasStreaming
                     ? _EmptyAssistant(
                         configured: configured,
                         connecting: connecting,
@@ -447,16 +433,22 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                     QhSpacing.md,
                                     QhSpacing.md,
                                   ),
-                                  itemCount:
-                                      state.messages.length +
-                                      (hasStreaming ? 1 : 0),
+                                  itemCount: transcriptItemCount,
                                   itemBuilder: (context, index) {
-                                    // The preceding committed message survives the live-to-final
-                                    // transition even when the runtime caps history at 100.
-                                    final anchor = index == 0
-                                        ? 'first'
-                                        : 'after/${state.messages[index - 1].id}';
-                                    if (index == state.messages.length) {
+                                    if (showContextResetNotice &&
+                                        index == state.archivedPrefix.length) {
+                                      return const _ContextResetNotice();
+                                    }
+                                    final messageIndex =
+                                        showContextResetNotice &&
+                                            index > state.archivedPrefix.length
+                                        ? index - 1
+                                        : index;
+                                    if (messageIndex >=
+                                        displayMessages.length) {
+                                      final anchor = displayMessages.isEmpty
+                                          ? 'first'
+                                          : 'after/${displayMessages.last.id}';
                                       return _AssistantReply(
                                         anchor: anchor,
                                         live: true,
@@ -473,7 +465,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                             pendingApprovalCallId,
                                       );
                                     }
-                                    final message = state.messages[index];
+                                    // The preceding committed message survives the live-to-final
+                                    // transition even when the runtime caps history at 100.
+                                    final anchor = messageIndex == 0
+                                        ? 'first'
+                                        : 'after/${displayMessages[messageIndex - 1].id}';
+                                    final message =
+                                        displayMessages[messageIndex];
                                     return _MessageRow(
                                       anchor: anchor,
                                       message: message,
@@ -487,7 +485,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                             ),
                           ),
                           if (!_followLatest &&
-                              state.messages.isNotEmpty &&
+                              displayMessages.isNotEmpty &&
                               _scrollController.hasClients &&
                               _scrollController.position.maxScrollExtent > 0)
                             Positioned(

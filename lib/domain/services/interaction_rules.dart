@@ -31,6 +31,15 @@ abstract final class QhInteractionRules {
       _number(_map('agentScroll')['followThresholdDp']);
   static double get pullRefreshResistance =>
       _number(_map('pullRefresh')['resistance']);
+  static double get pullRefreshIndicatorHeight =>
+      _number(_map('pullRefresh')['indicatorHeight']);
+  static double get pullRefreshTriggerDistance =>
+      _number(_map('pullRefresh')['triggerDistance']);
+  static double get pullRefreshMaxDistance =>
+      _number(_map('pullRefresh')['maxDistance']);
+  static double get spinnerDiameter => _number(_map('spinner')['diameter']);
+  static double get spinnerStrokeWidth =>
+      _number(_map('spinner')['strokeWidth']);
   static int get settingsShortcutColumns =>
       _int(_control['settingsShortcutColumns']);
   static List<int> get calendarTaskLimits {

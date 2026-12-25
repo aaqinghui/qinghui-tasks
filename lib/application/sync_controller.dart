@@ -2,6 +2,7 @@
 // Pulls remote pages, pushes task/organizer/metadata queues, applies ordered
 // echoes and isolates permanent rejections. Session generations stop late
 // callbacks after sign-out or workspace changes; server receipts stay idempotent.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,11 +16,14 @@ import '../domain/models/sync_state.dart';
 import '../domain/services/generated/qh_control_policy.dart';
 import 'agent_controller.dart';
 import 'organizer_controller.dart';
+import 'sync_session_store.dart';
 import 'task_controller.dart';
 
 final syncClientProvider = Provider<QinghuiSyncClient>(
   (ref) => QinghuiSyncClient(),
 );
+
+enum SyncPullOutcome { completed, needsAccount, failed }
 
 class SyncViewState {
   const SyncViewState({
@@ -80,14 +84,19 @@ class SyncController extends Notifier<SyncViewState> {
   late TaskRepository _repository;
   late SharedPreferences _preferences;
   late QinghuiSyncClient _client;
+  late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
   int _sessionGeneration = 0;
+  Future<void>? _activeSync;
+  Future<void>? _restoreFuture;
 
   @override
   SyncViewState build() {
     _repository = ref.watch(taskRepositoryProvider);
     _preferences = ref.watch(sharedPreferencesProvider);
     _client = ref.watch(syncClientProvider);
+    _sessionStore = SyncSessionStore(ref.watch(agentCredentialStoreProvider));
+    _restoreFuture = _restoreSession();
     var deviceId = _preferences.getString(_deviceIdKey);
     if (deviceId == null || deviceId.isEmpty) {
       deviceId = const Uuid().v4();
@@ -145,6 +154,16 @@ class SyncController extends Notifier<SyncViewState> {
         message: register ? '账号已创建，正在拉取任务' : '登录成功',
         syncState: _repository.readSyncState(),
       );
+      await _sessionStore.write(
+        token: session.token,
+        workspaceId: state.workspaceId,
+        serverUrl: state.serverUrl,
+        email: state.email,
+      );
+      if (!_isCurrentSession(generation)) {
+        await _deleteStoredSession(onlyToken: session.token);
+        return;
+      }
       await syncNow();
     } on Exception catch (error) {
       if (!_isCurrentSession(generation)) return;
@@ -153,6 +172,7 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   void signOut() {
+    final previousToken = state.token;
     _sessionGeneration++;
     state = state.copyWith(
       clearToken: true,
@@ -161,9 +181,13 @@ class SyncController extends Notifier<SyncViewState> {
       message: '已退出。本机任务保留，下次登录后继续同步。',
       error: '',
     );
+    if (previousToken != null) {
+      unawaited(_deleteStoredSession(onlyToken: previousToken));
+    }
   }
 
   void expireSession(String message) {
+    final previousToken = state.token;
     _sessionGeneration++;
     _repository.recordSyncError(message);
     state = state.copyWith(
@@ -174,6 +198,9 @@ class SyncController extends Notifier<SyncViewState> {
       error: message,
       syncState: _repository.readSyncState(),
     );
+    if (previousToken != null) {
+      unawaited(_deleteStoredSession(onlyToken: previousToken));
+    }
   }
 
   void resolveConflictWithServer(int conflictId) {
@@ -209,8 +236,39 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  Future<void> syncNow() async {
-    if (state.syncing) return;
+  Future<void> syncNow() {
+    final active = _activeSync;
+    if (active != null) return active;
+    late final Future<void> tracked;
+    tracked = _syncAfterRestore().whenComplete(() {
+      if (identical(_activeSync, tracked)) _activeSync = null;
+    });
+    _activeSync = tracked;
+    return tracked;
+  }
+
+  Future<SyncPullOutcome> pullToRefresh() async {
+    final restore = _restoreFuture;
+    if (restore != null) await restore;
+    if (!state.authenticated) return SyncPullOutcome.needsAccount;
+    final active = _activeSync;
+    if (active != null) {
+      await active;
+      if (!state.authenticated) return SyncPullOutcome.needsAccount;
+    }
+    await syncNow();
+    return state.error.isEmpty
+        ? SyncPullOutcome.completed
+        : SyncPullOutcome.failed;
+  }
+
+  Future<void> _syncAfterRestore() async {
+    final restore = _restoreFuture;
+    if (restore != null) await restore;
+    await _syncNow();
+  }
+
+  Future<void> _syncNow() async {
     final token = state.token;
     if (token == null || state.workspaceId.isEmpty) {
       state = state.copyWith(error: '请先登录同步账号');
@@ -283,6 +341,9 @@ class SyncController extends Notifier<SyncViewState> {
         error: error.message,
         syncState: _repository.readSyncState(),
       );
+      if (clearSession) {
+        unawaited(_deleteStoredSession(onlyToken: token));
+      }
     } on Exception catch (error) {
       if (!_isCurrentSession(generation)) return;
       _repository.recordSyncError(error.toString());
@@ -295,6 +356,29 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   bool _isCurrentSession(int generation) => generation == _sessionGeneration;
+
+  Future<void> _restoreSession() async {
+    final stored = await _sessionStore.read();
+    if (stored == null || _sessionGeneration != 0) return;
+    final syncState = _repository.readSyncState();
+    if (syncState.workspaceId != stored.workspaceId ||
+        syncState.serverUrl != stored.serverUrl) {
+      return;
+    }
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      serverUrl: stored.serverUrl,
+      email: stored.email.isEmpty ? state.email : stored.email,
+      token: stored.token,
+      workspaceId: stored.workspaceId,
+      syncing: false,
+      error: '',
+    );
+  }
+
+  Future<void> _deleteStoredSession({String? onlyToken}) {
+    return _sessionStore.delete(onlyToken: onlyToken);
+  }
 
   void _ensureSession(int generation) {
     if (!_isCurrentSession(generation) ||

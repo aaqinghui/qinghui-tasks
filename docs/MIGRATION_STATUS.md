@@ -2,6 +2,18 @@
 
 更新时间：2026-12-25。
 
+## 12 月 25 日 同步登录状态持久化与提示条修复
+
+- **源码**　`SyncController` 复用平台安全存储通道，通过新增 `lib/application/sync_session_store.dart` 在独立 key `sync.session.v1` 保存 token、workspaceId、serverUrl、email；启动时异步恢复并校验 `sync_state` 的工作区与服务器一致，`syncNow()`/`pullToRefresh()` 等待恢复完成后再判断是否登录。登录成功后写入安全存储；退出登录、会话过期和 401 时按 token 匹配清理记录，避免迟到删除误伤新登录。`showQhMessage` 构造的 `SnackBar` 显式设置 `persist: false`，带操作按钮的提示也会按 duration 自动消失；任务页未登录文案改为“登录服务器后可以同步任务”。
+- **自动测试**　`test/sync_controller_test.dart` 新增“进程重建后恢复登录会话”“退出登录清理持久会话”“401 清理持久会话”3 项，覆盖同安全存储/数据库/偏好重建 `ProviderContainer` 后的 `pullToRefresh()` 结果；`test/task_pull_refresh_test.dart` 更新文案断言并新增 `SnackBar.persist == false` 与 5 秒后自动消失测试。`dart analyze lib` 无问题；`./scripts/check.sh` 通过（Test integrity：75 个文件、492 项测试声明、2733 个断言、87 个行为向量、142 个交互样例；Flutter 实际执行 502 项通过；隐私扫描通过）。
+- **构建与设备证据**　Android release APK 已构建（来自未提交 worktree，`--allow-dirty`）：`~/install/qinghui-delivery/2026-12-25-99dd38e2-login-fix/qinghui-android-1.11.0-59-99dd38e2.apk`，SHA-256 `7eea91a6db468b01eed582a25653592aa74fc64f528fdd23c8e5689d36728b8f`。未安装到设备；真机杀后台恢复登录、安全存储读写与提示条自动消失待主人验收。
+
+## 12 月 25 日 任务页、编辑器与助手反馈修复（5 项）
+
+- **源码**　任务编辑器顶部清单区改为 `Expanded` 宽度分配并去掉抢宽度的 `Spacer`，360dp 与 200% 字号下“收集箱”不再截断；编辑器菜单保留共享 `MenuAnchor`/controller，按顶部行下方实际可用高度限制并滚动，清单/优先级/更多菜单始终向下展开，`menupos=bottom` 不变。任务页新增共享下拉刷新容器：列表与空态都在满视口可回弹滚动层中，空白处可下拉；阈值与“同步中…”胶囊按 `interaction-rules` 的 48/96/0.65、指示器 32 和 spinner 18/2 使用，短拉回弹、达到阈值触发、同步中保持到完成；手动同步等待进行中同步并补跑一轮，未登录显示“登录清辉服务器后可同步任务。”与“同步设置”跳转，失败显示错误提示，多选、手动排序和看板模式不触发。助手拆出 `archivedPrefix`（边界上方只读旧消息）和 `contextResetNotice`（一次性边界提示）：启动/打开历史静默显示本机快照，不再显示顶部黄色提示；只有发送被新运行时上下文接受后才在对话内显示“已开启新的上下文，此前的记录仍保留在本机历史中”，旧消息留在边界上方，原存档不覆盖；发送失败恢复旧记录、状态与草稿且不提示；打开历史收到 `CONVERSATION_NOT_FOUND` 时主动创建新运行时会话以恢复可发送；切换/新建/删除当前会话与工作区变更会清理提示，后续快照不重复显示。日期时间面板顶部加入基于 `QhControl.sheetHandleWidth/Height` 的小灰条与留白，删除“今天/明天/下周一”快捷按钮（按主人明确要求偏离 Android 快捷项），三个共用入口同步生效。
+- **自动测试**　新增 `test/task_editor_header_test.dart`（360px 100%/200% 字号、含底部安全区的半开多清单菜单向下与滚动）、`test/task_pull_refresh_test.dart`（空态、短列表、卡片外空白、阈值内不触发、跨阈值保持“同步中…”、手动排序与多选禁用、未登录跳转同步设置）、`test/task_date_time_sheet_test.dart`（handle、顶部位置、快捷按钮移除、200% 字号、快速添加入口）与 `test/assistant_context_notice_test.dart`（启动静默、发送后对话内边界、旧消息保留、后续快照不重复）。扩展 `test/agent_controller_test.dart`（接受后一次提示、失败保留旧记录、`CONVERSATION_NOT_FOUND` 后可发送、原上下文恢复无提示）与 `test/sync_controller_test.dart`（未登录结果、进行中同步排队补跑、失败结果）。`dart analyze lib` 无问题；`./scripts/check.sh` 通过（Test integrity：75 个文件、488 项测试声明、2719 个断言、87 个行为向量、142 个交互样例；Flutter 实际执行 498 项通过；隐私扫描通过）。
+- **构建与设备证据**　未构建新安装包，未启动真机或模拟器。以下仍需主人在设备上验收：窄屏与 200% 字号下的编辑器顶部、半开面板菜单实际手感、首页卡片外/空态下拉刷新的拖拽体感与真实同步反馈、助手真实 WebView 清空存储后的发送边界与原记录保留、日期时间面板小灰条与顶部空间。
+
 ## 12 月 25 日 UI 组件最小试点：设置卡片与底部提示条
 
 - **源码**　设置页 11 处 `QhSettingsSurface` 改为 Flutter 官方 `Card`，显式 `Clip.antiAlias` 与 `semanticContainer: false` 保留行级读屏节点，沿用 `CardTheme` 的 `Surface` 底色、零 elevation、零 margin 和当前页面 `card` 圆角（calm 18 / compact 10），并删除 `QhSettingsSurface` 类。`snackBarTheme` 由反色黑底改为 `Surface` 底色、`Line` 描边、轻阴影（elevation 4）、`Ink` 正文与品牌强调色动作，禁用动作改用 `Muted`；floating 行为、`feedback` 圆角与完成撤销 1.5 秒时长保持不变。`showQhMessage` 与 67 个调用点未改，其他 Qh 组件未动。

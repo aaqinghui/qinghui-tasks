@@ -46,6 +46,22 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
         _headerController.close();
         return;
       }
+      final anchor = _headerAnchorKey.currentContext?.findRenderObject();
+      if (anchor is RenderBox && anchor.hasSize) {
+        final overlay = Overlay.maybeOf(context);
+        final media = MediaQuery.of(overlay?.context ?? context);
+        final rowBottom = anchor
+            .localToGlobal(Offset(0, anchor.size.height))
+            .dy;
+        _headerMenuMaxHeight = math.max(
+          0,
+          media.size.height -
+              media.viewInsets.bottom -
+              media.padding.bottom -
+              rowBottom -
+              QhSpacing.sm,
+        );
+      }
       _updateState(() => _headerMenu = item);
       if (!_headerController.isOpen) _headerController.open();
     }
@@ -91,6 +107,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
       style: TextStyle(color: palette.highRed),
     );
     final row = Padding(
+      key: _headerAnchorKey,
       padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xxs),
       child: Row(
         children: [
@@ -99,35 +116,37 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             onPressed: _handleSheetBack,
             icon: Icon(Symbols.arrow_back_rounded, color: palette.mutedStrong),
           ),
-          Flexible(
-            child: bottom
-                ? QhMenuButton<String>(
-                    tooltip: '选择清单',
-                    onSelected: _changeProject,
-                    itemBuilder: (_) => [
-                      for (final item in projectOptions)
-                        PopupMenuItem(
-                          value: item.id,
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(item.name)),
-                              if (item.id == _projectId) check,
-                            ],
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: bottom
+                  ? QhMenuButton<String>(
+                      tooltip: '选择清单',
+                      onSelected: _changeProject,
+                      itemBuilder: (_) => [
+                        for (final item in projectOptions)
+                          PopupMenuItem(
+                            value: item.id,
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(item.name)),
+                                if (item.id == _projectId) check,
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                    child: projectLabel,
-                  )
-                : Tooltip(
-                    message: '选择清单',
-                    child: TextButton(
-                      focusNode: _headerFocus[_HeaderMenu.project],
-                      onPressed: () => toggle(_HeaderMenu.project),
+                      ],
                       child: projectLabel,
+                    )
+                  : Tooltip(
+                      message: '选择清单',
+                      child: TextButton(
+                        focusNode: _headerFocus[_HeaderMenu.project],
+                        onPressed: () => toggle(_HeaderMenu.project),
+                        child: projectLabel,
+                      ),
                     ),
-                  ),
+            ),
           ),
-          const Spacer(),
           if (bottom) ...[
             QhMenuButton<TaskPriority>(
               tooltip: '优先级 ${_priority.label}',
@@ -186,8 +205,14 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
         alignment: current == _HeaderMenu.project
             ? AlignmentDirectional.bottomStart
             : AlignmentDirectional.bottomEnd,
-        maximumSize: const WidgetStatePropertyAll(
-          Size(QhControl.menuMaxWidth, QhControl.menuMaxWidth),
+        maximumSize: WidgetStatePropertyAll(
+          Size(
+            QhControl.menuMaxWidth,
+            math.min(
+              QhControl.menuMaxWidth,
+              _headerMenuMaxHeight ?? QhControl.menuMaxWidth,
+            ),
+          ),
         ),
       ),
       onClose: () {

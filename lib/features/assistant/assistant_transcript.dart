@@ -3,6 +3,33 @@
 // Existing layout, action order and navigation semantics are preserved.
 part of 'assistant_page.dart';
 
+class _ContextResetNotice extends StatelessWidget {
+  const _ContextResetNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: QhSpacing.sm),
+      child: Column(
+        children: [
+          Divider(height: 1, color: palette.line),
+          const SizedBox(height: QhSpacing.xs),
+          Text(
+            '已开启新的上下文，此前的记录仍保留在本机历史中',
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: palette.mutedStrong),
+          ),
+          const SizedBox(height: QhSpacing.xs),
+          Divider(height: 1, color: palette.line),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyAssistant extends StatelessWidget {
   const _EmptyAssistant({
     required this.configured,

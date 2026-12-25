@@ -284,24 +284,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   }
 
   List<Widget> _datePage() {
-    final shortcuts = {
-      '今天': today,
-      '明天': addCalendarDays(today, 1),
-      '下周一': addCalendarDays(today, 8 - today.weekday),
-    };
     return [
-      Wrap(
-        alignment: WrapAlignment.spaceEvenly,
-        spacing: QhSpacing.xs,
-        children: [
-          for (final item in shortcuts.entries)
-            ChoiceChip(
-              label: Text(item.key),
-              selected: start == item.value,
-              onSelected: (_) => _selectStart(item.value),
-            ),
-        ],
-      ),
       CalendarDatePicker(
         key: ValueKey(start),
         initialDate: start,
@@ -405,6 +388,21 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
         top: false,
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.only(top: QhSpacing.sm),
+              child: Container(
+                key: const ValueKey('task-schedule-handle'),
+                width: QhControl.sheetHandleWidth,
+                height: QhControl.sheetHandleHeight,
+                decoration: BoxDecoration(
+                  color: palette.line,
+                  borderRadius: BorderRadius.circular(
+                    QhControl.sheetHandleHeight / 2,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: QhSpacing.xs),
             Row(
               children: [
                 IconButton(

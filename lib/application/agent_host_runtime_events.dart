@@ -25,14 +25,24 @@ extension _AgentHostRuntimeEvents on AgentHostController {
           }
           _runtimeConversationId = conversationId;
         }
+        final nextConversationId =
+            _hostState.showingArchivedSnapshot || conversationId.isEmpty
+            ? _hostState.conversationId
+            : conversationId;
+        final conversationChanged =
+            nextConversationId.isNotEmpty &&
+            nextConversationId != _hostState.conversationId;
         _hostState = _hostState.copyWith(
           agentReady: true,
           ready: true,
           awaiting: _hostState.awaiting && _activeRequestId.isNotEmpty,
-          conversationId:
-              _hostState.showingArchivedSnapshot || conversationId.isEmpty
-              ? _hostState.conversationId
-              : conversationId,
+          conversationId: nextConversationId,
+          archivedPrefix: conversationChanged
+              ? const []
+              : _hostState.archivedPrefix,
+          contextResetNotice: conversationChanged
+              ? false
+              : _hostState.contextResetNotice,
         );
       case 'agentSnapshot':
         _handleSnapshot(event);
@@ -164,6 +174,9 @@ extension _AgentHostRuntimeEvents on AgentHostController {
             status: 'idle',
           );
           _applyArchived(archived);
+          _awaitingFreshConversation = true;
+          _replacedConversationId = opening;
+          unawaited(_transport?.newConversation());
           return;
         }
       }
@@ -316,6 +329,12 @@ extension _AgentHostRuntimeEvents on AgentHostController {
       agentReady: true,
       ready: true,
       showingArchivedSnapshot: false,
+      archivedPrefix: conversationChanged
+          ? const []
+          : _hostState.archivedPrefix,
+      contextResetNotice: conversationChanged
+          ? false
+          : _hostState.contextResetNotice,
       approval: conversationChanged ? null : _hostState.approval,
       error: '',
     );
@@ -385,6 +404,8 @@ extension _AgentHostRuntimeEvents on AgentHostController {
       streamingMarkdown: null,
       markdown: const {},
       showingArchivedSnapshot: true,
+      archivedPrefix: const [],
+      contextResetNotice: false,
       error: '',
     );
   }

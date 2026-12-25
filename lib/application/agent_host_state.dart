@@ -33,6 +33,8 @@ class AgentHostState {
     this.providerProfiles = const [],
     this.activeProfileId = '',
     this.showingArchivedSnapshot = false,
+    this.archivedPrefix = const [],
+    this.contextResetNotice = false,
     this.online = true,
   });
 
@@ -62,6 +64,8 @@ class AgentHostState {
   final List<AgentProviderProfileConfig> providerProfiles;
   final String activeProfileId;
   final bool showingArchivedSnapshot;
+  final List<AgentChatMessage> archivedPrefix;
+  final bool contextResetNotice;
   final bool online;
 
   AgentHostState copyWith({
@@ -91,6 +95,8 @@ class AgentHostState {
     List<AgentProviderProfileConfig>? providerProfiles,
     String? activeProfileId,
     bool? showingArchivedSnapshot,
+    List<AgentChatMessage>? archivedPrefix,
+    bool? contextResetNotice,
     bool? online,
   }) {
     return AgentHostState(
@@ -125,6 +131,8 @@ class AgentHostState {
       activeProfileId: activeProfileId ?? this.activeProfileId,
       showingArchivedSnapshot:
           showingArchivedSnapshot ?? this.showingArchivedSnapshot,
+      archivedPrefix: archivedPrefix ?? this.archivedPrefix,
+      contextResetNotice: contextResetNotice ?? this.contextResetNotice,
       online: online ?? this.online,
     );
   }

@@ -52,9 +52,18 @@ extension _AgentHostConversations on AgentHostController {
         'req-${DateTime.now().microsecondsSinceEpoch}-${++_requestSequence}';
     _activeRequestId = requestId;
     _lastSentText = content;
-    final baseMessages = _hostState.showingArchivedSnapshot
-        ? const <AgentChatMessage>[]
+    final switchingArchivedContext = _hostState.showingArchivedSnapshot;
+    final archivedPrefix = switchingArchivedContext
+        ? _hostState.messages
+        : const <AgentChatMessage>[];
+    final baseMessages = switchingArchivedContext
+        ? archivedPrefix
         : _hostState.messages;
+    final previousShowingArchived = _hostState.showingArchivedSnapshot;
+    final previousConversationId = _hostState.conversationId;
+    final previousMessages = _hostState.messages;
+    final previousArchivedPrefix = _hostState.archivedPrefix;
+    final previousContextResetNotice = _hostState.contextResetNotice;
     _stopRequested = false;
     _forkedFromArchive = false;
     _hostState = _hostState.copyWith(
@@ -75,8 +84,11 @@ extension _AgentHostConversations on AgentHostController {
           ? _runtimeConversationId
           : _hostState.conversationId,
       showingArchivedSnapshot: false,
+      archivedPrefix: const [],
+      contextResetNotice: false,
     );
     final generation = _generation;
+    final targetConversationId = _hostState.conversationId;
     try {
       final transport = _transport;
       if (transport == null) throw StateError('助手未启动');
@@ -95,9 +107,33 @@ extension _AgentHostConversations on AgentHostController {
         ready: false,
         agentReady: false,
         status: 'failed',
-        messages: baseMessages,
+        messages: previousMessages,
+        conversationId: previousConversationId,
+        showingArchivedSnapshot: previousShowingArchived,
+        archivedPrefix: previousArchivedPrefix,
+        contextResetNotice: previousContextResetNotice,
         error: '助手连接中断，请重新连接后发送',
         restorableDraft: content,
+      );
+      return;
+    }
+    final stillCurrentConversation =
+        generation == _generation &&
+        _hostState.conversationId == targetConversationId;
+    final requestNotReplaced =
+        _activeRequestId.isEmpty || _activeRequestId == requestId;
+    if (switchingArchivedContext &&
+        stillCurrentConversation &&
+        requestNotReplaced) {
+      final prefixLength = archivedPrefix.length;
+      final messages = _hostState.messages;
+      final hasPendingTail =
+          messages.length == prefixLength + 1 &&
+          messages.last.id == 'local-$requestId';
+      _hostState = _hostState.copyWith(
+        messages: hasPendingTail ? messages.sublist(prefixLength) : messages,
+        archivedPrefix: archivedPrefix,
+        contextResetNotice: true,
       );
     }
   }
@@ -139,6 +175,8 @@ extension _AgentHostConversations on AgentHostController {
       status: 'idle',
       conversationId: '',
       showingArchivedSnapshot: false,
+      archivedPrefix: const [],
+      contextResetNotice: false,
       error: '',
       restorableDraft: '',
     );
@@ -191,6 +229,8 @@ extension _AgentHostConversations on AgentHostController {
       markdown: const {},
       status: 'idle',
       showingArchivedSnapshot: archived != null,
+      archivedPrefix: const [],
+      contextResetNotice: false,
       error: '',
       restorableDraft: '',
     );
@@ -255,6 +295,10 @@ extension _AgentHostConversations on AgentHostController {
       showingArchivedSnapshot: deletingCurrent
           ? false
           : _hostState.showingArchivedSnapshot,
+      archivedPrefix: deletingCurrent ? const [] : _hostState.archivedPrefix,
+      contextResetNotice: deletingCurrent
+          ? false
+          : _hostState.contextResetNotice,
       approval: deletingCurrent ? null : _hostState.approval,
       error: '',
     );

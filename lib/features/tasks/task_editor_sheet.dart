@@ -175,7 +175,9 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   final _titleFocus = FocusNode();
   final _noteFocus = FocusNode();
   final _headerController = MenuController();
+  final _headerAnchorKey = GlobalKey();
   _HeaderMenu? _headerMenu;
+  double? _headerMenuMaxHeight;
   final _headerFocus = {
     for (final item in _HeaderMenu.values) item: FocusNode(),
   };

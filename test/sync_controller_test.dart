@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
+import 'package:qinghui_tasks/application/agent_controller.dart';
 import 'package:qinghui_tasks/application/sync_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/platform/agent_credentials.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSyncClient extends QinghuiSyncClient {
@@ -19,6 +21,8 @@ class _FakeSyncClient extends QinghuiSyncClient {
   void Function()? onPull;
   Completer<void>? loginGate;
   Completer<void>? loginStarted;
+  Completer<void>? pullGate;
+  int? pullErrorStatus;
   final List<String> pushedTitles = [];
   int pullCalls = 0;
 
@@ -43,6 +47,12 @@ class _FakeSyncClient extends QinghuiSyncClient {
 
   Future<SyncPullPage> _emptyPull() async {
     pullCalls++;
+    final gate = pullGate;
+    if (gate != null) await gate.future;
+    final errorStatus = pullErrorStatus;
+    if (errorStatus != null) {
+      throw SyncApiException('登录已过期，请重新登录', statusCode: errorStatus);
+    }
     final hook = onPull;
     if (hook != null) {
       onPull = null;
@@ -270,5 +280,199 @@ void main() {
     expect(repository.readSyncState().workspaceId, isEmpty);
     expect(client.pullCalls, 0);
     expect(client.pushedTitles, isEmpty);
+  });
+
+  test('pull to refresh reports when no account is available', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final client = _FakeSyncClient();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        qhDatabaseProvider.overrideWithValue(database),
+        syncClientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final outcome = await container
+        .read(syncControllerProvider.notifier)
+        .pullToRefresh();
+
+    expect(outcome, SyncPullOutcome.needsAccount);
+    expect(client.pullCalls, 0);
+  });
+
+  test(
+    'pull to refresh waits for an active sync and runs another round',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final client = _FakeSyncClient();
+      final container = await _container(client, database, preferences);
+      final sync = container.read(syncControllerProvider.notifier);
+      final before = client.pullCalls;
+      final gate = Completer<void>();
+      client.pullGate = gate;
+
+      final active = sync.syncNow();
+      await Future<void>.delayed(Duration.zero);
+      final pulled = sync.pullToRefresh();
+      gate.complete();
+      await active;
+      final outcome = await pulled;
+
+      expect(outcome, SyncPullOutcome.completed);
+      expect(client.pullCalls, greaterThanOrEqualTo(before + 8));
+      expect(container.read(syncControllerProvider).syncing, isFalse);
+    },
+  );
+
+  test('pull to refresh surfaces a failed sync result', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final client = _FakeSyncClient(rejectTitle: '坏任务');
+    final container = await _container(client, database, preferences);
+    repository.createTask(const TaskDraft(title: '坏任务'));
+
+    final outcome = await container
+        .read(syncControllerProvider.notifier)
+        .pullToRefresh();
+
+    expect(outcome, SyncPullOutcome.failed);
+    expect(
+      container.read(syncControllerProvider).error,
+      contains('服务器拒绝了这条修改'),
+    );
+  });
+
+  test(
+    'restores the authenticated sync session after process restart',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final credentials = MemoryAgentCredentialStore();
+      final client = _FakeSyncClient();
+
+      ProviderContainer build() => ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+          syncClientProvider.overrideWithValue(client),
+          agentCredentialStoreProvider.overrideWithValue(credentials),
+        ],
+      );
+
+      final first = build();
+      final firstSync = first.read(syncControllerProvider.notifier);
+      await firstSync.authenticate(
+        serverUrl: 'https://tasks.example.com',
+        email: 'me@example.com',
+        password: 'password-123',
+      );
+      expect(first.read(syncControllerProvider).authenticated, isTrue);
+      first.dispose();
+
+      final restarted = build();
+      addTearDown(restarted.dispose);
+      final outcome = await restarted
+          .read(syncControllerProvider.notifier)
+          .pullToRefresh();
+      final state = restarted.read(syncControllerProvider);
+
+      expect(outcome, SyncPullOutcome.completed);
+      expect(state.authenticated, isTrue);
+      expect(state.workspaceId, 'workspace-1');
+      expect(state.serverUrl, 'https://tasks.example.com');
+      expect(state.email, 'me@example.com');
+    },
+  );
+
+  test('signing out clears the persisted sync session', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final credentials = MemoryAgentCredentialStore();
+    final client = _FakeSyncClient();
+
+    ProviderContainer build() => ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        qhDatabaseProvider.overrideWithValue(database),
+        syncClientProvider.overrideWithValue(client),
+        agentCredentialStoreProvider.overrideWithValue(credentials),
+      ],
+    );
+
+    final first = build();
+    final firstSync = first.read(syncControllerProvider.notifier);
+    await firstSync.authenticate(
+      serverUrl: 'https://tasks.example.com',
+      email: 'me@example.com',
+      password: 'password-123',
+    );
+    firstSync.signOut();
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    first.dispose();
+
+    final restarted = build();
+    addTearDown(restarted.dispose);
+    final outcome = await restarted
+        .read(syncControllerProvider.notifier)
+        .pullToRefresh();
+
+    expect(outcome, SyncPullOutcome.needsAccount);
+    expect(restarted.read(syncControllerProvider).authenticated, isFalse);
+  });
+
+  test('a 401 sync failure clears the persisted sync session', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final credentials = MemoryAgentCredentialStore();
+    final client = _FakeSyncClient();
+
+    ProviderContainer build() => ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        qhDatabaseProvider.overrideWithValue(database),
+        syncClientProvider.overrideWithValue(client),
+        agentCredentialStoreProvider.overrideWithValue(credentials),
+      ],
+    );
+
+    final first = build();
+    final firstSync = first.read(syncControllerProvider.notifier);
+    await firstSync.authenticate(
+      serverUrl: 'https://tasks.example.com',
+      email: 'me@example.com',
+      password: 'password-123',
+    );
+    client.pullErrorStatus = 401;
+    await firstSync.syncNow();
+    expect(first.read(syncControllerProvider).authenticated, isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    first.dispose();
+
+    final restarted = build();
+    addTearDown(restarted.dispose);
+    final outcome = await restarted
+        .read(syncControllerProvider.notifier)
+        .pullToRefresh();
+
+    expect(outcome, SyncPullOutcome.needsAccount);
+    expect(restarted.read(syncControllerProvider).authenticated, isFalse);
   });
 }

@@ -24,6 +24,7 @@ class _FakeTransport implements AgentRuntimeTransport {
   int clearBrowserDataCount = 0;
   int newConversationCount = 0;
   int requestModelsCount = 0;
+  bool failNextSend = false;
 
   @override
   Future<void> configure(Map<String, dynamic> config) async {
@@ -32,6 +33,10 @@ class _FakeTransport implements AgentRuntimeTransport {
 
   @override
   Future<void> sendPrompt(String text, String requestId) async {
+    if (failNextSend) {
+      failNextSend = false;
+      throw Exception('offline');
+    }
     sent.add((text, requestId));
   }
 
@@ -549,6 +554,8 @@ void main() {
       '旧会话',
       '旧回复',
     ]);
+    expect(container.read(provider).contextResetNotice, isFalse);
+    expect(container.read(provider).archivedPrefix, isEmpty);
 
     transport.onEvent({
       'type': 'agentSnapshot',
@@ -576,6 +583,12 @@ void main() {
     expect(container.read(provider).showingArchivedSnapshot, isFalse);
     expect(container.read(provider).conversationId, '2');
     expect(transport.sent.single.$1, '继续旧话题');
+    expect(container.read(provider).contextResetNotice, isTrue);
+    expect(
+      container.read(provider).archivedPrefix.map((message) => message.text),
+      ['旧会话', '旧回复'],
+    );
+    expect(container.read(provider).messages.single.text, '继续旧话题');
 
     transport.onEvent({
       'type': 'agentSnapshot',
@@ -602,6 +615,8 @@ void main() {
     });
     expect(container.read(provider).awaiting, isFalse);
     expect(container.read(provider).messages, hasLength(2));
+    expect(container.read(provider).contextResetNotice, isTrue);
+    expect(container.read(provider).archivedPrefix, hasLength(2));
     expect(
       repository
           .findAgentConversation('1', workspaceKey: 'local')!
@@ -619,6 +634,168 @@ void main() {
     expect(container.read(provider).showingArchivedSnapshot, isTrue);
     expect(container.read(provider).error, '');
     expect(container.read(provider).messages.single.text, '另一个会话');
+    expect(container.read(provider).contextResetNotice, isFalse);
+    expect(container.read(provider).archivedPrefix, isEmpty);
+    expect(transport.newConversationCount, 2);
+
+    transport.onEvent({'type': 'agentReady', 'conversationId': '4'});
+    transport.onEvent({
+      'type': 'agentSnapshot',
+      'conversationId': '4',
+      'status': 'idle',
+      'messages': const [],
+    });
+    await controller.send('缺失会话后继续');
+    expect(container.read(provider).conversationId, '4');
+    expect(container.read(provider).contextResetNotice, isTrue);
+    expect(container.read(provider).archivedPrefix.single.text, '另一个会话');
+    expect(container.read(provider).messages.single.text, '缺失会话后继续');
+    expect(
+      repository
+          .findAgentConversation('3', workspaceKey: 'local')!
+          .snapshotJson,
+      contains('另一个会话'),
+    );
+  });
+
+  test(
+    'failed prompt from an archived snapshot keeps the old transcript',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final repository = TaskRepository(database);
+      repository.saveAgentConversation(
+        id: '1',
+        workspaceKey: 'local',
+        title: '旧会话',
+        snapshotJson: jsonEncode({
+          'type': 'agentSnapshot',
+          'conversationId': '1',
+          'status': 'idle',
+          'messages': [
+            {'id': 'u1', 'role': 'user', 'text': '旧会话'},
+            {'id': 'a1', 'role': 'assistant', 'text': '旧回复'},
+          ],
+        }),
+        updatedAt: 100,
+      );
+      final credentials = MemoryAgentCredentialStore();
+      final transports = <_FakeTransport>[];
+      final container = _testContainer(
+        preferences: preferences,
+        database: database,
+        credentials: credentials,
+        transports: transports,
+      );
+      final provider = agentHostControllerProvider;
+      final controller = container.read(provider.notifier);
+      await controller.saveSettings(
+        provider: 'custom',
+        api: 'openai-completions',
+        baseUrl: 'https://models.example.com/v1',
+        model: 'test-model',
+        thinkingLevel: 'medium',
+        promptTemplate: '',
+        apiKey: 'secret',
+      );
+      await controller.ensureStarted();
+      final transport = transports.single;
+      transport.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': '1',
+        'status': 'idle',
+        'messages': const [],
+      });
+      transport.onEvent({'type': 'agentReady', 'conversationId': '2'});
+      transport.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': '2',
+        'status': 'idle',
+        'messages': const [],
+      });
+      transport.failNextSend = true;
+
+      await controller.send('发送失败的内容');
+
+      final state = container.read(provider);
+      expect(state.showingArchivedSnapshot, isTrue);
+      expect(state.conversationId, '1');
+      expect(state.messages.map((message) => message.text), ['旧会话', '旧回复']);
+      expect(state.archivedPrefix, isEmpty);
+      expect(state.contextResetNotice, isFalse);
+      expect(state.restorableDraft, '发送失败的内容');
+      expect(state.error, '助手连接中断，请重新连接后发送');
+      expect(transport.sent, isEmpty);
+      expect(
+        repository
+            .findAgentConversation('1', workspaceKey: 'local')!
+            .snapshotJson,
+        contains('旧回复'),
+      );
+    },
+  );
+
+  test('restoring the archived context sends without a reset notice', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    repository.saveAgentConversation(
+      id: '1',
+      workspaceKey: 'local',
+      title: '旧会话',
+      snapshotJson: jsonEncode({
+        'type': 'agentSnapshot',
+        'conversationId': '1',
+        'status': 'idle',
+        'messages': [
+          {'id': 'u1', 'role': 'user', 'text': '旧会话'},
+          {'id': 'a1', 'role': 'assistant', 'text': '旧回复'},
+        ],
+      }),
+      updatedAt: 100,
+    );
+    final transports = <_FakeTransport>[];
+    final container = _testContainer(
+      preferences: preferences,
+      database: database,
+      credentials: MemoryAgentCredentialStore(),
+      transports: transports,
+    );
+    final provider = agentHostControllerProvider;
+    final controller = container.read(provider.notifier);
+    await controller.saveSettings(
+      provider: 'custom',
+      api: 'openai-completions',
+      baseUrl: 'https://models.example.com/v1',
+      model: 'test-model',
+      thinkingLevel: 'medium',
+      promptTemplate: '',
+      apiKey: 'secret',
+    );
+    await controller.ensureStarted();
+    final transport = transports.single;
+    transport.onEvent({
+      'type': 'agentSnapshot',
+      'conversationId': '1',
+      'status': 'idle',
+      'messages': [
+        {'id': 'u1', 'role': 'user', 'text': '旧会话'},
+        {'id': 'a1', 'role': 'assistant', 'text': '旧回复'},
+      ],
+    });
+
+    expect(container.read(provider).showingArchivedSnapshot, isFalse);
+    expect(container.read(provider).contextResetNotice, isFalse);
+    expect(container.read(provider).archivedPrefix, isEmpty);
+
+    await controller.send('继续原上下文');
+    expect(transport.sent.single.$1, '继续原上下文');
+    expect(container.read(provider).contextResetNotice, isFalse);
+    expect(container.read(provider).archivedPrefix, isEmpty);
   });
 
   test('routes model refresh failures away from chat state', () async {

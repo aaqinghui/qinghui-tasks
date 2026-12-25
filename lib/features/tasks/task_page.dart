@@ -35,6 +35,7 @@ import 'project_board.dart';
 import 'task_delete_confirmation.dart';
 import 'task_editor_sheet.dart';
 import 'task_group_section.dart';
+import 'task_pull_refresh.dart';
 
 part 'task_filter_sheet.dart';
 part 'task_page_actions.dart';
@@ -59,6 +60,30 @@ class TaskPage extends ConsumerStatefulWidget {
 
 class _TaskPageState extends ConsumerState<TaskPage> {
   void _updateState(VoidCallback change) => setState(change);
+
+  Future<void> _refreshTasks() async {
+    final outcome = await ref
+        .read(syncControllerProvider.notifier)
+        .pullToRefresh();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    switch (outcome) {
+      case SyncPullOutcome.completed:
+        break;
+      case SyncPullOutcome.needsAccount:
+        showQhMessage(
+          messenger,
+          '登录服务器后可以同步任务',
+          actionLabel: '同步设置',
+          onAction: () {
+            if (mounted) context.push('/sync');
+          },
+        );
+      case SyncPullOutcome.failed:
+        final error = ref.read(syncControllerProvider).error;
+        showQhMessage(messenger, error.isEmpty ? '同步失败，请稍后重试' : error);
+    }
+  }
 
   static const _inboxCriteriaKey = 'tasks.inbox_criteria';
   static const _listCriteriaKey = 'tasks.list_criteria';
@@ -573,71 +598,77 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     today: today,
                     onOpen: _openTask,
                   )
-                : _buildBody(
-                    context: context,
-                    store: store,
-                    organizer: organizer,
-                    location: location,
-                    today: today,
-                    open: open,
-                    currentOpen: currentOpen,
-                    overdue: overdue,
-                    completed: completed,
-                    query: query,
-                    showCompleted: showCompleted,
-                    completedExpanded: completedExpanded,
-                    filterActive: filterActive,
-                    filterTitle: activeFilter?.name,
-                    manualAllowed:
-                        manualAllowed &&
-                        effectiveSort == _TaskSort.manual &&
-                        query.isEmpty,
-                    selecting: selection.selecting,
-                    selectedKeys: selection.selectedKeys,
-                    onToggleSelection: (task) =>
-                        ref.read(taskSelectionProvider.notifier).toggle(task),
-                    projectResults: projectResults,
-                    tagResults: tagResults,
-                    onOpenProjectResult: _openProjectSearchResult,
-                    onOpenTagResult: _openTagSearchResult,
-                    tagNames: tagNames,
-                    onReorder: (orderedIds) {
-                      ref
-                          .read(taskControllerProvider.notifier)
-                          .reorderTaskGroup(orderedIds);
-                    },
-                    onMoveRelative: (task, target, before) {
-                      final controller = ref.read(
-                        taskControllerProvider.notifier,
-                      );
-                      final result = controller.moveTaskRelativeWithUndo(
-                        task.id,
-                        target.id,
-                        before: before,
-                      );
-                      if (result.undo.isEmpty) return;
-                      final messenger = ScaffoldMessenger.of(context);
-                      showQhMessage(
-                        messenger,
-                        '已调整顺序',
-                        actionLabel: '撤销',
-                        onAction: () {
-                          final int restored;
-                          try {
-                            restored = controller.undoTaskOrganization(
-                              result.undo,
+                : TaskPullRefresh(
+                    enabled:
+                        !selection.selecting &&
+                        effectiveSort != _TaskSort.manual,
+                    onRefresh: _refreshTasks,
+                    child: _buildBody(
+                      context: context,
+                      store: store,
+                      organizer: organizer,
+                      location: location,
+                      today: today,
+                      open: open,
+                      currentOpen: currentOpen,
+                      overdue: overdue,
+                      completed: completed,
+                      query: query,
+                      showCompleted: showCompleted,
+                      completedExpanded: completedExpanded,
+                      filterActive: filterActive,
+                      filterTitle: activeFilter?.name,
+                      manualAllowed:
+                          manualAllowed &&
+                          effectiveSort == _TaskSort.manual &&
+                          query.isEmpty,
+                      selecting: selection.selecting,
+                      selectedKeys: selection.selectedKeys,
+                      onToggleSelection: (task) =>
+                          ref.read(taskSelectionProvider.notifier).toggle(task),
+                      projectResults: projectResults,
+                      tagResults: tagResults,
+                      onOpenProjectResult: _openProjectSearchResult,
+                      onOpenTagResult: _openTagSearchResult,
+                      tagNames: tagNames,
+                      onReorder: (orderedIds) {
+                        ref
+                            .read(taskControllerProvider.notifier)
+                            .reorderTaskGroup(orderedIds);
+                      },
+                      onMoveRelative: (task, target, before) {
+                        final controller = ref.read(
+                          taskControllerProvider.notifier,
+                        );
+                        final result = controller.moveTaskRelativeWithUndo(
+                          task.id,
+                          target.id,
+                          before: before,
+                        );
+                        if (result.undo.isEmpty) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        showQhMessage(
+                          messenger,
+                          '已调整顺序',
+                          actionLabel: '撤销',
+                          onAction: () {
+                            final int restored;
+                            try {
+                              restored = controller.undoTaskOrganization(
+                                result.undo,
+                              );
+                            } on Exception {
+                              showQhMessage(messenger, '撤销失败，请重试');
+                              return;
+                            }
+                            showQhMessage(
+                              messenger,
+                              restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
                             );
-                          } on Exception {
-                            showQhMessage(messenger, '撤销失败，请重试');
-                            return;
-                          }
-                          showQhMessage(
-                            messenger,
-                            restored == 0 ? '任务已更新，无法撤销' : '已撤销本次操作',
-                          );
-                        },
-                      );
-                    },
+                          },
+                        );
+                      },
+                    ),
                   ),
           ),
         ],

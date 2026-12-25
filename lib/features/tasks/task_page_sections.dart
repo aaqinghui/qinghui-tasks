@@ -55,7 +55,15 @@ extension _TaskPageSections on _TaskPageState {
               TaskView.category => ('这个分类还没有任务', '', Symbols.tune_rounded),
               _ => ('这里还没有任务', '', Symbols.tune_rounded),
             };
-      return QhEmptyState(icon: icon, title: title, message: message);
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: constraints.maxHeight,
+            child: QhEmptyState(icon: icon, title: title, message: message),
+          ),
+        ),
+      );
     }
     final slots = <String, List<Widget>>{};
     void addGroup({
@@ -350,6 +358,7 @@ extension _TaskPageSections on _TaskPageState {
       key: PageStorageKey(
         'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
       ),
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
       children: children,
     );

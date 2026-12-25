@@ -534,6 +534,7 @@ void showQhMessage(
     SnackBar(
       content: Text(message),
       duration: duration,
+      persist: false,
       action: actionLabel == null || onAction == null
           ? null
           : SnackBarAction(label: actionLabel, onPressed: onAction),
