@@ -294,9 +294,10 @@ class _SettingsShortcutGrid extends StatelessWidget {
     final columns = QhControl.settingsShortcutColumns.round();
     final palette = QhPalette.of(context);
     // Card consumes the appearance `card` radius from CardTheme; antiAlias
-    // keeps shortcut row ripples clipped to the same rounded corners.
+    // clips ripples and semanticContainer: false keeps per-row semantics.
     return Card(
       clipBehavior: Clip.antiAlias,
+      semanticContainer: false,
       child: Padding(
         padding: const EdgeInsets.all(QhSpacing.xs),
         child: Column(

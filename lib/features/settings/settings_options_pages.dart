@@ -48,9 +48,10 @@ class MainTabsSettingsPage extends ConsumerWidget {
         ),
         children: [
           // Card consumes the appearance `card` radius from CardTheme;
-          // antiAlias keeps row ink clipped to the rounded corners.
+          // antiAlias clips ripples and per-row semantics stay separate.
           Card(
             clipBehavior: Clip.antiAlias,
+            semanticContainer: false,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: QhSpacing.md,
@@ -241,6 +242,7 @@ class CalendarDisplaySettingsPage extends ConsumerWidget {
         children: [
           Card(
             clipBehavior: Clip.antiAlias,
+            semanticContainer: false,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: QhSpacing.md,
@@ -332,6 +334,7 @@ class CompletedOptionsPage extends ConsumerWidget {
         children: [
           Card(
             clipBehavior: Clip.antiAlias,
+            semanticContainer: false,
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: QhSpacing.md,
@@ -423,6 +426,7 @@ class TrashOptionsPage extends ConsumerWidget {
         children: [
           Card(
             clipBehavior: Clip.antiAlias,
+            semanticContainer: false,
             child: Padding(
               padding: const EdgeInsets.all(QhSpacing.md),
               child: Column(

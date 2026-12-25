@@ -188,6 +188,7 @@ void main() {
       for (var index = 0; index < 2; index++) {
         final card = tester.widget<Card>(cardFinder.at(index));
         expect(card.clipBehavior, Clip.antiAlias);
+        expect(card.semanticContainer, isFalse);
         final material = tester.widget<Material>(
           find
               .descendant(
@@ -226,10 +227,9 @@ void main() {
     );
     expect(cardFinder, findsNWidgets(3));
     for (var index = 0; index < 3; index++) {
-      expect(
-        tester.widget<Card>(cardFinder.at(index)).clipBehavior,
-        Clip.antiAlias,
-      );
+      final card = tester.widget<Card>(cardFinder.at(index));
+      expect(card.clipBehavior, Clip.antiAlias);
+      expect(card.semanticContainer, isFalse);
       final material = tester.widget<Material>(
         find
             .descendant(

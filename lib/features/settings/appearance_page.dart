@@ -396,10 +396,11 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
           ),
           children: [
             const QhSettingsSectionTitle('显示'),
-            // Card consumes the appearance `card` radius from CardTheme;
-            // antiAlias keeps row ink clipped to the rounded corners.
+            // Card consumes the appearance `card` radius; antiAlias clips
+            // ripples and semanticContainer: false keeps rows separate.
             Card(
               clipBehavior: Clip.antiAlias,
+              semanticContainer: false,
               child: Padding(
                 padding: const EdgeInsets.all(QhSpacing.sm),
                 child: Column(
@@ -466,6 +467,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
             const QhSettingsSectionTitle('自定义'),
             Card(
               clipBehavior: Clip.antiAlias,
+              semanticContainer: false,
               child: QhSettingsActionRow(
                 icon: Symbols.settings_suggest_rounded,
                 title: '页面与控件',
@@ -479,6 +481,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
               const SizedBox(height: QhSpacing.xs),
               Card(
                 clipBehavior: Clip.antiAlias,
+                semanticContainer: false,
                 child: Column(
                   children: [
                     QhSettingsActionRow(
@@ -608,6 +611,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                 const SizedBox(height: QhSpacing.xs),
                 Card(
                   clipBehavior: Clip.antiAlias,
+                  semanticContainer: false,
                   child: Padding(
                     padding: const EdgeInsets.all(QhSpacing.sm),
                     child: Column(
@@ -719,6 +723,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
             const SizedBox(height: QhSpacing.xs),
             Card(
               clipBehavior: Clip.antiAlias,
+              semanticContainer: false,
               child: QhSettingsActionRow(
                 icon: Symbols.palette_rounded,
                 title: '主题规则',
@@ -730,6 +735,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
               const SizedBox(height: QhSpacing.xs),
               Card(
                 clipBehavior: Clip.antiAlias,
+                semanticContainer: false,
                 child: Padding(
                   padding: const EdgeInsets.all(QhSpacing.sm),
                   child: Column(

@@ -4,8 +4,8 @@
 
 ## 12 月 25 日 UI 组件最小试点：设置卡片与底部提示条
 
-- **源码**　设置页 11 处 `QhSettingsSurface` 改为 Flutter 官方 `Card`，显式 `Clip.antiAlias`，沿用 `CardTheme` 的 `Surface` 底色、零 elevation、零 margin 和当前页面 `card` 圆角（calm 18 / compact 10），并删除 `QhSettingsSurface` 类。`snackBarTheme` 由反色黑底改为 `Surface` 底色、`Line` 描边、轻阴影（elevation 4）、`Ink` 正文与品牌强调色动作，禁用动作改用 `Muted`；floating 行为、`feedback` 圆角与完成撤销 1.5 秒时长保持不变。`showQhMessage` 与 67 个调用点未改，其他 Qh 组件未动。
-- **自动测试**　新增 `test/settings_surface_snackbar_test.dart`，覆盖浅/深色提示条主题、实际 SnackBar 渲染的表面/描边/品牌动作/48 触控与底栏和 FAB 避让、设置首页与外观页使用 `Card` 及 `card` 圆角、compact 与 200% 字号无溢出。`./scripts/check.sh` 通过（Flutter 实际执行 477 项通过；70 个测试文件、468 项测试声明、2615 个断言、87 个行为向量、142 个交互样例；隐私扫描在临时 PATH shim 下通过）。
+- **源码**　设置页 11 处 `QhSettingsSurface` 改为 Flutter 官方 `Card`，显式 `Clip.antiAlias` 与 `semanticContainer: false` 保留行级读屏节点，沿用 `CardTheme` 的 `Surface` 底色、零 elevation、零 margin 和当前页面 `card` 圆角（calm 18 / compact 10），并删除 `QhSettingsSurface` 类。`snackBarTheme` 由反色黑底改为 `Surface` 底色、`Line` 描边、轻阴影（elevation 4）、`Ink` 正文与品牌强调色动作，禁用动作改用 `Muted`；floating 行为、`feedback` 圆角与完成撤销 1.5 秒时长保持不变。`showQhMessage` 与 67 个调用点未改，其他 Qh 组件未动。
+- **自动测试**　新增 `test/settings_surface_snackbar_test.dart`，覆盖浅/深色提示条主题、实际 SnackBar 渲染的表面/描边/品牌动作/48 触控与底栏和 FAB 避让、设置首页与外观页使用 `Card` 及 `card` 圆角和读屏容器设置、compact 与 200% 字号无溢出。`./scripts/check.sh` 通过（Flutter 实际执行 477 项通过；70 个测试文件、468 项测试声明、2617 个断言、87 个行为向量、142 个交互样例；隐私扫描在临时 PATH shim 下通过）。
 - **构建与设备证据**　未构建新安装包，未启动真机或模拟器。设置页卡片圆角（calm 18 / compact 10）与底部提示条浅色/深色外观待主人在真机对比验收。
 
 ## 12 月 23 日 助手、日程与菜单体验修复
