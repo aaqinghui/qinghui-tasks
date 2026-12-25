@@ -8,6 +8,12 @@
 - **自动测试**　新增 `test/settings_surface_snackbar_test.dart`，覆盖浅/深色提示条主题、实际 SnackBar 渲染的表面/描边/品牌动作/48 触控与底栏和 FAB 避让、设置首页与外观页使用 `Card` 及 `card` 圆角和读屏容器设置、compact 与 200% 字号无溢出。`./scripts/check.sh` 通过（Flutter 实际执行 477 项通过；70 个测试文件、468 项测试声明、2617 个断言、87 个行为向量、142 个交互样例；隐私扫描在临时 PATH shim 下通过）。
 - **构建与设备证据**　未构建新安装包，未启动真机或模拟器。设置页卡片圆角（calm 18 / compact 10）与底部提示条浅色/深色外观待主人在真机对比验收。
 
+## 12 月 25 日 UI 组件试点二：设置操作行改用 ListTile
+
+- **源码**　`QhSettingsActionRow` 由自绘 `InkWell` 行改为 Material 官方 `ListTile`，保留设置行契约：34 图标底、`titleSmall` 标题、右对齐省略当前值、16 尾部箭头、最小触控 48；通过行内参数（`contentPadding` 16、`horizontalTitleGap` 12、`minLeadingWidth` 34）保持既有布局，不新增全局 `ListTileTheme`，避免影响其他页面的 `ListTile`。行高由 62 变为官方单行 56，尾部箭头 18→16 对齐 `ANATOMY.md`；10 处调用点未改。`QhSettingsSectionTitle`、`QhSectionCard`、`QhPageHeader` 等其他组件未动。
+- **自动测试**　新增 `test/settings_action_row_test.dart`，覆盖 `ListTile` 结构参数、图标底 34、箭头 16、行高 ≥48、点击回调与外观页 200% 字号无溢出。`./scripts/check.sh` 通过（含新增 2 项测试，Flutter 实际执行 479 项通过；隐私扫描在临时 PATH shim 下通过）。
+- **构建与设备证据**　未构建新安装包，未启动真机或模拟器。设置页操作行高度与视觉效果待主人在真机确认。
+
 ## 12 月 23 日 助手、日程与菜单体验修复
 
 [调研报告与复现条件](FLUTTER_FEEDBACK_2026-12-23.md) 的 Flutter 基线为 `667dfbb`，Android 参照为 `b8104e03`。报告中的合成实验描述修复前的表现。
