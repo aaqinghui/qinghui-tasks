@@ -210,7 +210,7 @@ abstract final class QhControlPolicy {
   static const int agentMaxChecklistTitle = 500;
   static const int agentMaxKanbanStatus = 64;
   static const int agentPromptMaxLength = 2000;
-  static const int agentPromptLabelMax = 20;
+  static const int agentPromptLabelMax = 200;
   static const String agentConflictCode = "VERSION_CONFLICT";
   static const String agentDefaultProvider = "opencode-go";
   static const String agentDefaultApi = "openai-completions";

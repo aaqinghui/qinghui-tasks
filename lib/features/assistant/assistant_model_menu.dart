@@ -63,7 +63,6 @@ List<_AgentModelGroup> _modelGroups(AgentHostState state) {
 
 class _ModelMenuButton extends StatelessWidget {
   const _ModelMenuButton({
-    required this.providerName,
     required this.currentModel,
     required this.groups,
     required this.selectedProfileId,
@@ -71,7 +70,6 @@ class _ModelMenuButton extends StatelessWidget {
     required this.onOpenSettings,
   });
 
-  final String providerName;
   final String currentModel;
   final List<_AgentModelGroup> groups;
   final String selectedProfileId;
@@ -81,125 +79,150 @@ class _ModelMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    return QhMenuButton<_ModelMenuAction>(
-      tooltip: '切换模型',
-      onSelected: (action) {
-        switch (action) {
-          case _OpenSettingsAction():
-            onOpenSettings();
-          case _SelectModelAction(:final profileId, :final modelId):
-            onSelect(profileId, modelId);
-        }
-      },
-      itemBuilder: (context) => [
-        if (groups.isEmpty)
-          const PopupMenuItem<_ModelMenuAction>(
-            enabled: false,
-            child: Text('还没有已添加的模型'),
-          ),
-        for (final group in groups) ...[
-          PopupMenuItem<_ModelMenuAction>(
-            enabled: false,
-            height: 34,
-            child: Text(
-              group.providerName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: palette.mutedStrong),
+    return Theme(
+      data: Theme.of(context).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+      ),
+      child: QhMenuButton<_ModelMenuAction>(
+        tooltip: '切换模型',
+        position: PopupMenuPosition.under,
+        padding: EdgeInsets.zero,
+        onSelected: (action) {
+          switch (action) {
+            case _OpenSettingsAction():
+              onOpenSettings();
+            case _SelectModelAction(:final profileId, :final modelId):
+              onSelect(profileId, modelId);
+          }
+        },
+        itemBuilder: (context) => [
+          if (groups.isEmpty)
+            const PopupMenuItem<_ModelMenuAction>(
+              enabled: false,
+              child: Text('还没有已添加的模型'),
             ),
-          ),
-          for (final model in group.models)
+          for (final group in groups) ...[
             PopupMenuItem<_ModelMenuAction>(
-              value: _SelectModelAction(group.profileId, model.id),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 24,
-                    child:
-                        group.profileId == selectedProfileId &&
-                            model.id == currentModel
-                        ? Icon(
-                            Symbols.check_rounded,
-                            size: 18,
-                            color: palette.primary,
-                          )
-                        : null,
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          model.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (model.name != model.id)
+              enabled: false,
+              height: 34,
+              child: Text(
+                group.providerName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(color: palette.mutedStrong),
+              ),
+            ),
+            for (final model in group.models)
+              PopupMenuItem<_ModelMenuAction>(
+                value: _SelectModelAction(group.profileId, model.id),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      child:
+                          group.profileId == selectedProfileId &&
+                              model.id == currentModel
+                          ? Icon(
+                              Symbols.check_rounded,
+                              size: 18,
+                              color: palette.primary,
+                            )
+                          : null,
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            model.id,
+                            model.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: palette.mutedStrong),
                           ),
-                      ],
+                          if (model.name != model.id)
+                            Text(
+                              model.id,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: palette.mutedStrong),
+                            ),
+                        ],
+                      ),
                     ),
+                  ],
+                ),
+              ),
+          ],
+          const PopupMenuDivider(),
+          const PopupMenuItem<_ModelMenuAction>(
+            value: _OpenSettingsAction(),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Icon(Symbols.settings_rounded, size: 18),
+                ),
+                Text('模型与连接'),
+              ],
+            ),
+          ),
+        ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: QhControl.minTouch),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            child: Container(
+              key: const ValueKey('agent-model-pill'),
+              constraints: BoxConstraints(
+                maxWidth: 260,
+                minHeight: QhSpacing.xl + QhSpacing.sm,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: QhSpacing.xs,
+                vertical: QhSpacing.xxs,
+              ),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                border: Border.all(color: palette.line),
+                borderRadius: BorderRadius.circular(QhRadii.md),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Symbols.auto_awesome_rounded,
+                    size: QhSpacing.editorDocument,
+                    color: palette.primary,
+                  ),
+                  const SizedBox(width: QhSpacing.xs),
+                  Flexible(
+                    child: Text(
+                      currentModel.trim().isEmpty ? '未配置模型' : currentModel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: palette.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: QhSpacing.xxs),
+                  Icon(
+                    Symbols.expand_more_rounded,
+                    size: QhSpacing.editorDocument,
+                    color: palette.mutedStrong,
                   ),
                 ],
               ),
             ),
-        ],
-        const PopupMenuDivider(),
-        const PopupMenuItem<_ModelMenuAction>(
-          value: _OpenSettingsAction(),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 24,
-                child: Icon(Symbols.settings_rounded, size: 18),
-              ),
-              Text('助手设置'),
-            ],
           ),
-        ),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: QhSpacing.xs,
-          vertical: QhSpacing.xxs,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              providerName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: palette.mutedStrong),
-            ),
-            Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    currentModel.trim().isEmpty ? '未配置模型' : currentModel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                Icon(
-                  Symbols.arrow_drop_down_rounded,
-                  color: palette.mutedStrong,
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );

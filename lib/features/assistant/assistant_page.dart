@@ -15,6 +15,8 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/agent.dart';
+import '../../domain/models/task.dart';
+import '../../domain/services/agent_history_sections.dart';
 import '../../domain/services/interaction_rules.dart';
 import '../../platform/webview_agent_runtime.dart';
 import '../tasks/task_editor_sheet.dart';
@@ -22,28 +24,13 @@ import 'assistant_markdown.dart';
 import 'assistant_settings_pages.dart';
 
 part 'assistant_approval.dart';
+part 'assistant_cards.dart';
 part 'assistant_history_tools.dart';
 part 'assistant_model_menu.dart';
 part 'assistant_transcript.dart';
+part 'assistant_typing_indicator.dart';
 part 'assistant_process.dart';
 part 'assistant_viewport.dart';
-
-const _thinkingOptions = <(String, String)>[
-  ('off', '关闭'),
-  ('minimal', '最小'),
-  ('low', '低'),
-  ('medium', '中'),
-  ('high', '高'),
-  ('xhigh', '极高'),
-  ('max', '最大'),
-];
-
-String _thinkingLabel(String value) {
-  for (final option in _thinkingOptions) {
-    if (option.$1 == value) return option.$2;
-  }
-  return '中';
-}
 
 bool _isDestructiveTool(String name) {
   return const {
@@ -177,30 +164,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
     _loadCurrentDraft();
   }
 
-  Future<void> _openSettings() async {
+  Future<void> _openModelSettings() async {
     await Navigator.of(
       context,
       rootNavigator: true,
     ).push<void>(MaterialPageRoute(builder: (_) => const AgentSettingsPage()));
   }
 
-  Future<void> _openPrompts() async {
+  Future<void> _openAssistantSettings() async {
     await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => const AgentPromptManagerPage()),
+      MaterialPageRoute(builder: (_) => const AgentSettingsOverviewPage()),
     );
-  }
-
-  Future<void> _openSystemPrompt() async {
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(builder: (_) => const AgentSystemPromptPage()),
-    );
-  }
-
-  Future<void> _openTools() async {
-    await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<void>(MaterialPageRoute(builder: (_) => const _AgentToolsPage()));
   }
 
   Future<void> _openHistory() async {
@@ -251,6 +225,26 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
         displayMessages.length +
         (showContextResetNotice ? 1 : 0) +
         (hasStreaming ? 1 : 0);
+    final streamingMessage = AgentChatMessage(
+      id: 'streaming',
+      user: false,
+      text: state.streamingText,
+      thinking: state.streamingThinking,
+      toolCalls: state.streamingToolCalls,
+    );
+    final turnStart =
+        displayMessages.lastIndexWhere((message) => message.user) + 1;
+    final cardLookup = _collectAgentCards([
+      ...displayMessages.sublist(turnStart),
+      if (hasStreaming) streamingMessage,
+    ]);
+    final turnCalls = _turnAgentCalls(
+      displayMessages,
+      streaming: hasStreaming ? streamingMessage : null,
+    );
+    final lastAssistantTextIndex = displayMessages.lastIndexWhere(
+      (message) => !message.user && message.text.trim().isNotEmpty,
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -268,34 +262,21 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                 ),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: _ModelMenuButton(
-                        providerName: state.settings.providerName,
-                        currentModel: state.settings.model,
-                        groups: _modelGroups(state),
-                        selectedProfileId: state.activeProfileId,
-                        onOpenSettings: _openSettings,
-                        onSelect: (profileId, modelId) async {
-                          final configured = await ref
-                              .read(agentHostControllerProvider.notifier)
-                              .selectProfileModel(profileId, modelId);
-                          if (!configured && mounted) {
-                            await _openSettings();
-                          }
-                        },
-                      ),
+                    _ModelMenuButton(
+                      currentModel: state.settings.model,
+                      groups: _modelGroups(state),
+                      selectedProfileId: state.activeProfileId,
+                      onOpenSettings: _openModelSettings,
+                      onSelect: (profileId, modelId) async {
+                        final configured = await ref
+                            .read(agentHostControllerProvider.notifier)
+                            .selectProfileModel(profileId, modelId);
+                        if (!configured && mounted) {
+                          await _openModelSettings();
+                        }
+                      },
                     ),
-                    if (state.awaiting)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: QhSpacing.xs,
-                        ),
-                        child: Text(
-                          '正在回复',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: palette.mutedStrong),
-                        ),
-                      ),
+                    const Spacer(),
                     IconButton(
                       tooltip: '新会话',
                       onPressed: _newConversation,
@@ -309,22 +290,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                           case 'history':
                             await _openHistory();
                           case 'settings':
-                            await _openSettings();
-                          case 'prompts':
-                            await _openPrompts();
-                          case 'systemPrompt':
-                            await _openSystemPrompt();
-                          case 'tools':
-                            await _openTools();
+                            await _openAssistantSettings();
                         }
                       },
                       itemBuilder: (context) => [
                         for (final (value, label, icon) in const [
                           ('history', '历史记录', Symbols.history_rounded),
                           ('settings', '助手设置', Symbols.settings_rounded),
-                          ('prompts', '自定义提示词管理', Symbols.edit_note_rounded),
-                          ('systemPrompt', '自定义系统提示词', Symbols.tune_rounded),
-                          ('tools', '工具管理', Symbols.build_rounded),
                         ])
                           PopupMenuItem<String>(
                             value: value,
@@ -363,7 +335,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                       title: const Text('先配置模型 API Key'),
                       subtitle: const Text('密钥只保存到系统安全存储，不进入会话或备份。'),
                       trailing: TextButton(
-                        onPressed: _openSettings,
+                        onPressed: _openModelSettings,
                         child: const Text('去设置'),
                       ),
                     ),
@@ -393,7 +365,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                         configured: configured,
                         connecting: connecting,
                         hasKey: state.settings.hasApiKey,
-                        onConfigure: _openSettings,
+                        onConfigure: _openModelSettings,
                         prompts: state.prompts,
                         onPrompt: _fillPrompt,
                       )
@@ -450,19 +422,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                           ? 'first'
                                           : 'after/${displayMessages.last.id}';
                                       return _AssistantReply(
+                                        key: ValueKey(
+                                          'streaming-${state.conversationId}',
+                                        ),
                                         anchor: anchor,
                                         live: true,
-                                        message: AgentChatMessage(
-                                          id: 'streaming',
-                                          user: false,
-                                          text: state.streamingText,
-                                          thinking: state.streamingThinking,
-                                          toolCalls: state.streamingToolCalls,
-                                        ),
+                                        message: streamingMessage,
                                         markdown: state.streamingMarkdown,
                                         awaiting: state.awaiting,
                                         pendingApprovalCallId:
                                             pendingApprovalCallId,
+                                        cardLookup: cardLookup,
+                                        fallbackCalls: turnCalls,
                                       );
                                     }
                                     // The preceding committed message survives the live-to-final
@@ -473,11 +444,19 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                     final message =
                                         displayMessages[messageIndex];
                                     return _MessageRow(
+                                      key: ValueKey('message-${message.id}'),
                                       anchor: anchor,
                                       message: message,
                                       markdown: state.markdown[message.id],
                                       pendingApprovalCallId:
                                           pendingApprovalCallId,
+                                      cardLookup: cardLookup,
+                                      fallbackCalls:
+                                          !hasStreaming &&
+                                              messageIndex ==
+                                                  lastAssistantTextIndex
+                                          ? turnCalls
+                                          : const [],
                                     );
                                   },
                                 ),
@@ -592,7 +571,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                         minLines: 1,
                         maxLines: _compact ? 2 : 5,
                         readOnly: !configured,
-                        onTap: configured ? null : _openSettings,
+                        onTap: configured ? null : _openModelSettings,
                         textInputAction: TextInputAction.send,
                         decoration: InputDecoration(
                           hintText: configured ? '输入任务或问题' : '配置模型后开始',
@@ -615,95 +594,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                           if (!state.awaiting && canSend) _send();
                         },
                       ),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: QhMenuButton<String>(
-                              key: const ValueKey('agent-thinking-chip'),
-                              tooltip: '思考程度',
-                              onSelected: (value) => ref
-                                  .read(agentHostControllerProvider.notifier)
-                                  .saveThinking(value),
-                              itemBuilder: (context) => [
-                                for (final option in _thinkingOptions)
-                                  PopupMenuItem(
-                                    value: option.$1,
-                                    child: Row(
-                                      children: [
-                                        SizedBox(
-                                          width: 24,
-                                          child:
-                                              option.$1 ==
-                                                  state.settings.thinkingLevel
-                                              ? const Icon(
-                                                  Symbols.check_rounded,
-                                                  size: 18,
-                                                )
-                                              : null,
-                                        ),
-                                        Text(option.$2),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: QhControl.minTouch,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  widthFactor: 1,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: QhSpacing.sm,
-                                      vertical: QhSpacing.xxs,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: palette.primarySoft,
-                                      borderRadius: BorderRadius.circular(
-                                        QhRadii.chip,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            '思考·${_thinkingLabel(state.settings.thinkingLevel)}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelMedium
-                                                ?.copyWith(color: palette.ink),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Symbols.expand_more_rounded,
-                                          color: palette.mutedStrong,
-                                          size: QhSpacing.lg,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          _ComposerAction(
-                            busy: state.awaiting,
-                            onPressed: state.awaiting
-                                ? () => ref
-                                      .read(
-                                        agentHostControllerProvider.notifier,
-                                      )
-                                      .stop()
-                                : canSend
-                                ? _send
-                                : null,
-                          ),
-                        ],
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _ComposerAction(
+                          busy: state.awaiting,
+                          onPressed: state.awaiting
+                              ? () => ref
+                                    .read(agentHostControllerProvider.notifier)
+                                    .stop()
+                              : canSend
+                              ? _send
+                              : null,
+                        ),
                       ),
                     ],
                   ),

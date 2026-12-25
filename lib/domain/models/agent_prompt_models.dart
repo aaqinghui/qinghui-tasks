@@ -1,6 +1,10 @@
 // Prompt library models, validation and template context.
 import 'dart:convert';
 
+import 'package:characters/characters.dart';
+
+import '../services/generated/qh_control_policy.dart';
+
 class AgentPromptItem {
   const AgentPromptItem({
     required this.id,
@@ -36,8 +40,8 @@ class AgentPromptItem {
 }
 
 abstract final class AgentPromptRules {
-  static const labelMaxLength = 20;
-  static const contentMaxLength = 2000;
+  static const labelMaxLength = QhControlPolicy.agentPromptLabelMax;
+  static const contentMaxLength = QhControlPolicy.agentPromptMaxLength;
 
   static const _defaultSpecs = <(String, String, String)>[
     ('seed-today-incomplete', '今天未完成', '今天还有哪些任务没完成？'),
@@ -55,11 +59,11 @@ abstract final class AgentPromptRules {
     final trimmedLabel = label.trim();
     final trimmedContent = content.trim();
     if (trimmedLabel.isEmpty) return '标签不能为空';
-    if (trimmedLabel.length > labelMaxLength) {
+    if (trimmedLabel.characters.length > labelMaxLength) {
       return '标签不能超过 $labelMaxLength 个字符';
     }
     if (trimmedContent.isEmpty) return '内容不能为空';
-    if (trimmedContent.length > contentMaxLength) {
+    if (trimmedContent.characters.length > contentMaxLength) {
       return '内容不能超过 $contentMaxLength 个字符';
     }
     return null;
@@ -151,7 +155,7 @@ abstract final class AgentPromptRules {
 }
 
 abstract final class AgentPromptTemplate {
-  static const maxLength = 2000;
+  static const maxLength = QhControlPolicy.agentPromptMaxLength;
 
   static const variables = <(String, String)>[
     ('time', '当前时间，例如 14:30'),

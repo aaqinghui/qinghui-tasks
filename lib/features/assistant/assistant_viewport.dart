@@ -47,6 +47,7 @@ class _ComposerAction extends StatelessWidget {
           foregroundColor: palette.ink,
           backgroundColor: palette.canvas,
           shape: const StadiumBorder(),
+          minimumSize: const Size(64, QhControl.minTouch),
         ),
         onPressed: onPressed,
         child: const Text('停止'),
@@ -59,22 +60,30 @@ class _ComposerAction extends StatelessWidget {
       onPressed: onPressed,
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.padded,
         minimumSize: const Size.square(QhControl.minTouch),
       ),
-      icon: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: active ? palette.ink : palette.canvas,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(QhSpacing.lg / 2),
-          child: SvgPicture.asset(
-            'design/icons/svg/arrow_up.svg',
-            width: QhSpacing.lg,
-            height: QhSpacing.lg,
-            colorFilter: ColorFilter.mode(
-              active ? palette.surface : palette.mutedStrong,
-              BlendMode.srcIn,
+      icon: SizedBox(
+        key: const ValueKey('agent-send-visual'),
+        width: QhSpacing.xl + QhSpacing.sm,
+        height: QhSpacing.xl + QhSpacing.sm,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: active ? palette.primary : palette.canvas,
+            border: active ? null : Border.all(color: palette.line),
+          ),
+          child: Center(
+            child: SvgPicture.asset(
+              'design/icons/svg/arrow_up.svg',
+              width: QhSpacing.lg,
+              height: QhSpacing.lg,
+              colorFilter: ColorFilter.mode(
+                active
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : palette.mutedStrong,
+                BlendMode.srcIn,
+              ),
             ),
           ),
         ),

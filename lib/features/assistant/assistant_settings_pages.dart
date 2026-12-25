@@ -15,16 +15,8 @@ import '../../platform/agent_connectivity.dart';
 part 'assistant_add_model.dart';
 part 'assistant_prompt_settings.dart';
 part 'assistant_provider_settings.dart';
-
-const _thinkingOptions = <(String, String)>[
-  ('off', '关闭'),
-  ('minimal', '最小'),
-  ('low', '低'),
-  ('medium', '中'),
-  ('high', '高'),
-  ('xhigh', '极高'),
-  ('max', '最大'),
-];
+part 'assistant_settings_overview.dart';
+part 'assistant_tool_settings_page.dart';
 
 const _protocolLabels = <String, String>{
   'openai-completions': 'OpenAI Completions',
@@ -64,7 +56,6 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   late final TextEditingController _search;
   late List<AgentProfileModel> _models;
   late String _selectedModel;
-  late String _thinking;
   bool _saving = false;
   bool _probing = false;
 
@@ -86,6 +77,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
 
   bool _apiKeyVisible = false;
   bool _searchOpen = false;
+  bool _advancedOpen = false;
   String _localError = '';
 
   @override
@@ -107,7 +99,6 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     _search = TextEditingController();
     _models = [...?profile?.models];
     _selectedModel = profile?.selectedModel ?? '';
-    _thinking = state.settings.thinkingLevel;
   }
 
   @override
@@ -195,7 +186,6 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         return false;
       }
     }
-    await controller.saveThinking(_thinking);
     if (!mounted) return false;
     _apiKey.clear();
     if (close) {
@@ -278,7 +268,6 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
       });
       return;
     }
-    await controller.saveThinking(_thinking);
     if (!mounted) return;
     _apiKey.clear();
     setState(() => _saving = false);
@@ -322,7 +311,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
-          title: const Text('助手设置'),
+          title: const Text('模型与连接'),
         ),
         body: Center(
           child: Padding(
@@ -367,6 +356,14 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         : const <({String id, String name})>[];
     final selected = _models.where((model) => model.id == _selectedModel);
     final shownError = _localError.isNotEmpty ? _localError : state.error;
+    final editingActive = profile.id == state.activeProfileId;
+    final connection = editingActive
+        ? _overviewConnectionStatus(context, state)
+        : (
+            label: profile.enabled ? '已启用' : '未启用',
+            color: profile.enabled ? palette.green : palette.muted,
+            showError: false,
+          );
 
     return Scaffold(
       appBar: AppBar(
@@ -375,7 +372,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
-        title: const Text('助手设置'),
+        title: const Text('模型与连接'),
         actions: [
           TextButton(
             onPressed: _saving ? null : () => _save(),
@@ -393,11 +390,94 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         padding: const EdgeInsets.only(bottom: QhSpacing.xxl),
         children: [
           if (shownError.isNotEmpty) _ErrorBanner(shownError),
+          QhSectionCard(
+            margin: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              QhSpacing.sm,
+              QhSpacing.md,
+              QhSpacing.xs,
+            ),
+            showDividers: false,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(QhSpacing.md),
+                child: Row(
+                  children: [
+                    _OverviewIconTile(
+                      icon: Symbols.auto_awesome_rounded,
+                      color: palette.primary,
+                      background: palette.primarySoft,
+                    ),
+                    const SizedBox(width: QhSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            editingActive ? '当前连接' : '正在编辑其他提供商',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: editingActive
+                                      ? palette.primary
+                                      : palette.mutedStrong,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _name.text.trim().isEmpty
+                                ? profile.name
+                                : _name.text.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              _protocolLabel(_api),
+                              if (selected.isNotEmpty)
+                                '模型：${selected.first.displayName}',
+                            ].join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: palette.mutedStrong),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: QhSpacing.xs),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: QhSpacing.xs,
+                        vertical: QhSpacing.xxs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.canvas,
+                        borderRadius: BorderRadius.circular(QhRadii.pill),
+                      ),
+                      child: Text(
+                        connection.label,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: connection.color,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
           _sectionTitle(context, '提供商'),
           QhSectionCard(
             children: [
               Padding(
-                padding: const EdgeInsets.all(QhSpacing.md),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: QhSpacing.md,
+                  vertical: QhSpacing.xs,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -409,44 +489,60 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                       trailing: const Icon(Symbols.chevron_right_rounded),
                       onTap: _openProviders,
                     ),
-                    const SizedBox(height: QhSpacing.xs),
-                    TextField(
-                      key: const ValueKey('agent-provider-name'),
-                      controller: _name,
-                      maxLength: 30,
-                      decoration: const InputDecoration(
-                        labelText: '显示名称',
-                        counterText: '',
+                    ListTile(
+                      key: const ValueKey('agent-provider-advanced'),
+                      contentPadding: EdgeInsets.zero,
+                      minTileHeight: QhControl.minTouch,
+                      title: const Text('名称与接口协议'),
+                      trailing: Icon(
+                        _advancedOpen
+                            ? Symbols.expand_less_rounded
+                            : Symbols.expand_more_rounded,
+                        color: palette.mutedStrong,
                       ),
-                      onChanged: (_) => setState(() => _localError = ''),
+                      onTap: () =>
+                          setState(() => _advancedOpen = !_advancedOpen),
                     ),
-                    const SizedBox(height: QhSpacing.xs),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('agent-api-$_api'),
-                      initialValue: _api,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: '接口协议'),
-                      items: [
-                        for (final api in _template.apis)
-                          DropdownMenuItem(
-                            value: api,
-                            child: Text(
-                              _protocolLabel(api),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                    if (_advancedOpen) ...[
+                      const SizedBox(height: QhSpacing.xs),
+                      TextField(
+                        key: const ValueKey('agent-provider-name'),
+                        controller: _name,
+                        maxLength: 30,
+                        decoration: const InputDecoration(
+                          labelText: '显示名称',
+                          counterText: '',
+                        ),
+                        onChanged: (_) => setState(() => _localError = ''),
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('agent-api-$_api'),
+                        initialValue: _api,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: '接口协议'),
+                        items: [
+                          for (final api in _template.apis)
+                            DropdownMenuItem(
+                              value: api,
+                              child: Text(
+                                _protocolLabel(api),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) _selectApi(value);
-                      },
-                    ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) _selectApi(value);
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
             ],
           ),
-          _sectionTitle(context, '接口'),
+          _sectionTitle(context, '接口与密钥'),
           QhSectionCard(
             children: [
               Padding(
@@ -472,7 +568,16 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: _probing || _saving ? null : _checkEndpoint,
-                        child: Text(_probing ? '正在连接…' : '检查服务器连接'),
+                        child: Text(_probing ? '正在检查…' : '测试地址连通性'),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '只检查服务器地址和端口是否可达，不验证 API Key 或模型。',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: palette.mutedStrong,
+                        ),
                       ),
                     ),
                     TextField(
@@ -683,30 +788,6 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
               ),
             ],
           ),
-          _sectionTitle(context, '生成'),
-          QhSectionCard(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(QhSpacing.md),
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('agent-thinking-$_thinking'),
-                  initialValue: _thinking,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: '思考程度'),
-                  items: [
-                    for (final option in _thinkingOptions)
-                      DropdownMenuItem(
-                        value: option.$1,
-                        child: Text(option.$2),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _thinking = value);
-                  },
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -741,15 +822,7 @@ class _ErrorBanner extends StatelessWidget {
 }
 
 Widget _sectionTitle(BuildContext context, String title) {
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(
-      QhSpacing.md,
-      QhSpacing.md,
-      QhSpacing.md,
-      QhSpacing.xs,
-    ),
-    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-  );
+  return QhSettingsSectionTitle(title);
 }
 
 List<({String id, String name})> _remoteModelsFor(

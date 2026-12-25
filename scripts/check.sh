@@ -18,6 +18,7 @@ trap restore EXIT INT TERM
 
 ./scripts/check-toolchain.sh
 ./scripts/fetch-agent-runtime.sh
+(cd tools/agent-runtime && npm test)
 dart run tool/generate_design.dart --check
 dart run tool/generate_lunar_calendar.dart --check
 dart run tool/generate_control_policy.dart --check

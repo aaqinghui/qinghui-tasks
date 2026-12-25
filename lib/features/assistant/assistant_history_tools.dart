@@ -1,6 +1,5 @@
-// Assistant history and tool selection presentation.
-// Shares the parent library so private state and callbacks stay private.
-// Existing layout, action order and navigation semantics are preserved.
+// Assistant history cards grouped by local calendar date.
+// Shares the parent library with conversation state and actions.
 part of 'assistant_page.dart';
 
 class _AgentHistoryPage extends ConsumerWidget {
@@ -10,51 +9,59 @@ class _AgentHistoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(agentHostControllerProvider);
     final controller = ref.read(agentHostControllerProvider.notifier);
+    final sections = groupAgentHistory(
+      state.conversations,
+      now: DateTime.now(),
+    );
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
         title: const Text('历史记录'),
       ),
-      body: state.conversations.isEmpty
-          ? const Center(child: Text('还没有会话记录'))
-          : ListView.separated(
-              itemCount: state.conversations.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final conversation = state.conversations[index];
-                final current = conversation.id == state.conversationId;
-                return ListTile(
-                  title: Text(
-                    conversation.title.isEmpty ? '新会话' : conversation.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+      body: sections.isEmpty
+          ? const _EmptyHistory()
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(
+                QhSpacing.md,
+                QhSpacing.xs,
+                QhSpacing.md,
+                QhSpacing.xxl,
+              ),
+              children: [
+                for (final section in sections) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.xxs,
+                      QhSpacing.sm,
+                      QhSpacing.xxs,
+                      QhSpacing.xs,
+                    ),
+                    child: Text(
+                      section.label,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: QhPalette.of(context).muted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  subtitle: Text(_relativeTime(conversation.updatedAt)),
-                  leading: Icon(
-                    current
-                        ? Symbols.radio_button_checked_rounded
-                        : Symbols.chat_bubble_outline_rounded,
-                  ),
-                  trailing: QhMenuButton<String>(
-                    tooltip: '会话操作',
-                    onSelected: (value) async {
-                      if (value == 'rename') {
-                        await _rename(context, ref, conversation);
-                      } else if (value == 'delete') {
-                        await _delete(context, ref, conversation);
-                      }
-                    },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'rename', child: Text('重命名')),
-                      PopupMenuItem(value: 'delete', child: Text('删除会话')),
-                    ],
-                  ),
-                  onTap: () async {
-                    await controller.openConversation(conversation.id);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                );
-              },
+                  for (final entry in section.entries) ...[
+                    _HistoryCard(
+                      conversation: entry.conversation,
+                      timeLabel: entry.timeLabel,
+                      current: entry.conversation.id == state.conversationId,
+                      onOpen: () async {
+                        await controller.openConversation(
+                          entry.conversation.id,
+                        );
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                      onRename: () => _rename(context, ref, entry.conversation),
+                      onDelete: () => _delete(context, ref, entry.conversation),
+                    ),
+                    const SizedBox(height: QhSpacing.xs),
+                  ],
+                ],
+              ],
             ),
     );
   }
@@ -124,84 +131,163 @@ class _AgentHistoryPage extends ConsumerWidget {
   }
 }
 
-String _relativeTime(int epochMs) {
-  if (epochMs <= 0) return '未知时间';
-  final value = DateTime.fromMillisecondsSinceEpoch(epochMs);
-  final diff = DateTime.now().difference(value);
-  if (diff.inSeconds < 60) return '刚刚';
-  if (diff.inMinutes < 60) return '${diff.inMinutes} 分钟前';
-  return '${value.year}年${value.month}月${value.day}日';
-}
-
-class _AgentToolsPage extends ConsumerStatefulWidget {
-  const _AgentToolsPage();
-
-  @override
-  ConsumerState<_AgentToolsPage> createState() => _AgentToolsPageState();
-}
-
-class _AgentToolsPageState extends ConsumerState<_AgentToolsPage> {
-  late Set<String> _enabled;
-
-  @override
-  void initState() {
-    super.initState();
-    _enabled = {...ref.read(agentHostControllerProvider).settings.enabledTools};
-  }
+class _EmptyHistory extends StatelessWidget {
+  const _EmptyHistory();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leadingWidth: 76,
-        leading: TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+    final palette = QhPalette.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(QhSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Symbols.chat_bubble_outline_rounded,
+              size: 40,
+              color: palette.muted,
+            ),
+            const SizedBox(height: QhSpacing.sm),
+            Text('还没有会话记录', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: QhSpacing.xs),
+            Text(
+              '开始对话后会自动出现在这里',
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.muted),
+            ),
+          ],
         ),
-        title: const Text('工具管理'),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await ref
-                  .read(agentHostControllerProvider.notifier)
-                  .saveEnabledTools(_enabled);
-              if (context.mounted) Navigator.of(context).pop();
-            },
-            child: const Text('保存'),
-          ),
-        ],
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.only(bottom: QhSpacing.xl),
-        itemCount: AgentToolCatalog.tools.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final tool = AgentToolCatalog.tools[index];
-          return SwitchListTile(
-            title: Text(tool.label),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tool.description),
-                const SizedBox(height: 2),
-                Text(
-                  tool.write ? '写操作 · 每次执行前确认' : '只读工具',
-                  style: Theme.of(context).textTheme.labelSmall,
+    );
+  }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({
+    required this.conversation,
+    required this.timeLabel,
+    required this.current,
+    required this.onOpen,
+    required this.onRename,
+    required this.onDelete,
+  });
+
+  final AgentConversation conversation;
+  final String timeLabel;
+  final bool current;
+  final VoidCallback onOpen;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = QhPalette.of(context);
+    final title = conversation.title.trim().isEmpty
+        ? '新会话'
+        : conversation.title.trim();
+    final themeShape = Theme.of(context).cardTheme.shape;
+    final borderRadius = themeShape is RoundedRectangleBorder
+        ? themeShape.borderRadius
+        : BorderRadius.circular(QhRadii.section);
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: borderRadius,
+        side: BorderSide(
+          color: current ? palette.primary : palette.line,
+          width: current ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: '打开会话 $title，$timeLabel',
+              child: ExcludeSemantics(
+                child: InkWell(
+                  onTap: onOpen,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.md,
+                      QhSpacing.sm,
+                      QhSpacing.xs,
+                      QhSpacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            if (current) ...[
+                              const SizedBox(width: QhSpacing.xs),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: QhSpacing.xs,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.primarySoft,
+                                  borderRadius: BorderRadius.circular(
+                                    QhRadii.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  '当前',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: palette.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          timeLabel,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: palette.muted),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: QhSpacing.xxs),
+            child: QhMenuButton<String>(
+              tooltip: '会话操作',
+              onSelected: (value) {
+                if (value == 'rename') {
+                  onRename();
+                } else if (value == 'delete') {
+                  onDelete();
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'rename', child: Text('重命名')),
+                PopupMenuItem(value: 'delete', child: Text('删除会话')),
               ],
             ),
-            value: _enabled.contains(tool.name),
-            onChanged: (value) {
-              setState(() {
-                if (value) {
-                  _enabled.add(tool.name);
-                } else {
-                  _enabled.remove(tool.name);
-                }
-              });
-            },
-          );
-        },
+          ),
+        ],
       ),
     );
   }

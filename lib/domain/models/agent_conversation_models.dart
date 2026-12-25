@@ -3,6 +3,7 @@
 // results list. Never correlate calls across snapshots or conversations.
 import 'dart:convert';
 
+import 'agent_card_models.dart';
 import 'agent_tool_catalog.dart';
 
 class AgentConversation {
@@ -142,6 +143,7 @@ class AgentToolCallView {
     this.resultSummary = '',
     this.error = '',
     this.taskResult,
+    this.card,
     this.hasResult = false,
     this.restoring = false,
   });
@@ -153,6 +155,7 @@ class AgentToolCallView {
   final String resultSummary;
   final String error;
   final AgentTaskResultView? taskResult;
+  final AgentCardView? card;
   final bool hasResult;
   final bool restoring;
 
@@ -193,6 +196,7 @@ class AgentToolCallView {
             result?['task'],
             deleted: result?['deleted'] == true,
           ),
+          card: AgentCardView.fromJson(value['presentation'] ?? value['card']),
         ),
       );
     }

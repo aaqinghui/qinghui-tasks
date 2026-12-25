@@ -281,10 +281,11 @@ extension _AgentHostRuntimeEvents on AgentHostController {
         _openingConversationId = null;
       }
     }
-    final messages = AgentChatMessage.fromSnapshot(event);
-    final streaming = AgentChatMessage.streamingFromSnapshot(event);
-    final streamingText = event['streamingText'] as String? ?? '';
-    final status = event['status'] as String? ?? 'idle';
+    final snapshot = _attachAgentCardsToSnapshot(event);
+    final messages = AgentChatMessage.fromSnapshot(snapshot);
+    final streaming = AgentChatMessage.streamingFromSnapshot(snapshot);
+    final streamingText = snapshot['streamingText'] as String? ?? '';
+    final status = snapshot['status'] as String? ?? 'idle';
     if (status == 'idle') {
       _stopRequested = false;
     }
@@ -318,7 +319,7 @@ extension _AgentHostRuntimeEvents on AgentHostController {
       messages: messages,
       streamingText: streamingText,
       streamingThinking:
-          streaming?.thinking ?? event['streamingThinking'] as String? ?? '',
+          streaming?.thinking ?? snapshot['streamingThinking'] as String? ?? '',
       streamingToolCalls: streaming?.toolCalls ?? const [],
       streamingMarkdown: streaming == null || conversationChanged
           ? null
@@ -344,7 +345,7 @@ extension _AgentHostRuntimeEvents on AgentHostController {
         id: runtimeConversationId,
         workspaceKey: _workspaceKey,
         title: _conversationTitle(messages),
-        snapshotJson: jsonEncode(event),
+        snapshotJson: jsonEncode(snapshot),
         updatedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
       );
       if (!_hostRef.mounted) return;
@@ -392,6 +393,7 @@ extension _AgentHostRuntimeEvents on AgentHostController {
   }
 
   void _applyArchived(_ArchivedConversation archived) {
+    _restoreAgentCards(archived.id, archived.messages);
     _hostState = _hostState.copyWith(
       conversationId: archived.id,
       messages: archived.messages,

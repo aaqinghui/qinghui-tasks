@@ -64,6 +64,8 @@ extension _AgentToolResultPayloads on AgentToolExecutor {
       'timezone': task.timezone,
       'allDay': task.allDay,
       'completed': task.completed,
+      'completedAt': task.completedAt?.toUtc().toIso8601String() ?? '',
+      'completedOccurrenceDates': task.completedOccurrences.toList()..sort(),
       'status': task.status.wireValue,
       'deleted': task.deleted,
       'deletedAt': task.deletedAt?.millisecondsSinceEpoch,

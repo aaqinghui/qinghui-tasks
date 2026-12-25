@@ -339,7 +339,12 @@ class AgentModelSettings {
     required String timezone,
     required bool hasApiKey,
     String databaseName = '',
+    String extraPrompt = '',
   }) {
+    final runtimePrompt = [
+      promptTemplate.trim(),
+      extraPrompt.trim(),
+    ].where((part) => part.isNotEmpty).join('\n\n');
     return {
       'provider': provider,
       'providerName': providerName,
@@ -350,7 +355,7 @@ class AgentModelSettings {
       'keyProvider': provider,
       'thinkingLevel': thinkingLevel,
       'timezone': timezone,
-      'promptTemplate': promptTemplate,
+      'promptTemplate': runtimePrompt,
       'customModels': [for (final model in customModels) model.toJson()],
       if (databaseName.isNotEmpty) 'databaseName': databaseName,
       'enabledTools': AgentToolCatalog.tools

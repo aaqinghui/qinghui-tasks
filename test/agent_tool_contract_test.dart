@@ -8,21 +8,21 @@ import 'package:qinghui_tasks/domain/models/agent.dart';
 void main() {
   test('runtime bundle and host catalog expose the same 24 tools', () {
     final bundle = _bundleJavaScript();
-    final start = bundle.lastIndexOf('[', bundle.indexOf('St("metadata_list"'));
-    final end = bundle.indexOf('OZ=', start);
+    final source = File('tools/agent-runtime/src/main.mjs').readAsStringSync();
+    final start = source.indexOf('const QINGHUI_TOOLS = [');
+    final end = source.indexOf('const QINGHUI_TOOL_NAMES', start);
     expect(start, greaterThanOrEqualTo(0));
     expect(end, greaterThan(start));
-    final declarations = bundle.substring(start, end);
+    final declarations = source.substring(start, end);
     final runtimeNames = {
       'current_time',
       ...RegExp(
-        r'St\("([a-z_]+)"',
+        r'nativeTool\("([a-z_]+)"',
       ).allMatches(declarations).map((match) => match.group(1)!),
     };
-    final triggerMatch = RegExp(r'\[(?:"[a-z_]+",?\s*){20,}\]')
-        .allMatches(bundle)
-        .map((match) => match.group(0)!)
-        .firstWhere((value) => value.contains('"task_create"'));
+    final triggerMatch = RegExp(
+      r'const SYNC_TRIGGER_TOOLS = \[([\s\S]*?)\];',
+    ).firstMatch(source)!.group(1)!;
     final runtimeWrites = RegExp(
       r'"([a-z_]+)"',
     ).allMatches(triggerMatch).map((match) => match.group(1)!).toSet();
@@ -31,6 +31,9 @@ void main() {
     expect(runtimeNames, AgentToolCatalog.names.toSet());
     expect(runtimeWrites, hasLength(20));
     expect(runtimeWrites, AgentToolCatalog.writeNames.toSet());
+    for (final name in runtimeNames) {
+      expect(bundle, contains('"$name"'), reason: 'bundle contains $name');
+    }
     expect(AgentToolCatalog.tools, hasLength(24));
     expect(AgentToolCatalog.names, hasLength(24));
     expect(AgentToolCatalog.writeNames, hasLength(20));

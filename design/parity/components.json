@@ -529,20 +529,20 @@
         "error"
       ],
       "minTouch": 48,
-      "behavior": "Model title trigger; searchable model list grouped by provider; current check; settings footer; anchored menu or bottom sheet"
+      "behavior": "Compact model pill in the conversation header; provider names appear only inside the grouped model menu; searchable model list with current check and a model-connection footer"
     },
     {
-      "name": "QhAgentThinkingChip",
+      "name": "QhAgentThinkingSelector",
       "variants": [
-        "thinking"
+        "settings"
       ],
       "states": [
         "default",
-        "pressed"
+        "open"
       ],
-      "minTouch": 40,
-      "radius": 15,
-      "behavior": "Compact thinking-level entry under the composer; fixed label size so 200% font does not grow the composer row; opens the thinking-level sheet"
+      "minTouch": 48,
+      "radius": 16,
+      "behavior": "Assistant settings overview row for thinking strength; opens a scrollable bottom sheet with all seven levels and marks the selected value"
     },
     {
       "name": "QhAgentPromptChip",
@@ -569,7 +569,19 @@
         "done"
       ],
       "minHeight": 48,
-      "behavior": "Thinking text is collapsed by default; streaming shows 正在思考; expanded shows plain text in controlSurface"
+      "behavior": "Thinking text is collapsed by default; streaming shows 正在思考; expanded details stay inline without a card, border, shadow or touch ripple while keeping keyboard focus and expansion semantics"
+    },
+    {
+      "name": "QhAgentTypingIndicator",
+      "variants": [
+        "reply"
+      ],
+      "states": [
+        "animating",
+        "reduced-motion"
+      ],
+      "minHeight": 20,
+      "behavior": "Three small staggered dots and a muted 正在回复 label only; no duplicate header text; reduced-motion shows the label without a looping animation"
     },
     {
       "name": "QhAgentToolRow",
@@ -586,8 +598,24 @@
         "unknown"
       ],
       "minHeight": 48,
-      "radius": 12,
-      "behavior": "Chinese action label, input/result summary, expandable raw arguments; task result card opens the task"
+      "behavior": "Tool title and status in the collapsed row; input/result/error details stay inline when expanded without a card or touch ripple; task result card still opens the task"
+    },
+    {
+      "name": "QhAgentResultCard",
+      "variants": [
+        "task_collection",
+        "task_result",
+        "batch_result",
+        "summary"
+      ],
+      "states": [
+        "loading",
+        "done",
+        "empty",
+        "truncated",
+        "legacy"
+      ],
+      "behavior": "Versioned host-owned cards generated from trusted Dart tool results; cards read live tasks, keep external events read-only, cap persisted rows and fall back to legacy task cards or plain tool text"
     },
     {
       "name": "QhAgentApprovalSheet",
@@ -615,7 +643,7 @@
         "pressed"
       ],
       "minHeight": 64,
-      "behavior": "Title, relative time, current marker and row menu for rename/delete"
+      "behavior": "Date-grouped card with title, local time, optional current marker and menu for rename/delete; no guessed leading icon"
     },
     {
       "name": "QhAssistantPage",

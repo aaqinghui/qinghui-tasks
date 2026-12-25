@@ -6,6 +6,7 @@ import 'package:qinghui_tasks/data/repositories/external_calendar_repository.dar
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/agent.dart';
 import 'package:qinghui_tasks/domain/models/external_event.dart';
+import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/system_timezone.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
@@ -23,6 +24,101 @@ void main() {
           .map((tool) => tool.name),
       ['current_time', 'metadata_list', 'task_list', 'task_get'],
     );
+  });
+
+  test('task_list filters completedAt separately from due dates', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final external = ExternalCalendarRepository(database);
+    final executor = AgentToolExecutor(
+      repository: repository,
+      externalCalendars: external,
+      clock: () => DateTime(2026, 12, 25, 10),
+    );
+
+    Task completedTask(String title, DateTime dueDate, DateTime? completedAt) {
+      final created = repository.createTask(
+        TaskDraft(title: title, dueDate: dueDate),
+      );
+      return repository.saveTask(
+        created.copyWith(
+          status: completedAt == null ? TaskStatus.open : TaskStatus.completed,
+          completedAt: completedAt,
+        ),
+      );
+    }
+
+    final thisWeek = completedTask(
+      '本周完成',
+      DateTime(2026, 12, 20),
+      DateTime.utc(2026, 12, 22, 2),
+    );
+    final lastWeek = completedTask(
+      '上周完成',
+      DateTime(2026, 12, 22),
+      DateTime.utc(2026, 12, 10, 2),
+    );
+    final occurrence = repository.createTask(
+      const TaskDraft(
+        title: '重复任务本周完成',
+        repeatKind: TaskRepeatKind.daily,
+        repeatInterval: 1,
+      ),
+    );
+    repository.setOccurrenceCompleted(occurrence.id, '2026-12-23', true);
+
+    final thisWeekResult = executor.execute(
+      name: 'task_list',
+      arguments: const {'status': 'completed', 'completedPreset': 'this_week'},
+      operationId: 'completed-this-week',
+    );
+    final thisWeekTasks = (thisWeekResult['tasks'] as List)
+        .cast<Map>()
+        .map((task) => task['title'])
+        .toList();
+    expect(thisWeekTasks, containsAll(['本周完成', '重复任务本周完成']));
+    expect(thisWeekTasks, isNot(contains('上周完成')));
+    expect(thisWeekResult['externalEvents'], isEmpty);
+    final completed = (thisWeekResult['tasks'] as List).cast<Map>().firstWhere(
+      (task) => task['title'] == '本周完成',
+    );
+    expect(completed['completedAt'], isNotEmpty);
+    final recurring = (thisWeekResult['tasks'] as List).cast<Map>().firstWhere(
+      (task) => task['title'] == '重复任务本周完成',
+    );
+    expect(recurring['completedOccurrenceDates'], contains('2026-12-23'));
+
+    final dueDateResult = executor.execute(
+      name: 'task_list',
+      arguments: const {
+        'status': 'completed',
+        'from': '2026-12-22',
+        'to': '2026-12-22',
+      },
+      operationId: 'completed-by-due-date',
+    );
+    expect(
+      (dueDateResult['tasks'] as List).cast<Map>().map((task) => task['title']),
+      contains('上周完成'),
+    );
+
+    expect(
+      () => executor.execute(
+        name: 'task_list',
+        arguments: const {'status': 'all', 'completedPreset': 'this_week'},
+        operationId: 'invalid-completed-status',
+      ),
+      throwsA(
+        isA<AgentToolException>().having(
+          (error) => error.code,
+          'code',
+          'INVALID_ARGUMENT',
+        ),
+      ),
+    );
+    expect(thisWeek.id, isNotEmpty);
+    expect(lastWeek.id, isNotEmpty);
   });
 
   test('executes all task and metadata tools through the operation ledger', () {

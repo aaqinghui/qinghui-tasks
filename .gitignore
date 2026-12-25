@@ -32,6 +32,8 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+tools/agent-runtime/node_modules/
+tools/agent-runtime/dist/
 
 # Symbolication related
 app.*.symbols

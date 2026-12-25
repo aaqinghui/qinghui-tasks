@@ -1,6 +1,7 @@
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
 import 'package:qinghui_tasks/application/agent_controller.dart';
@@ -8,6 +9,7 @@ import 'package:qinghui_tasks/application/agent_runtime_transport.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/design/qh_theme.dart';
+import 'package:qinghui_tasks/domain/models/agent.dart';
 import 'package:qinghui_tasks/features/assistant/assistant_page.dart';
 import 'package:qinghui_tasks/features/assistant/assistant_settings_pages.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
@@ -146,6 +148,12 @@ Future<void> _openMoreMenuItem(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSettingsAction(WidgetTester tester, String label) async {
+  await _openMoreMenuItem(tester, '助手设置');
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pumpScaledPage(
   WidgetTester tester,
   Widget page, {
@@ -230,7 +238,7 @@ void main() {
     await tester.tap(find.byTooltip('助手更多操作'));
     await tester.pumpAndSettle();
     final menu = find
-        .ancestor(of: find.text('工具管理'), matching: find.byType(Material))
+        .ancestor(of: find.text('历史记录'), matching: find.byType(Material))
         .last;
     expect(tester.widget<Material>(menu).color, palette.surface);
     expect(
@@ -241,14 +249,25 @@ void main() {
             .dy,
       ),
     );
-    expect(find.text('自定义提示词管理'), findsOneWidget);
-    expect(find.text('自定义系统提示词'), findsOneWidget);
-    await tester.tap(find.text('自定义提示词管理'));
+    expect(find.text('助手设置'), findsOneWidget);
+    expect(find.text('工具管理'), findsNothing);
+    expect(find.text('自定义提示词管理'), findsNothing);
+    expect(find.text('自定义系统提示词'), findsNothing);
+    await tester.tap(find.text('助手设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('数据与同步'), findsNothing);
+    await tester.tap(find.text('自定义提示词'));
     await tester.pumpAndSettle();
     expect(find.text('自定义提示词'), findsOneWidget);
 
     await tester.tap(find.byTooltip('新建提示词'));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('agent-prompt-label')))
+          .maxLength,
+      200,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('agent-prompt-label')),
       '周报助手',
@@ -290,9 +309,10 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await _openMoreMenuItem(tester, '自定义系统提示词');
+    await tester.tap(find.text('系统提示词'));
+    await tester.pumpAndSettle();
     expect(find.text('自定义系统提示词'), findsOneWidget);
-    expect(find.text('追加在系统规则之后，不能覆盖时间、审批和工具规则；仅保存在本机。'), findsOneWidget);
+    expect(find.text('追加在系统规则之后，不能覆盖时间、审批和工具规则。'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('agent-system-prompt')),
       '先给结论',
@@ -307,7 +327,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '保存'));
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(
-      tester.element(find.byType(AssistantPage)),
+      tester.element(find.byType(AgentSettingsOverviewPage)),
     );
     expect(
       container.read(agentHostControllerProvider).settings.promptTemplate,
@@ -315,7 +335,8 @@ void main() {
     );
     expect(preferences.getString('agent.prompt'), '先给结论 {{time}}');
 
-    await _openMoreMenuItem(tester, '自定义系统提示词');
+    await tester.tap(find.text('系统提示词'));
+    await tester.pumpAndSettle();
     promptField = tester.widget<TextField>(
       find.byKey(const ValueKey('agent-system-prompt')),
     );
@@ -330,6 +351,210 @@ void main() {
     expect(find.text('自定义系统提示词'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '取消'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'assistant settings is an overview and thinking has one write path',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+      final preferences = await SharedPreferences.getInstance();
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final credentials = MemoryAgentCredentialStore();
+      final runtimes = <_SettingsFakeRuntime>[];
+      await _pumpFullApp(
+        tester,
+        preferences: preferences,
+        database: database,
+        credentials: credentials,
+        runtimes: runtimes,
+      );
+
+      await tester.tap(find.text('去设置'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_textFieldWithLabel('API Key'), 'go-key');
+      await tester.tap(find.widgetWithText(TextButton, '保存'));
+      await tester.pumpAndSettle();
+
+      await _openMoreMenuItem(tester, '助手设置');
+      expect(find.textContaining('当前模型'), findsOneWidget);
+      expect(find.text('思考强度'), findsOneWidget);
+      expect(find.text('模型与连接'), findsWidgets);
+      expect(find.text('工具管理'), findsOneWidget);
+      expect(find.text('自定义提示词'), findsOneWidget);
+      expect(find.text('系统提示词'), findsOneWidget);
+      expect(find.text('数据与同步'), findsNothing);
+
+      await tester.tap(find.text('思考强度'));
+      await tester.pumpAndSettle();
+      for (final label in ['关闭', '最小', '低', '中', '高', '极高', '最大']) {
+        expect(find.text(label), findsWidgets);
+      }
+      await tester.tap(find.text('高').last);
+      await tester.pumpAndSettle();
+      expect(preferences.getString('agent.thinking'), 'high');
+
+      await tester.tap(find.widgetWithText(ListTile, '模型与连接'));
+      await tester.pumpAndSettle();
+      expect(find.text('模型与连接'), findsOneWidget);
+      expect(find.text('思考程度'), findsNothing);
+      expect(find.text('当前连接'), findsOneWidget);
+      expect(find.text('接口与密钥'), findsOneWidget);
+      expect(find.text('名称与接口协议'), findsOneWidget);
+      expect(find.text('只检查服务器地址和端口是否可达，不验证 API Key 或模型。'), findsOneWidget);
+      expect(find.text('测试地址连通性'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '保存'));
+      await tester.pumpAndSettle();
+      expect(preferences.getString('agent.thinking'), 'high');
+    },
+  );
+
+  testWidgets('model menu opens model connection without an extra overview', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final credentials = MemoryAgentCredentialStore();
+    final runtimes = <_SettingsFakeRuntime>[];
+    await _pumpFullApp(
+      tester,
+      preferences: preferences,
+      database: database,
+      credentials: credentials,
+      runtimes: runtimes,
+    );
+
+    await tester.tap(find.byTooltip('切换模型'));
+    await tester.pumpAndSettle();
+    expect(find.text('助手设置'), findsNothing);
+    expect(find.text('模型与连接'), findsOneWidget);
+    await tester.tap(find.text('模型与连接'));
+    await tester.pumpAndSettle();
+    expect(find.text('模型与连接'), findsOneWidget);
+  });
+
+  testWidgets('tool management groups all 24 tools and saves as one batch', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final credentials = MemoryAgentCredentialStore();
+    final runtimes = <_SettingsFakeRuntime>[];
+    await _pumpFullApp(
+      tester,
+      preferences: preferences,
+      database: database,
+      credentials: credentials,
+      runtimes: runtimes,
+    );
+
+    await _openSettingsAction(tester, '工具管理');
+    expect(find.text('写操作每次执行前都会确认'), findsOneWidget);
+    expect(find.text('读取工具可直接调用；修改、删除等操作由你确认后才会执行。'), findsOneWidget);
+    for (final group in ['查询与读取', '任务操作', '清单与分类', '标签与筛选器']) {
+      expect(find.text(group), findsOneWidget);
+    }
+    for (final tool in AgentToolCatalog.tools) {
+      expect(find.byKey(ValueKey('agent-tool-${tool.name}')), findsOneWidget);
+    }
+    expect(find.text('读'), findsNWidgets(4));
+    expect(find.text('写'), findsNWidgets(20));
+    expect(find.text('读取调用时刻的日期、时间、星期和时区。'), findsNothing);
+
+    final purgeTile = find.byKey(const ValueKey('agent-tool-task_purge'));
+    await tester.tap(
+      find.descendant(of: purgeTile, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('9 项 · 8 项开启'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(preferences.getStringList('agent.enabled_tools'), isNull);
+
+    await tester.tap(find.text('工具管理'));
+    await tester.pumpAndSettle();
+    final reopenPurge = find.byKey(const ValueKey('agent-tool-task_purge'));
+    await tester.tap(
+      find.descendant(of: reopenPurge, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '保存'));
+    await tester.pumpAndSettle();
+    final saved = preferences.getStringList('agent.enabled_tools') ?? const [];
+    expect(saved, hasLength(23));
+    expect(saved, isNot(contains('task_purge')));
+  });
+
+  testWidgets('history uses date sections and cards without guessed icons', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final credentials = MemoryAgentCredentialStore();
+    await credentials.write('agent.apiKey.opencode-go', 'go-key');
+    final runtimes = <_SettingsFakeRuntime>[];
+    await _pumpFullApp(
+      tester,
+      preferences: preferences,
+      database: database,
+      credentials: credentials,
+      runtimes: runtimes,
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AssistantPage)),
+    );
+    final repository = container.read(taskRepositoryProvider);
+    final workspace = repository.readSyncState().workspaceId;
+    final workspaceKey = workspace.isEmpty ? 'local' : workspace;
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1, 21, 16);
+    final older = DateTime(now.year, now.month, now.day - 5, 12);
+    repository.saveAgentConversation(
+      id: 'history-current',
+      workspaceKey: workspaceKey,
+      title: '整理本周日程与提醒',
+      snapshotJson: '{}',
+      updatedAt: now.millisecondsSinceEpoch,
+    );
+    repository.saveAgentConversation(
+      id: 'history-yesterday',
+      workspaceKey: workspaceKey,
+      title: '安排下周健身计划',
+      snapshotJson: '{}',
+      updatedAt: yesterday.millisecondsSinceEpoch,
+    );
+    repository.saveAgentConversation(
+      id: 'history-older',
+      workspaceKey: workspaceKey,
+      title: '整理工作标签',
+      snapshotJson: '{}',
+      updatedAt: older.millisecondsSinceEpoch,
+    );
+    runtimes.last.onEvent({'type': 'agentHistory'});
+    await tester.pumpAndSettle();
+
+    await _openMoreMenuItem(tester, '历史记录');
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.text('昨天'), findsOneWidget);
+    expect(find.text('${older.month} 月 ${older.day} 日'), findsOneWidget);
+    expect(find.text('整理本周日程与提醒'), findsOneWidget);
+    expect(find.text('安排下周健身计划'), findsOneWidget);
+    expect(find.text('整理工作标签'), findsOneWidget);
+    expect(find.byType(Card), findsNWidgets(3));
+    expect(
+      find.descendant(
+        of: find.byType(Card),
+        matching: find.byIcon(Symbols.chat_bubble_outline_rounded),
+      ),
+      findsNothing,
+    );
+    expect(find.byTooltip('搜索'), findsNothing);
   });
 
   testWidgets('adds provider profiles and switches grouped model menu', (
@@ -366,7 +591,7 @@ void main() {
 
     await tester.tap(find.byTooltip('切换模型'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('助手设置'));
+    await tester.tap(find.text('模型与连接'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('提供商列表'));
     await tester.pumpAndSettle();
@@ -386,7 +611,9 @@ void main() {
     );
     await tester.tap(find.widgetWithText(FilledButton, '添加'));
     await tester.pumpAndSettle();
-    expect(find.text('助手设置'), findsOneWidget);
+    expect(find.text('模型与连接'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('agent-provider-advanced')));
+    await tester.pumpAndSettle();
     expect(
       tester
           .widget<TextField>(find.byKey(const ValueKey('agent-provider-name')))
@@ -421,12 +648,13 @@ void main() {
       'openai-key',
     );
     expect(await runtimes.last.readApiKey(), 'openai-key');
-    expect(find.text('我的 OpenAI'), findsOneWidget);
+    expect(find.text('我的 OpenAI'), findsNothing);
     expect(find.text('gpt-5'), findsOneWidget);
 
     await tester.tap(find.byTooltip('切换模型'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('助手设置'));
+    expect(find.text('我的 OpenAI'), findsOneWidget);
+    await tester.tap(find.text('模型与连接'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('提供商列表'));
     await tester.pumpAndSettle();
@@ -556,7 +784,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '添加'));
       await tester.pumpAndSettle();
-      expect(find.text('助手设置'), findsOneWidget);
+      expect(find.text('模型与连接'), findsOneWidget);
       expect(find.text('还没有模型，点加号添加'), findsOneWidget);
 
       await tester.enterText(
@@ -626,6 +854,22 @@ void main() {
       database: database,
       credentials: credentials,
     );
+    await _pumpScaledPage(
+      tester,
+      const AgentSettingsOverviewPage(),
+      preferences: preferences,
+      database: database,
+      credentials: credentials,
+    );
+    expect(tester.takeException(), isNull);
+    await _pumpScaledPage(
+      tester,
+      const AgentToolsPage(),
+      preferences: preferences,
+      database: database,
+      credentials: credentials,
+    );
+    expect(tester.takeException(), isNull);
     await _pumpScaledPage(
       tester,
       const AgentProvidersPage(),

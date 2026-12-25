@@ -33,6 +33,7 @@ extension _AgentHostCredentials on AgentHostController {
           timezone: timezone,
           hasApiKey: _hostState.settings.hasApiKey,
           databaseName: _runtimeDatabaseName(_workspaceKey),
+          extraPrompt: _agentCardPromptSuffix,
         ),
       );
       if (!_hostRef.mounted || generation != _generation) return false;

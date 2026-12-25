@@ -85,6 +85,56 @@ extension _AgentToolReads on AgentToolExecutor {
     }
     final from = _optionalDate(args['from'], 'from');
     final to = _optionalDate(args['to'], 'to');
+    final completedPreset = _optionalString(
+      args['completedPreset'],
+      'completedPreset',
+    );
+    final completedFrom = _optionalDate(args['completedFrom'], 'completedFrom');
+    final completedTo = _optionalDate(args['completedTo'], 'completedTo');
+    if (completedPreset != null &&
+        (completedFrom != null || completedTo != null)) {
+      throw const AgentToolException(
+        'INVALID_ARGUMENT',
+        'completedPreset 不能与 completedFrom/completedTo 同时使用',
+      );
+    }
+    if (completedPreset != null && completedPreset != 'this_week') {
+      throw const AgentToolException(
+        'INVALID_ARGUMENT',
+        'completedPreset 目前只支持 this_week',
+      );
+    }
+    if ((completedFrom == null) != (completedTo == null)) {
+      throw const AgentToolException(
+        'INVALID_ARGUMENT',
+        'completedFrom 和 completedTo 必须同时提供',
+      );
+    }
+    if (completedFrom != null &&
+        completedTo != null &&
+        completedTo.isBefore(completedFrom)) {
+      throw const AgentToolException(
+        'INVALID_ARGUMENT',
+        'completedTo 不能早于 completedFrom',
+      );
+    }
+    if ((completedPreset != null || completedFrom != null) &&
+        status != 'completed') {
+      throw const AgentToolException(
+        'INVALID_ARGUMENT',
+        '完成时间筛选必须同时使用 status=completed',
+      );
+    }
+    DateTime? completedStart;
+    DateTime? completedEnd;
+    if (completedPreset == 'this_week') {
+      final today = dateOnly(_clock());
+      completedStart = addCalendarDays(today, -(today.weekday - 1));
+      completedEnd = addCalendarDays(completedStart, 7);
+    } else if (completedFrom != null && completedTo != null) {
+      completedStart = dateOnly(completedFrom);
+      completedEnd = addCalendarDays(dateOnly(completedTo), 1);
+    }
     List<Task> tasks;
     if (status == 'deleted') {
       tasks = _repository.listTrash();
@@ -104,9 +154,25 @@ extension _AgentToolReads on AgentToolExecutor {
     };
     bool matches(Task task) {
       if (status == 'open' && !task.isOpen) return false;
-      if (status == 'completed' && !task.completed) return false;
+      if (status == 'completed' && !task.completed && completedStart == null) {
+        return false;
+      }
       if (projectId != null && task.projectId != projectId) return false;
       if (categoryId != null && task.categoryId != categoryId) return false;
+      if (completedStart != null && completedEnd != null) {
+        final completedAt = task.completedAt;
+        final completedInstant =
+            completedAt != null &&
+            !completedAt.isBefore(completedStart) &&
+            completedAt.isBefore(completedEnd);
+        final completedOccurrence = task.completedOccurrences.any((date) {
+          final parsed = parseIsoDate(date);
+          return parsed != null &&
+              !parsed.isBefore(dateOnly(completedStart!)) &&
+              parsed.isBefore(dateOnly(completedEnd!));
+        });
+        if (!completedInstant && !completedOccurrence) return false;
+      }
       final schedule = task.dueDate ?? task.endDate;
       if (from != null && (schedule == null || schedule.isBefore(from))) {
         return false;
@@ -132,7 +198,10 @@ extension _AgentToolReads on AgentToolExecutor {
     final truncated = filtered.length > limit;
     final page = filtered.take(limit).map(_taskJson).toList(growable: false);
     final includeExternal =
-        status == 'all' && projectId == null && categoryId == null;
+        status == 'all' &&
+        projectId == null &&
+        categoryId == null &&
+        completedStart == null;
     final externalEvents = <Map<String, Object?>>[];
     final subscriptions = _externalCalendars
         .subscriptions()

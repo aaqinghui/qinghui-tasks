@@ -128,16 +128,21 @@ class _EmptyAssistant extends StatelessWidget {
 
 class _MessageRow extends StatelessWidget {
   const _MessageRow({
+    super.key,
     required this.message,
     required this.markdown,
     required this.pendingApprovalCallId,
     required this.anchor,
+    required this.cardLookup,
+    required this.fallbackCalls,
   });
 
   final AgentChatMessage message;
   final AgentMarkdownDocument? markdown;
   final String pendingApprovalCallId;
   final String anchor;
+  final Map<String, _AgentCardEntry> cardLookup;
+  final List<AgentToolCallView> fallbackCalls;
 
   @override
   Widget build(BuildContext context) {
@@ -171,16 +176,21 @@ class _MessageRow extends StatelessWidget {
       message: message,
       markdown: markdown,
       pendingApprovalCallId: pendingApprovalCallId,
+      cardLookup: cardLookup,
+      fallbackCalls: fallbackCalls,
     );
   }
 }
 
 class _AssistantReply extends StatelessWidget {
   const _AssistantReply({
+    super.key,
     required this.message,
     required this.markdown,
     required this.pendingApprovalCallId,
     required this.anchor,
+    required this.cardLookup,
+    required this.fallbackCalls,
     this.live = false,
     this.awaiting = false,
   });
@@ -188,6 +198,8 @@ class _AssistantReply extends StatelessWidget {
   final AgentMarkdownDocument? markdown;
   final String pendingApprovalCallId;
   final String anchor;
+  final Map<String, _AgentCardEntry> cardLookup;
+  final List<AgentToolCallView> fallbackCalls;
   final bool live;
   final bool awaiting;
 
@@ -197,6 +209,13 @@ class _AssistantReply extends StatelessWidget {
     final hasBody =
         message.text.trim().isNotEmpty ||
         (markdown?.blocks.isNotEmpty ?? false);
+    final hasCards = message.toolCalls.any(
+      (call) =>
+          call.card != null ||
+          (call.taskResult != null &&
+              !call.taskResult!.readOnly &&
+              call.status == 'done'),
+    );
     final thinking = message.thinking;
     final thinkingNow =
         live && awaiting && !hasBody && message.toolCalls.isEmpty;
@@ -221,32 +240,25 @@ class _AssistantReply extends StatelessWidget {
               ),
               details: [Text(thinking)],
             ),
-          if (hasBody)
+          if (hasBody || hasCards)
             GestureDetector(
               onLongPress: live || message.text.isEmpty
                   ? null
                   : () => _messageActions(context, message, markdown),
-              child: AgentMarkdownBody(
-                document: markdown,
-                fallbackText: message.text,
-                selectable: false,
+              child: _AssistantReplyBody(
+                message: message,
+                markdown: markdown,
+                cardLookup: cardLookup,
+                fallbackCalls: fallbackCalls,
               ),
             ),
           for (final call in message.toolCalls)
-            _ToolCallRow(call, pendingApprovalCallId),
+            if (call.name != 'current_time' || call.status != 'done')
+              _ToolCallRow(call, pendingApprovalCallId),
           if (awaiting &&
               !hasBody &&
               (thinking.isEmpty || message.toolCalls.isNotEmpty))
-            Semantics(
-              label: '助手正在回复',
-              excludeSemantics: true,
-              child: Text(
-                '● ● ●  正在回复…',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
-              ),
-            ),
+            const _AssistantTypingIndicator(),
         ],
       ),
     );
@@ -260,13 +272,14 @@ Future<void> _messageActions(
   AgentChatMessage message,
   AgentMarkdownDocument? markdown,
 ) async {
-  final plain =
+  final rawPlain =
       message.user ||
           markdown == null ||
           markdown.truncated ||
           markdown.blocks.isEmpty
       ? message.text
       : agentPlainText(markdown);
+  final plain = _stripCardPlaceholders(rawPlain);
   final action = await showModalBottomSheet<String>(
     context: context,
     useSafeArea: true,

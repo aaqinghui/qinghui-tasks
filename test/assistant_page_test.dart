@@ -7,6 +7,7 @@ import 'package:qinghui_tasks/application/agent_controller.dart';
 import 'package:qinghui_tasks/application/agent_runtime_transport.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/design/generated/qh_tokens.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
@@ -128,15 +129,88 @@ void main() {
       expect(runtime.config['apiKey'], '__QH_HOST_MANAGED__');
       expect(runtime.config.toString(), isNot(contains('page-secret-key')));
       expect(find.text('先配置模型 API Key'), findsNothing);
+      expect(find.textContaining('思考·'), findsNothing);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('agent-model-pill'))).height,
+        greaterThanOrEqualTo(36),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('agent-model-pill'))).width,
+        lessThanOrEqualTo(260),
+      );
+      final modelTheme = tester.widget<Theme>(
+        find
+            .ancestor(of: find.byTooltip('切换模型'), matching: find.byType(Theme))
+            .first,
+      );
+      expect(modelTheme.data.splashFactory, NoSplash.splashFactory);
+      final pillRect = tester.getRect(
+        find.byKey(const ValueKey('agent-model-pill')),
+      );
+      await tester.tapAt(Offset(pillRect.right + 20, pillRect.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('模型与连接'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('agent-model-pill')));
+      await tester.pumpAndSettle();
+      final modelMenu = find
+          .ancestor(of: find.text('模型与连接'), matching: find.byType(Material))
+          .last;
+      expect(
+        tester.getTopLeft(modelMenu).dy,
+        greaterThanOrEqualTo(pillRect.bottom),
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const ValueKey('agent-composer')),
         '帮我列出今天的任务',
       );
       await tester.pump();
+      expect(
+        tester.getSize(find.byKey(const ValueKey('agent-send-visual'))),
+        const Size(36, 36),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('agent-send-stop'))),
+        const Size(48, 48),
+      );
       await tester.tap(find.byKey(const ValueKey('agent-send-stop')));
       await tester.pump();
       expect(runtime.sent, ['帮我列出今天的任务']);
+      expect(find.text('正在回复'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-typing-indicator')),
+        findsOneWidget,
+      );
+      final firstDot = tester.widget<Transform>(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent-typing-dot-0')),
+          matching: find.byType(Transform),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: QhMotionMs.typingMs ~/ 3));
+      final movedDot = tester.widget<Transform>(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent-typing-dot-0')),
+          matching: find.byType(Transform),
+        ),
+      );
+      expect(
+        movedDot.transform.getTranslation().y,
+        isNot(firstDot.transform.getTranslation().y),
+      );
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('agent-typing-dot-0')), findsNothing);
+      expect(find.text('正在回复'), findsOneWidget);
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('agent-typing-dot-0')), findsOneWidget);
 
       runtime.onEvent({
         'type': 'agentSnapshot',
@@ -151,6 +225,12 @@ void main() {
             'text': '今天有两项待办。',
             'toolCalls': [
               {
+                'callId': 'call-time',
+                'name': 'current_time',
+                'status': 'done',
+                'resultSummary': '2026-12-25 09:30',
+              },
+              {
                 'callId': 'call-1',
                 'name': 'task_list',
                 'status': 'done',
@@ -161,6 +241,38 @@ void main() {
           },
         ],
       });
+      await tester.pumpAndSettle();
+
+      expect(find.text('今天有两项待办。'), findsOneWidget);
+      expect(find.text('获取当前时间'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-typing-indicator')),
+        findsNothing,
+      );
+      expect(find.text('查询未完成任务 · 2 条任务'), findsNothing);
+      final disclosures = tester.widgetList<ExpansionTile>(
+        find.byType(ExpansionTile),
+      );
+      expect(disclosures, isNotEmpty);
+      expect(
+        disclosures.every(
+          (disclosure) => disclosure.splashColor == Colors.transparent,
+        ),
+        isTrue,
+      );
+      final toolDisclosure = tester.widget<ExpansionTile>(
+        find.ancestor(
+          of: find.text('查询未完成任务'),
+          matching: find.byType(ExpansionTile),
+        ),
+      );
+      expect(toolDisclosure.children.single, isA<Padding>());
+      expect(toolDisclosure.children.single, isNot(isA<Container>()));
+      await tester.tap(find.text('查询未完成任务'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 条任务'), findsOneWidget);
+      await tester.tap(find.text('查询未完成任务'));
+      await tester.pumpAndSettle();
       runtime.onEvent({
         'type': 'agentApproval',
         'operationId': 'page-conversation:call-2',
@@ -173,9 +285,6 @@ void main() {
         ],
       });
       await tester.pumpAndSettle();
-
-      expect(find.text('今天有两项待办。'), findsOneWidget);
-      expect(find.text('查询未完成任务 · 2 条任务'), findsOneWidget);
       expect(find.text('确认创建任务'), findsOneWidget);
       expect(find.text('交周报 · 2026-12-20 15:00'), findsWidgets);
       await tester.tap(find.text('允许一次'));
@@ -201,6 +310,125 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.text('确认创建任务'), findsNothing);
+
+      runtime.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'status': 'idle',
+        'messages': [
+          {'id': 'u2', 'role': 'user', 'text': '列出任务'},
+          {
+            'id': 'a2',
+            'role': 'assistant',
+            'text': '已为你整理任务。\n\n[[qh-card:qhc-list]]',
+            'toolCalls': [
+              {
+                'callId': 'call-list',
+                'name': 'task_list',
+                'status': 'done',
+                'result': {'task': null},
+                'presentation': {
+                  'version': 1,
+                  'kind': 'task_collection',
+                  'ref': 'qhc-list',
+                  'title': '未完成任务',
+                  'tasks': [
+                    for (var index = 0; index < 15; index++)
+                      {
+                        'taskId': 'task-$index',
+                        'title': '任务 $index',
+                        'dueDate': '2099-01-01',
+                      },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('未完成任务'), findsOneWidget);
+      expect(find.text('共 15 项'), findsOneWidget);
+      expect(find.text('任务 0'), findsOneWidget);
+      expect(find.text('任务 14'), findsNothing);
+      expect(find.textContaining('[[qh-card'), findsNothing);
+      await tester.tap(find.text('显示全部 15 项'));
+      await tester.pumpAndSettle();
+      expect(find.text('任务 14'), findsOneWidget);
+      expect(find.text('收起'), findsOneWidget);
+      await tester.tap(find.text('收起'));
+      await tester.pumpAndSettle();
+      expect(find.text('任务 14'), findsNothing);
+      runtime.onEvent({
+        'type': 'agentMarkdown',
+        'v': 1,
+        'conversationId': 'page-conversation',
+        'reset': true,
+        'messages': [
+          {
+            'id': 'a2',
+            'blocks': [
+              {
+                'kind': 'paragraph',
+                'inlines': [
+                  {'kind': 'text', 'text': '整理如下：'},
+                ],
+              },
+              {
+                'kind': 'paragraph',
+                'inlines': [
+                  {'kind': 'text', 'text': '[[qh-card:qhc-list]]'},
+                ],
+              },
+            ],
+          },
+        ],
+        'streaming': null,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('整理如下：'), findsOneWidget);
+      expect(find.text('未完成任务'), findsOneWidget);
+      expect(find.textContaining('[[qh-card'), findsNothing);
+
+      runtime.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'status': 'idle',
+        'messages': [
+          {'id': 'u3', 'role': 'user', 'text': '这周完成了哪些任务？'},
+          {
+            'id': 'a-tool',
+            'role': 'assistant',
+            'text': '',
+            'toolCalls': [
+              {
+                'callId': 'call-cross',
+                'name': 'task_list',
+                'status': 'done',
+                'result': {'task': null},
+                'presentation': {
+                  'version': 1,
+                  'kind': 'task_collection',
+                  'ref': 'qhc-cross',
+                  'title': '跨消息卡片',
+                  'tasks': [
+                    {'taskId': 'task-cross', 'title': '跨消息任务'},
+                  ],
+                },
+              },
+            ],
+          },
+          {
+            'id': 'a-final',
+            'role': 'assistant',
+            'text': '这周没有已完成任务。\n\n[[qh-card:qhc-cross]]',
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('这周没有已完成任务。'), findsOneWidget);
+      expect(find.text('跨消息卡片'), findsOneWidget);
+      expect(find.textContaining('[[qh-card'), findsNothing);
     },
   );
 

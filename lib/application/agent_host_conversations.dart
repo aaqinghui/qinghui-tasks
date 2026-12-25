@@ -87,6 +87,7 @@ extension _AgentHostConversations on AgentHostController {
       archivedPrefix: const [],
       contextResetNotice: false,
     );
+    _readToolCache.clear();
     final generation = _generation;
     final targetConversationId = _hostState.conversationId;
     try {
@@ -163,6 +164,7 @@ extension _AgentHostConversations on AgentHostController {
     _replacedConversationId = previousConversationId;
     _openingConversationId = null;
     _runtimeConversationId = '';
+    _clearAgentCards();
     _hostState = _hostState.copyWith(
       awaiting: false,
       approval: null,
@@ -216,6 +218,7 @@ extension _AgentHostConversations on AgentHostController {
     _openingConversationId = id;
     _runtimeConversationId = '';
     final archived = _loadStoredConversation(id);
+    _restoreAgentCards(id, archived?.messages ?? const <AgentChatMessage>[]);
     _hostState = _hostState.copyWith(
       awaiting: false,
       agentReady: false,
@@ -280,6 +283,7 @@ extension _AgentHostConversations on AgentHostController {
       _replacedConversationId = id;
       _openingConversationId = null;
       _runtimeConversationId = '';
+      _clearAgentCards();
     }
     _hostState = _hostState.copyWith(
       conversations: _repository.listAgentConversations(_workspaceKey),

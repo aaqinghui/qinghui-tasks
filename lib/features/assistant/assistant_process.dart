@@ -9,7 +9,6 @@ class _ProcessRow extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.details,
-    this.summary = '',
     this.status = '',
     this.color,
     this.enabled = true,
@@ -17,7 +16,6 @@ class _ProcessRow extends StatelessWidget {
   final String storageKey;
   final String label;
   final Widget icon;
-  final String summary;
   final String status;
   final Color? color;
   final bool enabled;
@@ -27,7 +25,6 @@ class _ProcessRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
     final theme = Theme.of(context).textTheme;
-    final quiet = theme.bodySmall?.copyWith(color: palette.mutedStrong);
     final large = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
     final statusText = Text(
       status,
@@ -35,92 +32,94 @@ class _ProcessRow extends StatelessWidget {
     );
     final labelText = Text(
       label,
-      style: theme.labelMedium?.copyWith(color: palette.ink),
+      style: theme.labelLarge?.copyWith(color: palette.ink),
     );
-    final summaryText = Text(
-      summary,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: quiet,
+    final detailStyle = theme.bodyMedium?.copyWith(
+      color: palette.mutedStrong,
+      height: 1.6,
     );
-    return ExpansionTile(
-      key: PageStorageKey(storageKey),
-      enabled: enabled && details.isNotEmpty,
-      showTrailingIcon: enabled && details.isNotEmpty,
-      dense: true,
-      tilePadding: EdgeInsets.zero,
-      minTileHeight: QhControl.minTouch,
-      shape: const Border(),
-      collapsedShape: const Border(),
-      iconColor: palette.mutedStrong,
-      collapsedIconColor: palette.muted,
-      title: Row(
-        children: [
-          icon,
-          const SizedBox(width: QhSpacing.xs),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                if (large || box.maxWidth < QhControl.menuWidth) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return Theme(
+      data: Theme.of(context).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+      ),
+      child: ExpansionTile(
+        key: PageStorageKey(storageKey),
+        enabled: enabled && details.isNotEmpty,
+        showTrailingIcon: enabled && details.isNotEmpty,
+        dense: true,
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        minTileHeight: QhControl.minTouch,
+        splashColor: Colors.transparent,
+        backgroundColor: Colors.transparent,
+        collapsedBackgroundColor: Colors.transparent,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        iconColor: palette.mutedStrong,
+        collapsedIconColor: palette.muted,
+        title: Row(
+          children: [
+            icon,
+            const SizedBox(width: QhSpacing.xs),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  if (large || box.maxWidth < QhControl.menuWidth) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        labelText,
+                        if (status.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: statusText,
+                          ),
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      Wrap(
-                        spacing: QhSpacing.xs,
-                        children: [
-                          labelText,
-                          if (status.isNotEmpty) statusText,
-                        ],
-                      ),
-                      if (summary.isNotEmpty) summaryText,
+                      Expanded(child: labelText),
+                      if (status.isNotEmpty) ...[
+                        const SizedBox(width: QhSpacing.xs),
+                        statusText,
+                      ],
                     ],
                   );
-                }
-                return Row(
-                  children: [
-                    Flexible(flex: 2, child: labelText),
-                    if (summary.isNotEmpty) ...[
-                      const SizedBox(width: QhSpacing.xs),
-                      Expanded(flex: 3, child: summaryText),
-                    ] else
-                      const Spacer(),
-                    if (status.isNotEmpty) ...[
-                      const SizedBox(width: QhSpacing.xs),
-                      statusText,
-                    ],
-                  ],
-                );
-              },
+                },
+              ),
+            ),
+          ],
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.xl + QhSpacing.xxs,
+              2,
+              QhSpacing.xs,
+              QhSpacing.sm,
+            ),
+            child: DefaultTextStyle.merge(
+              style: detailStyle,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final item in details)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: QhSpacing.xxs,
+                      ),
+                      child: item,
+                    ),
+                ],
+              ),
             ),
           ),
         ],
       ),
-      children: [
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-          padding: const EdgeInsets.all(QhSpacing.sm),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(QhRadii.md),
-          ),
-          child: DefaultTextStyle.merge(
-            style: quiet,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final item in details)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: QhSpacing.xxs,
-                    ),
-                    child: item,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -153,33 +152,28 @@ class _ToolCallRow extends StatelessWidget {
             ),
             _ => ('未完成', Symbols.info_rounded, palette.mutedStrong),
           };
-    final task = call.taskResult;
-    // A short read result can fit next to its query. Never duplicate the
-    // full business card or expose raw tool arguments in the transcript.
-    final summary = [
-      call.inputSummary,
-      if (task == null && call.status == 'done') call.resultSummary,
-    ].where((s) => s.isNotEmpty).join(' · ');
+    final displayLabel =
+        call.name == 'task_list' && call.inputSummary.isNotEmpty
+        ? call.inputSummary
+        : call.label;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ProcessRow(
           storageKey: 'tool/${call.callId}',
-          label: call.label,
+          label: displayLabel,
           icon: Icon(icon, size: QhSpacing.editorDocument, color: color),
-          summary: summary,
           status: label,
           color: call.status == 'done' ? palette.mutedStrong : color,
           enabled: !pending,
           details: [
-            if (call.inputSummary.isNotEmpty) Text(call.inputSummary),
+            if (call.inputSummary.isNotEmpty && call.name != 'task_list')
+              Text(call.inputSummary),
             if (call.resultSummary.isNotEmpty) Text(call.resultSummary),
             if (call.error.isNotEmpty)
               Text(call.error, style: TextStyle(color: palette.highRed)),
           ],
         ),
-        if (task != null && !task.readOnly && !pending && call.status == 'done')
-          _TaskResultCard(call: call, result: task, palette: palette),
       ],
     );
   }

@@ -1,6 +1,24 @@
 # 迁移状态
 
-更新时间：2026-12-25。
+更新时间：2026-12-26。
+
+## 12 月 26 日 助手第三轮查询与回复内卡片修复（Flutter）
+
+- **源码**　Agent 运行包源码迁入 `tools/agent-runtime/`，`scripts/fetch-agent-runtime.sh` 改为本地构建 `assets/agent/index.html`，不再从旧原生仓库拉取。`task_list` schema 补齐日期格式、到期日语义、`completedPreset=this_week`、`completedFrom/completedTo`、状态枚举和 limit 范围；`task_update.patch` 与 `task_create.repeat` 补充字段说明。Dart 执行器新增真实完成时间筛选，按本地时区周一到周日计算，支持重复任务 occurrence，排除外部日程，返回 `completedAt` 与 `completedOccurrenceDates`，旧 `from/to` 语义不变；同一用户轮内相同参数的只读工具调用复用宿主缓存。卡片不再挂在工具行下：宿主返回 `cardRef`，模型用 `[[qh-card:<cardRef>]]` 占位，Flutter 解析 Markdown AST 与纯文本 fallback，未知/伪造/重复引用忽略，漏写时卡片放到回复末尾；复制文本移除占位符。修复“显示全部”被 clamp 回 6 项的问题，卡片上限与默认查询上限对齐为 100，状态使用 PageStorage 和稳定 key。模型胶囊去掉 Expanded 命中区并使用局部 NoSplash，消除越界水波纹，菜单改为向下展开。
+- **自动测试**　`tools/agent-runtime` 的 `npm test` 通过；Flutter 定向测试覆盖完成时间/到期日分离、重复任务 occurrence、外部日程排除、schema 约束、cardRef 持久化、占位符 AST/纯文本解析、15 项展开、流式/最终状态、胶囊命中区与无 splash。`dart analyze lib test` 无问题；`./scripts/check.sh` 通过（Test integrity：78 个文件、507 项测试声明、2883 个断言、87 个行为向量、142 个交互样例；Flutter 实际执行 517 项通过；格式、生成物、注释、文件预算、验收文档和隐私扫描通过）。
+- **构建与设备证据**　本批未重新构建 Android APK/HAP/iOS 产物，未启动真机或模拟器；第三轮设备验收需重新打包后进行。
+
+## 12 月 25 日 助手第二轮反馈收口（Flutter）
+
+- **源码**　助手三点菜单只保留“历史记录”和“助手设置”，工具/提示词统一留在设置总览。设置页删除“数据与同步”整块，系统提示词说明删除后续同步文案。模型入口改为紧凑胶囊，提供商仅在模型菜单分组中显示；顶栏“正在回复”删除，回复位置改为三枚错峰动态点，新增 `QhMotionMs.typingMs` token，减少动态效果时不循环动画。模型与连接页增加当前连接或“正在编辑其他提供商”摘要、接口与密钥、模型和可展开的名称与协议设置；连通性按钮明确只检查地址和端口。新增版本化宿主卡片：工具回调捕获完整 Dart 结果并跳过预览调用，缓存按工作区/会话隔离，`agentSnapshot` 解析和保存前按 callId 合并；切工作区、当前会话删除、新建/打开会话和运行时重建均处理缓存恢复或清理。首批支持任务集合（含只读外部日程）、任务结果、批量操作和摘要/组织者实体卡片；数据有界，未知版本、损坏字段和旧快照回退现有任务卡或普通工具详情。运行时 `promptTemplate` 追加内部去重提示，用户保存原文不变；该约束为 best-effort。
+- **自动测试**　新增 `test/agent_card_builder_test.dart`，扩展 `test/assistant_page_test.dart`、`test/assistant_settings_test.dart` 与 `test/agent_controller_test.dart`，覆盖菜单收敛、同步文案移除、紧凑模型入口、动态指示相位与减少动态效果、模型页新结构和行为不回退、宿主捕获、预览跳过、快照重发合并、历史恢复、卡片上限和界面的任务/外部/批量/汇总状态。`dart analyze lib` 无问题；`./scripts/check.sh` 通过（Test integrity：78 个文件、505 项测试声明、2857 个断言、87 个行为向量、142 个交互样例；Flutter 实际执行 515 项通过；格式、生成物、注释、文件预算、验收文档和隐私扫描通过）。
+- **构建与设备证据**　本批未重新构建 Android APK/HAP/iOS 产物，未启动真机或模拟器。此前交付的 Android APK 只包含第一轮改动；第二轮菜单、顶栏、模型页、卡片和动态等待仍需重新打包后在设备上验收。
+
+## 12 月 25 日 助手页面改版（Flutter）
+
+- **源码**　助手对话的思考与工具调用改用局部无水波纹 `ExpansionTile`，展开内容移除白色圆角卡片并直接内联；收起行只保留标题和状态，摘要进入展开详情。输入区删除思考强度胶囊，发送键改为 36 视觉圆面与 48 触控热区，无输入时保留描边。新增 `AgentSettingsOverviewPage`：显示当前模型、真实连接状态、思考强度、工具/提示词数量；思考强度只在总览页通过 7 档底部面板写入，原模型与连接页删除重复下拉和全部 `saveThinking` 调用。助手更多菜单进入总览，模型菜单“模型与连接”直达表单，首次配置链路保持直达。历史记录改为本地日期分组卡片，使用稳定排序和可注入 `now` 的纯函数，不猜测会话图标；工具管理按查询与读取、任务操作、清单与分类、标签与筛选器四组展示全部 24 项，行内只保留标题、“读/写”和开关。当前 Flutter 仓的 `promptLabelMax` 改为 200，输入框与校验统一按 Unicode 字素簇计数。
+- **自动测试**　新增 `test/agent_history_sections_test.dart`、`test/agent_prompt_rules_test.dart`，并扩展 `test/assistant_page_test.dart`、`test/assistant_settings_test.dart` 与 `test/agent_controller_test.dart`，覆盖无 ripple/无白卡展开、摘要进入详情、发送键 36/48、输入区无思考入口、总览导航和真实状态、思考强度唯一写入、24 项工具分组与整批保存、历史日期卡片、200 字与 emoji/组合字符边界、200% 字号及系统提示词说明。`dart analyze lib` 无问题；`./scripts/check.sh` 通过（Test integrity：77 个文件、500 项测试声明、2795 个断言、87 个行为向量、142 个交互样例；Flutter 实际执行 510 项通过；格式、生成物、注释、文件预算、验收文档和隐私扫描通过）。
+- **构建与设备证据**　本批未构建 APK/HAP/iOS 产物，未启动真机或模拟器。真机上的浅/深色卡片观感、200% 字号换行、发送与开关触控手感、思考强度底部面板及真实键盘/安全区仍需主人验收。
 
 ## 12 月 25 日 同步登录状态持久化与提示条修复
 

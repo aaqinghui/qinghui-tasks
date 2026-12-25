@@ -13,6 +13,7 @@ import '../app/app_preferences.dart';
 import '../data/repositories/external_calendar_repository.dart';
 import '../data/repositories/task_repository.dart';
 import '../domain/models/agent.dart';
+import '../domain/services/agent_card_builder.dart';
 import '../domain/services/system_timezone.dart';
 import '../platform/agent_credentials.dart';
 import '../platform/native_identity.dart';
@@ -28,6 +29,7 @@ export 'agent_host_state.dart';
 
 part 'agent_host_conversations.dart';
 part 'agent_host_credentials.dart';
+part 'agent_host_cards.dart';
 part 'agent_host_models.dart';
 part 'agent_host_profile_commands.dart';
 part 'agent_host_profiles.dart';
@@ -109,6 +111,10 @@ class AgentHostController extends Notifier<AgentHostState> {
   bool _awaitingFreshConversation = false;
   String _replacedConversationId = '';
   bool _stopRequested = false;
+  final Map<String, AgentCardView> _agentCards = {};
+  final Map<String, Map<String, Object?>> _readToolCache = {};
+  String _agentCardWorkspaceKey = '';
+  String _agentCardConversationId = '';
 
   @override
   AgentHostState build() {
@@ -126,6 +132,7 @@ class AgentHostController extends Notifier<AgentHostState> {
       _generation++;
       _startFuture = null;
       _modelsTimeout?.cancel();
+      _agentCards.clear();
       _transport?.dispose();
       _transport = null;
     });
@@ -233,11 +240,27 @@ class AgentHostController extends Notifier<AgentHostState> {
         if (generation != _generation) {
           throw const AgentToolException('STALE_WORKSPACE', '数据空间已切换');
         }
-        return _executor.execute(
+        final cacheKey = AgentToolCatalog.isWrite(name)
+            ? null
+            : '$name:${canonicalToolArguments(arguments)}';
+        final cached = cacheKey == null ? null : _readToolCache[cacheKey];
+        if (cached != null) return cached;
+        final result = _executor.execute(
           name: name,
           arguments: arguments,
           operationId: _scopedOperationId(operationId),
         );
+        final cardRef = _rememberAgentToolCard(
+          name: name,
+          arguments: arguments,
+          result: result,
+          operationId: operationId,
+        );
+        final response = cardRef == null
+            ? result
+            : <String, Object?>{...result, 'cardRef': cardRef};
+        if (cacheKey != null) _readToolCache[cacheKey] = response;
+        return response;
       },
       onEvent: (event) {
         if (generation == _generation) _handleEvent(event);
@@ -390,6 +413,7 @@ class AgentHostController extends Notifier<AgentHostState> {
     _replacedConversationId = '';
     _openingConversationId = null;
     _runtimeConversationId = '';
+    _clearAgentCards();
     if (previous != null) {
       try {
         await previous.clearBrowserData();
@@ -433,6 +457,7 @@ class AgentHostController extends Notifier<AgentHostState> {
     _awaitingFreshConversation = false;
     _replacedConversationId = '';
     _forkedDeletedConversationIds.clear();
+    _clearAgentCards();
     if (old != null) {
       try {
         if (clearStorage) await old.clearBrowserData();

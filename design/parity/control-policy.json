@@ -239,7 +239,7 @@
     "maxChecklistTitle": 500,
     "maxKanbanStatus": 64,
     "promptMaxLength": 2000,
-    "promptLabelMax": 20,
+    "promptLabelMax": 200,
     "conflictCode": "VERSION_CONFLICT",
     "defaultProvider": "opencode-go",
     "defaultApi": "openai-completions",

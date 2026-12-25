@@ -145,6 +145,7 @@ abstract final class QhMotionMs {
   static const int standardMs = 180;
   static const int emphasizedMs = 260;
   static const int sheetMs = 280;
+  static const int typingMs = 1200;
 }
 
 abstract final class QhType {

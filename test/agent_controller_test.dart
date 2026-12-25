@@ -9,6 +9,7 @@ import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/agent.dart';
+import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1607,8 +1608,8 @@ void main() {
       ]);
       expect(await controller.addPrompt('   ', '内容'), '标签不能为空');
       expect(
-        await controller.addPrompt(List.filled(21, '字').join(), '内容'),
-        '标签不能超过 20 个字符',
+        await controller.addPrompt(List.filled(201, '字').join(), '内容'),
+        '标签不能超过 200 个字符',
       );
       expect(await controller.addPrompt('标签', ''), '内容不能为空');
       expect(
@@ -1727,7 +1728,11 @@ void main() {
       expect(preferences.getString('agent.prompt'), '先给结论 {{date}}');
       expect(container.read(provider).settings.promptTemplate, '先给结论 {{date}}');
       expect(transports, hasLength(1));
-      expect(transport.config['promptTemplate'], '先给结论 {{date}}');
+      expect(
+        transport.config['promptTemplate'],
+        startsWith('先给结论 {{date}}\n\n'),
+      );
+      expect(transport.config['promptTemplate'], contains('cardRef'));
 
       expect(await controller.savePromptTemplate('先写 {{unknown}}'), isFalse);
       expect(container.read(provider).error, '未知变量：{{unknown}}');
@@ -1751,7 +1756,11 @@ void main() {
       expect(reopened.read(provider).settings.promptTemplate, '先给结论 {{date}}');
       expect(
         reopenedTransports.single.config['promptTemplate'],
-        '先给结论 {{date}}',
+        startsWith('先给结论 {{date}}\n\n'),
+      );
+      expect(
+        reopenedTransports.single.config['promptTemplate'],
+        contains('[[qh-card:<cardRef>]]'),
       );
     },
   );
@@ -2314,4 +2323,126 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'host tool cards merge into snapshots and survive conversation reload',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final database = QhDatabase.inMemory();
+      addTearDown(database.close);
+      final credentials = MemoryAgentCredentialStore();
+      final transports = <_FakeTransport>[];
+      final container = _testContainer(
+        preferences: preferences,
+        database: database,
+        credentials: credentials,
+        transports: transports,
+      );
+      final provider = agentHostControllerProvider;
+      final controller = container.read(provider.notifier);
+      await controller.saveSettings(
+        provider: 'custom',
+        api: 'openai-completions',
+        baseUrl: 'https://models.example.com/v1',
+        model: 'test-model',
+        thinkingLevel: 'medium',
+        promptTemplate: '',
+        apiKey: 'secret',
+      );
+      await controller.ensureStarted();
+      final transport = transports.single;
+      final repository = container.read(taskRepositoryProvider);
+      repository.createTask(
+        const TaskDraft(title: '交周报', projectId: 'inbox'),
+        id: 'task-card-1',
+      );
+      final result = transport.invokeTool('task_list', {
+        'status': 'all',
+      }, 'conv-cards:call-1');
+      expect(result['tasks'], isA<List>());
+      expect(result['cardRef'], startsWith('qhc-'));
+      repository.createTask(
+        const TaskDraft(title: '缓存后的新任务', projectId: 'inbox'),
+        id: 'task-card-2',
+      );
+      final cached = transport.invokeTool('task_list', {
+        'status': 'all',
+      }, 'conv-cards:call-2');
+      expect((cached['tasks'] as List), hasLength(1));
+      expect(cached['cardRef'], result['cardRef']);
+
+      Map<String, dynamic> snapshot({String callId = 'call-1'}) => {
+        'type': 'agentSnapshot',
+        'v': 2,
+        'conversationId': 'conv-cards',
+        'status': 'idle',
+        'messages': [
+          {'id': 'u1', 'role': 'user', 'text': '列出任务'},
+          {
+            'id': 'a1',
+            'role': 'assistant',
+            'text': '共 1 项',
+            'toolCalls': [
+              {
+                'callId': callId,
+                'name': 'task_list',
+                'status': 'done',
+                'result': {'task': null},
+              },
+            ],
+          },
+        ],
+        'results': const [],
+      };
+
+      transport.onEvent(snapshot());
+      await Future<void>.delayed(Duration.zero);
+      final state = container.read(provider);
+      expect(
+        state.messages.last.toolCalls.single.card?.kind,
+        'task_collection',
+      );
+      final workspace = repository.readSyncState().workspaceId;
+      final workspaceKey = workspace.isEmpty ? 'local' : workspace;
+      final stored = repository.findAgentConversation(
+        'conv-cards',
+        workspaceKey: workspaceKey,
+      );
+      expect(stored?.snapshotJson, contains('"presentation"'));
+      expect(stored?.snapshotJson, contains('"task_collection"'));
+      expect(stored?.snapshotJson, contains('"ref":"qhc-'));
+
+      transport.onEvent(snapshot());
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(provider).messages.last.toolCalls.single.card?.kind,
+        'task_collection',
+      );
+
+      final reopenedTransports = <_FakeTransport>[];
+      final reopened = _testContainer(
+        preferences: preferences,
+        database: database,
+        credentials: credentials,
+        transports: reopenedTransports,
+      );
+      await reopened.read(provider.notifier).ensureStarted();
+      await reopened.read(provider.notifier).openConversation('conv-cards');
+      expect(
+        reopened.read(provider).messages.last.toolCalls.single.card?.kind,
+        'task_collection',
+      );
+
+      transport.invokeTool('task_list', {
+        'status': 'all',
+      }, 'preview:task_list:1:preview-call');
+      transport.onEvent(snapshot(callId: 'preview-call'));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(provider).messages.last.toolCalls.single.card,
+        isNull,
+      );
+    },
+  );
 }

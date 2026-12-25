@@ -387,7 +387,7 @@ class _AgentSystemPromptPageState extends ConsumerState<AgentSystemPromptPage> {
         ),
         children: [
           Text(
-            '追加在系统规则之后，不能覆盖时间、审批和工具规则；仅保存在本机。',
+            '追加在系统规则之后，不能覆盖时间、审批和工具规则。',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
