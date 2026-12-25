@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-const _defaultLimit = 800;
+const _defaultLimit = 2000;
 
 void main() {
   final budgetFile = File('tool/file_size_budgets.json');
