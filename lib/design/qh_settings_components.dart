@@ -51,54 +51,51 @@ class QhSettingsActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    return InkWell(
+    final textTheme = Theme.of(context).textTheme;
+    // Material ListTile owns tap semantics, focus and ink. Per-tile styles keep
+    // the settings row contract (34 icon tile, titleSmall, right-aligned value
+    // and 16 trailing arrow) without restyling other pages' ListTiles through
+    // ListTileTheme.
+    return ListTile(
       onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: QhControl.minTouch),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QhSpacing.md,
-            vertical: 14,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: QhControl.settingsIconTile,
-                height: QhControl.settingsIconTile,
-                decoration: BoxDecoration(
-                  color: palette.canvas,
-                  borderRadius: BorderRadius.circular(QhRadii.icon),
-                ),
-                child: Icon(icon, size: 19, color: palette.mutedStrong),
-              ),
-              const SizedBox(width: QhSpacing.sm),
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              if (value.isNotEmpty) ...[
-                const SizedBox(width: QhSpacing.sm),
-                Expanded(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.mutedStrong,
-                    ),
-                  ),
-                ),
-              ] else
-                const Spacer(),
-              const SizedBox(width: QhSpacing.xs),
-              trailing ??
-                  Icon(
-                    Symbols.chevron_right_rounded,
-                    size: 18,
-                    color: palette.mutedStrong,
-                  ),
-            ],
-          ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: QhSpacing.md),
+      horizontalTitleGap: QhSpacing.sm,
+      minLeadingWidth: QhControl.settingsIconTile,
+      leading: Container(
+        width: QhControl.settingsIconTile,
+        height: QhControl.settingsIconTile,
+        decoration: BoxDecoration(
+          color: palette.canvas,
+          borderRadius: BorderRadius.circular(QhRadii.icon),
         ),
+        child: Icon(icon, size: 19, color: palette.mutedStrong),
       ),
+      title: Row(
+        children: [
+          Text(title, style: textTheme.titleSmall),
+          if (value.isNotEmpty) ...[
+            const SizedBox(width: QhSpacing.sm),
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: palette.mutedStrong,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      trailing:
+          trailing ??
+          Icon(
+            Symbols.chevron_right_rounded,
+            size: 16,
+            color: palette.mutedStrong,
+          ),
     );
   }
 }
