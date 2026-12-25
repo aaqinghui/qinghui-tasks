@@ -485,11 +485,19 @@ abstract final class QhTheme {
           ),
         ),
       ),
+      // QhSnackbar uses the themed Surface with a Line outline rather than
+      // Material's inverse-surface slab; floating keeps Scaffold clearance
+      // above the bottom bar and FAB, and disabled actions leave inverse ink.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: colors.ink,
-        contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.surface),
+        backgroundColor: colors.surface,
+        elevation: 4,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.ink),
+        actionTextColor: colors.primary,
+        disabledActionTextColor: colors.muted,
+        actionBackgroundColor: Colors.transparent,
         shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.line),
           borderRadius: BorderRadius.circular(radius('feedback', QhRadii.md)),
         ),
       ),
