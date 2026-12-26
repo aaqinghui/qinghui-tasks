@@ -344,39 +344,28 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         location.view == TaskView.project &&
         (location.projectId ?? 'inbox') != 'inbox';
     final boardMode = isProjectView && projectBoard && query.isEmpty;
-    final rawCriteria = location.view == TaskView.inbox
-        ? _criteria(_inboxCriteria, projectId: 'inbox')
-        : _listCriteria;
+    // Only the dimension fixed by the current view is implicit. In a category
+    // the project is still a user filter, and saved filters own their criteria.
+    final criteria =
+        activeFilter?.criteria ??
+        (location.view == TaskView.inbox ? _inboxCriteria : _listCriteria);
     final ignoreProject =
-        location.view == TaskView.inbox ||
-        location.view == TaskView.project ||
-        location.view == TaskView.category;
+        location.view == TaskView.inbox || location.view == TaskView.project;
     final ignoreCategory = location.view == TaskView.category;
-    final inboxFilterActive =
-        location.view == TaskView.inbox &&
-        !_criteriaIsDefault(rawCriteria, ignoreProject: true);
-    final listFilterActive =
-        location.view != TaskView.filter &&
-        location.view != TaskView.inbox &&
-        !_criteriaIsDefault(
-          rawCriteria,
-          ignoreProject: ignoreProject,
-          ignoreCategory: ignoreCategory,
-        );
     final filterActive = location.view == TaskView.filter
         ? activeFilter != null
-        : location.view == TaskView.inbox
-        ? inboxFilterActive
-        : listFilterActive;
-    final filterSummary = location.view == TaskView.inbox
-        ? _criteriaSummary(rawCriteria, store, organizer, ignoreProject: true)
-        : _criteriaSummary(
-            rawCriteria,
-            store,
-            organizer,
+        : !_criteriaIsDefault(
+            criteria,
             ignoreProject: ignoreProject,
             ignoreCategory: ignoreCategory,
           );
+    final filterSummary = _criteriaSummary(
+      criteria,
+      store,
+      organizer,
+      ignoreProject: ignoreProject,
+      ignoreCategory: ignoreCategory,
+    );
     final normalizedQuery = query.toLowerCase();
     final tagQuery = normalizedQuery.startsWith('#')
         ? normalizedQuery.substring(1)

@@ -56,6 +56,89 @@ Future<void> _openTaskFilter(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('分类仅按清单筛选时显示生效标记、摘要和读屏提示，重置后恢复', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final project = repository.createProject(name: '出行计划');
+    repository.createTask(TaskDraft(title: '预订车票', projectId: project.id));
+    repository.createTask(const TaskDraft(title: '日常采购'));
+    await _pumpApp(
+      tester,
+      database,
+      initialValues: {
+        'tasks.location': encodeTaskLocation(
+          const TaskLocation.category('life'),
+        ),
+      },
+    );
+    final badge = find.byKey(const ValueKey('task-filter-active'));
+    expect(badge, findsNothing);
+    expect(find.text('日常采购'), findsOneWidget);
+    await _openTaskFilter(tester);
+    await tester.tap(find.text('重置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '出行计划'));
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(find.text('日常采购'), findsNothing);
+    expect(find.text('预订车票'), findsOneWidget);
+    expect(badge, findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('已筛选，出行计划')), findsOneWidget);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(MenuItemButton, '出行计划'), findsOneWidget);
+    await tester.tap(find.text('筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重置'));
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(badge, findsNothing);
+    expect(find.text('日常采购'), findsOneWidget);
+    expect(find.text('预订车票'), findsOneWidget);
+  });
+
+  testWidgets('已保存筛选器的摘要和读屏提示跟随实际查询条件', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final filter = repository.saveSavedFilter(
+      name: '今日安排',
+      criteria: const TaskFilterCriteria(dateScope: TaskFilterDateScope.today),
+    );
+    repository.createTask(
+      TaskDraft(title: '当日事项', dueDate: dateOnly(DateTime.now())),
+    );
+    repository.createTask(const TaskDraft(title: '未安排事项'));
+    await _pumpApp(
+      tester,
+      database,
+      initialValues: {
+        'tasks.location': encodeTaskLocation(TaskLocation.filter(filter.id)),
+        'tasks.list_criteria': jsonEncode(
+          const TaskFilterCriteria(
+            dateScope: TaskFilterDateScope.noDate,
+          ).toJson(),
+        ),
+      },
+    );
+    expect(find.text('当日事项'), findsOneWidget);
+    expect(find.text('未安排事项'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('已筛选，今天')), findsOneWidget);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(MenuItemButton, '今天'), findsOneWidget);
+    expect(find.widgetWithText(MenuItemButton, '无日期'), findsNothing);
+    await tester.tap(find.text('编辑筛选器'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '无日期'));
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(find.text('未安排事项'), findsOneWidget);
+    expect(find.text('当日事项'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('已筛选，无日期')), findsOneWidget);
+  });
+
   testWidgets('任务筛选与排序在重启后恢复，归档清单后清理失效筛选', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
