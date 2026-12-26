@@ -121,7 +121,7 @@ extension _TaskPageProjection on _TaskPageState {
   ) {
     final normalized = query.toLowerCase();
     if (task.title.toLowerCase().contains(normalized) ||
-        task.note.toLowerCase().contains(normalized) ||
+        taskNoteText(task.note).toLowerCase().contains(normalized) ||
         task.url.toLowerCase().contains(normalized) ||
         task.checklistItems.any(
           (item) => item.title.toLowerCase().contains(normalized),

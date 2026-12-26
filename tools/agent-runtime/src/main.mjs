@@ -660,8 +660,8 @@ const QINGHUI_TOOLS = [
     includeDeleted: opt(bool({ description: "是否允许读取最近删除中的任务" })),
   })),
   nativeTool("task_create", "创建任务；需要宿主预览确认。repeat 可传 {enabled:true,type:'yearly_lunar',lunarMonth:11,lunarDay:5,lunarLeap:false,interval:1,endType:'never'} 表示每年农历重复。checklistItems 最多 100 项，title 非空且不超过 500 字；parentId 必须是未删除任务且不能形成循环。", obj({
-    title: str(),
-    note: opt(str()),
+    title: str({ description: "简洁纯文本任务标题，不使用 Markdown" }),
+    note: opt(str({ description: "可选 Markdown 任务描述，按需用标题、强调、列表或表格。可勾选步骤用 checklistItems，简单任务省略描述。" })),
     url: opt(str()),
     projectId: opt(str()),
     categoryId: opt(str()),
@@ -691,7 +691,7 @@ const QINGHUI_TOOLS = [
   nativeTool("task_update", "更新任务；需要宿主展示 diff。patch 支持 title、note、url、priority、pinned、dueDate、dueTime、endDate、endTime、deadlineDate、timezone、allDay、projectId、categoryId、tagNames、reminderTimes、repeat、parentId、checklistItems、kanbanStatus、sortOrder；checklistItems 传完整数组，空数组清空。", obj({
     taskId: str({ description: "任务完整 ID" }),
     expectedVersion: int({ minimum: 1, description: "读取任务时拿到的版本号" }),
-    patch: unknown({ description: "至少一个可更新字段；日期用 YYYY-MM-DD，时间用 HH:mm，timezone 用 IANA 时区，repeat 为重复规则对象" }),
+    patch: unknown({ description: "至少一个可更新字段；title 为纯文本，note 为 Markdown 原文，可勾选步骤使用 checklistItems。不要覆盖未请求修改的描述；日期用 YYYY-MM-DD，时间用 HH:mm，timezone 用 IANA 时区，repeat 为重复规则对象" }),
   })),
   nativeTool("task_complete", "完成或恢复任务；需要宿主显式确认。", obj({
     taskId: str(),

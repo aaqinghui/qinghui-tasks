@@ -18,6 +18,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/services/task_markdown.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/day_plan.dart';

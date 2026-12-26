@@ -12,6 +12,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/services/task_markdown.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 
@@ -362,11 +363,11 @@ class _TrashPageState extends ConsumerState<TrashPage> {
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: palette.mutedStrong),
                         ),
-                        if (task.note.trim().isNotEmpty)
+                        if (taskNoteSummary(task.note).isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 3),
                             child: Text(
-                              task.note.trim(),
+                              taskNoteSummary(task.note),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall

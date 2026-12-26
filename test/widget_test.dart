@@ -122,12 +122,24 @@ void main() {
       find.byKey(const ValueKey('quick-add-recognition')),
     );
     expect(recognition.data, contains('#工作'));
+    final field = find.byKey(const ValueKey('quick-add-description'));
+    await tester.enterText(field, '开会  \n');
+    await tester.pumpAndSettle();
+    tester.widget<TextField>(field).controller!.selection = const TextSelection(
+      baseOffset: 0,
+      extentOffset: 2,
+    );
+    await tester.pump();
+    await tester.tap(find.text('粗体'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, '**开会**  \n');
     expect(find.text('添加任务'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-add-submit')));
     await tester.pumpAndSettle();
 
     final created = repository.listActive().single;
     expect(created.title, '整理方案');
+    expect(created.note, '**开会**  \n');
     expect(created.dueDate, dateOnly(DateTime.now()));
     expect(created.dueTimeMinutes, 15 * 60);
     expect(created.priority.name, 'high');

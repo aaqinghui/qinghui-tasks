@@ -13,6 +13,7 @@ import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/services/task_markdown.dart';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/board.dart';
@@ -120,7 +121,7 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
       organizer.columnsFor(task.projectId),
     ).toLowerCase();
     return task.title.toLowerCase().contains(query) ||
-        task.note.toLowerCase().contains(query) ||
+        taskNoteText(task.note).toLowerCase().contains(query) ||
         task.url.toLowerCase().contains(query) ||
         kanban.contains(query) ||
         task.checklistItems.any(

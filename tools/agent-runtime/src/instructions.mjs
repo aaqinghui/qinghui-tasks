@@ -189,6 +189,12 @@ export function buildInstructions(config, options = {}) {
   } else {
     lines.push("本轮没有 current_time 工具，无法确认当前日期和时间；用户询问时间或使用相对日期时，请如实说明无法确认。");
   }
+  if (tools.includes("task_create") || tools.includes("task_update")) {
+    lines.push(
+      "任务 title 保持简洁纯文本，不加 Markdown 标记。简单任务无需补写描述。需要说明时在 note 写入 Markdown 源文，按内容选用分段、标题、加粗、列表、引用或表格，不要套外层代码围栏，不编造细节。",
+      "需要逐项勾选的内容使用 checklistItems，标题用纯文本，不在 note 重复列出。修改其他字段时保留原描述，未要求修改的字段不要传。",
+    );
+  }
   if (hasTaskList) {
     lines.push(
       "task_list 同时返回 tasks 和 externalEvents；externalEvents 是外部只读日程，带 readOnly 标识，不能修改、完成、删除或移动。",

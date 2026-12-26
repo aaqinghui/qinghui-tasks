@@ -47,6 +47,8 @@
   - 完成时间匹配真实 `completedAt` 与重复任务的 `completedOccurrences`；旧 `from/to` 到期日筛选不受影响。
   - 返回任务包含 `completedAt` 与 `completedOccurrenceDates`；`limit` 默认 100、范围 1–1000，
     有截断时返回 `truncated=true`。
+- `task_create` 和 `task_update.patch` 里的 `title` 保持纯文本。模型需要补充说明时将 Markdown 源文写入 `note`，简单任务可省略。可勾选步骤单独传 `checklistItems`，不重复写进描述。修改无关字段时省略 `note`。
+- 写工具与本地编辑共用原文保存路径，保留缩进、行尾空格和换行。任务查询用可见文字匹配描述，工具仍返回原文，方便按版本编辑。任务详情离线解析，和助手消息共用 Flutter 块渲染器，实现见[任务描述](TASK_NOTE_MARKDOWN.md)。
 - `task_create.repeat` 与 `task_update.patch` 的字段说明同步写在 schema 与 `AgentToolCatalog` 中，
   由契约测试核对关键约束。
 - `current_time` 在调用时刻按配置的 IANA 时区生成；固定提示词不写具体时刻；成功调用不在用户

@@ -183,7 +183,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
       final now = DateTime.now().toUtc();
       final draft = task.copyWith(
         title: _titleController.text.trim(),
-        note: _noteController.text.trim(),
+        note: _noteController.text,
         url: _originalUrl,
         projectId: _projectId,
         categoryId: _categoryId,

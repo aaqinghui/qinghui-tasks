@@ -16,7 +16,7 @@ extension _TaskTaskCommands on TaskRepository {
     final task = Task(
       id: id ?? _uuid.v4(),
       title: title,
-      note: draft.note.trim(),
+      note: draft.note,
       projectId: draft.projectId,
       categoryId: draft.categoryId,
       parentId: draft.parentId,
@@ -83,7 +83,7 @@ extension _TaskTaskCommands on TaskRepository {
     final now = _clock().toUtc();
     final updated = task.copyWith(
       title: title,
-      note: task.note.trim(),
+      note: task.note,
       url: task.url.trim(),
       labels: _cleanLabels(task.labels),
       checklistItems: _cleanChecklist(task.checklistItems),

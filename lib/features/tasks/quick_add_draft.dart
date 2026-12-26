@@ -59,7 +59,7 @@ extension _QuickAddDraft on _QuickAddSheetState {
         : _rule.moveAnchor(_selectedDate, repeatDate);
     return TaskDraft(
       title: title,
-      note: _noteController.text.trim(),
+      note: _noteController.text,
       projectId: projectId,
       categoryId: categoryId,
       priority: priority,

@@ -4,10 +4,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/data/backup/backup_service.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/data/sync/task_sync_payload.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 
 void main() {
+  test('Markdown source survives sync serialization and backup restore', () {
+    final source = QhDatabase.inMemory();
+    final target = QhDatabase.inMemory();
+    addTearDown(source.close);
+    addTearDown(target.close);
+    final repository = TaskRepository(source);
+    final restored = TaskRepository(target);
+    const raw = '    code\r\n\r\n**原文**  \n\n{{checklist}}\n';
+    final task = repository.createTask(
+      const TaskDraft(
+        title: '旅行',
+        note: raw,
+        checklistItems: [
+          TaskChecklistItem(id: 'train', title: '订票', completed: true),
+        ],
+      ),
+    );
+    expect(taskSyncPayload(task, tags: const [])['note'], raw);
+    BackupService(restored).importJson(BackupService(repository).exportJson());
+    final copy = restored.listActive().single;
+    expect(copy.note, raw);
+    expect(copy.checklistItems.single.completed, isTrue);
+  });
+
   test('exports and imports the personal backup without credentials', () {
     final source = QhDatabase.inMemory();
     final target = QhDatabase.inMemory();

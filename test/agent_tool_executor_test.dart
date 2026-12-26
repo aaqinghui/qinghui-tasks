@@ -14,6 +14,42 @@ import 'package:qinghui_tasks/platform/agent_credentials.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('agent writes Markdown source intact and searches displayed text', () {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final executor = AgentToolExecutor(
+      repository: repository,
+      externalCalendars: ExternalCalendarRepository(database),
+    );
+    const note = '  ## 日程\r\n\r\n明天**开会**  \r\n';
+    final result = executor.execute(
+      name: 'task_create',
+      arguments: const {'title': '出差', 'note': note},
+      operationId: 'md-create',
+    );
+    final id = (result['task'] as Map)['id'] as String;
+    final task = repository.findById(id)!;
+    expect(task.title, '出差');
+    expect(task.note, note);
+    final matches = executor.execute(
+      name: 'task_list',
+      arguments: const {'query': '明天开会'},
+      operationId: 'md-search',
+    );
+    expect(matches['tasks'], hasLength(1));
+    executor.execute(
+      name: 'task_update',
+      arguments: {
+        'taskId': id,
+        'expectedVersion': task.version,
+        'patch': const {'note': '    code\n'},
+      },
+      operationId: 'md-update',
+    );
+    expect(repository.findById(id)!.note, '    code\n');
+  });
+
   test('declares the frozen 24-tool catalog with four read tools', () {
     expect(AgentToolCatalog.tools, hasLength(24));
     expect(AgentToolCatalog.names, hasLength(24));

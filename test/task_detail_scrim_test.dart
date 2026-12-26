@@ -86,6 +86,118 @@ double _scrimAlpha(WidgetTester tester) {
 
 void main() {
   testWidgets(
+    'Markdown rich reading places real items between sections at 200%',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _openDetail(
+        tester,
+        reduceMotion: true,
+        taskDraft: const TaskDraft(
+          title: '出差',
+          note:
+              '## 计划\n\n{{checklist}}\n\n**行程**\n\n| 日程 | 地点 |\n| --- | --- |\n| 周六 | 西湖 |',
+          checklistItems: [TaskChecklistItem(id: 'a', title: '订票')],
+        ),
+      );
+      await tester.tap(_handle);
+      await tester.pumpAndSettle();
+      expect(find.text('订票'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('订票')).dy,
+        greaterThan(tester.getTopLeft(find.text('计划', findRichText: true)).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('订票')).dy,
+        lessThan(tester.getTopLeft(find.text('行程', findRichText: true)).dy),
+      );
+      expect(find.text('西湖', findRichText: true), findsOneWidget);
+      expect(find.text('{{checklist}}'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Markdown cancel preserves text and changed drafts cannot undo stale conversions',
+    (tester) async {
+      await _openDetail(tester, draft: true);
+      final field = find.byKey(const ValueKey('task-editor-note'));
+      const raw = '- [ ] 取件';
+      await tester.enterText(field, raw);
+      await tester.pumpAndSettle();
+      final convert = find.byKey(const ValueKey('markdown-convert'));
+      await tester.tap(convert);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, raw);
+      expect(find.byType(Checkbox), findsNothing);
+      await tester.tap(convert);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认转换'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, '新说明');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('撤销格式或转换'), findsNothing);
+      expect(find.byType(Checkbox), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Markdown list conversion is explicit and undo restores its source',
+    (tester) async {
+      const raw = '- [x] 订票\n- [ ] 出发';
+      await _openDetail(tester, draft: true);
+      final field = find.byKey(const ValueKey('task-editor-note'));
+      await tester.enterText(field, raw);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('markdown-convert')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('markdown-convert')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认转换'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, '{{checklist}}');
+      expect(
+        tester.widgetList<Checkbox>(find.byType(Checkbox)).map((e) => e.value),
+        [true, false],
+      );
+      await tester.tap(find.byTooltip('撤销格式或转换'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, raw);
+      expect(find.byType(Checkbox), findsNothing);
+      await tester.tap(find.byTooltip('重做格式或转换'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNWidgets(2));
+    },
+  );
+
+  testWidgets('Markdown detail opens source and previews unsaved formatting', (
+    tester,
+  ) async {
+    await _openDetail(
+      tester,
+      taskDraft: const TaskDraft(title: '出差', note: '## 行程\n\n明天**开会**'),
+    );
+    expect(find.text('明天开会', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('明天开会', findRichText: true));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('task-editor-note'));
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      contains('**开会**'),
+    );
+    await tester.enterText(field, '草稿**内容**');
+    await tester.tap(find.text('预览'));
+    await tester.pumpAndSettle();
+    expect(find.text('草稿内容', findRichText: true), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, '草稿**内容**');
+  });
+
+  testWidgets(
     'drag fades the scrim, cancellation restores it, and tap expands',
     (tester) async {
       await _openDetail(tester);

@@ -182,7 +182,7 @@ extension _AgentToolReads on AgentToolExecutor {
       }
       if (query.isEmpty) return true;
       return task.title.toLowerCase().contains(query) ||
-          task.note.toLowerCase().contains(query) ||
+          taskNoteText(task.note).toLowerCase().contains(query) ||
           task.url.toLowerCase().contains(query) ||
           task.labels.any(
             (label) => (tagNames[label] ?? label.toLowerCase()).contains(query),

@@ -332,7 +332,8 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
     final palette = QhPalette.of(context);
     final editing = _mode == _DetailMode.edit;
     final titleText = _titleController.text.trim();
-    final noteText = _noteController.text.trim();
+    final noteText = _noteController.text;
+    final document = editing || noteText.isEmpty ? null : _readNote(noteText);
     final titleField = editing
         ? TextField(
             key: const ValueKey('task-editor-title'),
@@ -360,37 +361,6 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                 titleText.isEmpty ? '准备做什么？' : titleText,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: titleText.isEmpty ? palette.mutedStrong : palette.ink,
-                ),
-              ),
-            ),
-          );
-    final noteField = editing
-        ? TextField(
-            key: const ValueKey('task-editor-note'),
-            controller: _noteController,
-            focusNode: _noteFocus,
-            minLines: 2,
-            maxLines: 6,
-            style: Theme.of(context).textTheme.bodyLarge,
-            decoration: const InputDecoration(
-              hintText: '描述',
-              filled: false,
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: QhSpacing.xs),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-            ),
-            onChanged: (_) => _updateState(() => _dirty = true),
-          )
-        : InkWell(
-            onTap: () => _enterEdit(title: false),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
-              child: Text(
-                noteText.isEmpty ? '添加描述' : noteText,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: noteText.isEmpty ? palette.mutedStrong : palette.ink,
                 ),
               ),
             ),
@@ -468,6 +438,49 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
           ],
         ),
     ];
+    final noteField = editing
+        ? TextField(
+            key: const ValueKey('task-editor-note'),
+            controller: _noteController,
+            focusNode: _noteFocus,
+            minLines: 2,
+            maxLines: 6,
+            style: Theme.of(context).textTheme.bodyLarge,
+            decoration: const InputDecoration(
+              hintText: '描述',
+              filled: false,
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(vertical: QhSpacing.xs),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+            ),
+            onChanged: (_) => _updateState(() => _dirty = true),
+          )
+        : document == null
+        ? InkWell(
+            onTap: () => _enterEdit(title: false),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: QhSpacing.xs),
+              child: Text(
+                '添加描述',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.copyWith(color: palette.mutedStrong),
+              ),
+            ),
+          )
+        : TaskNoteBody(
+            source: noteText,
+            document: document,
+            checklist: checklistRows,
+            onEdit: (offset) {
+              _noteController.selection = TextSelection.collapsed(
+                offset: offset,
+              );
+              _enterEdit(title: false);
+            },
+          );
     final tagsRow = _labels.isEmpty
         ? null
         : Padding(
@@ -552,7 +565,8 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
         ),
         noteField,
         for (final slot in order) ...[
-          if (slot == 'checklist') ...checklistRows,
+          if (slot == 'checklist' && document?.placement == null)
+            ...checklistRows,
           if (slot == 'tags' && tagsRow != null) tagsRow,
         ],
       ],

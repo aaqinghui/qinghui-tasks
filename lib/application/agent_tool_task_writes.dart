@@ -55,7 +55,7 @@ extension _AgentToolTaskWrites on AgentToolExecutor {
     final taskId = _stableId('task_agent', operationId);
     final draft = TaskDraft(
       title: title,
-      note: _optionalString(args['note'], 'note') ?? '',
+      note: _noteSource(args['note']),
       url: _optionalString(args['url'], 'url') ?? '',
       projectId: projectId,
       categoryId: categoryId,
@@ -149,9 +149,7 @@ extension _AgentToolTaskWrites on AgentToolExecutor {
       );
     }
     if (patch.containsKey('note')) {
-      updated = updated.copyWith(
-        note: _optionalString(patch['note'], 'note') ?? '',
-      );
+      updated = updated.copyWith(note: _noteSource(patch['note']));
     }
     if (patch.containsKey('url')) {
       updated = updated.copyWith(

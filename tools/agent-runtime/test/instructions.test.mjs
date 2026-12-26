@@ -12,6 +12,13 @@ import {
 
 const shanghai = { now: "2026-12-08T12:34:00Z", timezone: "Asia/Shanghai" };
 
+for (const tool of ["task_create", "task_update"]) {
+  const prompt = buildInstructions(shanghai, { tools: [tool] });
+  assert.match(prompt, /title.*纯文本/);
+  assert.match(prompt, /note.*Markdown/);
+  assert.match(prompt, /checklistItems/);
+}
+
 const parts = timeParts(shanghai);
 assert.equal(parts.time, "20:34");
 assert.equal(parts.date, "2026-12-08");

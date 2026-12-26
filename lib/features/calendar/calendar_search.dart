@@ -138,7 +138,7 @@ extension _CalendarSearch on _CalendarPageState {
   bool _matchesQuery(Task task, String query, Map<String, String> tagNames) {
     final normalized = query.toLowerCase();
     return task.title.toLowerCase().contains(normalized) ||
-        task.note.toLowerCase().contains(normalized) ||
+        taskNoteText(task.note).toLowerCase().contains(normalized) ||
         task.url.toLowerCase().contains(normalized) ||
         task.checklistItems.any(
           (item) => item.title.toLowerCase().contains(normalized),

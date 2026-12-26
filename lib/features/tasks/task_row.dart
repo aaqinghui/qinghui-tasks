@@ -8,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
+import '../../domain/services/task_markdown.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/interaction_rules.dart';
 import '../../domain/services/local_date.dart';
@@ -64,6 +65,7 @@ class TaskRow extends StatelessWidget {
     final schedule = _scheduleLabel();
     final showSchedule =
         showDate && schedule.isNotEmpty && !_hiddenByGroup(scheduleDate);
+    final summary = taskNoteSummary(task.note);
     final checklist = task.checklistItems;
     final checklistCompleted = checklist.where((item) => item.completed).length;
     final firstTag = task.labels.isEmpty
@@ -164,10 +166,10 @@ class TaskRow extends StatelessWidget {
                             decorationColor: palette.muted,
                           ),
                         ),
-                        if (task.note.isNotEmpty) ...[
+                        if (summary.isNotEmpty) ...[
                           const SizedBox(height: 3),
                           Text(
-                            task.note,
+                            summary,
                             maxLines: largeFont ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodySmall?.copyWith(

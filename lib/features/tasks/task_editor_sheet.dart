@@ -27,7 +27,9 @@ import '../../domain/services/schedule_repeat.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/repeat_config_editor.dart';
 import '../../domain/services/task_editor_merge.dart';
+import '../../domain/services/task_markdown.dart';
 
+import 'task_note_markdown.dart';
 import 'schedule_repeat_sheet.dart';
 import 'task_date_time_sheet.dart';
 
@@ -170,6 +172,18 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late final String _originalUrl;
   final _titleFocus = FocusNode();
   final _noteFocus = FocusNode();
+  String? _readingSource;
+  TaskMarkdown? _readingDocument;
+
+  // Expansion and IME frames rebuild the sheet without changing its source.
+  TaskMarkdown _readNote(String source) {
+    if (_readingSource != source) {
+      _readingDocument = TaskMarkdown.parse(source);
+      _readingSource = source;
+    }
+    return _readingDocument!;
+  }
+
   final _headerController = MenuController();
   final _headerAnchorKey = GlobalKey();
   _HeaderMenu? _headerMenu;
@@ -605,6 +619,16 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                                 fit: explicit ? FlexFit.tight : FlexFit.loose,
                                 child: document,
                               ),
+                              if (_mode == _DetailMode.edit)
+                                TaskNoteToolbar(
+                                  controller: _noteController,
+                                  focus: _noteFocus,
+                                  items: _checklist,
+                                  onChange: (items) => _updateState(() {
+                                    _checklist = items;
+                                    _dirty = true;
+                                  }),
+                                ),
                               _buildDetailTools(context),
                               if (_error != null)
                                 Padding(

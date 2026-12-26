@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import '../data/repositories/external_calendar_repository.dart';
 import '../data/repositories/task_repository.dart';
+import '../domain/services/task_markdown.dart';
 import '../domain/models/agent.dart';
 import '../domain/models/organizer.dart';
 import '../domain/models/task.dart';

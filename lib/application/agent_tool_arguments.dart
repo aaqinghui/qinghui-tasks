@@ -15,6 +15,15 @@ extension _AgentToolArguments on AgentToolExecutor {
     return result;
   }
 
+  // Indentation and trailing spaces are part of Markdown, unlike identifiers.
+  String _noteSource(Object? value) {
+    if (value == null) return '';
+    if (value is! String) {
+      throw AgentToolException('INVALID_ARGUMENT', 'note 必须是字符串');
+    }
+    return value;
+  }
+
   String? _optionalString(Object? value, [String name = '值']) {
     if (value == null) return null;
     if (value is! String) {
