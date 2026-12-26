@@ -326,6 +326,40 @@ void main() {
     });
   }
 
+  testWidgets('远端模型列表滚动回顶部后保留搜索原文和过滤结果', (tester) async {
+    final runtimes = await _openCatalog(tester, [
+      'other',
+      for (var i = 0; i < 120; i++) 'alpha-$i',
+    ]);
+    tester.view.physicalSize = const Size(390, 780);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('remote-model-search'));
+    await tester.enterText(search, 'AlPhA');
+    await tester.pumpAndSettle();
+    expect(find.text('other'), findsNothing);
+    expect(find.text('alpha-0'), findsOneWidget);
+    final list = find
+        .ancestor(of: search, matching: find.byType(ListView))
+        .first;
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)).first,
+    );
+    await tester.drag(list, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('alpha-119'), findsOneWidget);
+    scroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('AlPhA'), findsOneWidget);
+    expect(find.text('other'), findsNothing);
+    expect(find.text('alpha-0'), findsOneWidget);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    expect(find.text('other'), findsOneWidget);
+    expect(runtimes.last.requestModelsCount, 1);
+  });
+
   testWidgets('manages prompt library and system prompt from assistant pages', (
     tester,
   ) async {

@@ -27,9 +27,16 @@ class _ModelPicker extends ConsumerStatefulWidget {
 }
 
 class _ModelPickerState extends ConsumerState<_ModelPicker> {
-  String _query = '';
+  // The lazy list can dispose its header while the filtered rows stay visible.
+  final _search = TextEditingController();
   String _error = '';
   bool _saving = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _manual() async {
     final result = await showDialog<(String, String)>(
@@ -91,6 +98,7 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
         : matches
         ? state.modelsError
         : '';
+    final query = _search.text.trim().toLowerCase();
     final models = [
       if (matches)
         for (final model in _remoteModelsFor(
@@ -99,8 +107,8 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
           widget.api,
         ))
           if (!widget.added.contains(model.id) &&
-              (model.id.toLowerCase().contains(_query) ||
-                  model.name.toLowerCase().contains(_query)))
+              (model.id.toLowerCase().contains(query) ||
+                  model.name.toLowerCase().contains(query)))
             AgentProfileModel(id: model.id, name: model.name),
     ];
     return Padding(
@@ -145,12 +153,12 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
                   ),
                   TextField(
                     key: const ValueKey('remote-model-search'),
+                    controller: _search,
                     decoration: const InputDecoration(
                       hintText: '搜索名称或模型 ID',
                       prefixIcon: Icon(Symbols.search_rounded),
                     ),
-                    onChanged: (value) =>
-                        setState(() => _query = value.trim().toLowerCase()),
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: QhSpacing.sm),
                   if (loading || error.isNotEmpty || models.isEmpty)
@@ -161,7 +169,7 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
                             ? '正在从远端拉取模型…'
                             : error.isNotEmpty
                             ? error
-                            : _query.isNotEmpty
+                            : query.isNotEmpty
                             ? '没有匹配的模型'
                             : matches && state.models.isNotEmpty
                             ? '没有可添加的模型'
