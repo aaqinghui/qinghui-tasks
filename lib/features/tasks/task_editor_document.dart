@@ -333,7 +333,13 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
     final editing = _mode == _DetailMode.edit;
     final titleText = _titleController.text.trim();
     final noteText = _noteController.text;
-    final document = editing || noteText.isEmpty ? null : _readNote(noteText);
+    final document = editing || noteText.trim().isEmpty
+        ? null
+        : _readNote(noteText);
+    final emptyDescription =
+        document == null ||
+        (_checklist.isEmpty &&
+            document.blocks.every((b) => b['kind'] == 'checklist'));
     final titleField = editing
         ? TextField(
             key: const ValueKey('task-editor-title'),
@@ -457,7 +463,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             ),
             onChanged: (_) => _updateState(() => _dirty = true),
           )
-        : document == null
+        : emptyDescription
         ? InkWell(
             onTap: () => _enterEdit(title: false),
             child: Padding(

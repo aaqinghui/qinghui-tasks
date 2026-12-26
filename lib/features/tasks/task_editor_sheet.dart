@@ -55,23 +55,26 @@ Future<bool?> showTaskEditor(
   String initialNote = '',
   TaskDraft? initialDraft,
 }) {
+  // The modal route can call its builder for every IME inset. Its inputs
+  // stay fixed for this opening; the editor still watches live task state.
+  final editor = QhAppearancePage(
+    page: 'editor',
+    child: TaskEditorSheet(
+      taskId: taskId,
+      occurrenceDate: occurrenceDate,
+      initialDate: initialDate,
+      initialDueTimeMinutes: initialDueTimeMinutes,
+      initialProjectId: initialProjectId,
+      initialTitle: initialTitle,
+      initialNote: initialNote,
+      initialDraft: initialDraft,
+    ),
+  );
   return Navigator.of(context).push(
     _TaskDetailRoute(
       context: context,
       canExpand: taskId != null,
-      builder: (context) => QhAppearancePage(
-        page: 'editor',
-        child: TaskEditorSheet(
-          taskId: taskId,
-          occurrenceDate: occurrenceDate,
-          initialDate: initialDate,
-          initialDueTimeMinutes: initialDueTimeMinutes,
-          initialProjectId: initialProjectId,
-          initialTitle: initialTitle,
-          initialNote: initialNote,
-          initialDraft: initialDraft,
-        ),
-      ),
+      builder: (_) => editor,
     ),
   );
 }
@@ -220,7 +223,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   bool _dirty = false;
   bool _completed = false;
   double _peekHeight = 0;
-  double _peekViewport = 0;
   _DetailMode _mode = _DetailMode.edit;
 
   AnimationController get _expansion =>
@@ -392,11 +394,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     if (widget.taskId != null && task == null) {
       return const SizedBox.shrink();
     }
-    final media = MediaQuery.of(context);
-    final viewInsets = media.viewInsets;
-    final statusTop =
-        (ModalRoute.of(context) as _TaskDetailRoute?)?.statusTop ??
-        math.max(media.viewPadding.top, media.padding.top);
+    final route = ModalRoute.of(context) as _TaskDetailRoute?;
     final canExpand = widget.taskId != null;
     final projectTags = organizer.tags
         .where((tag) => tag.projectId == _projectId && !tag.deleted)
@@ -427,252 +425,223 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       ),
     );
 
-    // Follow the IME inset directly rather than animating every frame twice.
-    return Padding(
-      padding: EdgeInsets.only(bottom: viewInsets.bottom),
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: media.padding.left,
-          right: media.padding.right,
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final viewportHeight = constraints.maxHeight;
-            final compactCap = QhInteractionRules.taskDetailCompactCap(
-              viewportHeight,
-              statusTop,
-              canExpand,
+    // Only the surrounding geometry changes with the IME or drag progress.
+    // Reuse these subtrees until the task, draft or appearance changes.
+    final header = _buildDetailHeader(
+      context,
+      task: task,
+      projectOptions: projectOptions,
+    );
+    final tools = _buildDetailTools(context);
+    final document = SingleChildScrollView(
+      key: const ValueKey('editor-document'),
+      physics: _mode == _DetailMode.peek
+          ? const NeverScrollableScrollPhysics()
+          : const ClampingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        QhSpacing.editorDocument,
+        QhSpacing.xxs,
+        QhSpacing.editorDocument,
+        QhSpacing.xs,
+      ),
+      child: _buildDetailDocument(context, task: task, tagNames: tagNames),
+    );
+    return _DetailViewport(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportHeight = constraints.maxHeight;
+          final statusTop =
+              route?.statusTop ?? MediaQuery.viewPaddingOf(context).top;
+          final compactCap = QhInteractionRules.taskDetailCompactCap(
+            viewportHeight,
+            statusTop,
+            canExpand,
+          );
+          final minPeek = canExpand
+              ? math.min(QhControl.taskDetailPeekMinHeight, compactCap)
+              : 0.0;
+
+          double effectivePeek() {
+            if (_peekHeight <= 0) return minPeek;
+            return _peekHeight.clamp(minPeek, compactCap);
+          }
+
+          double effectiveTravel() =>
+              math.max(0.0, viewportHeight - effectivePeek());
+
+          void handleDragUpdate(DragUpdateDetails details) {
+            final travel = effectiveTravel();
+            if (travel == 0) return;
+            _expansion.value = (_expansion.value - details.delta.dy / travel)
+                .clamp(0.0, 1.0);
+          }
+
+          void handleDragEnd(DragEndDetails details) {
+            final velocity = details.primaryVelocity ?? 0;
+            final travel = effectiveTravel();
+            final threshold = math.min(36.0, travel / 2);
+            final open =
+                velocity <= -360 ||
+                (velocity < 360 && _expansion.value * travel >= threshold);
+            if (open) {
+              _changeDetailMode(_DetailMode.read);
+            } else {
+              _settleExpansion(0);
+            }
+          }
+
+          Widget dragRegion(Widget child) {
+            if (!canExpand || _mode != _DetailMode.peek) return child;
+            return _DetailDragRegion(
+              onStart: _expansion.stop,
+              onUpdate: handleDragUpdate,
+              onEnd: handleDragEnd,
+              onCancel: () => _settleExpansion(0),
+              child: child,
             );
-            final minPeek = canExpand
-                ? math.min(QhControl.taskDetailPeekMinHeight, compactCap)
-                : 0.0;
+          }
 
-            double effectivePeek() {
-              if (_peekHeight <= 0) return minPeek;
-              return _peekHeight.clamp(minPeek, compactCap);
-            }
-
-            double effectiveTravel() =>
-                math.max(0.0, viewportHeight - effectivePeek());
-
-            void handleDragUpdate(DragUpdateDetails details) {
-              final travel = effectiveTravel();
-              if (travel == 0) return;
-              _expansion.value = (_expansion.value - details.delta.dy / travel)
-                  .clamp(0.0, 1.0);
-            }
-
-            void handleDragEnd(DragEndDetails details) {
-              final velocity = details.primaryVelocity ?? 0;
-              final travel = effectiveTravel();
-              final threshold = math.min(36.0, travel / 2);
-              final open =
-                  velocity <= -360 ||
-                  (velocity < 360 && _expansion.value * travel >= threshold);
-              if (open) {
-                _changeDetailMode(_DetailMode.read);
-              } else {
-                _settleExpansion(0);
-              }
-            }
-
-            Widget dragRegion(Widget child) {
-              if (!canExpand || _mode != _DetailMode.peek) return child;
-              return _DetailDragRegion(
-                onStart: _expansion.stop,
-                onUpdate: handleDragUpdate,
-                onEnd: handleDragEnd,
-                onCancel: () => _settleExpansion(0),
-                child: child,
-              );
-            }
-
-            return PopScope(
-              canPop: !_dirty && _headerMenu == null,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
-                _handleSheetBack();
-              },
-              child: Align(
-                heightFactor: 1,
-                alignment: Alignment.bottomCenter,
-                child: AnimatedBuilder(
-                  animation: _expansion,
-                  builder: (context, _) {
-                    final measuredPeek = effectivePeek();
-                    final travel = math.max(0.0, viewportHeight - measuredPeek);
-                    final progress = canExpand ? _expansion.value : 0.0;
-                    final expanded = canExpand && _mode != _DetailMode.peek;
-                    final explicit = expanded || progress != 0;
-                    final visualProgress = progress.clamp(0.0, 1.0);
-                    final storedTravel = math.max(
-                      0.0,
-                      (_peekViewport > 0 ? _peekViewport : viewportHeight) -
-                          measuredPeek,
-                    );
-                    final sheetHeight =
-                        (editing && canExpand
-                                ? viewportHeight -
-                                      storedTravel * (1 - visualProgress)
-                                : measuredPeek + travel * visualProgress)
-                            .clamp(0.0, viewportHeight);
-                    final handle = progress >= 1
-                        ? const SizedBox.shrink()
-                        : canExpand
-                        ? Semantics(
-                            button: true,
-                            label: '全屏查看',
-                            child: InkWell(
-                              onTap: () {
-                                if (_mode == _DetailMode.peek) {
-                                  _changeDetailMode(_DetailMode.read);
-                                } else {
-                                  _settleExpansion(1);
-                                }
-                              },
-                              child: SizedBox(
-                                height: 32 * (1 - visualProgress),
-                                width: double.infinity,
-                                child: Center(
-                                  child: Container(
-                                    width: 36,
-                                    height: 4,
-                                    decoration: BoxDecoration(
-                                      color: palette.line,
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
+          return PopScope(
+            canPop: !_dirty && _headerMenu == null,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              _handleSheetBack();
+            },
+            child: Align(
+              heightFactor: 1,
+              alignment: Alignment.bottomCenter,
+              child: AnimatedBuilder(
+                animation: _expansion,
+                builder: (context, _) {
+                  final measuredPeek = effectivePeek();
+                  final travel = math.max(0.0, viewportHeight - measuredPeek);
+                  final progress = canExpand ? _expansion.value : 0.0;
+                  final expanded = canExpand && _mode != _DetailMode.peek;
+                  final explicit = expanded || progress != 0;
+                  final visualProgress = progress.clamp(0.0, 1.0);
+                  // IME insets may arrive before the first expansion frame.
+                  // Interpolate in the current viewport so the sheet never
+                  // subtracts the keyboard height from a stale travel distance.
+                  final sheetHeight = measuredPeek + travel * visualProgress;
+                  final handle = progress >= 1
+                      ? const SizedBox.shrink()
+                      : canExpand
+                      ? Semantics(
+                          button: true,
+                          label: '全屏查看',
+                          child: InkWell(
+                            onTap: () {
+                              if (_mode == _DetailMode.peek) {
+                                _changeDetailMode(_DetailMode.read);
+                              } else {
+                                _settleExpansion(1);
+                              }
+                            },
+                            child: SizedBox(
+                              height: 32 * (1 - visualProgress),
+                              width: double.infinity,
+                              child: Center(
+                                child: Container(
+                                  width: 36,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: palette.line,
+                                    borderRadius: BorderRadius.circular(2),
                                   ),
                                 ),
                               ),
                             ),
-                          )
-                        : SizedBox(
-                            height: 14,
-                            width: double.infinity,
-                            child: Center(
-                              child: Container(
-                                width: 36,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: palette.line,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
+                          ),
+                        )
+                      : SizedBox(
+                          height: 14,
+                          width: double.infinity,
+                          child: Center(
+                            child: Container(
+                              width: 36,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: palette.line,
+                                borderRadius: BorderRadius.circular(2),
                               ),
                             ),
-                          );
-                    final document = SingleChildScrollView(
-                      key: const ValueKey('editor-document'),
-                      physics: _mode == _DetailMode.peek
-                          ? const NeverScrollableScrollPhysics()
-                          : const ClampingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(
-                        QhSpacing.editorDocument,
-                        QhSpacing.xxs,
-                        QhSpacing.editorDocument,
-                        QhSpacing.xs,
-                      ),
-                      child: _buildDetailDocument(
-                        context,
-                        task: task,
-                        tagNames: tagNames,
-                      ),
-                    );
-                    final surface = Container(
-                      key: const ValueKey('task-detail-sheet'),
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(
-                            QhRadii.sheet * (1 - visualProgress),
                           ),
+                        );
+                  final surface = Container(
+                    key: const ValueKey('task-detail-sheet'),
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(
+                          QhRadii.sheet * (1 - visualProgress),
                         ),
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: statusTop * visualProgress,
-                        ),
-                        child: SafeArea(
-                          top: false,
-                          left: false,
-                          right: false,
-                          child: Column(
-                            mainAxisSize: explicit
-                                ? MainAxisSize.max
-                                : MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  handle,
-                                  _buildDetailHeader(
-                                    context,
-                                    task: task,
-                                    projectOptions: projectOptions,
-                                  ),
-                                ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: statusTop * visualProgress),
+                      child: SafeArea(
+                        top: false,
+                        left: false,
+                        right: false,
+                        child: Column(
+                          mainAxisSize: explicit
+                              ? MainAxisSize.max
+                              : MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [handle, header],
+                            ),
+                            if (showSave && actionsAtTop) saveButton,
+                            Flexible(
+                              fit: explicit ? FlexFit.tight : FlexFit.loose,
+                              child: document,
+                            ),
+                            tools,
+                            if (_error != null)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: QhSpacing.editorDocument,
+                                ),
+                                child: Text(
+                                  _error!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: palette.highRed),
+                                ),
                               ),
-                              if (showSave && actionsAtTop) saveButton,
-                              Flexible(
-                                fit: explicit ? FlexFit.tight : FlexFit.loose,
-                                child: document,
+                            if (showSave && !actionsAtTop) saveButton,
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                  return _SizeReporter(
+                    onSizeChanged: (size) {
+                      if (!explicit) {
+                        _peekHeight = size.height;
+                      }
+                    },
+                    child: SizedBox(
+                      height: explicit ? sheetHeight : null,
+                      child: ConstrainedBox(
+                        constraints: explicit
+                            ? const BoxConstraints()
+                            : BoxConstraints(
+                                minHeight: minPeek,
+                                maxHeight: compactCap,
                               ),
-                              if (_mode == _DetailMode.edit)
-                                TaskNoteToolbar(
-                                  controller: _noteController,
-                                  focus: _noteFocus,
-                                  items: _checklist,
-                                  onChange: (items) => _updateState(() {
-                                    _checklist = items;
-                                    _dirty = true;
-                                  }),
-                                ),
-                              _buildDetailTools(context),
-                              if (_error != null)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: QhSpacing.editorDocument,
-                                  ),
-                                  child: Text(
-                                    _error!,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: palette.highRed),
-                                  ),
-                                ),
-                              if (showSave && !actionsAtTop) saveButton,
-                            ],
-                          ),
-                        ),
+                        child: dragRegion(surface),
                       ),
-                    );
-                    return _SizeReporter(
-                      onSizeChanged: (size) {
-                        if (!explicit) {
-                          _peekHeight = size.height;
-                          _peekViewport = viewportHeight;
-                        }
-                      },
-                      child: SizedBox(
-                        height: explicit ? sheetHeight : null,
-                        child: ConstrainedBox(
-                          constraints: explicit
-                              ? const BoxConstraints()
-                              : BoxConstraints(
-                                  minHeight: minPeek,
-                                  maxHeight: compactCap,
-                                ),
-                          child: dragRegion(surface),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }

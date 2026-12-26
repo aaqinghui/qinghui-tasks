@@ -20,7 +20,6 @@ import '../../domain/services/quick_add_parser.dart';
 import '../../domain/services/schedule_repeat.dart';
 import 'task_date_time_sheet.dart';
 import 'task_editor_sheet.dart';
-import 'task_note_markdown.dart';
 
 part 'quick_checklist_sheet.dart';
 
@@ -60,7 +59,6 @@ class QuickAddSheet extends ConsumerStatefulWidget {
 class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   late final TextEditingController _controller;
   final _noteController = TextEditingController();
-  final _noteFocus = FocusNode();
   final _focusNode = FocusNode();
   DateTime? _selectedDate;
   DateTime? _endDate;
@@ -121,7 +119,6 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   void dispose() {
     _controller.dispose();
     _noteController.dispose();
-    _noteFocus.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -532,7 +529,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     TextField(
                       key: const ValueKey('quick-add-description'),
                       controller: _noteController,
-                      focusNode: _noteFocus,
+
                       minLines: 2,
                       maxLines: 3,
                       maxLength: 1000,
@@ -551,15 +548,6 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                         focusedBorder: InputBorder.none,
                       ),
                       onChanged: (_) => setState(() {}),
-                    ),
-                    TaskNoteToolbar(
-                      controller: _noteController,
-                      focus: _noteFocus,
-                      maxLength: 1000,
-                      items: _checklist,
-                      onChange: (items) => setState(() {
-                        _checklist = items;
-                      }),
                     ),
                     Wrap(
                       spacing: 2,

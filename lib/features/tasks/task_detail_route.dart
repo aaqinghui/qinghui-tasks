@@ -131,6 +131,27 @@ class _DetailDragRegionState extends State<_DetailDragRegion> {
   );
 }
 
+// Subscribe to insets below the editor state. Flutter already supplies each
+// intermediate IME position, so no additional animation or timer is needed.
+class _DetailViewport extends StatelessWidget {
+  const _DetailViewport({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = MediaQuery.paddingOf(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: padding.left,
+        right: padding.right,
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: child,
+    );
+  }
+}
+
 class _SizeReporter extends SingleChildRenderObjectWidget {
   const _SizeReporter({required this.onSizeChanged, super.child});
 

@@ -1,7 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/domain/services/task_markdown.dart';
-import 'package:qinghui_tasks/features/tasks/task_note_format.dart';
 
 void main() {
   test(
@@ -58,15 +56,14 @@ void main() {
     expect(taskNoteSummary(source), '🌟 $marker');
   });
   test(
-    'flat conversion preserves mixed endings and never consumes unrelated rows',
+    'handwritten checklists remain readable text without creating a placement',
     () {
       const raw = '前言\r\n\r\n- [X] 甲\r\n- [ ] 乙\n\n结尾  \n';
-      final candidate = TaskMarkdown.parse(raw).conversions.single;
-      expect(candidate.rows.map((r) => r.checked), [true, false]);
-      expect(
-        convertNoteList(raw, candidate)!.text,
-        '前言\r\n\r\n{{checklist}}\n\n结尾  \n',
-      );
+      final parsed = TaskMarkdown.parse(raw);
+      expect(parsed.placement, isNull);
+      expect(parsed.visible, contains('[X] 甲'));
+      expect(parsed.visible, contains('[ ] 乙'));
+      expect(parsed.blocks.last['offset'], raw.indexOf('结尾'));
       for (final source in [
         '```\n- [ ] 代码\n```',
         '> - [x] 引用',
@@ -75,52 +72,43 @@ void main() {
         '- [ ] 甲\n  说明',
         '- [ ]  ',
       ]) {
-        expect(TaskMarkdown.parse(source).conversions, isEmpty, reason: source);
+        final doc = TaskMarkdown.parse(source);
+        expect(doc.placement, isNull, reason: source);
+        expect(
+          doc.blocks.where((b) => b['kind'] == 'checklist'),
+          isEmpty,
+          reason: source,
+        );
+        expect(doc.visible, contains('['), reason: source);
       }
       const existing = '{{checklist}}\n\n- [x] 新增';
-      expect(
-        convertNoteList(
-          existing,
-          TaskMarkdown.parse(existing).conversions.single,
-        )!.text,
-        '{{checklist}}\n\n',
-      );
+      final doc = TaskMarkdown.parse(existing);
+      expect(doc.blocks.map((b) => b['kind']), ['checklist', 'list']);
+      expect(doc.visible, contains('[x] 新增'));
     },
   );
-  test('formatting wraps the selection and preserves Unicode and CRLF', () {
-    const value = TextEditingValue(
-      text: '🌟开会\r\n记录',
-      selection: TextSelection(baseOffset: 2, extentOffset: 4),
-    );
-    final bold = formatNote(value, NoteFormat.bold)!;
-    expect(bold.text, '🌟**开会**\r\n记录');
-    expect(bold.selection.textInside(bold.text), '开会');
-    final numbered = formatNote(
-      value.copyWith(
-        selection: const TextSelection(baseOffset: 0, extentOffset: 8),
-      ),
-      NoteFormat.number,
-    )!;
-    expect(numbered.text, '1. 🌟开会\r\n2. 记录');
-    final placed = formatNote(value, NoteFormat.placement)!;
-    expect(placed.text, '🌟\r\n\r\n{{checklist}}\r\n\r\n开会\r\n记录');
-    final moved = formatNote(
-      placed.copyWith(selection: const TextSelection.collapsed(offset: 0)),
-      NoteFormat.placement,
-    )!;
-    expect(moved.text.startsWith('{{checklist}}'), isTrue);
-    expect(TaskMarkdown.marker.allMatches(moved.text), hasLength(1));
-    expect(
-      formatNote(
-        const TextEditingValue(
-          text: '```\nabc\n```',
-          selection: TextSelection.collapsed(offset: 5),
-        ),
-        NoteFormat.placement,
-      ),
-      isNull,
-    );
-  });
+  test(
+    'Markdown reading retains source offsets across Unicode and mixed line endings',
+    () {
+      const raw = '🌟**开会**\r\n\r\n1. 记录\r\n2. 整理\n\n{{checklist}}\n\n**结论**';
+      final doc = TaskMarkdown.parse(raw);
+      expect(doc.blocks.map((b) => b['kind']), [
+        'paragraph',
+        'list',
+        'checklist',
+        'paragraph',
+      ]);
+      expect(doc.blocks.first['offset'], 0);
+      expect(doc.blocks[1]['offset'], raw.indexOf('1.'));
+      expect(doc.placement!.start, raw.indexOf('{{checklist}}'));
+      expect(
+        doc.placement!.end,
+        raw.indexOf('{{checklist}}') + TaskMarkdown.marker.length,
+      );
+      expect(doc.blocks.last['offset'], raw.indexOf('**结论'));
+      expect(taskNoteSummary(raw), '🌟开会 记录 整理 结论');
+    },
+  );
   test('oversize notes retain source without partial controls', () {
     final source = '## 标题\n\n${'x' * 65536}';
     expect(TaskMarkdown.parse(source).visible, source);

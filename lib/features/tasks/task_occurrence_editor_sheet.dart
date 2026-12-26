@@ -44,7 +44,6 @@ class _TaskOccurrenceEditorSheetState
     extends ConsumerState<_TaskOccurrenceEditorSheet> {
   final _titleController = TextEditingController();
   final _noteController = TextEditingController();
-  final _noteFocus = FocusNode();
   final _urlController = TextEditingController();
   DateTime? _date;
   DateTime? _endDate;
@@ -98,7 +97,6 @@ class _TaskOccurrenceEditorSheetState
   void dispose() {
     _titleController.dispose();
     _noteController.dispose();
-    _noteFocus.dispose();
     _urlController.dispose();
     super.dispose();
   }
@@ -430,18 +428,10 @@ class _TaskOccurrenceEditorSheetState
                   const SizedBox(height: QhSpacing.sm),
                   TextField(
                     controller: _noteController,
-                    focusNode: _noteFocus,
+
                     minLines: 2,
                     maxLines: 4,
                     decoration: const InputDecoration(hintText: '本次备注'),
-                  ),
-                  TaskNoteToolbar(
-                    controller: _noteController,
-                    focus: _noteFocus,
-                    items: _checklist,
-                    onChange: (items) => setState(() {
-                      _checklist = items;
-                    }),
                   ),
                   const SizedBox(height: QhSpacing.sm),
                   TextField(

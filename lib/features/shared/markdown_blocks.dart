@@ -17,11 +17,14 @@ class MarkdownBlocks {
     required this.blocks,
     required this.selectable,
     this.quote = false,
+    this.selectableCode = true,
   });
 
   final List<Map<String, dynamic>> blocks;
   final bool selectable;
   final bool quote;
+  // Tasks use a tap to edit code. Assistant cards still allow selecting it.
+  final bool selectableCode;
 
   List<Widget> build(BuildContext context) {
     final widgets = <Widget>[];
@@ -63,7 +66,11 @@ class MarkdownBlocks {
           selectable: selectable,
         );
       case 'list':
-        return _MarkdownList(block: block, selectable: selectable);
+        return _MarkdownList(
+          block: block,
+          selectable: selectable,
+          selectableCode: selectableCode,
+        );
       case 'quote':
         return Container(
           width: double.infinity,
@@ -83,11 +90,13 @@ class MarkdownBlocks {
               blocks: markdownNodes(block['blocks']),
               selectable: selectable,
               quote: true,
+              selectableCode: selectableCode,
             ).build(context),
           ),
         );
       case 'code':
         return _MarkdownCodeBlock(
+          selectable: selectableCode,
           language: block['lang'] as String? ?? '',
           text: block['text'] as String? ?? '',
         );
@@ -102,7 +111,12 @@ class MarkdownBlocks {
 }
 
 class _MarkdownList extends StatelessWidget {
-  const _MarkdownList({required this.block, required this.selectable});
+  const _MarkdownList({
+    required this.block,
+    required this.selectable,
+    required this.selectableCode,
+  });
+  final bool selectableCode;
 
   final Map<String, dynamic> block;
   final bool selectable;
@@ -141,6 +155,7 @@ class _MarkdownList extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: MarkdownBlocks(
                       blocks: markdownNodes(items[index]['blocks']),
+                      selectableCode: selectableCode,
                       selectable: selectable,
                     ).build(context),
                   ),
@@ -179,13 +194,24 @@ class _MarkdownList extends StatelessWidget {
 }
 
 class _MarkdownCodeBlock extends StatelessWidget {
-  const _MarkdownCodeBlock({required this.language, required this.text});
+  const _MarkdownCodeBlock({
+    required this.language,
+    required this.text,
+    required this.selectable,
+  });
+
+  final bool selectable;
 
   final String language;
   final String text;
 
   @override
   Widget build(BuildContext context) {
+    const codeStyle = TextStyle(
+      fontFamily: 'monospace',
+      fontSize: 13,
+      height: 1.45,
+    );
     final palette = QhPalette.of(context);
     return Container(
       width: double.infinity,
@@ -233,14 +259,9 @@ class _MarkdownCodeBlock extends StatelessWidget {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(QhSpacing.sm),
-            child: SelectableText(
-              text.trimRight(),
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13,
-                height: 1.45,
-              ),
-            ),
+            child: selectable
+                ? SelectableText(text.trimRight(), style: codeStyle)
+                : Text(text.trimRight(), style: codeStyle),
           ),
         ],
       ),

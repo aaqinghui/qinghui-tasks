@@ -123,15 +123,11 @@ void main() {
     );
     expect(recognition.data, contains('#工作'));
     final field = find.byKey(const ValueKey('quick-add-description'));
-    await tester.enterText(field, '开会  \n');
+    await tester.enterText(field, '**开会**  \n');
     await tester.pumpAndSettle();
-    tester.widget<TextField>(field).controller!.selection = const TextSelection(
-      baseOffset: 0,
-      extentOffset: 2,
-    );
-    await tester.pump();
-    await tester.tap(find.text('粗体'));
-    await tester.pumpAndSettle();
+    expect(find.text('粗体'), findsNothing);
+    expect(find.text('预览'), findsNothing);
+    expect(find.text('待办位置'), findsNothing);
     expect(tester.widget<TextField>(field).controller!.text, '**开会**  \n');
     expect(find.text('添加任务'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-add-submit')));

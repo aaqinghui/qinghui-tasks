@@ -5,31 +5,18 @@
 import 'package:markdown/markdown.dart' as md;
 
 import 'external_url.dart';
-import 'generated/qh_control_policy.dart';
 
 typedef _Block = Map<String, dynamic>;
 
-/// A source span excluding its final newline, suitable for an atomic edit.
+/// Source offsets in UTF-16 excluding the final newline.
 typedef NoteRange = ({int start, int end});
-
-/// A complete flat Markdown checklist, never a partial nested list.
-typedef NoteConversion = ({
-  NoteRange range,
-  List<({String title, bool checked})> rows,
-});
 
 /// Rendering and search projections. The original note remains authoritative.
 class TaskMarkdown {
-  const TaskMarkdown._(
-    this.blocks,
-    this.visible,
-    this.placement,
-    this.conversions,
-  );
+  const TaskMarkdown._(this.blocks, this.visible, this.placement);
   final List<Map<String, dynamic>> blocks;
   final String visible;
   final NoteRange? placement;
-  final List<NoteConversion> conversions;
   static const marker = '{{checklist}}';
 
   static TaskMarkdown parse(String source) {
@@ -44,7 +31,6 @@ class TaskMarkdown {
       ],
       source,
       null,
-      const [],
     );
     if (source.length > 65536 || source.isEmpty) return plain();
     try {
@@ -80,7 +66,6 @@ class _NoteParser {
   final String source;
   final positions = Map<md.Line, int>.identity();
   final ranges = Map<md.Node, NoteRange>.identity();
-  final candidates = <NoteConversion>[];
   NoteRange? marker;
   int budget = 4096;
 
@@ -119,17 +104,16 @@ class _NoteParser {
     var searchFrom = 0;
     for (final node in nodes) {
       final span = ranges[node];
-      if (span != null && node is md.Element) {
-        final raw = source.substring(span.start, span.end);
-        if (node.tag == 'p' &&
-            marker == null &&
-            raw.trim() == TaskMarkdown.marker) {
-          marker = span;
-          searchFrom = span.end;
-          blocks.add({'kind': 'checklist'});
-          continue;
-        }
-        if (node.tag == 'ul') _candidate(raw, span, node.children!.length);
+      if (span != null &&
+          node is md.Element &&
+          node.tag == 'p' &&
+          marker == null &&
+          source.substring(span.start, span.end).trim() ==
+              TaskMarkdown.marker) {
+        marker = span;
+        searchFrom = span.end;
+        blocks.add({'kind': 'checklist'});
+        continue;
       }
       final block = _block(node, 0);
       final text = _text(node);
@@ -145,7 +129,7 @@ class _NoteParser {
       visible.add(text);
     }
     if (blocks.isEmpty) throw const FormatException();
-    return TaskMarkdown._(blocks, visible.join('\n'), marker, candidates);
+    return TaskMarkdown._(blocks, visible.join('\n'), marker);
   }
 
   void record(md.Line first, md.BlockParser parser, md.Node? node) {
@@ -159,26 +143,6 @@ class _NoteParser {
       end--;
     }
     ranges[node] = (start: start, end: end);
-  }
-
-  void _candidate(String raw, NoteRange range, int topLevelCount) {
-    final rows = <({String title, bool checked})>[];
-    final row = RegExp(r'^ {0,3}[-+*][ \t]+\[([ xX])\][ \t]+(.+)$');
-    for (final line in raw.split(RegExp(r'\r\n?|\n'))) {
-      final match = row.firstMatch(line);
-      if (match == null) return;
-      final title = match[2]!.trim();
-      if (title.isEmpty ||
-          title.length > QhControlPolicy.agentMaxChecklistTitle ||
-          rows.length >= QhControlPolicy.agentMaxChecklistItems) {
-        return;
-      }
-      rows.add((title: title, checked: match[1] != ' '));
-    }
-    // Indented lines can look like bullets but belong to a parent item.
-    if (rows.isNotEmpty && rows.length == topLevelCount) {
-      candidates.add((range: range, rows: rows));
-    }
   }
 
   String _text(md.Node node) {

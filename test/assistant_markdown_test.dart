@@ -7,6 +7,32 @@ import 'package:qinghui_tasks/domain/models/agent.dart';
 import 'package:qinghui_tasks/features/assistant/assistant_markdown.dart';
 
 void main() {
+  testWidgets(
+    'message cards retain selectable code when body taps are handled elsewhere',
+    (tester) async {
+      const doc = AgentMarkdownDocument(
+        id: 'code',
+        blocks: [
+          {'kind': 'code', 'text': 'print(1)'},
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: QhTheme.light(),
+          home: const Scaffold(
+            body: AgentMarkdownBody(
+              document: doc,
+              fallbackText: '',
+              selectable: false,
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(SelectableText), findsOneWidget);
+      expect(find.byTooltip('复制代码'), findsOneWidget);
+    },
+  );
+
   testWidgets('renders assistant markdown AST blocks with theme typography', (
     tester,
   ) async {

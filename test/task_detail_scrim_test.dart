@@ -85,6 +85,41 @@ double _scrimAlpha(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('直接编辑：面板展开不反复构建描述，键盘先到也不挤掉保存', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await _openDetail(tester);
+    await tester.tap(find.text('添加描述'));
+    await tester.pump();
+    final field = find.byKey(const ValueKey('task-editor-note'));
+    final initial = tester.widget<TextField>(field);
+    // Allow the focus notification to settle without advancing the animation.
+    // The same notification also occurs when there is no keyboard.
+    await tester.pump();
+    final original = tester.widget<TextField>(field);
+    expect(original.controller, same(initial.controller));
+    expect(original.focusNode, same(initial.focusNode));
+    expect(original.focusNode!.hasFocus, isTrue);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<TextField>(field), same(original));
+    expect(
+      tester.getBottomLeft(find.byKey(const ValueKey('task-editor-save'))).dy,
+      lessThanOrEqualTo(544),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.widget<TextField>(field), same(original));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpAndSettle();
+    expect(original.focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets(
     'Markdown rich reading places real items between sections at 200%',
     (tester) async {
@@ -119,82 +154,120 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Markdown cancel preserves text and changed drafts cannot undo stale conversions',
-    (tester) async {
-      await _openDetail(tester, draft: true);
-      final field = find.byKey(const ValueKey('task-editor-note'));
-      const raw = '- [ ] 取件';
-      await tester.enterText(field, raw);
-      await tester.pumpAndSettle();
-      final convert = find.byKey(const ValueKey('markdown-convert'));
-      await tester.tap(convert);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('取消'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(field).controller!.text, raw);
-      expect(find.byType(Checkbox), findsNothing);
-      await tester.tap(convert);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确认转换'));
-      await tester.pumpAndSettle();
-      await tester.enterText(field, '新说明');
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('撤销格式或转换'), findsNothing);
-      expect(find.byType(Checkbox), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'Markdown list conversion is explicit and undo restores its source',
-    (tester) async {
-      const raw = '- [x] 订票\n- [ ] 出发';
-      await _openDetail(tester, draft: true);
-      final field = find.byKey(const ValueKey('task-editor-note'));
-      await tester.enterText(field, raw);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('markdown-convert')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('markdown-convert')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确认转换'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(field).controller!.text, '{{checklist}}');
-      expect(
-        tester.widgetList<Checkbox>(find.byType(Checkbox)).map((e) => e.value),
-        [true, false],
-      );
-      await tester.tap(find.byTooltip('撤销格式或转换'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(field).controller!.text, raw);
-      expect(find.byType(Checkbox), findsNothing);
-      await tester.tap(find.byTooltip('重做格式或转换'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Checkbox), findsNWidgets(2));
-    },
-  );
-
-  testWidgets('Markdown detail opens source and previews unsaved formatting', (
-    tester,
-  ) async {
+  testWidgets('直接编辑：含链接的描述不显示编辑按钮，点击正文保留原文', (tester) async {
+    const note = '明天**开会**\n\n[议程](https://example.org)';
     await _openDetail(
       tester,
-      taskDraft: const TaskDraft(title: '出差', note: '## 行程\n\n明天**开会**'),
+      taskDraft: const TaskDraft(title: '例会', note: note),
     );
-    expect(find.text('明天开会', findRichText: true), findsOneWidget);
+    expect(find.text('编辑描述'), findsNothing);
+    expect(find.text('议程', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('明天开会', findRichText: true));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('task-editor-note')),
+    );
+    expect(field.controller!.text, note);
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(field.controller!.selection.start, inInclusiveRange(0, 8));
+  });
+
+  testWidgets('直接编辑：手写勾选列表不出现工具栏，也不改变已有待办', (tester) async {
+    await _openDetail(
+      tester,
+      taskDraft: const TaskDraft(
+        title: '出行',
+        note: '订票',
+        checklistItems: [
+          TaskChecklistItem(id: 'step', title: '出发', completed: true),
+        ],
+      ),
+    );
+    await tester.tap(find.text('订票', findRichText: true));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('task-editor-note'));
+    const raw = '- [x] 订票\n- [ ] 出发';
+    await tester.enterText(field, raw);
+    await tester.pumpAndSettle();
+    for (final label in [
+      '编辑描述',
+      '预览',
+      '粗体',
+      '斜体',
+      '删除线',
+      '标题',
+      '无序列表',
+      '有序列表',
+      '引用',
+      '行内代码',
+      '代码块',
+      '链接',
+      '待办位置',
+    ]) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+    expect(find.byKey(const ValueKey('markdown-convert')), findsNothing);
+    expect(find.byTooltip('撤销格式或转换'), findsNothing);
+    expect(find.byTooltip('重做格式或转换'), findsNothing);
+    expect(tester.widget<TextField>(field).controller!.text, raw);
+    expect(find.byKey(const ValueKey('editor-checklist-step')), findsOneWidget);
+    expect(
+      tester
+          .widgetList<Checkbox>(find.byType(Checkbox))
+          .where((c) => c.value == true),
+      hasLength(1),
+    );
+    for (final label in ['添加待办', '日期与时间', '选择标签']) {
+      expect(find.byTooltip(label), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('task-editor-save')), findsOneWidget);
+  });
+
+  testWidgets('直接编辑：代码正文可直接进入编辑，无需额外按钮', (tester) async {
+    const raw = '```\nprint(42)\n```';
+    await _openDetail(
+      tester,
+      taskDraft: const TaskDraft(title: '代码', note: raw),
+    );
+    expect(find.text('编辑描述'), findsNothing);
+    await tester.tap(find.text('print(42)', findRichText: true));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('task-editor-note')),
+    );
+    expect(field.controller!.text, raw);
+    expect(field.focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('直接编辑：键盘往返只调整可用高度，输入区和底部操作保持稳定', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await _openDetail(
+      tester,
+      taskDraft: const TaskDraft(title: '出差', note: '明天**开会**'),
+    );
     await tester.tap(find.text('明天开会', findRichText: true));
     await tester.pumpAndSettle();
     final field = find.byKey(const ValueKey('task-editor-note'));
-    expect(
-      tester.widget<TextField>(field).controller!.text,
-      contains('**开会**'),
-    );
+    final save = find.byKey(const ValueKey('task-editor-save'));
     await tester.enterText(field, '草稿**内容**');
-    await tester.tap(find.text('预览'));
     await tester.pumpAndSettle();
-    expect(find.text('草稿内容', findRichText: true), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(field).controller!.text, '草稿**内容**');
+    final original = tester.widget<TextField>(field);
+    final start = tester.getBottomLeft(save).dy;
+    var changes = 0;
+    for (final inset in <double>[40, 110, 200, 300, 240, 150, 60, 0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!identical(original, tester.widget<TextField>(field))) changes++;
+      expect(tester.getBottomLeft(save).dy, closeTo(start - inset, 0.5));
+      expect(tester.widget<TextField>(field).controller!.text, '草稿**内容**');
+      expect(original.focusNode!.hasFocus, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+    expect(changes, 0, reason: '键盘升降不应重新创建输入控件');
   });
 
   testWidgets(

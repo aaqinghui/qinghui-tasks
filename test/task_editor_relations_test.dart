@@ -83,6 +83,41 @@ Future<void> _switchProject(WidgetTester tester, {bool header = false}) async {
 }
 
 void main() {
+  testWidgets('直接编辑：单次备注没有格式栏，只保存本次 Markdown 原文', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repository = TaskRepository(db);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '例会',
+        note: '系列说明',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+    await _openEditor(tester, db, series.id, occurrenceDate: isoDate(today));
+    final field = find.widgetWithText(TextField, '本次备注');
+    await tester.enterText(field, '**临时**安排  \n');
+    await tester.pumpAndSettle();
+    expect(find.text('预览'), findsNothing);
+    expect(find.text('粗体'), findsNothing);
+    final save = find.text('保存本次修改');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final stored = repository.findById(series.id)!;
+    expect(stored.note, '系列说明');
+    expect(
+      RecurrenceProjector.projectRange(
+        [stored],
+        start: today,
+        end: today,
+      ).single.note,
+      '**临时**安排  \n',
+    );
+  });
+
   testWidgets('截止日草稿与安排日期独立，取消保留原值', (tester) async {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);
