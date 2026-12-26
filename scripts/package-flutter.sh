@@ -467,5 +467,5 @@ fi
 if [[ -n "$harmony_path" ]]; then
   printf 'HarmonyOS HAP：%s\nSHA-256：%s\n' "$harmony_path" "$harmony_hash"
   printf '\n鸿蒙安装：\n  HDC_BIN="%s/default/openharmony/toolchains/hdc" \\\n' "$DEVECO_SDK_HOME"
-  printf '    "%s/harmony/scripts/install-device-hap.sh" "%s"\n' "$HOME/code/qinghui-tasks" "$harmony_path"
+  printf '    "%s/scripts/install-device-hap.sh" "%s"\n' "$QH_REPO" "$harmony_path"
 fi

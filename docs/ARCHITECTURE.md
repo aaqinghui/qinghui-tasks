@@ -68,3 +68,7 @@ lib/
 - 助手运行包由本仓 `tools/agent-runtime/` 本地构建（`scripts/fetch-agent-runtime.sh`），不再从旧原生仓库拉取产物。
 - M1 先直接使用 `sqlite3` 2.9.x 与 `sqlite3_flutter_libs` 0.5.42，保留真实 SQLite 的事务和查询语义。当前官方 Flutter 3.50 的 analyzer 14 与 Drift 2.31 的生成器约束冲突，而 Drift 2.36 又切到鸿蒙尚不适配的 sqlite3 3.x；因此不用 ORM 代码生成，自行维护范围很小的 SQL 和迁移。见 [ADR 0001](adr/0001-direct-sqlite.md)。不得因 pub 默认更新而无意切到 native-assets 3.x。
 - 关键原生能力放在内部接口后，适配器可替换。Material 3 和成熟组件库是默认 UI 基础。
+
+## 统一仓库与网络边界
+
+Flutter、[独立 CLI](../tools/qinghui-cli/README.md) 通过同一套 [HTTP API](API.md) 访问 Go 服务。CLI 不读取手机 SQLite。React 控制台由服务端嵌入，`/device` 用于 CLI 授权，管理会话与用户会话隔离。服务端和管理后台可独立于客户端部署。文件夹协议设计与验收条件见[实施文档](UNIFIED_REPO_MIGRATION_IMPLEMENTATION.md)，实际启用范围以[迁移状态](MIGRATION_STATUS.md)为准。

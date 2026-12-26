@@ -1,22 +1,22 @@
 # 清辉清单统一仓库迁移与文件夹跨端同步 PRD
 
-- 状态：待评审
+- 状态：文档复审通过，按仓库整合与文件夹协议分别验收
 - 日期：2026-12-27
 - 产品仓库：`aaqinghui/qinghui-tasks`（唯一产品仓库）
-- Flutter 代码基线：`qinghui-task` 的 `main`，提交 `5fa87fe5`，版本 `1.11.0+59`
+- Flutter 代码基线：`qinghui-task` 的 `main`，提交 `bbdced60`，版本 `1.11.0+59`
 - 旧仓库基线：本地 `qinghui-tasks` 的 `main`，提交 `b8104e03`；GitHub `origin/main` 为 `10f2e952`
 - 实施文档：[统一仓库迁移与文件夹同步实施文档](UNIFIED_REPO_MIGRATION_IMPLEMENTATION.md)
-- 约束：本阶段只产出方案文档；未经主人当轮明确授权，不推送、不合并、不切 `main`、不改 GitHub 设置
+- 约束：仅整合已确认模块；不部署、不发版、不改 GitHub 保护规则
 
 本文定义迁移后的产品边界、已确认决策、文件夹跨端同步行为与验收口径。目录结构、接口字段、逐文件改动和实施顺序见实施文档。
 
 ## 1. 背景与现状
 
-清辉清单已经全面切到 Flutter。当前存在两个仓库：
+清辉清单已经全面切到 Flutter。调研时存在两个仓库：
 
 | 仓库 | 位置与基线 | 内容 |
 | --- | --- | --- |
-| Flutter 客户端仓库（本地检出名 `qinghui-task`） | `main` `5fa87fe5`，182 个提交，暂无远端 | Android/iOS/鸿蒙共享的 Dart 客户端、Flutter 平台工程、`tools/agent-runtime/`、设计契约、测试与迁移文档 |
+| Flutter 客户端仓库（本地检出名 `qinghui-task`） | `main` `bbdced60`，182 个提交，暂无远端 | Android/iOS/鸿蒙共享的 Dart 客户端、Flutter 平台工程、`tools/agent-runtime/`、设计契约、测试与迁移文档 |
 | 旧产品仓库（本地检出名 `qinghui-tasks`） | 本地 `main` `b8104e03`，1,379 个提交 | Go 服务端、React 管理后台、独立 `qinghui` CLI、对外 AI Skill、同步契约测试、部署/发布文档，以及待归档的旧原生客户端 |
 
 旧仓库的关键现状：
@@ -36,7 +36,7 @@
 | 编号 | 决策 | 状态 |
 | --- | --- | --- |
 | D1 | 继续使用 `aaqinghui/qinghui-tasks` 作为唯一产品仓库；Flutter 成为仓库根客户端实现，服务端、管理后台、CLI、对外 Skill、部署与测试一起进入同一仓库 | 主人已确认：按推荐 |
-| D2 | 未合入的导入导出 / Markdown 契约分支如何处置 | 主人待定；本文给出建议，见 2.1 |
+| D2 | 未合入的导入导出 / Markdown 契约分支如何处置 | 按模块边界保留本地归档，不整包引入，见 2.1 |
 | D3 | Flutter 补齐文件夹跨端同步，不接受长期仅本地 | 主人已确认 |
 | D4 | 旧仓库与 Flutter 仓库以保留两侧提交历史的合并提交进入统一 `main` | 主人已确认 |
 
@@ -62,7 +62,7 @@
 ### 3.1 目标
 
 1. **单一仓库、单一主干**：`aaqinghui/qinghui-tasks` 的 `main` 同时包含 Flutter 三端客户端、Go 服务端、React 管理后台、独立 CLI、对外 AI Skill、同步契约测试、部署与发布文档。
-2. **历史与发布不丢**：保留旧仓库完整提交历史、6 个已有 Release 及其资产、Issue #3；旧 `main` 的归档分支/tag 永久可达；不 force push。
+2. **历史与发布不丢**：保留旧仓库完整提交历史、6 个已有 Release 及其资产、Issue #3；旧 `main` 的归档分支 永久可达；不 force push。
 3. **模块可独立构建与测试**：迁移后服务端、CLI、管理后台、Agent Runtime、Flutter 客户端都能在统一仓库内按原路径构建与测试。
 4. **文件夹跨端同步**：Flutter 端的文件夹创建、改名、图标、父子层级、排序、折叠和删除，以及清单归属文件夹与排序，可在多台设备间离线后同步；冲突可见、可选择，不静默丢数据。
 5. **旧端兼容**：未升级的旧原生客户端和旧版服务端不因本次迁移出现数据损坏或同步中断。
@@ -151,12 +151,12 @@ qinghui-tasks/
 
 ### 6.1 结构与历史
 
-- 统一 `main` 的合并提交同时包含旧 `main`（`b8104e03` 或之后快进推送的提交）与 Flutter `main`（`5fa87fe5` 或评审时的最新基线）两个父提交。
-- PR 必须使用 **Create a merge commit** 合并（不得 squash 或 rebase），合并后验证两侧提交都在 `main` 祖先中。
-- 存在永久的旧原生归档 tag 与分支（例如 `legacy-native-1.11.0`、`archive/legacy-native-1.11.0`），指向 `b8104e03`；旧 Release、标签、Issue #3 保持不变且可访问。
+- 统一 `main` 的合并提交同时包含旧 `main`（`b8104e03` 或之后快进推送的提交）与 Flutter `main`（含评审文档的 `9fb01c28`）两个父提交。
+- 保留两侧父提交，若使用 PR 则选择 **Create a merge commit**（不得 squash 或 rebase），合并后验证两侧提交都在 `main` 祖先中。
+- 存在永久的旧原生归档分支（`archive/legacy-native-1.11.0`），指向 `b8104e03`；旧 Release、标签、Issue #3 保持不变且可访问。
 - 统一 `main` 根下不再有旧 `app/`、`harmony/`、旧 `ios/`、Gradle 根文件；`android/`、`ios/`、`ohos/` 是 Flutter 工程。
 - 旧仓库的 19 个本地领先提交已随统一合并保留，不依赖任何一台电脑的本地副本。
-- 未合入的 `server-contracts` / `fix/import-export-recovery` 分支已归档（远端分支或 git bundle），没有并入统一 `main`。
+- 未合入的 `server-contracts` / `fix/import-export-recovery` 分支已归档（独立本地归档分支），没有并入统一 `main`。
 
 ### 6.2 自动化与构建
 
@@ -198,7 +198,7 @@ qinghui-tasks/
 回滚：
 
 - 合并前：删除迁移分支即可，两个原仓库与全部 Release 不受影响。
-- 合并后：对合并提交做 `git revert -m 1 <merge>` 可回到旧 `main` 树，旧原生归档 tag/分支仍可取回；不重写 `main` 历史。
+- 合并后：对合并提交做 `git revert -m 2 <merge>` 可回到旧 `main` 树，旧原生归档分支仍可取回；不重写 `main` 历史。
 - 服务端：新列兼容旧二进制；如需回退，切回旧镜像即可，旧库无需降级列。
 - Flutter：若文件夹同步出现严重问题，可在后续版本关闭能力协商（不发送 `X-Qinghui-Capabilities` 或不使用 `projectFolder`），本地文件夹继续可用。
 

@@ -1,0 +1,522 @@
+# 清辉清单 HTTP API 设计
+
+- Base URL：`https://<host>/v1`
+- Content-Type：`application/json`
+- 鉴权：`Authorization: Bearer <session-token>`
+- 设备：`X-Device-Id: <stable-device-id>`
+- Schema：`X-Schema-Version: 1` 为保留请求头；当前客户端尚未强制发送。
+
+V1 是多用户 API。每个账号拥有独立工作区；除注册、登录和健康检查外，所有接口都必须
+携带登录会话，并且只能读写会话所属工作区的数据。工作区成员表为后续共享清单和邀请
+能力预留，当前每个用户只有一个自动创建的个人工作区。
+
+## 1. 错误格式
+
+```json
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "任务已在其他设备更新",
+    "requestId": "req_01J..."
+  }
+}
+```
+
+稳定错误码：
+
+当前实现会返回 `VALIDATION`、`UNAUTHORIZED`、`REGISTRATION_CLOSED`、`EMAIL_EXISTS`、
+`ACCOUNT_DISABLED`、`RATE_LIMITED`、`NOT_FOUND`、`CONFLICT`、`INVARIANT`、`UPSTREAM`、
+`INTERNAL`、`CSRF_INVALID`、`DEVICE_CODE_NOT_FOUND`、`DEVICE_CODE_APPROVED`、
+`DEVICE_CODE_CONSUMED`、`DEVICE_CODE_EXPIRED`、`TASK_PURGED`、`TASK_NOT_DELETED` 和
+`CATEGORY_IN_USE`。服务端同时返回 `X-Request-Id`，错误体中也包含 `requestId`。
+
+HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做逻辑判断。
+
+## 2. 认证
+
+### 注册
+
+`POST /auth/register`
+
+```json
+{
+  "email": "owner@example.com",
+  "password": "at-least-8-characters",
+  "displayName": "Owner",
+  "deviceName": "Pixel 9"
+}
+```
+
+首个注册用户接管现有默认工作区；之后注册的用户各自获得独立工作区。服务器配置
+`QINGHUI_ALLOW_REGISTRATION=false` 时，已有用户后不再允许自助注册。
+
+### 登录
+
+`POST /auth/login`
+
+```json
+{
+  "email": "owner@example.com",
+  "password": "at-least-8-characters",
+  "deviceName": "Pixel 9"
+}
+```
+
+注册和登录都返回：
+
+```json
+{
+  "token": "随机会话令牌，仅此一次返回",
+  "expiresAt": "2026-12-16T15:42:49Z",
+  "user": {
+    "id": "user_...",
+    "email": "owner@example.com",
+    "displayName": "Owner"
+  },
+  "workspace": {
+    "id": "ws_default",
+    "name": "Owner 的清辉清单",
+    "revision": 0
+  }
+}
+```
+
+服务器只保存令牌的 SHA-256 哈希。默认会话有效期为 30 天，可用
+`QINGHUI_SESSION_DAYS` 调整。密码使用 bcrypt cost 12 保存。
+
+### 会话
+
+除公开接口外，请求带：
+
+```bash
+Authorization: Bearer <session-token>
+```
+
+缺少、过期或已撤销的会话返回 401 `UNAUTHORIZED` 和 `WWW-Authenticate: Bearer`。
+客户端收到 401 后应清除本机会话；Android 会在下一次启动或刷新时清理旧账号本地数据。
+
+`GET /me` 返回当前用户、工作区、revision、scope 和会话到期时间：
+
+```json
+{
+  "userId": "user_...",
+  "email": "owner@example.com",
+  "displayName": "Owner",
+  "workspaceId": "ws_default",
+  "workspaceName": "Owner 的清辉清单",
+  "revision": 0,
+  "scopes": ["tasks:read", "tasks:write", "sync", "calendars:read"],
+  "session": {
+    "id": "session_...",
+    "expiresAt": "2026-12-16T15:42:49Z"
+  }
+}
+```
+
+### 退出和修改密码
+
+- `POST /auth/logout`：撤销当前会话，返回 204。
+- `POST /auth/change-password`：请求体为
+  `{"currentPassword":"...","newPassword":"..."}`，成功后撤销该用户的全部会话，
+  返回 204；客户端必须重新登录。
+
+登录失败按“邮箱 + 来源 IP”限流：5 分钟内最多 8 次失败，超过返回 429
+`RATE_LIMITED`。生产环境仍必须使用 TLS、反向代理限流，并保证日志不记录密码和令牌。
+
+### 设备授权登录
+
+CLI 首次登录使用设备授权，不需要在对话或命令行中传递密码：
+
+```text
+POST /v1/auth/device/start
+POST /v1/auth/device/approve
+POST /v1/auth/device/token
+GET  /device
+```
+
+`start` 返回高熵 `deviceCode`、面向用户的 `userCode` 和一次性
+`verificationUri`；`deviceCode` 只由 CLI 保存在本地。用户在 `/device` 登录成功后
+即批准设备，CLI 轮询 `token` 获取普通会话令牌，令牌只返回一次。
+
+设备码默认 10 分钟过期、单次消费。`approve` 和 `token` 都限流；数据库只保存
+HMAC 后的设备码和用户码。
+
+## 3. CRUD
+
+下面所有路径都相对于 `/v1`，并自动绑定当前会话的工作区。跨工作区访问按不存在处理，
+返回 404，避免泄露其他账号的资源是否存在。
+
+### 任务
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/tasks` | `projectId`, `categoryId`, `from`, `to`, `completed`, `q`, `limit` |
+| GET | `/tasks/{id}` | 单任务详情 |
+| POST | `/tasks` | 新建 |
+| PATCH | `/tasks/{id}` | 部分更新，必须带 `version` |
+| POST | `/tasks/{id}/complete` | 必须带 `version`，更新完成状态 |
+| POST | `/tasks/{id}/move` | 必须带 `version`，更新清单 |
+| POST | `/tasks/{id}/restore` | 恢复最近删除；`version` 可选 |
+| POST | `/tasks/{id}/purge` | 彻底删除最近删除；`version` 可选 |
+| DELETE | `/tasks/{id}` | 软删，保留 tombstone |
+
+创建请求示例：
+
+```json
+{
+  "title": "交周报",
+  "note": "汇总本周进度",
+  "projectId": "work",
+  "categoryId": "office",
+  "priority": "high",
+  "pinned": true,
+  "dueDate": "2026-11-14",
+  "dueTime": "15:00",
+  "timezone": "Asia/Shanghai",
+  "reminderTimes": ["14:30"],
+  "tagIds": ["weekly"]
+}
+```
+
+服务端生成 `id`、`version=1`、`revision`。客户端可用
+`Idempotency-Key` 或 `mutationId` 防止重复创建。
+
+任务 DTO 的 `sortOrder` 是清单内的手动顺序。新建时默认值为 0，移动至另一清单时默认回到
+0。一次写入同时指定新清单和有效顺序时，新值适用于目标清单。`PATCH /tasks/{id}`
+可显式写入 0。比较规则和备份映射见 `docs/reference/legacy/DATA_MODEL.md` 的“清单内手动排序”。
+
+任务 DTO 同时返回 `deletedAt` 和 `purgedAt`。`deletedAt` 非空表示进入最近删除；
+`purgedAt` 非空表示用户已从最近删除中移除或保留期到期，任务记录仍保留。同步删除
+mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤销“从最近删除移除”。
+旧服务端不返回 `purgedAt` 时，客户端把本地隐藏状态视为本机兼容状态，不因字段缺失
+永久保持 dirty；新服务端会将该状态同步到同一工作区的其他设备。
+独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](reference/legacy/adr/0002-personal-planning.md)。
+
+#### 最近删除、恢复和彻底删除
+
+- `GET /tasks?deleted=true` 只返回已软删除且未彻底移除的任务（`deletedAt` 非空、
+  `purgedAt` 为空），按 `updatedAt` 倒序。普通列表仍只返回未删除任务。
+- `GET /tasks/{id}?includeDeleted=true` 可读取单个已软删除任务；不带该参数时返回 404。
+- `POST /tasks/{id}/restore` 把任务从最近删除移回普通列表，保留检查项、提醒和父任务关系。
+  请求体可为空或 `{"version":3}`；版本不匹配返回 409 `CONFLICT`。已恢复的任务再次调用
+  返回 200 和当前任务，不增加版本。已彻底删除的任务返回 409 `TASK_PURGED`。
+- `POST /tasks/{id}/purge` 把已软删除任务标记为彻底删除（`purgedAt` 非空）。请求体可为空
+  或带 `version`。已彻底删除的任务再次调用返回 200，不增加版本。未软删的任务返回
+  409 `TASK_NOT_DELETED`。
+- 两个接口都绑定当前会话工作区；跨工作区任务按不存在返回 404。成功回执与其它任务写操作
+  一致：`{"task": { ... }, "revision": 7}`。
+
+### 元数据
+
+| 方法 | 路径 |
+| --- | --- |
+| GET | `/metadata` | 读取项目、分类、文件夹、看板列和筛选器 |
+| POST | `/filters/sync` | 按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态 |
+| POST | `/projects` | 用客户端稳定 ID 创建个人清单，可无任务 |
+| PATCH | `/projects/{id}` | 按清单版本更新名称、颜色和归档状态 |
+
+空清单创建和改名是 A4 服务端契约，客户端管理页在下一批接入。文件夹、分类、标签及看板列由
+`/metadata` 读取，命名筛选器沿用独立同步入口。旧端创建任务时仍可按 `projectId/tagIds/tagNames` 补齐项目及标签。
+
+#### 空清单的创建和改名
+
+两条写接口均使用登录会话的工作区。客户端在首次本地编辑时生成稳定的清单 ID 和 `mutationId`，记录编辑时间（epoch 毫秒）和基版本，重试沿用原命令。下例将一份空清单从“读书”改名为“阅读计划”。
+
+```json
+{"id":"list_123","name":"读书","color":"#123456","archived":false,"mutationId":"project-create-001","baseVersion":0,"updatedAt":1790000000000,"updatedBy":"device-A"}
+```
+
+```json
+{"name":"阅读计划","color":"#654321","archived":true,"mutationId":"project-rename-002","baseVersion":1,"updatedAt":1790000001000,"updatedBy":"device-A"}
+```
+
+- 创建时提供 `id` 和基版本 0，成功返回 201。更新的 ID 在路径中，基版本必须等于当前正版本，成功返回 200。`name` 去首尾空白后为 1–120 个字符；`color` 可选，使用 `#RRGGBB` 或 `#RRGGBBAA`；`archived` 可选；ID 为 1–64 个字符，不含斜杠、控制字符或单独的路径点段。`mutationId` 为 8–128 字节。设备来源可通过 `updatedBy` 或 `X-Device-Id` 指定。
+- 省略 `color` 或 `archived` 的旧客户端保持服务端当前值；新建时分别默认 `#4772FA` 和 `false`。
+- 两种回执均为 `{"revision":7,"project":{"id":"list_123","name":"阅读计划","color":"#654321","archived":true,"version":2,"modifiedAt":1790000001000}}`，其中 `modifiedAt` 来自服务端。相同工作区、相同幂等键和同一操作意图返回首次状态码与回执；复用键更换目标、名称、颜色、归档状态或基版本返回 409 `MUTATION_REUSED`。
+- 同 ID 再创建或旧版本更新返回 409 `CONFLICT`，附当前清单快照。名称、颜色和归档状态都相同且基版本正确时保留版本与 revision。普通清单缺失或已删除返回 404 `NOT_FOUND`，收集箱 `inbox` 保留系统名称。
+- 有效写入在同一事务更新清单、工作区 revision、变更日志及回执。空清单出现在 `GET /metadata` 的 `projects`。新客户端可在 `POST /sync/pull` 传 `"includeProjects":true`，按同一游标收到 `entityType:"project"`、`operation:"upsert"` 的完整展示快照。旧同步快照缺少颜色或归档字段时，服务端以当前清单值补齐。默认拉取沿用旧端任务流。首次从旧版升级应先获取元数据快照，再以其 revision 接续清单变更；保留原有任务拉取进度。
+
+### 查询
+
+`GET /tasks?from=2026-11-01&to=2026-11-30&completed=false`
+返回原始任务列表 `{ "tasks": [...] }`。服务端当前不生成 occurrence；
+Android 客户端在本地根据 `repeat` 规则做日期投影。需要跨端 occurrence 的
+查询接口仍是后续扩展。
+
+## 4. 增量同步
+
+### POST `/sync/pull`
+
+```json
+{
+  "sinceRevision": 41,
+  "deviceId": "android_..."
+}
+```
+
+```json
+{
+  "revision": 44,
+  "changes": [
+    {
+      "revision": 42,
+      "entityType": "task",
+      "entityId": "task_01",
+      "operation": "upsert",
+      "entity": { "...": "Task DTO" }
+    }
+  ],
+  "hasMore": false
+}
+```
+
+`sinceRevision=0` 返回当前可用的变更页；响应大小有上限，`hasMore=true`
+时客户端使用最新 revision 继续拉取。`nextCursor` 字段保留，但当前不是必需的
+第二套游标协议。
+
+任务拉取遇到本机同时编辑、存储失败或不完整的响应时，两端保留本地编辑并报告同步失败，下次从上一个成功页重读。返回或取消不跳过未处理的页。游标仅在整页成功后保存，已落库的变更可按版本重放。任务流的 revision 允许因其他实体而跳号，页内严格递增且不超过页末 revision，空末页也可前进。禁止回退或在 hasMore 为真时原地循环。任务快照须有正版本，实体 ID 与外层一致。旧删除记录可仅含版本和删除信息，未见过的无标题墓碑无需生成空任务。此约束不改变 S3 备份或 organizer 游标。
+
+### POST `/sync/push`
+
+```json
+{
+  "baseRevision": 44,
+  "deviceId": "android_...",
+  "mutations": [
+    {
+      "mutationId": "01J...",
+      "entityType": "task",
+      "entityId": "task_01",
+      "op": "upsert",
+      "baseVersion": 3,
+      "entity": { "...": "Task DTO", "version": 4, "updatedBy": "android_..." }
+    }
+  ]
+}
+```
+
+成功：
+
+```json
+{
+  "revision": 45,
+  "accepted": ["01J..."],
+  "duplicates": [],
+  "conflicts": []
+}
+```
+
+冲突 409：
+
+```json
+{
+  "error": { "code": "CONFLICT", "message": "部分实体存在更新" },
+  "revision": 45,
+  "conflicts": [
+    { "mutationId": "01J...", "entityType": "task", "entityId": "task_01", "serverEntity": {} }
+  ]
+}
+```
+
+规则：
+
+- 同一 `mutationId` 重试返回第一次结果，不重复写入。
+- `baseVersion` 不等于服务端实体 `version` 时返回冲突。
+- 冲突为 409，响应同时包含当前 `revision` 和 `conflicts[]`；当前实现单事务遇到
+  第一个冲突即停止，因此数组长度为 1，`serverEntity` 使用与 push/pull 相同的
+  Task DTO。客户端应保留本地 dirty 数据，并按返回 revision 重新 pull 后再合并；
+  不要依赖错误 message 判断冲突类型。
+- 服务端在单事务中写实体、oplog、mutation receipt 和 workspace revision。
+- 支持手动排序的客户端在 upsert 的 `entity` 中发送 `sortOrder` 和 `sortOrderExplicit: true`。
+  旧 Android 即使只改标题也会发送零。收到缺少该标记或标记为 false 的零时，同一清单内
+  保留原顺序，清单改变时采用目标清单的默认值。非零顺序仍直接生效。`sortOrderExplicit`
+  只用于说明本次写入意图。push 回执、pull 和冲突快照中的正式字段都是 `sortOrder`。
+- 删除写 tombstone，`entity.version` 递增。删除 mutation 可带
+  `entity.purgedAt`；非空时要求任务已处于删除状态，`null` 表示回到最近删除可见。
+- sync push 的 `updatedBy` 优先取请求体 `deviceId`，其次 `X-Device-Id`；
+  两者都为空时写 `unknown`，设备 ID 最长 64 字节。
+
+`baseRevision` 当前只作为请求元数据，不参与冲突判定，也不构成 workspace revision
+乐观锁；冲突按每个 mutation 的 `baseVersion` 校验。批内遇到第一个冲突时整个事务
+回滚，后续 mutation 需要客户端重新 pull 后再重放。
+
+## 5. Agent 命令
+
+### POST `/agent/commands`
+
+面向 CLI/Skill 的稳定入口，只接受自然语言文本；结构化创建走 `POST /v1/tasks`：
+
+```json
+{
+  "text": "明天下午三点交周报 #工作 !高",
+  "timezone": "Asia/Shanghai",
+  "dryRun": false
+}
+```
+
+```json
+{
+  "command": "create_task",
+  "confirmation": "已创建：明天 15:00 交周报",
+  "task": { "id": "task_01", "...": "..." },
+  "replayed": false,
+  "warnings": []
+}
+```
+
+同一 `Idempotency-Key` 重放时返回原任务，`replayed` 为 `true`，确认文案为
+`已存在：...`；调用方不能再创建一条。
+
+同一命令当前只接受 `text`、`timezone`、`dryRun`、`idempotencyKey`。结构化创建请使用
+`POST /v1/tasks`；不要把 `title`、`dueDate`、`priority` 等结构化字段发给本端点，服务端不会读取它们。
+
+`POST /v1/tasks` 接受可选的 `createdAt`。合法 RFC3339 时间写入任务创建时间；缺失或无法解析
+时回退服务端当前时间。回执 `task.createdAt` 始终返回最终保存值，客户端据此校正本地时间。
+
+## 6. 运维端点
+
+- `GET /health`：仅返回 `{ "status": "ok" }`，不泄露版本/数据库信息。
+- `GET /v1/me`：需鉴权，返回用户、工作区、revision 和会话到期时间。
+
+## 6.1 管理后台 API
+
+管理后台与业务 API 共用 Go 服务和数据库，但使用独立的 HttpOnly 管理 Cookie
+`qh_admin_session`。除登录外，管理接口要求管理员会话；非 GET 写请求还需要
+`X-CSRF-Token`。
+
+```text
+POST /admin/api/v1/auth/login
+GET  /admin/api/v1/auth/session
+POST /admin/api/v1/auth/logout
+GET  /admin/api/v1/overview?from=YYYY-MM-DD&to=YYYY-MM-DD
+GET  /admin/api/v1/users?query=&status=&role=&page=&pageSize=
+GET  /admin/api/v1/users/{id}
+GET  /admin/api/v1/cli-invocations?from=&to=&userId=&deviceId=&command=&status=&errorCode=&page=&pageSize=
+GET  /admin/api/v1/meta/filters
+```
+
+`overview` 的日期范围最多 90 天；分页默认 `1/20`，最大 `100`。普通用户返回 403。
+
+### CLI 观测请求头
+
+CLI 请求带稳定元数据：
+
+```text
+X-Qinghui-Client: cli
+X-Qinghui-Version: 0.3.1
+X-Qinghui-Command: task.add
+X-Request-Id: req_...
+X-Device-Id: feishu-agent-prod
+```
+
+服务端将调用元数据写入 `audit_events`，但不保存任务正文、备注、请求体、查询串、
+密码、token、Cookie 或原始 IP。审计默认保留 30 天。
+
+## 7. 外部日历订阅
+
+外部日历由服务器连接，客户端不直接访问 CalDAV/ICS，也不在本地解析 RRULE。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/external-calendars` | 列出订阅与日历 |
+| POST | `/external-calendars` | 新增 ICS/WebCal 或 CalDAV 订阅 |
+| PATCH | `/external-calendars/{id}` | 修改名称、地址、凭据、颜色或启用状态 |
+| DELETE | `/external-calendars/{id}` | 删除订阅与缓存 |
+| POST | `/external-calendars/{id}/refresh` | 立即刷新 |
+| PATCH | `/external-calendars/{id}/calendars/{calendarID}` | 修改子日历名称、颜色或可见性 |
+| GET | `/external-events?from=YYYY-MM-DD&to=YYYY-MM-DD` | 返回窗口内展开后的只读日程 |
+
+`PATCH /external-calendars/{id}` 带 `color` 时，订阅色成为该来源的显示色覆盖值：
+服务器同步同一事务更新订阅下的子日历颜色，`/external-events` 立即使用该颜色；
+后续刷新继续以订阅色覆盖上游日历声明的颜色。`color` 必须为 `#RRGGBB`，
+非法值回退默认色。客户端随后重新拉取当前窗口，不修改任务表。
+
+新增 ICS：
+
+```json
+{
+  "kind": "ics",
+  "name": "项目日历",
+  "url": "https://example.com/calendar.ics",
+  "username": "",
+  "password": "",
+  "color": "#5479D4",
+  "enabled": true
+}
+```
+
+新增 CalDAV：
+
+```json
+{
+  "kind": "caldav",
+  "name": "日历账户",
+  "url": "https://dav.example.com",
+  "username": "owner",
+  "password": "app-specific-password",
+  "color": "#5479D4",
+  "enabled": true
+}
+```
+
+响应中的密码永不为空值返回。服务器使用 `QINGHUI_SECRET_KEY` 派生 AES-GCM 密钥加密
+订阅 URL 和凭据；URL 只在已鉴权响应中解密，日志不记录凭据和日程正文。
+
+查询窗口最多 3660 天，返回字段：
+
+```json
+{
+  "events": [
+    {
+      "id": "evt_...@20261116T010000Z",
+      "subscriptionId": "sub_...",
+      "calendarId": "cal_...",
+      "calendarName": "项目日历",
+      "calendarColor": "#5479D4",
+      "uid": "meeting-1",
+      "title": "评审",
+      "description": "",
+      "location": "会议室 A",
+      "startDate": "2026-11-16",
+      "endDate": "2026-11-16",
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "allDay": false,
+      "timezone": "Asia/Shanghai",
+      "status": "confirmed",
+      "sourceName": "项目日历",
+      "recurring": true
+    }
+  ],
+  "from": "2026-11-01",
+  "to": "2026-11-30"
+}
+```
+
+外部日程是只读数据，不属于任务实体，不能通过任务更新、完成或删除接口修改。
+
+## 8. 兼容策略
+
+- URL 主版本升级才允许破坏性变更；新增字段向后兼容。
+- 客户端忽略未知字段，未知枚举值降级为默认并记录一次警告。
+- 旧客户端至少兼容一个大版本；弃用字段先标记，再发布移除版本。
+- 任何字段语义变化必须更新本文、客户端 DTO 和服务端迁移。
+
+### 分类同步能力协商
+
+`GET /v1/metadata` 的可选 `categoryWrites: true` 表示服务端支持 `PUT /v1/organizer/category/{id}`。请求沿用 organizer 的 `baseVersion`、`mutationId`、`updatedAt`、`updatedBy`，`data` 包含 `name`、`color`、`icon` 和 `deleted`。活动记录放在 `categories`，已删除记录放在可选 `categoryTombstones`，两组共用稳定 ID 与版本。客户端在账号工作区内合并；旧服务端仍能读取分类，未上传的改动留在本机。外观、字号和上次访问的主页作为本机偏好保留。删除分类时如果仍有未删除任务引用该分类，服务端返回 409 `CATEGORY_IN_USE`；已删除分类的幂等重放不受此限制。
+
+### 标签同步与删除
+
+`GET /v1/metadata` 的 `projects[].tags` 返回活动标签；`GET /v1/organizer/changes` 的 `kind: "tag"` 实体返回标签的稳定 ID、所属清单、名称、颜色、版本和可选 `deleted`。客户端删除标签时发送：
+
+```json
+{
+  "projectId": "inbox",
+  "name": "发票",
+  "color": "#123456",
+  "deleted": true
+}
+```
+
+服务端只写 tombstone 并递增版本，不物理清除；活动 metadata 不再返回该标签，任务读取也不会附带已删除标签。旧客户端省略 `deleted` 时按 `false` 处理。

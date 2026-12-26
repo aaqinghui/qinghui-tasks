@@ -23,13 +23,7 @@ License 2.0，许可原文保存在
 
 ## 清辉助手 Pi 运行时
 
-`assets/agent/index.html` 是由上游仓库
-`aaqinghui/qinghui-tasks` 固定提交
-`b98f06d6b63af9380f3cd0d1c95bae50ad01cd58` 的
-`app/src/main/assets/agent/index.html` 构建产物，已由 `scripts/fetch-agent-runtime.sh`
-按 SHA-256
-`550197de65835d730496a41237ab04b3930670394ff113fca340b3f3ee1a5731`
-锁定。该文件是公开的上游运行时源码包，不是个人数据或本机构建产物。
+应用内助手由仓内 `tools/agent-runtime/` 构建。运行 `scripts/fetch-agent-runtime.sh` 生成 `assets/agent/index.html`。
 
 打包内容包含（直接依赖，按上游构建版本）：
 
@@ -40,9 +34,26 @@ License 2.0，许可原文保存在
 - 其他随 `pi-ai` 打包的模型提供商 SDK 与传递依赖：按其各自许可证（MIT、BSD、
   Apache License 2.0 等）执行。
 
-完整依赖清单和许可证原文可在上游仓库
+完整依赖清单和许可证原文可在本仓库
 `tools/agent-runtime/package.json`、`tools/agent-runtime/package-lock.json` 及对应
 `node_modules` 中核对。对外分发前应重新生成完整第三方许可清单。
 
 发布 APK、IPA 或 HAP 前，发布者应使用固定版本的依赖许可工具生成完整清单，并随发布物
 保留上游要求的版权和许可文本。本文件不是法律意见，也不替代对各上游许可证原文的核对。
+
+## Go 与管理后台
+
+- Go 服务端、CLI 和测试工具的直接与间接依赖见各自的 `go.mod`、`go.sum`。
+- 管理后台的 JavaScript 依赖见 `web/admin/package.json` 和 `pnpm-lock.yaml`。
+
+发布二进制、APK、HAP 或容器镜像前，发布者应使用固定版本的依赖许可工具生成完整的
+第三方许可清单，并随发布物保留上游要求的版权和许可文本。例如，安装固定版本的
+`go-licenses` 后执行：
+
+```bash
+(cd server && go-licenses report ./...)
+(cd tools/qinghui-cli && go-licenses report ./...)
+(cd web/admin && pnpm licenses list)
+```
+
+本文件不是法律意见，也不替代对各上游许可证原文的核对。

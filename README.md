@@ -1,8 +1,19 @@
 # 清辉清单 Flutter
 
-本地优先的个人待办、日历与提醒应用。Android、iOS 与鸿蒙共享 Dart 业务和界面，SQLite 是设备上的事实源，现有自托管 Go 服务负责可选的多设备同步。
+本地优先的个人待办、日历与提醒应用。Android、iOS 与鸿蒙共享 Dart 业务和界面，SQLite 是设备上的事实源，[自托管 Go 服务](server/README.md)负责可选的多设备同步。
 
-这个仓库从 Android 端现行行为出发重写客户端。旧客户端继续可运行，Flutter 版使用独立应用身份、独立数据库和安装标识，不接管旧应用的数据库或系统登记。
+客户端统一使用 Flutter。旧原生版本和 [历史发布包](https://github.com/aaqinghui/qinghui-tasks/releases) 仍可查阅。切换源码不会升级已安装的应用。旧 Android 与 Flutter 使用相同包名，数据库不同，覆盖安装前请先备份并核验[数据交接](docs/HANDOFF.md)。
+
+## 产品与工具
+
+| 模块 | 入口 |
+| --- | --- |
+| 三端客户端 | [Flutter 架构](docs/ARCHITECTURE.md) · [交付状态](docs/MIGRATION_STATUS.md) |
+| 自托管与管理 | [Go 服务端](server/README.md) · [Docker Compose](server/docker-compose.yml) · [管理后台](docs/ADMIN_CONSOLE.md) |
+| 命令行与自动化 | [CLI 安装与设备登录](tools/qinghui-cli/README.md) · [外部 AI Skill](.agents/skills/qinghui-tasks/SKILL.md) |
+| 协议与验证 | [HTTP API](docs/API.md) · [同步契约](tools/testdata/sync-contract/v1.json) · [发布流程](docs/RELEASING.md) |
+
+运行 `flutter pub get --enforce-lockfile` 后，`./scripts/check.sh` 检查 Flutter 与助手运行包。安装 Go、Node 26 和 Python 3 后，`./scripts/check-all.sh` 增加后台构建、服务端和 CLI 测试，并通过临时 SQLite 与本地 HTTP 服务验证双向同步。可单独传入 `server`、`cli`、`admin` 或 `integration`。
 
 ## 当前阶段
 

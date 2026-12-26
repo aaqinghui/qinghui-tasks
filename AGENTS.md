@@ -58,3 +58,10 @@
 - Codex 项目配置位于 `.codex/config.toml`，启用内置 Dart/Flutter MCP（分析、测试、诊断、运行状态和 Widget 检查）。客户端通用配置位于 `.mcp.json`。
 - 项目技能位于 `.agents/skills/`。先读任务对应技能，不把所有规则重复加载。
 - 调研、旧原生历史资料与助手运行包说明见 [docs/AI_DEVELOPMENT.md](docs/AI_DEVELOPMENT.md)，助手架构见 [docs/ASSISTANT_ARCHITECTURE.md](docs/ASSISTANT_ARCHITECTURE.md)。使用 AI 生成测试和实现时，期望值来自固定契约或本仓现有行为，不让模型同时决定功能与验收标准。
+
+## 6. 服务端、CLI 与管理后台
+
+- 本仓库同时维护 Go 服务端、Web 管理后台与独立 CLI。旧原生代码保留在 `archive/legacy-native-1.11.0` 历史中。
+- 服务端改动运行 `./scripts/check-all.sh server`（含 Go test/vet、真实 HTTP 同步契约与日历夹具），CLI/外部 Skill 运行 `./scripts/check-all.sh cli`。
+- 管理后台使用 Node 26 和锁定的 pnpm，执行 `./scripts/check-all.sh admin`。嵌入文件只用于构建，不提交。修改跨模块接口后运行 `./scripts/check-all.sh`，部署相关改动另验 Docker 镜像。
+- 发布步骤见 [发布规范](docs/RELEASING.md)。不得在生产数据或常用账号上执行测试。

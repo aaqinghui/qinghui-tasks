@@ -1,3 +1,6 @@
+// End-to-end HTTP sync checks for two independent local SQLite replicas.
+// The optional CLI is built by the isolated Go integration fixture.
+// Never point the registration and mutation flow at a production account.
 import 'dart:convert';
 import 'dart:io';
 
@@ -53,6 +56,42 @@ Future<void> main(List<String> args) async {
       ),
     );
     await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    final cli = Platform.environment['QH_SMOKE_CLI'];
+    if (cli != null) {
+      if (Uri.parse(serverUrl).host != '127.0.0.1') {
+        throw StateError('CLI smoke requires the isolated loopback fixture');
+      }
+      Future<String> runCli(List<String> arguments) async {
+        final result = await Process.run(
+          cli,
+          [...arguments, '--json'],
+          includeParentEnvironment: false,
+          environment: {
+            'QINGHUI_API_URL': serverUrl,
+            'QINGHUI_SESSION_TOKEN': session.token,
+            'QINGHUI_DEVICE_ID': 'flutter-smoke-a',
+            'QINGHUI_CONFIG': Platform.environment['QINGHUI_CONFIG']!,
+          },
+        );
+        if (result.exitCode != 0) {
+          throw StateError('CLI ${arguments.take(2)} failed: ${result.stderr}');
+        }
+        return result.stdout as String;
+      }
+
+      final task = await runCli(['task', 'show', created.id]);
+      if (!task.contains(created.id) || !task.contains('Flutter 同步冒烟任务')) {
+        throw StateError('CLI failed to read the Flutter task');
+      }
+      await runCli(['task', 'add', '--title', 'CLI 双向校验']);
+      await _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+      if (databaseA.raw
+              .select("SELECT id FROM tasks WHERE title = 'CLI 双向校验'")
+              .length !=
+          1) {
+        throw StateError('Flutter did not receive exactly one CLI task');
+      }
+    }
     final echoed = deviceA.findById(created.id)!;
     if (echoed.dirty || echoed.title != 'Flutter 同步冒烟任务') {
       throw StateError('Device A did not apply its server echo');

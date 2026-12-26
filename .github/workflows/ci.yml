@@ -24,6 +24,9 @@ jobs:
           cache: true
       - name: Install locked dependencies
         run: flutter pub get --enforce-lockfile
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
       - name: Run repository gate
         run: ./scripts/check.sh
 
@@ -63,3 +66,49 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-debug.apk"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d -name '36.*' | sort -V | tail -1)"
           "$BUILD_TOOLS/aapt2" dump permissions "$APK" | tee /dev/stderr | grep -Fq 'android.permission.INTERNET'
+
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            tools/sync-contract-runner/go.sum
+            tools/external-calendar-e2e-server/go.sum
+      - run: ./scripts/check-all.sh server
+
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/qinghui-cli/go.mod
+          cache-dependency-path: tools/qinghui-cli/go.sum
+      - run: ./scripts/check-all.sh cli
+
+  admin-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            tools/qinghui-cli/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: ./scripts/check-all.sh admin
+      - run: ./scripts/check-all.sh integration
+      - run: docker build -t qinghui-tasks:verify .

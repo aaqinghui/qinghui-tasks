@@ -1,91 +1,28 @@
 # 清辉清单统一仓库迁移与文件夹跨端同步实施文档
 
-- 状态：待评审
+- 状态：仓库整合已实施，文件夹协议单独验收
 - 日期：2026-12-27
 - 产品需求：[统一仓库迁移与文件夹跨端同步 PRD](UNIFIED_REPO_MIGRATION_PRD.md)
-- Flutter 基线：`qinghui-task` 的 `main` `5fa87fe5`（官方 Flutter `3.50.3` / Dart `3.14.3`；鸿蒙 CPF `3.44.9+ohos-1.0.0`）
+- Flutter 基线：`qinghui-task` 的 `main` `bbdced60`（官方 Flutter `3.50.3` / Dart `3.14.3`；鸿蒙 CPF `3.44.9+ohos-1.0.0`）
 - 旧仓库基线：`qinghui-tasks` 的本地 `main` `b8104e03`；GitHub `origin/main` `10f2e952`
 - 本机工具实测：Go `1.27.4`、Node `26.13.1`、Python `3.9.6`；`pnpm` 当前不在 PATH，Node 26 也不提供 Corepack；装依赖用 `npm install -g pnpm@11.25.0`（与 Dockerfile 一致）或 `npx --yes pnpm@11.25.0`
-- 硬约束：本阶段只写文档；未经主人授权不推送、不建 tag、不改 `main`、不合并、不调整 GitHub 设置；不升级 Flutter/CPF 工具链
-
-本文是实现依据。合并仓库前先按本实施文档完成树迁移与全套校验；文件夹同步作为第二笔独立 PR，在统一仓库内实现并验收。
+- 执行范围：统一仓库、验证、关联原 GitHub 地址。发布安装包、升级线上服务、修改保护规则和清理旧工作树均不在范围内。
 
 ## 1. 方案摘要
 
-1. **Git 历史**：先把旧仓库本地领先的 19 个提交快进推到 GitHub，再给旧 `main` 打归档分支与 tag；把 Flutter 仓库作为不相关历史的第二父提交合入旧 `main`，树解析为统一仓库；不 force push、不绕分支保护。
+1. **Git 历史**：以脱敏后的 Flutter 分支为第一父，以旧仓库本地 `b8104e03` 为第二父，在独立工作树保留两个历史。旧仓库领先的 19 个提交随合并进入主线。
 2. **模块搬运**：Flutter 工程继续占仓库根；旧仓的 `server/`、`web/admin/`、`tools/qinghui-cli/`、`tools/sync-contract-runner/`、`.agents/skills/qinghui-tasks/`、部署与文档按原相对路径迁入；旧原生客户端与旧原生测试资产只留在归档分支。
 3. **统一验证**：Go 服务端、CLI、同步契约、管理后台、Agent Runtime 与 Flutter 全部可构建、可测试；CI 增加对应任务；本地保留 Flutter `./scripts/check.sh` 快速门禁并增加整套校验入口。
 4. **未合入导入导出分支**：不整包迁入，归档保存；只从 `fix/import-export-recovery` 手工移植文件夹同步协议切片（该改动被包在 40437fea 的大提交里，不能直接 cherry-pick）。
 5. **文件夹跨端同步**：服务端新增 `projectFolder` 组织器实体、`project` 的 `folderId`/`sort`、能力协商与 `/v1/metadata` 能力声明；Flutter 复用现有 `project_folders`、`projects.folder_dirty`、`organizer_outbox`、`sync_conflicts` 与既有项目合并代码，补入队、推送顺序、应用、冲突、补传与旧服务端降级。
 
-## 2. 迁移前归档（需主人授权后执行）
+## 2. 本地整合与公开检查
 
-以下命令只可在主人明确批准后执行；执行前确认两个本地仓库工作区干净、备份未提交改动。
-
-命令中的目录用环境变量表示，避免把本机绝对路径写进文档触发隐私门禁：
-
-```sh
-OLD_REPO="$HOME/code/qinghui-tasks"
-FLUTTER_REPO="$HOME/code/flutter/qinghui-task"
-UNIFY_DIR="/tmp/qinghui-unify"
-```
-
-### 2.1 推送旧仓库本地领先提交并归档
-
-```sh
-# 1) 旧仓库本地 main 领先 origin/main 19 个提交：普通快进推送即可，不使用 --force
-git -C "$OLD_REPO" push origin main
-gh api repos/aaqinghui/qinghui-tasks/commits/main --jq .sha   # 期望 b8104e03ee8ba542dc3d76752cb8d259f1b7812a
-
-# 2) 归档旧原生 main（分支与 tag 都保留，便于长期追溯）
-git -C "$OLD_REPO" branch archive/legacy-native-1.11.0 b8104e03
-git -C "$OLD_REPO" tag -a legacy-native-1.11.0 b8104e03 \
-  -m "Last native Android/HarmonyOS main before Flutter repository unification"
-
-# 3) 未合入的导入导出 / Markdown 契约分支只归档，不并入统一 main
-git -C "$OLD_REPO" branch archive/server-contracts aaqinghui/server-contracts
-git -C "$OLD_REPO" branch archive/import-export-recovery fix/import-export-recovery
-
-git -C "$OLD_REPO" push origin \
-  archive/legacy-native-1.11.0 legacy-native-1.11.0 \
-  archive/server-contracts archive/import-export-recovery
-```
-
-验收：`gh api repos/aaqinghui/qinghui-tasks/releases --jq '.[].tag_name'` 仍是原有 6 个 Release；Issue #3 仍 open；`main` 保护设置未变。
-
-### 2.2 在临时克隆中合并两套历史
-
-不要直接改当前 Flutter 或旧仓库工作区，也不要动其他活跃 worktree。新建临时克隆：
-
-```sh
-git clone https://github.com/aaqinghui/qinghui-tasks.git "$UNIFY_DIR"
-cd "$UNIFY_DIR"
-
-# 把本地 Flutter main 抓成一条独立远端历史（不改变 Flutter 仓库）
-# 前提：评审通过的文档分支已先合入 Flutter main，或显式把文档提交纳入抓取范围
-git fetch "$FLUTTER_REPO" main:refs/heads/flutter-main
-
-git switch -c chore/unify-flutter main
-git merge --allow-unrelated-histories --no-commit flutter-main
-```
-
-此时工作区会同时出现旧仓与 Flutter 仓的同名路径（`ios/`、`docs/`、`tools/`、`README.md` 等），按第 3 节的目录搬运清单解析冲突；合并提交保持第一父为旧 `main`、第二父为 `flutter-main`（`git show --no-patch --format='%P'` 应看到两个父提交）。
-
-提交信息示例：`chore(repo): unify Flutter client with server, CLI and admin`。推送该分支并通过 PR 合入 `main`（启用保护时不能直接 push `main`）。
-
-PR 必须选择 **Create a merge commit**，不得使用 Squash 或 Rebase（本仓三种方式都开启，选错会丢掉 Flutter 的 182 个提交历史）。合并后验证：
-
-```sh
-git fetch origin main
-git merge-base --is-ancestor b8104e03 origin/main
-git merge-base --is-ancestor 5fa87fe5 origin/main   # 或文档合并后的 Flutter main 基线
-git show --no-patch --format='%P' "$(git rev-parse origin/main)"  # 应有两个父提交
-```
-
-### 2.3 回滚
-
-- 合并前：删除远端临时分支即可，两仓库与 Release 不受影响。
-- 合并后：`git revert -m 1 <merge-sha>` 生成反向提交即可回到旧 `main` 树；不要 force push 或改写 `main`。
+- 旧仓库 `origin/main` 基线为 `10f2e952`，是 `b8104e03` 的祖先。保留 `archive/legacy-native-1.11.0`。导入导出试验分支与服务端试验分支只在本地归档，不发布。
+- Flutter 原有 183 条提交（含方案）只替换作者和提交者邮箱，递归更新父指针，逐条验证 tree 未变化。改写后的源代码基线为 `bbdced60`，方案提交为 `9fb01c28`。只使用仓库级 GitHub 隐私邮箱。
+- 在 Flutter 独立工作树保留 Flutter 树并逐项取入第 3 节的模块。合并提交的第一父是 `9fb01c28`，第二父是 `b8104e03`。合入主线前确认两个提交均可达。
+- 推送前重新读取远端，检查所有待公开对象的邮件地址、密钥及本机路径，确认 `git merge-base --is-ancestor origin/main HEAD` 成功。只显式推送主线与原生归档分支，不推所有引用、不强推、不创建发布标签。
+- 回滚前先检查合并提交的父顺序。对本次整合提交使用 `git revert -m 2 <merge>` 生成回退到旧原生树的变更。若已有后续改动，先在隔离分支验证差异和数据库兼容性。
 
 ## 3. 目标树与逐模块搬运
 
@@ -120,7 +57,7 @@ git show --no-patch --format='%P' "$(git rev-parse origin/main)"  # 应有两个
 
 ### 3.4 跨仓引用与脚本修正
 
-1. `scripts/package-flutter.sh` 第 470 行左右当前打印 `$HOME/code/qinghui-tasks/harmony/scripts/install-device-hap.sh`；迁入 `scripts/install-device-hap.sh` 后改为引用仓内路径（`"$ROOT/scripts/install-device-hap.sh"`），不再依赖旧仓目录。
+1. `scripts/package-flutter.sh` 第 470 行左右当前打印 `$HOME/code/qinghui-tasks/harmony/scripts/install-device-hap.sh`；迁入 `scripts/install-device-hap.sh` 后改为引用仓内路径（`"$QH_REPO/scripts/install-device-hap.sh"`），不再依赖旧仓目录。
 2. `THIRD_PARTY_NOTICES.md`：合并旧仓的 Go/CLI/管理后台依赖说明与 Flutter 现有清单；把“运行包来自旧仓库提交”的表述更新为仓内 `tools/agent-runtime/` 来源，保留 Pi 上游许可信息。
 3. `.gitignore` 增补（Flutter 已有部分项）：
    - `/server/data/`、`/server/bin/`、`/server/internal/adminui/dist/*`、`!/server/internal/adminui/dist/.gitkeep`
@@ -431,34 +368,22 @@ X-Qinghui-Capabilities: project-folder-sync
   && npx --yes pnpm@11.25.0 test \
   && npx --yes pnpm@11.25.0 build:embed)
 
-# 真实服务端 + Flutter 同步冒烟（临时 SQLite，使用独立端口/临时目录）
-SMOKE_DIR="$(mktemp -d)"
-(cd server && QINGHUI_DATABASE_URL="sqlite:///$SMOKE_DIR/qh-smoke.db" \
-  QINGHUI_SECRET_KEY="local-smoke-secret" QINGHUI_ALLOW_REGISTRATION=true \
-  QINGHUI_EXTERNAL_SYNC_ON_BOOT=false go run ./cmd/qinghui &)
-dart run tool/sync_smoke.dart http://127.0.0.1:8080
+# 随机回环端口、临时 SQLite、两个 Dart 客户端和 CLI，测试退出后自动清理
+./scripts/check-all.sh integration
 
-# 容器（可选但建议在迁移验收时跑一次）
+# 全模块测试和嵌入构建
+./scripts/check-all.sh
 docker build -t qinghui-tasks:verify .
-docker run --rm -p 18080:8080 qinghui-tasks:verify &
-curl -fsS http://127.0.0.1:18080/health
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/admin/
 ```
-
-注意：以 `go run` 启动的冒烟结束时要按进程组清理；不要提交临时数据库、构建产物或证据 JSON。`./scripts/check.sh` 会按 Flutter 规则校验生成物与隐私，服务端/CLI 迁移不得改变其门槛。
 
 ## 8. 实施顺序与提交拆分
 
-1. **文档评审**（当前）：本文档与 PRD 先在 Flutter 仓库分支独立只读评审；主人确认后，先把文档合并到 Flutter `main`（或显式纳入 `flutter-main` 抓取），再做下一步。
-2. **仓库统一 PR**（旧仓库 `main` ← `flutter-main` 不相关历史合并）：
-   - 第 2 节归档命令；临时克隆合并；按第 3 节搬运与冲突解析；
-   - 修改跨仓引用、.gitignore/CI/README/AGENTS/文档；
-   - 跑第 7 节全套迁移验收（此时尚无文件夹同步，`sync_smoke` 不含文件夹段）；
-   - 提交 `chore(repo): unify Flutter client with server, CLI and admin`；PR 必须使用 **Create a merge commit** 合并，并验证 `b8104e03` 与 `5fa87fe5` 都成为 `main` 祖先。
+1. **文档评审**：第十轮通过。Git 历史顺序和隐私要求以第 2 节为准。
+2. **仓库统一**：在同一合并提交纳入文档、两侧历史、模块、CI、联合验证与发布入口。先完成仓库整合，再独立验证文件夹协议。
 3. **服务端文件夹同步 PR**：按第 4 节实现并跑服务端/契约测试；含 v7 SQLite 升级测试与旧客户端兼容回归。
 4. **Flutter 文件夹同步 PR**：按第 5 节实现并补测试；扩展 `tool/sync_smoke.dart` 文件夹段；跑 `./scripts/check.sh` 与真实服务端冒烟；更新状态/文档。
 5. **发布入口核对**：CLI+Skill 打包演练、旧 Release 链接检查、docker 构建、CI 任务在统一仓库触发验证；不改旧 Release，不建新 tag（除非主人另行发版）。
-6. **收尾**：在得到主人授权后清理旧 worktree 与旧分支；不删除归档 tag/分支与旧 Release。
+6. **收尾**：在得到主人授权后清理旧 worktree 与旧分支；不删除归档分支与旧 Release。
 
 每笔 PR 独立可回滚；文件夹同步依赖统一仓库里的 `server/` 与 Flutter 客户端，故在统一合并前不切换线上服务端，也不把两笔 PR 混成一次不可审查的大提交。
 
@@ -470,6 +395,6 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/admin/
 4. **删除与墓碑**：删除不物理删、不复活；**服务端在墓碑事务内级联**（子文件夹回根、项目清空归属、逐项 version+1/SyncChange）；客户端删除只软删文件夹并按虚拟根展示（编辑校验/备份按虚拟根规则），不改子项/项目/pending payload；仅在服务端接受或远端墓碑时由同一事务的 `applyOrganizerPushSuccess`/`_applyRemoteProjectFolder` 调用 `applyFolderDeletionAccepted`（仅本地解绑 + 只改写 attempt_count=0 的未发送子文件夹 organizer payload；不改 `project_outbox`/已尝试/冲突行）；冲突“保留本地删除”不提前解绑（二次 409 改选使用服务端不丢归属）；`updated_at` 不改，metadata/文件夹合并按版本优先（`remote.version >= local.version`）。
 5. **版本与 dirty**：文件夹写操作按“单文件夹最多一条已尝试/在途行 + 一条未发送 pending；未发送可原地合并 payload；已尝试行再编辑另插 pending 新 mutationId、base+1；无 pending/conflict 时 base = 有 outbox 历史 ? 写入前本地 version : 0”维护；先在 HTTP 前持久化 `attempt_count++`；成功、失败、超时按 `applyOrganizerPushSuccess`（单事务、若仍有更新 pending 只标 done）/保留 pending 幂等重放/400 422 `collapseOrganizerValidationFailure` 处理。项目只对真正发送到服务端的字段变更递增版本（folder-only 不改版本），服务端项目快照用于对齐版本；`folder_dirty` 只在带 `folderId/sort` 的推送成功后清除；能力缺失时忽略旧 metadata 的 `folderId/sort`、保留本地 folder/dirty、不产生冲突；`prepareFolderSync` 仅以 `folder_dirty=1` 且无项目冲突触发补传；备份恢复仅对新插入行置 dirty；`_applyRemoteFolder` 不覆盖本地 dirty/pending。
 6. **数据迁移**：服务端仅新增可空/带默认值列，旧二进制可忽略；SQLite v7→升级测试必跑；Flutter schema v14 不加表/列，但要验证历史 `dirty=1` 数据补传。
-7. **Git 与发布安全**：不 force push；旧 main 先快进推送并打归档 tag/分支；PR 只能 **Create a merge commit**，合并后验证双父与祖先；旧 6 个 Release 与 Issue #3 不变；未合入分支只归档。
+7. **Git 与发布安全**：不 force push；原生历史随合并保留，单独保留归档分支，合并后验证双父与祖先；旧 6 个 Release 与 Issue #3 不变；未合入分支只归档。
 8. **CI 与路径**：`tools/testdata/sync-contract/v1.json` 必须随迁；`sync-contract-runner` 默认报告改到 `build/sync-contract/`，不再写被跟踪的 `docs/android/evidence/...`；`web/admin` 在 Node 26 用 `npm install -g pnpm@11.25.0` / `npx pnpm@11.25.0`（无 Corepack）；旧 Android/Harmony CI 不迁入；`package-flutter.sh` 不再引用旧仓路径；合并前运行 `./scripts/check.sh` 与 `git diff --check`，文档不得含本机绝对路径。
 9. **不在本批的后续**：导入导出/TickTick/CSV/完整备份恢复、长文本门禁、CLI 新元数据覆盖、S3、后台无头同步、真机/读屏验收；不要用本批 PR 顺手扩大范围。

@@ -70,3 +70,17 @@ key.properties
 *.aab
 *.hap
 *.ipa
+
+# Server, embedded console, CLI and test fixtures
+/server/data/
+/server/bin/
+/server/internal/adminui/dist/*
+!/server/internal/adminui/dist/.gitkeep
+/web/admin/node_modules/
+/web/admin/dist/
+/web/admin/playwright-report/
+/web/admin/test-results/
+/tools/qinghui-cli/bin/
+/tools/external-calendar-e2e-server/external-calendar-e2e-server
+__pycache__/
+*.py[cod]

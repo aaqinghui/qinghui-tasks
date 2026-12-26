@@ -1,0 +1,106 @@
+name: CLI and Skill
+on:
+  push:
+    tags: ['qinghui-cli-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cli-skill:
+    name: CLI 与 Skill
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/qinghui-cli/go.mod
+          cache-dependency-path: tools/qinghui-cli/go.sum
+
+      - name: 测试 CLI
+        working-directory: tools/qinghui-cli
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: 打包 CLI 与 Skill
+        id: package
+        if: startsWith(github.ref, 'refs/tags/qinghui-cli-v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#qinghui-cli-v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          OUT="$RUNNER_TEMP/qinghui-cli-release-${VERSION}"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          for target in linux-amd64 linux-arm64 darwin-arm64 darwin-amd64; do
+            os="${target%%-*}"
+            arch="${target##*-}"
+            stage="$OUT/$target"
+            mkdir -p "$stage"
+            (cd tools/qinghui-cli && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -tags timetzdata -trimpath \
+              -ldflags="-s -w -X main.version=${VERSION}" \
+              -o "$stage/qinghui" ./cmd/qinghui)
+            cp tools/qinghui-cli/README.md "$stage/README.md"
+            cp LICENSE "$stage/LICENSE"
+            cp THIRD_PARTY_NOTICES.md "$stage/THIRD_PARTY_NOTICES.md"
+            (cd "$stage" && COPYFILE_DISABLE=1 tar -czf \
+              "$OUT/qinghui-${VERSION}-${target}.tar.gz" \
+              qinghui README.md LICENSE THIRD_PARTY_NOTICES.md)
+          done
+          SKILL_STAGE="$OUT/skill-stage"
+          mkdir -p "$SKILL_STAGE/qinghui-tasks/agents"
+          cp LICENSE "$SKILL_STAGE/qinghui-tasks/LICENSE"
+          cp THIRD_PARTY_NOTICES.md "$SKILL_STAGE/qinghui-tasks/THIRD_PARTY_NOTICES.md"
+          cp .agents/skills/qinghui-tasks/SKILL.md \
+            "$SKILL_STAGE/qinghui-tasks/SKILL.md"
+          cp .agents/skills/qinghui-tasks/agents/openai.yaml \
+            "$SKILL_STAGE/qinghui-tasks/agents/openai.yaml"
+          (cd "$SKILL_STAGE" && COPYFILE_DISABLE=1 tar -czf \
+            "$OUT/qinghui-tasks-skill-${VERSION}.tar.gz" qinghui-tasks)
+          cd "$OUT"
+          sha256sum qinghui-${VERSION}-*.tar.gz \
+            qinghui-tasks-skill-${VERSION}.tar.gz > qinghui-${VERSION}-SHA256SUMS.txt
+
+      - name: 上传 CLI 与 Skill
+        if: startsWith(github.ref, 'refs/tags/qinghui-cli-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: qinghui-cli-skill-${{ steps.package.outputs.version }}
+          path: |
+            ${{ runner.temp }}/qinghui-cli-release-${{ steps.package.outputs.version }}/*.tar.gz
+            ${{ runner.temp }}/qinghui-cli-release-${{ steps.package.outputs.version }}/*SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 发布 CLI 与 Skill
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/qinghui-cli-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${GITHUB_REF_NAME#qinghui-cli-v}"
+          OUT="$RUNNER_TEMP/qinghui-cli-release-${VERSION}"
+          NOTES_FILE="docs/releases/${TAG}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            echo "::error::缺少更新日志 ${NOTES_FILE}"
+            exit 1
+          fi
+          gh release create "$TAG" --verify-tag \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "清辉清单 CLI ${VERSION}" \
+            --notes-file "$NOTES_FILE" \
+            "$OUT"/qinghui-${VERSION}-*.tar.gz \
+            "$OUT"/qinghui-tasks-skill-${VERSION}.tar.gz \
+            "$OUT"/qinghui-${VERSION}-SHA256SUMS.txt

@@ -1,0 +1,5 @@
+interface:
+  display_name: "清辉日程"
+  short_description: "Create and review Qinghui schedules through the CLI"
+  brand_color: "#4772FA"
+  default_prompt: "Use $qinghui-tasks to add and review my Qinghui schedule."
