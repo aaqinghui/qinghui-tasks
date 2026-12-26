@@ -41,11 +41,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _drawerOpen = false;
 
   Future<void> _openDrawerPage(String path) async {
-    if (!mounted || _drawerOpen || ModalRoute.of(context)?.isCurrent != true)
+    if (!mounted || _drawerOpen || ModalRoute.of(context)?.isCurrent != true) {
       return;
+    }
     final settings = path == '/settings';
-    if (settings)
+    if (settings) {
       ref.read(profileRootProvider.notifier).openSettingsFromDrawer();
+    }
     try {
       await context.push(path);
     } finally {

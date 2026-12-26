@@ -269,6 +269,10 @@ void main() {
     expect(find.byTooltip('返回'), findsOneWidget);
     expect(find.text('外观'), findsOneWidget);
     expect(find.text('矩阵'), findsNothing);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('打开清单导航'), findsOneWidget);
+    expect(find.text('矩阵'), findsOneWidget);
   });
 
   testWidgets('new task from a list inherits that list', (tester) async {
@@ -280,9 +284,12 @@ void main() {
     await _pumpApp(tester, database);
     await tester.tap(find.byTooltip('打开清单导航'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('工作')).last,
+    final projectRow = find.byKey(ValueKey('drawer-project-${project.id}'));
+    expect(
+      find.descendant(of: projectRow, matching: find.text('工作')),
+      findsOneWidget,
     );
+    await tester.tap(projectRow);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('添加任务'));
     await tester.pumpAndSettle();

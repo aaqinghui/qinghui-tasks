@@ -220,6 +220,7 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
                       ),
                     for (final project in visibleProjects)
                       _DrawerEntry(
+                        key: ValueKey('drawer-project-${project.id}'),
                         icon: Symbols.circle_rounded,
                         dot: colorFromHex(project.color),
                         label: project.name,
@@ -413,6 +414,7 @@ class _DrawerSectionLabel extends StatelessWidget {
 
 class _DrawerEntry extends StatelessWidget {
   const _DrawerEntry({
+    super.key,
     required this.icon,
     required this.label,
     required this.selected,
@@ -470,7 +472,6 @@ class _DrawerEntry extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: selected ? palette.primary : palette.ink,
-
                         fontWeight: selected
                             ? FontWeight.w600
                             : FontWeight.w400,
