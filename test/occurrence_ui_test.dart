@@ -415,4 +415,74 @@ void main() {
     expect(saved.repeatConfig['excludeDates'], [isoDate(today)]);
     expect(RecurrenceProjector.occurrenceAt(saved, today), isNull);
   });
+
+  testWidgets('恢复本次后取消重复面板不改任务', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '恢复取消任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    repository.setOccurrenceOverride(series.id, isoDate(today), {
+      'deleted': true,
+    });
+    await _pumpApp(tester, database);
+    await _openSeriesEditorFromAllTasks(tester, '恢复取消任务');
+    await tester.tap(find.text('重复例外'));
+    await tester.pumpAndSettle();
+    expect(find.text('已跳过 ${isoDate(today)}'), findsOneWidget);
+    await tester.tap(find.text('恢复本次'));
+    await tester.pumpAndSettle();
+    expect(find.text('已跳过 ${isoDate(today)}'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    final stored = repository.findById(series.id)!;
+    final instance =
+        (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(instance['deleted'], isTrue);
+  });
+
+  testWidgets('清除调整后放弃任务编辑不改任务', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    final series = repository.createTask(
+      TaskDraft(
+        title: '清除调整任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    repository.setOccurrenceOverride(series.id, isoDate(today), {
+      'date': isoDate(tomorrow),
+    });
+    await _pumpApp(tester, database);
+    await _openSeriesEditorFromAllTasks(tester, '清除调整任务');
+    await tester.tap(find.text('重复例外'));
+    await tester.pumpAndSettle();
+    expect(find.text('已调整 ${isoDate(today)}'), findsOneWidget);
+    await tester.tap(find.text('清除调整'));
+    await tester.pumpAndSettle();
+    expect(find.text('已调整 ${isoDate(today)}'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('放弃未保存的修改？'), findsOneWidget);
+    await tester.tap(find.text('放弃修改'));
+    await tester.pumpAndSettle();
+    final stored = repository.findById(series.id)!;
+    final instance =
+        (stored.repeatConfig['instances'] as Map)[isoDate(today)] as Map;
+    expect(instance['date'], isoDate(tomorrow));
+  });
 }

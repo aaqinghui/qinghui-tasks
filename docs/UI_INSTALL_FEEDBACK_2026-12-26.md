@@ -11,4 +11,4 @@
 
 先复现再修复，定向测试后统一运行 scripts/check.sh。设备手感、键盘和读屏另验，无待定产品决策。
 
-评审后补充：design/layout-v2.json 的编辑页 slot 文案由“标签及更多属性”改为“标签”并重新生成。design/parity/actions.json 与 docs/acceptance/* 的旧原生动作标签是迁移与历史验收基线，本批不改写；后续统一刷新验收基线时再同步。
+评审后补充：design/layout-v2.json 的编辑页 slot 文案由“标签及更多属性”改为“标签”并重新生成；补齐“恢复本次后取消重复面板”“清除调整后放弃任务编辑”不写入的回归测试。design/parity/actions.json、docs/acceptance/*，以及 design/parity/ANATOMY.md、design/ui-guide.html、design/layout-preview-v2.html 中的旧搜索范围示意是迁移与历史设计基线，本批不改写；后续统一刷新验收与设计基线时再同步。
