@@ -164,7 +164,10 @@ class _AppShellState extends ConsumerState<AppShell> {
             setState(() => _drawerOpen = isOpened);
           }
         },
-        drawer: _QinghuiDrawer(onNavigate: _openDrawerPage),
+        drawer: _QinghuiDrawer(
+          isOpen: _drawerOpen,
+          onNavigate: _openDrawerPage,
+        ),
         drawerEdgeDragWidth:
             activeTab == MainTab.tasks && !ref.watch(taskBoardModeProvider)
             ? MediaQuery.sizeOf(context).width

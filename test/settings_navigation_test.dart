@@ -191,6 +191,37 @@ void main() {
     }
   });
 
+  testWidgets('深色大字号下重新拉开正在关闭的侧栏会取消上一次跳转', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    await _pumpApp(
+      tester,
+      db,
+      initialValues: const {'appearance.theme_mode': 'dark'},
+    );
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    final drawer = find.byType(Drawer);
+    expect(Theme.of(tester.element(drawer)).brightness, Brightness.dark);
+    await tester.tap(find.text('设置'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.dragFrom(const Offset(60, 180), const Offset(220, 0));
+    await tester.pumpAndSettle();
+    expect(drawer, findsOneWidget);
+    await tester.tap(find.descendant(of: drawer, matching: find.text('收集箱')));
+    await tester.pumpAndSettle();
+    expect(drawer, findsNothing);
+    expect(find.text('收集箱'), findsOneWidget);
+    expect(find.text('设置'), findsNothing);
+  });
+
   testWidgets('隐藏我的 tab 时抽屉设置仍可打开并返回原根页', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

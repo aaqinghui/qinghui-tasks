@@ -4,7 +4,8 @@
 part of 'app_shell.dart';
 
 class _QinghuiDrawer extends ConsumerStatefulWidget {
-  const _QinghuiDrawer({required this.onNavigate});
+  const _QinghuiDrawer({required this.isOpen, required this.onNavigate});
+  final bool isOpen;
   final ValueChanged<String> onNavigate;
 
   @override
@@ -13,6 +14,14 @@ class _QinghuiDrawer extends ConsumerStatefulWidget {
 
 class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
   String? _destination;
+
+  @override
+  void didUpdateWidget(_QinghuiDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A reverse drag can reopen the same drawer before it is dismissed.
+    // Cancel its queued page so a later close cannot replay the first tap.
+    if (widget.isOpen && !oldWidget.isOpen) _destination = null;
+  }
 
   @override
   void dispose() {
