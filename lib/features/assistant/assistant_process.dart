@@ -124,6 +124,9 @@ class _ProcessRow extends StatelessWidget {
   }
 }
 
+bool _toolInProgress(AgentToolCallView call) =>
+    !call.hasResult && const {'running','sleeping','waiting','pending'}.contains(call.status);
+
 class _ToolCallRow extends StatelessWidget {
   const _ToolCallRow(this.call, this.pendingId);
   final AgentToolCallView call;
@@ -152,10 +155,10 @@ class _ToolCallRow extends StatelessWidget {
             ),
             _ => ('未完成', Symbols.info_rounded, palette.mutedStrong),
           };
-    final displayLabel =
-        call.name == 'task_list' && call.inputSummary.isNotEmpty
-        ? call.inputSummary
-        : call.label;
+    final running = !pending && _toolInProgress(call);
+    final summaryAsTitle = !running && call.name == 'task_list' && call.inputSummary.isNotEmpty;
+    final action = call.name == 'task_list' ? '查询任务' : call.label;
+    final displayLabel = running ? '正在$action…' : summaryAsTitle ? call.inputSummary : call.label;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -163,11 +166,11 @@ class _ToolCallRow extends StatelessWidget {
           storageKey: 'tool/${call.callId}',
           label: displayLabel,
           icon: Icon(icon, size: QhSpacing.editorDocument, color: color),
-          status: label,
+          status: running ? '' : label,
           color: call.status == 'done' ? palette.mutedStrong : color,
           enabled: !pending,
           details: [
-            if (call.inputSummary.isNotEmpty && call.name != 'task_list')
+            if (call.inputSummary.isNotEmpty && !summaryAsTitle)
               Text(call.inputSummary),
             if (call.resultSummary.isNotEmpty) Text(call.resultSummary),
             if (call.error.isNotEmpty)

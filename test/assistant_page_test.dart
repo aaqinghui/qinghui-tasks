@@ -178,7 +178,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('agent-send-stop')));
       await tester.pump();
       expect(runtime.sent, ['帮我列出今天的任务']);
-      expect(find.text('正在回复'), findsOneWidget);
+      expect(find.text('正在思考…'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('agent-typing-indicator')),
         findsOneWidget,
@@ -207,10 +207,46 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(const ValueKey('agent-typing-dot-0')), findsNothing);
-      expect(find.text('正在回复'), findsOneWidget);
+      expect(find.text('正在思考…'), findsOneWidget);
       tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await tester.pump();
       expect(find.byKey(const ValueKey('agent-typing-dot-0')), findsOneWidget);
+
+      void live(String text, {bool tool = false}) {
+        runtime.onEvent({
+          'type':'agentSnapshot', 'conversationId':'page-conversation',
+          'status':tool ? 'tool' : 'streaming',
+          'messages':[{'id':'u1', 'role':'user','text':'帮我列出今天的任务'},
+            if (tool) {'id':'a0','role':'assistant','text':'','toolCalls':[
+              {'name':'task_list','callId':'call-1','status':'running'}
+            ]},
+          ],
+          'streamingText':text,
+          'streaming':tool ? null : {'text':text},
+        });
+      }
+      live('',tool:true);
+      await tester.pump();
+      expect(find.text('正在查询任务…'), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-typing-indicator')), findsNothing);
+      runtime.onEvent({
+        'type':'agentSnapshot','conversationId':'page-conversation','status':'streaming',
+        'messages':[
+          {'id':'u1','role':'user','text':'帮我列出今天的任务'},
+          {'id':'a0','role':'assistant','text':'','toolCalls':[
+            {'name':'task_list','callId':'call-1','status':'done','resultSummary':'2 条任务'}
+          ]},
+        ],
+      });
+      await tester.pump();
+      expect(find.text('正在整理结果…'), findsOneWidget);
+      live('今天有');
+      await tester.pump();
+      expect(find.text('今天有'), findsOneWidget);
+      live('今天有两项');
+      await tester.pump();
+      expect(find.text('今天有两项'), findsOneWidget);
+      expect(find.text('今天有'), findsNothing);
 
       runtime.onEvent({
         'type': 'agentSnapshot',
@@ -431,6 +467,49 @@ void main() {
       expect(find.textContaining('[[qh-card'), findsNothing);
     },
   );
+
+  testWidgets('普通对话在最终快照前逐段展示正文', (tester) async {
+    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+    final preferences = await SharedPreferences.getInstance();
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final credentials = MemoryAgentCredentialStore();
+    await credentials.write('agent.apiKey.opencode-go','test-key');
+    late _PageFakeRuntime runtime;
+    await tester.pumpWidget(ProviderScope(overrides:[
+      sharedPreferencesProvider.overrideWithValue(preferences),
+      qhDatabaseProvider.overrideWithValue(database),
+      agentCredentialStoreProvider.overrideWithValue(credentials),
+      agentRuntimeFactoryProvider.overrideWithValue(({required invokeTool,required onEvent,required readApiKey}) {
+        runtime = _PageFakeRuntime()..invokeTool=invokeTool..onEvent=onEvent..readApiKey=readApiKey;
+        return runtime;
+      }),
+    ],child:const QinghuiApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('助手'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('agent-composer')), '你好');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('agent-send-stop')));
+    await tester.pump();
+    expect(runtime.sent, ['你好']);
+    for (final part in ['早上','早上好！']) {
+      runtime.onEvent({
+        'type':'agentSnapshot','conversationId':'hello','status':'streaming',
+        'messages':[{'id':'u','role':'user','text':'你好'}],
+        'streamingText':part,'streaming':{'text':part},
+      });
+      await tester.pump();
+      expect(find.text(part), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-typing-indicator')), findsNothing);
+    }
+    runtime.onEvent({
+      'type':'agentSnapshot','conversationId':'hello','status':'idle',
+      'messages':[{'id':'u','role':'user','text':'你好'},{'id':'a','role':'assistant','text':'早上好！'}],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('早上好！'), findsOneWidget);
+  });
 
   testWidgets(
     'renders markdown, opens task result cards and confirms destructive writes',

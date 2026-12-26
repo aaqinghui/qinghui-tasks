@@ -4,7 +4,8 @@
 part of 'assistant_page.dart';
 
 class _AssistantTypingIndicator extends StatefulWidget {
-  const _AssistantTypingIndicator();
+  const _AssistantTypingIndicator(this.label);
+  final String label;
 
   @override
   State<_AssistantTypingIndicator> createState() =>
@@ -40,7 +41,7 @@ class _AssistantTypingIndicatorState extends State<_AssistantTypingIndicator>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       liveRegion: true,
-      label: '助手正在回复',
+      label: '助手${widget.label}',
       child: ExcludeSemantics(
         child: Row(
           key: const ValueKey('agent-typing-indicator'),
@@ -71,7 +72,7 @@ class _AssistantTypingIndicatorState extends State<_AssistantTypingIndicator>
               const SizedBox(width: QhSpacing.xs),
             ],
             Text(
-              '正在回复',
+              widget.label,
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),

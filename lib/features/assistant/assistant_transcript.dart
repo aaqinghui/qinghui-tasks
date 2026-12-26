@@ -217,8 +217,11 @@ class _AssistantReply extends StatelessWidget {
               call.status == 'done'),
     );
     final thinking = message.thinking;
-    final thinkingNow =
-        live && awaiting && !hasBody && message.toolCalls.isEmpty;
+    // During execution Pi moves the call from the live message to the
+    // transcript. Its row already describes progress or an approval request.
+    final toolBusy = live && (pendingApprovalCallId.isNotEmpty || fallbackCalls.any(_toolInProgress));
+    final waitingForText = live && awaiting && !hasBody && !toolBusy;
+    final thinkingNow = waitingForText && message.toolCalls.isEmpty;
     final seconds = message.thinkingSeconds;
     return Padding(
       padding: const EdgeInsets.only(bottom: QhSpacing.md),
@@ -255,10 +258,8 @@ class _AssistantReply extends StatelessWidget {
           for (final call in message.toolCalls)
             if (call.name != 'current_time' || call.status != 'done')
               _ToolCallRow(call, pendingApprovalCallId),
-          if (awaiting &&
-              !hasBody &&
-              (thinking.isEmpty || message.toolCalls.isNotEmpty))
-            const _AssistantTypingIndicator(),
+          if (waitingForText && thinking.isEmpty)
+            _AssistantTypingIndicator(fallbackCalls.isEmpty ? '正在思考…' : '正在整理结果…'),
         ],
       ),
     );
