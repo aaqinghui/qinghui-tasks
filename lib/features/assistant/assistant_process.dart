@@ -125,7 +125,8 @@ class _ProcessRow extends StatelessWidget {
 }
 
 bool _toolInProgress(AgentToolCallView call) =>
-    !call.hasResult && const {'running','sleeping','waiting','pending'}.contains(call.status);
+    !call.hasResult &&
+    const {'running', 'sleeping', 'waiting', 'pending'}.contains(call.status);
 
 class _ToolCallRow extends StatelessWidget {
   const _ToolCallRow(this.call, this.pendingId);
@@ -156,9 +157,14 @@ class _ToolCallRow extends StatelessWidget {
             _ => ('未完成', Symbols.info_rounded, palette.mutedStrong),
           };
     final running = !pending && _toolInProgress(call);
-    final summaryAsTitle = !running && call.name == 'task_list' && call.inputSummary.isNotEmpty;
+    final summaryAsTitle =
+        !running && call.name == 'task_list' && call.inputSummary.isNotEmpty;
     final action = call.name == 'task_list' ? '查询任务' : call.label;
-    final displayLabel = running ? '正在$action…' : summaryAsTitle ? call.inputSummary : call.label;
+    final displayLabel = running
+        ? '正在$action…'
+        : summaryAsTitle
+        ? call.inputSummary
+        : call.label;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

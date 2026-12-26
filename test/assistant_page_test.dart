@@ -214,28 +214,55 @@ void main() {
 
       void live(String text, {bool tool = false}) {
         runtime.onEvent({
-          'type':'agentSnapshot', 'conversationId':'page-conversation',
-          'status':tool ? 'tool' : 'streaming',
-          'messages':[{'id':'u1', 'role':'user','text':'帮我列出今天的任务'},
-            if (tool) {'id':'a0','role':'assistant','text':'','toolCalls':[
-              {'name':'task_list','callId':'call-1','status':'running'}
-            ]},
+          'type': 'agentSnapshot',
+          'conversationId': 'page-conversation',
+          'status': tool ? 'tool' : 'streaming',
+          'messages': [
+            {'id': 'u1', 'role': 'user', 'text': '帮我列出今天的任务'},
+            {
+              'id': 'a0',
+              'role': 'assistant',
+              'text': '',
+              'toolCalls': [
+                {
+                  'name': 'task_list',
+                  'callId': 'call-1',
+                  'status': tool ? 'running' : 'done',
+                },
+              ],
+            },
           ],
-          'streamingText':text,
-          'streaming':tool ? null : {'text':text},
+          'streamingText': text,
+          'streaming': tool ? null : {'text': text},
         });
       }
-      live('',tool:true);
+
+      live('', tool: true);
       await tester.pump();
       expect(find.text('正在查询任务…'), findsOneWidget);
-      expect(find.byKey(const ValueKey('agent-typing-indicator')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-typing-indicator')),
+        findsNothing,
+      );
       runtime.onEvent({
-        'type':'agentSnapshot','conversationId':'page-conversation','status':'streaming',
-        'messages':[
-          {'id':'u1','role':'user','text':'帮我列出今天的任务'},
-          {'id':'a0','role':'assistant','text':'','toolCalls':[
-            {'name':'task_list','callId':'call-1','status':'done','resultSummary':'2 条任务'}
-          ]},
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'status': 'streaming',
+        'messages': [
+          {'id': 'u1', 'role': 'user', 'text': '帮我列出今天的任务'},
+          {
+            'id': 'a0',
+            'role': 'assistant',
+            'text': '',
+            'toolCalls': [
+              {
+                'name': 'task_list',
+                'callId': 'call-1',
+                'status': 'done',
+                'resultSummary': '2 条任务',
+              },
+            ],
+          },
         ],
       });
       await tester.pump();
@@ -474,17 +501,29 @@ void main() {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
     final credentials = MemoryAgentCredentialStore();
-    await credentials.write('agent.apiKey.opencode-go','test-key');
+    await credentials.write('agent.apiKey.opencode-go', 'test-key');
     late _PageFakeRuntime runtime;
-    await tester.pumpWidget(ProviderScope(overrides:[
-      sharedPreferencesProvider.overrideWithValue(preferences),
-      qhDatabaseProvider.overrideWithValue(database),
-      agentCredentialStoreProvider.overrideWithValue(credentials),
-      agentRuntimeFactoryProvider.overrideWithValue(({required invokeTool,required onEvent,required readApiKey}) {
-        runtime = _PageFakeRuntime()..invokeTool=invokeTool..onEvent=onEvent..readApiKey=readApiKey;
-        return runtime;
-      }),
-    ],child:const QinghuiApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          qhDatabaseProvider.overrideWithValue(database),
+          agentCredentialStoreProvider.overrideWithValue(credentials),
+          agentRuntimeFactoryProvider.overrideWithValue(({
+            required invokeTool,
+            required onEvent,
+            required readApiKey,
+          }) {
+            runtime = _PageFakeRuntime()
+              ..invokeTool = invokeTool
+              ..onEvent = onEvent
+              ..readApiKey = readApiKey;
+            return runtime;
+          }),
+        ],
+        child: const QinghuiApp(),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('助手'));
     await tester.pumpAndSettle();
@@ -493,19 +532,32 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('agent-send-stop')));
     await tester.pump();
     expect(runtime.sent, ['你好']);
-    for (final part in ['早上','早上好！']) {
+    for (final part in ['早上', '早上好！']) {
       runtime.onEvent({
-        'type':'agentSnapshot','conversationId':'hello','status':'streaming',
-        'messages':[{'id':'u','role':'user','text':'你好'}],
-        'streamingText':part,'streaming':{'text':part},
+        'type': 'agentSnapshot',
+        'conversationId': 'hello',
+        'status': 'streaming',
+        'messages': [
+          {'id': 'u', 'role': 'user', 'text': '你好'},
+        ],
+        'streamingText': part,
+        'streaming': {'text': part},
       });
       await tester.pump();
       expect(find.text(part), findsOneWidget);
-      expect(find.byKey(const ValueKey('agent-typing-indicator')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-typing-indicator')),
+        findsNothing,
+      );
     }
     runtime.onEvent({
-      'type':'agentSnapshot','conversationId':'hello','status':'idle',
-      'messages':[{'id':'u','role':'user','text':'你好'},{'id':'a','role':'assistant','text':'早上好！'}],
+      'type': 'agentSnapshot',
+      'conversationId': 'hello',
+      'status': 'idle',
+      'messages': [
+        {'id': 'u', 'role': 'user', 'text': '你好'},
+        {'id': 'a', 'role': 'assistant', 'text': '早上好！'},
+      ],
     });
     await tester.pumpAndSettle();
     expect(find.text('早上好！'), findsOneWidget);
