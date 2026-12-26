@@ -89,15 +89,6 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
       Navigator.of(context).pop();
     }
 
-    void openSearch() {
-      if (_navigating) return;
-      ref.read(searchCloseRequestProvider.notifier).close();
-      ref.read(searchOverlayActiveProvider.notifier).setActive(false);
-      ref.read(mainTabProvider.notifier).select(MainTab.tasks);
-      ref.read(taskSearchRequestProvider.notifier).request();
-      Navigator.of(context).pop();
-    }
-
     Future<void> push(String path) async {
       if (_navigating) return;
       _navigating = true;
@@ -168,7 +159,7 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
                           ),
                           IconButton(
                             tooltip: '搜索任务',
-                            onPressed: openSearch,
+                            onPressed: () => push('/search'),
                             icon: Icon(
                               Symbols.search_rounded,
                               color: palette.mutedStrong,

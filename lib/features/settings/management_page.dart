@@ -432,12 +432,6 @@ class _FilterSection extends StatelessWidget {
         QhSpacing.xxl,
       ),
       children: [
-        Text(
-          '开关控制侧栏显示，关闭后可在这里重新打开。',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: QhPalette.of(context).mutedStrong,
-          ),
-        ),
         const QhSettingsSectionTitle('系统筛选器'),
         QhSectionCard(
           margin: EdgeInsets.zero,

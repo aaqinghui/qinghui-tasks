@@ -32,14 +32,10 @@ import 'schedule_repeat_sheet.dart';
 import 'task_date_time_sheet.dart';
 
 part 'task_detail_route.dart';
-part 'task_editor_board_column.dart';
 part 'task_editor_relations.dart';
 part 'task_occurrence_editor_sheet.dart';
 
-part 'task_editor_advanced_repeat.dart';
-part 'task_editor_advanced_view.dart';
 part 'task_editor_controls.dart';
-part 'task_editor_date_controls.dart';
 part 'task_editor_delete_actions.dart';
 part 'task_editor_document.dart';
 part 'task_editor_draft_commit.dart';
@@ -138,7 +134,7 @@ Future<void> showTaskOccurrenceActions(
 
 enum _DetailMode { peek, read, edit }
 
-enum _EditorMoreAction { advanced, delete }
+enum _EditorMoreAction { category, board, repeat, pin, delete }
 
 class TaskEditorSheet extends ConsumerStatefulWidget {
   const TaskEditorSheet({
@@ -171,7 +167,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
 
   late final TextEditingController _titleController;
   late final TextEditingController _noteController;
-  late final TextEditingController _urlController;
+  late final String _originalUrl;
   final _titleFocus = FocusNode();
   final _noteFocus = FocusNode();
   final _headerController = MenuController();
@@ -209,7 +205,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   bool _initialized = false;
   bool _dirty = false;
   bool _completed = false;
-  bool _showAdvanced = false;
   double _peekHeight = 0;
   double _peekViewport = 0;
   _DetailMode _mode = _DetailMode.edit;
@@ -233,7 +228,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _noteController = TextEditingController(
         text: draft?.note ?? widget.initialNote,
       );
-      _urlController = TextEditingController(text: draft?.url ?? '');
+      _originalUrl = draft?.url ?? '';
       _projectId = draft?.projectId ?? widget.initialProjectId ?? 'inbox';
       _categoryId =
           draft?.categoryId ?? store.categories.firstOrNull?.id ?? 'life';
@@ -270,7 +265,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _openedTask = task;
       _titleController = TextEditingController(text: task.title);
       _noteController = TextEditingController(text: task.note);
-      _urlController = TextEditingController(text: task.url);
+      _originalUrl = task.url;
       _projectId = task.projectId;
       _categoryId = task.categoryId;
       _priority = task.priority;
@@ -304,7 +299,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   void dispose() {
     _titleController.dispose();
     _noteController.dispose();
-    _urlController.dispose();
     _titleFocus.dispose();
     _noteFocus.dispose();
     for (final node in _headerFocus.values) {
@@ -323,10 +317,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
         .firstOrNull;
   }
 
-  void _markDirty() {
-    if (!_dirty) setState(() => _dirty = true);
-  }
-
   void _changeProject(String value) {
     if (value == _projectId) return;
     setState(() {
@@ -338,73 +328,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       );
       _kanbanColumnId = '';
       _dirty = true;
-    });
-  }
-
-  List<(String, Map<String, dynamic>)> get _instanceEntries {
-    final raw = _repeatConfig['instances'];
-    if (raw is! Map) return const [];
-    final entries = <(String, Map<String, dynamic>)>[];
-    for (final entry in raw.entries) {
-      if (entry.value is! Map) continue;
-      entries.add((
-        entry.key.toString(),
-        Map<String, dynamic>.from(entry.value as Map),
-      ));
-    }
-    entries.sort((left, right) => left.$1.compareTo(right.$1));
-    return entries;
-  }
-
-  void _updateInstanceOverride(String date, {required bool skipped}) {
-    final taskId = widget.taskId;
-    if (taskId == null) return;
-    final current = _instanceEntries
-        .where((entry) => entry.$1 == date)
-        .map((entry) => entry.$2)
-        .firstOrNull;
-    if (current == null) return;
-    final patch = <String, Object?>{};
-    if (skipped) {
-      patch['deleted'] = null;
-      if (current.containsKey('date') && current['date'] == null) {
-        patch['date'] = null;
-      }
-    } else {
-      for (final key in current.keys) {
-        if (key != 'completed') patch[key] = null;
-      }
-    }
-    if (patch.isEmpty) return;
-    final updated = ref
-        .read(taskControllerProvider.notifier)
-        .setOccurrenceOverride(taskId, date, patch);
-    if (!mounted) return;
-    setState(() {
-      // Restoring an instance must not overwrite unsaved frequency edits.
-      Map<String, dynamic> withInstances(Map<String, dynamic> original) {
-        final result = Map<String, dynamic>.of(original)..remove('instances');
-        if (updated.repeatConfig.containsKey('instances')) {
-          result['instances'] = updated.repeatConfig['instances'];
-        }
-        return result;
-      }
-
-      // Advance just the committed instance baseline. Concurrent rule changes
-      // must still conflict with edits to the same pattern.
-      final opened = _openedTask;
-      if (opened != null) {
-        _openedTask = opened.copyWith(
-          repeatConfig: withInstances(opened.repeatConfig),
-        );
-      }
-      final config = withInstances(_repeatConfig);
-      _rule = ScheduleRepeat(
-        kind: _repeatKind,
-        interval: _repeatInterval,
-        until: _rule.until,
-        config: config,
-      );
     });
   }
 
@@ -454,9 +377,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final task = _task ?? _openedTask;
     if (widget.taskId != null && task == null) {
       return const SizedBox.shrink();
-    }
-    if (_showAdvanced) {
-      return _buildAdvancedView(context);
     }
     final media = MediaQuery.of(context);
     final viewInsets = media.viewInsets;
@@ -753,10 +673,6 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   Future<void> _handleSheetBack() async {
     if (_headerController.isOpen) {
       _headerController.close();
-      return;
-    }
-    if (_showAdvanced) {
-      setState(() => _showAdvanced = false);
       return;
     }
     FocusScope.of(context).unfocus();

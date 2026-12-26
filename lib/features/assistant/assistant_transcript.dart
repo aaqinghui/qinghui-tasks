@@ -354,77 +354,71 @@ class _TaskResultCard extends ConsumerWidget {
         !deleted &&
         !result.readOnly &&
         !call.name.contains('delete');
-    final content = Padding(
-      padding: const EdgeInsets.fromLTRB(0, QhSpacing.xs, 0, 2),
-      child: Container(
-        padding: const EdgeInsets.all(QhSpacing.xs),
-        decoration: BoxDecoration(
-          color: palette.canvas,
-          borderRadius: BorderRadius.circular(QhRadii.sm),
+    final content = Row(
+      children: [
+        Icon(
+          result.readOnly
+              ? Symbols.event_rounded
+              : deleted
+              ? Symbols.delete_outline_rounded
+              : Symbols.task_alt_rounded,
+          size: 20,
+          color: deleted ? palette.mutedStrong : palette.primary,
         ),
-        child: Row(
-          children: [
-            Icon(
-              result.readOnly
-                  ? Symbols.event_rounded
-                  : deleted
-                  ? Symbols.delete_outline_rounded
-                  : Symbols.task_alt_rounded,
-              size: 20,
-              color: deleted ? palette.mutedStrong : palette.primary,
-            ),
-            const SizedBox(width: QhSpacing.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  if (deleted)
-                    Text(
-                      call.name == 'task_purge' ? '已彻底删除' : '已移到最近删除',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    )
-                  else if ([
-                    schedule,
-                    project,
-                  ].where((v) => v.isNotEmpty).isNotEmpty)
-                    Text(
-                      [
-                        if (schedule.isNotEmpty) schedule,
-                        if (project.isNotEmpty) '清单：$project',
-                      ].join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedStrong,
-                      ),
-                    ),
-                ],
+        const SizedBox(width: QhSpacing.xs),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
               ),
-            ),
-            if (interactive)
-              Icon(Symbols.chevron_right_rounded, color: palette.mutedStrong),
-          ],
+              if (deleted)
+                Text(
+                  call.name == 'task_purge' ? '已彻底删除' : '已移到最近删除',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                )
+              else if ([
+                schedule,
+                project,
+              ].where((v) => v.isNotEmpty).isNotEmpty)
+                Text(
+                  [
+                    if (schedule.isNotEmpty) schedule,
+                    if (project.isNotEmpty) '清单：$project',
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
+                ),
+            ],
+          ),
         ),
-      ),
+        if (interactive)
+          Icon(Symbols.chevron_right_rounded, color: palette.mutedStrong),
+      ],
     );
-    if (!interactive) return content;
-    return InkWell(
-      borderRadius: BorderRadius.circular(QhRadii.sm),
-      onTap: () async {
-        await showTaskEditor(context, result.taskId);
-        if (context.mounted) {
-          ref.read(taskControllerProvider.notifier).refresh();
-        }
-      },
-      child: content,
+    return _agentCardFrame(
+      context,
+      child: !interactive
+          ? content
+          : InkWell(
+              borderRadius: BorderRadius.circular(QhRadii.sm),
+              onTap: () async {
+                await showTaskEditor(context, result.taskId);
+                if (context.mounted) {
+                  ref.read(taskControllerProvider.notifier).refresh();
+                }
+              },
+              child: content,
+            ),
     );
   }
 }

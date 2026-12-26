@@ -288,7 +288,10 @@ void main() {
     );
     await tester.tap(find.byTooltip('搜索任务'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('当前范围'));
+    await tester.tap(find.byTooltip('筛选搜索结果'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search-view-scope')));
+    await tester.tap(find.text('应用'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('task-search-input')),
@@ -341,6 +344,9 @@ void main() {
     await tester.tap(find.text('待删任务'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('更多设置'));
+    await tester.pumpAndSettle();
+    // Narrow peek menus keep the header uncovered and scroll the last action.
+    await tester.ensureVisible(find.text('删除任务'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除任务'));
     await tester.pumpAndSettle();

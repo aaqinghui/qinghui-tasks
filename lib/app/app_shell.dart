@@ -215,6 +215,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         floatingActionButton:
             selecting ||
                 keyboardVisible ||
+                searchActive ||
                 (activeTab == MainTab.calendar && calendarExpanded)
             ? null
             : switch (activeTab) {

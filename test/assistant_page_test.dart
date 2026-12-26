@@ -939,6 +939,10 @@ void main() {
       expect(find.textContaining('2026-12-20 15:00'), findsWidgets);
       expect(find.textContaining('清单：收集箱'), findsOneWidget);
 
+      expect(
+        find.ancestor(of: find.text('交周报'), matching: find.byType(Card)),
+        findsOneWidget,
+      ); // Shared surface.
       await tester.tap(find.text('交周报'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('editor-document')), findsOneWidget);

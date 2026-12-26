@@ -1,6 +1,7 @@
 // Shared single-date and ranged schedule draft for all editor entry points.
 // Changes remain local until confirmation. An empty value clears the schedule;
 // dismissing the sheet returns null and preserves the parent draft.
+import 'dart:math' as math;
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
@@ -40,6 +41,7 @@ String taskScheduleLabel(
 class TaskSchedule {
   const TaskSchedule({
     this.date,
+    this.deadline,
     this.endDate,
     this.dueTime,
     this.endTime,
@@ -48,6 +50,7 @@ class TaskSchedule {
   });
 
   final DateTime? date;
+  final DateTime? deadline;
   final DateTime? endDate;
   final int? dueTime;
   final int? endTime;
@@ -60,6 +63,7 @@ Future<TaskSchedule?> showTaskDateTimeSheet(
   TaskSchedule initial, {
   bool allowRepeat = true,
   bool singleReminder = false,
+  bool allowDeadline = false,
 }) {
   FocusScope.of(context).unfocus();
   return showModalBottomSheet<TaskSchedule>(
@@ -71,17 +75,28 @@ Future<TaskSchedule?> showTaskDateTimeSheet(
     isDismissible: false,
     builder: (_) => QhAppearancePage(
       page: 'date',
-      child: _DateTimeSheet(initial, allowRepeat, singleReminder),
+      child: _DateTimeSheet(
+        initial,
+        allowRepeat,
+        singleReminder,
+        allowDeadline,
+      ),
     ),
   );
 }
 
 class _DateTimeSheet extends StatefulWidget {
-  const _DateTimeSheet(this.initial, this.allowRepeat, this.singleReminder);
+  const _DateTimeSheet(
+    this.initial,
+    this.allowRepeat,
+    this.singleReminder,
+    this.allowDeadline,
+  );
 
   final TaskSchedule initial;
   final bool allowRepeat;
   final bool singleReminder;
+  final bool allowDeadline;
 
   @override
   State<_DateTimeSheet> createState() => _DateTimeSheetState();
@@ -90,6 +105,8 @@ class _DateTimeSheet extends StatefulWidget {
 class _DateTimeSheetState extends State<_DateTimeSheet> {
   final today = dateOnly(DateTime.now());
   late DateTime start;
+  DateTime? deadline;
+  bool _pickedDay = false;
   late DateTime end;
   late bool range;
   late bool _rangeInitialized;
@@ -104,6 +121,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
   void initState() {
     super.initState();
     final value = widget.initial;
+    deadline = value.deadline;
     start = dateOnly(value.date ?? today);
     end = dateOnly(value.endDate ?? start);
     range = value.endDate != null || value.endTime != null;
@@ -173,6 +191,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
         ),
       )!;
       repeat = repeat.moveAnchor(start, date);
+      _pickedDay = true;
       start = date;
     });
   }
@@ -224,12 +243,37 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
     });
   }
 
+  Future<void> _pickDeadline() async {
+    final current = deadline ?? start;
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(math.min(current.year, 1900)),
+      lastDate: DateTime(math.max(current.year, 2100), 12, 31),
+      helpText: '截止日',
+    );
+    if (selected != null && mounted) {
+      setState(() => deadline = dateOnly(selected));
+    }
+  }
+
   void _done() {
     if (!valid || invalidEnd) return;
     Navigator.pop(
       context,
       TaskSchedule(
-        date: start,
+        // Editing just the deadline must not silently schedule an undated task.
+        date:
+            widget.initial.date == null &&
+                deadline != widget.initial.deadline &&
+                !_pickedDay &&
+                !range &&
+                pointTime == null &&
+                reminders.isEmpty &&
+                repeat.kind == TaskRepeatKind.none
+            ? null
+            : start,
+        deadline: deadline,
         endDate: range ? end : null,
         dueTime: !range
             ? pointTime
@@ -474,6 +518,18 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
                         icon: const Icon(Symbols.add_rounded),
                         label: const Text('添加提醒'),
                       ),
+                    if (widget.allowDeadline) ...[
+                      const Divider(height: QhSpacing.xxs),
+                      _value(
+                        Symbols.flag_rounded,
+                        '截止日',
+                        deadline == null ? '未设置' : isoDate(deadline!),
+                        _pickDeadline,
+                        clear: deadline == null
+                            ? null
+                            : () => setState(() => deadline = null),
+                      ),
+                    ],
                     if (widget.allowRepeat) ...[
                       const Divider(height: QhSpacing.xxs),
                       _value(
@@ -490,8 +546,10 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
                     ],
                   ]),
                   TextButton(
-                    onPressed: () =>
-                        Navigator.pop(context, const TaskSchedule()),
+                    onPressed: () => Navigator.pop(
+                      context,
+                      TaskSchedule(deadline: deadline),
+                    ),
                     child: Text('清除', style: TextStyle(color: palette.highRed)),
                   ),
                 ],

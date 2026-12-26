@@ -203,16 +203,6 @@ final profileRootProvider =
       ProfileEntryController.new,
     );
 
-class SearchRequestController extends Notifier<int> {
-  @override
-  int build() => 0;
-
-  void request() => state++;
-}
-
-final taskSearchRequestProvider =
-    NotifierProvider<SearchRequestController, int>(SearchRequestController.new);
-
 class SearchOverlayActiveController extends Notifier<bool> {
   @override
   bool build() => false;
@@ -246,6 +236,7 @@ class TaskSearchOrigin {
     required this.listCriteria,
     required this.query,
     required this.allLists,
+    required this.board,
   });
 
   final TaskLocation location;
@@ -253,6 +244,7 @@ class TaskSearchOrigin {
   final TaskFilterCriteria listCriteria;
   final String query;
   final bool allLists;
+  final bool board;
 }
 
 class TaskSearchOriginController extends Notifier<TaskSearchOrigin?> {

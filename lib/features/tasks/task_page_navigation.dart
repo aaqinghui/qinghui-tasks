@@ -9,19 +9,26 @@ extension _TaskPageNavigation on _TaskPageState {
   }
 
   void _openProjectSearchResult(TaskProject project) {
+    if (widget.drawerSearch) {
+      _pushSearchGroup(
+        project.name,
+        TaskFilterCriteria(projectId: project.id, includeCompleted: true),
+      );
+      return;
+    }
     final origin = TaskSearchOrigin(
       location: ref.read(taskLocationProvider),
       inboxCriteria: _inboxCriteria,
       listCriteria: _listCriteria,
       query: _query,
       allLists: _searchAllLists,
+      board: ref.read(taskBoardModeProvider),
     );
     _closeSearch();
     _updateState(() {
       _inboxCriteria = const TaskFilterCriteria();
       _listCriteria = const TaskFilterCriteria();
     });
-    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -33,12 +40,24 @@ extension _TaskPageNavigation on _TaskPageState {
   }
 
   void _openTagSearchResult(TaskTag tag) {
+    if (widget.drawerSearch) {
+      _pushSearchGroup(
+        '#${tag.name}',
+        TaskFilterCriteria(
+          projectId: tag.projectId,
+          tagId: tag.id,
+          includeCompleted: true,
+        ),
+      );
+      return;
+    }
     final origin = TaskSearchOrigin(
       location: ref.read(taskLocationProvider),
       inboxCriteria: _inboxCriteria,
       listCriteria: _listCriteria,
       query: _query,
       allLists: _searchAllLists,
+      board: ref.read(taskBoardModeProvider),
     );
     final inboxProject = tag.projectId == 'inbox';
     _closeSearch();
@@ -54,7 +73,6 @@ extension _TaskPageNavigation on _TaskPageState {
         );
       }
     });
-    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -82,7 +100,7 @@ extension _TaskPageNavigation on _TaskPageState {
       _searchAllLists = origin.allLists;
       _searchOpen = true;
     });
-    _persistCriteria();
+    ref.read(taskBoardModeProvider.notifier).select(origin.board);
     ref.read(searchOverlayActiveProvider.notifier).setActive(true);
   }
 

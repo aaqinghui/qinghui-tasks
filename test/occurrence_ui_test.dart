@@ -82,10 +82,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('删除重复系列'), findsOneWidget);
       expect(find.text('跳过本次'), findsNothing);
-      await tester.tap(find.text('更多属性'));
+      await tester.tap(find.text('重复例外'));
       await tester.pumpAndSettle();
       expect(find.text('已跳过 ${isoDate(today)}'), findsOneWidget);
       await tester.tap(find.text('恢复本次'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '完成'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('task-editor-save')));
       await tester.pumpAndSettle();
 
       expect(find.text('已跳过 ${isoDate(today)}'), findsNothing);
@@ -261,10 +265,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('更多设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('更多属性'));
+    await tester.tap(find.text('重复例外'));
     await tester.pumpAndSettle();
     expect(find.text('已跳过 ${isoDate(today)}'), findsOneWidget);
     await tester.tap(find.text('恢复本次'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
     await tester.pumpAndSettle();
 
     final stored = repository.findById(series.id)!;

@@ -26,11 +26,6 @@ Map<String, dynamic> _occurrenceState(Task task, String occurrenceDate) {
   return raw is Map ? Map<String, dynamic>.from(raw) : const {};
 }
 
-bool _occurrenceSkipped(Map<String, dynamic> state) {
-  return state['deleted'] == true ||
-      (state.containsKey('date') && state['date'] == null);
-}
-
 class _TaskOccurrenceEditorSheet extends ConsumerStatefulWidget {
   const _TaskOccurrenceEditorSheet({
     required this.taskId,
@@ -507,23 +502,14 @@ class _TaskOccurrenceEditorSheetState
                     ],
                   ),
                   const SizedBox(height: QhSpacing.md),
-                  Text('清单', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  DropdownButtonFormField<String>(
-                    initialValue: _projectId,
-                    isExpanded: true,
-                    items: [
-                      for (final project in projectOptions)
-                        DropdownMenuItem(
-                          value: project.id,
-                          child: Text(project.name),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) _changeProject(value);
-                    },
+                  QhChoiceField(
+                    label: '清单',
+                    value: _projectId,
+                    choices: {for (final p in projectOptions) p.id: p.name},
+                    onChanged: _changeProject,
+                    shortMenu: false,
                   ),
-                  const SizedBox(height: QhSpacing.md),
+                  const SizedBox(height: QhSpacing.xs),
                   Text('标签', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: QhSpacing.xs),
                   Wrap(

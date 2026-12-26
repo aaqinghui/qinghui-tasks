@@ -58,7 +58,8 @@ extension _TaskPageCompletion on _TaskPageState {
 
     void showUndo() {
       if (!undoTargetIsCurrent() ||
-          ref.read(mainTabProvider) != MainTab.tasks) {
+          (!widget.drawerSearch &&
+              ref.read(mainTabProvider) != MainTab.tasks)) {
         return;
       }
       showQhMessage(

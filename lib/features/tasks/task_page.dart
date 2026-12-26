@@ -52,7 +52,9 @@ part 'task_page_sections.dart';
 enum _TaskSort { date, priority, created, title, manual }
 
 class TaskPage extends ConsumerStatefulWidget {
-  const TaskPage({super.key});
+  const TaskPage({super.key, this.drawerSearch = false, this.result});
+  final bool drawerSearch;
+  final ({String title, TaskFilterCriteria criteria})? result;
 
   @override
   ConsumerState<TaskPage> createState() => _TaskPageState();
@@ -92,6 +94,10 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   final _searchController = TextEditingController();
   String _query = '';
   bool _searchAllLists = true;
+  TaskFilterCriteria _searchCriteria = const TaskFilterCriteria();
+  bool get _hasSearchFilters => !_criteriaIsDefault(_searchCriteria);
+  bool get _globalSearch => _searchAllLists && !_hasSearchFilters;
+
   _TaskSort _sort = _TaskSort.date;
   bool _completedExpanded = false;
   TaskFilterCriteria _inboxCriteria = const TaskFilterCriteria();
@@ -105,6 +111,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
   @override
   void initState() {
     super.initState();
+    _searchOpen = widget.drawerSearch;
+    _searchCriteria = widget.result?.criteria ?? const TaskFilterCriteria();
     final preferences = ref.read(sharedPreferencesProvider);
     final saved = preferences.getString('tasks.sort_mode');
     _sort = _TaskSort.values.firstWhere(
@@ -126,16 +134,17 @@ class _TaskPageState extends ConsumerState<TaskPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(taskSearchRequestProvider, (_, _) => _openSearch());
-    ref.listen(searchCloseRequestProvider, (_, _) {
-      if (_searchOpen) _closeSearch();
-    });
-    ref.listen(searchOriginRestoreRequestProvider, (_, _) {
-      _restoreSearchOrigin();
-    });
-    ref.listen(taskTagFilterRequestProvider, (_, next) {
-      if (next != null) _applyTagSearchRequest(next);
-    });
+    if (!widget.drawerSearch) {
+      ref.listen(searchCloseRequestProvider, (_, _) {
+        if (_searchOpen) _closeSearch();
+      });
+      ref.listen(searchOriginRestoreRequestProvider, (_, _) {
+        _restoreSearchOrigin();
+      });
+      ref.listen(taskTagFilterRequestProvider, (_, next) {
+        if (next != null) _applyTagSearchRequest(next);
+      });
+    }
     ref.listen(appPreferencesProvider.select((value) => value.completedMode), (
       _,
       next,
@@ -150,8 +159,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final location = ref.watch(taskLocationProvider);
     final sanitizedInbox = _sanitizeCriteria(_inboxCriteria, store, organizer);
     final sanitizedList = _sanitizeCriteria(_listCriteria, store, organizer);
-    if (!_sameCriteria(sanitizedInbox, _inboxCriteria) ||
-        !_sameCriteria(sanitizedList, _listCriteria)) {
+    if (!widget.drawerSearch &&
+        (!_sameCriteria(sanitizedInbox, _inboxCriteria) ||
+            !_sameCriteria(sanitizedList, _listCriteria))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
@@ -226,8 +236,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       TaskView.filter => activeFilter?.name ?? '筛选器',
     };
     final query = _query.trim();
-    final blankSearch = _searchOpen && _searchAllLists && query.isEmpty;
-    final manualAllowed = _manualSortAllowed(location) && !selection.selecting;
+    final blankSearch = _searchOpen && _globalSearch && query.isEmpty;
+    final manualAllowed =
+        !_searchOpen && _manualSortAllowed(location) && !selection.selecting;
     final effectiveSort = _sort == _TaskSort.manual && !manualAllowed
         ? _TaskSort.date
         : _sort;
@@ -244,13 +255,18 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         : const <Task>[];
     List<Task> scoped = const [];
     if (!blankSearch) {
-      if (query.isNotEmpty) {
-        final searchPool = _searchAllLists
+      if (_searchOpen) {
+        final pool = _searchAllLists
             ? _allSearchableTasks(store, plannedTasks)
             : base;
+        final searchPool = _hasSearchFilters
+            ? _filterSearch(pool, organizer, tagNames, today)
+            : pool;
         scoped = _sortTasks(
           searchPool.where(
-            (task) => _matchesQuery(task, query, organizer, tagNames),
+            (task) =>
+                query.isEmpty ||
+                _matchesQuery(task, query, organizer, tagNames),
           ),
           sort: effectiveSort,
           location: location,
@@ -282,6 +298,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       location,
       query,
       _searchAllLists,
+      _searchCriteria,
       blankSearch,
       projectBoard,
       _inboxCriteria,
@@ -332,9 +349,11 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               .where((task) => !overdueKeys.contains(_taskKey(task)))
               .toList(growable: false)
         : open;
-    final showCompleted =
-        preferences.completedMode != CompletedDisplayMode.hide;
+    final showCompleted = _searchOpen && _hasSearchFilters
+        ? _searchCriteria.includeCompleted
+        : preferences.completedMode != CompletedDisplayMode.hide;
     final completedExpanded =
+        (_searchOpen && _searchCriteria.includeCompleted) ||
         preferences.completedMode == CompletedDisplayMode.show ||
         _completedExpanded;
     final pendingCount = (location.view == TaskView.today && query.isEmpty
@@ -343,7 +362,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final isProjectView =
         location.view == TaskView.project &&
         (location.projectId ?? 'inbox') != 'inbox';
-    final boardMode = isProjectView && projectBoard && query.isEmpty;
+    final boardMode = isProjectView && projectBoard && !_searchOpen;
     // Only the dimension fixed by the current view is implicit. In a category
     // the project is still a user filter, and saved filters own their criteria.
     final criteria =
@@ -370,7 +389,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final tagQuery = normalizedQuery.startsWith('#')
         ? normalizedQuery.substring(1)
         : normalizedQuery;
-    final projectResults = _searchAllLists && normalizedQuery.isNotEmpty
+    final projectResults = _globalSearch && normalizedQuery.isNotEmpty
         ? [...store.projects, ...store.archivedProjects]
               .where(
                 (project) => store
@@ -382,7 +401,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
               .toList(growable: false)
         : const <TaskProject>[];
     final tagResults =
-        _searchAllLists && normalizedQuery.isNotEmpty && tagQuery.isNotEmpty
+        _globalSearch && normalizedQuery.isNotEmpty && tagQuery.isNotEmpty
         ? organizer.tags
               .where(
                 (tag) =>
@@ -399,44 +418,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
             dateLabel: todayDisplayLabel(today),
             pendingCount: pendingCount,
             onPlan: () => context.push('/day-plan'),
-          ),
-        );
-      }
-      if (_searchOpen) {
-        footerChildren.add(
-          QhSearchScopeLayout(
-            searchField: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.md,
-                QhSpacing.xs,
-                QhSpacing.md,
-                QhSpacing.xs,
-              ),
-              child: TextField(
-                key: const ValueKey('task-search-input'),
-                controller: _searchController,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                style: Theme.of(context).textTheme.bodyLarge,
-                decoration: InputDecoration(
-                  hintText: _searchAllLists ? '任务、清单或标签' : '搜索当前范围',
-                  prefixIcon: const Icon(Symbols.search_rounded),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: '清空搜索',
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(Symbols.close_rounded),
-                        ),
-                ),
-                onChanged: (value) => setState(() => _query = value),
-              ),
-            ),
-            allLists: _searchAllLists,
-            onChanged: (value) => setState(() => _searchAllLists = value),
           ),
         );
       }
@@ -458,90 +439,89 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       page: pageName,
       child: Column(
         children: [
-          QhPageHeader(
-            page: _searchOpen
-                ? 'search'
-                : switch (location.view) {
-                    TaskView.today => 'today',
-                    TaskView.inbox => 'inbox',
-                    TaskView.upcoming => 'upcoming',
-                    _ => 'work',
-                  },
-            title: selection.selecting
-                ? '已选 ${selection.selectedKeys.length} 项'
-                : title,
-            leading: IconButton(
-              tooltip: selection.selecting ? '退出多选' : '打开清单导航',
-              onPressed: selection.selecting
-                  ? () => ref.read(taskSelectionProvider.notifier).exit()
-                  : () => Scaffold.of(context).openDrawer(),
-              icon: Icon(
-                selection.selecting
-                    ? Symbols.close_rounded
-                    : Symbols.menu_rounded,
+          if (_searchOpen && !selection.selecting)
+            _searchHeader(context, title, store, organizer)
+          else
+            QhPageHeader(
+              page: switch (location.view) {
+                TaskView.today => 'today',
+                TaskView.inbox => 'inbox',
+                TaskView.upcoming => 'upcoming',
+                _ => 'work',
+              },
+              title: selection.selecting
+                  ? '已选 ${selection.selectedKeys.length} 项'
+                  : title,
+              leading: IconButton(
+                tooltip: selection.selecting ? '退出多选' : '打开清单导航',
+                onPressed: selection.selecting
+                    ? () => ref.read(taskSelectionProvider.notifier).exit()
+                    : () => Scaffold.of(context).openDrawer(),
+                icon: Icon(
+                  selection.selecting
+                      ? Symbols.close_rounded
+                      : Symbols.menu_rounded,
+                ),
               ),
+              actions: selection.selecting
+                  ? const []
+                  : [
+                      IconButton(
+                        tooltip: '搜索任务',
+                        onPressed: _openSearch,
+                        icon: const Icon(Symbols.search_rounded),
+                      ),
+                      _TaskOverflowMenu(
+                        location: location,
+                        activeFilter: activeFilter,
+                        filterSummary: filterSummary,
+                        filterActive: filterActive,
+                        sort: effectiveSort,
+                        searchOpen: _searchOpen,
+                        onStartSelection: scoped.isNotEmpty
+                            ? () {
+                                if (_searchOpen) _closeSearch();
+                                ref
+                                    .read(taskSelectionProvider.notifier)
+                                    .start();
+                              }
+                            : null,
+                        onWeeklyReview: () => context.push('/weekly-review'),
+                        onFilter:
+                            location.view == TaskView.today ||
+                                location.view == TaskView.upcoming
+                            ? null
+                            : () => _openFilterSheet(
+                                context,
+                                location: location,
+                                activeFilter: activeFilter,
+                                store: store,
+                                organizer: organizer,
+                              ),
+                        onTemplates:
+                            location.view == TaskView.inbox ||
+                                location.view == TaskView.today ||
+                                location.view == TaskView.upcoming
+                            ? null
+                            : () => context.push('/templates'),
+                        onSaveTemplate:
+                            location.view == TaskView.project &&
+                                (location.projectId ?? 'inbox') != 'inbox'
+                            ? () => showSaveProjectTemplateDialog(
+                                context,
+                                ref,
+                                location.projectId!,
+                              )
+                            : null,
+                        onSort: () => _showSortDialog(
+                          context,
+                          manualAllowed: manualAllowed,
+                          selected: effectiveSort,
+                        ),
+                      ),
+                    ],
+              footer: headerFooter,
             ),
-            actions: selection.selecting
-                ? const []
-                : [
-                    IconButton(
-                      tooltip: _searchOpen ? '关闭搜索' : '搜索任务',
-                      onPressed: _searchOpen ? _closeSearch : _openSearch,
-                      icon: Icon(
-                        _searchOpen
-                            ? Symbols.close_rounded
-                            : Symbols.search_rounded,
-                      ),
-                    ),
-                    _TaskOverflowMenu(
-                      location: location,
-                      activeFilter: activeFilter,
-                      filterSummary: filterSummary,
-                      filterActive: filterActive,
-                      sort: effectiveSort,
-                      searchOpen: _searchOpen,
-                      onStartSelection: scoped.isNotEmpty
-                          ? () {
-                              if (_searchOpen) _closeSearch();
-                              ref.read(taskSelectionProvider.notifier).start();
-                            }
-                          : null,
-                      onWeeklyReview: () => context.push('/weekly-review'),
-                      onFilter:
-                          location.view == TaskView.today ||
-                              location.view == TaskView.upcoming
-                          ? null
-                          : () => _openFilterSheet(
-                              context,
-                              location: location,
-                              activeFilter: activeFilter,
-                              store: store,
-                              organizer: organizer,
-                            ),
-                      onTemplates:
-                          location.view == TaskView.inbox ||
-                              location.view == TaskView.today ||
-                              location.view == TaskView.upcoming
-                          ? null
-                          : () => context.push('/templates'),
-                      onSaveTemplate:
-                          location.view == TaskView.project &&
-                              (location.projectId ?? 'inbox') != 'inbox'
-                          ? () => showSaveProjectTemplateDialog(
-                              context,
-                              ref,
-                              location.projectId!,
-                            )
-                          : null,
-                      onSort: () => _showSortDialog(
-                        context,
-                        manualAllowed: manualAllowed,
-                        selected: effectiveSort,
-                      ),
-                    ),
-                  ],
-            footer: headerFooter,
-          ),
           if (isProjectView && !_searchOpen && !selection.selecting)
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -568,7 +548,11 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                 : boardMode && !selection.selecting
                 ? ProjectBoard(
                     projectId: location.projectId!,
-                    tasks: [...open, ...completed],
+                    tasks: [
+                      ...open,
+                      ...completed,
+                      ...scoped.where((t) => t.status == TaskStatus.cancelled),
+                    ],
                     store: store,
                     today: today,
                     onOpen: _openTask,

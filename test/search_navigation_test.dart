@@ -75,6 +75,79 @@ Future<void> _enterSearchQuery(
 }
 
 void main() {
+  testWidgets('从我的侧栏打开搜索，浏览清单后返回到原搜索和侧栏', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final p = repo.createProject(name: '毕业设计');
+    repo.createTask(TaskDraft(title: '整理资料', projectId: p.id));
+    final prefs = await _pumpApp(tester, db);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byTooltip('搜索任务'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('当前范围'), findsNothing);
+    expect(find.byTooltip('筛选搜索结果'), findsOneWidget);
+    await _enterSearchQuery(tester, '任务', '毕业');
+    await tester.tap(find.text('毕业设计'));
+    await tester.pumpAndSettle();
+    expect(find.text('整理资料'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('task-search-input')))
+          .controller!
+          .text,
+      '毕业',
+    );
+    await tester.tap(find.byTooltip('关闭搜索'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+    expect(prefs.getString('shell.main_tab'), 'mine');
+    expect(prefs.getString('tasks.location'), isNull);
+  });
+
+  testWidgets('临时搜索条件可单独清除，取消和退出不写列表偏好', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final project = repo.createProject(name: '论文清单');
+    repo.createTask(TaskDraft(title: '阅读论文', projectId: project.id));
+    repo.createTask(const TaskDraft(title: '论文笔记'));
+    final prefs = await _pumpApp(tester, db);
+    await _openSearch(tester, '任务');
+    expect(find.text('全部清单'), findsNothing);
+    expect(find.byTooltip('更多操作'), findsNothing);
+    for (final action in ['取消', '应用']) {
+      await tester.tap(find.byTooltip('筛选搜索结果'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '论文清单'));
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(find.text('阅读论文'), action == '应用' ? findsOneWidget : findsNothing);
+    }
+    await _enterSearchQuery(tester, '任务', '论文');
+    expect(find.text('论文笔记'), findsNothing);
+    expect(find.text('清单'), findsNothing);
+    await tester.tap(find.byTooltip('移除论文清单'));
+    await tester.pumpAndSettle();
+    expect(find.text('阅读论文'), findsOneWidget);
+    expect(find.text('论文笔记'), findsOneWidget);
+    expect(find.text('清单'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(prefs.getString('tasks.list_criteria'), isNull);
+    expect(prefs.getString('tasks.inbox_criteria'), isNull);
+  });
+
   for (final source in ['任务', '矩阵', '日历']) {
     testWidgets('$source搜索可从全清单打开归档清单', (tester) async {
       final database = QhDatabase.inMemory();
@@ -125,10 +198,21 @@ void main() {
       await _pumpApp(tester, database);
       await _openSearch(tester, source);
       expect(find.text('范围任务'), findsNothing);
-      await tester.tap(find.text('当前范围'));
+      if (source == '任务') {
+        await tester.tap(find.byTooltip('筛选搜索结果'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('search-view-scope')));
+        await tester.tap(find.text('应用'));
+      } else {
+        await tester.tap(find.text('当前范围'));
+      }
       await tester.pumpAndSettle();
       expect(find.text('范围任务'), findsOneWidget);
-      await tester.tap(find.text('全部清单'));
+      if (source == '任务') {
+        await tester.tap(find.byTooltip('移除今天'));
+      } else {
+        await tester.tap(find.text('全部清单'));
+      }
       await tester.pumpAndSettle();
       expect(find.text('范围任务'), findsNothing);
     });

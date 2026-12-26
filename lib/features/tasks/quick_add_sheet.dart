@@ -673,7 +673,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           onTap: _openChecklistSheet,
                         ),
                         QhMenuButton<String>(
-                          tooltip: '更多属性',
+                          tooltip: '更多操作',
                           onSelected: (value) {
                             if (value == '__details__') {
                               _openDetailedSettings();

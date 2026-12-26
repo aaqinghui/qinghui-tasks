@@ -81,6 +81,90 @@ class _RepeatSheetState extends State<_RepeatSheet> {
     if (date != null && mounted) _edit(() => until = date);
   }
 
+  // Exception edits stay in this sheet until both the rule and task are saved.
+  void _replaceExceptions(Map<String, dynamic> config) {
+    setState(
+      () => rule = ScheduleRepeat(
+        kind: rule.kind,
+        interval: rule.interval,
+        until: rule.until,
+        config: config,
+      ),
+    );
+  }
+
+  void _exclude(List<String> dates) {
+    final config = Map<String, dynamic>.of(rule.config)..remove('excludeDates');
+    if (dates.isNotEmpty) config['excludeDates'] = dates..sort();
+    _replaceExceptions(config);
+  }
+
+  Future<void> _addException() async {
+    final day = await showDatePicker(
+      context: context,
+      initialDate: base,
+      firstDate: base,
+      lastDate: DateTime(base.year > 2100 ? base.year : 2100, 12, 31),
+      helpText: '排除日期',
+    );
+    if (!mounted || day == null) return;
+    _exclude({...rule.exclusions, isoDate(day)}.toList());
+  }
+
+  List<Widget> _exceptions() {
+    final raw = rule.config['instances'];
+    final entries = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
+    final dates = entries.keys.where((k) => entries[k] is Map).toList()..sort();
+    return [
+      _group('重复例外', [
+        for (final date in rule.exclusions)
+          InputChip(
+            label: Text('排除 $date'),
+            onDeleted: () => _exclude(rule.exclusions..remove(date)),
+          ),
+        ActionChip(label: const Text('排除日期'), onPressed: _addException),
+      ]),
+      for (final date in dates)
+        Builder(
+          builder: (context) {
+            final value = Map<String, dynamic>.from(entries[date] as Map);
+            final skipped =
+                value['deleted'] == true ||
+                (value.containsKey('date') && value['date'] == null);
+            if (!skipped && value.keys.every((k) => k == 'completed')) {
+              return const SizedBox.shrink();
+            }
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(skipped ? '已跳过 $date' : '已调整 $date'),
+              trailing: TextButton(
+                onPressed: () {
+                  if (skipped) {
+                    value.remove('deleted');
+                    if (value['date'] == null) value.remove('date');
+                  } else {
+                    value.removeWhere((key, _) => key != 'completed');
+                  }
+                  if (value.isEmpty) {
+                    entries.remove(date);
+                  } else {
+                    entries[date] = value;
+                  }
+                  final config = Map<String, dynamic>.of(rule.config)
+                    ..remove('instances');
+                  if (entries.isNotEmpty) config['instances'] = entries;
+                  _replaceExceptions(config);
+                },
+                child: Text(skipped ? '恢复本次' : '清除调整'),
+              ),
+            );
+          },
+        ),
+    ];
+  }
+
   bool _valid(String value, int limit) {
     final number = int.tryParse(value);
     return number != null && number >= 1 && number <= limit;
@@ -231,6 +315,7 @@ class _RepeatSheetState extends State<_RepeatSheet> {
         if (end == 'count')
           _number('重复次数', count, 9999, '次后结束', (v) => count = v),
       ],
+      if (active) ..._exceptions(),
     ];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

@@ -12,6 +12,7 @@ abstract final class TaskFilterProjector {
     TaskFilterCriteria criteria, {
     required DateTime today,
     Map<String, String> tagNames = const {},
+    bool includeCancelled = false,
   }) {
     final normalizedToday = dateOnly(today);
     final result = <Task>[];
@@ -19,13 +20,13 @@ abstract final class TaskFilterProjector {
       if (!_matchesFields(task, criteria, tagNames: tagNames)) continue;
       final scope = criteria.dateScope;
       if (scope == TaskFilterDateScope.all) {
-        if (_includeTask(task, criteria)) result.add(task);
+        if (_includeTask(task, criteria, includeCancelled)) result.add(task);
         continue;
       }
       if (scope == TaskFilterDateScope.noDate) {
         if (task.dueDate == null &&
             task.endDate == null &&
-            _includeTask(task, criteria)) {
+            _includeTask(task, criteria, includeCancelled)) {
           result.add(task);
         }
         continue;
@@ -45,7 +46,9 @@ abstract final class TaskFilterProjector {
       };
       if (!task.repeats) {
         final start = task.dueDate ?? task.endDate;
-        if (start == null || !_includeTask(task, criteria)) continue;
+        if (start == null || !_includeTask(task, criteria, includeCancelled)) {
+          continue;
+        }
         final first = dateOnly(start);
         final rawEnd = task.endDate == null ? first : dateOnly(task.endDate!);
         final last = rawEnd.isBefore(first) ? first : rawEnd;
@@ -61,7 +64,7 @@ abstract final class TaskFilterProjector {
         maxPerTask: 500,
       );
       for (final occurrence in projected) {
-        if (!_includeTask(occurrence, criteria)) continue;
+        if (!_includeTask(occurrence, criteria, includeCancelled)) continue;
         if (scope == TaskFilterDateScope.overdue) {
           final due = occurrence.dueDate ?? occurrence.endDate;
           final end = occurrence.endDate ?? due;
@@ -107,8 +110,14 @@ abstract final class TaskFilterProjector {
     return true;
   }
 
-  static bool _includeTask(Task task, TaskFilterCriteria criteria) {
-    if (task.deleted || task.purged || task.status == TaskStatus.cancelled) {
+  static bool _includeTask(
+    Task task,
+    TaskFilterCriteria criteria,
+    bool includeCancelled,
+  ) {
+    if (task.deleted ||
+        task.purged ||
+        (!includeCancelled && task.status == TaskStatus.cancelled)) {
       return false;
     }
     if (task.completed && !criteria.includeCompleted) return false;

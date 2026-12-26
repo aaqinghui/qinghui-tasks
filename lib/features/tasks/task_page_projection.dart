@@ -60,6 +60,7 @@ extension _TaskPageProjection on _TaskPageState {
         return TaskFilterProjector.project(
           tasks,
           _effectiveCriteria(location),
+          includeCancelled: !_searchOpen && ref.watch(taskBoardModeProvider),
           today: today,
           tagNames: tagNames,
         );

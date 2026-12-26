@@ -91,20 +91,15 @@ class _ProjectEditorDialogState extends ConsumerState<_ProjectEditorDialog> {
               decoration: const InputDecoration(hintText: '清单名称'),
             ),
             const SizedBox(height: QhSpacing.md),
-            DropdownButtonFormField<String>(
-              initialValue: folders.any((folder) => folder.id == _folderId)
-                  ? _folderId
-                  : '',
-              decoration: const InputDecoration(labelText: '所在文件夹'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('不放入文件夹')),
-                for (final folder in folders)
-                  DropdownMenuItem(
-                    value: folder.id,
-                    child: Text('${folder.icon} ${folder.name}'),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _folderId = value ?? ''),
+            QhChoiceField(
+              label: '所在文件夹',
+              value: folders.any((f) => f.id == _folderId) ? _folderId : '',
+              choices: {
+                '': '不放入文件夹',
+                for (final f in folders) f.id: '${f.icon} ${f.name}',
+              },
+              onChanged: (v) => setState(() => _folderId = v),
+              shortMenu: false,
             ),
             const SizedBox(height: QhSpacing.md),
             Text('清单颜色', style: Theme.of(context).textTheme.labelLarge),
@@ -239,17 +234,12 @@ class _FolderEditorDialogState extends ConsumerState<_FolderEditorDialog> {
             decoration: const InputDecoration(hintText: '文件夹名称'),
           ),
           const SizedBox(height: QhSpacing.md),
-          DropdownButtonFormField<String>(
-            initialValue: parentOptions.any((folder) => folder.id == _parentId)
-                ? _parentId
-                : '',
-            decoration: const InputDecoration(labelText: '上级文件夹'),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('顶层')),
-              for (final folder in parentOptions)
-                DropdownMenuItem(value: folder.id, child: Text(folder.name)),
-            ],
-            onChanged: (value) => setState(() => _parentId = value ?? ''),
+          QhChoiceField(
+            label: '上级文件夹',
+            value: parentOptions.any((f) => f.id == _parentId) ? _parentId : '',
+            choices: {'': '顶层', for (final f in parentOptions) f.id: f.name},
+            onChanged: (v) => setState(() => _parentId = v),
+            shortMenu: false,
           ),
           if (_error.isNotEmpty)
             Padding(
@@ -371,90 +361,58 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
                 decoration: const InputDecoration(hintText: '筛选器名称'),
               ),
               const SizedBox(height: QhSpacing.sm),
-              DropdownButtonFormField<String>(
-                initialValue: _projectId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '清单'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部清单'),
-                  ),
-                  for (final project in availableProjects)
-                    DropdownMenuItem(
-                      value: project.id,
-                      child: Text(project.name),
-                    ),
-                ],
-                onChanged: (value) {
-                  final next = value ?? TaskFilterCriteria.all;
-                  setState(() {
-                    _projectId = next;
-                    if (_tagId != TaskFilterCriteria.all &&
-                        !availableTags.any((tag) => tag.id == _tagId)) {
-                      _tagId = TaskFilterCriteria.all;
-                    }
-                  });
+              QhChoiceField(
+                label: '清单',
+                value: _projectId,
+                choices: {
+                  TaskFilterCriteria.all: '全部清单',
+                  for (final p in availableProjects) p.id: p.name,
                 },
+                onChanged: (v) => setState(() {
+                  _projectId = v;
+                  if (v != TaskFilterCriteria.all &&
+                      !widget.tags.any(
+                        (t) => !t.deleted && t.id == _tagId && t.projectId == v,
+                      )) {
+                    _tagId = TaskFilterCriteria.all;
+                  }
+                }),
+                shortMenu: false,
               ),
               const SizedBox(height: QhSpacing.xs),
-              DropdownButtonFormField<String>(
-                initialValue: _categoryId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '分类'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部分类'),
-                  ),
-                  for (final category in widget.categories)
-                    DropdownMenuItem(
-                      value: category.id,
-                      child: Text(category.name),
-                    ),
-                ],
-                onChanged: (value) => setState(
-                  () => _categoryId = value ?? TaskFilterCriteria.all,
-                ),
+              QhChoiceField(
+                label: '分类',
+                value: _categoryId,
+                choices: {
+                  TaskFilterCriteria.all: '全部分类',
+                  for (final c in widget.categories) c.id: c.name,
+                },
+                onChanged: (v) => setState(() => _categoryId = v),
+                shortMenu: false,
               ),
               const SizedBox(height: QhSpacing.xs),
-              DropdownButtonFormField<String>(
-                initialValue: availableTags.any((tag) => tag.id == _tagId)
+              QhChoiceField(
+                label: '标签',
+                value: availableTags.any((t) => t.id == _tagId)
                     ? _tagId
                     : TaskFilterCriteria.all,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '标签'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部标签'),
-                  ),
-                  for (final tag in availableTags)
-                    DropdownMenuItem(
-                      value: tag.id,
-                      child: Text('#${tag.name}'),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _tagId = value ?? TaskFilterCriteria.all),
+                choices: {
+                  TaskFilterCriteria.all: '全部标签',
+                  for (final t in availableTags) t.id: '#${t.name}',
+                },
+                onChanged: (v) => setState(() => _tagId = v),
+                shortMenu: false,
               ),
               const SizedBox(height: QhSpacing.xs),
-              DropdownButtonFormField<String>(
-                initialValue: _priority,
-                decoration: const InputDecoration(labelText: '优先级'),
-                items: [
-                  const DropdownMenuItem(
-                    value: TaskFilterCriteria.all,
-                    child: Text('全部优先级'),
-                  ),
-                  for (final priority in TaskPriority.values)
-                    DropdownMenuItem(
-                      value: priority.wireValue,
-                      child: Text(priority.label),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _priority = value ?? TaskFilterCriteria.all),
+              QhChoiceField(
+                label: '优先级',
+                value: _priority,
+                choices: {
+                  TaskFilterCriteria.all: '全部优先级',
+                  for (final p in TaskPriority.values) p.wireValue: p.label,
+                },
+                onChanged: (v) => setState(() => _priority = v),
+                shortMenu: true,
               ),
               const SizedBox(height: QhSpacing.sm),
               Wrap(
@@ -672,18 +630,12 @@ class _TagEditorDialogState extends ConsumerState<_TagEditorDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.tag == null)
-              DropdownButtonFormField<String>(
-                initialValue: _projectId,
-                decoration: const InputDecoration(labelText: '所属清单'),
-                items: [
-                  for (final project in widget.projects)
-                    DropdownMenuItem(
-                      value: project.id,
-                      child: Text(project.name),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _projectId = value ?? _projectId),
+              QhChoiceField(
+                label: '所属清单',
+                value: _projectId,
+                choices: {for (final p in widget.projects) p.id: p.name},
+                onChanged: (v) => setState(() => _projectId = v),
+                shortMenu: false,
               )
             else
               TextFormField(

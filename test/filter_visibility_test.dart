@@ -53,11 +53,21 @@ void main() {
     final before = positions();
     await tester.tap(find.text('筛选器'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('开关控制侧栏显示'), findsNothing);
     expect(positions(), before);
     expect(find.byType(QhSectionCard), findsNWidgets(2));
     await tester.tap(find.text('重要工作'));
     await tester.pumpAndSettle();
     expect(find.text('编辑筛选器'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    await tester.tap(find.text('全部清单'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: find.text('收集箱')),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('筛选器更多操作'));

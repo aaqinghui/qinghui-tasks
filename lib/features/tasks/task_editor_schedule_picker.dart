@@ -9,18 +9,21 @@ extension _TaskEditorSchedulePicker on _TaskEditorSheetState {
       context,
       TaskSchedule(
         date: _dueDate,
+        deadline: _deadlineDate,
         dueTime: _dueTimeMinutes,
         endDate: _endDate,
         endTime: _endTimeMinutes,
         reminders: _reminders,
         repeat: _rule,
       ),
+      allowDeadline: true,
     );
     if (result == null || !mounted) return;
 
     _updateState(() {
       _rule = result.repeat;
-      if (_rule.kind == TaskRepeatKind.none) _excludeDates = const [];
+      _excludeDates = _rule.exclusions;
+      _deadlineDate = result.deadline;
       _dueDate = result.date;
       _endDate = result.endDate;
       _dueTimeMinutes = result.dueTime;

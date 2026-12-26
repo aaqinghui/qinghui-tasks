@@ -70,14 +70,11 @@ Future<void> _openEditor(
 Future<void> _openProperties(WidgetTester tester) async {
   await tester.tap(find.byTooltip('更多设置'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('更多属性'));
-  await tester.pumpAndSettle();
+  expect(find.text('更多属性'), findsNothing);
 }
 
 Future<void> _switchProject(WidgetTester tester, {bool header = false}) async {
-  final picker = header
-      ? find.byTooltip('选择清单')
-      : find.widgetWithText(DropdownButtonFormField<String>, '来源清单');
+  final picker = header ? find.byTooltip('选择清单') : find.text('来源清单');
   await tester.ensureVisible(picker);
   await tester.tap(picker);
   await tester.pumpAndSettle();
@@ -86,51 +83,78 @@ Future<void> _switchProject(WidgetTester tester, {bool header = false}) async {
 }
 
 void main() {
-  testWidgets(
-    'unavailable parent is not offered alongside eligible top-level tasks',
-    (tester) async {
-      final db = QhDatabase.inMemory();
-      addTearDown(db.close);
-      final repository = TaskRepository(db);
-      final today = dateOnly(DateTime.now());
-      final root = repository.createTask(const TaskDraft(title: '可选根任务'));
-      repository.createTask(TaskDraft(title: '不可选子任务', parentId: root.id));
-      final repeating = repository.createTask(
-        TaskDraft(
-          title: '不可选重复任务',
-          dueDate: today,
-          repeatKind: TaskRepeatKind.daily,
-        ),
-      );
-      final deleted = repository.createTask(const TaskDraft(title: '不可选已删除任务'));
-      repository.moveToTrash(deleted.id);
-      final task = repository.createTask(
-        TaskDraft(title: '待调整', parentId: repeating.id),
-      );
+  testWidgets('截止日草稿与安排日期独立，取消保留原值', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final date = dateOnly(DateTime.now());
+    final task = repo.createTask(TaskDraft(title: '只设截止', deadlineDate: date));
+    await _openEditor(tester, db, task.id);
+    for (final cancel in [true, false]) {
+      await tester.tap(find.byTooltip('日期与时间'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('清除截止日'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(cancel ? '关闭' : '完成日期时间设置'));
+      await tester.pumpAndSettle();
+      expect(repo.findById(task.id)!.deadlineDate, date);
+    }
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+    expect(repo.findById(task.id)!.deadlineDate, isNull);
+    expect(repo.findById(task.id)!.dueDate, isNull);
+  });
 
-      await _openEditor(tester, db, task.id, largeDark: true);
-      await _openProperties(tester);
-      final unavailable = find.text('上级任务不可用');
-      expect(unavailable, findsOneWidget);
-      expect(repository.findById(task.id)!.parentId, repeating.id);
-      await tester.ensureVisible(unavailable);
-      await tester.tap(unavailable);
-      await tester.pumpAndSettle();
-      expect(find.text('不可选重复任务'), findsNothing);
-      expect(find.text('不可选子任务'), findsNothing);
-      expect(find.text('不可选已删除任务'), findsNothing);
-      expect(find.text('待调整'), findsNothing);
-      await tester.tap(find.text(root.title));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('保存'));
-      await tester.pumpAndSettle();
-      expect(repository.findById(task.id)!.parentId, root.id);
-    },
-  );
+  testWidgets('隐藏上级任务和链接，编辑标题保留已有关系、截止日和网址', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repository = TaskRepository(db);
+    final today = dateOnly(DateTime.now());
+    final root = repository.createTask(const TaskDraft(title: '可选根任务'));
+    repository.createTask(TaskDraft(title: '不可选子任务', parentId: root.id));
+    final repeating = repository.createTask(
+      TaskDraft(
+        title: '不可选重复任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+    final deleted = repository.createTask(const TaskDraft(title: '不可选已删除任务'));
+    repository.moveToTrash(deleted.id);
+    final task = repository.createTask(
+      TaskDraft(
+        title: '待调整',
+        parentId: repeating.id,
+        url: 'https://example.com/a',
+        deadlineDate: today,
+      ),
+    );
 
-  for (final header in [true, false]) {
+    await _openEditor(tester, db, task.id, largeDark: true);
+    await _openProperties(tester);
+    expect(find.text('上级任务'), findsNothing);
+    expect(find.text('链接'), findsNothing);
+    expect(find.text('置顶任务'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('待调整'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('task-editor-title')),
+      '换标题',
+    );
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+    final saved = repository.findById(task.id)!;
+    expect(saved.title, '换标题');
+    expect(saved.parentId, repeating.id);
+    expect(saved.url, 'https://example.com/a');
+    expect(saved.deadlineDate, today);
+  });
+
+  for (final editTitle in [true, false]) {
     testWidgets(
-      '${header ? 'header' : 'properties'} project switch does not carry a same-name tag',
+      '${editTitle ? 'editing' : 'reading'} project switch does not carry a same-name tag',
       (tester) async {
         final db = QhDatabase.inMemory();
         addTearDown(db.close);
@@ -148,17 +172,24 @@ void main() {
           ),
         );
         await _openEditor(tester, db, task.id);
-        if (!header) await _openProperties(tester);
-        await _switchProject(tester, header: header);
-        if (header) await _openProperties(tester);
+        if (editTitle) {
+          await tester.tap(find.text('移动任务'));
+          await tester.pumpAndSettle();
+        }
+        await _switchProject(tester, header: true);
+        await tester.tap(find.byTooltip('选择标签'));
+        await tester.pumpAndSettle();
 
         expect(find.widgetWithText(InputChip, '#仅来源'), findsNothing);
         expect(find.widgetWithText(InputChip, '#共享'), findsNothing);
-        final targetChoice = find.widgetWithText(ActionChip, '#共享');
+        final targetChoice = find.widgetWithText(FilterChip, '#共享');
+        expect(tester.widget<FilterChip>(targetChoice).selected, isFalse);
         await tester.ensureVisible(targetChoice);
         await tester.tap(targetChoice);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('保存'));
+        await tester.tap(find.text('完成'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('task-editor-save')));
         await tester.pumpAndSettle();
         final saved = repository.findById(task.id)!;
         expect(saved.projectId, target.id);

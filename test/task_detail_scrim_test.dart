@@ -279,13 +279,10 @@ void main() {
 
     await tester.tap(find.byTooltip('更多设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('更多属性'));
-    await tester.pumpAndSettle();
-    expect(find.text('任务属性'), findsOneWidget);
-    final back = find.byTooltip('返回编辑');
-    final backTopLeft = tester.getTopLeft(back);
-    expect(backTopLeft.dx, greaterThanOrEqualTo(44));
-    expect(backTopLeft.dy, greaterThanOrEqualTo(40));
+    expect(find.text('更多属性'), findsNothing);
+    final item = find.textContaining('分类');
+    expect(tester.getTopLeft(item).dx, greaterThanOrEqualTo(44));
+    expect(tester.getTopLeft(item).dy, greaterThanOrEqualTo(40));
     expect(tester.takeException(), isNull);
   });
 }

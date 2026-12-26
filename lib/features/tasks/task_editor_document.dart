@@ -23,21 +23,88 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
       TaskPriority.low => palette.primary,
       TaskPriority.none => palette.mutedStrong,
     };
-    final destructiveLabel = task?.repeats == true ? '删除重复系列' : '删除任务';
+    final destructiveLabel = widget.occurrenceDate != null
+        ? '跳过本次'
+        : task?.repeats == true
+        ? '删除重复系列'
+        : '删除任务';
     final bottom = QhAppearanceScope.layoutOf(context, 'menupos') == 'bottom';
     final current = _headerMenu;
     void changePriority(TaskPriority value) => _updateState(() {
       _priority = value;
       _dirty = true;
     });
-    void more(_EditorMoreAction action) {
-      if (action == _EditorMoreAction.advanced) {
-        if (_mode == _DetailMode.peek) _changeDetailMode(_DetailMode.read);
-        _updateState(() => _showAdvanced = true);
-      } else if (widget.occurrenceDate != null) {
-        _skipOccurrence();
-      } else {
-        _delete();
+    final store = ref.watch(taskControllerProvider);
+    final actions = <_EditorMoreAction, String>{
+      _EditorMoreAction.category: '分类 · ${store.category(_categoryId).name}',
+      if (widget.occurrenceDate == null &&
+          (_projectId != 'inbox' || _kanbanColumnId.isNotEmpty))
+        _EditorMoreAction.board: '移到列',
+      if (_repeatKind != TaskRepeatKind.none) _EditorMoreAction.repeat: '重复例外',
+      if (!_completed) _EditorMoreAction.pin: _pinned ? '取消置顶' : '置顶任务',
+      if (task != null) _EditorMoreAction.delete: destructiveLabel,
+    };
+    Future<void> more(_EditorMoreAction action) async {
+      if (!mounted) return;
+      switch (action) {
+        case _EditorMoreAction.category:
+          final next = await showChoiceSheet(
+            context,
+            title: '分类',
+            selected: _categoryId,
+            choices: {for (final c in store.categories) c.id: c.name},
+          );
+          if (mounted && next != null && next != _categoryId) {
+            _updateState(() {
+              _categoryId = next;
+              _dirty = true;
+            });
+          }
+        case _EditorMoreAction.board:
+          final columns = visibleBoardColumns(
+            ref.read(organizerControllerProvider).columnsFor(_projectId),
+          );
+          final selected = _completed ? 'completed' : _kanbanColumnId;
+          final next = await showChoiceSheet(
+            context,
+            title: task?.repeats == true ? '移动整个系列' : '移到列',
+            selected: selected,
+            choices: {
+              for (final c in columns)
+                if (task != null ||
+                    (c.id != 'completed' && c.id != 'abandoned'))
+                  c.id: c.name,
+            },
+          );
+          if (!mounted || next == null || next == selected) return;
+          _updateState(() {
+            _completed = next == 'completed';
+            _kanbanColumnId = _completed ? '' : next;
+            _dirty = true;
+          });
+        case _EditorMoreAction.repeat:
+          final result = await showScheduleRepeatSheet(
+            context,
+            _rule,
+            _dueDate ?? dateOnly(DateTime.now()),
+          );
+          if (!mounted || result == null || identical(result, _rule)) return;
+          _updateState(() {
+            _rule = result;
+            _excludeDates = result.exclusions;
+            _dirty = true;
+          });
+        case _EditorMoreAction.pin:
+          _updateState(() {
+            _pinned = !_pinned;
+            _dirty = true;
+          });
+        case _EditorMoreAction.delete:
+          if (widget.occurrenceDate != null) {
+            await _skipOccurrence();
+          } else {
+            await _delete();
+          }
       }
     }
 
@@ -170,12 +237,13 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
               icon: dots,
               onSelected: more,
               itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: _EditorMoreAction.advanced,
-                  child: Text('更多属性'),
-                ),
-                if (task != null)
-                  PopupMenuItem(value: _EditorMoreAction.delete, child: danger),
+                for (final entry in actions.entries)
+                  PopupMenuItem(
+                    value: entry.key,
+                    child: entry.key == _EditorMoreAction.delete
+                        ? danger
+                        : Text(entry.value),
+                  ),
               ],
             ),
           ] else ...[
@@ -243,17 +311,14 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
               trailingIcon: item == _priority ? check : null,
               child: Text(priorityLabel(item)),
             )
-        else if (current == _HeaderMenu.more) ...[
-          MenuItemButton(
-            onPressed: () => more(_EditorMoreAction.advanced),
-            child: const Text('更多属性'),
-          ),
-          if (task != null)
+        else if (current == _HeaderMenu.more)
+          for (final entry in actions.entries)
             MenuItemButton(
-              onPressed: () => more(_EditorMoreAction.delete),
-              child: danger,
+              onPressed: () => more(entry.key),
+              child: entry.key == _EditorMoreAction.delete
+                  ? danger
+                  : Text(entry.value),
             ),
-        ],
       ],
       child: row,
     );

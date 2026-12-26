@@ -52,6 +52,75 @@ Future<void> _openBoard(WidgetTester tester, String projectName) async {
 }
 
 void main() {
+  testWidgets('横向离屏后待办首帧不继承看板横向偏移', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repository = TaskRepository(db);
+    final project = repository.createProject(name: '滚动清单');
+    repository.createTask(TaskDraft(title: '唯一任务', projectId: project.id));
+    await _pumpApp(tester, db, size: const Size(390, 820));
+    await _openBoard(tester, project.name);
+    final board = find.byWidgetPredicate(
+      (w) => w is ListView && w.scrollDirection == Axis.horizontal,
+    );
+    final top = tester.getTopLeft(find.text('唯一任务')).dy;
+    await tester.drag(board, const Offset(-1020, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('唯一任务'), findsNothing);
+    final drag = await tester.startGesture(tester.getCenter(board));
+    var sampled = false;
+    for (var i = 0; i < 26; i++) {
+      await drag.moveBy(const Offset(42, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      final columns = find.descendant(
+        of: board,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      if (columns.evaluate().isNotEmpty) {
+        final offset = tester
+            .state<ScrollableState>(columns.first)
+            .position
+            .pixels;
+        expect(offset, closeTo(0, 0.5), reason: '初次重建的待办纵向位置');
+      }
+      if (find.text('唯一任务').evaluate().isNotEmpty) {
+        sampled = true;
+        expect(tester.getTopLeft(find.text('唯一任务')).dy, closeTo(top, 0.5));
+      }
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(sampled, isTrue);
+    expect(tester.getTopLeft(find.text('唯一任务')).dy, closeTo(top, 0.5));
+  });
+
+  testWidgets('放弃后任务仍可从放弃列移回待办', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final p = repo.createProject(name: '状态清单');
+    final task = repo.createTask(TaskDraft(title: '可恢复的任务', projectId: p.id));
+    await _pumpApp(tester, db);
+    await _openBoard(tester, p.name);
+    for (final name in ['放弃', '待办']) {
+      await tester.tap(find.text('移到列'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(name),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        repo.findById(task.id)!.status,
+        name == '放弃' ? TaskStatus.cancelled : TaskStatus.open,
+      );
+      expect(find.text('可恢复的任务'), findsOneWidget);
+    }
+  });
   testWidgets('board shows readable unknown column names', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
@@ -151,7 +220,7 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    await tester.tap(find.text('移到…'));
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -187,7 +256,7 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    await tester.tap(find.text('移到…'));
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -237,8 +306,10 @@ void main() {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
     final repository = TaskRepository(database);
+    final project = repository.createProject(name: '移动清单');
     final task = repository.createTask(
       TaskDraft(
+        projectId: project.id,
         title: '放弃候选',
         dueDate: dateOnly(DateTime.now()),
         kanbanColumnId: 'doing',
@@ -250,14 +321,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('更多设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('更多属性'));
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
-    expect(find.text('默认（进行中）'), findsOneWidget);
-    final abandoned = find.widgetWithText(ChoiceChip, '放弃');
+    expect(find.text('待办'), findsOneWidget);
+    final abandoned = find.text('放弃');
     await tester.ensureVisible(abandoned);
     await tester.tap(abandoned);
-    await tester.pump();
-    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
     await tester.pumpAndSettle();
     final stored = repository.findById(task.id)!;
     expect(stored.status, TaskStatus.cancelled);
@@ -373,8 +444,8 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    expect(find.text('移到…'), findsOneWidget);
-    await tester.tap(find.text('移到…'));
+    expect(find.text('移到列'), findsOneWidget);
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -411,7 +482,7 @@ void main() {
       await _openBoard(tester, project.name);
       final mutationsBefore = repository.pendingMutations().length;
 
-      await tester.tap(find.text('移到…'));
+      await tester.tap(find.text('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('进行中').last);
       await tester.pumpAndSettle();
@@ -423,7 +494,7 @@ void main() {
       expect(repository.pendingMutations().length, mutationsBefore);
       expect(repository.findById(series.id)!.kanbanColumnId, '');
 
-      await tester.tap(find.text('移到…'));
+      await tester.tap(find.text('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('进行中').last);
       await tester.pumpAndSettle();
@@ -439,7 +510,7 @@ void main() {
       expect(repository.pendingMutations().length, mutationsBefore);
       expect(repository.findById(series.id)!.kanbanColumnId, '');
 
-      await tester.tap(find.text('移到…'));
+      await tester.tap(find.text('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('进行中').last);
       await tester.pumpAndSettle();
@@ -461,7 +532,7 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    await tester.tap(find.text('移到…'));
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -473,7 +544,7 @@ void main() {
       find.descendant(of: find.byType(Drawer), matching: find.text('所有任务')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('移到…'), findsNothing);
+    expect(find.text('移到列'), findsNothing);
     await tester.tap(find.text('撤销'));
     await tester.pumpAndSettle();
     expect(repository.findById(task.id)!.kanbanColumnId, '');
@@ -499,7 +570,7 @@ void main() {
       END
     ''');
 
-    await tester.tap(find.text('移到…'));
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -524,7 +595,7 @@ void main() {
     repository.moveTaskToColumn(task.id, 'doing', projectId: project.id);
     final mutationsBefore = repository.pendingMutations().length;
 
-    await tester.tap(find.text('移到…'));
+    await tester.tap(find.text('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();

@@ -3,46 +3,6 @@
 // Existing layout, action order and navigation semantics are preserved.
 part of 'task_editor_sheet.dart';
 
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel({required this.title, required this.icon});
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: palette.mutedStrong),
-        const SizedBox(width: 6),
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-      ],
-    );
-  }
-}
-
-class _DateAction extends StatelessWidget {
-  const _DateAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ActionChip(
-      avatar: Icon(icon, size: 17),
-      label: Text(label),
-      onPressed: onTap,
-    );
-  }
-}
-
 class _DetailToolButton extends StatelessWidget {
   const _DetailToolButton({
     required this.icon,

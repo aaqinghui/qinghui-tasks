@@ -393,7 +393,7 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
         ),
     ];
     final list = ListView(
-      key: PageStorageKey('project-board-${widget.projectId}'),
+      key: PageStorageKey(('project-board', widget.projectId, sections)),
       scrollDirection: sections ? Axis.vertical : Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
@@ -624,6 +624,10 @@ class _BoardColumn extends StatelessWidget {
         child: group.tasks.isEmpty
             ? empty
             : ListView.separated(
+                // PageStorage uses the ancestor key chain. Without a column
+                // key this vertical list restores the board's horizontal offset.
+                key: PageStorageKey(('board-column', column.id)),
+                primary: false,
                 padding: const EdgeInsets.fromLTRB(
                   QhSpacing.xs,
                   QhSpacing.xs,
@@ -711,7 +715,7 @@ class _BoardTaskCard extends StatelessWidget {
           if (draggable)
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(onPressed: onChoose, child: const Text('移到…')),
+              child: TextButton(onPressed: onChoose, child: const Text('移到列')),
             )
           else
             const SizedBox(height: QhSpacing.xs),

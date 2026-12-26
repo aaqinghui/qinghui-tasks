@@ -47,57 +47,6 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
     });
   }
 
-  Future<void> _addChecklistItem() async {
-    final value = await _promptText(title: '添加子步骤', hint: '步骤内容');
-    if (value == null || value.isEmpty) return;
-    _updateState(() {
-      _checklist = [
-        ..._checklist,
-        TaskChecklistItem(
-          id: const Uuid().v4(),
-          title: value,
-          sortOrder: _checklist.length,
-        ),
-      ];
-      _dirty = true;
-    });
-  }
-
-  Future<void> _addReminder() async {
-    if (_dueDate == null) {
-      _updateState(() => _error = '请先设置任务日期，再添加提醒');
-      return;
-    }
-    final initial = ((_dueTimeMinutes ?? 9 * 60) - 10).clamp(0, 1439);
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (picked == null) return;
-    final minutes = picked.hour * 60 + picked.minute;
-    if (_reminders.any(
-      (item) => item.minuteOfDay == minutes && item.anchor == 'scheduled',
-    )) {
-      return;
-    }
-    _updateState(() {
-      _reminders = [
-        ..._reminders,
-        TaskReminder(
-          id: const Uuid().v4(),
-          minuteOfDay: minutes,
-          anchor: 'scheduled',
-        ),
-      ];
-      _error = null;
-      _dirty = true;
-    });
-  }
-
   List<String> _persistedLabels() {
     final organizer = ref.read(organizerControllerProvider);
     final tags = organizer.tags
@@ -173,7 +122,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 labels: persistedLabels,
                 checklistItems: _checklist,
                 reminders: _reminders,
-                url: _urlController.text,
+                url: _originalUrl,
                 repeatKind: _repeatKind,
                 repeatInterval: _repeatInterval,
                 repeatConfig: repeatConfig,
@@ -195,7 +144,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
               task.copyWith(
                 title: _titleController.text,
                 note: _noteController.text,
-                url: _urlController.text,
+                url: _originalUrl,
                 projectId: _projectId,
                 categoryId: _categoryId,
                 parentId: _parentId,
@@ -235,7 +184,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
       final draft = task.copyWith(
         title: _titleController.text.trim(),
         note: _noteController.text.trim(),
-        url: _urlController.text.trim(),
+        url: _originalUrl,
         projectId: _projectId,
         categoryId: _categoryId,
         parentId: _parentId,

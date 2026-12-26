@@ -41,8 +41,8 @@ extension _TaskPageSections on _TaskPageState {
           completed.isNotEmpty &&
           ref.read(appPreferencesProvider).completedMode ==
               CompletedDisplayMode.hide;
-      final (title, message, icon) = query.isNotEmpty
-          ? ('没有找到匹配任务', '换个关键词再试试', Symbols.search_off_rounded)
+      final (title, message, icon) = _searchOpen
+          ? ('没有匹配结果', '', Symbols.search_off_rounded)
           : completedHidden
           ? ('待办都完成了', '可在已完成任务中查看', Symbols.task_alt_rounded)
           : filterActive
@@ -115,7 +115,7 @@ extension _TaskPageSections on _TaskPageState {
       );
     }
 
-    final sceneOrder = query.isNotEmpty && _searchAllLists
+    final sceneOrder = _searchOpen && _searchAllLists
         ? QhAppearanceScope.orderOf(context, 'search')
         : switch (location.view) {
             TaskView.today => QhAppearanceScope.orderOf(context, 'today'),
@@ -123,7 +123,7 @@ extension _TaskPageSections on _TaskPageState {
             TaskView.upcoming => QhAppearanceScope.orderOf(context, 'upcoming'),
             _ => QhAppearanceScope.orderOf(context, 'work'),
           };
-    final activeSearchSlot = query.isNotEmpty && !_searchAllLists
+    final activeSearchSlot = _searchOpen && !_searchAllLists
         ? sceneOrder.firstWhere(
             (slot) =>
                 slot != 'done' &&
@@ -131,7 +131,7 @@ extension _TaskPageSections on _TaskPageState {
             orElse: () => 'group1',
           )
         : 'group1';
-    if (query.isNotEmpty) {
+    if (_searchOpen) {
       if (open.isNotEmpty) {
         addGroup(
           slot: activeSearchSlot,
@@ -314,9 +314,10 @@ extension _TaskPageSections on _TaskPageState {
     }
     if (completedVisible) {
       final collapsible =
+          !(_searchOpen && _searchCriteria.includeCompleted) &&
           ref.read(appPreferencesProvider).completedMode ==
-          CompletedDisplayMode.collapse;
-      final completedSlot = query.isNotEmpty && _searchAllLists
+              CompletedDisplayMode.collapse;
+      final completedSlot = _searchOpen && _searchAllLists
           ? 'completed'
           : switch (location.view) {
               TaskView.today => 'group2',
@@ -355,9 +356,17 @@ extension _TaskPageSections on _TaskPageState {
       emitSlot(slot);
     }
     return ListView(
-      key: PageStorageKey(
-        'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
-      ),
+      key: _searchOpen
+          ? PageStorageKey((
+              'task-search',
+              location,
+              query,
+              _searchAllLists,
+              jsonEncode(_searchCriteria.toJson()),
+            ))
+          : PageStorageKey(
+              'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
+            ),
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
       children: children,
