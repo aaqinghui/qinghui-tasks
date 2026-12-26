@@ -4,36 +4,15 @@
 part of 'app_shell.dart';
 
 class _QinghuiDrawer extends ConsumerStatefulWidget {
-  const _QinghuiDrawer({required this.isOpen, required this.onNavigate});
-  final bool isOpen;
-  final ValueChanged<String> onNavigate;
+  const _QinghuiDrawer({required this.onNavigate});
+  final Future<void> Function(String) onNavigate;
 
   @override
   ConsumerState<_QinghuiDrawer> createState() => _QinghuiDrawerState();
 }
 
 class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
-  String? _destination;
-
-  @override
-  void didUpdateWidget(_QinghuiDrawer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // A reverse drag can reopen the same drawer before it is dismissed.
-    // Cancel its queued page so a later close cannot replay the first tap.
-    if (widget.isOpen && !oldWidget.isOpen) _destination = null;
-  }
-
-  @override
-  void dispose() {
-    // Scaffold reports a close at the start of its animation. The drawer
-    // subtree leaves the tree at dismissal, including with reduced motion.
-    final path = _destination;
-    final navigate = widget.onNavigate;
-    if (path != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => navigate(path));
-    }
-    super.dispose();
-  }
+  bool _navigating = false;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +81,7 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
     };
 
     void select(TaskLocation next) {
-      if (_destination != null) return;
+      if (_navigating) return;
       ref.read(searchCloseRequestProvider.notifier).close();
       ref.read(searchOverlayActiveProvider.notifier).setActive(false);
       ref.read(taskLocationProvider.notifier).select(next);
@@ -111,7 +90,7 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
     }
 
     void openSearch() {
-      if (_destination != null) return;
+      if (_navigating) return;
       ref.read(searchCloseRequestProvider.notifier).close();
       ref.read(searchOverlayActiveProvider.notifier).setActive(false);
       ref.read(mainTabProvider.notifier).select(MainTab.tasks);
@@ -119,12 +98,18 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
       Navigator.of(context).pop();
     }
 
-    void push(String path) {
-      if (_destination != null) return;
-      _destination = path;
+    Future<void> push(String path) async {
+      if (_navigating) return;
+      _navigating = true;
       ref.read(searchCloseRequestProvider.notifier).close();
       ref.read(searchOverlayActiveProvider.notifier).setActive(false);
-      Navigator.of(context).pop();
+      // Push above the open drawer. Its scroll position and local history
+      // entry must survive both the incoming slide and the back gesture.
+      try {
+        await widget.onNavigate(path);
+      } finally {
+        _navigating = false;
+      }
     }
 
     return Drawer(

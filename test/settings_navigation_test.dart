@@ -178,12 +178,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(entry(dest.key));
       await tester.pumpAndSettle();
+      final before = tester.getTopLeft(entry(dest.key));
+      await tester.tap(entry(dest.key));
       await tester.tap(entry(dest.key));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       final page = find.byKey(ValueKey('settings-route-${dest.value}'));
-      expect(page, findsNothing);
+      expect(page, findsOneWidget);
+      expect(
+        tester.getTopLeft(page).dx,
+        inExclusiveRange(0, tester.view.physicalSize.width),
+      );
+      expect(tester.getTopLeft(entry(dest.key)), before);
       await tester.pumpAndSettle();
       expect(page, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(entry(dest.key)), before);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('生活'), findsOneWidget);
@@ -191,7 +202,7 @@ void main() {
     }
   });
 
-  testWidgets('深色大字号下重新拉开正在关闭的侧栏会取消上一次跳转', (tester) async {
+  testWidgets('深色大字号下从设置返回保留侧栏，切换视图不重放跳转', (tester) async {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);
     tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
@@ -210,9 +221,9 @@ void main() {
     final drawer = find.byType(Drawer);
     expect(Theme.of(tester.element(drawer)).brightness, Brightness.dark);
     await tester.tap(find.text('设置'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-    await tester.dragFrom(const Offset(60, 180), const Offset(220, 0));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('返回'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(drawer, findsOneWidget);
     await tester.tap(find.descendant(of: drawer, matching: find.text('收集箱')));
@@ -251,6 +262,9 @@ void main() {
     expect(container.read(mainTabProvider), MainTab.tasks);
     expect(container.read(profileRootProvider).settingsMode, isFalse);
     expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
+    expect(find.byType(Drawer), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byTooltip('搜索任务'), findsOneWidget);
   });
 
@@ -279,6 +293,9 @@ void main() {
     expect(container.read(mainTabProvider), MainTab.tasks);
     expect(container.read(profileRootProvider).settingsMode, isFalse);
     expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
+    expect(find.byType(Drawer), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byTooltip('搜索任务'), findsOneWidget);
     expect(find.text('设置'), findsNothing);
   });

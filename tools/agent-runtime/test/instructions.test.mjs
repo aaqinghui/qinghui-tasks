@@ -81,6 +81,8 @@ assert.match(withTools, /合并成一条时间线/);
 assert.match(withTools, /from\/to 只筛选任务到期\/结束日期/);
 assert.match(withTools, /completedPreset=this_week/);
 assert.match(withTools, /\[\[qh-card:<cardRef>\]\]/);
+assert.match(withTools, /仅在需要展示卡片时/);
+assert.doesNotMatch(withTools, /当工具结果包含 cardRef 时，在最终回复中把/);
 assert.match(withTools, /external\.status 不是 ok/);
 assert.doesNotMatch(withTools, /当前时间：/);
 assert.doesNotMatch(withTools, /2026-12-08 20:34/);

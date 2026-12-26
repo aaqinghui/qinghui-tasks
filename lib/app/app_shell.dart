@@ -41,7 +41,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _drawerOpen = false;
 
   Future<void> _openDrawerPage(String path) async {
-    if (!mounted || _drawerOpen || ModalRoute.of(context)?.isCurrent != true) {
+    if (!mounted || !_drawerOpen || ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     final settings = path == '/settings';
@@ -164,10 +164,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             setState(() => _drawerOpen = isOpened);
           }
         },
-        drawer: _QinghuiDrawer(
-          isOpen: _drawerOpen,
-          onNavigate: _openDrawerPage,
-        ),
+        drawer: _QinghuiDrawer(onNavigate: _openDrawerPage),
         drawerEdgeDragWidth:
             activeTab == MainTab.tasks && !ref.watch(taskBoardModeProvider)
             ? MediaQuery.sizeOf(context).width

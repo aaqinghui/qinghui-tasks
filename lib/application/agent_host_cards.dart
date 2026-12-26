@@ -6,7 +6,7 @@ part of 'agent_controller.dart';
 
 const _maxAgentCardCache = 50;
 const _agentCardPromptSuffix =
-    '当工具结果包含 cardRef 时，在最终回复中用 [[qh-card:<cardRef>]] 单独一行放置卡片；'
+    '工具结果中的 cardRef 是可选引用。仅在需要展示卡片时，在最终回复中单独一行写 [[qh-card:<cardRef>]]。只需文字回答时省略引用。展示卡片时，'
     '不要再用 Markdown 列表、表格或代码块逐项重复卡片内容，也不要输出 HTML 或 JSON 卡片。';
 
 extension _AgentHostCards on AgentHostController {

@@ -34,17 +34,19 @@ class _TaskOverflowMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showReview = location.view == TaskView.today && !searchOpen;
+    final showFilter = onFilter != null && !searchOpen;
     return MenuAnchor(
       alignmentOffset: const Offset(0, 4),
       menuChildren: [
-        if (location.view == TaskView.today && !searchOpen)
+        if (showReview)
           MenuItemButton(
             onPressed: onWeeklyReview,
             leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
             child: const Text('每周回顾'),
           ),
-        if (onFilter != null && !searchOpen) ...[
-          const Divider(height: 1),
+        if (showFilter) ...[
+          if (showReview) const Divider(height: 1),
           MenuItemButton(
             onPressed: onFilter,
             leadingIcon: const Icon(Symbols.filter_alt_rounded, size: 20),
@@ -74,7 +76,7 @@ class _TaskOverflowMenu extends StatelessWidget {
               child: const Text('保存为模板'),
             ),
         ],
-        const Divider(height: 1),
+        if (showReview || showFilter) const Divider(height: 1),
         MenuItemButton(
           onPressed: onStartSelection,
           leadingIcon: const Icon(Symbols.checklist_rounded, size: 20),

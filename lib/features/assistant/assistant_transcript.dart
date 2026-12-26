@@ -135,7 +135,6 @@ class _MessageRow extends StatelessWidget {
     required this.awaiting,
     required this.anchor,
     required this.cardLookup,
-    required this.fallbackCalls,
   });
 
   final AgentChatMessage message;
@@ -144,7 +143,6 @@ class _MessageRow extends StatelessWidget {
   final bool awaiting;
   final String anchor;
   final Map<String, _AgentCardEntry> cardLookup;
-  final List<AgentToolCallView> fallbackCalls;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +178,6 @@ class _MessageRow extends StatelessWidget {
       pendingApprovalCallId: pendingApprovalCallId,
       awaiting: awaiting,
       cardLookup: cardLookup,
-      fallbackCalls: fallbackCalls,
     );
   }
 }
@@ -193,7 +190,7 @@ class _AssistantReply extends StatelessWidget {
     required this.pendingApprovalCallId,
     required this.anchor,
     required this.cardLookup,
-    required this.fallbackCalls,
+    this.progressCalls = const [],
     this.live = false,
     required this.awaiting,
   });
@@ -202,7 +199,7 @@ class _AssistantReply extends StatelessWidget {
   final String pendingApprovalCallId;
   final String anchor;
   final Map<String, _AgentCardEntry> cardLookup;
-  final List<AgentToolCallView> fallbackCalls;
+  final List<AgentToolCallView> progressCalls;
   final bool live;
   final bool awaiting;
 
@@ -212,20 +209,13 @@ class _AssistantReply extends StatelessWidget {
     final hasBody =
         message.text.trim().isNotEmpty ||
         (markdown?.blocks.isNotEmpty ?? false);
-    final hasCards = message.toolCalls.any(
-      (call) =>
-          call.card != null ||
-          (call.taskResult != null &&
-              !call.taskResult!.readOnly &&
-              call.status == 'done'),
-    );
     final thinking = message.thinking;
     // During execution Pi moves the call from the live message to the
     // transcript. Its row already describes progress or an approval request.
     final toolBusy =
         live &&
         (pendingApprovalCallId.isNotEmpty ||
-            fallbackCalls.any(_toolInProgress));
+            progressCalls.any(_toolInProgress));
     final waitingForText = live && awaiting && !hasBody && !toolBusy;
     final thinkingNow = waitingForText && message.toolCalls.isEmpty;
     final seconds = message.thinkingSeconds;
@@ -249,7 +239,7 @@ class _AssistantReply extends StatelessWidget {
               ),
               details: [Text(thinking)],
             ),
-          if (hasBody || hasCards)
+          if (hasBody)
             GestureDetector(
               onLongPress: live || message.text.isEmpty
                   ? null
@@ -258,7 +248,6 @@ class _AssistantReply extends StatelessWidget {
                 message: message,
                 markdown: markdown,
                 cardLookup: cardLookup,
-                fallbackCalls: fallbackCalls,
               ),
             ),
           for (final call in message.toolCalls)
@@ -266,7 +255,7 @@ class _AssistantReply extends StatelessWidget {
               _ToolCallRow(call, pendingApprovalCallId, awaiting: awaiting),
           if (waitingForText && thinking.isEmpty)
             _AssistantTypingIndicator(
-              fallbackCalls.isEmpty ? '正在思考…' : '正在整理结果…',
+              progressCalls.isEmpty ? '正在思考…' : '正在整理结果…',
             ),
         ],
       ),

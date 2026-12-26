@@ -40,6 +40,36 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('更多菜单仅在可见分组之间显示分隔线', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final project = TaskRepository(db).createProject(name: '毕业设计');
+    await _pumpApp(tester, db);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    for (final location in [
+      TaskLocation.project(project.id),
+      const TaskLocation.upcoming(),
+      const TaskLocation.today(),
+    ]) {
+      container.read(taskLocationProvider.notifier).select(location);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('更多操作'));
+      await tester.pumpAndSettle();
+      final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor).first);
+      final items = menu.menuChildren;
+      expect(items.first, isA<MenuItemButton>());
+      expect(items.last, isA<MenuItemButton>());
+      expect(
+        items.whereType<Divider>(),
+        hasLength(location.view == TaskView.upcoming ? 1 : 2),
+      );
+      await tester.tapAt(const Offset(10, 900));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets(
     'advanced properties show the board field only for assigned tasks',
     (tester) async {

@@ -233,18 +233,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
       toolCalls: state.streamingToolCalls,
     );
     final turnStart =
-        displayMessages.lastIndexWhere((message) => message.user) + 1;
-    final cardLookup = _collectAgentCards([
-      ...displayMessages.sublist(turnStart),
+        state.archivedPrefix.length +
+        state.messages.lastIndexWhere((message) => message.user) +
+        1;
+    final cardsByRow = _replyCards([
+      ...displayMessages,
       if (hasStreaming) streamingMessage,
-    ]);
-    final turnCalls = _turnAgentCalls(
-      displayMessages,
-      streaming: hasStreaming ? streamingMessage : null,
-    );
-    final lastAssistantTextIndex = displayMessages.lastIndexWhere(
-      (message) => !message.user && message.text.trim().isNotEmpty,
-    );
+    ], archiveLength: state.archivedPrefix.length);
+    final turnCalls = [
+      for (final message in displayMessages.skip(turnStart))
+        ...message.toolCalls,
+      if (hasStreaming) ...streamingMessage.toolCalls,
+    ];
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -432,8 +432,8 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                         awaiting: state.awaiting,
                                         pendingApprovalCallId:
                                             pendingApprovalCallId,
-                                        cardLookup: cardLookup,
-                                        fallbackCalls: turnCalls,
+                                        cardLookup: cardsByRow.last,
+                                        progressCalls: turnCalls,
                                       );
                                     }
                                     // The preceding committed message survives the live-to-final
@@ -457,13 +457,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                           messageIndex >= turnStart
                                           ? pendingApprovalCallId
                                           : '',
-                                      cardLookup: cardLookup,
-                                      fallbackCalls:
-                                          !hasStreaming &&
-                                              messageIndex ==
-                                                  lastAssistantTextIndex
-                                          ? turnCalls
-                                          : const [],
+                                      cardLookup: cardsByRow[messageIndex],
                                     );
                                   },
                                 ),

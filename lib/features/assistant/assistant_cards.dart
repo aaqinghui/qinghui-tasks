@@ -3,42 +3,45 @@
 // read-only; unknown card data falls back before reaching this renderer.
 part of 'assistant_page.dart';
 
-final _agentCardPlaceholder = RegExp(r'\[\[qh-card:([A-Za-z0-9_-]+)\]\]');
-final _agentCardIncomplete = RegExp(r'\[\[qh-card:[^\]]*$');
+// Consume malformed markers too, but only resolve a known host reference.
+final _agentCardPlaceholder = RegExp(r'\[\[qh-card:([^\[\]\r\n]*)\]\]');
+final _agentCardIncomplete = RegExp(r'\[\[qh-card:[^\]]*\]?$');
 
 typedef _AgentCardEntry = ({AgentToolCallView call, AgentCardView card});
 
-Map<String, _AgentCardEntry> _collectAgentCards(
-  Iterable<AgentChatMessage> messages,
-) {
-  final result = <String, _AgentCardEntry>{};
-  for (final message in messages) {
+// Build in transcript order, independently of which rows ListView mounts.
+// A new user message or an archived/live boundary starts a fresh namespace.
+// Only references already supplied by the host can be used in a reply.
+List<Map<String, _AgentCardEntry>> _replyCards(
+  List<AgentChatMessage> messages, {
+  required int archiveLength,
+}) {
+  final rows = <Map<String, _AgentCardEntry>>[];
+  final available = <String, _AgentCardEntry>{};
+  for (final (index, message) in messages.indexed) {
+    if (index == archiveLength || message.user) available.clear();
+    if (message.user) {
+      rows.add(const {});
+      continue;
+    }
     for (final call in message.toolCalls) {
       final card = call.card;
-      if (card == null) continue;
-      final ref = card.ref.isNotEmpty ? card.ref : call.callId;
-      result[ref] = (call: call, card: card);
+      if (card == null || card.ref.isEmpty) continue;
+      available[card.ref] = (call: call, card: card);
     }
-  }
-  return result;
-}
-
-List<AgentToolCallView> _turnAgentCalls(
-  List<AgentChatMessage> messages, {
-  AgentChatMessage? streaming,
-}) {
-  var start = 0;
-  for (var index = messages.length - 1; index >= 0; index--) {
-    if (messages[index].user) {
-      start = index + 1;
-      break;
+    if (available.isEmpty || !message.text.contains('[[qh-card:')) {
+      rows.add(const {});
+      continue;
     }
+    final referenced = <String, _AgentCardEntry>{};
+    for (final match in _agentCardPlaceholder.allMatches(message.text)) {
+      final ref = match.group(1)!;
+      final entry = available.remove(ref);
+      if (entry != null) referenced[ref] = entry;
+    }
+    rows.add(referenced);
   }
-  return [
-    for (var index = start; index < messages.length; index++)
-      ...messages[index].toolCalls,
-    if (streaming != null) ...streaming.toolCalls,
-  ];
+  return rows;
 }
 
 class _AssistantReplyBody extends StatelessWidget {
@@ -46,46 +49,14 @@ class _AssistantReplyBody extends StatelessWidget {
     required this.message,
     required this.markdown,
     required this.cardLookup,
-    required this.fallbackCalls,
   });
 
   final AgentChatMessage message;
   final AgentMarkdownDocument? markdown;
   final Map<String, _AgentCardEntry> cardLookup;
-  final List<AgentToolCallView> fallbackCalls;
 
   @override
   Widget build(BuildContext context) {
-    final fallback = <({String? ref, Widget widget})>[];
-    for (final call in fallbackCalls) {
-      final card = call.card;
-      if (card != null) {
-        final ref = card.ref.isNotEmpty ? card.ref : call.callId;
-        fallback.add((
-          ref: card.ref.isNotEmpty ? ref : null,
-          widget: _AgentCardSurface(call: call, card: card),
-        ));
-      } else if (call.taskResult != null &&
-          !call.taskResult!.readOnly &&
-          call.status == 'done') {
-        fallback.add((
-          ref: null,
-          widget: _TaskResultCard(
-            call: call,
-            result: call.taskResult!,
-            palette: QhPalette.of(context),
-          ),
-        ));
-      }
-    }
-    if (cardLookup.isEmpty && fallback.isEmpty) {
-      return AgentMarkdownBody(
-        document: markdown,
-        fallbackText: message.text,
-        selectable: false,
-      );
-    }
-
     final rendered = <String>{};
     final children = <Widget>[];
     if (markdown != null && markdown!.blocks.isNotEmpty) {
@@ -147,11 +118,6 @@ class _AssistantReplyBody extends StatelessWidget {
       _appendPlainTextWithCards(message.text, cardLookup, rendered, children);
     }
 
-    for (final item in fallback) {
-      if (item.ref == null || !rendered.contains(item.ref)) {
-        children.add(item.widget);
-      }
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,

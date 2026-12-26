@@ -110,6 +110,116 @@ Future<_PageFakeRuntime> _openAssistant(
 }
 
 void main() {
+  for (final referenced in [true, false]) {
+    testWidgets(referenced ? '下一轮流式及完成后仍按原轮次解析卡片' : '未引用的工具卡片不展示，失效引用不露出', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final runtime = await _openAssistant(tester, db);
+      final history = <Map<String, Object>>[
+        {'id': 'u1', 'role': 'user', 'text': '查询任务'},
+        {
+          'id': 't1',
+          'role': 'assistant',
+          'text': '',
+          'toolCalls': [
+            {
+              'callId': 'one',
+              'name': 'task_list',
+              'status': 'done',
+              'presentation': {
+                'version': 1,
+                'kind': 'task_collection',
+                'ref': 'qhc-one',
+                'title': '第一轮卡片',
+                'tasks': [
+                  {'taskId': 'a', 'title': '写论文'},
+                ],
+              },
+            },
+          ],
+        },
+        {
+          'id': 'a1',
+          'role': 'assistant',
+          'text': referenced
+              ? '列表如下。\n\n[[qh-card:qhc-one]]\n\n[[qh-card:qhc-one]]'
+              : '有一项任务。',
+        },
+      ];
+      Future<void> snapshot({String? live}) async {
+        runtime.onEvent({
+          'type': 'agentSnapshot',
+          'conversationId': 'page-conversation',
+          'status': live == null ? 'idle' : 'streaming',
+          'messages': [...history],
+          'streamingText': live ?? '',
+          if (live != null) 'streaming': {'text': live},
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('第一轮卡片'), referenced ? findsOneWidget : findsNothing);
+        expect(find.textContaining('[[qh-card'), findsNothing);
+      }
+
+      await snapshot();
+      history.add({'id': 'u2', 'role': 'user', 'text': '接着说'});
+      await snapshot(live: '收到。[[qh-card:qhc-one]]');
+      await snapshot(live: '处理中。[[qh-card:qhc-partial]');
+      await snapshot(live: '结束。[[qh-card:<cardRef>]]');
+      history.add({
+        'id': 'a2',
+        'role': 'assistant',
+        'text': '好了。[[qh-card:qhc-unknown]]',
+      });
+      await snapshot();
+      history.add({'id': 'u3', 'role': 'user', 'text': '再查询'});
+      history.add({
+        'id': 't3',
+        'role': 'assistant',
+        'text': '',
+        'toolCalls': [
+          {
+            'callId': 'two',
+            'name': 'task_list',
+            'status': 'done',
+            'presentation': {
+              'version': 1,
+              'kind': 'task_collection',
+              'ref': 'qhc-two',
+              'title': '另一张卡片',
+              'tasks': [
+                {'taskId': 'b', 'title': '做实验'},
+              ],
+            },
+          },
+        ],
+      });
+      await snapshot(live: '正在整理');
+      expect(find.text('另一张卡片'), findsNothing);
+      await snapshot(live: '结果如下。\n\n[[qh-card:qhc-two]]');
+      expect(find.text('另一张卡片'), findsOneWidget);
+      history.add({
+        'id': 'a3',
+        'role': 'assistant',
+        'text': '结果如下。\n\n[[qh-card:qhc-two]]',
+      });
+      await snapshot();
+      expect(find.text('另一张卡片'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _openAssistant(tester, db);
+      expect(find.text('第一轮卡片'), referenced ? findsOneWidget : findsNothing);
+      expect(find.text('另一张卡片'), findsOneWidget);
+      expect(find.textContaining('[[qh-card'), findsNothing);
+    });
+  }
+
   testWidgets('中断后重开历史将未返回的工具显示为未完成，保留已完成结果且不重试写入', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
@@ -732,11 +842,26 @@ void main() {
           {
             'id': 'a1',
             'role': 'assistant',
-            'text': '已创建任务。',
+            'text': '已创建任务。\n\n[[qh-card:qhc-created]]',
             'toolCalls': [
               {
                 'callId': 'call-1',
                 'name': 'task_create',
+                'presentation': {
+                  'version': 1,
+                  'kind': 'task_result',
+                  'ref': 'qhc-created',
+                  'title': '创建任务',
+                  'tasks': [
+                    {
+                      'taskId': created.id,
+                      'title': '交周报',
+                      'projectId': 'inbox',
+                      'dueDate': '2026-12-20',
+                      'dueTime': '15:00',
+                    },
+                  ],
+                },
                 'status': 'done',
                 'inputSummary': '交周报 · 2026-12-20 15:00',
                 'resultSummary': '已创建「交周报」',
@@ -793,6 +918,12 @@ void main() {
                 ],
               },
               {'kind': 'code', 'lang': 'dart', 'text': 'print(1);'},
+              {
+                'kind': 'paragraph',
+                'inlines': [
+                  {'kind': 'text', 'text': '[[qh-card:qhc-created]]'},
+                ],
+              },
             ],
           },
         ],
@@ -851,6 +982,38 @@ void main() {
               'readOnly': false,
               'sourceName': '',
             },
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('已移到最近删除。'), findsOneWidget);
+      expect(find.text('已移到最近删除'), findsNothing);
+      expect(find.text('交周报'), findsNothing);
+      runtime.onEvent({
+        'type': 'agentSnapshot',
+        'conversationId': 'page-conversation',
+        'status': 'idle',
+        'messages': [
+          {
+            'id': 'a3',
+            'role': 'assistant',
+            'text': '[[qh-card:qhc-deleted]]',
+            'toolCalls': [
+              {
+                'callId': 'call-delete',
+                'name': 'task_delete',
+                'status': 'done',
+                'presentation': {
+                  'version': 1,
+                  'kind': 'task_result',
+                  'ref': 'qhc-deleted',
+                  'title': '删除任务',
+                  'tasks': [
+                    {'taskId': created.id, 'title': '交周报', 'deleted': true},
+                  ],
+                },
+              },
+            ],
           },
         ],
       });

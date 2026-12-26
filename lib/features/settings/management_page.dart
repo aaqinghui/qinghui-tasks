@@ -70,28 +70,22 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
       ),
       body: Column(
         children: [
-          SizedBox(
-            height: 56,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: QhSpacing.md,
-                vertical: QhSpacing.xs,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: QhSpacing.md,
+              vertical: QhSpacing.xs,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => QhSegmented(
+                width: constraints.maxWidth,
+                labels: _visibleManagementSections.map(_sectionLabel).toList(),
+                selectedIndex: _visibleManagementSections.indexOf(_section),
+                onSelect: (index) => setState(
+                  () => _section = _visibleManagementSections[index],
+                ),
               ),
-              children: [
-                for (final section in _visibleManagementSections)
-                  Padding(
-                    padding: const EdgeInsets.only(right: QhSpacing.xs),
-                    child: ChoiceChip(
-                      label: Text(_sectionLabel(section)),
-                      selected: _section == section,
-                      onSelected: (_) => setState(() => _section = section),
-                    ),
-                  ),
-              ],
             ),
           ),
-          Divider(height: 1, color: QhPalette.of(context).line),
           Expanded(
             child: switch (_section) {
               _ManagementSection.projects => _ProjectSection(
@@ -417,6 +411,19 @@ class _FilterSection extends StatelessWidget {
       for (final category in categories)
         ('category:${category.id}', category.name),
     ];
+    void edit([SavedTaskFilter? filter]) {
+      showDialog<void>(
+        context: context,
+        builder: (_) => _FilterEditorDialog(
+          ref: ref,
+          projects: projects,
+          categories: categories,
+          tags: tags,
+          filter: filter,
+        ),
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
@@ -431,91 +438,96 @@ class _FilterSection extends StatelessWidget {
             color: QhPalette.of(context).mutedStrong,
           ),
         ),
-        const SizedBox(height: QhSpacing.sm),
-        Text('系统筛选器', style: Theme.of(context).textTheme.titleMedium),
-        for (final (key, title) in systemFilters)
-          SwitchListTile(
-            key: ValueKey('filter-visible-$key'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(title),
-            value: !hidden.contains(key),
-            onChanged: (value) => ref
-                .read(appPreferencesProvider.notifier)
-                .setFilterVisible(key, value),
-          ),
-        const SizedBox(height: QhSpacing.sm),
-        Text('自定义筛选器', style: Theme.of(context).textTheme.titleMedium),
-        if (filters.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: QhSpacing.sm),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _FilterEditorDialog(
-                    ref: ref,
+        const QhSettingsSectionTitle('系统筛选器'),
+        QhSectionCard(
+          margin: EdgeInsets.zero,
+          children: [
+            for (final (key, title) in systemFilters)
+              SwitchListTile(
+                key: ValueKey('filter-visible-$key'),
+                title: Text(title),
+                value: !hidden.contains(key),
+                onChanged: (value) => ref
+                    .read(appPreferencesProvider.notifier)
+                    .setFilterVisible(key, value),
+              ),
+          ],
+        ),
+        const QhSettingsSectionTitle('自定义筛选器'),
+        QhSectionCard(
+          margin: EdgeInsets.zero,
+          children: [
+            if (filters.isEmpty)
+              ListTile(
+                leading: const Icon(Symbols.add_rounded),
+                title: const Text('新建筛选器'),
+                onTap: () => edit(),
+              ),
+            for (final filter in filters)
+              ListTile(
+                contentPadding: const EdgeInsetsDirectional.only(
+                  start: QhSpacing.md,
+                  end: QhSpacing.xs,
+                ),
+                title: Text(filter.name),
+                subtitle: Text(
+                  _criteriaSummary(
+                    filter.criteria,
                     projects: projects,
                     categories: categories,
                     tags: tags,
                   ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                icon: const Icon(Symbols.add_rounded, size: 18),
-                label: const Text('新建筛选器'),
-              ),
-            ),
-          ),
-        for (final filter in filters) ...[
-          const SizedBox(height: QhSpacing.xs),
-          Card(
-            margin: EdgeInsets.zero,
-            child: ListTile(
-              leading: const Icon(Symbols.filter_alt_rounded),
-              title: Text(filter.name),
-              subtitle: Text(
-                _criteriaSummary(
-                  filter.criteria,
-                  projects: projects,
-                  categories: categories,
-                  tags: tags,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Switch(
-                    key: ValueKey('filter-visible-custom:${filter.id}'),
-                    value: !hidden.contains('custom:${filter.id}'),
-                    onChanged: (value) => ref
-                        .read(appPreferencesProvider.notifier)
-                        .setFilterVisible('custom:${filter.id}', value),
-                  ),
-                  IconButton(
-                    tooltip: '编辑筛选器',
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _FilterEditorDialog(
-                        ref: ref,
-                        projects: projects,
-                        categories: categories,
-                        tags: tags,
-                        filter: filter,
-                      ),
+                onTap: () => edit(filter),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Switch(
+                      key: ValueKey('filter-visible-custom:${filter.id}'),
+                      value: !hidden.contains('custom:${filter.id}'),
+                      onChanged: (value) => ref
+                          .read(appPreferencesProvider.notifier)
+                          .setFilterVisible('custom:${filter.id}', value),
                     ),
-                    icon: const Icon(Symbols.edit_rounded),
-                  ),
-                  IconButton(
-                    tooltip: '删除筛选器',
-                    onPressed: () => _confirmDeleteFilter(context, ref, filter),
-                    icon: const Icon(Symbols.delete_outline_rounded),
-                  ),
-                ],
+                    _ManagementMenu(
+                      entity: '筛选器',
+                      onEdit: () => edit(filter),
+                      onDelete: () =>
+                          _confirmDeleteFilter(context, ref, filter),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-        ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ManagementMenu extends StatelessWidget {
+  const _ManagementMenu({
+    required this.entity,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final String entity;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<bool>(
+      tooltip: '$entity更多操作',
+      position: PopupMenuPosition.under,
+      icon: const Icon(Symbols.more_vert_rounded),
+      onSelected: (delete) => delete ? onDelete() : onEdit(),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: false, child: Text('编辑$entity')),
+        PopupMenuItem(value: true, child: Text('删除$entity')),
       ],
     );
   }
@@ -608,82 +620,86 @@ class _TagSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visibleProjects = projects.where((project) => !project.archived);
-    return ListView(
+    final visibleProjects = projects.where((p) => !p.archived).toList();
+    final byProject = <String, List<TaskTag>>{};
+    for (final tag in organizer.tags) {
+      if (!tag.deleted) (byProject[tag.projectId] ??= []).add(tag);
+    }
+    final usage = <String, int>{};
+    for (final task in tasks) {
+      for (final id in task.labels.toSet()) {
+        usage[id] = (usage[id] ?? 0) + 1;
+      }
+    }
+    void edit(TaskProject project, [TaskTag? tag]) {
+      showDialog<void>(
+        context: context,
+        builder: (_) => _TagEditorDialog(
+          ref: ref,
+          projects: visibleProjects,
+          initialProjectId: project.id,
+          tag: tag,
+        ),
+      );
+    }
+
+    return ListView.builder(
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
         QhSpacing.sm,
         QhSpacing.md,
         QhSpacing.xxl,
       ),
-      children: [
-        for (final project in visibleProjects) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-            child: Row(
+      itemCount: visibleProjects.length,
+      itemBuilder: (context, index) {
+        final project = visibleProjects[index];
+        final tags = byProject[project.id] ?? const <TaskTag>[];
+        return Column(
+          children: [
+            Row(
               children: [
                 Expanded(
                   child: Text(
                     project.name,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => _TagEditorDialog(
-                      ref: ref,
-                      projects: visibleProjects.toList(growable: false),
-                      initialProjectId: project.id,
-                    ),
-                  ),
-                  icon: const Icon(Symbols.add_rounded, size: 18),
-                  label: const Text('新建标签'),
+                IconButton(
+                  tooltip: '为${project.name}新建标签',
+                  onPressed: () => edit(project),
+                  icon: const Icon(Symbols.add_rounded),
                 ),
               ],
             ),
-          ),
-          for (final tag in organizer.tags.where(
-            (tag) => tag.projectId == project.id && !tag.deleted,
-          ))
-            Card(
-              margin: const EdgeInsets.only(bottom: QhSpacing.xs),
-              child: ListTile(
-                leading: Icon(
-                  Symbols.tag_rounded,
-                  color: colorFromHex(tag.color),
-                ),
-                title: Text('#${tag.name}'),
-                subtitle: Text(
-                  '${tasks.where((task) => task.labels.contains(tag.id)).length} 项使用',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: '编辑标签',
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => _TagEditorDialog(
-                          ref: ref,
-                          projects: visibleProjects.toList(growable: false),
-                          initialProjectId: project.id,
-                          tag: tag,
-                        ),
+            if (tags.isNotEmpty)
+              QhSectionCard(
+                margin: const EdgeInsets.only(bottom: QhSpacing.sm),
+                children: [
+                  for (final tag in tags)
+                    ListTile(
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: QhSpacing.md,
+                        end: QhSpacing.xs,
                       ),
-                      icon: const Icon(Symbols.edit_rounded),
+                      leading: CircleAvatar(
+                        radius: QhSpacing.xs,
+                        backgroundColor: colorFromHex(tag.color),
+                      ),
+                      minLeadingWidth: QhSpacing.md,
+                      title: Text('#${tag.name}'),
+                      subtitle: Text('${usage[tag.id] ?? 0} 项使用'),
+                      onTap: () => edit(project, tag),
+                      trailing: _ManagementMenu(
+                        entity: '标签',
+                        onEdit: () => edit(project, tag),
+                        onDelete: () => _confirmDeleteTag(context, ref, tag),
+                      ),
                     ),
-                    IconButton(
-                      tooltip: '删除标签',
-                      onPressed: () => _confirmDeleteTag(context, ref, tag),
-                      icon: const Icon(Symbols.delete_outline_rounded),
-                    ),
-                  ],
-                ),
+                ],
               ),
-            ),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 }

@@ -1733,6 +1733,7 @@ void main() {
         startsWith('先给结论 {{date}}\n\n'),
       );
       expect(transport.config['promptTemplate'], contains('cardRef'));
+      expect(transport.config['promptTemplate'], contains('仅在需要展示卡片时'));
 
       expect(await controller.savePromptTemplate('先写 {{unknown}}'), isFalse);
       expect(container.read(provider).error, '未知变量：{{unknown}}');
