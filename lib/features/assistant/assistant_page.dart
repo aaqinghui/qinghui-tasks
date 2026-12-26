@@ -448,8 +448,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage>
                                       anchor: anchor,
                                       message: message,
                                       markdown: state.markdown[message.id],
+                                      // A stored call can still say "running" after interruption.
+                                      // Only the active turn can own progress or approval.
+                                      awaiting:
+                                          state.awaiting &&
+                                          messageIndex >= turnStart,
                                       pendingApprovalCallId:
-                                          pendingApprovalCallId,
+                                          messageIndex >= turnStart
+                                          ? pendingApprovalCallId
+                                          : '',
                                       cardLookup: cardLookup,
                                       fallbackCalls:
                                           !hasStreaming &&

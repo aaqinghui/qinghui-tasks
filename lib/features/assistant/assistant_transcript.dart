@@ -132,6 +132,7 @@ class _MessageRow extends StatelessWidget {
     required this.message,
     required this.markdown,
     required this.pendingApprovalCallId,
+    required this.awaiting,
     required this.anchor,
     required this.cardLookup,
     required this.fallbackCalls,
@@ -140,6 +141,7 @@ class _MessageRow extends StatelessWidget {
   final AgentChatMessage message;
   final AgentMarkdownDocument? markdown;
   final String pendingApprovalCallId;
+  final bool awaiting;
   final String anchor;
   final Map<String, _AgentCardEntry> cardLookup;
   final List<AgentToolCallView> fallbackCalls;
@@ -176,6 +178,7 @@ class _MessageRow extends StatelessWidget {
       message: message,
       markdown: markdown,
       pendingApprovalCallId: pendingApprovalCallId,
+      awaiting: awaiting,
       cardLookup: cardLookup,
       fallbackCalls: fallbackCalls,
     );
@@ -192,7 +195,7 @@ class _AssistantReply extends StatelessWidget {
     required this.cardLookup,
     required this.fallbackCalls,
     this.live = false,
-    this.awaiting = false,
+    required this.awaiting,
   });
   final AgentChatMessage message;
   final AgentMarkdownDocument? markdown;
@@ -260,7 +263,7 @@ class _AssistantReply extends StatelessWidget {
             ),
           for (final call in message.toolCalls)
             if (call.name != 'current_time' || call.status != 'done')
-              _ToolCallRow(call, pendingApprovalCallId),
+              _ToolCallRow(call, pendingApprovalCallId, awaiting: awaiting),
           if (waitingForText && thinking.isEmpty)
             _AssistantTypingIndicator(
               fallbackCalls.isEmpty ? '正在思考…' : '正在整理结果…',

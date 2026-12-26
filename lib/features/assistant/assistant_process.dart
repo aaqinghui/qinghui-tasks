@@ -129,7 +129,8 @@ bool _toolInProgress(AgentToolCallView call) =>
     const {'running', 'sleeping', 'waiting', 'pending'}.contains(call.status);
 
 class _ToolCallRow extends StatelessWidget {
-  const _ToolCallRow(this.call, this.pendingId);
+  const _ToolCallRow(this.call, this.pendingId, {required this.awaiting});
+  final bool awaiting;
   final AgentToolCallView call;
   final String pendingId;
 
@@ -141,6 +142,7 @@ class _ToolCallRow extends StatelessWidget {
       AgentToolCatalog.isWrite(call.name),
       !call.hasResult && pendingId.isNotEmpty && pendingId == call.callId,
     );
+    final running = awaiting && !pending && _toolInProgress(call);
     final (label, icon, color) = pending
         ? ('等待确认', Symbols.schedule_rounded, palette.amber)
         : switch (call.status) {
@@ -149,14 +151,13 @@ class _ToolCallRow extends StatelessWidget {
             'rejected' => ('已拒绝', Symbols.block_rounded, palette.mutedStrong),
             'canceled' ||
             'cancelled' => ('已取消', Symbols.cancel_rounded, palette.mutedStrong),
-            'running' || 'sleeping' || 'waiting' || 'pending' => (
-              '执行中',
+            _ when running => (
+              '',
               Symbols.progress_activity_rounded,
               palette.primary,
             ),
             _ => ('未完成', Symbols.info_rounded, palette.mutedStrong),
           };
-    final running = !pending && _toolInProgress(call);
     final summaryAsTitle =
         !running && call.name == 'task_list' && call.inputSummary.isNotEmpty;
     final action = call.name == 'task_list' ? '查询任务' : call.label;
@@ -172,7 +173,7 @@ class _ToolCallRow extends StatelessWidget {
           storageKey: 'tool/${call.callId}',
           label: displayLabel,
           icon: Icon(icon, size: QhSpacing.editorDocument, color: color),
-          status: running ? '' : label,
+          status: label,
           color: call.status == 'done' ? palette.mutedStrong : color,
           enabled: !pending,
           details: [

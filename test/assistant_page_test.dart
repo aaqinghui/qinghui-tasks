@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,7 +73,131 @@ const _legacyProviderPrefs = <String, Object>{
   'agent.model': 'deepseek-v4.1-flash',
 };
 
+Future<_PageFakeRuntime> _openAssistant(
+  WidgetTester tester,
+  QhDatabase database,
+) async {
+  SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+  final preferences = await SharedPreferences.getInstance();
+  final credentials = MemoryAgentCredentialStore();
+  await credentials.write('agent.apiKey.opencode-go', 'test-key');
+  late _PageFakeRuntime runtime;
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        qhDatabaseProvider.overrideWithValue(database),
+        agentCredentialStoreProvider.overrideWithValue(credentials),
+        agentRuntimeFactoryProvider.overrideWithValue(({
+          required invokeTool,
+          required onEvent,
+          required readApiKey,
+        }) {
+          runtime = _PageFakeRuntime()
+            ..invokeTool = invokeTool
+            ..onEvent = onEvent
+            ..readApiKey = readApiKey;
+          return runtime;
+        }),
+      ],
+      child: const QinghuiApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('助手'));
+  await tester.pumpAndSettle();
+  return runtime;
+}
+
 void main() {
+  testWidgets('中断后重开历史将未返回的工具显示为未完成，保留已完成结果且不重试写入', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final snapshot = jsonEncode({
+      'type': 'agentSnapshot',
+      'conversationId': 'interrupted',
+      'status': 'tool',
+      'messages': [
+        {'id': 'u', 'role': 'user', 'text': '整理我的任务'},
+        {
+          'id': 'a',
+          'role': 'assistant',
+          'text': '',
+          'toolCalls': [
+            {'name': 'task_list', 'callId': 'read', 'status': 'running'},
+            {'name': 'task_create', 'callId': 'write', 'status': 'waiting'},
+            {
+              'name': 'task_get',
+              'callId': 'finished',
+              'status': 'done',
+              'resultSummary': '找到任务',
+            },
+          ],
+        },
+      ],
+    });
+    repository.saveAgentConversation(
+      id: 'interrupted',
+      workspaceKey: 'local',
+      title: '整理我的任务',
+      snapshotJson: snapshot,
+      updatedAt: 100,
+    );
+    final runtime = await _openAssistant(tester, database);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    final state = container.read(agentHostControllerProvider);
+    expect(state.showingArchivedSnapshot, isTrue);
+    expect(state.awaiting, isFalse);
+    expect(find.text('正在查询任务…'), findsNothing);
+    expect(find.text('正在创建任务…'), findsNothing);
+    expect(find.text('未完成'), findsNWidgets(2));
+    expect(find.text('已完成'), findsOneWidget);
+    expect(find.text('允许一次'), findsNothing);
+    expect(runtime.sent, isEmpty);
+    expect(runtime.approvals, isEmpty);
+    expect(repository.listActive(), isEmpty);
+    expect(
+      repository
+          .findAgentConversation('interrupted', workspaceKey: 'local')!
+          .snapshotJson,
+      snapshot,
+    );
+    // A subsequent live snapshot is authoritative and can resume the call.
+    final live = jsonDecode(snapshot) as Map<String, dynamic>;
+    runtime.onEvent(live);
+    await tester.pumpAndSettle();
+    expect(find.text('正在查询任务…'), findsOneWidget);
+    expect(find.text('正在创建任务…'), findsOneWidget);
+    expect(find.text('未完成'), findsNothing);
+    expect(repository.listActive(), isEmpty);
+
+    runtime.onEvent({
+      ...live,
+      'messages': [
+        ...live['messages'] as List,
+        {'id': 'u2', 'role': 'user', 'text': '查看详情'},
+        {
+          'id': 'a2',
+          'role': 'assistant',
+          'text': '',
+          'toolCalls': [
+            {'name': 'task_get', 'callId': 'next', 'status': 'running'},
+          ],
+        },
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('正在读取任务…'), findsOneWidget);
+    expect(find.text('未完成'), findsNWidgets(2));
+    expect(find.text('正在创建任务…'), findsNothing);
+    expect(find.text('正在查询任务…'), findsNothing);
+    expect(runtime.approvals, isEmpty);
+    expect(repository.listActive(), isEmpty);
+  });
+
   testWidgets(
     'assistant configures a safe runtime, streams and approves writes',
     (tester) async {
@@ -496,37 +622,9 @@ void main() {
   );
 
   testWidgets('普通对话在最终快照前逐段展示正文', (tester) async {
-    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
-    final preferences = await SharedPreferences.getInstance();
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
-    final credentials = MemoryAgentCredentialStore();
-    await credentials.write('agent.apiKey.opencode-go', 'test-key');
-    late _PageFakeRuntime runtime;
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(preferences),
-          qhDatabaseProvider.overrideWithValue(database),
-          agentCredentialStoreProvider.overrideWithValue(credentials),
-          agentRuntimeFactoryProvider.overrideWithValue(({
-            required invokeTool,
-            required onEvent,
-            required readApiKey,
-          }) {
-            runtime = _PageFakeRuntime()
-              ..invokeTool = invokeTool
-              ..onEvent = onEvent
-              ..readApiKey = readApiKey;
-            return runtime;
-          }),
-        ],
-        child: const QinghuiApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('助手'));
-    await tester.pumpAndSettle();
+    final runtime = await _openAssistant(tester, database);
     await tester.enterText(find.byKey(const ValueKey('agent-composer')), '你好');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('agent-send-stop')));
