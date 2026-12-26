@@ -451,6 +451,7 @@ class AgentHostController extends Notifier<AgentHostState> {
     final old = _transport;
     _transport = null;
     _generation++;
+    _modelsTimeout?.cancel();
     _activeRequestId = '';
     _openingConversationId = null;
     _forkedFromArchive = false;
@@ -471,6 +472,11 @@ class AgentHostController extends Notifier<AgentHostState> {
     if (state.started) {
       _transport = _createTransport();
       state = state.copyWith(
+        // Remote model IDs are scoped to the transport's endpoint and key.
+        // A failed refresh must never make its predecessor's rows selectable.
+        models: const {},
+        modelsLoading: false,
+        modelsError: '',
         started: true,
         ready: false,
         agentReady: false,

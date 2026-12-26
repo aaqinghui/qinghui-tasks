@@ -228,6 +228,9 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
         provider: _template.id,
         api: _api,
         endpoint: AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api),
+        // A new key can identify a different account at the same endpoint.
+        // Keep the key in the form and expose only whether it is unsaved.
+        hasPendingKey: () => !mounted || _apiKey.text.trim().isNotEmpty,
         added: {for (final model in _models) model.id},
         onRefresh: _refreshRemoteModels,
       ),

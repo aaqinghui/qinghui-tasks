@@ -6,6 +6,7 @@ part of 'agent_controller.dart';
 extension _AgentHostModels on AgentHostController {
   Future<void> _implRequestModels() async {
     await ensureStarted();
+    if (!_hostRef.mounted) return;
     if (!_hostState.settings.hasApiKey) {
       _hostState = _hostState.copyWith(
         modelsLoading: false,
@@ -15,10 +16,17 @@ extension _AgentHostModels on AgentHostController {
     }
     _modelsTimeout?.cancel();
     _hostState = _hostState.copyWith(modelsLoading: true, modelsError: '');
+    // Event callbacks already check the generation. The request Future and
+    // its timer can independently complete after a connection change.
+    final generation = _generation;
+    bool current() =>
+        _hostRef.mounted &&
+        generation == _generation &&
+        _hostState.modelsLoading;
     try {
       await _transport?.requestModels();
     } catch (_) {
-      if (_hostRef.mounted) {
+      if (current()) {
         _hostState = _hostState.copyWith(
           modelsLoading: false,
           modelsError: '无法发起模型列表请求，请重试',
@@ -26,8 +34,9 @@ extension _AgentHostModels on AgentHostController {
       }
       return;
     }
+    if (!current()) return;
     _modelsTimeout = Timer(const Duration(seconds: 20), () {
-      if (!_hostRef.mounted || !_hostState.modelsLoading) return;
+      if (!current()) return;
       _hostState = _hostState.copyWith(
         modelsLoading: false,
         modelsError: '模型列表刷新超时，请检查网络后重试',

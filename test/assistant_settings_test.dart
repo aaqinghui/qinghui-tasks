@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +25,7 @@ class _SettingsFakeRuntime implements AgentRuntimeTransport {
   final sent = <String>[];
   final approvals = <(String, bool)>[];
   int requestModelsCount = 0;
+  Completer<void>? pendingModels;
 
   @override
   Future<void> configure(Map<String, dynamic> config) async {
@@ -63,6 +66,7 @@ class _SettingsFakeRuntime implements AgentRuntimeTransport {
   @override
   Future<void> requestModels() async {
     requestModelsCount++;
+    await pendingModels?.future;
   }
 
   @override
@@ -196,7 +200,132 @@ Future<void> _pumpScaledPage(
   expect(tester.takeException(), isNull);
 }
 
+Future<void> _refreshCatalog(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('刷新远端模型'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, '确认刷新'));
+  await tester.pumpAndSettle();
+}
+
+Map<String, dynamic> _catalog(List<String> ids) => {
+  'type': 'agentModels',
+  'v': 1,
+  'providers': [
+    {
+      'id': 'opencode-go',
+      'models': [
+        for (final id in ids)
+          {'id': id, 'name': id, 'api': 'openai-completions'},
+      ],
+    },
+  ],
+};
+
+Future<List<_SettingsFakeRuntime>> _openCatalog(
+  WidgetTester tester,
+  List<String> ids,
+) async {
+  SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+  final database = QhDatabase.inMemory();
+  addTearDown(database.close);
+  final runtimes = <_SettingsFakeRuntime>[];
+  await _pumpFullApp(
+    tester,
+    preferences: await SharedPreferences.getInstance(),
+    database: database,
+    credentials: MemoryAgentCredentialStore(),
+    runtimes: runtimes,
+  );
+  await tester.tap(find.text('去设置'));
+  await tester.pumpAndSettle();
+  await tester.enterText(_textFieldWithLabel('API Key'), 'catalog-a');
+  await tester.tap(find.byTooltip('添加模型'));
+  await tester.pumpAndSettle();
+  await _refreshCatalog(tester);
+  expect(runtimes.last.requestModelsCount, 1);
+  runtimes.last.onEvent(_catalog(ids));
+  await tester.pumpAndSettle();
+  expect(find.byTooltip('添加 ${ids.first}'), findsOneWidget);
+  return runtimes;
+}
+
 void main() {
+  testWidgets('旧连接的模型请求延迟失败不会中断新连接的加载', (tester) async {
+    final runtimes = await _openCatalog(tester, ['old-model']);
+    final delayed = Completer<void>();
+    runtimes.last.pendingModels = delayed;
+    await _refreshCatalog(tester);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      _textFieldWithLabel('API 地址'),
+      'https://replacement.example.com/v1',
+    );
+    await tester.enterText(_textFieldWithLabel('API Key'), 'replacement');
+    await tester.tap(find.byTooltip('添加模型'));
+    await tester.pumpAndSettle();
+    await _refreshCatalog(tester);
+    expect(runtimes.last.requestModelsCount, 1);
+    delayed.completeError(StateError('old runtime closed'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在从远端拉取模型…'), findsOneWidget);
+    expect(find.text('无法发起模型列表请求，请重试'), findsNothing);
+    runtimes.last.onEvent(_catalog(['new-model']));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('添加 new-model'), findsOneWidget);
+  });
+
+  for (final changeUrl in [true, false]) {
+    testWidgets('更换${changeUrl ? '地址' : '密钥'}后刷新失败不沿用旧模型目录', (tester) async {
+      final runtimes = await _openCatalog(tester, ['old-model']);
+      final previous = runtimes.last;
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      if (changeUrl) {
+        await tester.enterText(
+          _textFieldWithLabel('API 地址'),
+          'https://second.example.com/v1',
+        );
+      }
+      await tester.enterText(_textFieldWithLabel('API Key'), 'catalog-b');
+      await tester.tap(find.byTooltip('添加模型'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('添加 old-model'), findsNothing);
+      await _refreshCatalog(tester);
+      final current = runtimes.last;
+      expect(current, isNot(same(previous)));
+      expect(await current.readApiKey(), 'catalog-b');
+      expect(current.requestModelsCount, 1);
+      current.onEvent({
+        'type': 'agentError',
+        'code': 'MODELS_FAILED',
+        'message': '目录请求失败',
+      });
+      previous.onEvent(_catalog(['late-model']));
+      await tester.pumpAndSettle();
+      expect(find.text('目录请求失败'), findsOneWidget);
+      expect(find.byTooltip('添加 late-model'), findsNothing);
+      expect(find.byTooltip('添加 old-model'), findsNothing);
+      await _refreshCatalog(tester);
+      current.onEvent(_catalog(['new-model']));
+      await tester.pumpAndSettle();
+      expect(find.text('目录请求失败'), findsNothing);
+      await tester.tap(find.byTooltip('添加 new-model'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '保存'));
+      await tester.pumpAndSettle();
+      final state = ProviderScope.containerOf(
+        tester.element(find.byType(AssistantPage)),
+      ).read(agentHostControllerProvider);
+      final models = state.providerProfiles.single.models.map(
+        (model) => model.id,
+      );
+      expect(models, contains('new-model'));
+      expect(models, isNot(contains('old-model')));
+      expect(models, isNot(contains('late-model')));
+    });
+  }
+
   testWidgets('manages prompt library and system prompt from assistant pages', (
     tester,
   ) async {

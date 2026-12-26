@@ -9,6 +9,7 @@ class _ModelPicker extends ConsumerStatefulWidget {
     required this.provider,
     required this.api,
     required this.endpoint,
+    required this.hasPendingKey,
     required this.added,
     required this.onRefresh,
   });
@@ -17,6 +18,7 @@ class _ModelPicker extends ConsumerStatefulWidget {
   final String provider;
   final String api;
   final String endpoint;
+  final bool Function() hasPendingKey;
   final Set<String> added;
   final Future<String> Function() onRefresh;
 
@@ -78,6 +80,8 @@ class _ModelPickerState extends ConsumerState<_ModelPicker> {
     final secondary = text.bodySmall?.copyWith(color: palette.mutedStrong);
     // Profiles can use the same provider template at different endpoints.
     final matches =
+        !widget.hasPendingKey() &&
+        state.settings.hasApiKey &&
         state.activeProfileId == widget.profileId &&
         state.settings.api == widget.api &&
         state.settings.baseUrl == widget.endpoint;
