@@ -91,7 +91,7 @@ void main() {
     expect(find.text('间距 14'), findsOneWidget);
     expect(find.text('1. 待办'), findsOneWidget);
     expect(find.text('2. 安排与提醒'), findsOneWidget);
-    expect(find.text('3. 标签及更多属性'), findsOneWidget);
+    expect(find.text('3. 标签'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('appearance-preview-back')));
     await tester.pumpAndSettle();

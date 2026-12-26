@@ -194,7 +194,7 @@ const String qhAppearanceLayoutV2Json = r'''
       "slots": {
         "checklist": "待办",
         "schedule": "安排与提醒",
-        "tags": "标签及更多属性"
+        "tags": "标签"
       }
     },
     "today": {

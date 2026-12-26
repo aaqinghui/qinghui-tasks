@@ -440,7 +440,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
       child: Column(
         children: [
           if (_searchOpen && !selection.selecting)
-            _searchHeader(context, title, store, organizer)
+            _searchHeader(context, title, store, organizer, effectiveSort)
           else
             QhPageHeader(
               page: switch (location.view) {

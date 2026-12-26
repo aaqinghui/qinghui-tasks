@@ -152,6 +152,24 @@ void main() {
     expect(saved.deadlineDate, today);
   });
 
+  testWidgets('已完成任务仍可通过三点菜单置顶', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final task = repo.createTask(const TaskDraft(title: '已完成待置顶'));
+    repo.setCompleted(task.id, true);
+    await _openEditor(tester, db, task.id);
+    await _openProperties(tester);
+    expect(find.text('置顶任务'), findsOneWidget);
+    await tester.tap(find.text('置顶任务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+    final saved = repo.findById(task.id)!;
+    expect(saved.completed, isTrue);
+    expect(saved.pinned, isTrue);
+  });
+
   for (final editTitle in [true, false]) {
     testWidgets(
       '${editTitle ? 'editing' : 'reading'} project switch does not carry a same-name tag',

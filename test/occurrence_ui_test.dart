@@ -32,6 +32,20 @@ Future<void> _pumpApp(WidgetTester tester, QhDatabase database) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSeriesEditorFromAllTasks(
+  WidgetTester tester,
+  String title,
+) async {
+  await tester.tap(find.byTooltip('打开清单导航'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('所有任务'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(title));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('更多设置'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'task list opens instance actions and the series editor can restore a skipped date',
@@ -281,5 +295,124 @@ void main() {
     expect(instance['deleted'], isNull);
     expect(instance['date'], isoDate(tomorrow));
     expect(RecurrenceProjector.occurrenceAt(stored, today)?.dueDate, tomorrow);
+  });
+
+  testWidgets('取消重复例外面板不修改任务', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '取消例外任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    await _pumpApp(tester, database);
+    await _openSeriesEditorFromAllTasks(tester, '取消例外任务');
+    await tester.tap(find.text('重复例外'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('排除日期'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(find.text('排除 ${isoDate(today)}'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(
+      repository.findById(series.id)!.repeatConfig['excludeDates'],
+      isNull,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task-editor-save')), findsNothing);
+  });
+
+  testWidgets('重复例外完成后放弃任务编辑不写入', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '放弃例外任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    await _pumpApp(tester, database);
+    await _openSeriesEditorFromAllTasks(tester, '放弃例外任务');
+    await tester.tap(find.text('重复例外'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('排除日期'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    expect(
+      repository.findById(series.id)!.repeatConfig['excludeDates'],
+      isNull,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('放弃未保存的修改？'), findsOneWidget);
+    await tester.tap(find.text('放弃修改'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task-editor-save')), findsNothing);
+    expect(
+      repository.findById(series.id)!.repeatConfig['excludeDates'],
+      isNull,
+    );
+  });
+
+  testWidgets('排除日期可添加、删除并随任务保存', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final repository = TaskRepository(database);
+    final today = dateOnly(DateTime.now());
+    final series = repository.createTask(
+      TaskDraft(
+        title: '排除日期任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: addCalendarDays(today, 2),
+      ),
+    );
+    await _pumpApp(tester, database);
+    await _openSeriesEditorFromAllTasks(tester, '排除日期任务');
+    await tester.tap(find.text('重复例外'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('排除日期'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    final chip = find.widgetWithText(InputChip, '排除 ${isoDate(today)}');
+    expect(chip, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: chip, matching: find.byIcon(Icons.clear)),
+    );
+    await tester.pumpAndSettle();
+    expect(chip, findsNothing);
+    await tester.tap(find.text('排除日期'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(chip, findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    expect(
+      repository.findById(series.id)!.repeatConfig['excludeDates'],
+      isNull,
+    );
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+
+    final saved = repository.findById(series.id)!;
+    expect(saved.repeatConfig['excludeDates'], [isoDate(today)]);
+    expect(RecurrenceProjector.occurrenceAt(saved, today), isNull);
   });
 }

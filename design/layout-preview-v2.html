@@ -1119,7 +1119,7 @@ function slots(phone,key){
  if(key==='editor'){
   mark(area.querySelector('.edit-block'),'checklist','待办');
   mark(area.querySelector('.editgrp'),'schedule','安排与提醒');
-  mark(area.querySelector('.tagline'),'tags','标签及更多属性');
+  mark(area.querySelector('.tagline'),'tags','标签');
  }else if(key==='filter'){
   all(area,'h5').forEach((h,i)=>{if(h.nextElementSibling?.matches('.chips'))wrapPair(h,h.nextElementSibling,['project','tag','priority'][i],h.textContent,'choice-group');});
  }else if(key==='calendar'){

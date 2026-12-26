@@ -1,13 +1,19 @@
+import 'dart:convert';
+
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/app/app_shell.dart';
 import 'package:qinghui_tasks/app/qinghui_app.dart';
+import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/domain/models/organizer.dart';
+import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<SharedPreferences> _pumpApp(
@@ -113,6 +119,126 @@ void main() {
     expect(find.byType(Drawer), findsOneWidget);
     expect(prefs.getString('shell.main_tab'), 'mine');
     expect(prefs.getString('tasks.location'), isNull);
+  });
+
+  testWidgets('侧栏搜索固定搜全清单，筛选面板不再出现范围开关', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final project = repo.createProject(name: '范围清单');
+    repo.createTask(TaskDraft(title: '范围搜索任务', projectId: project.id));
+    await _pumpApp(tester, db);
+    await tester.tap(_bottomTab('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byTooltip('搜索任务'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _enterSearchQuery(tester, '任务', '范围搜索');
+    expect(find.text('范围搜索任务'), findsOneWidget);
+    await tester.tap(find.byTooltip('筛选搜索结果'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-view-scope')), findsNothing);
+    expect(find.textContaining('仅搜'), findsNothing);
+    expect(find.text('更多条件'), findsOneWidget);
+    await tester.tap(find.text('更多条件'));
+    await tester.pumpAndSettle();
+    expect(find.text('分类'), findsOneWidget);
+    expect(find.text('标签'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('范围搜索任务'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭搜索'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('打开清单搜索结果后清空的列表筛选会持久化，重启不复活', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final source = repo.createProject(name: '来源清单');
+    final target = repo.createProject(name: '目标清单');
+    repo.createTask(
+      TaskDraft(
+        title: '目标高优先级',
+        projectId: target.id,
+        priority: TaskPriority.high,
+      ),
+    );
+    repo.createTask(
+      TaskDraft(
+        title: '目标低优先级',
+        projectId: target.id,
+        priority: TaskPriority.low,
+      ),
+    );
+    final prefs = await _pumpApp(
+      tester,
+      db,
+      initialValues: {
+        'tasks.location': encodeTaskLocation(TaskLocation.project(source.id)),
+        'tasks.list_criteria': jsonEncode(
+          const TaskFilterCriteria(priority: 'high').toJson(),
+        ),
+      },
+    );
+    expect(find.text('目标高优先级'), findsNothing);
+    await _openSearch(tester, '任务');
+    await _enterSearchQuery(tester, '任务', '目标清单');
+    await tester.tap(find.text('目标清单').last);
+    await tester.pumpAndSettle();
+    expect(find.text('目标高优先级'), findsOneWidget);
+    expect(find.text('目标低优先级'), findsOneWidget);
+    final storedLocation = prefs.getString('tasks.location')!;
+    final storedCriteria = prefs.getString('tasks.list_criteria')!;
+    expect(storedLocation, contains(target.id));
+    expect(
+      TaskFilterCriteria.fromJson(
+        jsonDecode(storedCriteria) as Map<String, dynamic>,
+      ).priority,
+      TaskFilterCriteria.all,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await _pumpApp(
+      tester,
+      db,
+      initialValues: {
+        'tasks.location': storedLocation,
+        'tasks.list_criteria': storedCriteria,
+      },
+    );
+    expect(find.text('目标高优先级'), findsOneWidget);
+    expect(find.text('目标低优先级'), findsOneWidget);
+  });
+
+  testWidgets('搜索中可切换排序方式', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final today = dateOnly(DateTime.now());
+    final tomorrow = addCalendarDays(today, 1);
+    repo.createTask(
+      TaskDraft(title: '排序样本甲', dueDate: tomorrow, priority: TaskPriority.high),
+    );
+    repo.createTask(
+      TaskDraft(title: '排序样本乙', dueDate: today, priority: TaskPriority.low),
+    );
+    await _pumpApp(tester, db);
+    await _openSearch(tester, '任务');
+    await _enterSearchQuery(tester, '任务', '排序样本');
+    double topOf(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(topOf('排序样本乙'), lessThan(topOf('排序样本甲')));
+    await tester.tap(find.byTooltip('排序方式'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('优先级').last);
+    await tester.pumpAndSettle();
+    expect(topOf('排序样本甲'), lessThan(topOf('排序样本乙')));
   });
 
   testWidgets('临时搜索条件可单独清除，取消和退出不写列表偏好', (tester) async {

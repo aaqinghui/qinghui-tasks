@@ -41,7 +41,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
           (_projectId != 'inbox' || _kanbanColumnId.isNotEmpty))
         _EditorMoreAction.board: '移到列',
       if (_repeatKind != TaskRepeatKind.none) _EditorMoreAction.repeat: '重复例外',
-      if (!_completed) _EditorMoreAction.pin: _pinned ? '取消置顶' : '置顶任务',
+      _EditorMoreAction.pin: _pinned ? '取消置顶' : '置顶任务',
       if (task != null) _EditorMoreAction.delete: destructiveLabel,
     };
     Future<void> more(_EditorMoreAction action) async {

@@ -29,6 +29,7 @@ extension _TaskPageNavigation on _TaskPageState {
       _inboxCriteria = const TaskFilterCriteria();
       _listCriteria = const TaskFilterCriteria();
     });
+    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -73,6 +74,7 @@ extension _TaskPageNavigation on _TaskPageState {
         );
       }
     });
+    _persistCriteria();
     ref
         .read(taskLocationProvider.notifier)
         .select(
@@ -100,6 +102,7 @@ extension _TaskPageNavigation on _TaskPageState {
       _searchAllLists = origin.allLists;
       _searchOpen = true;
     });
+    _persistCriteria();
     ref.read(taskBoardModeProvider.notifier).select(origin.board);
     ref.read(searchOverlayActiveProvider.notifier).setActive(true);
   }

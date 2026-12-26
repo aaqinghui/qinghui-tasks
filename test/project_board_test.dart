@@ -10,6 +10,7 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
+import 'package:qinghui_tasks/domain/services/recurrence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpApp(
@@ -121,6 +122,56 @@ void main() {
       expect(find.text('可恢复的任务'), findsOneWidget);
     }
   });
+
+  testWidgets('放弃列中的重复任务单次移回待办并可撤销', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final today = dateOnly(DateTime.now());
+    final project = repo.createProject(name: '放弃重复看板');
+    final series = repo.createTask(
+      TaskDraft(
+        title: '放弃循环卡片',
+        projectId: project.id,
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        repeatUntil: today,
+      ),
+    );
+    repo.moveTaskToColumn(series.id, 'abandoned', projectId: project.id);
+    await _pumpApp(tester, db);
+    await _openBoard(tester, project.name);
+    expect(find.text('放弃循环卡片'), findsOneWidget);
+
+    await tester.tap(find.text('移到列'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(BottomSheet), matching: find.text('待办')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择本次实例'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    final moved = RecurrenceProjector.occurrenceAt(
+      repo.findById(series.id)!,
+      today,
+    )!;
+    expect(moved.status, TaskStatus.open);
+    expect(moved.kanbanColumnId, '');
+    expect(repo.findById(series.id)!.status, TaskStatus.cancelled);
+    expect(find.text('已移到「待办」'), findsOneWidget);
+
+    await tester.tap(find.text('撤销'));
+    await tester.pumpAndSettle();
+    final restored = RecurrenceProjector.occurrenceAt(
+      repo.findById(series.id)!,
+      today,
+    )!;
+    expect(restored.status, TaskStatus.cancelled);
+  });
+
   testWidgets('board shows readable unknown column names', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);

@@ -420,7 +420,11 @@ extension _TaskTaskCommands on TaskRepository {
         current.remove('completedTime');
       }
       if (targetKanban == null) {
-        current.remove('kanbanStatus');
+        // Persist an explicit clear (empty string) instead of deleting the
+        // key: RecurrenceProjector treats a missing override as "inherit from
+        // the series", which would make moving an occurrence back to todo a
+        // silent no-op for tasks in another column or an abandoned series.
+        current['kanbanStatus'] = '';
       } else {
         current['kanbanStatus'] = targetKanban;
       }

@@ -16,12 +16,14 @@ class _TaskFilterSheet extends StatefulWidget {
     this.searchView,
     this.limitToView = false,
     this.onSearchScope,
+    this.collapsible = false,
   });
 
   final String title;
   final String? searchView;
   final bool limitToView;
   final ValueChanged<bool>? onSearchScope;
+  final bool collapsible;
   final TaskFilterCriteria initial;
   final bool inboxOnly;
   final String? fixedProjectId;
@@ -268,7 +270,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                         ],
                       ),
                       const SizedBox(height: QhSpacing.xs),
-                      if (widget.onSearchScope != null)
+                      if (widget.collapsible)
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
@@ -282,7 +284,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                             label: const Text('更多条件'),
                           ),
                         ),
-                      if (widget.onSearchScope == null || _advanced) ...[
+                      if (!widget.collapsible || _advanced) ...[
                         if (widget.fixedCategoryId == null) ...[
                           QhFilterSection(
                             title: '分类',

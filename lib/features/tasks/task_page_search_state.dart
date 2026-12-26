@@ -76,7 +76,10 @@ extension _TaskPageSearchState on _TaskPageState {
     OrganizerStoreState organizer,
   ) async {
     FocusScope.of(context).unfocus();
-    var scoped = !_searchAllLists;
+    // The standalone drawer search always searches all lists. Only the
+    // in-page search can be limited to the page it was opened from.
+    final scopeToggle = !widget.drawerSearch;
+    var scoped = scopeToggle && !_searchAllLists;
     final criteria = await showModalBottomSheet<TaskFilterCriteria>(
       context: context,
       isScrollControlled: true,
@@ -91,14 +94,15 @@ extension _TaskPageSearchState on _TaskPageState {
         allowProject: true,
         store: store,
         organizer: organizer,
-        searchView: widget.drawerSearch ? null : title,
+        searchView: scopeToggle ? title : null,
         limitToView: scoped,
-        onSearchScope: (value) => scoped = value,
+        onSearchScope: scopeToggle ? (value) => scoped = value : null,
+        collapsible: true,
       ),
     );
     if (!mounted || criteria == null || !_searchOpen) return;
     _updateState(() {
-      _searchAllLists = !scoped;
+      if (scopeToggle) _searchAllLists = !scoped;
       _searchCriteria = criteria;
     });
   }
@@ -108,12 +112,20 @@ extension _TaskPageSearchState on _TaskPageState {
     String title,
     TaskStoreState store,
     OrganizerStoreState organizer,
+    _TaskSort sort,
   ) {
     final result = widget.result;
+    Widget sortButton() => IconButton(
+      tooltip: '排序方式',
+      onPressed: () =>
+          _showSortDialog(context, manualAllowed: false, selected: sort),
+      icon: const Icon(Symbols.sort_rounded),
+    );
     if (result != null) {
       return QhPageHeader(
         title: result.title,
         leading: BackButton(onPressed: _closeSearch),
+        actions: [sortButton()],
       );
     }
     final palette = QhPalette.of(context);
@@ -225,6 +237,7 @@ extension _TaskPageSearchState on _TaskPageState {
                     onChanged: (value) => _updateState(() => _query = value),
                   ),
                 ),
+                sortButton(),
                 IconButton(
                   tooltip: '筛选搜索结果',
                   onPressed: () => _showSearchFilters(title, store, organizer),

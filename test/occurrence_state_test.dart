@@ -40,6 +40,71 @@ void main() {
     expect(repository.findById(task.id)!.completed, isTrue);
   });
 
+  test('recurring occurrence moved to todo clears inherited column', () {
+    final today = DateTime(2026, 12, 19);
+    final task = repository.createTask(
+      TaskDraft(
+        title: '进行中的循环任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+        kanbanColumnId: 'doing',
+      ),
+    );
+    final date = isoDate(today);
+
+    final moved = repository.moveOccurrenceToColumn(task.id, date, '');
+    final occurrence = RecurrenceProjector.occurrenceAt(moved, today)!;
+    expect(occurrence.kanbanColumnId, '');
+    expect(occurrence.status, TaskStatus.open);
+    final instance = (moved.repeatConfig['instances'] as Map)[date] as Map;
+    expect(instance['kanbanStatus'], '');
+
+    final restored = repository.restoreOccurrenceBoardMove(
+      task.id,
+      date,
+      overrideFields: const {},
+      inCompletionTable: false,
+    );
+    expect(
+      RecurrenceProjector.occurrenceAt(restored, today)!.kanbanColumnId,
+      'doing',
+    );
+  });
+
+  test('abandoned series occurrence can move back to todo', () {
+    final today = DateTime(2026, 12, 19);
+    final series = repository.createTask(
+      TaskDraft(
+        title: '放弃的循环任务',
+        dueDate: today,
+        repeatKind: TaskRepeatKind.daily,
+      ),
+    );
+    repository.moveTaskToColumn(
+      series.id,
+      'abandoned',
+      projectId: series.projectId,
+    );
+    final date = isoDate(today);
+
+    final moved = repository.moveOccurrenceToColumn(series.id, date, '');
+    final occurrence = RecurrenceProjector.occurrenceAt(moved, today)!;
+    expect(occurrence.status, TaskStatus.open);
+    expect(occurrence.kanbanColumnId, '');
+    expect(moved.status, TaskStatus.cancelled);
+
+    final restored = repository.restoreOccurrenceBoardMove(
+      series.id,
+      date,
+      overrideFields: const {},
+      inCompletionTable: false,
+    );
+    expect(
+      RecurrenceProjector.occurrenceAt(restored, today)!.status,
+      TaskStatus.cancelled,
+    );
+  });
+
   test('sync echo instance completion can be cleared locally', () {
     final task = repository.createTask(
       TaskDraft(
