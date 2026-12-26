@@ -802,6 +802,29 @@ void main() {
       expect(runtimes.last.requestModelsCount, 0);
       await tester.tap(find.byTooltip('刷新远端模型'));
       await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('取消'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(runtimes.last.requestModelsCount, 0);
+      expect(await runtimes.last.readApiKey(), isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('远端模型'), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(_textFieldWithLabel('API Key'))
+            .controller!
+            .text,
+        'remote-key',
+      );
+      await tester.tap(find.byTooltip('添加模型'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('刷新远端模型'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '确认刷新'));
       await tester.pumpAndSettle();
       final runtime = runtimes.last;
@@ -813,6 +836,20 @@ void main() {
       expect(state.settings.hasApiKey, isTrue);
       expect(state.providerProfiles.single.models, isEmpty);
 
+      expect(find.text('正在从远端拉取模型…'), findsOneWidget);
+      runtime.onEvent({
+        'type': 'agentError',
+        'code': 'MODELS_FAILED',
+        'message': '模型列表暂不可用',
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('模型列表暂不可用'), findsOneWidget);
+      expect(find.text('正在从远端拉取模型…'), findsNothing);
+      await tester.tap(find.byTooltip('刷新远端模型'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '确认刷新'));
+      await tester.pumpAndSettle();
+      expect(runtime.requestModelsCount, 2);
       runtime.onEvent({
         'type': 'agentModels',
         'v': 1,
@@ -831,12 +868,31 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.text('Remote Model'), findsOneWidget);
-      await tester.enterText(find.byKey(const ValueKey('remote-model-search')), 'missing');
+      await tester.enterText(
+        find.byKey(const ValueKey('remote-model-search')),
+        'missing',
+      );
       await tester.pumpAndSettle();
       expect(find.text('Remote Model'), findsNothing);
-      await tester.enterText(find.byKey(const ValueKey('remote-model-search')), 'remote');
+      await tester.enterText(
+        find.byKey(const ValueKey('remote-model-search')),
+        'remote',
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('添加 Remote Model'));
+      await tester.pumpAndSettle();
+      expect(find.text('远端模型'), findsNothing);
+      expect(
+        tester
+            .widget<ListTile>(find.widgetWithText(ListTile, 'Remote Model'))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byTooltip('添加模型'));
+      await tester.pumpAndSettle();
+      expect(find.text('没有可添加的模型'), findsOneWidget);
+      expect(find.byTooltip('添加 Remote Model'), findsNothing);
+      await tester.tap(find.byTooltip('关闭'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, '保存'));
       await tester.pumpAndSettle();
@@ -847,6 +903,54 @@ void main() {
       expect(state.settings.model, 'remote-model');
     },
   );
+
+  testWidgets('深色大字号下在模型面板搜索、收键盘并取消，保留原模型', (tester) async {
+    SharedPreferences.setMockInitialValues(_legacyProviderPrefs);
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    final runtimes = <_SettingsFakeRuntime>[];
+    tester.binding.platformDispatcher.platformBrightnessTestValue =
+        Brightness.dark;
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(
+      tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+    );
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    await _pumpFullApp(
+      tester,
+      preferences: await SharedPreferences.getInstance(),
+      database: database,
+      credentials: MemoryAgentCredentialStore(),
+      runtimes: runtimes,
+    );
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('去设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('添加模型'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('添加模型'));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('remote-model-search'));
+    expect(Theme.of(tester.element(search)).brightness, Brightness.dark);
+    await tester.enterText(search, 'unknown');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(search);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(search).dy, lessThanOrEqualTo(844 - 320));
+    expect(find.text('没有匹配的模型'), findsOneWidget);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(search, findsNothing);
+    expect(find.text('deepseek-v4.1-flash'), findsOneWidget);
+    expect(runtimes.last.requestModelsCount, 0);
+  });
 
   testWidgets('new assistant pages remain usable at 200 percent text scale', (
     tester,

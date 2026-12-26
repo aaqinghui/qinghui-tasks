@@ -13,6 +13,7 @@ import '../../domain/models/agent.dart';
 import '../../platform/agent_connectivity.dart';
 
 part 'assistant_add_model.dart';
+part 'assistant_model_picker.dart';
 part 'assistant_prompt_settings.dart';
 part 'assistant_provider_settings.dart';
 part 'assistant_settings_overview.dart';
@@ -58,21 +59,25 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   late String _selectedModel;
   bool _saving = false;
   bool _probing = false;
+  bool? _reachable;
 
   Future<void> _checkEndpoint() async {
     final url = AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api);
-    setState(() => _probing = true);
+    setState(() {
+      _probing = true;
+      _reachable = null;
+    });
     final reachable = await const AgentConnectivityProbe(
       timeout: Duration(seconds: 8),
     ).isReachable(url);
     if (!mounted) return;
-    setState(() => _probing = false);
-    if (url != AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api)) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(reachable ? '服务器端口可达，尚未验证密钥和模型' : '无法连接服务器，请检查地址和网络'),
-      ),
-    );
+    setState(() {
+      _probing = false;
+      // A delayed probe must not label an address edited in the meantime.
+      if (url == AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api)) {
+        _reachable = reachable;
+      }
+    });
   }
 
   bool _apiKeyVisible = false;
@@ -113,6 +118,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   void _selectApi(String value) {
     setState(() {
       _api = value;
+      _reachable = null;
       final current = _baseUrl.text.trim();
       final defaults = _template.baseUrls.values.toSet();
       if (current.isEmpty || defaults.contains(current)) {
@@ -122,7 +128,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     });
   }
 
-  Future<bool> _save({bool close = true}) async {
+  Future<bool> _save({bool forRefresh = false}) async {
     final state = ref.read(agentHostControllerProvider);
     final profile = _findProfile(state.providerProfiles, _profileId);
     if (profile == null) {
@@ -144,7 +150,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
       setState(() => _localError = '模型 API 地址格式不正确');
       return false;
     }
-    if (_models.isEmpty) {
+    if (_models.isEmpty && !forRefresh) {
       setState(() => _localError = '请先添加至少一个模型');
       return false;
     }
@@ -168,6 +174,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
       model: _selectedModel,
       models: _models,
       apiKey: _apiKey.text,
+      allowEmptyModels: forRefresh,
     );
     if (!mounted) return false;
     if (!ok) {
@@ -188,7 +195,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
     if (!mounted) return false;
     _apiKey.clear();
-    if (close) {
+    if (!forRefresh) {
       Navigator.of(context).pop();
       return true;
     }
@@ -211,82 +218,46 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   }
 
   Future<void> _addModel() async {
-    final result = await showDialog<(String, String)>(
+    final selected = await showModalBottomSheet<AgentProfileModel>(
       context: context,
-      builder: (_) => const _AddModelDialog(),
-    );
-    if (result == null || !mounted) return;
-    final (id, name) = result;
-    setState(() {
-      if (_models.every((model) => model.id != id)) {
-        _models.add(AgentProfileModel(id: id, name: name));
-      }
-      if (_selectedModel.isEmpty) _selectedModel = id;
-      _localError = '';
-    });
-  }
-
-  Future<void> _refreshRemoteModels() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('刷新远端模型？'),
-        content: const Text('将使用当前 API 地址和密钥向提供商读取模型列表。只有确认后才会发起这次请求。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('确认刷新'),
-          ),
-        ],
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: QhPalette.of(context).surface,
+      builder: (_) => _ModelPicker(
+        profileId: _profileId,
+        provider: _template.id,
+        api: _api,
+        endpoint: AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api),
+        added: {for (final model in _models) model.id},
+        onRefresh: _refreshRemoteModels,
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (!mounted || selected == null) return;
     setState(() {
-      _saving = true;
+      if (_models.every((model) => model.id != selected.id)) {
+        _models.add(selected);
+      }
+      if (_selectedModel.isEmpty) _selectedModel = selected.id;
+      _search.clear();
+      _searchOpen = false;
       _localError = '';
     });
-    final controller = ref.read(agentHostControllerProvider.notifier);
-    final ok = await controller.updateProviderProfile(
-      profileId: _profileId,
-      name: _name.text,
-      api: _api,
-      baseUrl: _baseUrl.text,
-      model: _selectedModel,
-      models: _models,
-      apiKey: _apiKey.text,
-      allowEmptyModels: true,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      setState(() {
-        _saving = false;
-        _localError = ref.read(agentHostControllerProvider).error;
-      });
-      return;
-    }
-    if (!mounted) return;
-    _apiKey.clear();
-    setState(() => _saving = false);
-    await controller.requestModels();
   }
 
-  void _addRemoteModel(({String id, String name}) remote) {
-    setState(() {
-      if (_models.every((model) => model.id != remote.id)) {
-        _models.add(
-          AgentProfileModel(
-            id: remote.id,
-            name: remote.name.trim().isEmpty ? remote.id : remote.name.trim(),
-          ),
-        );
-      }
-      if (_selectedModel.isEmpty) _selectedModel = remote.id;
-      _localError = '';
-    });
+  Future<String> _refreshRemoteModels() async {
+    // The transport reads the saved active profile. Only the picker's explicit
+    // confirmation may persist a draft before the first model is available.
+    if (!mounted ||
+        ref.read(agentHostControllerProvider).activeProfileId != _profileId) {
+      return '请先切换到此提供商';
+    }
+    if (!await _save(forRefresh: true)) return _localError;
+    if (!mounted ||
+        ref.read(agentHostControllerProvider).activeProfileId != _profileId) {
+      return '提供商已更改，请重新打开';
+    }
+    await ref.read(agentHostControllerProvider.notifier).requestModels();
+    return '';
   }
 
   void _removeModel(AgentProfileModel model) {
@@ -306,7 +277,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     if (profile == null) {
       return Scaffold(
         appBar: AppBar(
-          leadingWidth: 76,
+          leadingWidth: QhControl.minTouch + QhSpacing.xxl,
           leading: TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('取消'),
@@ -314,7 +285,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
           title: const Text('模型与连接'),
         ),
         body: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(QhSpacing.xl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -351,10 +322,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                     model.name.toLowerCase().contains(query),
               )
               .toList(growable: false);
-    final remoteModels = state.activeProfileId == _profileId
-        ? _remoteModelsFor(state, _template.id, _api)
-        : const <({String id, String name})>[];
-    final selected = _models.where((model) => model.id == _selectedModel);
+    final text = Theme.of(context).textTheme;
+    final secondary = text.bodySmall?.copyWith(color: palette.mutedStrong);
     final shownError = _localError.isNotEmpty ? _localError : state.error;
     final editingActive = profile.id == state.activeProfileId;
     final connection = editingActive
@@ -367,7 +336,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        leadingWidth: 76,
+        leadingWidth: QhControl.minTouch + QhSpacing.xxl,
         leading: TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: const Text('取消'),
@@ -386,409 +355,307 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: QhSpacing.xxl),
-        children: [
-          if (shownError.isNotEmpty) _ErrorBanner(shownError),
-          QhSectionCard(
-            margin: const EdgeInsets.fromLTRB(
-              QhSpacing.md,
-              QhSpacing.sm,
-              QhSpacing.md,
-              QhSpacing.xs,
+      body: SafeArea(
+        top: false,
+        child: ListTileTheme(
+          data: ListTileTheme.of(context).copyWith(
+            titleTextStyle: text.bodyLarge?.copyWith(color: palette.ink),
+            subtitleTextStyle: secondary,
+            iconColor: palette.mutedStrong,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: QhSpacing.md,
             ),
-            showDividers: false,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(QhSpacing.md),
-                child: Row(
-                  children: [
-                    _OverviewIconTile(
-                      icon: Symbols.auto_awesome_rounded,
-                      color: palette.primary,
-                      background: palette.primarySoft,
-                    ),
-                    const SizedBox(width: QhSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            editingActive ? '当前连接' : '正在编辑其他提供商',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: editingActive
-                                      ? palette.primary
-                                      : palette.mutedStrong,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _name.text.trim().isEmpty
-                                ? profile.name
-                                : _name.text.trim(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              _protocolLabel(_api),
-                              if (selected.isNotEmpty)
-                                '模型：${selected.first.displayName}',
-                            ].join(' · '),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: palette.mutedStrong),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: QhSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: QhSpacing.xs,
-                        vertical: QhSpacing.xxs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.canvas,
-                        borderRadius: BorderRadius.circular(QhRadii.pill),
-                      ),
-                      child: Text(
-                        connection.label,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: connection.color,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
-          _sectionTitle(context, '提供商'),
-          QhSectionCard(
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(
+              QhSpacing.md,
+              0,
+              QhSpacing.md,
+              QhSpacing.xxl,
+            ),
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: QhSpacing.md,
-                  vertical: QhSpacing.xs,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Symbols.swap_horiz_rounded),
-                      title: const Text('提供商列表'),
-                      subtitle: Text(_template.name),
-                      trailing: const Icon(Symbols.chevron_right_rounded),
-                      onTap: _openProviders,
-                    ),
-                    ListTile(
-                      key: const ValueKey('agent-provider-advanced'),
-                      contentPadding: EdgeInsets.zero,
-                      minTileHeight: QhControl.minTouch,
-                      title: const Text('名称与接口协议'),
-                      trailing: Icon(
-                        _advancedOpen
-                            ? Symbols.expand_less_rounded
-                            : Symbols.expand_more_rounded,
-                        color: palette.mutedStrong,
-                      ),
-                      onTap: () =>
-                          setState(() => _advancedOpen = !_advancedOpen),
-                    ),
-                    if (_advancedOpen) ...[
-                      const SizedBox(height: QhSpacing.xs),
-                      TextField(
-                        key: const ValueKey('agent-provider-name'),
-                        controller: _name,
-                        maxLength: 30,
-                        decoration: const InputDecoration(
-                          labelText: '显示名称',
-                          counterText: '',
-                        ),
-                        onChanged: (_) => setState(() => _localError = ''),
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey('agent-api-$_api'),
-                        initialValue: _api,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: '接口协议'),
-                        items: [
-                          for (final api in _template.apis)
-                            DropdownMenuItem(
-                              value: api,
-                              child: Text(
-                                _protocolLabel(api),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) _selectApi(value);
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-          _sectionTitle(context, '接口与密钥'),
-          QhSectionCard(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(QhSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: _baseUrl,
-                      keyboardType: TextInputType.url,
-                      decoration: const InputDecoration(
-                        labelText: 'API 地址',
-                        hintText: 'https://',
-                      ),
-                      onChanged: (_) => setState(() => _localError = ''),
-                    ),
-                    if (AgentProviderCatalog.chatBaseUrl(_baseUrl.text, _api) !=
-                        _baseUrl.text.trim())
-                      const Text(
-                        'System One 用于分类。保存后将使用 OpenCode Go 的 openai/v1 对话接口。',
-                      ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: _probing || _saving ? null : _checkEndpoint,
-                        child: Text(_probing ? '正在检查…' : '测试地址连通性'),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '只检查服务器地址和端口是否可达，不验证 API Key 或模型。',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: palette.mutedStrong,
-                        ),
-                      ),
-                    ),
-                    TextField(
-                      key: const ValueKey('agent-api-key'),
-                      controller: _apiKey,
-                      obscureText: !_apiKeyVisible,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      decoration: InputDecoration(
-                        labelText: 'API Key',
-                        hintText: keyStored ? '已安全保存，留空不修改' : '请输入 API Key',
-                        suffixIcon: IconButton(
-                          tooltip: _apiKeyVisible ? '隐藏 API Key' : '显示 API Key',
-                          onPressed: () =>
-                              setState(() => _apiKeyVisible = !_apiKeyVisible),
-                          icon: Icon(
-                            _apiKeyVisible
-                                ? Symbols.visibility_off_rounded
-                                : Symbols.visibility_rounded,
-                          ),
-                        ),
-                      ),
-                      onChanged: (_) => setState(() => _localError = ''),
-                    ),
-                    if (keyStored)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed:
-                              _saving ||
-                                  _profileId != state.activeProfileId ||
-                                  !state.settings.hasApiKey
-                              ? null
-                              : () async {
-                                  final ok = await ref
-                                      .read(
-                                        agentHostControllerProvider.notifier,
-                                      )
-                                      .clearApiKey();
-                                  if (!mounted || ok) return;
-                                  setState(() {
-                                    _localError = ref
-                                        .read(agentHostControllerProvider)
-                                        .error;
-                                  });
-                                },
-                          child: const Text('清除已保存的 API Key'),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          _sectionTitle(context, '模型'),
-          QhSectionCard(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  QhSpacing.md,
-                  QhSpacing.sm,
-                  QhSpacing.md,
-                  QhSpacing.md,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+              if (shownError.isNotEmpty) _ErrorBanner(shownError),
+              const QhSettingsSectionTitle('模型提供商'),
+              QhSectionCard(
+                margin: EdgeInsets.zero,
+                children: [
+                  ListTile(
+                    title: const Text('提供商列表'),
+                    subtitle: Wrap(
+                      spacing: QhSpacing.xs,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '当前：${selected.isEmpty ? '未选择' : selected.first.displayName}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: palette.mutedStrong),
-                          ),
+                        Text(
+                          _name.text.trim().isEmpty
+                              ? profile.name
+                              : _name.text.trim(),
                         ),
-                        IconButton(
-                          tooltip: '搜索模型',
-                          onPressed: () {
-                            setState(() {
-                              _searchOpen = !_searchOpen;
-                              if (!_searchOpen) _search.clear();
-                            });
-                          },
-                          icon: const Icon(Symbols.search_rounded),
-                        ),
-                        IconButton(
-                          tooltip: '刷新远端模型',
-                          onPressed: _saving ? null : _refreshRemoteModels,
-                          icon: const Icon(Symbols.refresh_rounded),
-                        ),
-                        IconButton(
-                          tooltip: '添加模型',
-                          onPressed: _saving ? null : _addModel,
-                          icon: const Icon(Symbols.add_rounded),
+                        Text(
+                          connection.label,
+                          style: secondary?.copyWith(color: connection.color),
                         ),
                       ],
                     ),
-                    if (_searchOpen) ...[
-                      const SizedBox(height: QhSpacing.xs),
-                      TextField(
+                    trailing: const Icon(Symbols.chevron_right_rounded),
+                    onTap: _saving ? null : _openProviders,
+                  ),
+                  ListTile(
+                    key: const ValueKey('agent-provider-advanced'),
+                    title: const Text('名称与接口协议'),
+                    subtitle: _advancedOpen ? null : Text(_protocolLabel(_api)),
+                    trailing: Icon(
+                      _advancedOpen
+                          ? Symbols.expand_less_rounded
+                          : Symbols.expand_more_rounded,
+                    ),
+                    onTap: () => setState(() => _advancedOpen = !_advancedOpen),
+                  ),
+                  if (_advancedOpen)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        QhSpacing.md,
+                        0,
+                        QhSpacing.md,
+                        QhSpacing.md,
+                      ),
+                      child: Column(
+                        children: [
+                          const SizedBox(height: QhSpacing.xs),
+                          TextField(
+                            key: const ValueKey('agent-provider-name'),
+                            controller: _name,
+                            maxLength: 30,
+                            decoration: const InputDecoration(
+                              labelText: '显示名称',
+                              counterText: '',
+                            ),
+                            onChanged: (_) => setState(() => _localError = ''),
+                          ),
+                          const SizedBox(height: QhSpacing.xs),
+                          DropdownButtonFormField<String>(
+                            key: ValueKey('agent-api-$_api'),
+                            initialValue: _api,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: '接口协议',
+                            ),
+                            items: [
+                              for (final api in _template.apis)
+                                DropdownMenuItem(
+                                  value: api,
+                                  child: Text(
+                                    _protocolLabel(api),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) _selectApi(value);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const QhSettingsSectionTitle('接口与密钥'),
+              QhSectionCard(
+                margin: EdgeInsets.zero,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(QhSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _baseUrl,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            labelText: 'API 地址',
+                            hintText: 'https://',
+                          ),
+                          onChanged: (_) => setState(() {
+                            _localError = '';
+                            _reachable = null;
+                          }),
+                        ),
+                        if (AgentProviderCatalog.chatBaseUrl(
+                              _baseUrl.text,
+                              _api,
+                            ) !=
+                            _baseUrl.text.trim())
+                          Text(
+                            'System One 用于分类。保存后将使用 OpenCode Go 的 openai/v1 对话接口。',
+                            style: secondary,
+                          ),
+                        const SizedBox(height: QhSpacing.md),
+                        TextField(
+                          key: const ValueKey('agent-api-key'),
+                          controller: _apiKey,
+                          obscureText: !_apiKeyVisible,
+                          enableSuggestions: false,
+                          autocorrect: false,
+                          decoration: InputDecoration(
+                            labelText: 'API Key',
+                            hintText: keyStored ? '已安全保存，留空不修改' : '请输入 API Key',
+                            suffixIcon: IconButton(
+                              tooltip: _apiKeyVisible
+                                  ? '隐藏 API Key'
+                                  : '显示 API Key',
+                              onPressed: () => setState(
+                                () => _apiKeyVisible = !_apiKeyVisible,
+                              ),
+                              icon: Icon(
+                                _apiKeyVisible
+                                    ? Symbols.visibility_off_rounded
+                                    : Symbols.visibility_rounded,
+                              ),
+                            ),
+                          ),
+                          onChanged: (_) => setState(() => _localError = ''),
+                        ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: QhSpacing.xs,
+                          children: [
+                            TextButton(
+                              onPressed: _probing || _saving
+                                  ? null
+                                  : _checkEndpoint,
+                              child: Text(_probing ? '正在检查…' : '测试地址连通性'),
+                            ),
+                            if (_reachable != null)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  _reachable! ? '地址可达' : '无法连接，请检查地址和网络',
+                                  style: secondary?.copyWith(
+                                    color: _reachable!
+                                        ? palette.green
+                                        : palette.highRed,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        Text(
+                          '只检查服务器地址和端口是否可达，不验证 API Key 或模型。',
+                          style: secondary,
+                        ),
+                        if (keyStored)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed:
+                                  _saving ||
+                                      _profileId != state.activeProfileId ||
+                                      !state.settings.hasApiKey
+                                  ? null
+                                  : () async {
+                                      final ok = await ref
+                                          .read(
+                                            agentHostControllerProvider
+                                                .notifier,
+                                          )
+                                          .clearApiKey();
+                                      if (!mounted || ok) return;
+                                      setState(() {
+                                        _localError = ref
+                                            .read(agentHostControllerProvider)
+                                            .error;
+                                      });
+                                    },
+                              style: TextButton.styleFrom(
+                                foregroundColor: palette.mutedStrong,
+                              ),
+                              child: const Text('清除已保存的 API Key'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  const Expanded(child: QhSettingsSectionTitle('已添加模型')),
+                  if (_models.isNotEmpty)
+                    IconButton(
+                      tooltip: '搜索模型',
+                      onPressed: () {
+                        setState(() {
+                          _searchOpen = !_searchOpen;
+                          if (!_searchOpen) _search.clear();
+                        });
+                      },
+                      icon: const Icon(Symbols.search_rounded),
+                    ),
+                  IconButton(
+                    tooltip: '添加模型',
+                    onPressed: _saving ? null : _addModel,
+                    icon: const Icon(Symbols.add_rounded),
+                  ),
+                ],
+              ),
+              QhSectionCard(
+                margin: EdgeInsets.zero,
+                children: [
+                  if (_searchOpen && _models.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(QhSpacing.sm),
+                      child: TextField(
                         controller: _search,
+                        autofocus: true,
                         decoration: const InputDecoration(
                           hintText: '搜索模型',
                           prefixIcon: Icon(Symbols.search_rounded),
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
-                    ],
-                    if (visibleModels.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: QhSpacing.sm,
-                        ),
-                        child: Text(
-                          _models.isEmpty ? '还没有模型，点加号添加' : '没有匹配的模型',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: palette.muted),
-                        ),
+                    ),
+                  if (visibleModels.isEmpty)
+                    ListTile(
+                      title: Text(
+                        _models.isEmpty ? '还没有模型' : '没有匹配的模型',
+                        style: secondary,
                       ),
-                    for (final model in visibleModels)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          model.id == _selectedModel
-                              ? Symbols.radio_button_checked_rounded
-                              : Symbols.radio_button_unchecked_rounded,
-                          color: model.id == _selectedModel
-                              ? palette.primary
-                              : palette.mutedStrong,
-                        ),
-                        title: Text(model.displayName),
-                        subtitle: model.displayName == model.id
-                            ? null
-                            : Text(model.id),
-                        trailing: IconButton(
-                          tooltip: '移除模型',
-                          onPressed: _saving ? null : () => _removeModel(model),
-                          icon: const Icon(
-                            Symbols.delete_outline_rounded,
-                            size: 20,
-                          ),
-                        ),
-                        onTap: () {
-                          setState(() {
-                            _selectedModel = model.id;
-                            _localError = '';
-                          });
-                        },
+                    ),
+                  for (final model in visibleModels)
+                    ListTile(
+                      selected: model.id == _selectedModel,
+                      selectedColor: palette.primary,
+                      leading: Icon(
+                        model.id == _selectedModel
+                            ? Symbols.check_circle_rounded
+                            : Symbols.radio_button_unchecked_rounded,
                       ),
-                    if (state.modelsLoading) ...[
-                      const SizedBox(height: QhSpacing.sm),
-                      Text(
-                        '正在从远端拉取模型…',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      title: Text(model.displayName),
+                      subtitle: model.displayName == model.id
+                          ? null
+                          : Text(model.id),
+                      trailing: IconButton(
+                        tooltip: '移除模型',
+                        onPressed: _saving ? null : () => _removeModel(model),
+                        icon: Icon(
+                          Symbols.delete_outline_rounded,
                           color: palette.mutedStrong,
                         ),
                       ),
-                    ],
-                    if (state.modelsError.isNotEmpty) ...[
-                      const SizedBox(height: QhSpacing.xs),
-                      Text(
-                        state.modelsError,
-                        style: TextStyle(color: palette.highRed, fontSize: 12),
-                      ),
-                    ],
-                    if (remoteModels.isNotEmpty) ...[
-                      const SizedBox(height: QhSpacing.sm),
-                      Text(
-                        '远端模型',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: QhSpacing.xs),
-                      for (final remote in remoteModels)
-                        if (_models.every((model) => model.id != remote.id))
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              remote.name.isEmpty ? remote.id : remote.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle:
-                                remote.name.isEmpty || remote.name == remote.id
-                                ? null
-                                : Text(
-                                    remote.id,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                            trailing: IconButton(
-                              tooltip:
-                                  '添加 ${remote.name.isEmpty ? remote.id : remote.name}',
-                              onPressed: () => _addRemoteModel(remote),
-                              icon: Icon(
-                                Symbols.add_rounded,
-                                color: palette.primary,
-                              ),
-                            ),
-                          ),
-                    ],
-                  ],
-                ),
+                      onTap: _saving
+                          ? null
+                          : () {
+                              setState(() {
+                                _selectedModel = model.id;
+                                _localError = '';
+                              });
+                            },
+                    ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -819,10 +686,6 @@ class _ErrorBanner extends StatelessWidget {
       ),
     );
   }
-}
-
-Widget _sectionTitle(BuildContext context, String title) {
-  return QhSettingsSectionTitle(title);
 }
 
 List<({String id, String name})> _remoteModelsFor(
