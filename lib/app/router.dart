@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import '../design/material.dart';
 import '../design/generated/qh_tokens.dart';
 
+import '../features/settings/settings_home_page.dart';
 import '../features/settings/trash_page.dart';
 import '../features/settings/backup_page.dart';
 import '../features/settings/appearance_page.dart';
@@ -48,7 +49,8 @@ final appRouter = GoRouter(
       path: '/projects',
       builder: (context, state) => const ProjectsPage(),
     ),
-    GoRoute(path: '/manage', builder: (context, state) => const ProjectsPage()),
+    _settingsRoute('/manage', const ProjectsPage()),
+    _settingsRoute('/settings', const SettingsHomePage(standalone: true)),
     _settingsRoute('/external-calendars', const ExternalCalendarsPage()),
   ],
 );

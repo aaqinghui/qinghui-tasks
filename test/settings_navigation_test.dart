@@ -133,6 +133,64 @@ void main() {
     expect(find.byTooltip('搜索任务'), findsOneWidget);
   });
 
+  testWidgets('侧栏按视图、清单和分类分组，底部操作不跟随滚动', (tester) async {
+    final database = QhDatabase.inMemory();
+    addTearDown(database.close);
+    TaskRepository(database).createProject(name: '毕业设计');
+    await _pumpApp(tester, database);
+    tester.view.physicalSize = const Size(390, 600);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('打开清单导航'));
+    await tester.pumpAndSettle();
+    Finder entry(String label) =>
+        find.descendant(of: find.byType(Drawer), matching: find.text(label));
+    double y(String label) => tester.getCenter(entry(label)).dy;
+    final order = [
+      '快捷视图',
+      '所有任务',
+      '今天',
+      '未来 7 天',
+      '我的清单',
+      '收集箱',
+      '毕业设计',
+      '分类',
+      '工作',
+      '历史记录',
+    ];
+    for (var i = 1; i < order.length; i++) {
+      expect(y(order[i]), greaterThan(y(order[i - 1])));
+    }
+    final footer = y('设置');
+    expect(footer, lessThan(600));
+    expect(y('管理'), footer);
+    await tester.drag(entry('今天'), const Offset(0, -360));
+    await tester.pumpAndSettle();
+    expect(y('设置'), footer);
+    await tester.tap(entry('生活'));
+    await tester.pumpAndSettle();
+    for (final dest in {
+      '管理': '/manage',
+      '设置': '/settings',
+      '已完成': '/completed',
+      '最近删除': '/trash',
+    }.entries) {
+      await tester.tap(find.byTooltip('打开清单导航'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(entry(dest.key));
+      await tester.pumpAndSettle();
+      await tester.tap(entry(dest.key));
+      await tester.pump();
+      final page = find.byKey(ValueKey('settings-route-${dest.value}'));
+      expect(page, findsNothing);
+      await tester.pumpAndSettle();
+      expect(page, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('生活'), findsOneWidget);
+      expect(find.byType(Drawer), findsNothing);
+    }
+  });
+
   testWidgets('隐藏我的 tab 时抽屉设置仍可打开并返回原根页', (tester) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
@@ -153,6 +211,7 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(QinghuiApp)),
     );
+    expect(container.read(mainTabProvider), MainTab.tasks);
     expect(container.read(profileRootProvider).settingsMode, isTrue);
     expect(container.read(profileRootProvider).returnTab, MainTab.tasks);
 

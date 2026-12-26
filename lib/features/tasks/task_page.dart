@@ -413,21 +413,6 @@ class _TaskPageState extends ConsumerState<TaskPage> {
           ),
         );
       }
-      if (location.view == TaskView.inbox && !_searchOpen) {
-        footerChildren.add(
-          _InboxFilterRail(
-            summary: filterSummary,
-            active: inboxFilterActive,
-            onTap: () => _openFilterSheet(
-              context,
-              location: location,
-              activeFilter: activeFilter,
-              store: store,
-              organizer: organizer,
-            ),
-          ),
-        );
-      }
       if (_searchOpen) {
         footerChildren.add(
           QhSearchScopeLayout(
@@ -523,6 +508,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                       location: location,
                       activeFilter: activeFilter,
                       filterSummary: filterSummary,
+                      filterActive: filterActive,
                       sort: effectiveSort,
                       searchOpen: _searchOpen,
                       onStartSelection: scoped.isNotEmpty

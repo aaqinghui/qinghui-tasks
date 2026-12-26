@@ -11,7 +11,9 @@ import '../../design/qh_components.dart';
 import '../../design/qh_theme.dart';
 
 class SettingsHomePage extends ConsumerStatefulWidget {
-  const SettingsHomePage({super.key});
+  const SettingsHomePage({super.key, this.standalone = false});
+
+  final bool standalone;
 
   @override
   ConsumerState<SettingsHomePage> createState() => _SettingsHomePageState();
@@ -40,6 +42,13 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
     _opening = true;
     try {
       await context.push(location);
+      // Hiding the originating tab resets its root while the child covers us.
+      // Dismiss this temporary page only after that child has returned.
+      if (mounted &&
+          widget.standalone &&
+          !ref.read(profileRootProvider).settingsMode) {
+        context.pop();
+      }
     } finally {
       _opening = false;
       _restoreFocus(id);
@@ -56,12 +65,11 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final profileRoot = ref.watch(profileRootProvider);
     final sync = ref.watch(syncControllerProvider);
     final palette = QhPalette.of(context);
     final account = sync.email.trim();
     final workspace = sync.authenticated ? sync.workspaceId.trim() : '';
-    final title = profileRoot.settingsMode ? '设置' : '我的';
+    final title = widget.standalone ? '设置' : '我的';
     final order = QhAppearanceScope.orderOf(context, 'settings');
     final preferenceItems = <_SettingsShortcut>[
       _SettingsShortcut(
@@ -128,25 +136,22 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
       ),
     ];
 
-    return Column(
+    final content = Column(
       children: [
         QhPageHeader(
           page: 'settings',
           title: title,
           leading: IconButton(
-            tooltip: profileRoot.settingsMode ? '返回' : '打开清单导航',
+            tooltip: widget.standalone ? '返回' : '打开清单导航',
             onPressed: () {
-              if (profileRoot.settingsMode) {
-                final target = ref
-                    .read(profileRootProvider.notifier)
-                    .closeSettings();
-                ref.read(mainTabProvider.notifier).select(target);
+              if (widget.standalone) {
+                context.pop();
               } else {
                 Scaffold.of(context).openDrawer();
               }
             },
             icon: Icon(
-              profileRoot.settingsMode
+              widget.standalone
                   ? Symbols.arrow_back_rounded
                   : Symbols.menu_rounded,
             ),
@@ -233,6 +238,12 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
           ),
         ),
       ],
+    );
+    if (!widget.standalone) return content;
+    return Scaffold(
+      body: SafeArea(
+        child: QhAppearancePage(page: 'settings', child: content),
+      ),
     );
   }
 

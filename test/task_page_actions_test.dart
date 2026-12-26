@@ -8,6 +8,7 @@ import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/design/qh_theme.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
@@ -171,6 +172,24 @@ void main() {
     await tester.tap(find.text('多选任务'));
     await tester.pumpAndSettle();
 
+    expect(find.text('已选 0 项'), findsOneWidget);
+    final row = find
+        .ancestor(of: find.text('批次甲'), matching: find.byType(InkWell))
+        .first;
+    final ink = tester.widget<InkWell>(row);
+    final palette = QhPalette.of(tester.element(row));
+    expect(ink.splashFactory, NoSplash.splashFactory);
+    expect(ink.highlightColor, palette.primarySoft);
+    final checkbox = tester.widget<InkResponse>(
+      find.descendant(of: row, matching: find.byType(InkResponse)).first,
+    );
+    expect(checkbox.splashFactory, NoSplash.splashFactory);
+    expect(checkbox.highlightColor, palette.primarySoft);
+    final touch = await tester.startGesture(tester.getCenter(find.text('批次甲')));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('已选 0 项'), findsOneWidget);
+    await touch.cancel();
+    await tester.pumpAndSettle();
     expect(find.text('已选 0 项'), findsOneWidget);
     await tester.tap(find.text('批次甲'));
     await tester.tap(find.text('批次乙'));
@@ -605,7 +624,9 @@ void main() {
     expect(find.text('跨日重复'), findsNWidgets(7));
   });
 
-  testWidgets('inbox filter rail and sheet use aligned labels', (tester) async {
+  testWidgets('inbox filtering lives in overflow and marks active criteria', (
+    tester,
+  ) async {
     final database = QhDatabase.inMemory();
     addTearDown(database.close);
     final repository = TaskRepository(database);
@@ -616,11 +637,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('收集箱'));
     await tester.pumpAndSettle();
-    expect(find.text('筛选 · 全部任务'), findsOneWidget);
+    expect(find.text('筛选 · 全部任务'), findsNothing);
+    expect(find.byKey(const ValueKey('inbox-filter-chip')), findsNothing);
+    final badge = find.byKey(const ValueKey('task-filter-active'));
+    expect(badge, findsNothing);
+    Future<void> openFilter() async {
+      await tester.tap(find.byTooltip('更多操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('筛选'));
+      await tester.pumpAndSettle();
+      expect(find.text('显示已完成'), findsOneWidget);
+    }
 
-    await tester.tap(find.byKey(const ValueKey('inbox-filter-chip')));
+    await openFilter();
+    await tester.tap(find.widgetWithText(ChoiceChip, '今天'));
+    await tester.tap(find.text('应用'));
     await tester.pumpAndSettle();
-    expect(find.text('显示已完成'), findsOneWidget);
+    expect(badge, findsOneWidget);
+    await openFilter();
+    await tester.tap(find.text('重置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(badge, findsNothing);
   });
 
   testWidgets('batch move undo reports failure when source list is archived', (

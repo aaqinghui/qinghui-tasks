@@ -40,6 +40,21 @@ class _AppShellState extends ConsumerState<AppShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _drawerOpen = false;
 
+  Future<void> _openDrawerPage(String path) async {
+    if (!mounted || _drawerOpen || ModalRoute.of(context)?.isCurrent != true)
+      return;
+    final settings = path == '/settings';
+    if (settings)
+      ref.read(profileRootProvider.notifier).openSettingsFromDrawer();
+    try {
+      await context.push(path);
+    } finally {
+      if (mounted && settings && ref.read(profileRootProvider).settingsMode) {
+        ref.read(profileRootProvider.notifier).closeSettings();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
@@ -84,13 +99,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final selection = ref.watch(taskSelectionProvider);
     final selecting = activeTab == MainTab.tasks && selection.selecting;
     final calendarFabCircle = ref.watch(calendarFabCircleProvider);
-    final profileRoot = ref.watch(profileRootProvider);
-    final fullScreenSettings =
-        activeTab == MainTab.mine && profileRoot.settingsMode;
-    final settingsOriginVisible =
-        profileRoot.settingsMode && visibleTabs.contains(profileRoot.returnTab);
-    if (!visibleTabs.contains(activeTab) &&
-        !(fullScreenSettings && settingsOriginVisible)) {
+    if (!visibleTabs.contains(activeTab)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
         final currentTabs = ref.read(appPreferencesProvider).mainTabs;
@@ -112,7 +121,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     final hasNestedBack =
         _drawerOpen ||
         selecting ||
-        fullScreenSettings ||
         searchActive ||
         (activeTab == MainTab.calendar && calendarExpanded) ||
         (activeTab == MainTab.tasks && taskSearchOrigin != null);
@@ -137,9 +145,6 @@ class _AppShellState extends ConsumerState<AppShell> {
           _scaffoldKey.currentState?.closeDrawer();
         } else if (selecting) {
           ref.read(taskSelectionProvider.notifier).exit();
-        } else if (fullScreenSettings) {
-          final target = ref.read(profileRootProvider.notifier).closeSettings();
-          ref.read(mainTabProvider.notifier).select(target);
         } else if (searchActive) {
           ref.read(searchCloseRequestProvider.notifier).close();
           ref.read(searchOverlayActiveProvider.notifier).setActive(false);
@@ -157,13 +162,12 @@ class _AppShellState extends ConsumerState<AppShell> {
             setState(() => _drawerOpen = isOpened);
           }
         },
-        drawer: const _QinghuiDrawer(),
+        drawer: _QinghuiDrawer(onNavigate: _openDrawerPage),
         drawerEdgeDragWidth:
             activeTab == MainTab.tasks && !ref.watch(taskBoardModeProvider)
             ? MediaQuery.sizeOf(context).width
             : QhControlPolicy.gesturesDrawerEdge.toDouble(),
-        drawerEnableOpenDragGesture:
-            drawerGestureEnabled && !selecting && !fullScreenSettings,
+        drawerEnableOpenDragGesture: drawerGestureEnabled && !selecting,
         body: Stack(
           children: [
             const Positioned(
@@ -261,7 +265,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               },
         bottomNavigationBar: selecting
             ? const _TaskSelectionBar()
-            : keyboardVisible || fullScreenSettings || visibleTabs.length <= 1
+            : keyboardVisible || visibleTabs.length <= 1
             ? null
             : QhAppearancePage(
                 page: scenePage,

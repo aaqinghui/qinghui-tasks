@@ -8,6 +8,7 @@ class _TaskOverflowMenu extends StatelessWidget {
     required this.location,
     required this.activeFilter,
     required this.filterSummary,
+    required this.filterActive,
     required this.sort,
     required this.searchOpen,
     required this.onStartSelection,
@@ -21,6 +22,7 @@ class _TaskOverflowMenu extends StatelessWidget {
   final TaskLocation location;
   final SavedTaskFilter? activeFilter;
   final String filterSummary;
+  final bool filterActive;
   final _TaskSort sort;
   final bool searchOpen;
   final VoidCallback? onStartSelection;
@@ -111,7 +113,16 @@ class _TaskOverflowMenu extends StatelessWidget {
             controller.open();
           }
         },
-        icon: const Icon(Symbols.more_vert_rounded),
+        icon: filterActive && onFilter != null && !searchOpen
+            ? Semantics(
+                label: '已筛选，$filterSummary',
+                child: Badge(
+                  key: const ValueKey('task-filter-active'),
+                  backgroundColor: QhPalette.of(context).primary,
+                  child: const Icon(Symbols.more_vert_rounded),
+                ),
+              )
+            : const Icon(Symbols.more_vert_rounded),
       ),
     );
   }
@@ -158,64 +169,6 @@ class _TodaySummaryRow extends StatelessWidget {
           ),
           TextButton(onPressed: onPlan, child: const Text('安排今天')),
         ],
-      ),
-    );
-  }
-}
-
-class _InboxFilterRail extends StatelessWidget {
-  const _InboxFilterRail({
-    required this.summary,
-    required this.active,
-    required this.onTap,
-  });
-
-  final String summary;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = QhPalette.of(context);
-    return SizedBox(
-      height: 46,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: QhSpacing.sm),
-          child: Material(
-            color: active ? palette.primarySoft : palette.canvas,
-            borderRadius: BorderRadius.circular(QhRadii.md),
-            child: InkWell(
-              key: const ValueKey('inbox-filter-chip'),
-              borderRadius: BorderRadius.circular(QhRadii.md),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: QhSpacing.sm,
-                  vertical: QhSpacing.xs,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Symbols.tune_rounded,
-                      size: 16,
-                      color: palette.primary,
-                    ),
-                    const SizedBox(width: QhSpacing.xs),
-                    Text(
-                      '筛选 · $summary',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.labelLarge?.copyWith(color: palette.primary),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

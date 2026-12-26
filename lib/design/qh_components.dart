@@ -308,6 +308,7 @@ class QhTaskCheckbox extends StatelessWidget {
     this.semanticLabel,
     this.color,
     this.busy = false,
+    this.selectionMode = false,
   });
 
   final bool completed;
@@ -315,6 +316,7 @@ class QhTaskCheckbox extends StatelessWidget {
   final String? semanticLabel;
   final Color? color;
   final bool busy;
+  final bool selectionMode;
 
   @override
   Widget build(BuildContext context) {
@@ -328,6 +330,10 @@ class QhTaskCheckbox extends StatelessWidget {
       label: semanticLabel ?? (completed ? '取消完成' : '完成'),
       child: InkResponse(
         key: ValueKey('task-checkbox-$completed'),
+        splashFactory: selectionMode ? NoSplash.splashFactory : null,
+        highlightColor: selectionMode
+            ? QhPalette.of(context).primarySoft
+            : null,
         onTap: busy ? null : onTap,
         radius: QhControl.minTouch / 2,
         child: SizedBox(

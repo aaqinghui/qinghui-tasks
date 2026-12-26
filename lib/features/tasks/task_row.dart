@@ -95,6 +95,10 @@ class TaskRow extends StatelessWidget {
                   onToggle,
             },
       child: InkWell(
+        // Keep the pressed overlay and the selected fill in the same hue.
+        // InkWell still cancels the tap when scrolling wins the gesture.
+        splashFactory: selecting ? NoSplash.splashFactory : null,
+        highlightColor: selecting ? palette.primarySoft : null,
         onTap: completing ? null : onTap,
         onLongPress: completing ? null : onLongPress,
         borderRadius: BorderRadius.circular(QhRadii.input),
@@ -104,7 +108,7 @@ class TaskRow extends StatelessWidget {
             color: completing
                 ? palette.greenSoft
                 : selecting && selected
-                ? palette.primarySoft.withValues(alpha: 0.75)
+                ? palette.primarySoft
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(QhRadii.input),
           ),
@@ -121,6 +125,7 @@ class TaskRow extends StatelessWidget {
                     completed: selecting && !completing ? selected : completed,
                     busy: completing,
                     color: selecting ? palette.primary : null,
+                    selectionMode: selecting,
                     onTap: onToggle,
                     semanticLabel: completing
                         ? '${QhInteractionRules.completionBusyLabel}：${task.title}'
