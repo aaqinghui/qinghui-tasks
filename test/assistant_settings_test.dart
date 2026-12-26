@@ -398,7 +398,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('模型与连接'), findsOneWidget);
       expect(find.text('思考程度'), findsNothing);
-      expect(find.text('当前连接'), findsOneWidget);
+      expect(find.text('当前连接'), findsNothing);
+      expect(find.text('模型提供商'), findsOneWidget);
+      expect(find.text('已添加模型'), findsOneWidget);
       expect(find.text('接口与密钥'), findsOneWidget);
       expect(find.text('名称与接口协议'), findsOneWidget);
       expect(find.text('只检查服务器地址和端口是否可达，不验证 API Key 或模型。'), findsOneWidget);
@@ -628,6 +630,8 @@ void main() {
 
     await tester.tap(find.byTooltip('添加模型'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('手动添加'));
+    await tester.pumpAndSettle();
     await tester.enterText(_textFieldWithLabel('模型 ID'), 'gpt-5');
     await tester.enterText(_textFieldWithLabel('显示名称（可选）'), 'GPT-5');
     await tester.tap(find.widgetWithText(FilledButton, '添加'));
@@ -785,12 +789,17 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '添加'));
       await tester.pumpAndSettle();
       expect(find.text('模型与连接'), findsOneWidget);
-      expect(find.text('还没有模型，点加号添加'), findsOneWidget);
+      expect(find.text('还没有模型'), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('agent-api-key')),
         'remote-key',
       );
+      expect(find.byTooltip('刷新远端模型'), findsNothing);
+      await tester.tap(find.byTooltip('添加模型'));
+      await tester.pumpAndSettle();
+      expect(find.text('远端模型'), findsOneWidget);
+      expect(runtimes.last.requestModelsCount, 0);
       await tester.tap(find.byTooltip('刷新远端模型'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '确认刷新'));
@@ -822,6 +831,11 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.text('Remote Model'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('remote-model-search')), 'missing');
+      await tester.pumpAndSettle();
+      expect(find.text('Remote Model'), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('remote-model-search')), 'remote');
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('添加 Remote Model'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, '保存'));
