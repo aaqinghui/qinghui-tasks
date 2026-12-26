@@ -345,7 +345,10 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             key: const ValueKey('task-editor-title'),
             controller: _titleController,
             focusNode: _titleFocus,
-            maxLines: 4,
+            // The document owns vertical scrolling for both fields and the
+            // checklist. A line cap would create a second, shorter viewport.
+            maxLines: null,
+            scrollPhysics: const NeverScrollableScrollPhysics(),
             minLines: 1,
             style: Theme.of(context).textTheme.titleLarge,
             decoration: const InputDecoration(
@@ -450,7 +453,8 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             controller: _noteController,
             focusNode: _noteFocus,
             minLines: 2,
-            maxLines: 6,
+            maxLines: null,
+            scrollPhysics: const NeverScrollableScrollPhysics(),
             style: Theme.of(context).textTheme.bodyLarge,
             decoration: const InputDecoration(
               hintText: '描述',

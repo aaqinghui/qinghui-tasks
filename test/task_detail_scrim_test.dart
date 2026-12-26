@@ -84,7 +84,179 @@ double _scrimAlpha(WidgetTester tester) {
       0;
 }
 
+void _phoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetViewInsets);
+}
+
 void main() {
+  testWidgets('全屏长文：从正文进入编辑，滚动整页并保留底部操作', (tester) async {
+    _phoneViewport(tester);
+    final raw = List.generate(60, (i) => '第${i + 1}行：长任务说明').join('\n');
+    await _openDetail(
+      tester,
+      statusTop: 39,
+      taskDraft: TaskDraft(
+        title: '会议准备',
+        note: raw,
+        checklistItems: const [TaskChecklistItem(id: 'tail', title: '核对纪要')],
+      ),
+    );
+    await tester.tapAt(
+      tester.getBottomLeft(find.text('会议准备')) + const Offset(36, 25),
+    );
+    await tester.pumpAndSettle();
+    final doc = find.byKey(const ValueKey('editor-document'));
+    final title = find.byKey(const ValueKey('task-editor-title'));
+    final note = find.byKey(const ValueKey('task-editor-note'));
+    final item = find.byKey(const ValueKey('editor-checklist-tail'));
+    final save = find.byKey(const ValueKey('task-editor-save'));
+    expect(tester.widget<TextField>(note).controller!.text, raw);
+    final viewport = tester.getRect(doc);
+    expect(
+      tester.getRect(note).bottom,
+      greaterThan(viewport.bottom),
+      reason: '长描述应铺满正文区域并继续向下延伸',
+    );
+    final inner = find.descendant(of: note, matching: find.byType(Scrollable));
+    expect(tester.state<ScrollableState>(inner).position.maxScrollExtent, 0);
+    final top = tester.getTopLeft(title).dy;
+    final bottom = tester.getTopLeft(item).dy;
+    final actions = [
+      save,
+      find.byTooltip('添加待办'),
+      find.byTooltip('日期与时间'),
+      find.byTooltip('选择标签'),
+    ];
+    final fixed = actions.map(tester.getRect).toList();
+    await tester.dragFrom(viewport.center, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    final moved = top - tester.getTopLeft(title).dy;
+    expect(moved, greaterThan(100));
+    expect(bottom - tester.getTopLeft(item).dy, closeTo(moved, 0.5));
+    expect(actions.map(tester.getRect), fixed);
+    await tester.dragFrom(viewport.center, const Offset(0, -1800));
+    await tester.pumpAndSettle();
+    expect(item.hitTestable(), findsOneWidget);
+    expect(actions.map(tester.getRect), fixed);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('全屏长文：键盘升降时整页可滚动，末尾修改原文保存后仍可读', (tester) async {
+    _phoneViewport(tester);
+    final raw = List.generate(60, (i) => '第${i + 1}行 **说明**').join('\n');
+    await _openDetail(
+      tester,
+      statusTop: 39,
+      taskDraft: TaskDraft(title: '会议准备', note: raw),
+    );
+    await tester.tap(find.text('会议准备'));
+    await tester.pumpAndSettle();
+    final doc = find.byKey(const ValueKey('editor-document'));
+    final note = find.byKey(const ValueKey('task-editor-note'));
+    final save = find.byKey(const ValueKey('task-editor-save'));
+    final source = tester.widget<TextField>(note);
+    final initialSave = tester.getRect(save);
+    for (final inset in <double>[300, 0, 300]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(note), same(source));
+      expect(tester.getRect(save), initialSave.shift(Offset(0, -inset)));
+      expect(
+        tester.getSize(note).height,
+        greaterThan(tester.getSize(doc).height),
+      );
+      expect(tester.takeException(), isNull);
+    }
+    await tester.dragFrom(tester.getCenter(doc), const Offset(0, -1800));
+    await tester.pumpAndSettle();
+    final lastLine = tester.getBottomLeft(note) + const Offset(150, -18);
+    expect(tester.getRect(doc).contains(lastLine), isTrue);
+    await tester.tapAt(lastLine);
+    await tester.pumpAndSettle();
+    expect(source.focusNode!.hasFocus, isTrue);
+    expect(
+      source.controller!.selection.extentOffset,
+      greaterThan(raw.lastIndexOf('\n')),
+    );
+    final updated = '$raw\n**新增结论**  \n';
+    tester.testTextInput.enterText(updated);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(note).dy,
+      lessThanOrEqualTo(tester.getBottomLeft(doc).dy + 1),
+    );
+    final editable = tester.state<EditableTextState>(
+      find.descendant(of: note, matching: find.byType(EditableText)),
+    );
+    for (final inset in <double>[0, 300]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pumpAndSettle();
+      final render = editable.renderEditable;
+      final caret = render.getLocalRectForCaret(
+        source.controller!.selection.extent,
+      );
+      final viewport = tester.getRect(doc);
+      expect(
+        render.localToGlobal(caret.topLeft).dy,
+        greaterThanOrEqualTo(viewport.top),
+      );
+      expect(
+        render.localToGlobal(caret.bottomLeft).dy,
+        lessThanOrEqualTo(viewport.bottom),
+      );
+      expect(source.focusNode!.hasFocus, isTrue);
+    }
+    expect(save.hitTestable(), findsOneWidget);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('打开详情'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('会议准备'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(note).controller!.text, updated);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('全屏长文：大字号长标题和描述不各自纵向滚动', (tester) async {
+    _phoneViewport(tester);
+    final heading = List.filled(12, '会议材料').join('\n');
+    await _openDetail(
+      tester,
+      reduceMotion: true,
+      taskDraft: TaskDraft(
+        title: heading,
+        note: List.filled(36, '会议说明').join('\n'),
+      ),
+    );
+    await tester.tapAt(
+      tester.getTopLeft(find.text(heading)) + const Offset(25, 24),
+    );
+    await tester.pumpAndSettle();
+    for (final key in ['task-editor-title', 'task-editor-note']) {
+      final field = find.byKey(ValueKey(key));
+      final scroll = find.descendant(
+        of: field,
+        matching: find.byType(Scrollable),
+      );
+      expect(
+        tester.state<ScrollableState>(scroll).position.maxScrollExtent,
+        0,
+        reason: key,
+      );
+    }
+    expect(
+      find.byKey(const ValueKey('task-editor-save')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('直接编辑：面板展开不反复构建描述，键盘先到也不挤掉保存', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
