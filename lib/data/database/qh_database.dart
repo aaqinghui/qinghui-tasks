@@ -39,7 +39,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 14;
+  static const schemaVersion = 15;
 
   final Database raw;
   final String location;
@@ -109,6 +109,17 @@ class QhDatabase {
           'calendars_json',
           "TEXT NOT NULL DEFAULT '[]'",
         );
+      }
+      if (current < 15) {
+        // One active source. Business rows and causal baselines commit together.
+        raw.execute('''CREATE TABLE IF NOT EXISTS s3_state (
+          source TEXT PRIMARY KEY, state_json TEXT NOT NULL,
+          conflicts_json TEXT NOT NULL
+        )''');
+        raw.execute('''CREATE TABLE IF NOT EXISTS s3_decisions (
+          id INTEGER PRIMARY KEY, source TEXT NOT NULL, resolved_at INTEGER NOT NULL,
+          conflict_json TEXT NOT NULL, resolution_json TEXT NOT NULL
+        )''');
       }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });

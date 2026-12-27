@@ -89,6 +89,31 @@ class SyncController extends Notifier<SyncViewState> {
   int _sessionGeneration = 0;
   Future<void>? _activeSync;
   Future<void>? _restoreFuture;
+  Future<void>? _s3Round;
+
+  /// Reserve the same foreground writer across session restoration, HTTP
+  /// login and S3. Authentication can start but cannot bind a new workspace
+  /// until the current S3 database transaction and upload have completed.
+  Future<bool> withS3Writer(Future<void> Function() action) async {
+    await _restoreFuture;
+    final http = _activeSync;
+    if (http != null) await http;
+    if (!ref.mounted ||
+        state.authenticated ||
+        state.syncing ||
+        _s3Round != null) {
+      return false;
+    }
+    final done = Completer<void>();
+    _s3Round = done.future;
+    try {
+      await action();
+      return true;
+    } finally {
+      _s3Round = null;
+      done.complete();
+    }
+  }
 
   @override
   SyncViewState build() {
@@ -135,6 +160,9 @@ class SyncController extends Notifier<SyncViewState> {
         deviceId: state.deviceId,
         register: register,
       );
+      if (!_isCurrentSession(generation)) return;
+      final previousS3 = _s3Round;
+      if (previousS3 != null) await previousS3;
       if (!_isCurrentSession(generation)) return;
       _repository.configureSync(
         serverUrl: normalized,
@@ -265,6 +293,8 @@ class SyncController extends Notifier<SyncViewState> {
   Future<void> _syncAfterRestore() async {
     final restore = _restoreFuture;
     if (restore != null) await restore;
+    final previousS3 = _s3Round;
+    if (previousS3 != null) await previousS3;
     await _syncNow();
   }
 

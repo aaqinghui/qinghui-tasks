@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/sync_controller.dart';
+import '../../application/s3_controller.dart';
 import '../../application/task_controller.dart';
 import '../../domain/models/sync_state.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -97,6 +98,20 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             ),
           ],
           if (!widget.accountOnly) ...[
+            const SizedBox(height: QhSpacing.sm),
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.cloud_sync_rounded),
+                title: const Text('S3 兼容存储'),
+                subtitle: Text(
+                  sync.authenticated
+                      ? '服务器账号已登录，S3 同步已暂停'
+                      : ref.watch(s3ControllerProvider).status,
+                ),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => context.push('/sync/s3'),
+              ),
+            ),
             if (sync.conflicts.isNotEmpty) ...[
               const SizedBox(height: QhSpacing.lg),
               Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
@@ -139,9 +154,8 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             const SizedBox(height: QhSpacing.xs),
             const _InfoCard(
               icon: Symbols.lock_rounded,
-              title: '会话不落盘',
-              message:
-                  '登录令牌只保留在当前进程内。退出或重启应用后不会自动同步，需要重新登录。任务和同步游标保存在本机 SQLite。',
+              title: '凭据安全',
+              message: '登录令牌和 S3 密钥保存在系统安全存储中，不包含在个人备份里。',
             ),
           ],
         ],

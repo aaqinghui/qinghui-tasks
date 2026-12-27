@@ -319,6 +319,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('同步与备份'), findsOneWidget);
     expect(find.text('个人备份'), findsOneWidget);
+    await tester.tap(find.text('S3 兼容存储'));
+    await tester.pumpAndSettle();
+    expect(find.text('测试连接'), findsOneWidget);
+    expect(find.text('保存并同步'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('同步与备份'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
   });
