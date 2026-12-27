@@ -1,6 +1,6 @@
 # 清辉清单统一仓库迁移与文件夹跨端同步实施文档
 
-- 状态：仓库整合已实施，文件夹协议单独验收
+- 状态：仓库整合与文件夹同步源码已实现，自动验收见[迁移状态](MIGRATION_STATUS.md)
 - 日期：2026-12-27
 - 产品需求：[统一仓库迁移与文件夹跨端同步 PRD](UNIFIED_REPO_MIGRATION_PRD.md)
 - Flutter 基线：`qinghui-task` 的 `main` `bbdced60`（官方 Flutter `3.50.3` / Dart `3.14.3`；鸿蒙 CPF `3.44.9+ohos-1.0.0`）
@@ -184,6 +184,13 @@ X-Qinghui-Capabilities: project-folder-sync
 
 ## 5. Flutter 客户端文件夹同步实现
 
+实际入口为 `lib/data/sync/project_sync.dart` 的 `pushProjectHierarchy`。生产控制器和双端冒烟测试共用该入口。下文保留评审时的逻辑分工，具体函数名以源码为准。
+
+- 文件夹入队、发送前冻结、拒绝合并、回执确认分别由 `prepareFolderSync`、`beginFolderPush`、`rejectFolderPush`、`acceptFolderPush` 完成。文件夹推送完成后才调用 `prepareProjectPlacements` 补传归属。
+- 旧服务器已接收清单请求但响应丢失，升级后返回 `MUTATION_REUSED` 时，可用同一请求 ID 去掉新增的可选归属字段重放一次。版本冲突始终留给用户处理。服务端仍校验清单 ID、基准版本和内容。
+- 文件夹删除已确认时，只清除针对该目标且没有待写内容的归属冲突。保留清单内容冲突及已尝试过的请求。仅有归属冲突时，保留本机归属会同时采纳远端最新名称、颜色和归档状态。
+
+
 ### 5.1 复用现状（已核对）
 
 - `lib/data/database/qh_database.dart`：schema v14 已有 `project_folders`（`id,parent_id,name,icon,sort_order,collapsed,version,updated_at,dirty,deleted_at`）、`projects.folder_id`、`projects.folder_dirty`、`organizer_outbox`、`sync_conflicts`、`sync_state`。本方案**不新增表/列、不提升 schema 版本**。
@@ -203,7 +210,7 @@ X-Qinghui-Capabilities: project-folder-sync
      - 已有 `state='pending'` 且 `attempt_count == 0`（尚未发送）的未发送行：只原地更新该行 payload 为最新文档（`base_version`/`mutation_id`/`created_at` 不变），不新增行；
      - 已有 `state='pending'` 且 `attempt_count > 0`（可能已发送/在途/上次超时未知）行：**不修改该行 payload/`mutation_id`/`base_version`**，另插入一条新的 pending 行（`mutation_id=uuid`，`base_version = 上一条 pending 的 base_version + 1` 仅作暂定链值，`attempt_count=0`）；若新 pending 尚未发送时再编辑，则按上一条原地更新它；推送顺序始终先发尝试过的旧行（同 `mutationId` 同 payload 幂等重试），旧行成功后由 `applyOrganizerPushSuccess` 按服务端实际 `entity.version` 重排剩余 pending 的 base（兼容服务端同内容 no-op 导致 version 不增），旧行 409 时同文档多行一起进冲突处理。
      - 已有 `state='conflict'` 行：不改 outbox、不新增 pending（保留 dirty；冲突解决时由 5.4.3 用最新本地文档重排）；
-     - 无 pending/conflict：`base_version` = 若该文档此前有过任何 `organizer_outbox` 记录（done/conflict）则用“本次写入前的本地 `version`”，否则用 `0`（存量/备份未同步脏文件夹首次写入）；插入新 pending 行（`mutation_id=uuid`、`attempt_count=0`）。
+     - 无 pending/conflict：`base_version` = 若该文档此前有过任何 `organizer_outbox` 记录（done/conflict）则用“本次写入前的本地 `version`”，从其他设备拉取的干净文件夹同样使用最近确认版本，只有存量/备份未同步脏文件夹首次写入用 `0`；插入新 pending 行（`mutation_id=uuid`、`attempt_count=0`）。
    - `_implSaveProjectFolder`：名称 1–80 字、无控制字符；图标默认 `📂` 且 ≤16 字符；保留根级/嵌套重名与防环校验。构造目标文档与当前行比较（name/icon/parentId/sortOrder/collapsed/deleted=false 全等）——相同则直接返回当前行，不递增 version、不改 updated_at、不入队。
    - `_implToggleProjectFolderCollapsed`：值未变化直接返回（不入队）；变化时递增 version、更新 updated_at、置 dirty=1 并入队（折叠状态按服务端协议跨端同步）。
    - `_implDeleteProjectFolder`：**只把该文件夹置为删除并入队墓碑，不立即改子文件夹/清单/pending payload**：
@@ -219,7 +226,7 @@ X-Qinghui-Capabilities: project-folder-sync
 3. **补传入口**（`task_repository_sync_outbox.dart` 或新 `task_repository_folder_sync.dart`，由 `TaskRepository` 转发）：
    - `prepareFolderSync()`：仅当本次 metadata 声明 `project-folder-sync` 能力时，在应用 metadata（合并远端 folders/projects）之后、任务/组织器拉取与推送之前调用：
      - 文件夹：对 `project_folders` 中 `dirty=1` 且无 pending/conflict `organizer_outbox(kind='projectFolder')` 的行补 outbox。`base_version`：若该文档此前有任何 `organizer_outbox` 记录（done/conflict）则用当前本地 `version`，否则用 `0`（与写入助手一致；有 pending/conflict 的行跳过）。
-     - 项目：只对 `projects` 中 `folder_dirty=1` 且无 pending/conflict `project_outbox`、且无该项目 `sync_conflicts(entity_type='project')` 的行补一条 `operation='update'`（`mutation_id=uuid`、`base_version=当前本地 version`、payload 为当前完整项目字段含 `folderId/sort`）。**不再使用 `folder_id != ''` 作为补传条件**（已同步且 `folder_dirty=0` 的项目不会重复入队）。补传不递增本地 version。**若目标 `folder_id` 非空且该文件夹已软删除、或存在 pending/conflict 的 `organizer_outbox(kind='projectFolder')`，则本轮跳过该项目**（等文件夹成功/冲突解决后的下一轮再补传，避免冲突期间每轮产生无意义项目 update）；目标为根（`folder_id=''`）不受此限制。
+     - 项目：只对 `projects` 中 `folder_dirty=1` 且无 pending/conflict `project_outbox`、且无该项目 `sync_conflicts(entity_type='project')` 的行补一条 `operation='update'`（`mutation_id=uuid`、`base_version=当前本地 version`、payload 为当前完整项目字段含 `folderId/sort`）。**不再使用 `folder_id != ''` 作为补传条件**（已同步且 `folder_dirty=0` 的项目不会重复入队）。仅本地移动时不递增版本。确认服务端支持且目标就绪后，入队时预留下一版本，回执返回后按实际版本校正。**若目标 `folder_id` 非空且该文件夹已软删除、或存在 pending/conflict 的 `organizer_outbox(kind='projectFolder')`，则本轮跳过该项目**（等文件夹成功/冲突解决后的下一轮再补传，避免冲突期间每轮产生无意义项目 update）；目标为根（`folder_id=''`）不受此限制。
    - **备份恢复**：`backup_service.dart` 当前导出的 `projectFolders` 只有 `id/name/sort/parentId/icon/collapsed`，无 `version/updatedAt/dirty`；项目也只导出 `folderId`。保持备份格式不变，按现有 `ON CONFLICT(id) DO NOTHING` / 仅插入成功语义处理：**只对新插入的**文件夹置 `dirty=1`（version=1）、只对新插入且 `folderId` 非空的项目置 `folder_dirty=1` 并由 `_implEnqueueImportedProject` 在 create payload 携带 `folderId/sort`；已存在的本地同 ID 文件夹/项目保持现状、不覆盖、不重置 dirty。首次同步由上面的补传与推送流程上传；服务端同 ID 版本更高时进入 409 冲突。
 4. **推送后清理**：
    - `QinghuiSyncClient.createProject/updateProject` 解析响应中的 `project` 快照并返回；控制器记录本次实际发送的 `sentPayload`（是否带 folder 字段、`folderId/sort` 值、mutationId）。成功标记该 mutation done 后，**仅当该项目已无 pending/conflict `project_outbox`** 才对快照做对齐：
@@ -244,7 +251,7 @@ X-Qinghui-Capabilities: project-folder-sync
      - 任务批次推送与其他组织器/元数据推送、外部日历同步照常执行；冲突与错误汇总到同步页提示（本轮有成功项时保持同步可完成，仅提示冲突数），不作为整轮 `state.error` 阻断；仅网络/5xx 等致命错误按既有人工提示结束本轮。
    - **构建项目 mutation 时的文件夹处理**：
      - 能力缺失：复制 payload 并删除 `folderId`/`sort`，`folderSynced=false`，不改变 `folder_dirty`（原为 1 则继续保留 1）。
-     - 能力具备：目标为根（`folder_id=''`）直接发送 `folderId: null` + `sort`，视为已确认（`folderSynced=true`）；目标为非空文件夹时，只有该文件夹已确认在服务端存在（本轮 metadata 列表、拉取或文件夹推送确认，或本地 `dirty=0` 且非 deleted）才带 `folderId/sort`（`folderSynced=true`）；否则发送 `folderId: null`（不发送未确认 ID）且 `folderSynced=false`、保留 `folder_dirty=1`。
+     - 能力具备：目标为根（`folder_id=''`）直接发送 `folderId: null` + `sort`，视为已确认（`folderSynced=true`）；目标为非空文件夹时，只有该文件夹已确认在服务端存在（本轮 metadata 列表、拉取或文件夹推送确认，或本地 `dirty=0` 且非 deleted）才带 `folderId/sort`（`folderSynced=true`）；否则新建发送 `folderId: null`，更新省略归属以免意外清空服务端原值，此时 `folderSynced=false`、保留 `folder_dirty=1`。
    - 能力不具备（旧服务端）：
      - 跳过 `projectFolder` 的推送但保留 `organizer_outbox` pending 行；
      - 同步完成消息/同步页显示提示：`服务器版本不支持文件夹同步，文件夹仅保存在本机`（不写入 `state.error` 阻断同步）；

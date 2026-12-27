@@ -115,7 +115,7 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 	}
 	return map[string]any{
 		"revision": workspace.Revision, "projects": projectItems, "categories": categoryItems, "categoryTombstones": removedCategories, "categoryWrites": true,
-		"folders": folderItems, "kanbanStatuses": columnItems, "filters": filterItems,
+		"capabilities": []string{folderCapability}, "folders": folderItems, "kanbanStatuses": columnItems, "filters": filterItems,
 	}, nil
 }
 

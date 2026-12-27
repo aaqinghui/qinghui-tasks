@@ -404,7 +404,7 @@ void main() {
     },
   );
 
-  test('folders remain local CRUD and merge remote metadata read-only', () {
+  test('remote metadata preserves dirty folder edits and the upload queue', () {
     final local = repository.saveProjectFolder(name: '本地新建');
     expect(repository.pendingMutations(), isEmpty);
     expect(repository.pendingProjectMutations(), isEmpty);
@@ -426,8 +426,9 @@ void main() {
       ],
     });
     final merged = repository.findProjectFolder(local.id)!;
-    expect(merged.name, '远端同名文件夹');
-    expect(merged.dirty, isFalse);
+    expect(merged.name, '本地新建');
+    expect(merged.dirty, isTrue);
+    expect(repository.pendingFolderMutations(), hasLength(1));
   });
 
   test(

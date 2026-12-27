@@ -368,7 +368,7 @@ extension _TaskSyncEntityRows on TaskRepository {
       final current = existing.single;
       final keepFolder =
           (current['folder_dirty'] as int? ?? 0) == 1 ||
-          entity['folderId'] is! String;
+          !entity.containsKey('folderId');
       _db.execute(
         '''
         UPDATE projects
@@ -394,7 +394,7 @@ extension _TaskSyncEntityRows on TaskRepository {
           modifiedAt,
           keepFolder
               ? current['folder_id'] as String? ?? ''
-              : entity['folderId'] as String,
+              : entity['folderId'] as String? ?? '',
           id,
         ],
       );

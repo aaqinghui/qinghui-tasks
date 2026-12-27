@@ -418,6 +418,8 @@ void main() {
     expect(result.accepted, ['project-update-001']);
     expect(captured.method, 'PATCH');
     expect(captured.url.path, '/v1/projects/list-1');
+    expect(captured.headers['X-Qinghui-Capabilities'], 'project-folder-sync');
+    expect(result.entity?['version'], 2);
     expect(
       () => client.updateProject(
         serverUrl: 'https://tasks.example.com',

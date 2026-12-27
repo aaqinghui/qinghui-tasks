@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import '../app/app_preferences.dart';
 import '../data/repositories/task_repository.dart';
 import '../data/sync/qinghui_sync_client.dart';
+import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
 import '../domain/services/generated/qh_control_policy.dart';
 import 'agent_controller.dart';
@@ -86,6 +87,7 @@ class SyncController extends Notifier<SyncViewState> {
   late QinghuiSyncClient _client;
   late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
+  bool? _folderSyncSupported;
   int _sessionGeneration = 0;
   Future<void>? _activeSync;
   Future<void>? _restoreFuture;
@@ -122,6 +124,7 @@ class SyncController extends Notifier<SyncViewState> {
     required String password,
     bool register = false,
   }) async {
+    _folderSyncSupported = null;
     final generation = ++_sessionGeneration;
     final normalized = QinghuiSyncClient.normalizeServerUrl(serverUrl);
     // Keep the candidate identity private until login and workspace binding
@@ -174,6 +177,7 @@ class SyncController extends Notifier<SyncViewState> {
   void signOut() {
     final previousToken = state.token;
     _sessionGeneration++;
+    _folderSyncSupported = null;
     state = state.copyWith(
       clearToken: true,
       workspaceId: '',
@@ -189,6 +193,7 @@ class SyncController extends Notifier<SyncViewState> {
   void expireSession(String message) {
     final previousToken = state.token;
     _sessionGeneration++;
+    _folderSyncSupported = null;
     _repository.recordSyncError(message);
     state = state.copyWith(
       clearToken: true,
@@ -203,9 +208,27 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
-  void resolveConflictWithServer(int conflictId) {
+  Future<void> _checkProjectCapability(int id) async {
+    if (_folderSyncSupported != null ||
+        !state.conflicts.any((c) => c.id == id && c.entityType == 'project')) {
+      return;
+    }
+    final token = state.token;
+    if (token == null) throw const SyncApiException('请先登录同步账号');
+    final generation = _sessionGeneration;
+    await _pullMetadata(token, generation);
+    _ensureSessionForToken(token, generation);
+  }
+
+  Future<void> resolveConflictWithServer(int conflictId) async {
     try {
-      _repository.resolveConflictWithServer(conflictId);
+      final generation = _sessionGeneration;
+      await _checkProjectCapability(conflictId);
+      if (!_isCurrentSession(generation)) return;
+      _repository.resolveConflictWithServer(
+        conflictId,
+        folderSyncEnabled: _folderSyncSupported == true,
+      );
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       state = state.copyWith(conflicts: _repository.listConflicts(), error: '');
@@ -219,7 +242,13 @@ class SyncController extends Notifier<SyncViewState> {
 
   Future<void> resolveConflictKeepingLocal(int conflictId) async {
     try {
-      _repository.resolveConflictKeepingLocal(conflictId);
+      final generation = _sessionGeneration;
+      await _checkProjectCapability(conflictId);
+      if (!_isCurrentSession(generation)) return;
+      _repository.resolveConflictKeepingLocal(
+        conflictId,
+        folderSyncEnabled: _folderSyncSupported == true,
+      );
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       state = state.copyWith(
@@ -277,11 +306,22 @@ class SyncController extends Notifier<SyncViewState> {
     final generation = _sessionGeneration;
     state = state.copyWith(syncing: true, message: '正在同步', error: '');
     try {
+      _folderSyncSupported = null;
       final metadataFirstPull = await _pullMetadata(token, generation);
       _ensureSession(generation);
       final firstPull = await _pullAll(token, generation);
       _ensureSession(generation);
       final organizerFirstPull = await _pullOrganizerAll(token, generation);
+      _ensureSession(generation);
+      final hierarchy = await pushProjectHierarchy(
+        repository: _repository,
+        client: _client,
+        serverUrl: state.serverUrl,
+        token: token,
+        deviceId: state.deviceId,
+        enabled: _folderSyncSupported == true,
+        checkSession: () => _ensureSessionForToken(token, generation),
+      );
       _ensureSession(generation);
       final pushed = await _pushPending(token, generation);
       _ensureSession(generation);
@@ -305,10 +345,17 @@ class SyncController extends Notifier<SyncViewState> {
         conflicts: conflicts,
         message:
             '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull + metadataFirstPull + metadataSecondPull} 项，'
-            '推送 ${pushed.accepted + organizerPushed + metadataPushed} 项'
+            '推送 ${pushed.accepted + hierarchy.accepted + organizerPushed + metadataPushed} 项'
             '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}'
-            '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}',
-        error: conflicts.isNotEmpty
+            '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}'
+            '${hierarchy.deferred == 0 ? '' : '，${hierarchy.deferred} 项清单或文件夹修改待重试'}'
+            '${conflicts.isEmpty ? '' : '，${conflicts.length} 项冲突待处理'}'
+            '${_folderSyncSupported != true && _repository.hasPendingPlacement ? '。服务器版本不支持文件夹同步，文件夹仅保存在本机' : ''}',
+        error:
+            conflicts.any(
+              (c) =>
+                  c.entityType != "project" && c.entityType != "projectFolder",
+            )
             ? '${conflicts.length} 项存在版本冲突；本地修改已保留'
             : pushed.rejections.isNotEmpty
             ? pushed.rejections.first
@@ -411,6 +458,7 @@ class SyncController extends Notifier<SyncViewState> {
       _repository.applyRemotePage(
         page.changes,
         page.revision,
+        folderSyncEnabled: _folderSyncSupported == true,
         deviceId: state.deviceId,
       );
       count += page.changes.length;
@@ -453,6 +501,7 @@ class SyncController extends Notifier<SyncViewState> {
       );
       _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
+      _folderSyncSupported = snapshot.supportsFolders;
       _repository.applyRemoteMetadata(snapshot.raw);
       var count = 0;
       for (final key in const [
@@ -467,7 +516,12 @@ class SyncController extends Notifier<SyncViewState> {
       }
       return count;
     } on SyncApiException catch (error) {
-      if (error.statusCode == 404 || error.statusCode == 405) return 0;
+      if (error.statusCode == 404 || error.statusCode == 405) {
+        _ensureSessionForToken(token, generation);
+        _folderSyncSupported = false;
+        _categoryWrites = false;
+        return 0;
+      }
       rethrow;
     }
   }
@@ -477,50 +531,6 @@ class SyncController extends Notifier<SyncViewState> {
     var duplicates = 0;
     var rejected = 0;
     final rejections = <String>[];
-    final projects = _repository.pendingProjectMutations();
-    for (final row in projects) {
-      _ensureSession(generation);
-      _ensureSessionForToken(token, generation);
-      final mutationId = row['mutation_id'] as String;
-      try {
-        final payload =
-            jsonDecode(row['payload'] as String) as Map<String, dynamic>;
-        final mutation = {
-          ...payload,
-          'mutationId': mutationId,
-          'baseVersion': row['base_version'],
-          'updatedBy': state.deviceId,
-        };
-        final operation = row['operation'] as String? ?? 'create';
-        if (operation == 'update') {
-          await _client.updateProject(
-            serverUrl: state.serverUrl,
-            token: token,
-            deviceId: state.deviceId,
-            baseRevision: _repository.readSyncState().lastRevision,
-            mutation: mutation,
-          );
-        } else {
-          await _client.createProject(
-            serverUrl: state.serverUrl,
-            token: token,
-            deviceId: state.deviceId,
-            baseRevision: _repository.readSyncState().lastRevision,
-            mutation: mutation,
-          );
-        }
-        _ensureSession(generation);
-        _ensureSessionForToken(token, generation);
-        _repository.markProjectMutationsDone([mutationId]);
-        accepted++;
-      } on SyncConflictException catch (conflict) {
-        _repository.markProjectMutationConflict(
-          mutationId,
-          conflict.conflicts.firstOrNull?['serverEntity'],
-        );
-        rethrow;
-      }
-    }
     for (var batch = 0; batch < 50; batch++) {
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);

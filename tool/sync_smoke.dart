@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
+import 'package:qinghui_tasks/data/sync/project_sync.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 
@@ -324,6 +325,88 @@ Future<void> main(List<String> args) async {
         !deviceB.findById(tagged.id)!.labels.contains('本周')) {
       throw StateError('Device B duplicated or lost the synchronized tag');
     }
+    final folder = deviceA.saveProjectFolder(name: '跨端文件夹');
+    final child = deviceA.saveProjectFolder(name: '子目录', parentId: folder.id);
+    deviceA.updateProject(id: project.id, folderId: folder.id);
+    Future<void> syncA() =>
+        _sync(client, deviceA, serverUrl, session, 'flutter-smoke-a');
+    Future<void> syncB() =>
+        _sync(client, deviceB, serverUrl, sessionB, 'flutter-smoke-b');
+    await syncA();
+    await syncB();
+    if (deviceB.findProjectFolder(child.id)?.parentId != folder.id ||
+        deviceB
+                .listProjects()
+                .singleWhere((p) => p.id == project.id)
+                .folderId !=
+            folder.id) {
+      throw StateError('Device B did not receive folder placement');
+    }
+    deviceB.saveProjectFolder(
+      id: folder.id,
+      name: '跨端改名',
+      icon: '📌',
+      collapsed: true,
+    );
+    await syncB();
+    await syncA();
+    final renamed = deviceA.findProjectFolder(folder.id)!;
+    if (!renamed.collapsed || renamed.name != '跨端改名' || renamed.icon != '📌') {
+      throw StateError('Device A did not receive folder edits');
+    }
+    // Both replicas edit offline. A stale rename must survive until an
+    // explicit choice and replay against the version returned by the server.
+    deviceA.saveProjectFolder(id: folder.id, name: '设备 A 修改');
+    deviceB.saveProjectFolder(id: folder.id, name: '设备 B 修改');
+    await syncA();
+    await syncB();
+    final conflict = deviceB.listConflicts().singleWhere(
+      (c) => c.entityType == 'projectFolder' && c.entityId == folder.id,
+    );
+    if (deviceB.findProjectFolder(folder.id)?.name != '设备 B 修改') {
+      throw StateError('Conflicting local name was overwritten');
+    }
+    deviceB.resolveConflictKeepingLocal(conflict.id);
+    await syncB();
+    await syncA();
+    if (deviceA.findProjectFolder(folder.id)?.name != '设备 B 修改') {
+      throw StateError('Folder conflict rebase was not visible on device A');
+    }
+    deviceB.deleteProjectFolder(folder.id);
+    await syncB();
+    await syncA();
+    await syncB();
+    for (final repo in [deviceA, deviceB]) {
+      final list = repo.listProjects().singleWhere((p) => p.id == project.id);
+      if (repo.findProjectFolder(folder.id) != null ||
+          repo.findProjectFolder(child.id)?.parentId != '' ||
+          list.folderId.isNotEmpty ||
+          list.folderDirty ||
+          repo.pendingFolderMutations().isNotEmpty ||
+          repo.pendingProjectMutations().isNotEmpty ||
+          repo.listConflicts().any(
+            (c) => c.entityType == 'projectFolder' || c.entityType == 'project',
+          )) {
+        throw StateError('Folder cascade did not converge');
+      }
+    }
+    deviceA.updateProject(id: project.id, folderId: child.id);
+    deviceB.updateProject(id: project.id, name: '另一台设备改名');
+    await syncB();
+    await syncA();
+    final placementConflict = deviceA.listConflicts().singleWhere(
+      (c) => c.entityType == 'project' && c.entityId == project.id,
+    );
+    deviceA.resolveConflictKeepingLocal(placementConflict.id);
+    await syncA();
+    await syncB();
+    final merged = deviceB.listProjects().singleWhere(
+      (p) => p.id == project.id,
+    );
+    if (merged.folderId != child.id || merged.name != '另一台设备改名') {
+      throw StateError('Placement rebase lost a concurrent rename');
+    }
+    stdout.writeln('Two-device project folder sync passed');
     stdout.writeln('HTTP sync round-trip passed: ${created.id}, ${fromB.id}');
   } finally {
     databaseA.close();
@@ -352,7 +435,11 @@ Future<void> _pullOnly(
       deviceId: deviceId,
       sinceRevision: state.lastRevision,
     );
-    repository.applyRemotePage(page.changes, page.revision);
+    repository.applyRemotePage(
+      page.changes,
+      page.revision,
+      folderSyncEnabled: metadata.supportsFolders,
+    );
     if (!page.hasMore) break;
   }
   for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
@@ -389,7 +476,11 @@ Future<void> _sync(
       deviceId: deviceId,
       sinceRevision: state.lastRevision,
     );
-    repository.applyRemotePage(page.changes, page.revision);
+    repository.applyRemotePage(
+      page.changes,
+      page.revision,
+      folderSyncEnabled: metadata.supportsFolders,
+    );
     if (!page.hasMore) break;
   }
   for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
@@ -403,20 +494,15 @@ Future<void> _sync(
     repository.applyRemoteOrganizerPage(page.changes, page.revision);
     if (!page.hasMore) break;
   }
-  final projects = repository.pendingProjectMutations();
-  for (final row in projects) {
-    final mutationId = row['mutation_id'] as String;
-    final payload =
-        jsonDecode(row['payload'] as String) as Map<String, dynamic>;
-    await client.createProject(
-      serverUrl: serverUrl,
-      token: session.token,
-      deviceId: deviceId,
-      baseRevision: repository.readSyncState().lastRevision,
-      mutation: {...payload, 'mutationId': mutationId, 'updatedBy': deviceId},
-    );
-    repository.markProjectMutationsDone([mutationId]);
-  }
+  await pushProjectHierarchy(
+    repository: repository,
+    client: client,
+    serverUrl: serverUrl,
+    token: session.token,
+    deviceId: deviceId,
+    enabled: metadata.supportsFolders,
+    checkSession: () {},
+  );
   for (var batch = 0; batch < 10; batch++) {
     final pending = repository.pendingMutations();
     if (pending.isEmpty) break;
@@ -438,7 +524,11 @@ Future<void> _sync(
       deviceId: deviceId,
       sinceRevision: state.lastRevision,
     );
-    repository.applyRemotePage(page.changes, page.revision);
+    repository.applyRemotePage(
+      page.changes,
+      page.revision,
+      folderSyncEnabled: metadata.supportsFolders,
+    );
     if (!page.hasMore) break;
   }
   for (final row in repository.pendingOrganizerMutations()) {

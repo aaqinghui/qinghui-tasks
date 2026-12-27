@@ -4,7 +4,15 @@
 part of 'task_repository.dart';
 
 extension _TaskCatalogReads on TaskRepository {
+  // Missing parents are virtual roots. Keep the stored reference for a later
+  // parent page or a rejected deletion, including in the offline editor.
+  Set<String> _visibleFolderIds() => _db
+      .select('SELECT id FROM project_folders WHERE deleted_at IS NULL')
+      .map((r) => r['id'] as String)
+      .toSet();
+
   List<TaskProject> _implListProjects({bool includeArchived = false}) {
+    final folders = _visibleFolderIds();
     final rows = _db.select(
       includeArchived
           ? 'SELECT * FROM projects ORDER BY sort_order ASC, name ASC'
@@ -19,7 +27,9 @@ extension _TaskCatalogReads on TaskRepository {
             icon: row['icon'] as String? ?? '',
             sortOrder: row['sort_order'] as int,
             archived: (row['archived'] as int) == 1,
-            folderId: row['folder_id'] as String? ?? '',
+            folderId: folders.contains(row['folder_id'])
+                ? row['folder_id'] as String
+                : '',
             version: row['version'] as int? ?? 1,
             updatedAt: row['updated_at'] as int? ?? 0,
             dirty: (row['dirty'] as int? ?? 0) == 1,
@@ -54,6 +64,7 @@ extension _TaskCatalogReads on TaskRepository {
   }
 
   List<ProjectFolder> _implListProjectFolders({bool includeDeleted = false}) {
+    final folders = _visibleFolderIds();
     final rows = _db.select(
       includeDeleted
           ? 'SELECT * FROM project_folders ORDER BY sort_order ASC, name ASC, id ASC'
@@ -65,7 +76,9 @@ extension _TaskCatalogReads on TaskRepository {
           (row) => ProjectFolder(
             id: row['id'] as String,
             name: row['name'] as String,
-            parentId: row['parent_id'] as String? ?? '',
+            parentId: includeDeleted || folders.contains(row['parent_id'])
+                ? row['parent_id'] as String
+                : '',
             icon: row['icon'] as String? ?? '📂',
             sortOrder: row['sort_order'] as int? ?? 0,
             collapsed: (row['collapsed'] as int? ?? 0) == 1,

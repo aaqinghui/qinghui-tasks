@@ -65,7 +65,7 @@ class _ProjectEditorDialogState extends ConsumerState<_ProjectEditorDialog> {
           name: name,
           color: _selectedColor,
           archived: _archived,
-          folderId: _folderId,
+          folderId: _folderId == project.folderId ? null : _folderId,
         );
       }
       Navigator.of(context).pop();
@@ -209,6 +209,7 @@ class _FolderEditorDialogState extends ConsumerState<_FolderEditorDialog> {
           .read(organizerControllerProvider.notifier)
           .saveFolder(
             id: widget.folder?.id,
+            icon: widget.folder?.icon ?? '📂',
             name: _nameController.text,
             parentId: _parentId,
           );

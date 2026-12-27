@@ -26,6 +26,7 @@ part 'task_repository_agent_ledger.dart';
 part 'task_repository_backup_import.dart';
 part 'task_repository_backup_metadata.dart';
 part 'task_repository_catalog_commands.dart';
+part 'task_repository_folder_sync.dart';
 part 'task_repository_catalog_reads.dart';
 part 'task_repository_native_commands.dart';
 part 'task_repository_organizer_documents.dart';
@@ -68,6 +69,7 @@ class TaskRepository {
     'dayPlan',
     'listTemplate',
     'boardColumns',
+    'projectFolder',
     'tag',
   };
   static const organizerStoredKinds = {...organizerKinds, 'tag'};
@@ -132,19 +134,23 @@ class TaskRepository {
     String icon = '📂',
     int? sortOrder,
     bool? collapsed,
-  }) => _implSaveProjectFolder(
-    id: id,
-    name: name,
-    parentId: parentId,
-    icon: icon,
-    sortOrder: sortOrder,
-    collapsed: collapsed,
+  }) => _database.transaction(
+    () => _implSaveProjectFolder(
+      id: id,
+      name: name,
+      parentId: parentId,
+      icon: icon,
+      sortOrder: sortOrder,
+      collapsed: collapsed,
+    ),
   );
 
   void deleteProjectFolder(String id) => _implDeleteProjectFolder(id);
 
   ProjectFolder toggleProjectFolderCollapsed(String id, bool collapsed) =>
-      _implToggleProjectFolderCollapsed(id, collapsed);
+      _database.transaction(
+        () => _implToggleProjectFolderCollapsed(id, collapsed),
+      );
 
   TaskCategory createCategory({
     required String name,
@@ -552,17 +558,27 @@ class TaskRepository {
 
   List<SyncConflictRecord> listConflicts() => _implListConflicts();
 
-  void resolveConflictWithServer(int conflictId) =>
-      _implResolveConflictWithServer(conflictId);
+  void resolveConflictWithServer(
+    int conflictId, {
+    bool folderSyncEnabled = true,
+  }) => _implResolveConflictWithServer(conflictId, folderSyncEnabled);
 
-  void resolveConflictKeepingLocal(int conflictId) =>
-      _implResolveConflictKeepingLocal(conflictId);
+  void resolveConflictKeepingLocal(
+    int conflictId, {
+    bool folderSyncEnabled = true,
+  }) => _implResolveConflictKeepingLocal(conflictId, folderSyncEnabled);
 
   void applyRemotePage(
     List<Map<String, dynamic>> changes,
     int revision, {
     String deviceId = '',
-  }) => _implApplyRemotePage(changes, revision, deviceId: deviceId);
+    bool folderSyncEnabled = false,
+  }) => _implApplyRemotePage(
+    changes,
+    revision,
+    deviceId: deviceId,
+    folderSyncEnabled: folderSyncEnabled,
+  );
 
   void applyPushEchoes(List<Map<String, dynamic>> entities) =>
       _implApplyPushEchoes(entities);

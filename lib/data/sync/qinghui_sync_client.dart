@@ -23,6 +23,18 @@ class QinghuiSyncClient {
 
   final http.Client _client;
 
+  Map<String, String> _headers(
+    String? token,
+    String? deviceId, {
+    bool jsonBody = false,
+  }) => {
+    HttpHeaders.acceptHeader: 'application/json',
+    if (jsonBody) HttpHeaders.contentTypeHeader: 'application/json',
+    if (token != null) HttpHeaders.authorizationHeader: 'Bearer $token',
+    'X-Device-Id': ?deviceId,
+    'X-Qinghui-Capabilities': 'project-folder-sync',
+  };
+
   static String normalizeServerUrl(String value) {
     var normalized = value.trim();
     if (normalized.isEmpty) {
@@ -232,6 +244,13 @@ class QinghuiSyncClient {
       allowConflict: true,
     );
     if (response['error'] is Map) {
+      if (response['project'] is! Map) {
+        throw SyncApiException(
+          '服务端拒绝清单修改，请检查同步版本',
+          statusCode: 409,
+          code: (response['error'] as Map)['code'] as String?,
+        );
+      }
       throw SyncConflictException(
         revision: response['revision'] as int? ?? baseRevision,
         conflicts: [
@@ -249,6 +268,9 @@ class QinghuiSyncClient {
       revision: response['revision'] as int? ?? baseRevision,
       accepted: [mutationId],
       duplicates: const [],
+      entity: response['project'] is Map
+          ? Map<String, dynamic>.from(response['project'] as Map)
+          : null,
     );
   }
 
@@ -273,6 +295,13 @@ class QinghuiSyncClient {
       allowConflict: true,
     );
     if (response['error'] is Map) {
+      if (response['project'] is! Map) {
+        throw SyncApiException(
+          '服务端拒绝清单修改，请检查同步版本',
+          statusCode: 409,
+          code: (response['error'] as Map)['code'] as String?,
+        );
+      }
       throw SyncConflictException(
         revision: response['revision'] as int? ?? baseRevision,
         conflicts: [
@@ -290,6 +319,9 @@ class QinghuiSyncClient {
       revision: response['revision'] as int? ?? baseRevision,
       accepted: [mutationId],
       duplicates: const [],
+      entity: response['project'] is Map
+          ? Map<String, dynamic>.from(response['project'] as Map)
+          : null,
     );
   }
 
@@ -515,14 +547,7 @@ class QinghuiSyncClient {
     bool allowConflict = false,
   }) async {
     try {
-      final headers = <String, String>{
-        HttpHeaders.contentTypeHeader: 'application/json',
-        HttpHeaders.acceptHeader: 'application/json',
-      };
-      if (token != null) {
-        headers[HttpHeaders.authorizationHeader] = 'Bearer $token';
-      }
-      if (deviceId != null) headers['X-Device-Id'] = deviceId;
+      final headers = _headers(token, deviceId, jsonBody: true);
       final response = await _client
           .post(uri, headers: headers, body: jsonEncode(body))
           .timeout(const Duration(seconds: 25));
@@ -569,12 +594,7 @@ class QinghuiSyncClient {
       final response = await _client
           .put(
             uri,
-            headers: {
-              HttpHeaders.contentTypeHeader: 'application/json',
-              HttpHeaders.acceptHeader: 'application/json',
-              HttpHeaders.authorizationHeader: 'Bearer $token',
-              'X-Device-Id': deviceId,
-            },
+            headers: _headers(token, deviceId, jsonBody: true),
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 25));
@@ -614,14 +634,7 @@ class QinghuiSyncClient {
   }) async {
     try {
       final response = await _client
-          .get(
-            uri,
-            headers: {
-              HttpHeaders.acceptHeader: 'application/json',
-              HttpHeaders.authorizationHeader: 'Bearer $token',
-              'X-Device-Id': deviceId,
-            },
-          )
+          .get(uri, headers: _headers(token, deviceId, jsonBody: false))
           .timeout(const Duration(seconds: 25));
       final decoded = response.body.isEmpty
           ? <String, dynamic>{}
@@ -658,12 +671,7 @@ class QinghuiSyncClient {
   }) async {
     try {
       final request = http.Request(method, uri)
-        ..headers.addAll({
-          HttpHeaders.acceptHeader: 'application/json',
-          HttpHeaders.authorizationHeader: 'Bearer $token',
-          'X-Device-Id': deviceId,
-          if (body != null) HttpHeaders.contentTypeHeader: 'application/json',
-        });
+        ..headers.addAll(_headers(token, deviceId, jsonBody: body != null));
       if (body != null) request.body = jsonEncode(body);
       final streamed = await _client
           .send(request)

@@ -318,6 +318,9 @@ type FilterSyncReceipt struct {
 
 // Project writes keep the original reply even after a later rename.
 type ProjectWriteReceipt struct {
+	FolderID        *string   `gorm:"size:64"`
+	SortOrder       int       `gorm:"not null;default:0"`
+	MetadataStored  bool      `gorm:"not null;default:false"`
 	WorkspaceID     string    `gorm:"primaryKey;size:64"`
 	MutationKey     string    `gorm:"primaryKey;size:64"`
 	ProjectID       string    `gorm:"size:64;not null"`

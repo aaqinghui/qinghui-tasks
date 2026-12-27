@@ -109,7 +109,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                       Symbols.warning_rounded,
                       color: palette.amber,
                     ),
-                    title: Text(conflict.entityId),
+                    title: Text(_conflictTitle(conflict)),
                     subtitle: Text(
                       '${conflict.createdAt.toLocal().month}月'
                       '${conflict.createdAt.toLocal().day}日 '
@@ -242,9 +242,28 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     );
   }
 
+  String _conflictTitle(SyncConflictRecord conflict) {
+    final repo = ref.read(taskRepositoryProvider);
+    if (conflict.entityType == 'projectFolder') {
+      final folder = repo.findProjectFolder(
+        conflict.entityId,
+        includeDeleted: true,
+      );
+      return '文件夹：${folder?.name ?? conflict.entityId}';
+    }
+    if (conflict.entityType == 'project') {
+      final project = ref
+          .read(taskControllerProvider)
+          .project(conflict.entityId);
+      return '清单：${project.name}';
+    }
+    return conflict.entityId;
+  }
+
   Future<void> _resolveConflict(SyncConflictRecord conflict) async {
     final isProject = conflict.entityType == 'project';
     final organizerLabel = switch (conflict.entityType) {
+      'projectFolder' => '文件夹',
       'dayPlan' => '每日安排',
       'listTemplate' => '清单模板',
       'boardColumns' => '看板列',
@@ -256,14 +275,35 @@ class _SyncPageState extends ConsumerState<SyncPage> {
         .tasks
         .where((task) => task.id == conflict.entityId)
         .firstOrNull;
+    final repo = ref.read(taskRepositoryProvider);
+    String destination(Object? id) => id is String && id.isNotEmpty
+        ? repo.findProjectFolder(id)?.name ?? '未知文件夹'
+        : '根目录';
+    var localTitle = '本地：${local?.title ?? '任务已不存在'}';
+    if (isProject) {
+      final project = ref
+          .read(taskControllerProvider)
+          .project(conflict.entityId);
+      localTitle = '本地：${project.name} · ${destination(project.folderId)}';
+    } else if (conflict.entityType == 'projectFolder') {
+      final folder = repo.findProjectFolder(conflict.entityId);
+      localTitle = '本地：文件夹 · ${folder?.name ?? '已删除'}';
+    } else if (isOrganizer) {
+      localTitle = '本地：$organizerLabel';
+    }
     String serverTitle = '已删除或不可用';
     try {
       final server = jsonDecode(conflict.serverJson);
       if (server is Map && (server['title'] ?? server['name']) is String) {
         serverTitle = (server['title'] ?? server['name']) as String;
+        if (isProject && server.containsKey('folderId')) {
+          serverTitle += ' · ${destination(server['folderId'])}';
+        }
       } else if (server is Map && server['data'] is Map) {
         final data = server['data'] as Map;
-        if (data['name'] is String) {
+        if (data['deleted'] == true) {
+          serverTitle = '已删除';
+        } else if (data['name'] is String) {
           serverTitle = data['name'] as String;
         } else if (data['items'] is List) {
           serverTitle = '${(data['items'] as List).length} 项安排';
@@ -279,23 +319,18 @@ class _SyncPageState extends ConsumerState<SyncPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('处理同步冲突'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              isProject
-                  ? '本地：自定义清单'
-                  : isOrganizer
-                  ? '本地：$organizerLabel'
-                  : '本地：${local?.title ?? '任务已不存在'}',
-            ),
+            Text(localTitle),
             const SizedBox(height: QhSpacing.xs),
             Text('服务端：$serverTitle'),
             const SizedBox(height: QhSpacing.sm),
             Text(
               isProject
-                  ? '当前阶段请采用服务端清单快照解决项目冲突；本地清单仍保留在本机。'
+                  ? '选择服务端会替换本地清单和归属，保留本地会重新推送当前修改。'
                   : isOrganizer
                   ? '选择服务端会替换本地$organizerLabel；保留本地会基于服务端版本重新排队推送。'
                   : '选择服务端会替换本地任务；保留本地会基于服务端版本重新排队推送。',
@@ -311,16 +346,15 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             onPressed: () => Navigator.of(context).pop('server'),
             child: const Text('采用服务端'),
           ),
-          if (!isProject)
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop('local'),
-              child: const Text('保留本地'),
-            ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop('local'),
+            child: const Text('保留本地'),
+          ),
         ],
       ),
     );
     if (choice == 'server') {
-      ref
+      await ref
           .read(syncControllerProvider.notifier)
           .resolveConflictWithServer(conflict.id);
     } else if (choice == 'local') {

@@ -57,6 +57,12 @@ class SyncMetadataSnapshot {
 
   final int revision;
   final bool categoryWrites;
+
+  /// Features explicitly enabled by this server for the current round.
+  Set<String> get capabilities => raw['capabilities'] is List
+      ? (raw['capabilities'] as List).whereType<String>().toSet()
+      : const {};
+  bool get supportsFolders => capabilities.contains('project-folder-sync');
   final Map<String, dynamic> raw;
 }
 

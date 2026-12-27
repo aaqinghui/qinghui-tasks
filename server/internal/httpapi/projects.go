@@ -1,3 +1,6 @@
+// Project snapshots and replay receipts include placement and ordering.
+// Omitted fields from older clients preserve placement. Explicit null moves
+// a project to the root. Validate references under the workspace write lock.
 package httpapi
 
 import (
@@ -6,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -17,23 +21,28 @@ import (
 )
 
 type projectWriteRequest struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Color       *string `json:"color"`
-	Archived    *bool   `json:"archived"`
-	MutationID  string  `json:"mutationId"`
-	BaseVersion *int64  `json:"baseVersion"`
-	UpdatedAt   int64   `json:"updatedAt"`
-	UpdatedBy   string  `json:"updatedBy"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Color         *string `json:"color"`
+	Archived      *bool   `json:"archived"`
+	FolderID      *string `json:"folderId"`
+	FolderPresent bool    `json:"-"`
+	Sort          *int    `json:"sort"`
+	MutationID    string  `json:"mutationId"`
+	BaseVersion   *int64  `json:"baseVersion"`
+	UpdatedAt     int64   `json:"updatedAt"`
+	UpdatedBy     string  `json:"updatedBy"`
 }
 
 type projectNameSnapshot struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Color      string `json:"color"`
-	Archived   bool   `json:"archived"`
-	Version    int64  `json:"version"`
-	ModifiedAt int64  `json:"modifiedAt"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Color      string  `json:"color"`
+	FolderID   *string `json:"folderId"`
+	Sort       int     `json:"sort"`
+	Archived   bool    `json:"archived"`
+	Version    int64   `json:"version"`
+	ModifiedAt int64   `json:"modifiedAt"`
 }
 
 type projectWriteResult struct {
@@ -42,14 +51,17 @@ type projectWriteResult struct {
 }
 
 var errProjectMutationReused = errors.New("project mutation already used for another edit")
+var errProjectValidation = errors.New("project validation failed")
 
 func validProjectText(value string, maxChars int) bool {
 	return value != "" && utf8.RuneCountInString(value) <= maxChars && strings.IndexFunc(value, unicode.IsControl) < 0
 }
 
 func projectSnapshot(project store.Project) projectNameSnapshot {
+
 	return projectNameSnapshot{
 		ID: project.ID, Name: project.Name, Color: project.Color, Archived: project.Archived,
+		FolderID: project.FolderID, Sort: project.SortOrder,
 		Version: project.Version, ModifiedAt: millis(project.UpdatedAt),
 	}
 }
@@ -65,6 +77,10 @@ func readProjectWrite(w http.ResponseWriter, r *http.Request) (projectWriteReque
 	if err := decoder.Decode(&cmd); err != nil || cmd.BaseVersion == nil || cmd.UpdatedAt <= 0 {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "Provide a project edit, baseVersion and updatedAt")
 		return cmd, false
+	}
+	var presence map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &presence); err == nil {
+		_, cmd.FolderPresent = presence["folderId"]
 	}
 	cmd.ID = strings.TrimSpace(cmd.ID)
 	if r.Method == http.MethodPatch {
@@ -86,6 +102,23 @@ func readProjectWrite(w http.ResponseWriter, r *http.Request) (projectWriteReque
 			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid project color")
 			return cmd, false
 		}
+	}
+	if cmd.FolderPresent {
+		if cmd.FolderID != nil {
+			folderID := strings.TrimSpace(*cmd.FolderID)
+			if folderID == "" {
+				cmd.FolderID = nil
+			} else if !validOrganizerID(folderID) {
+				writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid project folder ID")
+				return cmd, false
+			} else {
+				cmd.FolderID = &folderID
+			}
+		}
+	}
+	if cmd.Sort != nil && *cmd.Sort < 0 {
+		writeError(w, http.StatusBadRequest, "VALIDATION", "Project sort must not be negative")
+		return cmd, false
 	}
 	cmd.MutationID = strings.TrimSpace(cmd.MutationID)
 	// Project IDs become part of (workspace_id, id) keys and URLs; reject path
@@ -130,6 +163,8 @@ func (s *Server) writeProject(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errProjectMutationReused):
 		writeError(w, http.StatusConflict, "MUTATION_REUSED", "Use a new mutationId for a different edit")
+	case errors.Is(err, errProjectValidation):
+		writeError(w, http.StatusBadRequest, "VALIDATION", strings.TrimPrefix(err.Error(), errProjectValidation.Error()+": "))
 	case errors.Is(err, errVersionConflict):
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":    map[string]string{"code": "CONFLICT", "message": "Project version is stale"},
@@ -163,26 +198,42 @@ func applyProjectWrite(tx *gorm.DB, workspaceID, actor string, cmd projectWriteR
 		// fields must fail instead of silently returning the old project.
 		if receipt.ProjectID != cmd.ID || receipt.Name != cmd.Name || receipt.BaseVersion != *cmd.BaseVersion ||
 			(cmd.Color != nil && receipt.Color != *cmd.Color) ||
-			(cmd.Archived != nil && receipt.Archived != *cmd.Archived) {
+			(cmd.Archived != nil && receipt.Archived != *cmd.Archived) ||
+			(cmd.FolderPresent && !sameOptionalString(receipt.FolderID, cmd.FolderID)) ||
+			(cmd.Sort != nil && receipt.SortOrder != *cmd.Sort) {
 			return result, errProjectMutationReused
 		}
 		result.Revision = receipt.Revision
 		color := receipt.Color
 		archived := receipt.Archived
-		if color == "" {
+		folderID := receipt.FolderID
+		sortOrder := receipt.SortOrder
+
+		if color == "" || !receipt.MetadataStored {
 			var current store.Project
-			err := tx.Select("color", "archived").Where("workspace_id = ? AND id = ?", workspaceID, receipt.ProjectID).
+			err := tx.Select("color", "archived", "folder_id", "sort_order").
+				Where("workspace_id = ? AND id = ?", workspaceID, receipt.ProjectID).
 				Take(&current).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return result, err
+			}
 			if err == nil {
-				color = current.Color
-				archived = current.Archived
+				if color == "" {
+					color = current.Color
+					archived = current.Archived
+				}
+				if !receipt.MetadataStored {
+					folderID = current.FolderID
+					sortOrder = current.SortOrder
+				}
 			}
 		}
 		if color == "" {
 			color = "#4772FA"
 		}
 		result.Project = projectNameSnapshot{
-			ID: receipt.ProjectID, Name: receipt.Name, Color: color, Archived: archived,
+			ID: receipt.ProjectID, Name: receipt.Name, Color: color, FolderID: folderID,
+			Sort: sortOrder, Archived: archived,
 			Version: receipt.Version, ModifiedAt: receipt.ModifiedAt,
 		}
 		return result, nil
@@ -196,11 +247,19 @@ func applyProjectWrite(tx *gorm.DB, workspaceID, actor string, cmd projectWriteR
 	}
 	receipt = store.ProjectWriteReceipt{
 		WorkspaceID: workspaceID, MutationKey: key, ProjectID: result.Project.ID, Name: result.Project.Name,
-		Color: result.Project.Color, Archived: result.Project.Archived,
+		Color: result.Project.Color, FolderID: result.Project.FolderID, SortOrder: result.Project.Sort,
+		Archived: result.Project.Archived, MetadataStored: true,
 		BaseVersion: *cmd.BaseVersion, ClientUpdatedAt: cmd.UpdatedAt,
 		Version: result.Project.Version, ModifiedAt: result.Project.ModifiedAt, Revision: result.Revision,
 	}
 	return result, tx.Create(&receipt).Error
+}
+
+func sameOptionalString(left, right *string) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
 }
 
 func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, cmd projectWriteRequest) (projectWriteResult, error) {
@@ -212,8 +271,6 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 		return result, err
 	}
 	if (missing && *cmd.BaseVersion != 0) || (!missing && (project.DeletedAt != nil || project.ID != cmd.ID)) {
-		// Create requires baseVersion 0; update of a missing/tombstoned project
-		// reports not-found rather than recreating it.
 		return result, gorm.ErrRecordNotFound
 	}
 	if !missing {
@@ -224,12 +281,18 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 	}
 	color := "#4772FA"
 	archived := false
+	var folderID *string
+	sortOrder := 0
+
 	if !missing {
 		color = project.Color
 		if color == "" {
 			color = "#4772FA"
 		}
 		archived = project.Archived
+		folderID = project.FolderID
+		sortOrder = project.SortOrder
+
 	}
 	if cmd.Color != nil {
 		color = *cmd.Color
@@ -237,7 +300,25 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 	if cmd.Archived != nil {
 		archived = *cmd.Archived
 	}
-	if !missing && cmd.Name == project.Name && color == project.Color && archived == project.Archived {
+	if cmd.FolderPresent {
+		folderID = cmd.FolderID
+		if folderID != nil {
+			var count int64
+			if err := tx.Model(&store.ProjectFolder{}).
+				Where("workspace_id = ? AND id = ? AND deleted_at IS NULL", workspace.ID, *folderID).
+				Count(&count).Error; err != nil {
+				return result, err
+			}
+			if count == 0 {
+				return result, fmt.Errorf("%w: project folder not found", errProjectValidation)
+			}
+		}
+	}
+	if cmd.Sort != nil {
+		sortOrder = *cmd.Sort
+	}
+	if !missing && cmd.Name == project.Name && color == project.Color && archived == project.Archived &&
+		sameOptionalString(folderID, project.FolderID) && sortOrder == project.SortOrder {
 		// Identical content is a no-op: no version bump and no sync change, so
 		// retries and redundant saves do not spam other devices.
 		return result, nil
@@ -245,7 +326,8 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	if missing {
 		project = store.Project{
-			WorkspaceID: workspace.ID, ID: cmd.ID, Name: cmd.Name, Color: color, Archived: archived,
+			WorkspaceID: workspace.ID, ID: cmd.ID, Name: cmd.Name, Color: color, FolderID: folderID,
+			SortOrder: sortOrder, Archived: archived,
 			Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
 		err = tx.Create(&project).Error
@@ -253,10 +335,13 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 		project.Name = cmd.Name
 		project.Color = color
 		project.Archived = archived
+		project.FolderID = folderID
+		project.SortOrder = sortOrder
 		project.Version++
 		project.UpdatedAt = now
 		err = tx.Model(&project).UpdateColumns(map[string]any{
 			"name": project.Name, "color": project.Color, "archived": project.Archived,
+			"folder_id": project.FolderID, "sort_order": project.SortOrder,
 			"version": project.Version, "updated_at": now,
 		}).Error
 	}

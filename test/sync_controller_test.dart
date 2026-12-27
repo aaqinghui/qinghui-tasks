@@ -1,7 +1,13 @@
+// Foreground sync lifecycle, queue isolation and conflict-dialog coverage.
+// Each provider container has an isolated database and a synthetic session.
+// The real HTTP path runs separately in tool/sync_smoke.dart.
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qinghui_tasks/design/qh_theme.dart';
+import 'package:qinghui_tasks/features/settings/sync_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/app/app_preferences.dart';
 import 'package:qinghui_tasks/application/agent_controller.dart';
@@ -143,6 +149,130 @@ class _FakeSyncClient extends QinghuiSyncClient {
   }
 }
 
+class _FolderClient extends _FakeSyncClient {
+  bool enabled = false;
+  bool unavailable = false;
+  int? failFolder;
+  int? failProject;
+  bool replayLegacyReceipt = false;
+  final calls = <String>[];
+  final folderKeys = <String>[];
+  final folderBodies = <Map<String, dynamic>>[];
+  final writes = <Map<String, Object?>>[];
+  @override
+  Future<SyncMetadataSnapshot> fetchMetadata({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+  }) async {
+    if (unavailable) throw const SyncApiException('not found', statusCode: 404);
+    return SyncMetadataSnapshot(
+      revision: 0,
+      categoryWrites: false,
+      raw: {
+        if (enabled) 'capabilities': ['project-folder-sync'],
+      },
+    );
+  }
+
+  @override
+  Future<SyncPushResult> upsertOrganizer({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String kind,
+    required String documentId,
+    required int baseVersion,
+    required String mutationId,
+    required Map<String, dynamic> data,
+  }) async {
+    calls.add(kind);
+    folderKeys.add(mutationId);
+    folderBodies.add(data);
+    final entity = {
+      'kind': kind,
+      'id': documentId,
+      'version': baseVersion + 1,
+      'data': data,
+    };
+    if (failFolder == 409) {
+      throw SyncConflictException(
+        revision: 1,
+        conflicts: [
+          {
+            'serverEntity': {
+              ...entity,
+              'data': {'name': '远端版本'},
+            },
+          },
+        ],
+      );
+    }
+    if (failFolder != null) {
+      throw SyncApiException('文件夹写入失败', statusCode: failFolder);
+    }
+    return SyncPushResult(
+      revision: 1,
+      accepted: [mutationId],
+      duplicates: const [],
+      entity: entity,
+    );
+  }
+
+  SyncPushResult _write(Map<String, Object?> mutation) {
+    calls.add('project');
+    writes.add({...mutation});
+    final entity = {
+      ...mutation,
+      'version': (mutation['baseVersion'] as int) + 1,
+    };
+    if (failProject == 503) {
+      throw const SyncApiException('响应丢失', statusCode: 503);
+    }
+    if (replayLegacyReceipt && mutation.containsKey('folderId')) {
+      throw const SyncApiException(
+        '旧回执未包含归属',
+        statusCode: 409,
+        code: 'MUTATION_REUSED',
+      );
+    }
+    if (failProject == 409) {
+      throw SyncConflictException(
+        revision: 1,
+        conflicts: [
+          {'serverEntity': entity},
+        ],
+      );
+    }
+    if (failProject == 400 && mutation.containsKey('folderId')) {
+      throw const SyncApiException('无效归属', statusCode: 400);
+    }
+    return SyncPushResult(
+      revision: 1,
+      accepted: [mutation['mutationId'] as String],
+      duplicates: const [],
+      entity: entity,
+    );
+  }
+
+  @override
+  Future<SyncPushResult> createProject({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int baseRevision,
+    required Map<String, Object?> mutation,
+  }) async => _write(mutation);
+  @override
+  Future<SyncPushResult> updateProject({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required int baseRevision,
+    required Map<String, Object?> mutation,
+  }) async => _write(mutation);
+}
+
 Future<ProviderContainer> _container(
   _FakeSyncClient client,
   QhDatabase database,
@@ -168,6 +298,218 @@ Future<ProviderContainer> _container(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<(TaskRepository, _FolderClient, ProviderContainer)>
+  setupFolders() async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final client = _FolderClient();
+    final container = await _container(client, db, preferences);
+    return (TaskRepository(db), client, container);
+  }
+
+  test(
+    'lost legacy create receipt replays after a server upgrade without losing the move',
+    () async {
+      final (repo, client, container) = await setupFolders();
+      final sync = container.read(syncControllerProvider.notifier);
+      final f = repo.saveProjectFolder(name: '离线文件夹');
+      final p = repo.createProject(name: '已提交', folderId: f.id);
+      client.failProject = 503;
+      await sync.syncNow();
+      expect(repo.pendingProjectMutations(), hasLength(1));
+      final original = client.writes.single;
+      client.failProject = null;
+      client.enabled = true;
+      client.replayLegacyReceipt = true;
+      await sync.syncNow();
+      expect(client.writes.last, original);
+      expect(repo.pendingProjectMutations(), isEmpty);
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isTrue,
+      );
+      client.replayLegacyReceipt = false;
+      await sync.syncNow();
+      expect(client.writes.last['baseVersion'], 1);
+      expect(client.writes.last['folderId'], f.id);
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isFalse,
+      );
+    },
+  );
+  test(
+    'a placement queued before its target was deleted cannot strand later changes',
+    () async {
+      final (repo, client, container) = await setupFolders();
+      client.enabled = true;
+      final sync = container.read(syncControllerProvider.notifier);
+      final f = repo.saveProjectFolder(name: '移动目标');
+      final p = repo.createProject(name: '列表');
+      await sync.syncNow();
+      repo.updateProject(id: p.id, folderId: f.id);
+      repo.prepareProjectPlacements();
+      repo.applyRemoteOrganizerEntity({
+        'id': f.id,
+        'kind': 'projectFolder',
+        'version': 2,
+        'data': {'name': '移动目标', 'deleted': true},
+      });
+      client.failProject = 400;
+      await sync.syncNow();
+      expect(repo.pendingProjectMutations(), isEmpty);
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isFalse,
+      );
+      expect(client.writes.last.containsKey('folderId'), isFalse);
+    },
+  );
+  testWidgets(
+    'folder conflict shows both names and cancel preserves the pending choice',
+    (tester) async {
+      final (repo, client, container) = await setupFolders();
+      client.enabled = true;
+      client.failFolder = 409;
+      final f = repo.saveProjectFolder(name: '本机版本');
+      await container.read(syncControllerProvider.notifier).syncNow();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: QhTheme.light(), home: const SyncPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tile = find.text('文件夹：本机版本');
+      await tester.scrollUntilVisible(tile, 150);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.text('服务端：远端版本'), findsOneWidget);
+      expect(find.text('本地：文件夹 · 本机版本'), findsOneWidget);
+      expect(find.text('保留本地'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(repo.listConflicts(), hasLength(1));
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('采用服务端'));
+      await tester.pumpAndSettle();
+      expect(repo.findProjectFolder(f.id)!.name, '远端版本');
+      expect(repo.listConflicts(), isEmpty);
+    },
+  );
+  test(
+    'legacy server strips placement then upgrades once, metadata 404 resets capability',
+    () async {
+      final (repo, client, container) = await setupFolders();
+      final sync = container.read(syncControllerProvider.notifier);
+      final f = repo.saveProjectFolder(name: 'A');
+      final p = repo.createProject(name: 'P', folderId: f.id);
+      repo.createTask(const TaskDraft(title: '其他任务'));
+      await sync.syncNow();
+      expect(client.calls, ['project']);
+      expect(client.writes.single.containsKey('folderId'), isFalse);
+      expect(client.writes.single.containsKey('sort'), isFalse);
+      expect(client.pushedTitles, contains('其他任务'));
+      expect(
+        container.read(syncControllerProvider).message,
+        contains('仅保存在本机'),
+      );
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isTrue,
+      );
+      client.enabled = true;
+      await sync.syncNow();
+      await sync.syncNow();
+      expect(client.calls, ['project', 'projectFolder', 'project']);
+      expect(client.writes.last['folderId'], f.id);
+      expect(client.writes.last['baseVersion'], 1);
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isFalse,
+      );
+      client.unavailable = true;
+      repo.saveProjectFolder(id: f.id, name: '暂存');
+      await sync.syncNow();
+      expect(client.folderKeys, hasLength(1));
+      expect(repo.pendingFolderMutations(), hasLength(1));
+    },
+  );
+
+  test(
+    'timeout freezes first write and a later edit gets its own ID',
+    () async {
+      final (repo, client, container) = await setupFolders();
+      final sync = container.read(syncControllerProvider.notifier);
+      client.enabled = true;
+      client.failFolder = 503;
+      final f = repo.saveProjectFolder(name: '初始');
+      await sync.syncNow();
+      expect(client.folderKeys, hasLength(1));
+      repo.saveProjectFolder(id: f.id, name: '后续');
+      client.failFolder = null;
+      await sync.syncNow();
+      expect(client.folderKeys, hasLength(3));
+      expect(client.folderKeys[0], client.folderKeys[1]);
+      expect(client.folderBodies[0], client.folderBodies[1]);
+      expect(client.folderKeys[2], isNot(client.folderKeys[0]));
+      expect(repo.findProjectFolder(f.id)!.name, '后续');
+      expect(repo.pendingFolderMutations(), isEmpty);
+    },
+  );
+  test(
+    'folder validation, project fallback and conflicts do not block tasks',
+    () async {
+      final (repo, client, container) = await setupFolders();
+      final sync = container.read(syncControllerProvider.notifier);
+      client.enabled = true;
+      client.failFolder = 400;
+      final f = repo.saveProjectFolder(name: 'A');
+      final p = repo.createProject(name: 'P', folderId: f.id);
+      repo.createTask(const TaskDraft(title: '正常任务'));
+      await sync.syncNow();
+      expect(client.calls, ['projectFolder', 'project']);
+      expect(client.writes.first['folderId'], isNull);
+      expect(client.pushedTitles, contains('正常任务'));
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isTrue,
+      );
+      client.failFolder = null;
+      await sync.syncNow();
+      expect(client.writes.last['folderId'], f.id);
+      client.failProject = 400;
+      repo.updateProject(id: p.id, name: '改名', folderId: '');
+      await sync.syncNow();
+      expect(client.writes.last.containsKey('folderId'), isFalse);
+      expect(
+        repo.listProjects().singleWhere((e) => e.id == p.id).folderDirty,
+        isTrue,
+      );
+      client.failFolder = 409;
+      client.failProject = 409;
+      repo.saveProjectFolder(id: f.id, name: '冲突');
+      repo.createTask(const TaskDraft(title: '另一个任务'));
+      await sync.syncNow();
+      expect(client.pushedTitles, contains('另一个任务'));
+      expect(
+        repo.listConflicts().map((c) => c.entityType),
+        unorderedEquals(['projectFolder', 'project']),
+      );
+      expect(container.read(syncControllerProvider).error, isEmpty);
+      await sync.resolveConflictWithServer(
+        repo
+            .listConflicts()
+            .firstWhere((c) => c.entityType == 'projectFolder')
+            .id,
+      );
+      expect(repo.findProjectFolder(f.id)!.name, '远端版本');
+    },
+  );
 
   test(
     'one rejected task is isolated without blocking later mutations',

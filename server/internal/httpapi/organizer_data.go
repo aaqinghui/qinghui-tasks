@@ -62,6 +62,15 @@ type organizerTag struct {
 	Deleted   bool   `json:"deleted,omitempty"`
 }
 
+type organizerProjectFolder struct {
+	Name      string  `json:"name"`
+	Icon      string  `json:"icon"`
+	ParentID  *string `json:"parentId"`
+	Sort      int     `json:"sort"`
+	Collapsed bool    `json:"collapsed"`
+	Deleted   bool    `json:"deleted"`
+}
+
 var organizerColorPattern = regexp.MustCompile("^(#[a-fA-F0-9]{6}|#[a-fA-F0-9]{8})$")
 
 func validOrganizerID(id string) bool {
@@ -160,6 +169,26 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 			keys[item.Key] = true
 		}
 		return json.Marshal(data)
+	case "projectFolder":
+		var data organizerProjectFolder
+		if strictJSON(raw, &data) != nil {
+			return nil, fmt.Errorf("Invalid project folder")
+		}
+		data.Name = strings.TrimSpace(data.Name)
+		if !validProjectText(data.Name, 120) || utf8.RuneCountInString(data.Icon) > 16 || data.Sort < 0 {
+			return nil, fmt.Errorf("Invalid project folder")
+		}
+		if data.ParentID != nil {
+			parentID := strings.TrimSpace(*data.ParentID)
+			if parentID == "" {
+				data.ParentID = nil
+			} else if !validOrganizerID(parentID) {
+				return nil, fmt.Errorf("Invalid project folder parent")
+			} else {
+				data.ParentID = &parentID
+			}
+		}
+		return json.Marshal(data)
 	case "tag":
 		var data organizerTag
 		if strictJSON(raw, &data) != nil {
@@ -173,6 +202,40 @@ func normalizeOrganizerData(kind, id string, raw json.RawMessage) (json.RawMessa
 	default:
 		return nil, fmt.Errorf("Unsupported organizer kind")
 	}
+}
+
+func validateProjectFolderHierarchy(tx *gorm.DB, workspace, id string, raw json.RawMessage) error {
+	var data organizerProjectFolder
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return err
+	}
+	if data.ParentID == nil || data.Deleted {
+		return nil
+	}
+	visited := map[string]bool{id: true}
+	current := strings.TrimSpace(*data.ParentID)
+	for current != "" {
+		if visited[current] {
+			return fmt.Errorf("%w: project folder hierarchy contains a cycle", errFolderValidation)
+		}
+		visited[current] = true
+		var parent store.ProjectFolder
+		err := tx.Take(&parent, "workspace_id = ? AND id = ?", workspace, current).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: project folder parent not found", errFolderValidation)
+		}
+		if err != nil {
+			return err
+		}
+		if parent.DeletedAt != nil {
+			return fmt.Errorf("%w: project folder parent is deleted", errFolderValidation)
+		}
+		if parent.ParentID == nil {
+			break
+		}
+		current = strings.TrimSpace(*parent.ParentID)
+	}
+	return nil
 }
 
 func activeOrganizerProject(tx *gorm.DB, workspace, id string) error {
