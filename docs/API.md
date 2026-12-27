@@ -208,15 +208,27 @@ mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤�
 
 ### 元数据
 
-| 方法 | 路径 |
-| --- | --- |
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
 | GET | `/metadata` | 读取项目、分类、文件夹、看板列和筛选器 |
 | POST | `/filters/sync` | 按 `updatedAt`/`version` 合并命名筛选器，返回 tombstone 状态 |
 | POST | `/projects` | 用客户端稳定 ID 创建个人清单，可无任务 |
-| PATCH | `/projects/{id}` | 按清单版本更新名称、颜色和归档状态 |
+| PATCH | `/projects/{id}` | 按版本更新名称、颜色、归档状态、文件夹归属和排序 |
+| PUT | `/organizer/projectFolder/{id}` | 建立、编辑、软删除或恢复文件夹 |
+| GET | `/organizer/changes` | 按游标拉取组织器变更和删除记录 |
 
-空清单创建和改名是 A4 服务端契约，客户端管理页在下一批接入。文件夹、分类、标签及看板列由
-`/metadata` 读取，命名筛选器沿用独立同步入口。旧端创建任务时仍可按 `projectId/tagIds/tagNames` 补齐项目及标签。
+#### 文件夹与清单归属
+
+当 `GET /v1/metadata` 的 `capabilities` 包含 `project-folder-sync` 时，客户端可以同步文件夹。写入和增量读取带上 `X-Qinghui-Capabilities: project-folder-sync`。没有该声明的客户端读取增量时不会收到文件夹实体，直接写文件夹返回 400。所有读写都使用当前会话的工作区。
+
+```json
+{"mutationId":"folder-create-001","baseVersion":0,"updatedAt":1790000000000,"updatedBy":"device-A","data":{"name":"工作","icon":"📂","parentId":null,"sort":10,"collapsed":false,"deleted":false}}
+```
+
+- 文件夹名称去除两端空白后允许 1–120 个字符，Flutter 创建上限 80。图标最多 16 个字符，排序为非负整数。父文件夹必须存在、有效且不能形成环。根目录使用 `null`。
+- 新建使用版本 0，后续使用最近确认的版本。成功返回 `revision` 和带 `kind/id/version/modifiedAt/data` 的 `entity`。重放同一命令返回首次结果，换内容复用键返回 409 `MUTATION_REUSED`，基版本过期返回 409 `CONFLICT` 和服务端实体。
+- 删除发送完整文档和 `deleted:true`。服务端在同一事务内把直接子文件夹和清单移至根目录，逐一推进版本、写入变更，不删除任务。元数据只列出活跃文件夹，删除依据为增量中的墓碑。
+- 创建或更新清单可带 `folderId` 和 `sort`。省略字段保留原值，`folderId:null` 或空字符串移回根目录。目标必须是本工作区的活跃文件夹。旧版服务端未声明能力时客户端省略这两个字段，本地保留归属并在升级后补传。
 
 #### 空清单的创建和改名
 
@@ -232,8 +244,8 @@ mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤�
 
 - 创建时提供 `id` 和基版本 0，成功返回 201。更新的 ID 在路径中，基版本必须等于当前正版本，成功返回 200。`name` 去首尾空白后为 1–120 个字符；`color` 可选，使用 `#RRGGBB` 或 `#RRGGBBAA`；`archived` 可选；ID 为 1–64 个字符，不含斜杠、控制字符或单独的路径点段。`mutationId` 为 8–128 字节。设备来源可通过 `updatedBy` 或 `X-Device-Id` 指定。
 - 省略 `color` 或 `archived` 的旧客户端保持服务端当前值；新建时分别默认 `#4772FA` 和 `false`。
-- 两种回执均为 `{"revision":7,"project":{"id":"list_123","name":"阅读计划","color":"#654321","archived":true,"version":2,"modifiedAt":1790000001000}}`，其中 `modifiedAt` 来自服务端。相同工作区、相同幂等键和同一操作意图返回首次状态码与回执；复用键更换目标、名称、颜色、归档状态或基版本返回 409 `MUTATION_REUSED`。
-- 同 ID 再创建或旧版本更新返回 409 `CONFLICT`，附当前清单快照。名称、颜色和归档状态都相同且基版本正确时保留版本与 revision。普通清单缺失或已删除返回 404 `NOT_FOUND`，收集箱 `inbox` 保留系统名称。
+- 两种回执均为 `{"revision":7,"project":{"id":"list_123","name":"阅读计划","color":"#654321","archived":true,"folderId":null,"sort":0,"version":2,"modifiedAt":1790000001000}}`，其中 `modifiedAt` 来自服务端。相同工作区、相同幂等键和同一操作意图返回首次状态码与回执；复用键更换目标、名称、颜色、归档状态或基版本返回 409 `MUTATION_REUSED`。
+- 同 ID 再创建或旧版本更新返回 409 `CONFLICT`，附当前清单快照。名称、颜色、归档状态、文件夹归属和排序都相同且基版本正确时保留版本与 revision。普通清单缺失或已删除返回 404 `NOT_FOUND`，收集箱 `inbox` 保留系统名称。
 - 有效写入在同一事务更新清单、工作区 revision、变更日志及回执。空清单出现在 `GET /metadata` 的 `projects`。新客户端可在 `POST /sync/pull` 传 `"includeProjects":true`，按同一游标收到 `entityType:"project"`、`operation:"upsert"` 的完整展示快照。旧同步快照缺少颜色或归档字段时，服务端以当前清单值补齐。默认拉取沿用旧端任务流。首次从旧版升级应先获取元数据快照，再以其 revision 接续清单变更；保留原有任务拉取进度。
 
 ### 查询

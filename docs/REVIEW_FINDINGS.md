@@ -415,7 +415,7 @@ P0 和一组同步协议、提醒、过期判定与行为契约缺口，已追�
   旧服务端路由表。
 - 期望：不再虚构不存在的上传协议；本地文件夹 CRUD 保持可用，元数据拉取按旧端合并远端
   文件夹且保留本地独有文件夹；在状态文档与验收表中明确这一服务端能力边界。
-- 状态：已关闭：第二轮集中修复及后续收口回归已覆盖（主机门禁与 87 项行为向量见 `docs/MIGRATION_STATUS.md` 与 `A-HOST-01`）；当前分支未做设备复验。
+- 状态：已实现[文件夹同步](SYNC_INTEGRATION.md#flutter-文件夹同步)。历史问题以上述旧版行为为基线。服务端通过 `project-folder-sync` 声明写入能力，Flutter 在服务端支持时补传，未升级时保留本机修改。证据见 `test/folder_sync_test.dart`、`server/internal/httpapi/folder_sync_test.go` 和 `tool/sync_smoke.dart`。
 
 ### R-P1-22 保留本地删除冲突时误生成 upsert
 

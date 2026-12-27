@@ -64,7 +64,7 @@ Future<void> _confirmDeleteFolder(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('删除文件夹？'),
-      content: Text('“${folder.name}”中的清单和子文件夹会移到上一级，任务不会被删除。'),
+      content: Text('“${folder.name}”中的清单和子文件夹会移到根目录，任务不会被删除。'),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),

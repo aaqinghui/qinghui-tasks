@@ -38,7 +38,7 @@ extension _TaskSyncOutbox on TaskRepository {
     return _db
         .select('''
           SELECT o.* FROM organizer_outbox o
-          WHERE o.state = 'pending'
+          WHERE o.state = 'pending' AND o.kind!='projectFolder'
             AND NOT EXISTS (
               SELECT 1 FROM sync_conflicts c
               WHERE c.entity_type = o.kind AND c.entity_id = o.document_id
@@ -214,7 +214,11 @@ extension _TaskSyncOutbox on TaskRepository {
           "SELECT 1 FROM organizer_outbox WHERE kind = ? AND document_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
           [kind, documentId],
         ).isNotEmpty;
-        if (!pending) {
+        if (!pending && kind == 'projectFolder') {
+          _db.execute('UPDATE project_folders SET dirty=0 WHERE id=?', [
+            documentId,
+          ]);
+        } else if (!pending) {
           _db.execute(
             'UPDATE organizer_documents SET dirty = 0 WHERE kind = ? AND id = ?',
             [kind, documentId],
@@ -289,6 +293,13 @@ extension _TaskSyncOutbox on TaskRepository {
   void _applyRemoteOrganizerEntity(Map<String, dynamic> entity) {
     final kind = entity['kind'] as String?;
     final id = entity['id'] as String?;
+    if (kind == 'projectFolder') {
+      if (id == null || id.isEmpty || entity['data'] is! Map) {
+        throw const TaskValidationException('文件夹增量数据不完整');
+      }
+      _applyFolderEntity(entity);
+      return;
+    }
     if (kind == null ||
         id == null ||
         !TaskRepository.organizerSyncKinds.contains(kind) ||

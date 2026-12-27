@@ -8,6 +8,7 @@ extension _TaskSyncExchange on TaskRepository {
     List<Map<String, dynamic>> changes,
     int revision, {
     String deviceId = '',
+    bool folderSyncEnabled = false,
   }) {
     _database.transaction(() {
       for (final change in changes) {
@@ -18,11 +19,10 @@ extension _TaskSyncExchange on TaskRepository {
           final projectId =
               project['id'] as String? ?? change['entityId'] as String?;
           if (projectId == null) continue;
-          final pending = _db.select(
-            "SELECT 1 FROM project_outbox WHERE project_id = ? AND state IN ('pending', 'conflict') LIMIT 1",
-            [projectId],
-          ).isNotEmpty;
-          if (!pending) _applyRemoteProject(projectId, project);
+          _applyRemoteProjectMetadata({
+            ...project,
+            'id': projectId,
+          }, folderSyncEnabled);
           continue;
         }
         if (change['entityType'] != 'task') continue;

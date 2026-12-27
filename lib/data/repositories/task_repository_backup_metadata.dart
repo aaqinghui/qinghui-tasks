@@ -15,7 +15,7 @@ extension _TaskBackupMetadata on TaskRepository {
     final mutationId = _uuid.v4();
     _database.transaction(() {
       _db.execute(
-        'UPDATE projects SET dirty = 1, updated_at = ?, version = 1 WHERE id = ?',
+        "UPDATE projects SET dirty = 1, folder_dirty=CASE WHEN folder_id='' THEN 0 ELSE 1 END, updated_at = ?, version = 1 WHERE id = ?",
         [now, project.id],
       );
       _db.execute(
@@ -32,6 +32,8 @@ extension _TaskBackupMetadata on TaskRepository {
             'name': project.name,
             'color': project.color,
             'archived': project.archived,
+            'folderId': project.folderId.isEmpty ? null : project.folderId,
+            'sort': project.sortOrder,
             'mutationId': mutationId,
             'baseVersion': 0,
             'updatedAt': now,

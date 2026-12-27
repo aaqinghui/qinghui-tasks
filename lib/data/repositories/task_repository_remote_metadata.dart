@@ -6,11 +6,20 @@ part of 'task_repository.dart';
 extension _TaskRemoteMetadata on TaskRepository {
   void _implApplyRemoteMetadata(Map<String, dynamic> metadata) {
     _database.transaction(() {
+      final folders = metadata['folders'];
+      if (folders is List) {
+        for (final raw in folders.whereType<Map>()) {
+          _applyRemoteFolder(Map<String, dynamic>.from(raw));
+        }
+      }
+      final capabilities = metadata['capabilities'];
+      final enabled =
+          capabilities is List && capabilities.contains('project-folder-sync');
       final projects = metadata['projects'];
       if (projects is List) {
         for (final raw in projects.whereType<Map>()) {
           final project = Map<String, dynamic>.from(raw);
-          _applyRemoteProjectMetadata(project);
+          _applyRemoteProjectMetadata(project, enabled);
           final tags = project['tags'];
           if (tags is List) {
             for (final tagRaw in tags.whereType<Map>()) {
@@ -32,12 +41,6 @@ extension _TaskRemoteMetadata on TaskRepository {
       if (tombstones is List) {
         for (final raw in tombstones.whereType<Map>()) {
           _applyRemoteCategory(Map<String, dynamic>.from(raw), deleted: true);
-        }
-      }
-      final folders = metadata['folders'];
-      if (folders is List) {
-        for (final raw in folders.whereType<Map>()) {
-          _applyRemoteFolder(Map<String, dynamic>.from(raw));
         }
       }
       final filters = metadata['filters'];
@@ -64,7 +67,7 @@ extension _TaskRemoteMetadata on TaskRepository {
     });
   }
 
-  void _applyRemoteProjectMetadata(Map<String, dynamic> entity) {
+  void _applyRemoteProjectMetadata(Map<String, dynamic> entity, bool enabled) {
     final id = entity['id'] as String? ?? '';
     final name = (entity['name'] as String? ?? '').trim();
     if (id.isEmpty || name.isEmpty) return;
@@ -85,10 +88,11 @@ extension _TaskRemoteMetadata on TaskRepository {
         : 1;
     final color = _normalizedColor(entity['color'] as String?, '#4772FA');
     final archived = entity['archived'] == true;
-    final remoteFolder = entity['folderId'] is String
+    final remoteFolder = enabled && entity['folderId'] is String
         ? entity['folderId'] as String
         : '';
-    final remoteSort = entity['sort'] is num
+    final remoteSort =
+        enabled && entity.containsKey('folderId') && entity['sort'] is num
         ? (entity['sort'] as num).toInt()
         : null;
     if (existingRows.isEmpty) {
@@ -121,13 +125,34 @@ extension _TaskRemoteMetadata on TaskRepository {
       return;
     }
     final row = existingRows.single;
-    final localUpdatedAt = row['updated_at'] as int? ?? 0;
-    final localVersion = row['version'] as int? ?? 0;
-    if (localUpdatedAt > remoteModifiedAt ||
-        (localUpdatedAt == remoteModifiedAt && localVersion > remoteVersion)) {
-      return;
+    final localVersion = row['version'] as int;
+    if (remoteVersion < localVersion) return;
+    final hasPlacement = enabled && entity.containsKey('folderId');
+    final dirty = row['folder_dirty'] == 1;
+    if (dirty && hasPlacement && remoteVersion > localVersion) {
+      if (remoteFolder != row['folder_id']) {
+        // Offline placement has no project mutation yet. Quarantine the
+        // competing snapshot before preparing a write at the newer version.
+        _db.execute(
+          '''INSERT INTO sync_conflicts(entity_type,entity_id,mutation_id,local_version,server_json,created_at)
+          VALUES('project',?,'',?,?,?) ON CONFLICT(entity_type,entity_id,mutation_id)
+          DO UPDATE SET server_json=excluded.server_json''',
+          [
+            id,
+            localVersion,
+            jsonEncode(entity),
+            _clock().toUtc().millisecondsSinceEpoch,
+          ],
+        );
+        return;
+      }
+      _db.execute(
+        "DELETE FROM sync_conflicts WHERE entity_type='project' AND entity_id=? AND mutation_id=''",
+        [id],
+      );
+      _db.execute('UPDATE projects SET folder_dirty=0 WHERE id=?', [id]);
     }
-    final keepFolder = (row['folder_dirty'] as int? ?? 0) == 1;
+    final keepFolder = !hasPlacement || dirty;
     _db.execute(
       '''
       UPDATE projects
@@ -279,29 +304,48 @@ extension _TaskRemoteMetadata on TaskRepository {
     );
   }
 
-  void _applyRemoteFolder(Map<String, dynamic> entity) {
+  void _applyRemoteFolder(Map<String, dynamic> entity, {bool force = false}) {
     final id = entity['id'] as String? ?? '';
     final name = (entity['name'] as String? ?? '').trim();
     if (id.isEmpty || name.isEmpty) return;
-    final existing = findProjectFolder(id, includeDeleted: true);
+    final existing = _db.select(
+      'SELECT version,dirty FROM project_folders WHERE id=?',
+      [id],
+    ).firstOrNull;
+    if (!force &&
+        _db.select(
+          "SELECT 1 FROM organizer_outbox WHERE kind='projectFolder' AND document_id=? AND state!='done' LIMIT 1",
+          [id],
+        ).isNotEmpty) {
+      return;
+    }
     final remoteVersion = entity['version'] is num
         ? (entity['version'] as num).toInt()
         : 1;
     final remoteUpdatedAt = entity['modifiedAt'] is num
         ? (entity['modifiedAt'] as num).toInt()
         : _clock().toUtc().millisecondsSinceEpoch;
-    if (existing != null &&
-        (existing.updatedAt > remoteUpdatedAt ||
-            (existing.updatedAt == remoteUpdatedAt &&
-                existing.version > remoteVersion))) {
+    if (!force &&
+        existing != null &&
+        (existing['dirty'] == 1 ||
+            (existing['version'] as int) > remoteVersion)) {
       return;
+    }
+    final deleted = entity['deleted'] == true;
+    var parent = entity['parentId'] as String? ?? '';
+    if (parent.isNotEmpty &&
+        _db.select(
+          'SELECT 1 FROM project_folders WHERE id=? AND deleted_at IS NOT NULL AND dirty=0',
+          [parent],
+        ).isNotEmpty) {
+      parent = '';
     }
     _db.execute(
       '''
       INSERT INTO project_folders(
         id, parent_id, name, icon, sort_order, collapsed, version,
         updated_at, dirty, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
       ON CONFLICT(id) DO UPDATE SET
         parent_id = excluded.parent_id,
         name = excluded.name,
@@ -311,19 +355,21 @@ extension _TaskRemoteMetadata on TaskRepository {
         version = excluded.version,
         updated_at = excluded.updated_at,
         dirty = 0,
-        deleted_at = NULL
+        deleted_at = excluded.deleted_at
       ''',
       [
         id,
-        entity['parentId'] as String? ?? '',
+        parent,
         name,
         entity['icon'] as String? ?? '📂',
         entity['sort'] is num ? (entity['sort'] as num).toInt() : 0,
         entity['collapsed'] == true ? 1 : 0,
         remoteVersion,
         remoteUpdatedAt,
+        deleted ? remoteUpdatedAt : null,
       ],
     );
+    if (deleted) _detachFolder(id);
   }
 
   void _applyRemoteFilter(Map<String, dynamic> entity) {

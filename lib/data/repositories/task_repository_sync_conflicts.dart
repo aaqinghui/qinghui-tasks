@@ -1,4 +1,4 @@
-// Resolves existing sync conflicts under the shared transaction without changing conflict policy.
+// Resolves task, project and folder conflicts within the shared SQLite transaction.
 // Shares the repository connection, clock, and transaction owner.
 // Public calls still enter through TaskRepository; do not fork a second write path.
 part of 'task_repository.dart';
@@ -25,7 +25,7 @@ extension _TaskSyncConflicts on TaskRepository {
         .toList(growable: false);
   }
 
-  void _implResolveConflictWithServer(int conflictId) {
+  void _implResolveConflictWithServer(int conflictId, bool folderSyncEnabled) {
     _database.transaction(() {
       final rows = _db.select('SELECT * FROM sync_conflicts WHERE id = ?', [
         conflictId,
@@ -33,19 +33,12 @@ extension _TaskSyncConflicts on TaskRepository {
       if (rows.isEmpty) return;
       final row = rows.single;
       final entityId = row['entity_id'] as String;
+      if (row['entity_type'] == 'projectFolder') {
+        _resolveFolder(row, local: false);
+        return;
+      }
       if (row['entity_type'] == 'project') {
-        _db.execute(
-          "UPDATE project_outbox SET state = 'done' WHERE project_id = ? AND state IN ('pending', 'conflict')",
-          [entityId],
-        );
-        _db.execute(
-          "DELETE FROM sync_conflicts WHERE entity_type = 'project' AND entity_id = ?",
-          [entityId],
-        );
-        final server = jsonDecode(row['server_json'] as String);
-        if (server is Map) {
-          _applyRemoteProject(entityId, Map<String, dynamic>.from(server));
-        }
+        _resolveProject(row, local: false, placement: folderSyncEnabled);
         return;
       }
       if (row['entity_type'] == 'category' || row['entity_type'] == 'filter') {
@@ -137,7 +130,10 @@ extension _TaskSyncConflicts on TaskRepository {
     });
   }
 
-  void _implResolveConflictKeepingLocal(int conflictId) {
+  void _implResolveConflictKeepingLocal(
+    int conflictId,
+    bool folderSyncEnabled,
+  ) {
     _database.transaction(() {
       final rows = _db.select('SELECT * FROM sync_conflicts WHERE id = ?', [
         conflictId,
@@ -145,8 +141,13 @@ extension _TaskSyncConflicts on TaskRepository {
       if (rows.isEmpty) return;
       final row = rows.single;
       final entityId = row['entity_id'] as String;
+      if (row['entity_type'] == 'projectFolder') {
+        _resolveFolder(row, local: true);
+        return;
+      }
       if (row['entity_type'] == 'project') {
-        throw StateError('项目冲突只能采用服务端快照');
+        _resolveProject(row, local: true, placement: folderSyncEnabled);
+        return;
       }
       if (row['entity_type'] == 'category' || row['entity_type'] == 'filter') {
         final entityType = row['entity_type'] as String;

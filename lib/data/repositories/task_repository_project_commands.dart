@@ -1,4 +1,4 @@
-// Creates and edits projects without changing their synchronization boundary.
+// Queues project content and defers placement-only changes until capability discovery.
 // Shares the repository connection, clock, and transaction owner.
 // Public calls still enter through TaskRepository; do not fork a second write path.
 part of 'task_repository.dart';
@@ -77,6 +77,8 @@ extension _TaskProjectCommands on TaskRepository {
             'name': project.name,
             'color': project.color,
             'archived': false,
+            'folderId': project.folderId.isEmpty ? null : project.folderId,
+            'sort': project.sortOrder,
             'mutationId': mutationId,
             'baseVersion': 0,
             'updatedAt': now,
@@ -122,7 +124,9 @@ extension _TaskProjectCommands on TaskRepository {
     final nextArchived = archived ?? ((row['archived'] as int) == 1);
     final currentFolderId = row['folder_id'] as String? ?? '';
     final nextFolderId = folderId?.trim() ?? currentFolderId;
-    if (nextFolderId.isNotEmpty && findProjectFolder(nextFolderId) == null) {
+    if (nextFolderId.isNotEmpty &&
+        nextFolderId != currentFolderId &&
+        findProjectFolder(nextFolderId) == null) {
       throw const TaskValidationException('所选文件夹不存在');
     }
     final folderChanged = nextFolderId != currentFolderId;
@@ -145,8 +149,8 @@ extension _TaskProjectCommands on TaskRepository {
     if (!remoteContentChanged) {
       if (folderChanged) {
         _db.execute(
-          'UPDATE projects SET folder_id = ?, folder_dirty = 1 WHERE id = ?',
-          [nextFolderId, id],
+          'UPDATE projects SET folder_id = ?, folder_dirty = 1,updated_at=? WHERE id = ?',
+          [nextFolderId, now, id],
         );
       }
       return TaskProject(
@@ -158,7 +162,7 @@ extension _TaskProjectCommands on TaskRepository {
         archived: nextArchived,
         folderId: nextFolderId,
         version: baseVersion,
-        updatedAt: row['updated_at'] as int? ?? 0,
+        updatedAt: folderChanged ? now : row['updated_at'] as int? ?? 0,
         dirty: (row['dirty'] as int? ?? 0) == 1,
         folderDirty: nextFolderDirty,
       );
@@ -169,6 +173,8 @@ extension _TaskProjectCommands on TaskRepository {
       'name': normalizedName,
       'color': nextColor,
       'archived': nextArchived,
+      'folderId': nextFolderId.isEmpty ? null : nextFolderId,
+      'sort': row['sort_order'],
       'mutationId': mutationId,
       'baseVersion': baseVersion,
       'updatedAt': now,

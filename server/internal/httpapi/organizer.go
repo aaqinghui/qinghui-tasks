@@ -55,6 +55,10 @@ func (s *Server) writeOrganizer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if kind == "projectFolder" && !folderCapable(r) {
+		writeError(w, 400, "VALIDATION", "project-folder-sync capability is required")
+		return
+	}
 	var cmd organizerWrite
 	if strictJSON(raw, &cmd) != nil || cmd.BaseVersion == nil || *cmd.BaseVersion < 0 || cmd.UpdatedAt <= 0 ||
 		len(cmd.MutationID) < 8 || len(cmd.MutationID) > 128 || strings.IndexFunc(cmd.MutationID, unicode.IsControl) >= 0 || cmd.MutationID != strings.TrimSpace(cmd.MutationID) {
@@ -84,6 +88,8 @@ func (s *Server) writeOrganizer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]any{"error": map[string]string{"code": "CONFLICT", "message": "Organizer version is stale"}, "revision": result.Revision, "entity": result.Entity})
 	case errors.Is(err, errProjectMutationReused):
 		writeError(w, 409, "MUTATION_REUSED", "Use a new mutationId for a different edit")
+	case errors.Is(err, errFolderValidation):
+		writeError(w, 400, "VALIDATION", err.Error())
 	case errors.Is(err, errCategoryInUse):
 		writeError(w, http.StatusConflict, "CATEGORY_IN_USE", "Category still has tasks")
 	case errors.Is(err, errInvariant):
@@ -160,6 +166,11 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 			}
 		}
 	}
+	if kind == "projectFolder" {
+		if err := validateProjectFolderHierarchy(tx, workspaceID, id, data); err != nil {
+			return result, err
+		}
+	}
 	if !found || !sameJSON(current.Data, data) {
 		// Validation that needs task/project lookups only runs when the document
 		// actually changes, so replaying identical data stays cheap.
@@ -185,6 +196,22 @@ func applyOrganizer(tx *gorm.DB, workspaceID, actor, kind, id string, cmd organi
 		change := &store.SyncChange{EntityType: kind, EntityID: id, EntityVersion: entity.Version, Operation: "upsert", PayloadJSON: serialized, ActorID: actor, DeviceID: cmd.UpdatedBy}
 		if err = appendSyncChange(tx, &workspace, change); err != nil {
 			return result, err
+		}
+		if kind == "projectFolder" {
+			var next, previous organizerProjectFolder
+			if err := json.Unmarshal(data, &next); err != nil {
+				return result, err
+			}
+			if found {
+				if err := json.Unmarshal(current.Data, &previous); err != nil {
+					return result, err
+				}
+			}
+			if next.Deleted && !previous.Deleted {
+				if err := detachFolderChildren(tx, &workspace, id, actor, cmd.UpdatedBy, now); err != nil {
+					return result, err
+				}
+			}
 		}
 		result = organizerResult{Revision: workspace.Revision, Entity: entity}
 	}
@@ -221,6 +248,17 @@ func loadOrganizer(tx *gorm.DB, workspace, kind, id string) (organizerEntity, er
 			ProjectID: tag.ProjectID, Name: tag.Name, Color: tag.Color, Deleted: tag.DeletedAt != nil,
 		})
 		return organizerEntity{Kind: kind, ID: publicTagID(tag), Version: tag.Version, ModifiedAt: millis(tag.UpdatedAt), Data: data}, err
+	}
+	if kind == "projectFolder" {
+		var row store.ProjectFolder
+		if err := tx.Take(&row, "workspace_id = ? AND id = ?", workspace, id).Error; err != nil {
+			return entity, err
+		}
+		data, err := json.Marshal(organizerProjectFolder{
+			Name: row.Name, Icon: row.Icon, ParentID: row.ParentID, Sort: row.SortOrder,
+			Collapsed: row.Collapsed, Deleted: row.DeletedAt != nil,
+		})
+		return organizerEntity{Kind: kind, ID: id, Version: row.Version, ModifiedAt: millis(row.UpdatedAt), Data: data}, err
 	}
 	var row store.OrganizerDocument
 	if err := tx.Where("workspace_id = ? AND kind = ? AND id = ?", workspace, kind, id).Take(&row).Error; err != nil {
@@ -295,6 +333,30 @@ func saveOrganizer(tx *gorm.DB, workspace string, entity organizerEntity, found 
 			"name": data.Name, "color": data.Color, "version": entity.Version, "updated_at": now, "deleted_at": deletedAt,
 		}).Error
 	}
+	if entity.Kind == "projectFolder" {
+		var data organizerProjectFolder
+		if err := json.Unmarshal(entity.Data, &data); err != nil {
+			return err
+		}
+		var deletedAt *time.Time
+		if data.Deleted {
+			deletedAt = &now
+		}
+		if !found {
+			row := store.ProjectFolder{
+				WorkspaceID: workspace, ID: entity.ID, ParentID: data.ParentID, Name: data.Name,
+				Icon: data.Icon, SortOrder: data.Sort, Collapsed: data.Collapsed, Version: entity.Version,
+				CreatedAt: now, UpdatedAt: now, DeletedAt: deletedAt,
+			}
+			return tx.Create(&row).Error
+		}
+		return tx.Model(&store.ProjectFolder{}).Where("workspace_id = ? AND id = ?", workspace, entity.ID).
+			UpdateColumns(map[string]any{
+				"parent_id": data.ParentID, "name": data.Name, "icon": data.Icon,
+				"sort_order": data.Sort, "collapsed": data.Collapsed,
+				"version": entity.Version, "updated_at": now, "deleted_at": deletedAt,
+			}).Error
+	}
 	row := store.OrganizerDocument{WorkspaceID: workspace, Kind: entity.Kind, ID: entity.ID, Version: entity.Version, UpdatedAt: now}
 	row.Data = []byte(entity.Data)
 	if !found {
@@ -324,7 +386,11 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	workspace := principalFromContext(r.Context()).Workspace
 	var rows []store.SyncChange
-	if err := s.DB.Where("workspace_id = ? AND entity_type IN ? AND revision > ? AND revision <= ?", workspace.ID, []string{"project", "tag", "dayPlan", "listTemplate", "boardColumns"}, since, workspace.Revision).Order("revision").Limit(limit + 1).Find(&rows).Error; err != nil {
+	entityTypes := []string{"project", "tag", "dayPlan", "listTemplate", "boardColumns"}
+	if folderCapable(r) {
+		entityTypes = append(entityTypes, "projectFolder")
+	}
+	if err := s.DB.Where("workspace_id = ? AND entity_type IN ? AND revision > ? AND revision <= ?", workspace.ID, entityTypes, since, workspace.Revision).Order("revision").Limit(limit + 1).Find(&rows).Error; err != nil {
 		internalError(w, err)
 		return
 	}
@@ -348,13 +414,21 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 			_, hasArchived := fields["archived"]
 			// Older project change rows lack color/archived; backfill from the
 			// current row so clients never receive an incomplete snapshot.
-			if project.Color == "" || !hasArchived {
+			_, hasFolder := fields["folderId"]
+			_, hasSort := fields["sort"]
+			if project.Color == "" || !hasArchived || !hasFolder || !hasSort {
 				var current store.Project
-				err := s.DB.Select("id", "name", "color", "archived", "version", "updated_at").
+				err := s.DB.Select("id", "name", "color", "folder_id", "sort_order", "archived", "version", "updated_at").
 					Where("workspace_id = ? AND id = ?", workspace.ID, project.ID).Take(&current).Error
 				if err == nil {
 					if project.Color == "" {
 						project.Color = current.Color
+					}
+					if !hasFolder {
+						project.FolderID = current.FolderID
+					}
+					if !hasSort {
+						project.Sort = current.SortOrder
 					}
 					if !hasArchived {
 						project.Archived = current.Archived
@@ -368,7 +442,7 @@ func (s *Server) organizerChanges(w http.ResponseWriter, r *http.Request) {
 				project.Color = "#4772FA"
 			}
 			data, _ := json.Marshal(map[string]any{
-				"name": project.Name, "color": project.Color, "archived": project.Archived,
+				"name": project.Name, "color": project.Color, "archived": project.Archived, "folderId": project.FolderID, "sort": project.Sort,
 			})
 			entity = organizerEntity{Kind: "project", ID: project.ID, Version: project.Version, ModifiedAt: project.ModifiedAt, Data: data}
 		} else if err := json.Unmarshal(row.PayloadJSON, &entity); err != nil {

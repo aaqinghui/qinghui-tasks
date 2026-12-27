@@ -13,20 +13,33 @@ extension _TaskCatalogCommands on TaskRepository {
     bool? collapsed,
   }) {
     final normalized = name.trim();
-    if (normalized.isEmpty || normalized.runes.length > 80) {
+    if (normalized.isEmpty ||
+        normalized.runes.length > 80 ||
+        RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(normalized)) {
       throw const TaskValidationException('文件夹名称需为 1 到 80 个字符');
     }
     final normalizedIcon = icon.trim().isEmpty ? '📂' : icon.trim();
+    if (normalizedIcon.runes.length > 16 || (sortOrder ?? 0) < 0) {
+      throw const TaskValidationException('文件夹图标或排序无效');
+    }
     final existing = id == null ? null : findProjectFolder(id);
     final folderId = existing?.id ?? id ?? _uuid.v4();
     if (id != null && existing == null) {
       throw const TaskValidationException('文件夹不存在');
     }
-    final nextParent = parentId.trim();
+    final storedParent = existing == null
+        ? ''
+        : _folderRow(existing.id)['parent_id'] as String;
+    final nextParent =
+        parentId.trim().isEmpty &&
+            storedParent.isNotEmpty &&
+            findProjectFolder(storedParent) == null
+        ? storedParent
+        : parentId.trim();
     if (nextParent == folderId) {
       throw const TaskValidationException('文件夹不能包含自身');
     }
-    if (nextParent.isNotEmpty) {
+    if (nextParent.isNotEmpty && nextParent != storedParent) {
       final parent = findProjectFolder(nextParent);
       if (parent == null) {
         throw const TaskValidationException('上级文件夹不存在');
@@ -59,6 +72,14 @@ extension _TaskCatalogCommands on TaskRepository {
                     .single['value']
                 as int) +
             10;
+    if (existing != null &&
+        existing.name == normalized &&
+        existing.icon == normalizedIcon &&
+        storedParent == nextParent &&
+        existing.sortOrder == nextSort &&
+        (collapsed == null || collapsed == existing.collapsed)) {
+      return existing;
+    }
     final now = _clock().toUtc().millisecondsSinceEpoch;
     _db.execute(
       '''
@@ -88,6 +109,10 @@ extension _TaskCatalogCommands on TaskRepository {
         now,
       ],
     );
+    _queueFolder(
+      folderId,
+      existing == null || existing.dirty ? 0 : existing.version,
+    );
     return ProjectFolder(
       id: folderId,
       name: normalized,
@@ -105,28 +130,25 @@ extension _TaskCatalogCommands on TaskRepository {
     final existing = findProjectFolder(id);
     if (existing == null) return;
     _database.transaction(() {
+      final now = _clock().toUtc().millisecondsSinceEpoch;
       _db.execute(
-        "UPDATE project_folders SET parent_id = '' WHERE parent_id = ?",
-        [id],
+        'UPDATE project_folders SET deleted_at=?,updated_at=?,dirty=1,version=version+1 WHERE id=?',
+        [now, now, id],
       );
-      _db.execute(
-        "UPDATE projects SET folder_id = '', folder_dirty = 1 WHERE folder_id = ?",
-        [id],
-      );
-      _db.execute('DELETE FROM project_folders WHERE id = ?', [id]);
+      _queueFolder(id, existing.dirty ? 0 : existing.version);
     });
   }
 
   ProjectFolder _implToggleProjectFolderCollapsed(String id, bool collapsed) {
     final existing = findProjectFolder(id);
-    if (existing == null) {
-      throw const TaskValidationException('文件夹不存在');
-    }
+    if (existing == null) throw const TaskValidationException('文件夹不存在');
+    if (existing.collapsed == collapsed) return existing;
     _db.execute(
-      'UPDATE project_folders SET collapsed = ?, dirty = 1, updated_at = ? WHERE id = ?',
+      'UPDATE project_folders SET collapsed=?,dirty=1,updated_at=?,version=version+1 WHERE id=?',
       [collapsed ? 1 : 0, _clock().toUtc().millisecondsSinceEpoch, id],
     );
-    return existing.copyWith(collapsed: collapsed, dirty: true);
+    _queueFolder(id, existing.dirty ? 0 : existing.version);
+    return findProjectFolder(id)!;
   }
 
   TaskCategory _implCreateCategory({

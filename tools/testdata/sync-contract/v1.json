@@ -2063,6 +2063,302 @@
           ]
         }
       ]
+    },
+    {
+      "id": "10-folder-sync",
+      "title": "文件夹能力协商、归属与删除级联",
+      "steps": [
+        {
+          "id": "10.1",
+          "description": "保存文件夹测试起始游标",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "capture": {
+            "folderStart": "revision"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "arrayContains",
+              "path": "capabilities",
+              "value": "project-folder-sync"
+            }
+          ]
+        },
+        {
+          "id": "10.2",
+          "description": "旧端不能写入文件夹",
+          "method": "PUT",
+          "path": "/v1/organizer/projectFolder/folder-contract",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}"
+          },
+          "body": {
+            "mutationId": "folder-contract-create",
+            "baseVersion": 0,
+            "updatedAt": 1790000000000,
+            "data": {
+              "name": "工作"
+            }
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 400
+            }
+          ]
+        },
+        {
+          "id": "10.3",
+          "description": "设备 A 建立文件夹",
+          "method": "PUT",
+          "path": "/v1/organizer/projectFolder/folder-contract",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "body": {
+            "mutationId": "folder-contract-create",
+            "baseVersion": 0,
+            "updatedAt": 1790000000000,
+            "data": {
+              "name": "工作"
+            }
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "entity.version",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "10.4",
+          "description": "设备 A 创建带归属的清单",
+          "method": "POST",
+          "path": "/v1/projects",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "body": {
+            "id": "project-contract",
+            "mutationId": "project-contract-create",
+            "baseVersion": 0,
+            "updatedAt": 1790000000000,
+            "name": "阅读",
+            "folderId": "folder-contract",
+            "sort": 3
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 201
+            },
+            {
+              "type": "equals",
+              "path": "project.folderId",
+              "value": "folder-contract"
+            }
+          ]
+        },
+        {
+          "id": "10.5",
+          "description": "旧客户端只收到清单",
+          "method": "GET",
+          "path": "/v1/organizer/changes?since=${folderStart}",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 1
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.kind",
+              "value": "project"
+            }
+          ]
+        },
+        {
+          "id": "10.6",
+          "description": "设备 B 收到文件夹与清单归属",
+          "method": "GET",
+          "path": "/v1/organizer/changes?since=${folderStart}",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "capture": {
+            "folderBeforeDelete": "nextCursor"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 2
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.kind",
+              "value": "projectFolder"
+            },
+            {
+              "type": "equals",
+              "path": "changes[1].entity.data.folderId",
+              "value": "folder-contract"
+            }
+          ]
+        },
+        {
+          "id": "10.7",
+          "description": "设备 B 删除文件夹",
+          "method": "PUT",
+          "path": "/v1/organizer/projectFolder/folder-contract",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "body": {
+            "mutationId": "folder-contract-delete",
+            "baseVersion": 1,
+            "updatedAt": 1790000001000,
+            "data": {
+              "name": "工作",
+              "deleted": true
+            }
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "entity.data.deleted",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": "10.8",
+          "description": "设备 A 收到墓碑与清单回根",
+          "method": "GET",
+          "path": "/v1/organizer/changes?since=${folderBeforeDelete}",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "changes",
+              "value": 2
+            },
+            {
+              "type": "equals",
+              "path": "changes[0].entity.data.deleted",
+              "value": true
+            },
+            {
+              "type": "null",
+              "path": "changes[1].entity.data.folderId"
+            },
+            {
+              "type": "equals",
+              "path": "changes[1].entity.version",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": "10.9",
+          "description": "旧创建请求重放不会复活文件夹",
+          "method": "PUT",
+          "path": "/v1/organizer/projectFolder/folder-contract",
+          "auth": "tokenA",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceA}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "body": {
+            "mutationId": "folder-contract-create",
+            "baseVersion": 0,
+            "updatedAt": 1790000000000,
+            "data": {
+              "name": "工作"
+            }
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "equals",
+              "path": "entity.version",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "10.10",
+          "description": "两端元数据不再列出该文件夹",
+          "method": "GET",
+          "path": "/v1/metadata",
+          "auth": "tokenADeviceB",
+          "headers": {
+            "X-Device-Id": "${fixtures.deviceB}",
+            "X-Qinghui-Capabilities": "project-folder-sync"
+          },
+          "expect": [
+            {
+              "type": "status",
+              "value": 200
+            },
+            {
+              "type": "length",
+              "path": "folders",
+              "value": 0
+            }
+          ]
+        }
+      ]
     }
   ],
   "knownDeviations": [],
