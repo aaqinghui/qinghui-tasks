@@ -260,7 +260,7 @@ void main() {
       expect(alerts(), [day]);
       expect(open.tasks.map((t) => t.occurrenceDate), [day]);
       expect(open.weekDays.first.tasks.single.occurrenceDate, day);
-      expect(open.weekDays.skip(1).every((d) => d.totalCount == 0), isTrue);
+      expect(open.weekDays.map((d) => d.totalCount), [1, 0, 0, 0, 0]);
       repo.setOccurrenceCompleted(series.id, day, true);
       expect(snapshot().totalCount, 0);
       expect(snapshot().weekDays.every((d) => d.totalCount == 0), isTrue);
