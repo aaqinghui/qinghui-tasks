@@ -1,10 +1,11 @@
 // Pure task filtering shared by views, saved filters and agent queries.
-// Applies date scope, completion visibility, label/project/category matches
-// and archived-project exclusion consistently across pages.
+// Date windows operate on effective occurrences. Unbounded views keep one
+// row per series and do not expand recurring schedules.
 import '../models/organizer.dart';
 import '../models/task.dart';
 import 'local_date.dart';
 import 'recurrence.dart';
+import 'task_day_logic.dart';
 
 abstract final class TaskFilterProjector {
   static List<Task> project(
@@ -14,70 +15,62 @@ abstract final class TaskFilterProjector {
     Map<String, String> tagNames = const {},
     bool includeCancelled = false,
   }) {
-    final normalizedToday = dateOnly(today);
-    final result = <Task>[];
-    for (final task in tasks) {
-      if (!_matchesFields(task, criteria, tagNames: tagNames)) continue;
-      final scope = criteria.dateScope;
-      if (scope == TaskFilterDateScope.all) {
-        if (_includeTask(task, criteria, includeCancelled)) result.add(task);
-        continue;
-      }
-      if (scope == TaskFilterDateScope.noDate) {
-        if (task.dueDate == null &&
-            task.endDate == null &&
-            _includeTask(task, criteria, includeCancelled)) {
-          result.add(task);
-        }
-        continue;
-      }
-      final range = switch (scope) {
-        TaskFilterDateScope.today => (normalizedToday, normalizedToday),
-        TaskFilterDateScope.next7Days => (
-          normalizedToday,
-          addCalendarDays(normalizedToday, 6),
-        ),
-        TaskFilterDateScope.overdue => (
-          addCalendarDays(normalizedToday, -400),
-          addCalendarDays(normalizedToday, -1),
-        ),
-        TaskFilterDateScope.all ||
-        TaskFilterDateScope.noDate => (normalizedToday, normalizedToday),
-      };
-      if (!task.repeats) {
-        final start = task.dueDate ?? task.endDate;
-        if (start == null || !_includeTask(task, criteria, includeCancelled)) {
-          continue;
-        }
-        final first = dateOnly(start);
-        final rawEnd = task.endDate == null ? first : dateOnly(task.endDate!);
-        final last = rawEnd.isBefore(first) ? first : rawEnd;
-        if (!last.isBefore(range.$1) && !first.isAfter(range.$2)) {
-          result.add(task);
-        }
-        continue;
-      }
-      final projected = RecurrenceProjector.projectRange(
-        [task],
-        start: range.$1,
-        end: range.$2,
+    final day = dateOnly(today);
+    // An exception can change the list, tags, priority or category. Testing
+    // these on the parent first would discard a matching occurrence.
+    final candidates = switch (criteria.dateScope) {
+      TaskFilterDateScope.all => tasks,
+      TaskFilterDateScope.noDate => tasks.where(
+        (t) => t.dueDate == null && t.endDate == null,
+      ),
+      TaskFilterDateScope.today => RecurrenceProjector.projectRange(
+        tasks,
+        start: day,
+        end: day,
         maxPerTask: 500,
+      ),
+      TaskFilterDateScope.next7Days => upcoming(tasks, day),
+      TaskFilterDateScope.overdue => _overdue(tasks, day),
+    };
+    return [
+      for (final task in candidates)
+        if (_includeTask(task, criteria, includeCancelled) &&
+            _matchesFields(task, criteria, tagNames: tagNames))
+          task,
+    ];
+  }
+
+  /// Upcoming includes starts on the next seven local dates, excluding today.
+  /// Each caller controls whether completed or cancelled rows are visible.
+  static List<Task> upcoming(Iterable<Task> tasks, DateTime today) =>
+      RecurrenceProjector.projectRange(
+        tasks,
+        start: addCalendarDays(today, 1),
+        end: addCalendarDays(today, 7),
+        maxPerTask: 64,
+        occurrencesStartInRange: true,
       );
-      for (final occurrence in projected) {
-        if (!_includeTask(occurrence, criteria, includeCancelled)) continue;
-        if (scope == TaskFilterDateScope.overdue) {
-          final due = occurrence.dueDate ?? occurrence.endDate;
-          final end = occurrence.endDate ?? due;
-          if (due == null ||
-              end == null ||
-              !dateOnly(end).isBefore(normalizedToday)) {
-            continue;
-          }
-        }
-        result.add(occurrence);
+
+  static Iterable<Task> _overdue(Iterable<Task> tasks, DateTime today) sync* {
+    // Only expansion needs a lookback limit. A dated one-off remains overdue
+    // until closed, even if it started before the recurrence scan window.
+    final start = addCalendarDays(today, -TaskDayLogic.overdueLookbackDays);
+    final end = addCalendarDays(today, -1);
+    for (final task in tasks) {
+      if (!task.repeats) {
+        if (TaskDayLogic.isOverdue(task, today)) yield task;
+        continue;
+      }
+      // Saved filters list all matches. The Today page groups by series.
+      for (final occurrence in RecurrenceProjector.projectRange(
+        [task],
+        start: start,
+        end: end,
+        maxPerTask: TaskDayLogic.overdueMaxInstances,
+      )) {
+        if (TaskDayLogic.isOverdue(occurrence, today)) yield occurrence;
       }
     }
-    return result;
   }
 
   static bool _matchesFields(

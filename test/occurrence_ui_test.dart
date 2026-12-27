@@ -7,6 +7,7 @@ import 'package:qinghui_tasks/application/navigation_controller.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
@@ -47,6 +48,157 @@ Future<void> _openSeriesEditorFromAllTasks(
 }
 
 void main() {
+  Future<void> selectToday(WidgetTester tester, String title) async {
+    await tester.tap(find.text('安排今天'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(title).last);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(DatePickerDialog);
+    expect(dialog, findsOneWidget);
+    final ok = MaterialLocalizations.of(tester.element(dialog)).okButtonLabel;
+    await tester.tap(find.descendant(of: dialog, matching: find.text(ok)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'day plan selects the moved date and saves the original identity',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final repo = TaskRepository(db);
+      final today = dateOnly(DateTime.now());
+      final old = addCalendarDays(today, -1);
+      final series = repo.createTask(
+        TaskDraft(
+          title: '临时周会',
+          dueDate: old,
+          repeatKind: TaskRepeatKind.weekly,
+        ),
+      );
+      repo.setOccurrenceOverride(series.id, isoDate(old), {
+        'date': isoDate(today),
+        'title': '改期的周会',
+      });
+      await _pumpApp(tester, db);
+      expect(find.text('改期的周会'), findsOneWidget);
+      await selectToday(tester, series.title);
+      expect(find.text('原日期 ${isoDate(old)}'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('day-plan-save')));
+      await tester.pumpAndSettle();
+      final plan = repo.findOrganizerDocument('dayPlan', isoDate(today))!;
+      expect(plan.data['items'], [
+        {'taskId': series.id, 'occurrenceDate': isoDate(old)},
+      ]);
+      expect(find.text('改期的周会'), findsOneWidget);
+      await tester.tap(find.text('安排今天'));
+      await tester.pumpAndSettle();
+      expect(find.text('改期的周会'), findsOneWidget);
+      expect(find.text('任务不可用'), findsNothing);
+    },
+  );
+
+  testWidgets('day plan distinguishes two daily occurrences on one date', (
+    tester,
+  ) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final today = dateOnly(DateTime.now());
+    final old = addCalendarDays(today, -1);
+    final series = repo.createTask(
+      TaskDraft(title: '每天复习', dueDate: old, repeatKind: TaskRepeatKind.daily),
+    );
+    repo.setOccurrenceOverride(series.id, isoDate(old), {
+      'date': isoDate(today),
+      'title': '补昨天的课',
+    });
+    await _pumpApp(tester, db);
+    await selectToday(tester, series.title);
+    expect(find.text('原日期 ${isoDate(today)}'), findsOneWidget);
+    await tester.tap(find.text('原日期 ${isoDate(old)}'));
+    await tester.pumpAndSettle();
+    expect(find.text('补昨天的课'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('day-plan-save')));
+    await tester.pumpAndSettle();
+    expect(
+      repo.findOrganizerDocument('dayPlan', isoDate(today))!.data['items'],
+      [
+        {'taskId': series.id, 'occurrenceDate': isoDate(old)},
+      ],
+    );
+  });
+
+  testWidgets(
+    'saved priority and upcoming filters match the displayed instances',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final repo = TaskRepository(db);
+      final today = dateOnly(DateTime.now());
+      final series = repo.createTask(
+        TaskDraft(
+          title: '低优先级系列',
+          dueDate: today,
+          priority: TaskPriority.low,
+          repeatKind: TaskRepeatKind.daily,
+          repeatUntil: today,
+        ),
+      );
+      repo.setOccurrenceOverride(series.id, isoDate(today), {
+        'title': '本次高优先级',
+        'priority': 'high',
+      });
+      final high = repo.saveSavedFilter(
+        name: '高优先级例外',
+        criteria: const TaskFilterCriteria(
+          dateScope: TaskFilterDateScope.today,
+          priority: 'high',
+        ),
+      );
+      final future = repo.saveSavedFilter(
+        name: '下七日',
+        criteria: const TaskFilterCriteria(
+          dateScope: TaskFilterDateScope.next7Days,
+        ),
+      );
+      repo.createTask(
+        TaskDraft(
+          title: '今天开始的跨日事项',
+          dueDate: today,
+          endDate: addCalendarDays(today, 2),
+        ),
+      );
+      repo.createTask(
+        TaskDraft(title: '窗口末日', dueDate: addCalendarDays(today, 7)),
+      );
+      await _pumpApp(tester, db);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QinghuiApp)),
+      );
+      final nav = container.read(taskLocationProvider.notifier);
+      nav.select(TaskLocation.filter(high.id));
+      await tester.pumpAndSettle();
+      expect(find.text('本次高优先级'), findsOneWidget);
+      await tester.tap(find.byTooltip('打开清单导航'));
+      await tester.pumpAndSettle();
+      final row = find
+          .ancestor(of: find.text('未来 7 天'), matching: find.byType(InkWell))
+          .first;
+      expect(
+        find.descendant(of: row, matching: find.text('1')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('未来 7 天'));
+      await tester.pumpAndSettle();
+      expect(find.text('窗口末日'), findsOneWidget);
+      expect(find.text('今天开始的跨日事项'), findsNothing);
+      nav.select(TaskLocation.filter(future.id));
+      await tester.pumpAndSettle();
+      expect(find.text('窗口末日'), findsOneWidget);
+      expect(find.text('今天开始的跨日事项'), findsNothing);
+    },
+  );
+
   testWidgets(
     'task list opens instance actions and the series editor can restore a skipped date',
     (tester) async {

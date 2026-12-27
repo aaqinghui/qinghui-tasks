@@ -2,13 +2,34 @@
 
 ## 默认门禁
 
-`./scripts/check.sh` 会校验固定工具链、拉取并校验固定版本的 Pi 运行时包、检查设计令牌、
+`./scripts/check.sh` 会校验固定工具链，从 `tools/agent-runtime/` 本地源码构建并测试助手运行包，检查设计令牌、
 控制策略、交互规则与农历生成物、校验分平台验收表与注册表的精确覆盖、检查测试完整性
 （数量/断言/向量不得缩水、不得跳过）、检查格式和静态分析、运行全部主机测试，最后检查
 隐私路径、文件大小预算和注释约束。
 
 两份锁文件中的 hosted URL 统一为 `https://pub.dev`。使用镜像环境运行包命令后若看到
 `pub.flutter-io.cn` 差异，不要提交该噪声；`check.sh` 和 `check-ohos.sh` 会恢复锁文件。
+
+## 本地功能回归
+
+从用户实际入口创建一次，记录 taskId。重复实例再记录原始 occurrenceDate，改期后的显示日期可以不同。先打开日历再返回任务页修改，验证已经加载的列表也能刷新。用不同于完整标题的关键词搜索，避免把输入框本身误当成命中结果。
+
+| 入口 | 关键断言 | 测试 |
+| --- | --- | --- |
+| 首页编辑器 → 日历、矩阵、搜索 | 标题修改后旧内容消失。完成、撤销、回收、恢复后重开文件数据库，任务 ID 不变且没有副本 | [跨页导航](../test/search_navigation_test.dart) |
+| 今天、未来 7 天、保存筛选 | 实例按本次字段匹配。今天到第 8 天各建一条，仅第 1–7 天命中。进行中的跨日任务未过期 | [本地投影](../test/local_task_projection_test.dart)、[页面入口](../test/occurrence_ui_test.dart) |
+| 每日安排 | 周会改期后按新日期选择，重开仍指向原始实例。同一天多次可区分，完成和跳过后不再作为待办 | [安排选择](../test/occurrence_ui_test.dart)、[计划解析](../test/day_plan_test.dart) |
+| 矩阵、卡片、提醒、看板和周回顾 | 重开的单次任务出现在矩阵和卡片，已完成实例不再显示为待办。核对计划、列归属及周内完成记录 | [矩阵](../test/matrix_projection_test.dart)、[投影与状态](../test/local_task_projection_test.dart)、[看板](../test/project_board_test.dart) |
+
+```sh
+flutter test test/local_task_projection_test.dart test/occurrence_ui_test.dart test/search_navigation_test.dart test/matrix_projection_test.dart test/project_board_test.dart test/weekly_review_test.dart
+dart analyze lib
+./scripts/check.sh
+# 先配置 FLUTTER_OHOS 指向项目指定的 CPF Flutter 可执行文件
+./scripts/check-ohos.sh
+```
+
+官方 SDK 和 CPF 在同一工作树中顺序执行，分别使用对应锁文件。检查脚本退出码、最终测试数与跳过项。实际通知和卡片还须在设备上检查权限、重启和动作回传。
 
 ## 测试层级
 
@@ -25,7 +46,7 @@
    状态必须区分实现状态与执行结果，任何通过项绑定证据编号。Android 首轮结果见
    [acceptance/ANDROID.md](acceptance/ANDROID.md)，当前未通过。
 
-整改分支新增实际入口回归：任务勾选原位反馈、重复日期独立撤销、回收站分页/批量撤销/失效选区、详情看板属性显示条件。2026-12-22 已完成验收文档、证据编号、台账主机整理及日历投影缓存/异步搜索修复（当前分支含 `97d4d78`，`A-HOST-01`：Flutter 实际 457 项通过），未重新构建 APK 或做设备复验；最近一轮命令和数量见 [迁移状态](MIGRATION_STATUS.md#整改分支主机核验2026-12-20) 与 [Android 验收表](acceptance/ANDROID.md)。
+2026-12-22 的整改记录（`97d4d78`，`A-HOST-01`）中，主机通过 457 项，未重新构建或复验设备。后续结果按提交查[迁移状态](MIGRATION_STATUS.md)。
 
 Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、桌面卡片、WebView 持久化、Result Card 点击后的真实编辑器或系统安全存储已经验收。
 
@@ -61,7 +82,9 @@ Widget 测试通过不能证明输入法动画、系统权限、锁屏通知、�
 
 真机与模拟器操作只在任务当轮明确授权后进行。
 
-## 已执行门禁
+## 历史门禁记录
+
+以下是早期工具链的执行快照，保留当时的命令和数量。当前验证入口见本文开头。
 
 - `./scripts/check.sh`：固定工具链、Pi bundle SHA-256、生成物、验收文档覆盖、测试完整性、格式、analyze、主机测试、隐私路径、文件预算与注释检查通过。
 - `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/check-ohos.sh`：CPF `3.44.9+ohos-1.0.0` 的 analyze 与 152 个主机测试通过。

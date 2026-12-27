@@ -8,6 +8,8 @@
 
 ## 安装发布版
 
+下面的 0.3.3 发布包支持任务管理。仓库源码还支持只读外部日历查询，0.3.3 发布包不含 `calendar events`。先用 `qinghui version` 核对安装版本，外部日历能力按下文的[命令检查](#只读外部日历)确认。
+
 CLI 和 Codex Skill 是两个独立交付物。发布资产位于
 [`qinghui-cli-v0.3.3`](https://github.com/aaqinghui/qinghui-tasks/releases/tag/qinghui-cli-v0.3.3)。
 
@@ -75,10 +77,12 @@ qinghui version 与 SKILL.md 都已存在。不要拉取源码编译。
 ```bash
 cd tools/qinghui-cli
 go test ./...
-go build -trimpath -ldflags="-s -w -X main.version=0.3.3" -o bin/qinghui ./cmd/qinghui
+go build -trimpath -o bin/qinghui ./cmd/qinghui
+./bin/qinghui version
+./bin/qinghui calendar events --help
 ```
 
-也可以直接安装到 `$GOBIN`：
+开发构建保留源码声明的版本后缀，当前为 `0.3.3-dev`。仅正式发布流水线使用对应标签注入版本。也可以直接安装到 `$GOBIN`。
 
 ```bash
 go install ./cmd/qinghui
@@ -160,9 +164,6 @@ qinghui task add "明天下午三点交周报 #工作 !高 提前30分钟" --jso
 qinghui task add --title "公司项目评审" --date 2026-11-30 --time 14:00 \
   --deadline 2026-12-02 --category work --project inbox --reminder 13:30 --json
 qinghui task list --from 2026-11-29 --to 2026-12-06 --json
-# task list 同时返回 tasks 和 externalEvents（只读外部日程）；external.status 说明外部日历是否可用
-qinghui calendar events --from 2026-11-29 --to 2026-12-06 --json
-qinghui calendar events --query 飞书 --limit 20 --json
 qinghui task show a1b2c3d4 --json
 qinghui task edit a1b2c3d4 --title "新标题" --date 2026-12-01 --json
 qinghui task done a1b2c3d4 --json
@@ -203,6 +204,17 @@ qinghui doctor --json
 
 自然语言任务只能使用文本模式；结构化参数必须使用 `--title`，两种模式不能混用。
 结构化 `--dry-run` 只在客户端生成请求预览，不会写入服务端。
+
+### 只读外部日历
+
+先运行 `qinghui calendar events --help`，确认帮助中有该子命令和 `--from`、`--to`、`--query` 等选项。若命令不存在，继续用 `task list` 查询清辉任务，只报告已查到的范围。支持此命令的版本还可以单独读取订阅日程。
+
+```bash
+qinghui calendar events --from 2026-11-29 --to 2026-12-06 --json
+qinghui calendar events --query 飞书 --limit 20 --json
+```
+
+支持外部日程的 `task list --json` 同时包含 `tasks` 和 `externalEvents`。先读 `external.status`，缺少状态或状态非 `ok` 时不能断言该时间段没有外部日程。外部日程只读。
 
 ### 任务字段
 

@@ -51,12 +51,9 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
     final inboxCount = activeTasks
         .where((task) => task.projectId == 'inbox')
         .length;
-    final upcomingCount = RecurrenceProjector.projectRange(
-      activeTasks,
-      start: addCalendarDays(today, 1),
-      end: addCalendarDays(today, 7),
-      maxPerTask: 64,
-      occurrencesStartInRange: true,
+    final upcomingCount = TaskFilterProjector.upcoming(
+      store.tasks,
+      today,
     ).where((task) => task.isOpen).length;
     final visibleProjects =
         store.projects

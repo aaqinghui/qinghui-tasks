@@ -11,7 +11,8 @@
 - `scripts/bootstrap.sh` 获取锁定依赖，可选运行 `dart run tool/generate_design.dart`；`scripts/check.sh` 运行生成物检查、格式、分析和测试。
 - 共享规则生成：`tool/generate_control_policy.dart`（控制策略）、`tool/generate_interaction_rules.dart`（142 项交互规则）和设计/农历生成器都必须通过 `--check`；测试完整性、隐私、文件预算和注释另有独立脚本。
 - 新任务用 `python3 tools/agent_worktree.py start "<type>/<slug>"` 在仓库同级 `../worktree/<repo>/<slug>` 创建独立 worktree，`main` 只用于合并发布；分支不用 `codex/` 前缀，见 [BRANCHING.md](BRANCHING.md)。
-- `design/parity/*.json` 与 `docs/reference/legacy/` 是从旧原生项目迁入的固定契约，本仓副本是权威数据，不再依赖旧仓库同步。
+- `design/parity/*.json` 是项目内的共享契约。跨页问题沿用[本地功能回归](TESTING.md#本地功能回归)的方法，核对同一任务和同一次重复实例。
+- `qinghui-tasks` 是供外部 Agent 调用已安装 CLI 的 Skill。维护应用时使用上面的开发与评审技能，区分已发布命令和当前源码能力。
 
 MCP 的设备列表、启动应用和截屏工具默认不用。读取本仓既有截图或验收记录不等于真机验收。
 
@@ -37,11 +38,9 @@ MCP 的设备列表、启动应用和截屏工具默认不用。读取本仓既�
 
 ## 旧原生仓库（仅历史资料）
 
-清辉清单已全面迁移到 Flutter。本仓是 Android、iOS、鸿蒙的唯一实现；旧原生仓库（公开仓库
-<https://github.com/aaqinghui/qinghui-tasks>，含 Android Kotlin、鸿蒙 ArkTS 等）只作迁移
-历史资料，不再作为开发、行为或验收参照。除主人明确要求外，不读取旧仓库。
+清辉清单已全面迁移到 Flutter，Android、iOS 和鸿蒙共用本仓库的实现。合仓前的原生代码只作历史资料，除非明确要求研究旧版，否则不查旧项目。
 
-- 关键契约已复制到 `docs/reference/legacy/`，本仓副本是权威版本，不再从旧仓库同步。
+- `docs/reference/legacy/` 保留迁移时的快照。现行能力查[架构](ARCHITECTURE.md)、[API](API.md)、[助手契约](ASSISTANT_ARCHITECTURE.md)和对应测试。
 - 历史调研记录（如 `FLUTTER_FEEDBACK_*.md`、`REVIEW_FINDINGS.md`、`docs/history/assistant/`）
   中提到的旧端文件路径只用于理解当时结论，不构成当前实现依据。
 - 任何脚本和文档都不得写入机器绝对路径。

@@ -7,7 +7,7 @@ description: "Create, inspect, complete, move, restore, purge, batch-reschedule,
 
 通过清辉清单 CLI 操作用户自己的任务服务器。适用于“帮我明天下午三点建个日程”、
 “看看这周安排”“把任务移到我自己的清单”等请求。不要用这个 skill 管理第三方
-日历订阅或滴答清单账号。查询日程时 `qinghui task list` 会同时返回清辉任务和
+日历订阅或滴答清单账号。支持外部日历的 CLI 可通过 `qinghui task list` 同时返回清辉任务和
 已订阅的外部日程；外部日程只读，不能修改、完成或删除。
 
 ## 1. 检查 CLI 和登录状态
@@ -21,6 +21,8 @@ qinghui version
 如果命令不存在，停止当前任务，让用户按仓库 `tools/qinghui-cli/README.md` 的
 「安装发布版」同时安装 CLI 和本 Skill。不要根据本 Skill 猜测安装步骤，也不要为了
 安装克隆仓库或编译源码。
+
+查询外部日程前，用 `qinghui calendar events --help` 确认本机有该子命令和所需选项。0.3.3 发布包没有该命令。若不可用，仍可查询清辉任务，明确告知外部日历未核验。不要仅凭仓库示例或开发版版本号判断已安装的能力。
 
 然后检查登录：
 
@@ -119,8 +121,7 @@ qinghui --json task add "月底前提交材料" --dry-run
 
 ## 4. 查询
 
-用户问“最近的日程”“这周安排”或会议时，执行一次 `task list`。它同时返回
-`tasks`（清辉任务）和 `externalEvents`（已订阅的 ICS/WebCal/CalDAV 只读日程）：
+用户问“最近的日程”“这周安排”或会议时，执行一次 `task list`。先读取清辉任务，再检查是否返回 `externalEvents` 和 `external.status`。缺少外部信息时只确认任务结果，不能据此推断没有外部日程。
 
 ```bash
 qinghui --json task list --from 2026-11-29 --to 2026-12-06
@@ -141,6 +142,7 @@ qinghui --json task list --from 2026-11-29 --to 2026-12-06
 qinghui --json task list
 qinghui --json task list --status open --project inbox --category work
 qinghui --json task show <task-id>
+# 仅在本机支持该子命令时执行
 qinghui --json calendar events --query 飞书 --limit 20
 ```
 

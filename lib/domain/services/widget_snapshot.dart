@@ -138,42 +138,36 @@ abstract final class WidgetSnapshotPlanner {
     ];
 
     for (final task in tasks) {
-      if (!task.isOpen || task.dueDate == null) continue;
-      if (task.repeats && _supportsExpansion(task.repeatKind)) {
-        final span = _spanDays(task);
-        final current = RecurrenceProjector.projectRange(
+      if (task.deleted || task.purged || task.dueDate == null) continue;
+      if (task.repeats) {
+        // A closed series may have an explicitly reopened day. Conversely a
+        // completed instance must never be shown with an open checkbox.
+        if (!task.isOpen && task.repeatConfig['instances'] == null) continue;
+        final visible = RecurrenceProjector.projectRange(
           [task],
-          start: addCalendarDays(today, -span),
-          end: today,
-          maxPerTask: 5000,
-        ).where((item) => _coversDate(item, today)).toList(growable: false);
-        if (current.isNotEmpty) todayOccurrences.add(_latestByDue(current));
-
-        final overdue = _latestOverdue(task, today);
-        if (overdue != null) overdueBySeries[task.id] = overdue;
-
-        final upcoming = RecurrenceProjector.projectRange(
-          [task],
-          start: tomorrow,
+          start: today,
           end: upcomingEnd,
           maxPerTask: 5000,
-        );
-        if (upcoming.isNotEmpty) upcomingBySeries[task.id] = upcoming.first;
-
+        ).where((item) => item.isOpen).toList(growable: false);
         for (var index = 0; index < weekDates.length; index++) {
-          final date = weekDates[index];
-          final projected = RecurrenceProjector.projectRange(
-            [task],
-            start: addCalendarDays(date, -span),
-            end: date,
-            maxPerTask: 5000,
-          ).where((item) => _coversDate(item, date)).toList(growable: false);
-          if (projected.isNotEmpty) {
-            weekOccurrences[index].add(_latestByDue(projected));
-          }
+          final day = weekDates[index];
+          final onDay = visible
+              .where((item) => _coversDate(item, day))
+              .toList();
+          if (onDay.isEmpty) continue;
+          final latest = _latestByDue(onDay);
+          weekOccurrences[index].add(latest);
+          if (index == 0) todayOccurrences.add(latest);
         }
+        final overdue = _latestOverdue(task, today);
+        if (overdue != null) overdueBySeries[task.id] = overdue;
+        final upcoming = visible
+            .where((item) => !dateOnly(item.dueDate!).isBefore(tomorrow))
+            .firstOrNull;
+        if (upcoming != null) upcomingBySeries[task.id] = upcoming;
         continue;
       }
+      if (!task.isOpen) continue;
 
       final due = dateOnly(task.dueDate!);
       if (_coversDate(task, today)) todayOccurrences.add(task);
@@ -237,12 +231,17 @@ abstract final class WidgetSnapshotPlanner {
   }
 
   static Task? _latestOverdue(Task task, DateTime today) {
-    var candidates = RecurrenceProjector.projectRange(
-      [task],
-      start: addCalendarDays(today, -60),
-      end: addCalendarDays(today, -1),
-      maxPerTask: 5000,
-    ).where((item) => _endDate(item, dateOnly(item.dueDate!)).isBefore(today));
+    var candidates =
+        RecurrenceProjector.projectRange(
+          [task],
+          start: addCalendarDays(today, -60),
+          end: addCalendarDays(today, -1),
+          maxPerTask: 5000,
+        ).where(
+          (item) =>
+              item.isOpen &&
+              _endDate(item, dateOnly(item.dueDate!)).isBefore(today),
+        );
     var values = candidates.toList(growable: false);
     if (values.isEmpty) {
       candidates =
@@ -252,7 +251,9 @@ abstract final class WidgetSnapshotPlanner {
             end: addCalendarDays(today, -61),
             maxPerTask: 5000,
           ).where(
-            (item) => _endDate(item, dateOnly(item.dueDate!)).isBefore(today),
+            (item) =>
+                item.isOpen &&
+                _endDate(item, dateOnly(item.dueDate!)).isBefore(today),
           );
       values = candidates.toList(growable: false);
     }
@@ -379,28 +380,6 @@ abstract final class WidgetSnapshotPlanner {
     if (task.endDate == null) return due;
     final end = dateOnly(task.endDate!);
     return end.isBefore(due) ? due : end;
-  }
-
-  static bool _supportsExpansion(TaskRepeatKind kind) {
-    return switch (kind) {
-      TaskRepeatKind.daily ||
-      TaskRepeatKind.weekly ||
-      TaskRepeatKind.monthly ||
-      TaskRepeatKind.yearly ||
-      TaskRepeatKind.yearlyLunar => true,
-      _ => false,
-    };
-  }
-
-  static int _spanDays(Task task) {
-    final due = dateOnly(task.dueDate!);
-    final end = _endDate(task, due);
-    final days = DateTime.utc(
-      end.year,
-      end.month,
-      end.day,
-    ).difference(DateTime.utc(due.year, due.month, due.day)).inDays;
-    return days.clamp(0, 400);
   }
 
   static String _occurrenceKey(Task task) {
