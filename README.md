@@ -55,6 +55,8 @@ Android/iOS 的桌面卡片可把完成动作持久化后交给 Dart；iOS 17+ �
 
 iOS 模拟器构建使用 `cd ios && pod install && cd .. && flutter build ios --simulator --no-codesign --no-pub`。鸿蒙未签名 HAP 使用 `FLUTTER_OHOS=<cpf>/bin/flutter OHOS_COMMAND_LINE_TOOLS=<tools> ./scripts/build-ohos.sh`，签名包需要在本机配置 DevEco 调试证书。
 
+涉及界面的新功能从[用户体验设计原则](docs/UI_DESIGN_PRINCIPLES.md)开始，按操作查[组件目录与开发展示页](docs/UI_COMPONENTS.md)、[动效规范](docs/UI_MOTION.md)和[界面验收](docs/TESTING.md#ui-checks)。
+
 固定工具链、设计来源与 AI 开发约定见 [AGENTS.md](AGENTS.md)。架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，界面规范见 [docs/UI_PARITY.md](docs/UI_PARITY.md)，通用交互规则见 [docs/UI_INTERACTION_RULES.md](docs/UI_INTERACTION_RULES.md)，助手契约见 [docs/ASSISTANT_ARCHITECTURE.md](docs/ASSISTANT_ARCHITECTURE.md)。
 
 离线核对个人备份可使用：
