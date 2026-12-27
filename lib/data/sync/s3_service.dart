@@ -96,6 +96,25 @@ _Frozen _freeze(
       previousSequence: own?.device.sequence ?? 0,
       initialFolders: initialFolders,
     );
+    // Do not publish an offline backup as an active competing copy before
+    // the owner has explicitly resolved a remote removal.
+    if (result.conflicts > 0 &&
+        repo
+            .readS3Conflicts(source)
+            .map((value) => S3Conflict.parse(value as Json))
+            .any(
+              (c) =>
+                  c.key.$1 == 'task' &&
+                  c.local?.deleted == false &&
+                  c.others.any((v) => v.deleted),
+            )) {
+      return (
+        pulled: result.pulled,
+        pushed: 0,
+        conflicts: result.conflicts,
+        body: null,
+      );
+    }
     final previous = {for (final e in own?.entities ?? <S3Entity>[]) e.key: e};
     var pushed = 0;
     for (final e in result.entities) {
@@ -264,10 +283,11 @@ class S3Service {
     String secret, {
     required ConfirmS3Target confirm,
     void Function(String)? progress,
+    void Function()? onCommitted,
   }) async {
     if (c.source == config?.source) {
       await save(c, access, secret);
-      return sync(progress: progress);
+      return sync(progress: progress, onCommitted: onCommitted);
     }
     return _exclusive(() async {
       final (a, s) = _keys(c, access, secret);
@@ -283,7 +303,16 @@ class S3Service {
           throw const S3Error('本机或云端内容已变化，请重新确认同步位置');
         }
         await _install(c, a, s);
-        return await _apply(c, client, incoming, null, null, folders, progress);
+        return await _apply(
+          c,
+          client,
+          incoming,
+          null,
+          null,
+          folders,
+          progress,
+          onCommitted,
+        );
       } finally {
         client.close();
       }
@@ -444,7 +473,10 @@ class S3Service {
           selected: selected,
         );
       });
-  Future<S3Result> sync({void Function(String)? progress}) {
+  Future<S3Result> sync({
+    void Function(String)? progress,
+    void Function()? onCommitted,
+  }) {
     final active = _active;
     if (active != null) return active;
     final run =
@@ -492,6 +524,7 @@ class S3Service {
             own,
             initialFolders,
             progress,
+            onCommitted,
           );
         }).whenComplete(() {
           _active = null;
@@ -508,6 +541,7 @@ class S3Service {
     _Slot? own,
     Set<String> initialFolders,
     void Function(String)? progress,
+    void Function()? onCommitted,
   ) async {
     progress?.call('正在合并本地修改…');
     final path = repo.s3Location;
@@ -532,6 +566,7 @@ class S3Service {
             own,
             initialFolders,
           );
+    onCommitted?.call();
     if (result.body != null) {
       progress?.call('正在上传本机快照…');
       final key = c.slotKey(_writer);

@@ -25,7 +25,7 @@ void main() {
   setUp(() {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);
-    repo = TaskRepository(db);
+    repo = TaskRepository(db, clock: () => today);
   });
 
   test(
@@ -51,8 +51,11 @@ void main() {
         tasks: repo.listActive(),
         date: today,
       );
-      WeeklyReviewPlan review() =>
-          WeeklyReviewProjector.build(repo.listActive(), weekStart: today);
+      WeeklyReviewPlan review() => WeeklyReviewProjector.build(
+        repo.listActive(),
+        weekStart: today,
+        now: today,
+      );
       WidgetSnapshot cards() => WidgetSnapshotPlanner.build(
         repo.listActive(),
         now: today,

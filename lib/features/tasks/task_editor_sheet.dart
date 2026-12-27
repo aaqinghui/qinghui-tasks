@@ -54,6 +54,9 @@ Future<bool?> showTaskEditor(
   String initialTitle = '',
   String initialNote = '',
   TaskDraft? initialDraft,
+  bool fromReview = false,
+  String? reviewOriginal,
+  bool Function()? reviewActive,
 }) {
   // The modal route can call its builder for every IME inset. Its inputs
   // stay fixed for this opening; the editor still watches live task state.
@@ -67,6 +70,9 @@ Future<bool?> showTaskEditor(
       initialProjectId: initialProjectId,
       initialTitle: initialTitle,
       initialNote: initialNote,
+      fromReview: fromReview,
+      reviewOriginal: reviewOriginal,
+      reviewActive: reviewActive,
       initialDraft: initialDraft,
     ),
   );
@@ -96,6 +102,7 @@ Future<void> showTaskOccurrenceActions(
   BuildContext context, {
   required String taskId,
   required String occurrenceDate,
+  bool Function()? reviewActive,
 }) async {
   final choice = await showDialog<String>(
     context: context,
@@ -123,9 +130,17 @@ Future<void> showTaskOccurrenceActions(
       ],
     ),
   );
-  if (!context.mounted || choice == null) return;
+  if (!context.mounted || choice == null || reviewActive?.call() == false) {
+    return;
+  }
   if (choice == 'edit') {
-    await showTaskEditor(context, taskId);
+    await showTaskEditor(
+      context,
+      taskId,
+      fromReview: reviewActive != null,
+      reviewOriginal: reviewActive == null ? null : occurrenceDate,
+      reviewActive: reviewActive,
+    );
     return;
   }
   if (choice == 'edit_occurrence') {
@@ -133,6 +148,7 @@ Future<void> showTaskOccurrenceActions(
       context,
       taskId: taskId,
       occurrenceDate: occurrenceDate,
+      reviewActive: reviewActive,
     );
   }
 }
@@ -145,6 +161,9 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
   const TaskEditorSheet({
     super.key,
     required this.taskId,
+    this.fromReview = false,
+    this.reviewOriginal,
+    this.reviewActive,
     this.occurrenceDate,
     this.initialDate,
     this.initialDueTimeMinutes,
@@ -155,6 +174,9 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
   });
 
   final String? taskId;
+  final bool fromReview;
+  final String? reviewOriginal;
+  final bool Function()? reviewActive;
   final String? occurrenceDate;
   final DateTime? initialDate;
   final int? initialDueTimeMinutes;
@@ -391,6 +413,20 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
     final state = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
     final task = _task ?? _openedTask;
+    if (widget.fromReview &&
+        (_task == null ||
+            !state.projects.any((p) => p.id == task?.projectId))) {
+      return Material(
+        child: SafeArea(
+          child: Center(
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('任务已移除或归档，返回统计'),
+            ),
+          ),
+        ),
+      );
+    }
     if (widget.taskId != null && task == null) {
       return const SizedBox.shrink();
     }

@@ -24,6 +24,10 @@ class _FakeSyncClient extends QinghuiSyncClient {
   _FakeSyncClient({this.rejectTitle = ''});
 
   final String rejectTitle;
+  bool timeSupport = false;
+  Future<void> Function(List<Map<String, Object?>>)? pushHook;
+  final sentIds = <String>[];
+  Future<SyncPullPage> Function(int)? nextPage;
   void Function()? onPull;
   Completer<void>? loginGate;
   Completer<void>? loginStarted;
@@ -74,7 +78,7 @@ class _FakeSyncClient extends QinghuiSyncClient {
     required String deviceId,
     required int sinceRevision,
   }) {
-    return _emptyPull();
+    return nextPage?.call(sinceRevision) ?? _emptyPull();
   }
 
   @override
@@ -93,10 +97,12 @@ class _FakeSyncClient extends QinghuiSyncClient {
     required String token,
     required String deviceId,
   }) async {
-    return const SyncMetadataSnapshot(
+    return SyncMetadataSnapshot(
       revision: 0,
       categoryWrites: false,
-      raw: {},
+      raw: {
+        if (timeSupport) 'capabilities': ['task-time-unknown-v1'],
+      },
     );
   }
 
@@ -108,6 +114,8 @@ class _FakeSyncClient extends QinghuiSyncClient {
     required int baseRevision,
     required List<Map<String, Object?>> mutations,
   }) async {
+    await pushHook?.call(mutations);
+    sentIds.addAll(mutations.map((r) => r['mutation_id'] as String));
     final entities = <Map<String, dynamic>>[];
     final accepted = <String>[];
     for (final mutation in mutations) {
@@ -124,6 +132,7 @@ class _FakeSyncClient extends QinghuiSyncClient {
         'id': mutation['entity_id'],
         'title': title,
         'note': entity['note'] ?? '',
+        'parentId': entity['parentId'],
         'projectId': entity['projectId'] ?? 'inbox',
         'categoryId': entity['categoryId'] ?? 'life',
         'status': entity['status'] ?? 'open',
@@ -298,6 +307,116 @@ Future<ProviderContainer> _container(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'held creates keep child and grandchild intent through upgrade and replay',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final client = _FakeSyncClient();
+      final c = await _container(
+        client,
+        db,
+        await SharedPreferences.getInstance(),
+      );
+      final r = TaskRepository(db);
+      final parent = r.createTask(const TaskDraft(title: '旧档父任务'));
+      final child = r.createTask(TaskDraft(title: '子任务', parentId: parent.id));
+      final grand = r.createTask(TaskDraft(title: '下级', parentId: child.id));
+      final source = r.pendingMutations().first;
+      final old = jsonDecode(source['payload'] as String)
+        ..['completed'] = true
+        ..['status'] = 'completed'
+        ..['completedAt'] = null;
+      db.raw.execute('UPDATE sync_outbox SET payload=? WHERE entity_id=?', [
+        jsonEncode(old),
+        parent.id,
+      ]);
+      final ids = r.pendingMutations().map((v) => v['mutation_id']).toList();
+      r.createTask(const TaskDraft(title: '正常任务'));
+      final sync = c.read(syncControllerProvider.notifier);
+      await sync.syncNow();
+      expect(client.pushedTitles, ['正常任务']);
+      expect(r.pendingMutations().map((row) => row['mutation_id']), ids);
+      client.timeSupport = true;
+      await sync.syncNow();
+      expect(client.sentIds.sublist(1), ids);
+      expect(r.pendingMutations(), isEmpty);
+      expect(r.findById(grand.id)!.parentId, child.id);
+      expect(r.findById(child.id)!.parentId, parent.id);
+    },
+  );
+  for (final conflict in [true, false]) {
+    test(
+      'late push error after logout cannot mutate the queue conflict=$conflict',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final db = QhDatabase.inMemory();
+        addTearDown(db.close);
+        final client = _FakeSyncClient();
+        final c = await _container(
+          client,
+          db,
+          await SharedPreferences.getInstance(),
+        );
+        final r = TaskRepository(db);
+        final row = r.createTask(const TaskDraft(title: '未发记录'));
+        final id = r.pendingMutations().single['mutation_id'];
+        final sync = c.read(syncControllerProvider.notifier);
+        client.pushHook = (rows) async {
+          sync.signOut();
+          if (conflict) {
+            throw SyncConflictException(
+              revision: 2,
+              conflicts: [
+                {
+                  'mutationId': id,
+                  'serverEntity': {'id': row.id, 'title': '另一版', 'version': 2},
+                },
+              ],
+            );
+          }
+          throw const SyncApiException(
+            'purged',
+            code: 'TASK_PURGED',
+            statusCode: 409,
+          );
+        };
+        await sync.syncNow();
+        expect(r.listConflicts(), isEmpty);
+        expect(r.pendingMutations().single['mutation_id'], id);
+        expect(r.findById(row.id)!.purged, isFalse);
+      },
+    );
+  }
+  test(
+    'push purge removes a stale title even when a later pull fails',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final client = _FakeSyncClient();
+      final c = await _container(
+        client,
+        db,
+        await SharedPreferences.getInstance(),
+      );
+      c
+          .read(taskControllerProvider.notifier)
+          .createTask(const TaskDraft(title: '清除后不可见'));
+      client.pushHook = (rows) async {
+        client.nextPage = (since) async => throw const SyncApiException('网络中断');
+        throw const SyncApiException(
+          'purged',
+          code: 'TASK_PURGED',
+          statusCode: 409,
+        );
+      };
+      await c.read(syncControllerProvider.notifier).syncNow();
+      expect(TaskRepository(db).listActive(), isEmpty);
+      expect(c.read(taskControllerProvider).tasks, isEmpty);
+    },
+  );
 
   Future<(TaskRepository, _FolderClient, ProviderContainer)>
   setupFolders() async {
@@ -508,6 +627,109 @@ void main() {
             .id,
       );
       expect(repo.findProjectFolder(f.id)!.name, '远端版本');
+    },
+  );
+
+  test(
+    'legacy server defers unknown completions while unrelated tasks progress',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final client = _FakeSyncClient();
+      final c = await _container(
+        client,
+        db,
+        await SharedPreferences.getInstance(),
+      );
+      final repo = TaskRepository(db);
+      final old = repo.createTask(const TaskDraft(title: '未记录时刻'));
+      final raw = repo.pendingMutations().single['payload'] as String;
+      final payload = jsonDecode(raw)
+        ..['status'] = 'completed'
+        ..['completed'] = true
+        ..['completedAt'] = null;
+      db.raw.execute('UPDATE sync_outbox SET payload=? WHERE entity_id=?', [
+        jsonEncode(payload),
+        old.id,
+      ]);
+      repo.createTask(const TaskDraft(title: '可推送'));
+      await c.read(syncControllerProvider.notifier).syncNow();
+      expect(client.pushedTitles, contains('可推送'));
+      expect(client.pushedTitles, isNot(contains('未记录时刻')));
+      expect(repo.pendingMutations().single['entity_id'], old.id);
+      expect(c.read(syncControllerProvider).error, contains('升级'));
+    },
+  );
+  test(
+    'a committed removal leaves the visible snapshot even if page two fails',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final client = _FakeSyncClient();
+      final c = await _container(
+        client,
+        db,
+        await SharedPreferences.getInstance(),
+      );
+      final repo = TaskRepository(db);
+      Map<String, dynamic> change(int version) => {
+        'entityType': 'task',
+        'entityId': 'gone',
+        'operation': version == 1 ? 'upsert' : 'delete',
+        'entity': {
+          'id': 'gone',
+          'projectId': 'inbox',
+          'title': '需消失',
+          'version': version,
+          if (version == 2) 'deletedAt': '2026-12-24T00:00:00Z',
+        },
+      };
+      repo.applyRemotePage([change(1)], 1);
+      c.read(taskControllerProvider.notifier).refresh();
+      expect(c.read(taskControllerProvider).tasks.single.id, 'gone');
+      client.nextPage = (since) async {
+        if (since == 1) {
+          return SyncPullPage(changes: [change(2)], revision: 2, hasMore: true);
+        }
+        throw const SyncApiException('第二页失败');
+      };
+      await c.read(syncControllerProvider.notifier).syncNow();
+      expect(repo.readSyncState().lastRevision, 2);
+      expect(repo.listActive(), isEmpty);
+      expect(c.read(taskControllerProvider).tasks, isEmpty);
+    },
+  );
+
+  test(
+    'archived and rejected edits remain pending until the project is restored',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final client = _FakeSyncClient();
+      final c = await _container(
+        client,
+        db,
+        await SharedPreferences.getInstance(),
+      );
+      final repo = TaskRepository(db);
+      repo.ensureProjectMetadata(id: 'shelved', name: '已归档');
+      final old = repo.createTask(
+        const TaskDraft(title: '离线先建', projectId: 'shelved'),
+      );
+      db.raw.execute("UPDATE projects SET archived=1 WHERE id='shelved'");
+      repo.createTask(const TaskDraft(title: '无关变更'));
+      final ctl = c.read(syncControllerProvider.notifier);
+      await ctl.syncNow();
+      expect(client.pushedTitles, contains('无关变更'));
+      expect(client.pushedTitles, isNot(contains('离线先建')));
+      expect(repo.pendingMutations().single['entity_id'], old.id);
+      db.raw.execute("UPDATE projects SET archived=0 WHERE id='shelved'");
+      await ctl.syncNow();
+      expect(client.pushedTitles.where((v) => v == '离线先建'), hasLength(1));
+      expect(repo.pendingMutations(), isEmpty);
     },
   );
 

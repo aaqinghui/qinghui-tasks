@@ -101,7 +101,15 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   }
 
   Future<void> _refreshPlatformCapabilities() async {
-    configureSystemTimezone(await readSystemTimezone());
+    final previousZone = systemTimezoneId();
+    final zone = await readSystemTimezone();
+    if (!mounted) return;
+    configureSystemTimezone(zone);
+    if (previousZone != systemTimezoneId()) {
+      // Reload wall dates after the asynchronous IANA lookup, even if two
+      // locations currently have the same abbreviation or UTC offset.
+      ref.read(taskControllerProvider.notifier).refresh();
+    }
     final value = await readSystemAccentColor();
     final scheme = QhPlatformColorScheme.fromMap(
       await readSystemDynamicScheme(),

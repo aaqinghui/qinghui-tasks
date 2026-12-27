@@ -237,6 +237,12 @@ class S3Controller extends Notifier<S3View> {
         await _service.test(c, a, s);
         return '只读连接成功，可列举设备快照，尚未验证读写';
       });
+  void _afterMerge() {
+    if (!ref.mounted) return;
+    ref.read(taskControllerProvider.notifier).refresh();
+    ref.read(organizerControllerProvider.notifier).refresh();
+  }
+
   Future<void> save(
     S3Config c,
     String a,
@@ -248,6 +254,7 @@ class S3Controller extends Notifier<S3View> {
       a,
       s,
       confirm: confirm,
+      onCommitted: _afterMerge,
       progress: (s) => _show(s, busy: true),
     );
     if (result == null) return '已取消，原配置未变';
@@ -259,7 +266,10 @@ class S3Controller extends Notifier<S3View> {
   Future<String> _transfer() async {
     _schedule.pause();
     _schedule.last = DateTime.now();
-    final result = await _service.sync(progress: (s) => _show(s, busy: true));
+    final result = await _service.sync(
+      onCommitted: _afterMerge,
+      progress: (s) => _show(s, busy: true),
+    );
     return _summary(result);
   }
 

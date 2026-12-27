@@ -149,6 +149,7 @@ Payloads snapshotRows(TaskRepository repo, {BackupDecodeResult? legacy}) {
   }
 
   for (final t in legacy?.tasks ?? repo.listAllForBackup()) {
+    if (t.hasUnsupportedRule) throw const S3Error('重复规则暂不支持，请先修正或升级');
     add('task', encodeTask(t));
   }
   for (final c in m?.categories ?? repo.listCategories(includeDeleted: true)) {
@@ -241,7 +242,8 @@ void validatePayload(KeyId k, Json p) {
   if (k.$1 == 'task') {
     final t = decodeTask(p);
     checkS3(
-      t.title.trim().isNotEmpty &&
+      !t.hasUnsupportedRule &&
+          t.title.trim().isNotEmpty &&
           t.repeatInterval > 0 &&
           t.reminders.every(
             (r) => r.minuteOfDay >= 0 && r.minuteOfDay < 1440,

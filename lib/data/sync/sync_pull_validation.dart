@@ -1,3 +1,8 @@
+// Transport validation runs before a cursor or any task in the page is applied.
+// Unknown but well-formed rule types stay available for a later repair page.
+// Invalid shapes must not clear existing data through enum fallback.
+import '../../domain/models/task.dart';
+
 int? _wireInteger(Object? value) {
   if (value is int) return value;
   if (value is num && value.isFinite && value == value.truncate()) {
@@ -38,6 +43,9 @@ bool validTaskPullPage(Object? rawPage, int since) {
     final id = rawChange['entityId'];
     final operation = rawChange['operation'];
     if (entity is! Map || id is! String || id.trim().isEmpty) return false;
+    if (!TaskRepeatKind.validRuleShape(entity['repeat'], wire: true)) {
+      return false;
+    }
     final deleted = operation == 'delete';
     if (rawChange['entityType'] != 'task') return false;
     if (!deleted && operation != 'upsert') return false;

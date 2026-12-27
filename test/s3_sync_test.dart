@@ -2,6 +2,7 @@
 // Clients only own their own device slot. Mutations during I/O stay local until
 // a subsequent upload, and failed transfers never roll back committed edits.
 import 'dart:convert';
+import '../tool/statistics_roundtrip.dart';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,6 +79,67 @@ final config = S3Config(
 );
 
 void main() {
+  test(
+    'A08 and F01/F03/F04/F09 reopen real SQLite replicas after S3 sync and personal backup',
+    () async {
+      final storage = Bucket();
+      final stores = [
+        MemoryAgentCredentialStore(),
+        MemoryAgentCredentialStore(),
+      ];
+      await verifyStatisticsRoundTrip((repo, i) async {
+        final service = S3Service(
+          repo,
+          stores[i],
+          factory: (_, _, _) => storage,
+        );
+        if (await service.load() == null) {
+          await service.save(config, 'access', 'secret');
+        }
+        await service.sync();
+        expect(service.conflicts, isEmpty);
+      });
+    },
+  );
+  test(
+    'S3 commits and invalidates the visible snapshot before pending PUT',
+    () async {
+      final storage = Bucket();
+      final left = QhDatabase.inMemory(), right = QhDatabase.inMemory();
+      addTearDown(left.close);
+      addTearDown(right.close);
+      final source = TaskRepository(left), target = TaskRepository(right);
+      final one = S3Service(
+        source,
+        MemoryAgentCredentialStore(),
+        factory: (_, _, _) => storage,
+      );
+      final two = S3Service(
+        target,
+        MemoryAgentCredentialStore(),
+        factory: (_, _, _) => storage,
+      );
+      await one.save(config, 'a', 'b');
+      await two.save(config, 'c', 'd');
+      final task = source.createTask(const TaskDraft(title: '旧条目'));
+      await one.sync();
+      await two.sync();
+      source.moveToTrash(task.id);
+      await one.sync();
+      var refreshed = false, checked = false;
+      storage.onPut = () {
+        checked = true;
+        expect(refreshed, isTrue);
+      };
+      await two.sync(
+        onCommitted: () {
+          expect(target.listActive(), isEmpty);
+          refreshed = true;
+        },
+      );
+      expect(checked, isTrue);
+    },
+  );
   late Bucket bucket;
   late TaskRepository a, b;
   late S3Service first, second;
@@ -99,6 +161,32 @@ void main() {
       await s.save(config, 'access', 'secret');
     }
   });
+  test(
+    'an offline older backup does not publish over an unresolved deletion',
+    () async {
+      final task = a.createTask(const TaskDraft(title: '待清除'));
+      await first.sync();
+      final raw = BackupService(a).exportJson();
+      a.moveToTrash(task.id);
+      a.purgeFromTrash(task.id);
+      await first.sync();
+      BackupService(b).importJson(raw);
+      final before = bucket.writes;
+      await second.sync();
+      expect(second.conflicts.any((c) => c.key.$2 == task.id), isTrue);
+      expect(bucket.writes, before);
+      await second.resolve(
+        second.conflicts.firstWhere((c) => c.key.$2 == task.id),
+        second.conflicts
+            .firstWhere((c) => c.key.$2 == task.id)
+            .others
+            .firstWhere((other) => other.deleted),
+      );
+      await second.sync();
+      expect(b.findById(task.id)!.purged, isTrue);
+    },
+  );
+
   testWidgets(
     'provider drafts update endpoints, clear secrets and cancel without activation',
     (tester) async {
