@@ -507,7 +507,9 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                 for (final label in _labels)
                   editing
                       ? InputChip(
-                          label: Text('#${tagNames[label] ?? label}'),
+                          label: Text(
+                            '#${tagNames[label] ?? (isTagReference(label) ? '标签待同步' : label)}',
+                          ),
                           selected: true,
                           showCheckmark: false,
                           backgroundColor: palette.primarySoft,
@@ -527,7 +529,9 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
                           }),
                         )
                       : ActionChip(
-                          label: Text('#${tagNames[label] ?? label}'),
+                          label: Text(
+                            '#${tagNames[label] ?? (isTagReference(label) ? '标签待同步' : label)}',
+                          ),
                           backgroundColor: palette.primarySoft,
                           side: BorderSide.none,
                           shape: RoundedRectangleBorder(

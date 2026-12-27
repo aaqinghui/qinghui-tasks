@@ -60,6 +60,7 @@ class _MatrixFilterSheetState extends State<_MatrixFilterSheet> {
               (_projectId == '全部' || tag.projectId == _projectId),
         )
         .toList(growable: false);
+    final tagLabels = qhTagOptionLabels(tags, widget.store.projects);
     if (_tagId != '全部' && !tags.any((tag) => tag.id == _tagId)) {
       _tagId = '全部';
     }
@@ -249,7 +250,7 @@ class _MatrixFilterSheetState extends State<_MatrixFilterSheet> {
                                 ),
                                 for (final tag in tags)
                                   ChoiceChip(
-                                    label: Text('#${tag.name}'),
+                                    label: Text(tagLabels[tag.id]!),
                                     selected: _tagId == tag.id,
                                     onSelected: (_) =>
                                         setState(() => _tagId = tag.id),

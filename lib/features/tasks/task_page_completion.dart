@@ -61,11 +61,14 @@ extension _TaskPageCompletion on _TaskPageState {
         view: transfer?.visible(_viewport) == true
             ? null
             : () {
-                if (!undoTargetIsCurrent()) return;
+                if (!undoTargetIsCurrent()) {
+                  if (mounted) showQhMessage(messenger, '任务已更新，无法查看原结果');
+                  return;
+                }
                 _locateCompleted(task, key, originalScope, undoTargetIsCurrent);
               },
         undo: () {
-          ++_locateGeneration;
+          _cancelLocate();
           if (!undoTargetIsCurrent()) {
             if (mounted) showQhMessage(messenger, '任务已更新，无法撤销');
             return;
@@ -177,7 +180,8 @@ extension _TaskPageCompletion on _TaskPageState {
     Object? scope,
     bool Function() stillCurrent,
   ) {
-    final generation = ++_locateGeneration;
+    _cancelLocate();
+    final generation = _locateGeneration;
     final route = ModalRoute.of(context);
     final transfer = _transfers[key];
     bool active() =>
@@ -188,8 +192,12 @@ extension _TaskPageCompletion on _TaskPageState {
         _completionScope == scope &&
         identical(_transfers[key], transfer) &&
         stillCurrent();
-    if (!active()) return;
-    if (!_completedKeys.contains(key) || transfer == null) {
+    if ((route != null && !route.isCurrent) || !stillCurrent()) return;
+    // A fresh click in a different list may still open the original task.
+    // Never seek in that new list using the previous list's coordinates.
+    if (_completionScope != scope ||
+        !_completedKeys.contains(key) ||
+        transfer == null) {
       _openTask(task.copyWith(status: TaskStatus.completed));
       return;
     }
@@ -198,40 +206,52 @@ extension _TaskPageCompletion on _TaskPageState {
       _recent = key;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!active()) return;
-      final duration = Duration(
-        milliseconds: MediaQuery.disableAnimationsOf(context)
-            ? 0
-            : QhMotionMs.emphasizedMs,
-      );
-      // Completed groups may never have been built in a long list. Seek only
-      // on an explicit user request, then refine to the occurrence itself.
-      if (_transfers[key]?.destination.currentContext == null &&
-          _taskScroll.hasClients) {
-        final limit = _taskScroll.position.maxScrollExtent;
-        if (duration == Duration.zero) {
-          _taskScroll.jumpTo(limit);
-        } else {
-          await _taskScroll.animateTo(
-            limit,
-            duration: duration,
-            curve: Curves.easeOutCubic,
-          );
+      if (!active() || !_taskScroll.hasClients) return;
+      final position = _taskScroll.position;
+      _locating = (position: position, origin: position.pixels);
+      try {
+        final duration = Duration(
+          milliseconds: MediaQuery.disableAnimationsOf(context)
+              ? 0
+              : QhMotionMs.emphasizedMs,
+        );
+        // Completed groups may never have been built in a long list. Seek only
+        // on an explicit user request, then refine to the occurrence itself.
+        if (_transfers[key]?.destination.currentContext == null &&
+            _taskScroll.hasClients) {
+          final limit = position.maxScrollExtent;
+          if (duration == Duration.zero) {
+            position.jumpTo(limit);
+          } else {
+            await position.animateTo(
+              limit,
+              duration: duration,
+              curve: Curves.easeOutCubic,
+            );
+          }
+          await WidgetsBinding.instance.endOfFrame;
         }
-        await WidgetsBinding.instance.endOfFrame;
+        if (!active() || !_completedKeys.contains(key)) return;
+        final target = transfer.destination.currentContext;
+        if (target == null || !target.mounted) {
+          _openTask(task.copyWith(status: TaskStatus.completed));
+          return;
+        }
+        final box = target.findRenderObject();
+        if (box == null ||
+            !box.attached ||
+            !_taskScroll.positions.contains(position)) {
+          return;
+        }
+        await position.ensureVisible(
+          box,
+          alignment: .4,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+        );
+      } finally {
+        if (generation == _locateGeneration) _locating = null;
       }
-      if (!active() || !_completedKeys.contains(key)) return;
-      final target = transfer.destination.currentContext;
-      if (target == null || !target.mounted) {
-        _openTask(task.copyWith(status: TaskStatus.completed));
-        return;
-      }
-      await Scrollable.ensureVisible(
-        target,
-        alignment: .4,
-        duration: duration,
-        curve: Curves.easeOutCubic,
-      );
     });
   }
 

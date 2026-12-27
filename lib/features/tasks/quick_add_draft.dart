@@ -21,6 +21,10 @@ extension _QuickAddDraft on _QuickAddSheetState {
                 item.name.toLowerCase() == value.toLowerCase(),
           )
           .firstOrNull;
+      if (tag == null && isTagReference(value)) {
+        if (!result.contains(value)) result.add(value);
+        continue;
+      }
       if (tag == null) {
         tag = notifier.saveTag(projectId: projectId, name: value);
         tags.add(tag);

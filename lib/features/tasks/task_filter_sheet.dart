@@ -86,6 +86,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
         )
         .toList(growable: false);
     final projects = widget.store.projects;
+    final tagLabels = qhTagOptionLabels(tags, projects);
     final categories = widget.store.categories;
     final actionsAtTop =
         QhAppearanceScope.layoutOf(context, 'actions', page: 'matrix') == 'top';
@@ -296,7 +297,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                             ),
                             for (final tag in tags)
                               ChoiceChip(
-                                label: Text('#${tag.name}'),
+                                label: Text(tagLabels[tag.id]!),
                                 selected: _tagId == tag.id,
                                 onSelected: (_) =>
                                     setState(() => _tagId = tag.id),

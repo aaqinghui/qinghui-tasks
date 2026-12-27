@@ -7,6 +7,7 @@ import 'dart:convert';
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/tag_references.dart';
 import '../../domain/services/system_timezone.dart';
 import '../repositories/task_repository.dart';
 
@@ -124,12 +125,53 @@ class BackupService {
     return encoded;
   }
 
+  // Resolve the entire import before inserting references or queuing writes.
+  // IDs win within one project, a single live name match may reuse a local ID.
+  Map<String, String> _tagTargets(List<TaskTag> incoming) {
+    final existing = _repository.listTags(includeDeleted: true);
+    final byId = {for (final tag in existing) tag.id: tag};
+    final byName = <(String, String), List<TaskTag>>{};
+    for (final tag in existing) {
+      (byName[(tag.projectId, tag.name.trim().toLowerCase())] ??= []).add(tag);
+    }
+    final mapping = <String, String>{};
+    for (final tag in incoming) {
+      final name = (tag.projectId, tag.name.trim().toLowerCase());
+      final same = byId[tag.id];
+      if (same != null) {
+        if (same.projectId != tag.projectId || same.deleted != tag.deleted) {
+          throw BackupException('标签“${tag.name}”的归属或删除状态冲突，未导入');
+        }
+        mapping[tag.id] = same.id;
+        continue;
+      }
+      final candidates = byName[name] ?? const <TaskTag>[];
+      final live = candidates.where((t) => !t.deleted).toList();
+      if (candidates.isNotEmpty) {
+        if (live.length != 1 || tag.deleted) {
+          throw BackupException('标签“${tag.name}”有重名或删除冲突，未导入');
+        }
+        mapping[tag.id] = live.single.id;
+      } else {
+        mapping[tag.id] = tag.id;
+        byId[tag.id] = tag;
+        byName[name] = [tag];
+      }
+    }
+    return mapping;
+  }
+
   BackupImportResult importJson(String raw, {bool save = true}) {
     final decoded = decode(raw, preserveTagIds: true);
     if (!save) {
+      _tagTargets(decoded.metadata.tags);
       return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
     }
     return _repository.runInTransaction(() {
+      final tagIds = _tagTargets(decoded.metadata.tags);
+      final sourceProjects = {
+        for (final t in decoded.metadata.tags) t.id: t.projectId,
+      };
       _repository.saveBackupExtras(decoded.extras);
       for (final category in decoded.metadata.categories) {
         _repository.importCategory(category);
@@ -137,11 +179,21 @@ class BackupService {
       for (final folder in decoded.metadata.folders) {
         _repository.importProjectFolder(folder);
       }
-      for (final filter in decoded.metadata.filters) {
-        _repository.importSavedFilter(filter);
-      }
       for (final tag in decoded.metadata.tags) {
-        _repository.importTagMetadata(tag);
+        if (tagIds[tag.id] == tag.id) _repository.importTagMetadata(tag);
+      }
+      for (final filter in decoded.metadata.filters) {
+        final id = tagIds[filter.criteria.tagId];
+        _repository.importSavedFilter(
+          id == null
+              ? filter
+              : filter.copyWith(
+                  criteria: TaskFilterCriteria.fromJson({
+                    ...filter.criteria.toJson(),
+                    'tagId': id,
+                  }),
+                ),
+        );
       }
       for (final project in decoded.metadata.projects) {
         final inserted = _repository.ensureProjectMetadata(
@@ -162,7 +214,14 @@ class BackupService {
           updatedAtMs: entry.updatedAt,
         );
       }
-      return _repository.importTasks(decoded.tasks);
+      return _repository.importTasks([
+        for (final task in decoded.tasks)
+          resolveTaskTags(
+            task,
+            (owner, value) =>
+                sourceProjects[value] == owner ? tagIds[value] : value,
+          ),
+      ]);
     });
   }
 

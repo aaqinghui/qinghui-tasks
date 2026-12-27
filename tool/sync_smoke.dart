@@ -408,12 +408,74 @@ Future<void> main(List<String> args) async {
       throw StateError('Placement rebase lost a concurrent rename');
     }
     await checkInteractionRoundTrip(deviceA, deviceB, syncA, syncB);
+    await _checkLegacyTagReplay(deviceA, deviceB, syncA, syncB);
+    stdout.writeln('Legacy tag rename, deletion and later completion passed');
     stdout.writeln('Inbox board, tag and saved filter round-trip passed');
     stdout.writeln('Two-device project folder sync passed');
     stdout.writeln('HTTP sync round-trip passed: ${created.id}, ${fromB.id}');
   } finally {
     databaseA.close();
     databaseB.close();
+  }
+}
+
+// One replica has old name-only task rows and does not re-upload them.
+Future<void> _checkLegacyTagReplay(
+  TaskRepository a,
+  TaskRepository b,
+  Future<void> Function() syncA,
+  Future<void> Function() syncB,
+) async {
+  final tag = a.saveTag(projectId: 'inbox', name: '旧端关联');
+  final item = a.createTask(TaskDraft(title: '升级前的名称任务', labels: [tag.name]));
+  final byId = a.createTask(TaskDraft(title: '新的 ID 任务', labels: [tag.id]));
+  await syncA();
+  await syncB();
+  final v = a.findById(item.id)!.version;
+  a.applyRemotePage([
+    {
+      'entityType': 'task',
+      'entityId': item.id,
+      'entity': {
+        'id': item.id,
+        'version': v,
+        'title': item.title,
+        'tagNames': [tag.name],
+      },
+    },
+  ], a.readSyncState().lastRevision);
+  if (a.findById(item.id)!.labels.single != tag.name ||
+      b.findById(item.id)!.labels.single != tag.id ||
+      a.pendingMutations().isNotEmpty) {
+    throw StateError('Expected one name-only replica before rename');
+  }
+  b.saveTag(id: tag.id, projectId: 'inbox', name: '新端改名');
+  await syncB();
+  await syncA();
+  if (a.findById(item.id)!.labels.single != tag.id ||
+      a.pendingMutations().isNotEmpty ||
+      !a.listTags().any((t) => t.id == tag.id && t.name == '新端改名')) {
+    throw StateError(
+      'Remote rename detached historical tasks or echoed a write',
+    );
+  }
+  b.deleteTag(tag.id);
+  await syncB();
+  await syncA();
+  b.setCompleted(byId.id, true);
+  final payload = jsonDecode(b.pendingMutations().last['payload'] as String);
+  if ((payload['tagNames'] as List).contains(tag.id)) {
+    throw StateError('Retired ID was serialized as a tag name');
+  }
+  await syncB();
+  await syncA();
+  for (final repo in [a, b]) {
+    if (repo.listTags().any((t) => t.name == tag.id || t.id == tag.id) ||
+        repo.findById(byId.id)!.labels.isNotEmpty ||
+        repo.findById(item.id)!.labels.isNotEmpty ||
+        !repo.findById(byId.id)!.completed) {
+      throw StateError('Completion resurrected a deleted label');
+    }
   }
 }
 

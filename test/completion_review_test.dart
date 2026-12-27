@@ -18,6 +18,47 @@ import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'task_interactions_test.dart' show launch, database, tap;
 
 void main() {
+  testWidgets('换清单后重新点击查看可以进入原任务', (t) async {
+    final db = database(), repo = TaskRepository(db);
+    final a = repo.createTask(
+      TaskDraft(title: '来源任务', dueDate: DateTime.now()),
+    );
+    final p = await launch(t, db, mode: 'hide');
+    await t.tap(find.byKey(const ValueKey('task-checkbox-false')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 450));
+    await t.pumpAndSettle();
+    p.read(taskLocationProvider.notifier).select(const TaskLocation.inbox());
+    await t.pumpAndSettle();
+    await tap(t, '查看');
+    expect(find.byType(TaskEditorSheet), findsOneWidget);
+    expect(find.text(a.title), findsWidgets);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tap(t, '撤销');
+    expect(repo.findById(a.id)!.isOpen, isTrue);
+  });
+  testWidgets('看板完成再排序仅保留排序撤销', (t) async {
+    final db = database(), repo = TaskRepository(db);
+    final a = repo.createTask(const TaskDraft(title: '多动作'));
+    final p = await launch(t, db);
+    p.read(taskLocationProvider.notifier).select(const TaskLocation.inbox());
+    await t.pumpAndSettle();
+    await tap(t, '看板');
+    await t.tap(find.byKey(const ValueKey('task-checkbox-false')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('更多操作'));
+    await t.pumpAndSettle();
+    await tap(t, '排序方式');
+    await tap(t, '标题');
+    expect(find.text('撤销').hitTestable(), findsOneWidget);
+    expect(find.byType(TaskCompletionNotice), findsNothing);
+    await tap(t, '撤销');
+    expect(repo.findById(a.id)!.completed, isTrue);
+  });
+
   testWidgets('侧栏搜索下钻后可撤销并返回原搜索词', (t) async {
     final db = database(), repo = TaskRepository(db);
     final list = repo.createProject(name: '毕业设计');
@@ -354,6 +395,8 @@ void main() {
       await t.pump();
       await t.pump(Duration(milliseconds: 430));
       await t.pumpAndSettle();
+      final position = Scrollable.of(t.element(find.text('item01'))).position;
+      final before = position.pixels;
       await t.tap(find.text("查看"));
       await t.pump();
       await t.pump(Duration(milliseconds: 30));
@@ -367,6 +410,11 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(TaskEditorSheet), findsNothing);
       expect(p.read(mainTabProvider), undo ? MainTab.tasks : MainTab.calendar);
+      if (!undo) {
+        await tap(t, '任务');
+      }
+      expect(position.pixels, closeTo(before, 1));
+      expect(find.text('item01').hitTestable(), findsOneWidget);
       expect(r.listActive().where((x) => x.completed).length, undo ? 0 : 1);
     });
   }

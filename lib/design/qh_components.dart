@@ -541,6 +541,22 @@ class QhEmptyState extends StatelessWidget {
   }
 }
 
+// The floating completion strip and Material snack bars share the same
+// messenger. A new undo must retire the previous surface in either order.
+final _undoSurfaces = Expando<VoidCallback>();
+void claimUndoSurface(ScaffoldMessengerState messenger, VoidCallback dismiss) {
+  final previous = _undoSurfaces[messenger];
+  if (previous != dismiss) previous?.call();
+  _undoSurfaces[messenger] = dismiss;
+}
+
+void releaseUndoSurface(
+  ScaffoldMessengerState messenger,
+  VoidCallback dismiss,
+) {
+  if (_undoSurfaces[messenger] == dismiss) _undoSurfaces[messenger] = null;
+}
+
 void showQhMessage(
   ScaffoldMessengerState messenger,
   String message, {
@@ -549,6 +565,7 @@ void showQhMessage(
   Duration duration = const Duration(seconds: 4),
   bool replaceCurrent = true,
 }) {
+  if (onAction != null && actionLabel != null) _undoSurfaces[messenger]?.call();
   if (replaceCurrent) messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(

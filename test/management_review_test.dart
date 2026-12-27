@@ -21,6 +21,71 @@ import 'package:qinghui_tasks/features/tasks/quick_add_sheet.dart';
 import 'task_interactions_test.dart' show launch, database, manage, tap;
 
 void main() {
+  testWidgets('从任务页编辑同名标签时能识别清单并保存相应 ID', (t) async {
+    final db = database(), r = TaskRepository(db);
+    final list = r.createProject(name: '第二清单');
+    final a = r.saveTag(projectId: 'inbox', name: '相同');
+    final b = r.saveTag(projectId: list.id, name: '相同');
+    final f = r.saveSavedFilter(
+      name: '按标签',
+      criteria: TaskFilterCriteria(tagId: a.id),
+    );
+    final p = await launch(t, db);
+    p.read(taskLocationProvider.notifier).select(TaskLocation.filter(f.id));
+    await t.pumpAndSettle();
+    Future<void> edit() async {
+      await t.tap(find.byTooltip('更多操作'));
+      await t.pumpAndSettle();
+      await tap(t, '编辑筛选器');
+    }
+
+    await edit();
+    expect(find.text('#相同 · 收集箱'), findsOneWidget);
+    final choice = find.widgetWithText(ChoiceChip, '#相同 · 第二清单');
+    await t.ensureVisible(choice);
+    await t.pumpAndSettle();
+    await t.tap(choice);
+    await t.pumpAndSettle();
+    await tap(t, '应用');
+    expect(r.listSavedFilters().single.criteria.tagId, b.id);
+    await edit();
+    expect(t.widget<ChoiceChip>(choice).selected, isTrue);
+  });
+  testWidgets('管理删除标签后编辑标题不会用旧 ID 新建标签', (t) async {
+    final db = database(), r = TaskRepository(db);
+    final tag = r.saveTag(projectId: 'inbox', name: '待校对');
+    final item = r.createTask(
+      TaskDraft(title: '含标签任务', labels: [tag.id], dueDate: DateTime.now()),
+    );
+    await launch(t, db);
+    await manage(t);
+    await tap(t, '标签');
+    await t.tap(find.byTooltip('标签更多操作'));
+    await t.pumpAndSettle();
+    await tap(t, '删除标签');
+    await tap(t, '删除');
+    appRouter.go('/');
+    await t.pumpAndSettle();
+    if (find.byType(Drawer).evaluate().isNotEmpty) {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+    expect(find.text('#${tag.id}'), findsNothing);
+    await t.tap(find.text(item.title).hitTestable().first);
+    await t.pumpAndSettle();
+    await t.tap(find.text(item.title).hitTestable().last);
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const ValueKey('task-editor-title')),
+      '修改后的标题',
+    );
+    await t.tap(find.byKey(const ValueKey('task-editor-save')));
+    await t.pumpAndSettle();
+    expect(r.listTags(), isEmpty);
+    expect(r.findById(item.id)!.title, '修改后的标题');
+    expect(r.findById(item.id)!.labels, isEmpty);
+  });
+
   test('按实例的有效清单匹配旧名称，改名后仍能筛到同一实例', () {
     final db = database(), repo = TaskRepository(db);
     final today = dateOnly(DateTime.now());

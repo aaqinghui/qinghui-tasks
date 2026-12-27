@@ -3,6 +3,24 @@
 // Full text stays available when large type moves choices into a column.
 part of 'qh_components.dart';
 
+/// Only qualify names that collide in the currently visible tag options.
+Map<String, String> qhTagOptionLabels(
+  Iterable<TaskTag> tags,
+  Iterable<TaskProject> projects,
+) {
+  final names = <String, int>{};
+  final projectsById = {for (final p in projects) p.id: p.name};
+  for (final t in tags) {
+    names.update(t.name.toLowerCase(), (count) => count + 1, ifAbsent: () => 1);
+  }
+  return {
+    for (final t in tags)
+      t.id: names[t.name.toLowerCase()] == 1
+          ? '#${t.name}'
+          : '#${t.name} · ${projectsById[t.projectId] ?? t.projectId}',
+  };
+}
+
 Color qhPriorityColor(TaskPriority p, QhPalette palette) => switch (p) {
   TaskPriority.high => palette.highRed,
   TaskPriority.medium => palette.amber,

@@ -210,6 +210,7 @@ class OrganizerController extends Notifier<OrganizerStoreState> {
 
   TaskTag deleteTag(String id) {
     final tag = _repository.deleteTag(id);
+    ref.read(taskControllerProvider.notifier).refresh();
     state = _read();
     return tag;
   }

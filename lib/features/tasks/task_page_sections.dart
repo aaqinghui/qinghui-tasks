@@ -385,22 +385,36 @@ extension _TaskPageSections on _TaskPageState {
     for (final slot in slots.keys.toList()) {
       emitSlot(slot);
     }
-    return ListView(
-      controller: _taskScroll,
-      key: _searchOpen
-          ? PageStorageKey((
-              'task-search',
-              location,
-              query,
-              _searchAllLists,
-              jsonEncode(_searchCriteria.toJson()),
-            ))
-          : PageStorageKey(
-              'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
-            ),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
-      children: children,
+    return NotificationListener<ScrollNotification>(
+      onNotification: (event) {
+        if (_locating != null &&
+            event.depth == 0 &&
+            ((event is ScrollStartNotification && event.dragDetails != null) ||
+                (event is ScrollUpdateNotification &&
+                    event.dragDetails != null) ||
+                (event is UserScrollNotification &&
+                    event.direction != ScrollDirection.idle))) {
+          _cancelLocate(restore: false);
+        }
+        return false;
+      },
+      child: ListView(
+        controller: _taskScroll,
+        key: _searchOpen
+            ? PageStorageKey((
+                'task-search',
+                location,
+                query,
+                _searchAllLists,
+                jsonEncode(_searchCriteria.toJson()),
+              ))
+            : PageStorageKey(
+                'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
+              ),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
+        children: children,
+      ),
     );
   }
 

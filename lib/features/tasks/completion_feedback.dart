@@ -54,8 +54,16 @@ void showCompletion(
 class _CompletionSurfaceState extends State<CompletionSurface> {
   Timer? timer;
   Widget? notice;
-  void clear() {
+  ScaffoldMessengerState? owner;
+  void _release() {
     timer?.cancel();
+    final previous = owner;
+    if (previous != null) releaseUndoSurface(previous, clear);
+    owner = null;
+  }
+
+  void clear() {
+    _release();
     if (mounted) setState(() => notice = null);
   }
 
@@ -66,7 +74,9 @@ class _CompletionSurfaceState extends State<CompletionSurface> {
     VoidCallback? view,
   ) {
     if (!widget.active) return;
-    timer?.cancel();
+    _release();
+    owner = ScaffoldMessenger.of(context);
+    claimUndoSurface(owner!, clear);
     setState(
       () => notice = TaskCompletionNotice(
         key: UniqueKey(),
@@ -89,14 +99,14 @@ class _CompletionSurfaceState extends State<CompletionSurface> {
   void didUpdateWidget(CompletionSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.active) {
-      timer?.cancel();
+      _release();
       notice = null;
     }
   }
 
   @override
   void dispose() {
-    timer?.cancel();
+    _release();
     super.dispose();
   }
 

@@ -3,6 +3,7 @@
 // filter state, and keeps search/drawer back priority aligned with Android.
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,10 +115,29 @@ class _TaskPageState extends ConsumerState<TaskPage>
   final _taskScroll = ScrollController();
   String? _recent;
   int _locateGeneration = 0;
+  ({ScrollPosition position, double origin})? _locating;
+  void _cancelLocate({bool restore = true}) {
+    ++_locateGeneration;
+    final seek = _locating;
+    _locating = null;
+    // Invalidate the callback AND stop the driven scroll. A real user drag
+    // takes ownership of the position and must never be snapped back.
+    if (restore &&
+        seek != null &&
+        _taskScroll.positions.contains(seek.position)) {
+      seek.position.jumpTo(
+        seek.origin.clamp(
+          seek.position.minScrollExtent,
+          seek.position.maxScrollExtent,
+        ),
+      );
+    }
+  }
+
   Set<String> _completedKeys = const {};
 
   void _clearTransfers() {
-    _locateGeneration++;
+    _cancelLocate(restore: false);
     _recent = null;
     for (final transfer in _transfers.values) {
       transfer.dispose();
@@ -158,7 +178,7 @@ class _TaskPageState extends ConsumerState<TaskPage>
   Widget build(BuildContext context) {
     if (!widget.drawerSearch) {
       ref.listen(mainTabProvider, (_, next) {
-        if (next != MainTab.tasks) _locateGeneration++;
+        if (next != MainTab.tasks) _cancelLocate();
       });
       ref.listen(searchCloseRequestProvider, (_, _) {
         if (_searchOpen) _closeSearch();

@@ -64,6 +64,13 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 item.name.toLowerCase() == value.toLowerCase(),
           )
           .firstOrNull;
+      if (tag == null && isTagReference(value)) {
+        final known = ref
+            .read(taskRepositoryProvider)
+            .findOrganizerDocument('tag', value, includeDeleted: true);
+        if (known == null && !result.contains(value)) result.add(value);
+        continue;
+      }
       if (tag == null) {
         tag = notifier.saveTag(projectId: _projectId, name: value);
         tags.add(tag);

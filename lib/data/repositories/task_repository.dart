@@ -19,12 +19,14 @@ import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_definition.dart';
+import '../../domain/services/tag_references.dart';
 import '../database/qh_database.dart';
 import '../sync/task_sync_payload.dart';
 import '../sync/s3_codec.dart';
 import '../sync/s3_wire.dart';
 
 part 'task_repository_agent_ledger.dart';
+part 'task_repository_tag_links.dart';
 part 'task_repository_backup_import.dart';
 part 'task_repository_backup_metadata.dart';
 part 'task_repository_catalog_commands.dart';
@@ -676,7 +678,10 @@ class TaskRepository {
             ? {'deletedAt': task.deletedAt?.toUtc().toIso8601String()}
             : {'purgedAt': task.purgedAt!.toUtc().toIso8601String()},
       'restore' => {'projectId': task.projectId},
-      _ => taskSyncPayload(task, tags: listTags(projectId: task.projectId)),
+      _ => taskSyncPayload(
+        task,
+        tags: listTags(projectId: task.projectId, includeDeleted: true),
+      ),
     };
     _db.execute(
       '''

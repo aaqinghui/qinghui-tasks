@@ -203,7 +203,7 @@ extension _TaskSyncEntityRows on TaskRepository {
         }
       }
     }
-    final task = Task(
+    final incoming = Task(
       id: id,
       title: title,
       note: entity.containsKey('note')
@@ -275,6 +275,7 @@ extension _TaskSyncEntityRows on TaskRepository {
           ? entity['url'] as String? ?? ''
           : existing?.url ?? '',
     );
+    final task = _withoutDeletedTags(incoming);
     _db.execute(
       '''
       INSERT INTO tasks(
