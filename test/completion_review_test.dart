@@ -18,6 +18,50 @@ import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'task_interactions_test.dart' show launch, database, tap;
 
 void main() {
+  for (final initial in [0.0, 8.0, 45.0]) {
+    testWidgets('定位中按下后先移动 $initial 再跨一帧拖动，用户保留控制权', (t) async {
+      final db = database(), repo = TaskRepository(db);
+      for (var i = 0; i < 30; i++) {
+        repo.createTask(
+          TaskDraft(
+            title: '手动接管$i',
+            dueDate: DateTime.now(),
+            dueTimeMinutes: i * 23,
+          ),
+        );
+      }
+      await launch(t, db, mode: 'show');
+      await t.tap(find.byKey(const ValueKey('task-checkbox-false')).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 430));
+      await t.pumpAndSettle();
+      final position = Scrollable.of(t.element(find.text('手动接管1'))).position;
+      Future<void> frame() => t.pump(const Duration(milliseconds: 16));
+      await t.tap(find.text('查看'));
+      await t.pump();
+      await frame();
+      await frame();
+      final moving = position.pixels;
+      expect(moving, greaterThan(0));
+      final gesture = await t.startGesture(const Offset(170, 390));
+      if (initial > 0) {
+        await gesture.moveBy(Offset(0, initial));
+      }
+      await frame();
+      for (final delta in [45.0, 72.0, 30.0]) {
+        await gesture.moveBy(Offset(0, delta));
+        await frame();
+      }
+      await t.pump(const Duration(milliseconds: 180));
+      await gesture.up();
+      await t.pumpAndSettle();
+      expect(find.byType(TaskEditorSheet), findsNothing);
+      expect(position.pixels, inExclusiveRange(0, moving));
+      expect(find.text('撤销').hitTestable(), findsOneWidget);
+      expect(repo.listActive().where((e) => e.completed), hasLength(1));
+    });
+  }
+
   testWidgets('换清单后重新点击查看可以进入原任务', (t) async {
     final db = database(), repo = TaskRepository(db);
     final a = repo.createTask(

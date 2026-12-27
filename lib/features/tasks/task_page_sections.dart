@@ -398,22 +398,27 @@ extension _TaskPageSections on _TaskPageState {
         }
         return false;
       },
-      child: ListView(
-        controller: _taskScroll,
-        key: _searchOpen
-            ? PageStorageKey((
-                'task-search',
-                location,
-                query,
-                _searchAllLists,
-                jsonEncode(_searchCriteria.toJson()),
-              ))
-            : PageStorageKey(
-                'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
-              ),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
-        children: children,
+      // Pointer down can put the scroll into Hold and resolve animateTo a
+      // frame before a drag wins. Relinquish the seek without jumping back.
+      child: Listener(
+        onPointerDown: (_) => _cancelLocate(restore: false),
+        child: ListView(
+          controller: _taskScroll,
+          key: _searchOpen
+              ? PageStorageKey((
+                  'task-search',
+                  location,
+                  query,
+                  _searchAllLists,
+                  jsonEncode(_searchCriteria.toJson()),
+                ))
+              : PageStorageKey(
+                  'task-list-${location.view.name}-${location.projectId ?? ''}-${location.categoryId ?? ''}-${location.filterId ?? ''}',
+                ),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(top: QhSpacing.xs, bottom: 112),
+          children: children,
+        ),
       ),
     );
   }

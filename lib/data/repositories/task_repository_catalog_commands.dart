@@ -442,7 +442,14 @@ extension _TaskCatalogCommands on TaskRepository {
     if (existing == null || data == null || data['deleted'] == true) {
       throw const TaskValidationException('标签不存在');
     }
-    final deletedData = {...data, 'deleted': true};
+    // Metadata includes a local id. The organizer route already carries it
+    // and the server rejects additional keys in the tag body.
+    final deletedData = <String, dynamic>{
+      'projectId': data['projectId'],
+      'name': data['name'],
+      if (data['color'] != null) 'color': data['color'],
+      'deleted': true,
+    };
     final saved = _database.transaction(() {
       final result = saveOrganizerDocument(
         kind: 'tag',

@@ -20,6 +20,82 @@ TaskRepository repo() {
 
 void main() {
   final day = DateTime(2026, 12, 20);
+  test('导入前检查完整映射，禁止来源的两个标签 ID 折叠为一个', () {
+    final a = repo(), b = repo();
+    final x = a.saveTag(projectId: 'inbox', name: '校对');
+    BackupService(b).importJson(BackupService(a).exportJson());
+    b.saveTag(id: x.id, projectId: 'inbox', name: '终审');
+    final y = a.saveTag(projectId: 'inbox', name: '终审');
+    for (final t in [x, y]) {
+      a.createTask(TaskDraft(title: t.name, labels: [t.id]));
+      a.saveSavedFilter(
+        name: '按${t.name}',
+        criteria: TaskFilterCriteria(tagId: t.id),
+      );
+    }
+    final raw = BackupService(a).exportJson();
+    final oldQueue = b
+        .pendingOrganizerMutations()
+        .map((r) => r['mutation_id'])
+        .toList();
+    for (final save in [false, true]) {
+      expect(
+        () => BackupService(b).importJson(raw, save: save),
+        throwsA(isA<BackupException>()),
+      );
+      expect(b.listActive(), isEmpty);
+      expect(b.listSavedFilters(), isEmpty);
+      expect(b.listTags().single.id, x.id);
+      expect(b.pendingMutations(), isEmpty);
+      expect(b.pendingMetadataMutations(entityType: 'filter'), isEmpty);
+      expect(
+        b.pendingOrganizerMutations().map((r) => r['mutation_id']),
+        oldQueue,
+      );
+    }
+  });
+  for (final reused in [false, true]) {
+    test('按来源名称还原改名后的稳定标签和单次任务，旧名复用 $reused', () {
+      final a = repo(), b = repo();
+      final x = a.saveTag(projectId: 'inbox', name: '校对');
+      BackupService(b).importJson(BackupService(a).exportJson());
+      b.saveTag(id: x.id, projectId: 'inbox', name: '终审');
+      if (reused) {
+        b.saveTag(projectId: 'inbox', name: '校对');
+      }
+      final task = a.createTask(
+        TaskDraft(
+          title: '旧库',
+          labels: [x.name],
+          repeatKind: TaskRepeatKind.daily,
+          dueDate: day,
+        ),
+      );
+      a.setOccurrenceOverride(task.id, isoDate(day), {
+        'tagNames': [x.name],
+        'note': '保留',
+      });
+      a.saveSavedFilter(
+        name: '校对条件',
+        criteria: TaskFilterCriteria(tagId: x.id),
+      );
+      final raw = BackupService(a).exportJson();
+      expect(BackupService(b).importJson(raw, save: false).imported, 1);
+      expect(b.listActive(), isEmpty);
+      BackupService(b).importJson(raw);
+      final saved = b.findById(task.id)!;
+      final occ = RecurrenceProjector.occurrenceAt(saved, day)!;
+      expect(saved.labels, [x.id]);
+      expect(occ.labels, [x.id]);
+      expect(occ.note, '保留');
+      expect(b.listSavedFilters().single.criteria.tagId, x.id);
+      final payload = jsonDecode(
+        b.pendingMutations().last['payload'] as String,
+      );
+      expect(payload['tagIds'], [x.id]);
+      expect(payload['tagNames'], ['终审']);
+    });
+  }
   test('向非空库导入同名标签重映射任务、实例、筛选与待发', () {
     final a = repo(), b = repo();
     final first = a.saveTag(projectId: 'inbox', name: '校对'),

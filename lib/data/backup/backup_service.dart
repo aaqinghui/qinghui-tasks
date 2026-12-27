@@ -127,7 +127,21 @@ class BackupService {
 
   // Resolve the entire import before inserting references or queuing writes.
   // IDs win within one project, a single live name match may reuse a local ID.
-  Map<String, String> _tagTargets(List<TaskTag> incoming) {
+  ({Map<String, String> ids, TagResolver resolve}) _tagTargets(
+    List<TaskTag> incoming,
+  ) {
+    // Interpret legacy names using the source snapshot. A destination may
+    // have renamed the original tag and reused its name for another ID.
+    final sourceOwners = {for (final tag in incoming) tag.id: tag.projectId};
+    final sourceNames = <(String, String), String>{};
+    for (final tag in incoming) {
+      if (tag.deleted) continue;
+      final key = (tag.projectId, tag.name.trim().toLowerCase());
+      if (sourceNames.containsKey(key) && sourceNames[key] != tag.id) {
+        throw BackupException('备份中的标签“${tag.name}”在同一清单中重名，未导入');
+      }
+      sourceNames[key] = tag.id;
+    }
     final existing = _repository.listTags(includeDeleted: true);
     final byId = {for (final tag in existing) tag.id: tag};
     final byName = <(String, String), List<TaskTag>>{};
@@ -158,7 +172,24 @@ class BackupService {
         byName[name] = [tag];
       }
     }
-    return mapping;
+    // An ID match and a name match can independently select the same
+    // destination. Validate injectivity only after resolving every source.
+    final claimed = <String>{};
+    for (final tag in incoming) {
+      if (!claimed.add(mapping[tag.id]!)) {
+        throw BackupException(
+          '多个不同的来源标签指向同一标签“${byId[mapping[tag.id]]?.name ?? tag.name}”，请处理重名后再导入',
+        );
+      }
+    }
+    String resolve(String owner, String value) {
+      final source = sourceOwners[value] == owner
+          ? value
+          : sourceNames[(owner, value.trim().toLowerCase())];
+      return source == null ? value : mapping[source]!;
+    }
+
+    return (ids: mapping, resolve: resolve);
   }
 
   BackupImportResult importJson(String raw, {bool save = true}) {
@@ -168,10 +199,8 @@ class BackupService {
       return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
     }
     return _repository.runInTransaction(() {
-      final tagIds = _tagTargets(decoded.metadata.tags);
-      final sourceProjects = {
-        for (final t in decoded.metadata.tags) t.id: t.projectId,
-      };
+      final plan = _tagTargets(decoded.metadata.tags);
+      final tagIds = plan.ids;
       _repository.saveBackupExtras(decoded.extras);
       for (final category in decoded.metadata.categories) {
         _repository.importCategory(category);
@@ -215,12 +244,7 @@ class BackupService {
         );
       }
       return _repository.importTasks([
-        for (final task in decoded.tasks)
-          resolveTaskTags(
-            task,
-            (owner, value) =>
-                sourceProjects[value] == owner ? tagIds[value] : value,
-          ),
+        for (final task in decoded.tasks) resolveTaskTags(task, plan.resolve),
       ]);
     });
   }
