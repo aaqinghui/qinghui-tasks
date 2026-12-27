@@ -300,7 +300,7 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         if (old != null &&
             !quarantined &&
             candidates.every((e) => !e.deleted)) {
-          for (final e in [if (here != null) here, ...old.others]) {
+          for (final e in [?here, ...old.others]) {
             if (!candidates.any((v) => v.digest == e.digest)) candidates.add(e);
           }
         }
@@ -346,12 +346,13 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         if (candidates.length == 1) {
           target[k] = candidates.single;
           if (old != null) {
-            if (preview == null)
+            if (preview == null) {
               repo.recordS3Decision(
                 source,
                 old.toJson(),
                 candidates.single.toJson(),
               );
+            }
           }
           state.pending.remove(k);
         } else {
@@ -390,9 +391,24 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
       for (final entry in state.pending.entries.toList()) {
         final k = entry.key, c = entry.value;
         final versions = [if (c.local != null) c.local!, ...c.others];
-        final selected = versions
-            .where((v) => v.digest == choices[k])
-            .firstOrNull;
+        final choice = choices[k];
+        final copy =
+            choice != null && choice.startsWith('copy:') && c.quarantined;
+        if (copy) {
+          final original = versions.singleWhere(
+            (e) => e.digest == choice.substring(5),
+          );
+          final id = repo.copyFileCandidate(original);
+          final t = repo.findById(id)!;
+          target[('task', id)] = S3Entity(
+            ('task', id),
+            encodeTask(t),
+            {writer: 1},
+          );
+        }
+        final selected = copy
+            ? c.local
+            : versions.where((e) => e.digest == choice).firstOrNull;
         if (selected == null || !c.canChoose(selected)) {
           throw const S3Error('请重新核对并处理全部冲突');
         }

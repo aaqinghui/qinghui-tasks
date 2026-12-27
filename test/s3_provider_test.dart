@@ -316,6 +316,53 @@ void main() {
   }
 
   test(
+    'confirmed final purge uses isolated objects and detects a changed legacy device',
+    () async {
+      final cloud = _Storage(true);
+      final c = S3Config(
+        endpoint: 'custom.example.org',
+        style: S3Style.path,
+        region: 'lab',
+        bucket: 'tasks',
+        key: 'sync',
+      );
+      final db = QhDatabase.inMemory(), other = QhDatabase.inMemory();
+      addTearDown(db.close);
+      addTearDown(other.close);
+      final a = S3Service(
+        TaskRepository(db),
+        MemoryAgentCredentialStore(),
+        factory: cloud.connect,
+      );
+      final b = S3Service(
+        TaskRepository(other),
+        MemoryAgentCredentialStore(),
+        factory: cloud.connect,
+      );
+      await a.save(c, 'fixture', 'fixture');
+      await b.save(c, 'fixture', 'fixture');
+      final task = a.repo.createTask(const TaskDraft(title: '即将清除'));
+      await a.sync();
+      final old = cloud.objects.entries.single;
+      a.repo.moveToTrash(task.id);
+      a.repo.purgeFromTrash(task.id);
+      await expectLater(a.sync(), throwsA(isA<S3Error>()));
+      expect(cloud.objects[old.key], old.value);
+      await a.saveAndSync(c, '', '', confirm: (_) async => true);
+      expect(cloud.objects[old.key], old.value);
+      expect(
+        cloud.objects.keys.any((key) => key.contains('.sync/v2/migrations/')),
+        isTrue,
+      );
+      await b.sync();
+      expect(b.repo.findById(task.id)!.purged, isTrue);
+      final before = cloud.writes;
+      cloud.objects[old.key] = '${old.value} ';
+      await expectLater(b.sync(), throwsA(isA<S3Error>()));
+      expect(cloud.writes, before);
+    },
+  );
+  test(
     'denied reads or writes never claim success, missing listing cannot repeat accepted PUT',
     () async {
       final cloud = _Storage(false);

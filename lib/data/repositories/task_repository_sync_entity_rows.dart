@@ -7,8 +7,9 @@ extension _TaskSyncEntityRows on TaskRepository {
   Task? _applyRemoteTask(Map<String, dynamic> entity) {
     final id = entity['id'] as String;
     if (entity['purgeFinal'] == true) {
-      if (entity['purgedAt'] == null || entity['deletedAt'] == null)
+      if (entity['purgedAt'] == null || entity['deletedAt'] == null) {
         throw const SyncScopeException('服务器清除状态不完整');
+      }
       ledger.put('purge', id, 'final');
     } else if (ledger.get('purge', id) == 'final' &&
         entity['purgedAt'] == null) {

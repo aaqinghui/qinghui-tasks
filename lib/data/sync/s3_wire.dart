@@ -239,10 +239,12 @@ class S3Config implements FileLocation {
   final S3Style style;
   final bool virtual;
   String get prefix => '$key.sync/devices/';
+  @override
   String slotKey(String writer) => '$prefix$writer.json';
 
   /// Count the complete unescaped object name, including the writer UUID.
   /// The longer migration key applies only when upgrading the snapshot format.
+  @override
   void checkKeyLength({bool migration = false}) {
     const writer = '00000000-0000-4000-8000-000000000000';
     final longest = migration
@@ -260,7 +262,9 @@ class S3Config implements FileLocation {
     }
   }
 
+  @override
   String get service => s3Hash(jsonEncode([origin.toString(), region]));
+  @override
   String get source => s3Hash(jsonEncode([service, bucket, key]));
   Uri uri(String object, {Map<String, String>? query}) {
     _checkAddress();
@@ -274,6 +278,7 @@ class S3Config implements FileLocation {
     );
   }
 
+  @override
   Map<String, dynamic> toJson() => {
     'provider': provider.name,
     'endpoint': origin.toString(),
@@ -420,7 +425,10 @@ class S3Wire implements S3Objects {
   }
 
   @override
-  Future<List<String>> list() async {
+  Future<List<String>> list() => listSlots(config.prefix);
+
+  /// Only callers with a versioned layout may select another device prefix.
+  Future<List<String>> listSlots(String prefix) async {
     final keys = <String>{}, tokens = <String>{};
     String? token;
     for (var page = 0; page < 100; page++) {
@@ -431,7 +439,7 @@ class S3Wire implements S3Objects {
           '',
           query: {
             'list-type': '2',
-            'prefix': config.prefix,
+            'prefix': prefix,
             'continuation-token': ?token,
           },
         );
@@ -449,11 +457,9 @@ class S3Wire implements S3Objects {
         }
         for (final entry in root.findElements('Contents')) {
           final key = entry.getElement('Key')!.innerText;
-          if (key.startsWith(config.prefix) &&
+          if (key.startsWith(prefix) &&
               key.endsWith('.json') &&
-              s3Uuid.hasMatch(
-                key.substring(config.prefix.length, key.length - 5),
-              )) {
+              s3Uuid.hasMatch(key.substring(prefix.length, key.length - 5))) {
             keys.add(key);
           }
         }

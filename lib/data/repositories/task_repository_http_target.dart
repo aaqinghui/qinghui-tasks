@@ -55,12 +55,14 @@ extension HttpTargetRepository on TaskRepository {
       final book = ledger;
       if (book.lease.channel != 'http' ||
           book.hasUnverified ||
-          book.hasConflict)
+          book.hasConflict) {
         throw const SyncScopeException('请先处理旧同步请求与冲突');
+      }
       for (final table in httpQueues) {
         final rows = _db.select("SELECT * FROM $table WHERE state!='done'");
-        if (rows.any((r) => r['state'] != 'pending'))
+        if (rows.any((r) => r['state'] != 'pending')) {
           throw const SyncScopeException('请先核对未完成的服务器请求');
+        }
         for (final r in rows) {
           book.put(
             book.httpSource,
@@ -81,8 +83,9 @@ extension HttpTargetRepository on TaskRepository {
         final base = versions[k] ?? 0;
         if (p == null) continue;
         final e = S3Entity(k, p, const {});
-        if (send || inbound.contains(k))
+        if (send || inbound.contains(k)) {
           _s3Metadata(e, send: send, httpBase: base);
+        }
         _setHttpVersion(k, send ? base + 1 : base.clamp(1, 0x7fffffff), send);
       }
       for (final k in {
@@ -116,10 +119,12 @@ extension HttpTargetRepository on TaskRepository {
           continue;
         }
         final task = findById(k.$2)!;
-        if (r?['purgedAt'] != null && !task.purged)
+        if (r?['purgedAt'] != null && !task.purged) {
           throw const SyncScopeException('任务已彻底清除，请另存新任务');
-        if (task.deleted && base == 0)
+        }
+        if (task.deleted && base == 0) {
           throw const SyncScopeException('不能在未知服务器版本上执行删除');
+        }
         var version = base;
         if (!task.deleted && r?['deletedAt'] != null) {
           _enqueue(task, operation: 'restore', baseVersion: version++);
@@ -138,8 +143,9 @@ extension HttpTargetRepository on TaskRepository {
         );
         _setHttpVersion(k, version, true);
       }
-      if (_db.select('PRAGMA foreign_key_check').isNotEmpty)
+      if (_db.select('PRAGMA foreign_key_check').isNotEmpty) {
         throw const SyncApiException('同步数据存在无效关联，请先处理冲突');
+      }
     });
   }
 }

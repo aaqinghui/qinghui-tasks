@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
+import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/database/sync_ledger.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_listing.dart';
 import 'package:qinghui_tasks/data/sync/webdav_wire.dart';
@@ -55,6 +57,54 @@ void main() {
       ]) {
         expect(() => config(address: url), throwsA(isA<S3Error>()));
       }
+    },
+  );
+  test(
+    '304 only reuses intact same-object cache after a conditional GET',
+    () async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final ledger = SyncLedger(db.raw), c = config();
+      final key = c.slotKey(writer);
+      const body = '{"sample":1}';
+      ledger.put(
+        c.source,
+        'cache:$key',
+        jsonEncode({'tag': '"known"', 'hash': s3Hash(body), 'body': body}),
+      );
+      var calls = 0;
+      final wire = WebDavWire(
+        c,
+        'fixture',
+        ledger: ledger,
+        client: MockClient((req) async {
+          if (req.method == 'PROPFIND') {
+            return http.Response.bytes(
+              utf8.encode(
+                listing(
+                  entry(req.url.path, folder: true) + entry(key, tag: ''),
+                ),
+              ),
+              207,
+            );
+          }
+          calls++;
+          if (calls == 1) expect(req.headers['if-none-match'], '"known"');
+          return http.Response(
+            '',
+            304,
+            headers: {
+              'etag': '"known"',
+              'Location': 'https://outside.example.org/',
+            },
+          );
+        }),
+      );
+      await wire.list();
+      expect(await wire.read(key), body);
+      ledger.put(c.source, 'cache:$key', null);
+      await expectLater(wire.read(key), throwsA(isA<S3Error>()));
+      expect(calls, 2);
     },
   );
   test('mixed propstat responses never hide an incomplete resource', () {

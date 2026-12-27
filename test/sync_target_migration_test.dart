@@ -61,6 +61,25 @@ void main() {
         before['payload'],
       );
       expect(target.pendingMutations().single, before);
+      final ledger = target.ledger;
+      expect(() => ledger.checkSwitch('webdav', 'different'), throwsException);
+      final lease = ledger.begin(
+        'http',
+        'original',
+        previous: ledger.lease,
+        revision: ledger.revision,
+      );
+      expect(
+        () => ledger.authorizeLegacy(lease, continuous: false),
+        throwsException,
+      );
+      expect(ledger.hasLegacy, isTrue);
+      ledger.authorizeLegacy(lease, continuous: true);
+      expect(ledger.hasLegacy, isFalse);
+      expect(ledger.hasUnverified, isTrue);
+      ledger.beforeHttp('sync_outbox', [before['mutation_id'] as String]);
+      expect(target.pendingMutations().single, before);
+      expect(() => ledger.checkSwitch('s3', 'different'), throwsException);
     },
   );
   test(

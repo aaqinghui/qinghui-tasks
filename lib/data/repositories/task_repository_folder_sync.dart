@@ -27,7 +27,11 @@ extension FolderSyncRepository on TaskRepository {
     final payload = jsonEncode(_folderData(_folderRow(id)));
     if (pending.isNotEmpty) {
       final last = pending.first;
-      if (last['attempt_count'] == 0) {
+      if (last['attempt_count'] == 0 &&
+          _db.select(
+            'SELECT 1 FROM sync_attempt WHERE queue=? AND request_id=?',
+            ['organizer_outbox', last['mutation_id']],
+          ).isEmpty) {
         _db.execute(
           'UPDATE organizer_outbox SET payload=? WHERE mutation_id=?',
           [payload, last['mutation_id']],
@@ -91,6 +95,7 @@ extension FolderSyncRepository on TaskRepository {
 
   /// A definite rejection can be retried with the latest edit and the original base.
   void rejectFolderPush(String mutation) => _database.transaction(() {
+    ledger.rejectAttempt('organizer_outbox', mutation);
     final row = _db
         .select(
           """SELECT * FROM organizer_outbox WHERE mutation_id=?

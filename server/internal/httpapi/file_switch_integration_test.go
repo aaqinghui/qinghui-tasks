@@ -14,7 +14,7 @@ import (
 func TestFileSyncSwitch(t *testing.T) {
 	api, closeAPI := newTestAPI(t)
 	defer closeAPI()
-	cmd := exec.Command("flutter", "test", "--no-pub", "-r", "expanded", "tool/webdav_switch_smoke_test.dart")
+	cmd := exec.Command("flutter", "test", "--no-pub", "-r", "expanded", "test/support/webdav_switch_smoke.dart")
 	cmd.Dir = "../../.."
 	cmd.Env = append(os.Environ(), "QH_TEST_URL="+api.URL)
 	if output, err := cmd.CombinedOutput(); err != nil {

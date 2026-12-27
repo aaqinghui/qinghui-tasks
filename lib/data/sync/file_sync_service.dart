@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'package:uuid/uuid.dart';
+import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 import '../../platform/agent_credentials.dart';
 import '../database/qh_database.dart';
 import '../repositories/task_repository.dart';
@@ -38,9 +39,15 @@ class S3Preview {
       final c = e.value;
       final options = [if (c.local != null) c.local!, ...c.others];
       if (!options.any(
-        (v) => v.digest == choices[e.key] && (!c.quarantined || v.deleted),
-      ))
+        (v) =>
+            (v.digest == choices[e.key] && c.canChoose(v)) ||
+            (v.key.$1 == "task" &&
+                !v.deleted &&
+                c.quarantined &&
+                choices[e.key] == "copy:${v.digest}"),
+      )) {
         throw const S3Error('请先选择需要保留的冲突版本');
+      }
     }
   }
 }
@@ -103,7 +110,13 @@ _Slot _decode(String text, String key, FileLocation c, String mine) {
 
 // File-backed merges use a separate connection. Never send SQLite handles
 // across isolates or block the UI while encoding a full device snapshot.
-typedef _Frozen = ({int pulled, int pushed, int conflicts, String? body});
+typedef _Frozen = ({
+  int pulled,
+  int pushed,
+  int conflicts,
+  String? body,
+  int revision,
+});
 _Frozen _freeze(
   TaskRepository repo,
   String source,
@@ -121,8 +134,9 @@ _Frozen _freeze(
   return repo.runInTransaction(() {
     repo.ledger.guard(ticket);
     if (repo.ledger.undoWait > 0) throw const S3Error('清除仍可撤销，请稍后再同步');
-    if (expectedRevision != null && repo.ledger.revision != expectedRevision)
+    if (expectedRevision != null && repo.ledger.revision != expectedRevision) {
       throw const S3Error('本机内容已变化，请重新确认同步位置');
+    }
     final result = mergeS3(
       repo,
       source,
@@ -171,6 +185,7 @@ _Frozen _freeze(
       pushed: pushed,
       conflicts: result.conflicts,
       body: body,
+      revision: repo.ledger.revision,
     );
   });
 }
@@ -333,16 +348,19 @@ abstract class FileSyncService<C extends FileLocation> {
       final previous = ledger.lease;
       final revision = ledger.revision;
       ledger.checkSwitch(c.channel, c.source);
-      if (conflicts.isNotEmpty && config?.source != c.source)
+      if (conflicts.isNotEmpty && config?.source != c.source) {
         throw const S3Error('请先处理原位置的同步冲突');
+      }
       final client = _factory(c, a, s);
       try {
         if (client is DirectoryStore) client.bypassCache();
+        if (client is VersionedStore) await client.open(confirmMigration: true);
         final before = await _preview(c, client);
         if (!await confirm(before.counts)) return null;
         before.counts.validate();
         final folders = {for (final f in repo.listProjectFolders()) f.id};
         final incoming = <S3Entity>[];
+        if (client is VersionedStore) await client.open(confirmMigration: true);
         final after = await _preview(c, client, collect: incoming);
         if (after.revision != before.revision ||
             ledger.revision != revision ||
@@ -393,8 +411,9 @@ abstract class FileSyncService<C extends FileLocation> {
           await client.initialize();
         }
         final own = same && !rotate ? after.own : null;
-        if (own != null && own.device.binding != _binding)
+        if (own != null && own.device.binding != _binding) {
           throw const S3Error('设备身份已变化，请重新核对');
+        }
         final result = await _apply(
           c,
           client,
@@ -419,6 +438,7 @@ abstract class FileSyncService<C extends FileLocation> {
     C c,
     FileStore client, {
     List<S3Entity>? collect,
+    Database? staging,
   }) async {
     _Slot? own;
     final records = collect ?? <S3Entity>[];
@@ -436,12 +456,29 @@ abstract class FileSyncService<C extends FileLocation> {
         c.source == config?.source ? _writer : '',
       );
       if (slot.device.mine) own = slot;
-      if (client is DirectoryStore)
+      if (client is DirectoryStore) {
         client.accept(key, raw, slot.entities.length);
+      }
       total += slot.entities.length;
-      if (total > 500000) throw const S3Error('设备数据量过大，已停止同步');
+      if (total > (staging == null ? 500000 : 1000000)) {
+        throw const S3Error('设备数据量过大，已停止同步');
+      }
       revisions.add(s3Hash(raw));
-      records.addAll(slot.entities);
+      if (staging == null) {
+        records.addAll(slot.entities);
+      } else {
+        final write = staging.prepare(
+          'INSERT OR IGNORE INTO candidates(signature,value) VALUES(?,?)',
+        );
+        try {
+          for (final e in slot.entities) {
+            final raw = canonical(e.toJson());
+            write.execute([s3Hash(raw), raw]);
+          }
+        } finally {
+          write.dispose();
+        }
+      }
       for (final e in slot.entities) {
         (remote[e.key] ??= {}).add(e.digest);
         if (e.deleted) deleted.add(e.key);
@@ -456,6 +493,20 @@ abstract class FileSyncService<C extends FileLocation> {
           (remote[e.key] ??= {}).add(e.digest);
           if (e.deleted) deleted.add(e.key);
         }
+      }
+    }
+    if (staging != null) {
+      final rows = staging.prepare(
+        'SELECT value FROM candidates ORDER BY rowid',
+      );
+      try {
+        final cursor = rows.selectCursor();
+        while (cursor.moveNext()) {
+          final row = cursor.current;
+          records.add(S3Entity.parse(jsonDecode(row['value'] as String)));
+        }
+      } finally {
+        rows.dispose();
       }
     }
     final local = snapshotRows(repo);
@@ -482,9 +533,12 @@ abstract class FileSyncService<C extends FileLocation> {
       final p = e['payload'] as Json;
       final label =
           "${p['deletedAt'] != null || p['deleted'] == true ? '删除 · ' : ''}${p['title'] ?? p['name'] ?? k.$1}";
-      if (remote[k]?.contains(e['digest']) != true) sending.add(label);
-      if (!local.containsKey(k) || s3Hash(canonical(local[k])) != e['digest'])
+      if (staging == null && remote[k]?.contains(e['digest']) != true) {
+        sending.add(label);
+      }
+      if (!local.containsKey(k) || s3Hash(canonical(local[k])) != e['digest']) {
         receiving.add(label);
+      }
     }
     revisions.sort();
     return (
@@ -504,6 +558,73 @@ abstract class FileSyncService<C extends FileLocation> {
     );
   }
 
+  DirectoryStore? recoveryReader(C c, String secret) => null;
+
+  /// The old directory is never modified. After local recovery the owner
+  /// must choose and preview another destination before anything can leave.
+  Future<bool> recoverReadOnly(ConfirmS3Target confirm) => _exclusive(() async {
+    final c = config;
+    if (c == null ||
+        pending ||
+        ledger.hasUnverified ||
+        ledger.lease.source != c.source) {
+      throw const S3Error('请先核对原位置和未完成的上传');
+    }
+    final ticket = ledger.lease, revision = ledger.revision;
+    final reader = recoveryReader(c, _profile['secret']);
+    if (reader == null) throw const S3Error('该位置不支持只读恢复');
+    void guard() {
+      if (ledger.lease != ticket || ledger.revision != revision) {
+        throw const S3Error('恢复期间本机内容已变化，请重新核对');
+      }
+    }
+
+    reader.setGuard(guard);
+    reader.bypassCache();
+    // SQLite creates an unnamed, private temporary database; disposing closes
+    // and deletes it even if the user cancels the comparison.
+    final staging = sqlite3.open('');
+    try {
+      staging.execute(
+        'CREATE TABLE candidates(signature TEXT UNIQUE,value TEXT NOT NULL)',
+      );
+      staging.execute('BEGIN');
+      final first = await _preview(c, reader, staging: staging);
+      if (reader.missing) throw const S3Error('原同步目录缺失，无法恢复');
+      await reader.verify('', null);
+      if (!await confirm(first.counts)) return false;
+      first.counts.validate();
+      guard();
+      staging.execute('DELETE FROM candidates');
+      final records = <S3Entity>[];
+      final second = await _preview(
+        c,
+        reader,
+        staging: staging,
+        collect: records,
+      );
+      await reader.verify('', null);
+      if (second.revision != first.revision) {
+        throw const S3Error('原位置已变化，已停止恢复');
+      }
+      repo.runInTransaction(() {
+        guard();
+        mergeS3(
+          repo,
+          c.source,
+          _writer,
+          records,
+          choices: first.counts.choices,
+        );
+        ledger.pause(expected: ticket);
+      });
+      return true;
+    } finally {
+      staging.dispose();
+      reader.close();
+    }
+  });
+
   Future<void> clear() => _exclusive(() async {
     final source = config?.source;
     if (source != null && ledger.lease.source == source) ledger.pause();
@@ -515,8 +636,9 @@ abstract class FileSyncService<C extends FileLocation> {
     if (source != null) ledger.clearPrefix(source, 'cache:');
     _profile = {};
     config = null;
-    if (source != null && repo.readS3Conflicts(source).isEmpty)
+    if (source != null && repo.readS3Conflicts(source).isEmpty) {
       repo.clearS3State(source);
+    }
   });
   Future<void> setAutomatic(bool value) => _exclusive(() async {
     if (last == null) throw const S3Error('请先完成一次手动同步');
@@ -526,7 +648,11 @@ abstract class FileSyncService<C extends FileLocation> {
     final (a, s) = credentials(c, access, secret);
     final client = _factory(c, a, s);
     try {
-      await client.list();
+      if (client is VersionedStore) {
+        await client.probe();
+      } else {
+        await client.list();
+      }
       directoryMissing = client is DirectoryStore && client.missing;
     } finally {
       client.close();
@@ -538,6 +664,7 @@ abstract class FileSyncService<C extends FileLocation> {
         if (c == null) throw const S3Error('请先配置同步位置');
         final client = _factory(c, _profile['access'], _profile['secret']);
         try {
+          if (client is VersionedStore) await client.open();
           return await action(c, client);
         } finally {
           client.close();
@@ -556,8 +683,9 @@ abstract class FileSyncService<C extends FileLocation> {
         ? _decode(raw, key, c, writer)
         : await _parseLarge(raw, key, c, writer);
     if (slot.device.source != c.source) {
-      if (c.channel == 'webdav')
+      if (c.channel == 'webdav') {
         throw const S3Error('快照来源不同，请核对 WebDAV 地址、账号和目录');
+      }
       throw const S3Error('快照来源不同，请核对另一台设备的地址、Region、桶名和对象路径');
     }
     return slot;
@@ -578,6 +706,7 @@ abstract class FileSyncService<C extends FileLocation> {
 
   /// Recheck source, binding and sequence after the confirmation dialog.
   Future<void> remove(DeviceSlot slot) => _connected((c, client) async {
+    if (conflicts.isNotEmpty || pending) throw const S3Error('先处理冲突和待确认上传');
     if (!enabled) throw const S3Error('请先切换到此同步位置');
     final ticket = ledger.lease;
     if (client is DirectoryStore) client.setGuard(() => ledger.guard(ticket));
@@ -605,8 +734,9 @@ abstract class FileSyncService<C extends FileLocation> {
   });
   Future<void> resolve(S3Conflict conflict, S3Entity? selected) =>
       _exclusive(() async {
-        if (ledger.lease.source != config?.source)
+        if (ledger.lease.source != config?.source) {
           throw const S3Error('请先切换到此同步位置');
+        }
         ledger.guard(ledger.lease);
         mergeS3(
           repo,
@@ -617,6 +747,22 @@ abstract class FileSyncService<C extends FileLocation> {
           selected: selected,
         );
       });
+  Future<void> saveAsCopy(S3Conflict conflict, S3Entity candidate) =>
+      _exclusive(() async {
+        final c = config;
+        if (c == null ||
+            ledger.lease.source != c.source ||
+            !conflict.quarantined ||
+            !conflict.others.any((e) => e.digest == candidate.digest)) {
+          throw const S3Error('请重新核对冲突');
+        }
+        ledger.guard(ledger.lease);
+        repo.runInTransaction(() {
+          repo.copyFileCandidate(candidate);
+          mergeS3(repo, c.source, _writer, [], decision: conflict);
+        });
+      });
+
   void _retire(C c) {
     final raw = ledger.get(c.source, 'upload');
     if (raw == null) return;
@@ -657,8 +803,9 @@ abstract class FileSyncService<C extends FileLocation> {
           if (ledger.undoWait > 0) throw const S3Error('清除仍可撤销，请稍后再同步');
           c.checkKeyLength();
           final ticket = ledger.lease;
-          if (ticket.channel != c.channel || ticket.source != c.source)
+          if (ticket.channel != c.channel || ticket.source != c.source) {
             throw const S3Error('该目标已暂停，请先确认同步位置');
+          }
           ledger.guard(ticket);
           if (client is DirectoryStore) {
             client.setGuard(() => ledger.guard(ticket));
@@ -674,6 +821,25 @@ abstract class FileSyncService<C extends FileLocation> {
           final keys = await client.list();
           final migrated = repo.hasS3State(c.source);
           final ownKey = c.slotKey(_writer);
+          if (client is DirectoryStore &&
+              client.verifiedListing != null &&
+              migrated &&
+              keys.contains(ownKey) &&
+              !pending &&
+              !requiresReview &&
+              enabled &&
+              conflicts.isEmpty) {
+            final marker = ledger.get(c.source, 'verifiedListing');
+            if (marker == '${ledger.revision}:${client.verifiedListing}') {
+              ledger.guard(ticket);
+              await _write({
+                ..._profile,
+                'last': DateTime.now().millisecondsSinceEpoch,
+              });
+              ledger.guard(ticket);
+              return (pulled: 0, pushed: 0, conflicts: 0);
+            }
+          }
           // A lost PUT response can precede a stale listing. Probe just our
           // known slot before treating it as absent and overwriting it.
           final unlisted = migrated && !keys.contains(ownKey)
@@ -793,12 +959,13 @@ abstract class FileSyncService<C extends FileLocation> {
         progress?.call('正在核对云端快照…');
         try {
           if (await client.read(key) != body) throw pendingUpload;
-          if (client is DirectoryStore)
+          if (client is DirectoryStore) {
             client.accept(
               key,
               body,
               (jsonDecode(body)['entities'] as List).length,
             );
+          }
         } catch (_) {
           throw pendingUpload;
         }
@@ -806,7 +973,18 @@ abstract class FileSyncService<C extends FileLocation> {
       ledger.guard(ticket);
       ledger.put(c.source, 'upload', null);
     }
-    if (client is DirectoryStore) await client.verify(key, null);
+    if (client is DirectoryStore) {
+      await client.verify(key, null);
+      ledger.guard(ticket);
+      final stamp = client.verifiedListing;
+      ledger.put(
+        c.source,
+        'verifiedListing',
+        stamp != null && result.conflicts == 0
+            ? '${result.revision}:$stamp'
+            : null,
+      );
+    }
     ledger.guard(ticket);
     if (result.conflicts == 0) {
       await _write({

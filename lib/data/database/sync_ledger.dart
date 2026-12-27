@@ -239,6 +239,43 @@ class SyncLedger {
     );
   }
 
+  /// Requires an authenticated surviving session and explicit user approval.
+  /// Re-arm original intents only after every frozen row passed the comparison.
+  void authorizeLegacy(SyncLease ticket, {required bool continuous}) {
+    guard(ticket);
+    if (ticket.channel != 'http' ||
+        !continuous ||
+        httpSource != ticket.source) {
+      throw const SyncScopeException('无法确认原服务器身份，请保留备份并恢复原会话');
+    }
+    final rows = db.select('SELECT * FROM sync_attempt WHERE legacy=1');
+    for (final row in rows) {
+      final table = row['queue'] as String;
+      if (!httpQueues.contains(table)) {
+        throw const SyncScopeException('旧版队列类型无效');
+      }
+      final frozen = jsonDecode(row['frozen'] as String) as Map;
+      final current = db.select("SELECT * FROM $table WHERE mutation_id=?", [
+        row['request_id'],
+      ]).firstOrNull;
+      if (current == null ||
+          current['state'] != 'pending' ||
+          frozen.entries.any((e) => e.value != current[e.key])) {
+        throw const SyncScopeException('原请求内容无法核实，已保留旧队列');
+      }
+    }
+    db.execute('UPDATE sync_attempt SET source=?,legacy=0 WHERE legacy=1', [
+      ticket.source,
+    ]);
+  }
+
+  void rejectAttempt(String table, String id) {
+    db.execute(
+      'DELETE FROM sync_attempt WHERE queue=? AND request_id=? AND legacy=0',
+      [table, id],
+    );
+  }
+
   /// Never infer that legacy pending rows have not reached their server.
   void beforeHttp(String table, Iterable<String> ids) {
     if (!httpQueues.contains(table)) throw ArgumentError.value(table);

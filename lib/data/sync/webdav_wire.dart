@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
 import 's3_wire.dart';
@@ -36,7 +37,6 @@ class WebDavWire implements DirectoryStore {
     http.Client? client,
     this.ledger,
     this.recovery = false,
-    this.conditionalDelete = false,
   }) : _http = client ?? http.Client(),
        _auth =
            'Basic ${base64Encode(utf8.encode('${config.username}:$password'))}' {
@@ -48,7 +48,7 @@ class WebDavWire implements DirectoryStore {
   final SyncLedger? ledger;
   final http.Client _http;
   final String _auth;
-  final bool recovery, conditionalDelete;
+  final bool recovery;
   final _files = <String, DavEntry>{};
   final _sizes = <String, _Size>{};
   final _observed = <String, String?>{};
@@ -59,6 +59,22 @@ class WebDavWire implements DirectoryStore {
   @override
   bool get missing => _missingFrom != null;
   @override
+  String? get verifiedListing {
+    if (recovery ||
+        missing ||
+        _files.isEmpty ||
+        _files.values.any((v) => v.tag == null)) {
+      return null;
+    }
+    final sorted = _files.keys.toList()..sort();
+    return s3Hash(
+      jsonEncode([
+        for (final key in sorted) [key, _files[key]!.tag, _files[key]!.length],
+      ]),
+    );
+  }
+
+  @override
   void setGuard(void Function() guard) => _guard = guard;
   @override
   void bypassCache() => _fresh = true;
@@ -68,8 +84,9 @@ class WebDavWire implements DirectoryStore {
   List<String> get _path => config.devices;
   Uri _file(String key) {
     if (!key.endsWith('.json') ||
-        !s3Uuid.hasMatch(key.substring(0, key.length - 5)))
+        !s3Uuid.hasMatch(key.substring(0, key.length - 5))) {
       throw invalidListing;
+    }
     return config.uri([..._path, key]);
   }
 
@@ -82,8 +99,9 @@ class WebDavWire implements DirectoryStore {
     _guard?.call();
     if (url.origin != config.base.origin ||
         url.scheme != 'https' ||
-        url.userInfo.isNotEmpty)
+        url.userInfo.isNotEmpty) {
       throw invalidListing;
+    }
     final until = int.tryParse(ledger?.get(_source, 'cooldown') ?? '') ?? 0;
     final wait = until - DateTime.now().millisecondsSinceEpoch;
     if (wait > 0) throw DavError(429, '请求过于频繁，请在 ${(wait / 1000).ceil()} 秒后重试');
@@ -99,7 +117,13 @@ class WebDavWire implements DirectoryStore {
       final result = await _send(req).timeout(const Duration(seconds: 60));
       _guard?.call();
       return result;
-    } on S3Error {
+    } on S3Error catch (e) {
+      // A 5xx, truncated response or intermediary failure does not prove
+      // that a server never committed the original PUT.
+      if (method == 'PUT' &&
+          (e is! DavError || e.code >= 500 && e.code != 507)) {
+        throw pendingUpload;
+      }
       rethrow;
     } on SyncScopeException {
       rethrow;
@@ -116,6 +140,9 @@ class WebDavWire implements DirectoryStore {
   Future<_Response> _send(http.Request req) async {
     final r = await _http.send(req);
     final status = r.statusCode;
+    final headers = {
+      for (final h in r.headers.entries) h.key.toLowerCase(): h.value,
+    };
     final limit = status == 207
         ? 2 * 1024 * 1024
         : status == 200 && req.method == 'GET'
@@ -129,7 +156,7 @@ class WebDavWire implements DirectoryStore {
     }
     if (status == 423 || status == 429 || status == 503) {
       final now = DateTime.now();
-      final header = r.headers['retry-after'] ?? '';
+      final header = headers['retry-after'] ?? '';
       int? seconds = int.tryParse(header);
       if (seconds == null && header.isNotEmpty) {
         try {
@@ -169,7 +196,7 @@ class WebDavWire implements DirectoryStore {
     final text = status == 200 && req.method == 'GET' || status == 207
         ? utf8.decode(data.takeBytes())
         : '';
-    return (status: status, body: text, etag: strongTag(r.headers['etag']));
+    return (status: status, body: text, etag: strongTag(headers['etag']));
   }
 
   Future<Map<String, DavEntry>?> _find(
@@ -210,8 +237,9 @@ class WebDavWire implements DirectoryStore {
       if (!key.endsWith('.json') ||
           !s3Uuid.hasMatch(key.substring(0, key.length - 5))) {
         if (RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-').hasMatch(key) ||
-            key.endsWith('.json'))
+            key.endsWith('.json')) {
           throw invalidListing;
+        }
         continue;
       }
       if (e.value.folder) throw invalidListing;
@@ -274,16 +302,39 @@ class WebDavWire implements DirectoryStore {
       _observed[key] = tag;
       return cache;
     }
+    String? validator;
+    if (!force && !_fresh && tag == null && _files.containsKey(key)) {
+      try {
+        final v = strongTag(
+          jsonDecode(ledger?.get(_source, 'cache:$key') ?? '{}')['tag'],
+        );
+        if (_cached(key, v) != null) validator = v;
+      } catch (_) {
+        /* A broken cache is a miss. */
+      }
+    }
     final r = await _request(
       'GET',
       _file(key),
-      headers: {'Cache-Control': 'no-cache'},
+      headers: {'Cache-Control': 'no-cache', 'If-None-Match': ?validator},
     );
+    if (r.status == 304) {
+      final stored = _cached(key, validator);
+      if (validator == null ||
+          stored == null ||
+          r.etag != null && r.etag != validator) {
+        throw _changed;
+      }
+      _observed[key] = validator;
+      return stored;
+    }
     if (r.status == 404) return null;
-    if (r.status != 200 || r.body.isEmpty)
+    if (r.status != 200 || r.body.isEmpty) {
       throw const S3Error('文件不完整，请检查网盘中的设备快照');
-    if (!force && tag != null && r.etag != null && tag != r.etag)
+    }
+    if (!force && tag != null && r.etag != null && tag != r.etag) {
       throw _changed;
+    }
     _observed[key] = r.etag;
     return r.body;
   }
@@ -309,7 +360,7 @@ class WebDavWire implements DirectoryStore {
     final tag = _observed[key];
     if (!_fresh &&
         tag != null &&
-        _files[key]?.tag == tag &&
+        (_files[key]?.tag == tag || _files[key]?.tag == null) &&
         ledger != null &&
         _guard != null &&
         _sizes[key]!.bytes < 4 * 1024 * 1024) {
@@ -333,8 +384,9 @@ class WebDavWire implements DirectoryStore {
     }
     if (bytes > max * 100 * 1024 * 1024 ||
         count > max * 500000 ||
-        sizes.length > 64 * max)
+        sizes.length > 64 * max) {
       throw _tooLarge;
+    }
   }
 
   @override
@@ -342,8 +394,9 @@ class WebDavWire implements DirectoryStore {
     final current = await _scan();
     if (missing ||
         current.length != _sizes.length ||
-        !current.keys.toSet().containsAll(_sizes.keys))
+        !current.keys.toSet().containsAll(_sizes.keys)) {
       throw _changed;
+    }
     for (final e in current.entries) {
       final tag = e.value.tag;
       if (tag != null && tag == _observed[e.key]) continue;
@@ -353,8 +406,9 @@ class WebDavWire implements DirectoryStore {
     final projected = {..._sizes};
     if (replacement != null) {
       final List entities = jsonDecode(replacement)['entities'];
-      if (entities.where((e) => e['kind'] == 'task').length > 100000)
+      if (entities.where((e) => e['kind'] == 'task').length > 100000) {
         throw _tooLarge;
+      }
       projected[key] = (
         bytes: utf8.encode(replacement).length,
         count: entities.length,
@@ -375,6 +429,13 @@ class WebDavWire implements DirectoryStore {
     }
     _checkSize(projected);
     if (replacement == null && !recovery) {
+      _files
+        ..clear()
+        ..addAll(current);
+      if (current.entries.any((e) => e.value.tag != _observed[e.key])) {
+        // This endpoint does not supply the same validator on GET and PROPFIND.
+        _files.clear();
+      }
       ledger?.put(_source, 'known', jsonEncode(current.keys.toList()));
       ledger?.put(_source, 'backoff', null);
     }
@@ -403,21 +464,69 @@ class WebDavWire implements DirectoryStore {
     ledger?.put(_source, 'cache:$key', null);
   }
 
+  // Only reached from the separate remove confirmation. Probe using an
+  // owned throwaway file outside devices, never an actual device snapshot.
+  Future<void> _verifyDelete() async {
+    const denied = S3Error('网盘未通过条件删除验证，未移除设备快照');
+    final nonce = const Uuid().v4();
+    final probe = config.uri([...config.root, 'sync', 'check-$nonce.tmp']);
+    if ((await _request('GET', probe)).status != 404) throw denied;
+    final created = await _request(
+      'PUT',
+      probe,
+      headers: {'If-None-Match': '*'},
+      body: nonce,
+    );
+    if (!const {200, 201, 204}.contains(created.status)) throw denied;
+    final read = await _request('GET', probe);
+    if (read.status != 200 || read.body != nonce || read.etag == null) {
+      throw denied;
+    }
+    try {
+      await _request('DELETE', probe, headers: {'If-Match': '"stale-$nonce"'});
+      throw denied;
+    } on DavError catch (e) {
+      if (e.code != 412) throw denied;
+    }
+    final check = await _request('GET', probe);
+    if (check.etag != read.etag || check.body != nonce) throw denied;
+    final removed = await _request(
+      'DELETE',
+      probe,
+      headers: {'If-Match': read.etag!},
+    );
+    if (!const {200, 204}.contains(removed.status) ||
+        (await _request('GET', probe)).status != 404) {
+      throw denied;
+    }
+  }
+
   @override
   Future<void> remove(String key) async {
     final tag = _observed[key];
-    if (recovery || !conditionalDelete || tag == null)
-      throw const S3Error('网盘尚未验证条件删除，已禁止移除快照');
+    if (recovery || tag == null || _guard == null) {
+      throw const S3Error('网盘不支持安全移除设备快照');
+    }
+    await _verifyDelete();
+    final raw = await _read(key, force: true);
+    if (raw == null ||
+        tag != _observed[key] ||
+        s3Hash(raw) != _sizes[key]?.hash) {
+      throw _changed;
+    }
     final r = await _request('DELETE', _file(key), headers: {'If-Match': tag});
     if (!const {200, 204}.contains(r.status) ||
-        await _read(key, force: true) != null)
+        await _read(key, force: true) != null) {
       throw _changed;
+    }
+    ledger?.put(_source, 'cache:$key', null);
     final known = ledger?.get(_source, 'known');
-    if (known != null)
+    if (known != null) {
       ledger?.put(
         _source,
         'known',
         jsonEncode(List<String>.from(jsonDecode(known))..remove(key)),
       );
+    }
   }
 }

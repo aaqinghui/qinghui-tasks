@@ -151,11 +151,15 @@ abstract class FileSyncController<C extends FileLocation>
     await ready;
     final current = _flight;
     if (current != null) await current.future;
-    if (!ref.mounted || _service.ledger.lease != requested || !_service.enabled)
+    if (!ref.mounted ||
+        _service.ledger.lease != requested ||
+        !_service.enabled) {
       return '同步目标已变化，请重新确认';
+    }
     await sync();
-    if (!ref.mounted || _service.ledger.lease != requested)
+    if (!ref.mounted || _service.ledger.lease != requested) {
       return '同步目标已变化，请重新确认';
+    }
     if (state.error || state.conflicts.isNotEmpty) return state.message;
     return null;
   }
@@ -405,6 +409,21 @@ abstract class FileSyncController<C extends FileLocation>
         if (_enabled) _schedule.request(edit: true);
         return '冲突已处理，下次同步时上传';
       }, writer: true);
+  Future<void> saveAsCopy(S3Conflict conflict, S3Entity candidate) =>
+      _run('正在另存…', () async {
+        await _service.saveAsCopy(conflict, candidate);
+        if (_enabled) _schedule.request(edit: true);
+        return '已另存为新任务，原任务保持删除';
+      }, writer: true);
+  Future<void> recover(ConfirmS3Target confirm) => _run(
+    '正在只读核对设备快照…',
+    () async {
+      final done = await _service.recoverReadOnly(confirm);
+      return done ? '已恢复到本机并暂停同步，请选择新目录' : '已取消，未修改数据';
+    },
+    writer: true,
+    switching: true,
+  );
   Future<void> listDevices() => _run('正在读取设备…', () async {
     _devices = await _service.devices();
     return _devices.isEmpty ? '还没有设备快照' : '已刷新设备列表';

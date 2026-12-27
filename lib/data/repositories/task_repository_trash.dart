@@ -120,8 +120,9 @@ extension _TaskTrash on TaskRepository {
         final Json guard = jsonDecode(raw);
         if (guard['version'] != current.version ||
             guard['until'] < _clock().millisecondsSinceEpoch ||
-            ledger.get('purge', row.id) == 'final')
+            ledger.get('purge', row.id) == 'final') {
           continue;
+        }
         // Only an unattempted request may be collapsed to a soft deletion.
         _db.execute(
           """UPDATE sync_outbox SET payload=? WHERE mutation_id=? AND entity_id=? AND state='pending'

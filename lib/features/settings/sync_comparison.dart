@@ -45,9 +45,18 @@ Future<bool> reviewFileChanges(
       options.add((
         label:
             '${e == conflict.local ? '本机' : '远端'} · ${syncDescription(e.payload)}',
-        enabled: !conflict.quarantined || e.deleted,
+        enabled: conflict.canChoose(e),
         select: () => p.choices[entry.key] = e.digest,
       ));
+    }
+    if (conflict.quarantined && entry.key.$1 == 'task') {
+      for (final e in conflict.others.where((e) => !e.deleted)) {
+        options.add((
+          label: '保留删除并另存 · ${syncDescription(e.payload)}',
+          enabled: true,
+          select: () => p.choices[entry.key] = 'copy:${e.digest}',
+        ));
+      }
     }
     decisions.add((key: entry.key, options: options));
   }
@@ -69,6 +78,17 @@ Future<bool> reviewHttpChanges(
   String account,
 ) {
   final decisions = <_Decision>[];
+  if (p.replay) {
+    return _review(
+      context,
+      '核对原服务器请求？',
+      '目标 · $server\n$account\n\n原服务器可能已经收到上次提交。本机有 ${p.pending} 条待发记录。确认后仅在原目标使用原请求标识核对并继续同步，冲突保留供选择。',
+      '核对并继续',
+      [],
+      [],
+      [],
+    );
+  }
   for (final k in p.conflicts) {
     final local = p.local[k]!, remote = p.remote[k]!;
     decisions.add((

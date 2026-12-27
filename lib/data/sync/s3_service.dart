@@ -5,6 +5,7 @@ import '../../platform/agent_credentials.dart';
 import '../repositories/task_repository.dart';
 import 'file_sync_service.dart';
 import 's3_wire.dart';
+import 's3_versioned_store.dart';
 export 'file_sync_service.dart';
 
 typedef S3Factory = S3Objects Function(S3Config, String, String);
@@ -14,13 +15,10 @@ class S3Service extends FileSyncService<S3Config> {
     TaskRepository repo,
     AgentCredentialStore store, {
     S3Factory? factory,
-  }) : super(
-         repo,
-         store,
-         's3.profile.v1',
-         S3Config.fromJson,
-         factory ?? ((c, a, s) => S3Wire(c, a, s)),
-       );
+  }) : super(repo, store, 's3.profile.v1', S3Config.fromJson, (c, a, s) {
+         final wire = factory?.call(c, a, s) ?? S3Wire(c, a, s);
+         return wire is S3Wire ? VersionedS3Store(wire, repo.ledger) : wire;
+       });
 
   @override
   (String, String) credentials(S3Config c, String access, String secret) {

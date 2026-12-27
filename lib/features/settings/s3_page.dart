@@ -172,6 +172,7 @@ class _S3PageState extends ConsumerState<S3Page> {
                 '目标位置\n${location(draft)}',
                 '本机 ${preview.local} 项，云端 ${preview.remote} 项（含删除记录 ${preview.deleted} 项），同一条目内容不同 ${preview.differing} 项。',
                 '确认后将本机数据与目标位置双向合并。',
+                '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
               ].join('\n\n'),
               old == null ? '确认并同步' : '切换并同步',
             );
@@ -256,17 +257,30 @@ class _S3PageState extends ConsumerState<S3Page> {
       for (final e in c.others) ...[
         const Divider(),
         Text('远端 · ${_summary(e)}'),
-        TextButton(
-          onPressed: disabled || c.quarantined && !e.deleted
-              ? null
-              : () async {
-                  if (await _confirm('采用远端版本？', _summary(e), '采用远端') &&
-                      mounted) {
-                    await controller.resolve(c, e);
-                  }
-                },
-          child: const Text('采用远端'),
-        ),
+        if (c.quarantined && !e.deleted && e.key.$1 == 'task')
+          TextButton(
+            onPressed: disabled
+                ? null
+                : () async {
+                    if (await _confirm('另存为新任务？', _summary(e), '另存') &&
+                        mounted) {
+                      await controller.saveAsCopy(c, e);
+                    }
+                  },
+            child: const Text('另存为新任务'),
+          )
+        else
+          TextButton(
+            onPressed: disabled || !c.canChoose(e)
+                ? null
+                : () async {
+                    if (await _confirm('采用远端版本？', _summary(e), '采用远端') &&
+                        mounted) {
+                      await controller.resolve(c, e);
+                    }
+                  },
+            child: const Text('采用远端'),
+          ),
       ],
     ]);
   }

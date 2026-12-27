@@ -11,8 +11,10 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_service.dart';
-import 'package:qinghui_tasks/data/sync/webdav_wire.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/models/organizer.dart';
+import 'package:qinghui_tasks/domain/models/task.dart';
+import 'package:qinghui_tasks/data/backup/backup_service.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
 import 'webdav_transport_test.dart' as dav;
 
@@ -21,6 +23,7 @@ class DavCloud {
   final dirs = <String>{'/proxy/data/'};
   final requests = <http.Request>[];
   bool lose = false, delay = false, deny = false;
+  bool obeyDelete = true;
   void Function()? release;
   int get uploads => requests.where((r) => r.method == 'PUT').length;
   http.Client connect() => MockClient((req) async {
@@ -57,8 +60,18 @@ class DavCloud {
       dirs.add(path);
       return reply(201);
     }
-    if (req.method == 'GET')
+    if (req.method == 'GET') {
       return files.containsKey(path) ? reply(200, files[path]!) : reply(404);
+    }
+    if (req.method == 'DELETE') {
+      if (!files.containsKey(path)) return reply(404);
+      if (obeyDelete &&
+          req.headers['if-match'] != '"${s3Hash(files[path]!)}"') {
+        return reply(412);
+      }
+      files.remove(path);
+      return reply(204);
+    }
     if (req.method == 'PUT') {
       if (deny) return reply(403);
       void apply() {
@@ -129,6 +142,155 @@ void main() {
     });
   });
   test(
+    'all portable families survive two SQLite restarts, return edits and backup',
+    () async {
+      final folder = a.repo.saveProjectFolder(name: '差旅');
+      final p = a.repo.createProject(name: '路线', folderId: folder.id);
+      final category = a.repo.createCategory(name: '交通');
+      final tag = a.repo.saveTag(projectId: p.id, name: '铁路');
+      final filter = a.repo.saveSavedFilter(
+        name: '行程',
+        criteria: TaskFilterCriteria(categoryId: category.id),
+      );
+      for (final kind in TaskRepository.organizerKinds) {
+        a.repo.saveOrganizerDocument(
+          kind: kind,
+          id: 'plan',
+          data: {'title': '安排'},
+        );
+      }
+      final t = a.repo.createTask(
+        TaskDraft(
+          title: '车票',
+          projectId: p.id,
+          categoryId: category.id,
+          labels: [tag.name],
+          dueDate: DateTime(2026, 12, 27),
+          repeatKind: TaskRepeatKind.daily,
+          reminders: const [TaskReminder(id: 'alert', minuteOfDay: 450)],
+          checklistItems: const [TaskChecklistItem(id: 'seat', title: '选座')],
+        ),
+      );
+      a.repo.setOccurrenceCompleted(t.id, '2026-12-27', true);
+      await a.confirm(c);
+      await b.confirm(c);
+      await b.restart();
+      final other = b.repo.findById(t.id)!;
+      expect(other.completedOccurrences, contains('2026-12-27'));
+      expect(other.checklistItems.single.title, '选座');
+      expect(other.reminders.single.minuteOfDay, 450);
+      expect(other.categoryId, category.id);
+      expect(other.labels, [tag.name]);
+      expect(b.repo.listSavedFilters().single.id, filter.id);
+      for (final kind in TaskRepository.organizerKinds) {
+        expect(b.repo.findOrganizerDocument(kind, 'plan')!.data['title'], '安排');
+        b.repo.saveOrganizerDocument(
+          kind: kind,
+          id: 'plan',
+          data: {'title': '新安排'},
+        );
+      }
+      b.repo.setOccurrenceCompleted(t.id, '2026-12-27', false);
+      b.repo.deleteSavedFilter(filter.id);
+      b.repo.deleteTag(tag.id);
+      b.repo.deleteProjectFolder(folder.id);
+      await b.service.sync();
+      await a.service.sync();
+      await a.restart();
+      expect(
+        a.repo.listProjects().singleWhere((v) => v.id == p.id).folderId,
+        isEmpty,
+      );
+      expect(a.repo.findById(t.id)!.completedOccurrences, isEmpty);
+      expect(a.repo.findById(t.id)!.labels, isEmpty);
+      expect(a.repo.listSavedFilters(), isEmpty);
+      for (final kind in TaskRepository.organizerKinds) {
+        expect(
+          a.repo.findOrganizerDocument(kind, 'plan')!.data['title'],
+          '新安排',
+        );
+      }
+      final backup = BackupService(a.repo).exportJson();
+      expect(backup, isNot(contains('fake password')));
+      expect(backup, isNot(contains(c.source)));
+      expect(BackupService(a.repo).decode(backup).tasks.single.id, t.id);
+    },
+  );
+  test(
+    'verified warm DAV round only lists once and invalidates on edits',
+    () async {
+      final t = a.repo.createTask(const TaskDraft(title: '列表无变化'));
+      await a.confirm(c);
+      await a.restart();
+      cloud.requests.clear();
+      await a.service.sync();
+      expect(cloud.requests.map((r) => r.method), ['PROPFIND']);
+      a.repo.saveTask(a.repo.findById(t.id)!.copyWith(title: '本机有变化'));
+      await a.service.sync();
+      expect(cloud.uploads, 1);
+      await b.confirm(c);
+      b.repo.saveTask(b.repo.findById(t.id)!.copyWith(title: '另一台修改'));
+      await b.service.sync();
+      await a.service.sync();
+      expect(a.repo.findById(t.id)!.title, '另一台修改');
+    },
+  );
+  for (final obey in [true, false]) {
+    test(
+      'device removal checks stale preconditions before touching the remote slot $obey',
+      () async {
+        a.repo.createTask(const TaskDraft(title: '证据'));
+        await a.confirm(c);
+        await b.confirm(c);
+        await a.service.sync();
+        final other = (await a.service.devices()).singleWhere((d) => !d.mine);
+        final existing = {...cloud.files};
+        cloud.obeyDelete = obey;
+        if (obey) {
+          await a.service.remove(other);
+          expect(cloud.files.length, 1);
+          expect((await a.service.devices()).single.mine, isTrue);
+        } else {
+          await expectLater(a.service.remove(other), throwsA(isA<S3Error>()));
+          expect(cloud.files, existing);
+        }
+      },
+    );
+  }
+  test('a 65th slot fails preflight without a single extra PUT', () async {
+    await a.confirm(c);
+    final original = jsonDecode(cloud.files.values.single);
+    final prefix = cloud.files.keys.single
+        .split('/')
+        .takeWhile((p) => !p.endsWith('.json'))
+        .join('/');
+    for (var n = 1; n < 64; n++) {
+      final writer = '00000000-0000-4000-8000-${n.toString().padLeft(12, "0")}';
+      cloud.files['$prefix/$writer.json'] = jsonEncode({
+        ...original,
+        'writerId': writer,
+      });
+    }
+    final before = cloud.uploads;
+    await expectLater(b.confirm(c), throwsA(isA<S3Error>()));
+    expect(cloud.uploads, before);
+    expect(b.service.last, isNull);
+    await a.service.sync();
+    expect(cloud.uploads, before);
+    const extra = 'f9e01eae-24e4-42aa-a7d2-3a6538bb7942';
+    cloud.files['$prefix/$extra.json'] = jsonEncode({
+      ...original,
+      'writerId': extra,
+    });
+    await expectLater(a.service.sync(), throwsA(isA<S3Error>()));
+    final old = {...cloud.files};
+    expect(await a.service.recoverReadOnly((_) async => false), isFalse);
+    expect(await a.service.recoverReadOnly((_) async => true), isTrue);
+    expect(a.repo.ledger.phase, 'paused');
+    expect(cloud.files, old);
+    expect(cloud.uploads, before);
+  });
+  test(
     'final purge defeats concurrent active edit without reviving the old ID',
     () async {
       final task = a.repo.createTask(const TaskDraft(title: '原任务'));
@@ -152,6 +314,18 @@ void main() {
       );
       await b.restart();
       expect(b.repo.listActive(), isEmpty);
+      final saved = b.service.conflicts.single;
+      final candidate = saved.others.singleWhere((e) => !e.deleted);
+      await b.service.saveAsCopy(saved, candidate);
+      await b.service.sync();
+      await a.service.sync();
+      await a.restart();
+      expect(a.repo.findById(task.id)!.purged, isTrue);
+      expect(a.repo.listActive().single.title, '离线改期');
+      expect(a.repo.listActive().single.id, isNot(task.id));
+      await b.service.sync();
+      await a.service.sync();
+      expect(a.repo.listActive(), hasLength(1));
     },
   );
   test('undoable purge never leaves the device before local undo', () async {

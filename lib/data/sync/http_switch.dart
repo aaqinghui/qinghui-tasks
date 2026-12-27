@@ -46,7 +46,9 @@ class HttpSwitchPlan {
     this.previous,
     this.source,
     this.pending,
+    this.replay,
   );
+  final bool replay;
   final Payloads local, remote;
   final Map<KeyId, int> versions;
   final String summary, source;
@@ -83,14 +85,16 @@ class HttpSwitchPlan {
         token: token,
         deviceId: device,
       );
-      if (meta.revision != identity.revision)
+      if (meta.revision != identity.revision) {
         throw const SyncScopeException('服务器内容已变化，请重新核对');
+      }
       shadow.applyRemoteMetadata(meta.raw);
       for (final organizer in [false, true]) {
         var cursor = 0;
         for (var index = 0; ; index++) {
-          if (index >= 100 || ledger.lease != previous)
+          if (index >= 100 || ledger.lease != previous) {
             throw const SyncScopeException('无法取得完整的服务器快照');
+          }
           final page = organizer
               ? await client.pullOrganizer(
                   serverUrl: url,
@@ -104,8 +108,9 @@ class HttpSwitchPlan {
                   deviceId: device,
                   sinceRevision: cursor,
                 );
-          if (page.hasMore && page.revision <= cursor)
+          if (page.hasMore && page.revision <= cursor) {
             throw const SyncScopeException('同步游标没有前进');
+          }
           if (organizer) {
             shadow.applyRemoteOrganizerPage(page.changes, page.revision);
           } else {
@@ -126,8 +131,9 @@ class HttpSwitchPlan {
       );
       if (after != identity ||
           ledger.revision != revision ||
-          previous != ledger.lease)
+          previous != ledger.lease) {
         throw const SyncScopeException('本机或服务器已变化，请重新核对');
+      }
       final remote = snapshotRows(shadow);
       final versions = shadow.entityVersions();
       final signature = s3Hash(
@@ -152,6 +158,7 @@ class HttpSwitchPlan {
         previous,
         source,
         ledger.pending,
+        ledger.hasUnverified,
       );
       final Json base = jsonDecode(ledger.get(source, 'httpBase') ?? '{}');
       for (final key in {...local.keys, ...remote.keys}) {
@@ -161,8 +168,9 @@ class HttpSwitchPlan {
           continue;
         }
         if (r == null) {
-          if (base.containsKey(businessKey(key)))
+          if (base.containsKey(businessKey(key))) {
             throw const SyncScopeException('原服务器记录缺失，已停止切换');
+          }
           if (!_deleted(l)) plan.outbound.add(key);
           continue;
         }

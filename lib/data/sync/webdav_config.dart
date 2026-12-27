@@ -28,8 +28,9 @@ void checkDavPath(String value) {
       RegExp(
         r'%(?:25)*(?:2f|5c|00|0a|0d)',
         caseSensitive: false,
-      ).hasMatch(value))
+      ).hasMatch(value)) {
     throw _badPath;
+  }
   for (final part in value.split('/')) {
     final s = part.replaceAll(RegExp(r'%(?:25)*2e', caseSensitive: false), '.');
     if (s == '.' || s == '..') throw _badPath;
@@ -77,8 +78,9 @@ class WebDavConfig implements FileLocation {
       checkDavPath(directory);
       final clean = directory.trim().replaceAll(RegExp(r'^/|/$'), '');
       final root = clean.split('/');
-      if (root.any((part) => part.trim().isEmpty) || clean.contains('://'))
+      if (root.any((part) => part.trim().isEmpty) || clean.contains('://')) {
         throw _badPath;
+      }
       final addr = base.replace(pathSegments: [...davSegments(base), '']);
       return WebDavConfig._(addr, username, List.unmodifiable(root), provider);
     } on S3Error {
@@ -118,8 +120,9 @@ class WebDavConfig implements FileLocation {
 
   @override
   void checkKeyLength() {
-    if (root.length > 24 || target.toString().length > 4096)
+    if (root.length > 24 || target.toString().length > 4096) {
       throw const S3Error('同步目录过长，请缩短后重试');
+    }
   }
 
   @override

@@ -14,7 +14,8 @@ class WebDavService extends FileSyncService<WebDavConfig> {
     TaskRepository repo,
     AgentCredentialStore store, {
     http.Client Function()? connect,
-  }) : super(
+  }) : _connect = connect,
+       super(
          repo,
          store,
          'webdav.profile.v1',
@@ -22,6 +23,16 @@ class WebDavService extends FileSyncService<WebDavConfig> {
          (c, a, s) =>
              WebDavWire(c, s, client: connect?.call(), ledger: repo.ledger),
        );
+  final http.Client Function()? _connect;
+  @override
+  WebDavWire recoveryReader(WebDavConfig c, String secret) => WebDavWire(
+    c,
+    secret,
+    client: _connect?.call(),
+    ledger: repo.ledger,
+    recovery: true,
+  );
+
   @override
   (String, String) credentials(WebDavConfig c, String access, String secret) {
     if (access != c.username) throw const S3Error('请检查 WebDAV 用户名');

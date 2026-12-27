@@ -34,14 +34,15 @@ void main() {
             200,
             headers: {'content-type': 'application/json'},
           );
-          if (r.url.path.endsWith('/login'))
+          if (r.url.path.endsWith('/login')) {
             return reply({
               'instanceId': instance,
               'token': 'synthetic',
               'user': {'id': 'u'},
               'workspace': {'id': 'ws_default', 'revision': 0},
             });
-          if (r.url.path.endsWith('/me'))
+          }
+          if (r.url.path.endsWith('/me')) {
             return reply({
               'instanceId': instance,
               'workspaceId': 'ws_default',
@@ -49,8 +50,9 @@ void main() {
               'capabilities': ['sync-target-v1', 'final-purge-v1'],
               'revision': 0,
             });
+          }
           data.add(r);
-          if (r.url.path.endsWith('/metadata'))
+          if (r.url.path.endsWith('/metadata')) {
             return reply({
               'revision': 0,
               'categories': [],
@@ -58,6 +60,7 @@ void main() {
               'folders': [],
               'filters': [],
             });
+          }
           return reply({
             'changes': [],
             'revision': 0,

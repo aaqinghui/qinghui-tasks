@@ -216,8 +216,9 @@ class SyncController extends Notifier<SyncViewState> {
     ledger.checkSwitch('http', verified.source);
     final already = ledger.permits('http', verified.source);
     final crossing = old.channel.isNotEmpty && old.channel != 'http';
-    if (crossing && confirm == null)
+    if (crossing && confirm == null) {
       throw const SyncScopeException('请先核对切换到清辉服务器的内容');
+    }
     HttpSwitchPlan? approved;
     if (!already && confirm != null) {
       Future<HttpSwitchPlan> read() => HttpSwitchPlan.read(
@@ -232,8 +233,9 @@ class SyncController extends Notifier<SyncViewState> {
       final plan = await read();
       if (!_isCurrentSession(generation)) return false;
       if (!await confirm(plan)) {
-        if (_isCurrentSession(generation))
+        if (_isCurrentSession(generation)) {
           state = state.copyWith(syncing: false, message: '已取消，当前同步位置不变');
+        }
         return false;
       }
       if (!_isCurrentSession(generation)) return false;
@@ -257,6 +259,13 @@ class SyncController extends Notifier<SyncViewState> {
       );
       // Interrupted or legacy HTTP requests can only resume under the same
       // authority. Reconciliation must never replace their immutable bodies.
+      if (ledger.hasLegacy) {
+        if (approved == null) throw const SyncScopeException('请先核对原服务器的旧请求');
+        ledger.authorizeLegacy(
+          lease,
+          continuous: verified.identity.legacySession,
+        );
+      }
       if (approved != null && !ledger.hasUnverified && !ledger.hasConflict) {
         approved.apply(_repository);
         ledger.put(verified.source, 'pullStage', null);
@@ -286,8 +295,9 @@ class SyncController extends Notifier<SyncViewState> {
         generation: generation,
         verified: verified,
         confirm: confirm,
-      ))
+      )) {
         return;
+      }
       await _sessionStore.write(
         token: token,
         workspaceId: state.workspaceId,
@@ -297,7 +307,7 @@ class SyncController extends Notifier<SyncViewState> {
       );
       if (_isCurrentSession(generation)) await syncNow();
     } catch (e) {
-      if (_isCurrentSession(generation))
+      if (_isCurrentSession(generation)) {
         state = state.copyWith(
           syncing: false,
           message: '',
@@ -305,6 +315,7 @@ class SyncController extends Notifier<SyncViewState> {
               ? e.toString()
               : '无法切换同步位置，原数据已保留',
         );
+      }
     }
   }
 
@@ -347,8 +358,9 @@ class SyncController extends Notifier<SyncViewState> {
         generation: generation,
         verified: verified,
         confirm: confirm,
-      ))
+      )) {
         return;
+      }
       await ref.read(agentHostControllerProvider.notifier).resetForWorkspace();
       if (!_isCurrentSession(generation)) return;
       await _preferences.setString(_serverUrlKey, normalized);
@@ -536,13 +548,15 @@ class SyncController extends Notifier<SyncViewState> {
     try {
       final ticket = ledger.lease;
       if (ticket.channel != 'http' ||
-          (!ledger.active && ledger.phase != 'installing'))
+          (!ledger.active && ledger.phase != 'installing')) {
         throw const SyncScopeException('服务器同步已暂停，请先重新确认');
+      }
       _httpLease = ticket;
       final verified = await _verify(state.serverUrl, token, state.workspaceId);
       _ensureSessionForToken(token, generation);
-      if (ticket.source != verified.source)
+      if (ticket.source != verified.source) {
         throw const SyncApiException('原同步位置已变化', code: 'SYNC_TARGET_CHANGED');
+      }
       if (ledger.hasLegacy) throw const SyncScopeException('旧版请求尚未核实，请先核对原服务器');
       _folderSyncSupported = null;
       final metadataFirstPull = await _pullMetadata(token, generation);
@@ -712,8 +726,9 @@ class SyncController extends Notifier<SyncViewState> {
         sinceRevision: cursor,
       );
       _ensureSessionForToken(token, generation);
-      if (page.hasMore && page.revision <= cursor)
+      if (page.hasMore && page.revision <= cursor) {
         throw const SyncApiException('服务器分页游标没有前进');
+      }
       changes.addAll(page.changes);
       cursor = page.revision;
       if (!page.hasMore) {
@@ -801,8 +816,9 @@ class SyncController extends Notifier<SyncViewState> {
     for (var batch = 0; batch < 50; batch++) {
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
-      if (_repository.ledger.undoWait > 0)
+      if (_repository.ledger.undoWait > 0) {
         throw const SyncScopeException('清除仍可撤销，请稍后再同步');
+      }
       final pending = _repository.pendingMutations();
       if (pending.isEmpty) break;
       final chunk = pending
@@ -890,7 +906,10 @@ class SyncController extends Notifier<SyncViewState> {
       final row = batch.single;
       final mutationId = row['mutation_id'] as String;
       final purged = error.code == 'TASK_PURGED';
-      _repository.rejectTaskMutation(mutationId, purged: purged);
+      _repository.runInTransaction(() {
+        _repository.ledger.rejectAttempt('sync_outbox', mutationId);
+        _repository.rejectTaskMutation(mutationId, purged: purged);
+      });
       rejections.add(
         purged
             ? '任务已彻底删除，无法恢复'

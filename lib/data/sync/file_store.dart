@@ -21,9 +21,18 @@ abstract interface class FileStore {
   void close();
 }
 
+/// The transfer engine operates on logical slots. A versioned backend owns
+/// discovery of archived objects and validation of its migration manifests.
+abstract interface class VersionedStore implements FileStore {
+  Future<void> open({bool confirmMigration = false});
+  Future<void> probe();
+  bool get upgraded;
+}
+
 /// WebDAV needs a verified directory and a bounded view before publishing.
 abstract interface class DirectoryStore implements FileStore {
   bool get missing;
+  String? get verifiedListing;
   void setGuard(void Function() guard);
   Future<void> initialize();
   Future<void> verify(String key, String? replacement);

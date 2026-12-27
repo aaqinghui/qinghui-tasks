@@ -33,8 +33,9 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
   void initState() {
     super.initState();
     controller.ready.then((_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _fill(ref.read(webDavControllerProvider).config));
+      }
     });
   }
 
@@ -163,11 +164,13 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
           '仅移除本机配置、密码和设备身份。任务和网盘文件保留，未核实的记录需重新连接原位置查看。',
           '清除',
         ) ||
-        !mounted)
+        !mounted) {
       return;
+    }
     await controller.clear();
-    if (mounted && !ref.read(webDavControllerProvider).error)
+    if (mounted && !ref.read(webDavControllerProvider).error) {
       setState(() => _fill(null));
+    }
   }
 
   String _date(int t) => DateTime.fromMillisecondsSinceEpoch(
@@ -204,15 +207,29 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
     for (final e in c.others) ...[
       const Divider(),
       Text('网盘 · ${_summary(e)}'),
-      TextButton(
-        onPressed: enabled && (!c.quarantined || e.deleted)
-            ? () async {
-                if (await _confirm('采用此版本？', _summary(e), '采用此版本') && mounted)
-                  await controller.resolve(c, e);
-              }
-            : null,
-        child: const Text('采用此版本'),
-      ),
+      if (c.quarantined && !e.deleted && e.key.$1 == 'task')
+        TextButton(
+          onPressed: enabled
+              ? () async {
+                  if (await _confirm('另存为新任务？', _summary(e), '另存') && mounted) {
+                    await controller.saveAsCopy(c, e);
+                  }
+                }
+              : null,
+          child: const Text('另存为新任务'),
+        )
+      else
+        TextButton(
+          onPressed: enabled && c.canChoose(e)
+              ? () async {
+                  if (await _confirm('采用此版本？', _summary(e), '采用此版本') &&
+                      mounted) {
+                    await controller.resolve(c, e);
+                  }
+                }
+              : null,
+          child: const Text('采用此版本'),
+        ),
     ],
   ]);
   @override
@@ -307,7 +324,10 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                         child: const Text('暂停同步'),
                       ),
                   ]),
-                if (view.busy) const LinearProgressIndicator(),
+                if (view.busy &&
+                    ModalRoute.isCurrentOf(context) == true &&
+                    !MediaQuery.disableAnimationsOf(context))
+                  const LinearProgressIndicator(),
                 if (error != null || (!stale && view.message.isNotEmpty))
                   Semantics(
                     liveRegion: true,
@@ -403,15 +423,48 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
                           : null,
                       child: const Text('查看同步设备'),
                     ),
+                    if (view.error && here)
+                      TextButton(
+                        onPressed: enabled && !dirty
+                            ? () => controller.recover(
+                                (p) async =>
+                                    mounted &&
+                                    await reviewFileChanges(
+                                      context,
+                                      p,
+                                      '只读恢复到本机？',
+                                      '请先停止其他设备写入。核对全部快照后，将合并到本机并暂停同步。原目录保持不变，恢复后请另选新目录。',
+                                      '恢复到本机',
+                                    ),
+                              )
+                            : null,
+                        child: const Text('只读核对与恢复'),
+                      ),
                     for (final d in view.devices)
                       ListTile(
                         title: Text(
                           '${d.mine ? '本机' : '设备'} · ${d.writer.substring(0, 8)}',
                         ),
                         subtitle: Text(_date(d.time)),
+                        trailing: d.mine
+                            ? null
+                            : IconButton(
+                                tooltip: '移除设备快照',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: !enabled || dirty || !active
+                                    ? null
+                                    : () async {
+                                        if (await _confirm(
+                                              '移除设备快照？',
+                                              '请先停用旧设备。将用临时文件验证网盘的条件删除权限，确认所有修改已合并后移除设备 ${d.writer.substring(0, 8)} 的快照。此操作无法撤销。',
+                                              '验证并移除',
+                                            ) &&
+                                            mounted) {
+                                          await controller.remove(d);
+                                        }
+                                      },
+                              ),
                       ),
-                    if (view.devices.any((d) => !d.mine))
-                      const Text('此位置尚未验证条件删除，无法安全移除其他设备的快照。'),
                     TextButton(
                       onPressed: enabled ? _clear : null,
                       child: const Text('清除配置'),

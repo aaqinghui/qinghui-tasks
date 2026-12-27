@@ -6,6 +6,42 @@ part of 'task_repository.dart';
 /// Calls which change rows run inside the merge transaction on this connection.
 extension S3Repository on TaskRepository {
   String get s3Location => _database.location;
+
+  /// Copy the chosen live payload under a stable new ID, never its tombstoned
+  /// key. Repeating a resolution on another device yields the same child IDs.
+  String copyFileCandidate(S3Entity candidate) {
+    if (candidate.key.$1 != 'task' || candidate.deleted) {
+      throw const S3Error('只能另存有效任务');
+    }
+    final p = Map<String, dynamic>.from(candidate.payload);
+    const namespace = '29aa9f3c-56a8-478e-941b-64ac89c72342';
+    final signature = s3Hash(canonical({...p}..remove('updatedAt')));
+    final id = _uuid.v5(namespace, '${candidate.key.$2}:$signature');
+    p['id'] = id;
+    for (final kind in ['reminders', 'checklistItems']) {
+      p[kind] = [
+        for (final row in p[kind] as List)
+          {
+            ...Map<String, dynamic>.from(row),
+            'id': _uuid.v5(id, '$kind:${row['id']}'),
+          },
+      ];
+    }
+    final marker = ledger.get('conflict-copy', id);
+    final existing = findById(id);
+    if (existing != null) {
+      if (marker != signature &&
+          s3Hash(canonical(encodeTask(existing))) != s3Hash(canonical(p))) {
+        throw const S3Error('另存任务的标识冲突，请先核对');
+      }
+      return id;
+    }
+    validatePayload(('task', id), p);
+    applyS3Rows([S3Entity(('task', id), p, const {})]);
+    ledger.put('conflict-copy', id, signature);
+    return id;
+  }
+
   String? readS3State(String source) =>
       _db.select('SELECT state_json FROM s3_state WHERE source=?', [
             source,

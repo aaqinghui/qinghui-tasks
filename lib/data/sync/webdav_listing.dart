@@ -11,8 +11,9 @@ const invalidListing = S3Error('WebDAV 目录信息不完整，请检查路径�
 
 String? strongTag(String? raw) {
   final value = raw?.trim();
-  if (value == null || !RegExp(r'^"[^"\x00-\x20\x7f]*"$').hasMatch(value))
+  if (value == null || !RegExp(r'^"[^"\x00-\x20\x7f]*"$').hasMatch(value)) {
     return null;
+  }
   return value;
 }
 
@@ -33,19 +34,24 @@ Map<String, DavEntry> parseDavListing(
   required bool children,
 }) {
   try {
-    if (RegExp(r'<!\s*(DOCTYPE|ENTITY)', caseSensitive: false).hasMatch(body))
+    if (RegExp(r'<!\s*(DOCTYPE|ENTITY)', caseSensitive: false).hasMatch(body)) {
       throw invalidListing;
+    }
     var depth = 0;
     for (final event in parseEvents(body)) {
-      if (event is XmlStartElementEvent && !event.isSelfClosing && ++depth > 32)
+      if (event is XmlStartElementEvent &&
+          !event.isSelfClosing &&
+          ++depth > 32) {
         throw invalidListing;
+      }
       if (event is XmlEndElementEvent) depth--;
     }
     final root = XmlDocument.parse(body).rootElement;
     if (root.name.local != 'multistatus' ||
         root.name.namespaceUri != 'DAV:' ||
-        root.dav('error').isNotEmpty)
+        root.dav('error').isNotEmpty) {
       throw invalidListing;
+    }
     final result = <String, DavEntry>{};
     final parent = davSegments(directory);
     var self = false;
@@ -57,17 +63,20 @@ Map<String, DavEntry> parseDavListing(
       if (url.origin != directory.origin ||
           url.userInfo.isNotEmpty ||
           url.hasQuery ||
-          url.hasFragment)
+          url.hasFragment) {
         throw invalidListing;
+      }
       final path = davSegments(url);
       if (path.length < parent.length ||
-          path.length > parent.length + (children ? 1 : 0))
+          path.length > parent.length + (children ? 1 : 0)) {
         throw invalidListing;
+      }
       for (var i = 0; i < parent.length; i++) {
         if (path[i] != parent[i]) throw invalidListing;
       }
-      if (resource.dav('status').isNotEmpty && resource.status != 200)
+      if (resource.dav('status').isNotEmpty && resource.status != 200) {
         throw invalidListing;
+      }
       bool? folder;
       String? tag;
       int? length;
