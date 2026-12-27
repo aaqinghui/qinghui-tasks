@@ -15,13 +15,17 @@
 
 运行 `flutter pub get --enforce-lockfile` 后，`./scripts/check.sh` 检查 Flutter 与助手运行包。安装 Go、Node 26 和 Python 3 后，`./scripts/check-all.sh` 增加后台构建、服务端和 CLI 测试，并通过临时 SQLite 与本地 HTTP 服务验证双向同步。可单独传入 `server`、`cli`、`admin` 或 `integration`。
 
-## 当前阶段
+## 当前功能
 
-实施顺序与验收门禁见 [MIGRATION_PLAN.md](MIGRATION_PLAN.md)，实时进度见 [docs/MIGRATION_STATUS.md](docs/MIGRATION_STATUS.md)。
-按 Android、iOS、鸿蒙拆分的逐页验收协议与 Android 首轮结果见
-[docs/acceptance/README.md](docs/acceptance/README.md)。
+[交付记录](docs/MIGRATION_STATUS.md)按提交区分自动化测试、客户端构建和设备验证。[测试指南](docs/TESTING.md)列出了复现和验收入口。[迁移计划](MIGRATION_PLAN.md)与[逐页对照](docs/acceptance/README.md)用于查阅历史。
 
-当前可运行的客户端纵切包括：
+在“今天”添加任务会预填当天。清单内可以创建无日期任务，有排程的任务才进入对应日期的日历。以下规则适用于任务页和保存的日期筛选器。
+
+- “未来 7 天”按开始日计算，从明天到第 7 天，包含首尾。原有同名筛选器也使用此范围。
+- 跨日任务在结束日之后仍未完成才算过期。
+- 单次改期或修改优先级，只影响该次。进入“安排今天”时按实际显示日期选取，若同一天有多次，可按原日期区分。
+
+### 功能一览
 
 - 本地 SQLite 任务、子步骤、标签、提醒、回收站和事务 outbox；
 - 中文快速录入、任务编辑、父任务与提醒管理、完成撤销、搜索排序、手动上移下移、矩阵；
@@ -38,9 +42,9 @@
 
 Android/iOS 的桌面卡片可把完成动作持久化后交给 Dart；iOS 17+ 使用 App Intent，Android 直接写命令收件箱。iOS 通过 Share Extension、Android 与鸿蒙通过系统分享入口把文本/链接放入启动队列，再在应用内打开快速录入。鸿蒙桌面卡片和提醒采用“打开应用处理”的显式降级，不承诺冷进程内直接改任务。
 
-同步服务器是可选增强，默认无需登录。本轮个人迁移以 HTTP 服务端同步和本地 JSON 备份为主；S3 与后台无头同步暂缓，范围见 [ADR 0005](docs/adr/0005-personal-sync-scope.md)。M8 的离线交接核对工具与手册见 [docs/HANDOFF.md](docs/HANDOFF.md)；签名 HAP、真实个人数据演练和各端真机系统验收仍需本人现场完成，源码与主机测试通过不等同于设备验收。
+默认无需登录。最初的个人迁移范围记录在 [ADR 0005](docs/adr/0005-personal-sync-scope.md)，后续能力与验证差异见[交付记录](docs/MIGRATION_STATUS.md)。覆盖安装前请按[交接手册](docs/HANDOFF.md)做好可恢复备份，核对应用身份、签名及实际版本。
 
-Android 首轮逐页对照已完成并记录在 [docs/acceptance/ANDROID.md](docs/acceptance/ANDROID.md)：当前实现与旧 Android 仍存在大量布局、弹层、入口和交互差异，尚未达到逐页一致。
+[Android 首轮结果](docs/acceptance/ANDROID.md)保留当时的页面差异。当前交互以 [Flutter 界面规范](docs/UI_PARITY.md)为准，主机测试和调试构建均不能代替真机验收。
 
 ## 开发
 
@@ -63,6 +67,6 @@ dart run tool/handoff_check.dart compare <before.json> <after.json>
 ## 参考
 
 - [`design/`](design)：从上游项目迁入的 token、布局、控件、行为向量、图标和固定数据。
-- [`docs/reference/legacy/`](docs/reference/legacy)：数据模型、HTTP API、同步、产品范围、页面目录和 Agent 工具契约。
+- [`docs/reference/legacy/`](docs/reference/legacy/) 保存迁移时的历史快照。现行入口见 [Flutter 架构](docs/ARCHITECTURE.md)、[HTTP API](docs/API.md) 与[助手契约](docs/ASSISTANT_ARCHITECTURE.md)。
 - [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md)：个人自用版的范围、阶段和验证方式。
 - [`docs/adr/`](docs/adr)：工具链、SQLite、原生边界和本轮同步范围决策。
