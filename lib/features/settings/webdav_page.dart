@@ -2,6 +2,7 @@
 // The password lives only in the transient controller and secure storage.
 // All writes are sent through the same foreground controller as task refresh.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'sync_comparison.dart';
 import 'package:go_router/go_router.dart';
 import '../../application/s3_controller.dart';
 import '../../data/sync/s3_codec.dart';
@@ -129,7 +130,9 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
             _ => '本机',
           };
           final service = ref.read(webDavServiceProvider);
-          return _confirm(
+          return reviewFileChanges(
+            context,
+            p,
             '确认同步位置？',
             [
               '当前 · $from',
@@ -143,7 +146,6 @@ class _WebDavPageState extends ConsumerState<WebDavPage> {
               '任务会以可读文件存放在此目录，请使用私人目录。',
             ].join('\n\n'),
             '确认并同步',
-            backup: true,
           );
         },
       );

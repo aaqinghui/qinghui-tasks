@@ -22,6 +22,12 @@ class S3Conflict {
   final List<S3Entity> others;
   final int created;
   final bool cycle, quarantined;
+  bool get finalPurge =>
+      local?.payload['purgedAt'] != null ||
+      others.any((e) => e.payload['purgedAt'] != null);
+  bool canChoose(S3Entity item) => finalPurge
+      ? item.payload['purgedAt'] != null
+      : !quarantined || item.deleted;
   KeyId get key => others.first.key;
   Json toJson() => {
     'local': local?.toJson(),
@@ -194,6 +200,8 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
   String? legacy,
   S3Conflict? decision,
   S3Entity? selected,
+  Map<KeyId, S3Conflict>? preview,
+  Map<KeyId, String>? choices,
   int previousSequence = 0,
   Set<String> initialFolders = const {},
 }) {
@@ -234,7 +242,7 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         throw const S3Error('本地内容已变化，请重新同步后再选择');
       }
       final chosen = selected ?? here;
-      if (conflict.quarantined && chosen?.deleted != true) {
+      if (chosen != null && !conflict.canChoose(chosen)) {
         throw const S3Error('旧版本待核对，不能恢复原任务，请另存为新任务');
       }
       if (chosen == null) throw const S3Error('此设备还没有本地版本');
@@ -272,10 +280,20 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
           ...?state.evidence[k],
         ];
         final frontier = _frontier(raw);
+        final finalPurge = raw
+            .where((e) => e.payload['purgedAt'] != null)
+            .firstOrNull;
+        if (finalPurge != null &&
+            !frontier.any((e) => e.payload['purgedAt'] != null)) {
+          frontier.add(finalPurge);
+        }
         final suspect = frontier
             .where((e) => _unprovenJoin(e, frontier))
             .toList();
-        final quarantined = suspect.isNotEmpty || old?.quarantined == true;
+        final quarantined =
+            suspect.isNotEmpty ||
+            old?.quarantined == true ||
+            finalPurge != null;
         final candidates = _byContent(frontier);
         // A prior unresolved choice stays visible after another device chooses,
         // unless it has been superseded by deletion on every surviving branch.
@@ -289,7 +307,9 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         final deleted = candidates.where((e) => e.deleted).toList();
         if (deleted.isNotEmpty &&
             (quarantined || deleted.length == candidates.length)) {
-          final tombstone = deleted.first;
+          final tombstone =
+              deleted.where((e) => e.payload["purgedAt"] != null).firstOrNull ??
+              deleted.first;
           target[k] = tombstone;
           final others = candidates
               .where((e) => e.digest != tombstone.digest)
@@ -326,11 +346,12 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         if (candidates.length == 1) {
           target[k] = candidates.single;
           if (old != null) {
-            repo.recordS3Decision(
-              source,
-              old.toJson(),
-              candidates.single.toJson(),
-            );
+            if (preview == null)
+              repo.recordS3Decision(
+                source,
+                old.toJson(),
+                candidates.single.toJson(),
+              );
           }
           state.pending.remove(k);
         } else {
@@ -356,6 +377,43 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
     if (decision != null && state.pending.containsKey(decision.key)) {
       throw const S3Error('所选版本会形成循环引用，请先调整上级关系');
     }
+    if (preview != null) {
+      preview.addAll(state.pending);
+      return (
+        pulled: 0,
+        entities: entityList(target),
+        conflicts: state.pending.length,
+        sequence: state.sequence,
+      );
+    }
+    if (choices != null && state.pending.isNotEmpty) {
+      for (final entry in state.pending.entries.toList()) {
+        final k = entry.key, c = entry.value;
+        final versions = [if (c.local != null) c.local!, ...c.others];
+        final selected = versions
+            .where((v) => v.digest == choices[k])
+            .firstOrNull;
+        if (selected == null || !c.canChoose(selected)) {
+          throw const S3Error('请重新核对并处理全部冲突');
+        }
+        target[k] = S3Entity(
+          k,
+          selected.payload,
+          increment(
+            joined([
+              ...versions.map((v) => v.vector),
+              ...?state.evidence[k]?.map((e) => e.vector),
+            ]),
+            writer,
+          ),
+        );
+        repo.recordS3Decision(source, c.toJson(), target[k]!.toJson());
+        state.evidence.remove(k);
+        state.pending.remove(k);
+      }
+      _repair(target, current, state.pending, locked, writer, now);
+      if (state.pending.isNotEmpty) throw const S3Error('所选版本会造成引用冲突，请重新选择');
+    }
     final changes = target.values
         .where((e) => current[e.key]?.digest != e.digest)
         .toList();
@@ -363,10 +421,6 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
     if (changes.isNotEmpty) {
       final stored = snapshotRows(repo);
       for (final e in changes) {
-        if (e.key.$1 == 'projectFolder' && e.deleted) {
-          checkS3(!stored.containsKey(e.key));
-          continue;
-        }
         checkS3(s3Hash(canonical(stored[e.key])) == e.digest);
       }
     }

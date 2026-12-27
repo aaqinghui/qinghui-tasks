@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'sync_comparison.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -55,6 +56,14 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           email: _emailController.text,
           password: _passwordController.text,
           register: register,
+          confirm: (plan) async =>
+              mounted &&
+              await reviewHttpChanges(
+                context,
+                plan,
+                _serverController.text.trim(),
+                _emailController.text.trim(),
+              ),
         );
   }
 
@@ -399,6 +408,9 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     QhPalette palette,
   ) {
     final state = sync.syncState;
+    final destination = ref.watch(syncDestinationProvider);
+    final active =
+        destination.lease.channel == 'http' && destination.phase == 'active';
     final lastSync = state.lastSyncAt?.toLocal();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -425,7 +437,23 @@ class _SyncPageState extends ConsumerState<SyncPage> {
         FilledButton.icon(
           onPressed: sync.syncing
               ? null
-              : () => ref.read(syncControllerProvider.notifier).syncNow(),
+              : () {
+                  final controller = ref.read(syncControllerProvider.notifier);
+                  if (active) {
+                    controller.syncNow();
+                  } else {
+                    controller.selectHttp(
+                      (plan) async =>
+                          mounted &&
+                          await reviewHttpChanges(
+                            context,
+                            plan,
+                            sync.serverUrl,
+                            sync.email,
+                          ),
+                    );
+                  }
+                },
           icon: sync.syncing
               ? const SizedBox(
                   width: 18,
@@ -433,7 +461,13 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Symbols.sync_rounded, size: 19),
-          label: Text(sync.syncing ? '正在同步…' : '立即同步'),
+          label: Text(
+            sync.syncing
+                ? '正在同步…'
+                : active
+                ? '立即同步'
+                : '切换到清辉服务器',
+          ),
         ),
         const SizedBox(height: QhSpacing.xs),
         OutlinedButton(

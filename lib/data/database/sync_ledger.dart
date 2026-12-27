@@ -118,6 +118,26 @@ class SyncLedger {
   String get httpSource => _row['http_source'] as String;
   bool get active => phase == 'active';
   bool get fresh => phase == 'new';
+
+  /// Expiry is recorded in the same database as the operation, including
+  /// across restarts. A manual transfer must not advertise a revocable purge.
+  int get undoWait {
+    var wait = 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final r in db.select(
+      "SELECT name,value FROM sync_local_state WHERE source='undo'",
+    )) {
+      final id = r['name'] as String;
+      final delta = (jsonDecode(r['value'] as String)['until'] as int) - now;
+      if (delta > wait) wait = delta;
+      if (delta <= 0) {
+        put('purge', id, 'final');
+        put('undo', id, null);
+      }
+    }
+    return wait;
+  }
+
   bool get hasUnverified =>
       db.select('SELECT 1 FROM sync_attempt LIMIT 1').isNotEmpty;
   bool get hasLegacy =>

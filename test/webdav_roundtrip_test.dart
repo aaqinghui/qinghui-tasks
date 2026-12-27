@@ -129,6 +129,67 @@ void main() {
     });
   });
   test(
+    'final purge defeats concurrent active edit without reviving the old ID',
+    () async {
+      final task = a.repo.createTask(const TaskDraft(title: '原任务'));
+      await a.confirm(c);
+      await b.confirm(c);
+      b.repo.saveTask(b.repo.findById(task.id)!.copyWith(title: '离线改期'));
+      a.repo.moveToTrash(task.id);
+      a.repo.purgeFromTrash(task.id);
+      await a.service.sync();
+      await b.service.sync();
+      expect(b.repo.findById(task.id)!.purged, isTrue);
+      final conflict = b.service.conflicts.single;
+      expect(conflict.quarantined, isTrue);
+      expect(conflict.others.any((e) => e.title == '离线改期'), isTrue);
+      await expectLater(
+        b.service.resolve(
+          conflict,
+          conflict.others.singleWhere((e) => !e.deleted),
+        ),
+        throwsA(isA<S3Error>()),
+      );
+      await b.restart();
+      expect(b.repo.listActive(), isEmpty);
+    },
+  );
+  test('undoable purge never leaves the device before local undo', () async {
+    final task = a.repo.createTask(const TaskDraft(title: '可撤销'));
+    await a.confirm(c);
+    a.repo.moveToTrash(task.id);
+    final undo = a.repo.purgeTasksFromTrash([task.id]);
+    final count = cloud.uploads;
+    await expectLater(a.service.sync(), throwsA(isA<S3Error>()));
+    expect(cloud.uploads, count);
+    a.repo.restorePurgedTasks(undo);
+    await a.service.sync();
+    await b.confirm(c);
+    expect(b.repo.listTrash().single.id, task.id);
+    expect(b.repo.listTrash().single.purged, isFalse);
+  });
+  test(
+    'conflicting initial versions cannot be published by count-only approval',
+    () async {
+      final task = a.repo.createTask(const TaskDraft(title: '旧标题'));
+      await a.confirm(c);
+      b.repo.createTask(const TaskDraft(title: '独立编辑'), id: task.id);
+      final before = cloud.uploads;
+      await expectLater(
+        b.service.saveAndSync(
+          c,
+          c.username,
+          'test',
+          confirm: (_) async => true,
+        ),
+        throwsA(isA<S3Error>()),
+      );
+      expect(b.repo.findById(task.id)!.title, '独立编辑');
+      expect(cloud.uploads, before);
+      expect(b.service.config, isNull);
+    },
+  );
+  test(
     'read-only probe and cancellation cannot create folders or save a draft',
     () async {
       await a.service.test(c, c.username, 'fixture');

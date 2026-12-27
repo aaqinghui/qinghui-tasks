@@ -174,6 +174,17 @@ Payloads snapshotRows(TaskRepository repo, {BackupDecodeResult? legacy}) {
       'updatedAt': p.updatedAt,
     });
   }
+  if (legacy == null) {
+    for (final r in repo.ledger.db.select(
+      'SELECT id,deleted_at FROM project_folders WHERE deleted_at IS NOT NULL',
+    )) {
+      add('projectFolder', {
+        'id': r['id'],
+        'deleted': true,
+        'deletedAt': r['deleted_at'],
+      });
+    }
+  }
   for (final f in m?.folders ?? repo.listProjectFolders()) {
     add('projectFolder', {
       'id': f.id,

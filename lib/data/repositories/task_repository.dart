@@ -21,6 +21,7 @@ import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_definition.dart';
 import '../database/qh_database.dart';
 import '../database/sync_ledger.dart';
+import '../sync/sync_protocol.dart';
 import '../sync/task_sync_payload.dart';
 import '../sync/s3_codec.dart';
 import '../sync/s3_wire.dart';
@@ -47,6 +48,7 @@ part 'task_repository_validation.dart';
 part 'task_repository_results.dart';
 part 'task_repository_scheduling.dart';
 part 'task_repository_s3.dart';
+part 'task_repository_http_target.dart';
 
 typedef TaskTarget = ({String id, String? occurrenceDate});
 typedef TaskRescheduleTarget = ({String id, String? occurrenceDate});
@@ -616,7 +618,10 @@ class TaskRepository {
       'delete' =>
         task.purgedAt == null
             ? {'deletedAt': task.deletedAt?.toUtc().toIso8601String()}
-            : {'purgedAt': task.purgedAt!.toUtc().toIso8601String()},
+            : {
+                'purgedAt': task.purgedAt!.toUtc().toIso8601String(),
+                'purgeFinal': true,
+              },
       'restore' => {'projectId': task.projectId},
       _ => taskSyncPayload(task, tags: listTags(projectId: task.projectId)),
     };

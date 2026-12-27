@@ -2,6 +2,7 @@
 // short-lived draft only. Stored values never populate a text controller.
 // Cloud deletion and local reset have separate confirmations and effects.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'sync_comparison.dart';
 import '../../application/s3_controller.dart';
 
 import '../../data/sync/s3_codec.dart';
@@ -162,7 +163,9 @@ class _S3PageState extends ConsumerState<S3Page> {
           secret.text,
           confirm: (preview) async {
             if (!mounted) return false;
-            return _confirm(
+            return reviewFileChanges(
+              context,
+              preview,
               old == null ? '确认同步位置？' : '切换同步位置？',
               [
                 if (old != null) '原位置\n${location(old)}',

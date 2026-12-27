@@ -13,6 +13,7 @@ import '../app/app_preferences.dart';
 import '../data/repositories/task_repository.dart';
 import '../data/database/sync_ledger.dart';
 import '../data/sync/s3_wire.dart';
+import '../data/sync/http_switch.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
@@ -200,11 +201,119 @@ class SyncController extends Notifier<SyncViewState> {
     );
   }
 
+  Future<bool> _activateHttp({
+    required String url,
+    required String token,
+    required String workspace,
+    required int generation,
+    required ({String source, HttpIdentity identity}) verified,
+    required ChooseHttpTarget? confirm,
+  }) async {
+    final ledger = _repository.ledger;
+    if (ledger.undoWait > 0) throw const SyncScopeException('清除仍可撤销，请稍后再同步');
+    final old = ledger.lease;
+    final rev = ledger.revision;
+    ledger.checkSwitch('http', verified.source);
+    final already = ledger.permits('http', verified.source);
+    final crossing = old.channel.isNotEmpty && old.channel != 'http';
+    if (crossing && confirm == null)
+      throw const SyncScopeException('请先核对切换到清辉服务器的内容');
+    HttpSwitchPlan? approved;
+    if (!already && confirm != null) {
+      Future<HttpSwitchPlan> read() => HttpSwitchPlan.read(
+        _repository,
+        _client,
+        source: verified.source,
+        url: url,
+        token: token,
+        device: state.deviceId,
+        identity: verified.identity,
+      );
+      final plan = await read();
+      if (!_isCurrentSession(generation)) return false;
+      if (!await confirm(plan)) {
+        if (_isCurrentSession(generation))
+          state = state.copyWith(syncing: false, message: '已取消，当前同步位置不变');
+        return false;
+      }
+      if (!_isCurrentSession(generation)) return false;
+      final checked = await read();
+      if (plan.summary != checked.summary ||
+          checked.previous != old ||
+          rev != checked.revision) {
+        throw const SyncScopeException('本机或服务器内容已变化，请重新确认');
+      }
+      checked.decisions.addAll(plan.decisions);
+      approved = checked;
+    }
+    if (!_isCurrentSession(generation)) return false;
+    _repository.runInTransaction(() {
+      _repository.configureSync(serverUrl: url, workspaceId: workspace);
+      final lease = ledger.begin(
+        'http',
+        verified.source,
+        previous: old,
+        revision: rev,
+      );
+      // Interrupted or legacy HTTP requests can only resume under the same
+      // authority. Reconciliation must never replace their immutable bodies.
+      if (approved != null && !ledger.hasUnverified && !ledger.hasConflict) {
+        approved.apply(_repository);
+        ledger.put(verified.source, 'pullStage', null);
+      }
+      if (approved == null) ledger.complete(lease);
+    });
+    _sessionSource = verified.source;
+    _httpLease = ledger.lease;
+    return true;
+  }
+
+  Future<void> selectHttp(ChooseHttpTarget confirm) async {
+    await _restoreFuture;
+    final token = state.token;
+    if (token == null || state.syncing) return;
+    final generation = _sessionGeneration;
+    state = state.copyWith(syncing: true, error: '', message: '正在核对清辉服务器…');
+    try {
+      await _s3Round;
+      if (!_isCurrentSession(generation)) return;
+      final verified = await _verify(state.serverUrl, token, state.workspaceId);
+      if (!_isCurrentSession(generation)) return;
+      if (!await _activateHttp(
+        url: state.serverUrl,
+        token: token,
+        workspace: state.workspaceId,
+        generation: generation,
+        verified: verified,
+        confirm: confirm,
+      ))
+        return;
+      await _sessionStore.write(
+        token: token,
+        workspaceId: state.workspaceId,
+        serverUrl: state.serverUrl,
+        email: state.email,
+        source: verified.source,
+      );
+      if (_isCurrentSession(generation)) await syncNow();
+    } catch (e) {
+      if (_isCurrentSession(generation))
+        state = state.copyWith(
+          syncing: false,
+          message: '',
+          error: e is SyncScopeException || e is SyncApiException
+              ? e.toString()
+              : '无法切换同步位置，原数据已保留',
+        );
+    }
+  }
+
   Future<void> authenticate({
     required String serverUrl,
     required String email,
     required String password,
     bool register = false,
+    ChooseHttpTarget? confirm,
   }) async {
     _folderSyncSupported = null;
     final generation = ++_sessionGeneration;
@@ -231,25 +340,15 @@ class SyncController extends Notifier<SyncViewState> {
         login: session,
       );
       if (!_isCurrentSession(generation)) return;
-      final ledger = _repository.ledger;
-      if (ledger.lease.channel.isNotEmpty && ledger.lease.channel != 'http') {
-        throw const SyncScopeException('请先核对切换到清辉服务器的内容');
-      }
-      _repository.runInTransaction(() {
-        ledger.checkSwitch('http', verified.source);
-        _repository.configureSync(
-          serverUrl: normalized,
-          workspaceId: session.workspaceId,
-        );
-        final lease = ledger.begin(
-          'http',
-          verified.source,
-          previous: ledger.lease,
-          revision: ledger.revision,
-        );
-        ledger.complete(lease);
-      });
-      _sessionSource = verified.source;
+      if (!await _activateHttp(
+        url: normalized,
+        token: session.token,
+        workspace: session.workspaceId,
+        generation: generation,
+        verified: verified,
+        confirm: confirm,
+      ))
+        return;
       await ref.read(agentHostControllerProvider.notifier).resetForWorkspace();
       if (!_isCurrentSession(generation)) return;
       await _preferences.setString(_serverUrlKey, normalized);
@@ -478,6 +577,13 @@ class SyncController extends Notifier<SyncViewState> {
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
       final conflicts = _repository.listConflicts();
+      if (conflicts.isEmpty &&
+          pushed.rejections.isEmpty &&
+          _repository.ledger.pending == 0 &&
+          !ledger.hasUnverified) {
+        rememberHttp(_repository, verified.source);
+        ledger.complete(ticket);
+      }
       state = state.copyWith(
         syncing: false,
         syncState: syncState,
@@ -695,6 +801,8 @@ class SyncController extends Notifier<SyncViewState> {
     for (var batch = 0; batch < 50; batch++) {
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
+      if (_repository.ledger.undoWait > 0)
+        throw const SyncScopeException('清除仍可撤销，请稍后再同步');
       final pending = _repository.pendingMutations();
       if (pending.isEmpty) break;
       final chunk = pending
