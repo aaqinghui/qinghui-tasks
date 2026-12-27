@@ -251,7 +251,7 @@ class CalendarDisplaySettingsPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SwitchListTile(
+                  QhSwitchTile(
                     key: const ValueKey('calendar-show-lunar'),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('农历与节气'),
@@ -259,7 +259,7 @@ class CalendarDisplaySettingsPage extends ConsumerWidget {
                     value: preferences.showLunar,
                     onChanged: controller.setShowLunar,
                   ),
-                  SwitchListTile(
+                  QhSwitchTile(
                     key: const ValueKey('calendar-show-holidays'),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('节假日'),
@@ -267,7 +267,7 @@ class CalendarDisplaySettingsPage extends ConsumerWidget {
                     value: preferences.showHolidays,
                     onChanged: controller.setShowHolidays,
                   ),
-                  SwitchListTile(
+                  QhSwitchTile(
                     key: const ValueKey('calendar-show-observances'),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('纪念日'),

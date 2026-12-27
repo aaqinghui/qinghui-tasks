@@ -102,8 +102,8 @@ class _QuickChecklistSheetState extends State<_QuickChecklistSheet> {
                     shrinkWrap: true,
                     children: [
                       for (var index = 0; index < _items.length; index++)
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
+                        QhDraftCheck(
+                          key: ValueKey(_items[index].id),
                           value: _items[index].completed,
                           title: TextFormField(
                             key: ValueKey(

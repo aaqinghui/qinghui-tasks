@@ -220,7 +220,7 @@ class _ProviderProfileRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: QhSpacing.xs),
-              Switch(value: profile.enabled, onChanged: onToggle),
+              QhSwitch(value: profile.enabled, onChanged: onToggle),
             ],
           ),
         ),
@@ -325,49 +325,30 @@ class _AddProviderSheetState extends State<_AddProviderSheet> {
                     ],
                   ),
                   const SizedBox(height: QhSpacing.sm),
-                  DropdownButtonFormField<String>(
+                  QhChoiceField<String>(
                     key: ValueKey('provider-preset-$_preset'),
-                    initialValue: _preset,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '预置提供商'),
-                    items: [
-                      for (final provider in AgentProviderCatalog.providers)
-                        DropdownMenuItem(
-                          value: provider.id,
-                          child: Text(
-                            provider.name,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) _selectPreset(value);
+                    value: _preset,
+                    label: '预置提供商',
+                    shortMenu: true,
+                    choices: {
+                      for (final p in AgentProviderCatalog.providers)
+                        p.id: p.name,
                     },
+                    onChanged: _selectPreset,
                   ),
                   const SizedBox(height: QhSpacing.sm),
-                  DropdownButtonFormField<String>(
+                  QhChoiceField<String>(
                     key: ValueKey('provider-api-$_preset-$_api'),
-                    initialValue: _api,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '接口协议'),
-                    items: [
-                      for (final api in template.apis)
-                        DropdownMenuItem(
-                          value: api,
-                          child: Text(
-                            _protocolLabel(api),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() {
-                          _api = value;
-                          _error = '';
-                        });
-                      }
+                    value: _api,
+                    label: '接口协议',
+                    shortMenu: true,
+                    choices: {
+                      for (final api in template.apis) api: _protocolLabel(api),
                     },
+                    onChanged: (value) => setState(() {
+                      _api = value;
+                      _error = '';
+                    }),
                   ),
                   const SizedBox(height: QhSpacing.sm),
                   TextField(

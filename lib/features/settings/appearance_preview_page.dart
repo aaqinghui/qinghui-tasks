@@ -5,6 +5,7 @@ import 'package:qinghui_tasks/design/material.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_theme.dart';
+import '../../design/qh_components.dart';
 import '../../domain/models/appearance.dart';
 
 class AppearancePreviewPage extends StatefulWidget {
@@ -99,20 +100,16 @@ class _AppearancePreviewPageState extends State<AppearancePreviewPage> {
             body: ListView(
               padding: const EdgeInsets.all(QhSpacing.md),
               children: [
-                DropdownButtonFormField<String>(
+                QhChoiceField<String>(
                   key: const ValueKey('appearance-preview-scene'),
-                  initialValue: _sceneKey,
-                  decoration: const InputDecoration(labelText: '预览场景'),
-                  items: [
-                    for (final entry in qhAppearanceCatalog.scenes.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value.label),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _sceneKey = value);
+                  value: _sceneKey,
+                  label: '预览场景',
+                  shortMenu: true,
+                  choices: {
+                    for (final e in qhAppearanceCatalog.scenes.entries)
+                      e.key: e.value.label,
                   },
+                  onChanged: (v) => setState(() => _sceneKey = v),
                 ),
                 const SizedBox(height: QhSpacing.sm),
                 Wrap(

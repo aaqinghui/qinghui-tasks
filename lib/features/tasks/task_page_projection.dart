@@ -47,12 +47,6 @@ extension _TaskPageProjection on _TaskPageState {
           today,
         ).where((task) => task.status != TaskStatus.cancelled).toList();
       case TaskView.inbox:
-        return TaskFilterProjector.project(
-          tasks,
-          _effectiveCriteria(location),
-          today: today,
-          tagNames: tagNames,
-        );
       case TaskView.project:
         return TaskFilterProjector.project(
           tasks,

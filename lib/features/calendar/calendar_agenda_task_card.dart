@@ -72,7 +72,8 @@ class _CalendarAgendaList extends ConsumerStatefulWidget {
       _CalendarAgendaListState();
 }
 
-class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList> {
+class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
+    with _CalendarCompletion<_CalendarAgendaList> {
   late bool _completedExpanded;
 
   @override
@@ -84,40 +85,14 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList> {
   @override
   void didUpdateWidget(covariant _CalendarAgendaList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.rangeStart != widget.rangeStart ||
+        oldWidget.expansionResetKey != widget.expansionResetKey) {
+      _resetCompletions();
+    }
     if (oldWidget.completedMode != widget.completedMode ||
         oldWidget.expansionResetKey != widget.expansionResetKey) {
       _completedExpanded = widget.completedMode == CompletedDisplayMode.show;
     }
-  }
-
-  void _toggleTask(Task task) {
-    final completing = !task.completed;
-    if (task.occurrenceDate == null) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setCompleted(task.id, completing);
-    } else {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(task.id, task.occurrenceDate!, completing);
-    }
-    if (!completing) return;
-    showQhMessage(
-      ScaffoldMessenger.of(context),
-      '已完成“${task.title}”',
-      actionLabel: '撤销',
-      onAction: () {
-        if (task.occurrenceDate == null) {
-          ref
-              .read(taskControllerProvider.notifier)
-              .setCompleted(task.id, false);
-        } else {
-          ref
-              .read(taskControllerProvider.notifier)
-              .setOccurrenceCompleted(task.id, task.occurrenceDate!, false);
-        }
-      },
-    );
   }
 
   @override
@@ -127,7 +102,7 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList> {
     final rangeEnd = dateOnly(widget.rangeEnd);
     final groups = <DateTime, List<_CalendarAgendaEntry>>{};
     final completed = <({DateTime date, Task task})>[];
-    for (final task in widget.tasks) {
+    for (final task in _visibleTasks(widget.tasks)) {
       final rawStart = task.dueDate ?? task.endDate;
       var date = rawStart == null ? DateTime(9999) : dateOnly(rawStart);
       if (rawStart != null && date.isBefore(rangeStart)) date = rangeStart;
@@ -250,7 +225,9 @@ class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList> {
       groupDate: date == null ? null : isoDate(date),
       tagNames: widget.tagNames,
       onTap: () => showTaskEntry(context, task),
-      onToggle: () => _toggleTask(task),
+      onToggle: () => _toggleCalendar(task),
+      completing: _holding(task),
+      arrived: task.completed && _latest == taskSelectionKey(task),
       onLongPress: () => showTaskEntry(context, task),
     );
   }

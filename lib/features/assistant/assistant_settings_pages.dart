@@ -435,27 +435,16 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                             onChanged: (_) => setState(() => _localError = ''),
                           ),
                           const SizedBox(height: QhSpacing.xs),
-                          DropdownButtonFormField<String>(
+                          QhChoiceField<String>(
                             key: ValueKey('agent-api-$_api'),
-                            initialValue: _api,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: '接口协议',
-                            ),
-                            items: [
+                            value: _api,
+                            label: '接口协议',
+                            shortMenu: true,
+                            choices: {
                               for (final api in _template.apis)
-                                DropdownMenuItem(
-                                  value: api,
-                                  child: Text(
-                                    _protocolLabel(api),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) _selectApi(value);
+                                api: _protocolLabel(api),
                             },
+                            onChanged: _selectApi,
                           ),
                         ],
                       ),

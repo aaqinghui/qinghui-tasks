@@ -108,7 +108,7 @@ class _AgentToolsPageState extends ConsumerState<AgentToolsPage> {
                       constraints: const BoxConstraints(
                         minHeight: QhControl.minTouch,
                       ),
-                      child: SwitchListTile(
+                      child: QhSwitchTile(
                         key: ValueKey('agent-tool-${tool.name}'),
                         value: _enabled.contains(tool.name),
                         onChanged: (value) {

@@ -67,6 +67,7 @@ class _CalendarOverflowMenuState extends State<_CalendarOverflowMenu> {
     var lastPosition = position();
     final action = bottom
         ? await showModalBottomSheet<VoidCallback>(
+            sheetAnimationStyle: qhSheetMotion(context),
             context: context,
             useSafeArea: true,
             builder: (_) => SafeArea(
@@ -78,7 +79,7 @@ class _CalendarOverflowMenuState extends State<_CalendarOverflowMenu> {
           )
         : await showMenu<VoidCallback>(
             context: context,
-            popUpAnimationStyle: AnimationStyle.noAnimation,
+            popUpAnimationStyle: qhMenuMotion(context),
             positionBuilder: (_, _) {
               if (button.mounted) lastPosition = position();
               return lastPosition;

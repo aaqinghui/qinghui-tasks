@@ -580,16 +580,26 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             for (final option in TaskPriority.values)
                               PopupMenuItem(
                                 value: option,
-                                child: Text(
-                                  option == TaskPriority.none
-                                      ? '无优先级'
-                                      : '${option.label}优先级',
+                                child: Row(
+                                  children: [
+                                    priorityFlag(context, option),
+                                    const SizedBox(width: QhSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        option == TaskPriority.none
+                                            ? '无优先级'
+                                            : '${option.label}优先级',
+                                      ),
+                                    ),
+                                    if (option == effectivePriority)
+                                      const Icon(Symbols.check_rounded),
+                                  ],
                                 ),
                               ),
                           ],
                           child: _QuickToolIcon(
                             icon: Symbols.flag_rounded,
-                            color: _priorityColor(effectivePriority, palette),
+                            color: qhPriorityColor(effectivePriority, palette),
                             active: effectivePriority != TaskPriority.none,
                           ),
                         ),
@@ -756,14 +766,5 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         ),
       ),
     );
-  }
-
-  Color _priorityColor(TaskPriority priority, QhPalette palette) {
-    return switch (priority) {
-      TaskPriority.high => palette.highRed,
-      TaskPriority.medium => palette.amber,
-      TaskPriority.low => palette.primary,
-      TaskPriority.none => palette.mutedStrong,
-    };
   }
 }

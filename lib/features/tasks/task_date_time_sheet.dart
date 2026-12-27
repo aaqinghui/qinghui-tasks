@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_components.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_theme.dart';
 import '../../domain/models/task.dart';
@@ -413,7 +414,7 @@ class _DateTimeSheetState extends State<_DateTimeSheet> {
       ),
       if (!valid) Text('结束须晚于开始', style: TextStyle(color: palette.highRed)),
       _card([
-        SwitchListTile(
+        QhSwitchTile(
           title: const Text('全天'),
           value: allDay,
           onChanged: (v) => setState(() => allDay = v),

@@ -135,7 +135,7 @@ class _ProjectEditorDialogState extends ConsumerState<_ProjectEditorDialog> {
             ),
             if (project != null) ...[
               const SizedBox(height: QhSpacing.sm),
-              SwitchListTile(
+              QhSwitchTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('归档清单'),
                 subtitle: const Text('从侧栏隐藏，任务仍会保留'),
@@ -263,6 +263,30 @@ class _FolderEditorDialogState extends ConsumerState<_FolderEditorDialog> {
   }
 }
 
+Future<void> _showSavedFilter(
+  BuildContext context,
+  WidgetRef ref,
+  List<TaskProject> projects,
+  List<TaskCategory> categories,
+  List<TaskTag> tags, [
+  SavedTaskFilter? filter,
+]) {
+  return showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: false,
+    sheetAnimationStyle: qhSheetMotion(context),
+    builder: (_) => _FilterEditorDialog(
+      ref: ref,
+      projects: projects,
+      categories: categories,
+      tags: tags,
+      filter: filter,
+    ),
+  );
+}
+
 class _FilterEditorDialog extends ConsumerStatefulWidget {
   const _FilterEditorDialog({
     required this.ref,
@@ -347,109 +371,167 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
                   tag.projectId == _projectId),
         )
         .toList(growable: false);
-    return AlertDialog(
-      title: Text(widget.filter == null ? '新建筛选器' : '编辑筛选器'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _nameController,
-                autofocus: true,
-                decoration: const InputDecoration(hintText: '筛选器名称'),
+    final palette = QhPalette.of(context);
+    return SizedBox(
+      key: const ValueKey('saved-filter-sheet'),
+      height: MediaQuery.sizeOf(context).height * QhControl.filterHeightRatio,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            const SizedBox(height: QhSpacing.sm),
+            Container(
+              width: QhControl.sheetHandleWidth,
+              height: QhControl.sheetHandleHeight,
+              decoration: BoxDecoration(
+                color: palette.line,
+                borderRadius: BorderRadius.circular(QhRadii.pill),
               ),
-              const SizedBox(height: QhSpacing.sm),
-              QhChoiceField(
-                label: '清单',
-                value: _projectId,
-                choices: {
-                  TaskFilterCriteria.all: '全部清单',
-                  for (final p in availableProjects) p.id: p.name,
-                },
-                onChanged: (v) => setState(() {
-                  _projectId = v;
-                  if (v != TaskFilterCriteria.all &&
-                      !widget.tags.any(
-                        (t) => !t.deleted && t.id == _tagId && t.projectId == v,
-                      )) {
-                    _tagId = TaskFilterCriteria.all;
-                  }
-                }),
-                shortMenu: false,
-              ),
-              const SizedBox(height: QhSpacing.xs),
-              QhChoiceField(
-                label: '分类',
-                value: _categoryId,
-                choices: {
-                  TaskFilterCriteria.all: '全部分类',
-                  for (final c in widget.categories) c.id: c.name,
-                },
-                onChanged: (v) => setState(() => _categoryId = v),
-                shortMenu: false,
-              ),
-              const SizedBox(height: QhSpacing.xs),
-              QhChoiceField(
-                label: '标签',
-                value: availableTags.any((t) => t.id == _tagId)
-                    ? _tagId
-                    : TaskFilterCriteria.all,
-                choices: {
-                  TaskFilterCriteria.all: '全部标签',
-                  for (final t in availableTags) t.id: '#${t.name}',
-                },
-                onChanged: (v) => setState(() => _tagId = v),
-                shortMenu: false,
-              ),
-              const SizedBox(height: QhSpacing.xs),
-              QhChoiceField(
-                label: '优先级',
-                value: _priority,
-                choices: {
-                  TaskFilterCriteria.all: '全部优先级',
-                  for (final p in TaskPriority.values) p.wireValue: p.label,
-                },
-                onChanged: (v) => setState(() => _priority = v),
-                shortMenu: true,
-              ),
-              const SizedBox(height: QhSpacing.sm),
-              Wrap(
-                spacing: QhSpacing.xs,
-                runSpacing: QhSpacing.xs,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: QhSpacing.xs),
+              child: Row(
                 children: [
-                  for (final scope in TaskFilterDateScope.values)
-                    ChoiceChip(
-                      label: Text(scope.label),
-                      selected: _dateScope == scope,
-                      onSelected: (_) => setState(() => _dateScope = scope),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.filter == null ? '新建筛选器' : '编辑筛选器',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
+                  ),
+                  TextButton(onPressed: _save, child: const Text('保存')),
                 ],
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('显示已完成'),
-                value: _includeCompleted,
-                onChanged: (value) => setState(() => _includeCompleted = value),
+            ),
+            const Divider(height: 1),
+            if (_error.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: Text(_error, style: TextStyle(color: palette.highRed)),
               ),
-              if (_error.isNotEmpty)
-                Text(
-                  _error,
-                  style: TextStyle(color: QhPalette.of(context).highRed),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
                 ),
-            ],
-          ),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.all(QhSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _nameController,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(hintText: '筛选器名称'),
+                      ),
+                      const SizedBox(height: QhSpacing.sm),
+                      QhChoiceField(
+                        label: '清单',
+                        value: _projectId,
+                        active: _projectId != TaskFilterCriteria.all,
+                        leading: (id) => id == TaskFilterCriteria.all
+                            ? null
+                            : qhColorDot(
+                                availableProjects
+                                    .firstWhere((p) => p.id == id)
+                                    .color,
+                              ),
+                        choices: {
+                          TaskFilterCriteria.all: '全部清单',
+                          for (final p in availableProjects) p.id: p.name,
+                        },
+                        onChanged: (v) => setState(() {
+                          _projectId = v;
+                          if (v != TaskFilterCriteria.all &&
+                              !widget.tags.any(
+                                (t) =>
+                                    !t.deleted &&
+                                    t.id == _tagId &&
+                                    t.projectId == v,
+                              )) {
+                            _tagId = TaskFilterCriteria.all;
+                          }
+                        }),
+                        shortMenu: false,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      QhChoiceField(
+                        label: '分类',
+                        value: _categoryId,
+                        active: _categoryId != TaskFilterCriteria.all,
+                        leading: (id) {
+                          final category = widget.categories
+                              .where((c) => c.id == id)
+                              .firstOrNull;
+                          if (category == null) return null;
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              qhColorDot(category.color),
+                              const SizedBox(width: QhSpacing.xxs),
+                              Text(category.icon),
+                            ],
+                          );
+                        },
+                        choices: {
+                          TaskFilterCriteria.all: '全部分类',
+                          for (final c in widget.categories) c.id: c.name,
+                        },
+                        onChanged: (v) => setState(() => _categoryId = v),
+                        shortMenu: false,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      QhChoiceField(
+                        label: '标签',
+                        active: availableTags.any((t) => t.id == _tagId),
+                        leading: (id) => id == TaskFilterCriteria.all
+                            ? null
+                            : qhColorDot(
+                                availableTags
+                                    .firstWhere((t) => t.id == id)
+                                    .color,
+                              ),
+                        value: availableTags.any((t) => t.id == _tagId)
+                            ? _tagId
+                            : TaskFilterCriteria.all,
+                        choices: {
+                          TaskFilterCriteria.all: '全部标签',
+                          for (final t in availableTags) t.id: '#${t.name}',
+                        },
+                        onChanged: (v) => setState(() => _tagId = v),
+                        shortMenu: false,
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      QhPriorityChoices(
+                        value: _priority,
+                        onChanged: (v) => setState(() => _priority = v),
+                      ),
+                      const SizedBox(height: QhSpacing.xs),
+                      QhDateChoices(
+                        value: _dateScope,
+                        onChanged: (v) => setState(() => _dateScope = v),
+                      ),
+                      QhSwitchTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('显示已完成'),
+                        value: _includeCompleted,
+                        onChanged: (value) =>
+                            setState(() => _includeCompleted = value),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _save, child: const Text('保存')),
-      ],
     );
   }
 }

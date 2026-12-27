@@ -32,7 +32,9 @@ class TaskRow extends StatelessWidget {
     this.kanbanLabel = '',
     this.kanbanColor,
     this.onOpenLink,
+    this.onMoveColumn,
     this.completing = false,
+    this.arrived = false,
     this.selecting = false,
     this.selected = false,
   });
@@ -52,7 +54,9 @@ class TaskRow extends StatelessWidget {
   final String kanbanLabel;
   final Color? kanbanColor;
   final VoidCallback? onOpenLink;
+  final VoidCallback? onMoveColumn;
   final bool completing;
+  final bool arrived;
   final bool selecting;
   final bool selected;
 
@@ -87,6 +91,146 @@ class TaskRow extends StatelessWidget {
         task.url.trim().isNotEmpty;
     final muted = palette.mutedStrong;
     final completed = task.completed || completing;
+    if (onMoveColumn != null) {
+      final facts = [
+        if (showSchedule) schedule,
+        if (task.deadlineDate != null)
+          '截止 ${taskRowDateLabel(task.deadlineDate!, today)}',
+        if (firstTag != null) '#$firstTag${moreTags > 0 ? ' +$moreTags' : ''}',
+        if (checklist.isNotEmpty) '$checklistCompleted/${checklist.length}',
+      ];
+      return InkWell(
+        onTap: onTap,
+        splashFactory: NoSplash.splashFactory,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                QhTaskCheckbox(
+                  compact: true,
+                  busy: completing,
+                  completed: completed,
+                  onTap: onToggle,
+                  semanticLabel: '${completed ? '取消完成' : '完成'}：${task.title}',
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      top: QhSpacing.sm,
+                      end: QhSpacing.xs,
+                    ),
+                    child: Text(
+                      task.title,
+                      maxLines: largeFont ? 5 : 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: completed ? muted : palette.ink,
+                        decoration: completed
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (summary.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: QhSpacing.sm),
+                child: Text(
+                  summary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: QhSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: QhSpacing.xxs,
+                      runSpacing: QhSpacing.xxs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (task.priority != TaskPriority.none)
+                          Semantics(
+                            label: '${task.priority.label}优先级',
+                            child: priorityFlag(context, task.priority),
+                          ),
+                        if (task.pinned)
+                          _MetadataIcon(
+                            Symbols.push_pin_rounded,
+                            semanticLabel: '置顶',
+                            color: muted,
+                            size: QhControl.taskCheckMark,
+                          ),
+                        if (task.repeats)
+                          _MetadataIcon(
+                            Symbols.repeat_rounded,
+                            semanticLabel: '重复任务',
+                            color: palette.primary,
+                            size: QhControl.taskCheckMark,
+                          ),
+                        if (task.reminders.isNotEmpty)
+                          _MetadataIcon(
+                            Symbols.notifications_rounded,
+                            semanticLabel: '已设提醒',
+                            color: muted,
+                            size: QhControl.taskCheckMark,
+                          ),
+                        for (final text in facts)
+                          Text(
+                            text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color:
+                                  showSchedule &&
+                                      text == schedule &&
+                                      _isOverdue() &&
+                                      !completed
+                                  ? palette.highRed
+                                  : muted,
+                            ),
+                          ),
+                        if (task.url.trim().isNotEmpty)
+                          IconButton(
+                            tooltip: '打开任务链接',
+                            onPressed: onOpenLink ?? () => _showLink(context),
+                            icon: const Icon(Symbols.link_rounded),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '移到列',
+                    onPressed: onMoveColumn,
+                    icon: Icon(
+                      Symbols.drive_file_move_rounded,
+                      color: muted,
+                      size: QhSpacing.lg,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final titleStyle = textTheme.bodyLarge!.copyWith(
+      color: completed ? palette.muted : palette.ink,
+      fontWeight: FontWeight.w500,
+      decoration: completed && !completing
+          ? TextDecoration.lineThrough
+          : TextDecoration.none,
+      decorationColor: palette.muted,
+    );
     final row = Semantics(
       selected: selecting ? selected : null,
       customSemanticsActions: selecting || completing
@@ -107,7 +251,7 @@ class TaskRow extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: QhMotionMs.quickMs),
           decoration: BoxDecoration(
-            color: completing
+            color: completing || arrived
                 ? palette.greenSoft
                 : selecting && selected
                 ? palette.primarySoft
@@ -153,18 +297,33 @@ class TaskRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          task.title,
-                          maxLines: largeFont ? 4 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyLarge?.copyWith(
-                            color: completed ? palette.muted : palette.ink,
-                            fontWeight: FontWeight.w500,
-                            decoration: completed
-                                ? TextDecoration.lineThrough
-                                : TextDecoration.none,
-                            decorationColor: palette.muted,
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: completing ? 1 : 0),
+                          duration: Duration(
+                            milliseconds:
+                                MediaQuery.disableAnimationsOf(context)
+                                ? 0
+                                : QhMotionMs.emphasizedMs,
                           ),
+                          child: Text(
+                            task.title,
+                            maxLines: largeFont ? 4 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle,
+                          ),
+                          builder: (_, v, child) => v == 0 || !completing
+                              ? child!
+                              : CustomPaint(
+                                  foregroundPainter: _Strike(
+                                    task.title,
+                                    titleStyle,
+                                    MediaQuery.textScalerOf(context),
+                                    Directionality.of(context),
+                                    largeFont ? 4 : 2,
+                                    v,
+                                  ),
+                                  child: child,
+                                ),
                         ),
                         if (summary.isNotEmpty) ...[
                           const SizedBox(height: 3),
@@ -291,10 +450,26 @@ class TaskRow extends StatelessWidget {
                   ),
                   if (showCategory) ...[
                     const SizedBox(width: QhSpacing.xs),
-                    QhCategoryBadge(
-                      label: category.name,
-                      icon: category.icon,
-                      color: colorFromHex(category.color),
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(
+                          opacity: arrived ? 0 : 1,
+                          child: QhCategoryBadge(
+                            label: category.name,
+                            icon: category.icon,
+                            color: colorFromHex(category.color),
+                          ),
+                        ),
+                        if (arrived)
+                          Text(
+                            '刚刚',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: palette.green,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                   if (onSkipInstance != null && !selecting && !completing)
@@ -387,6 +562,68 @@ class TaskRow extends StatelessWidget {
     if (opened || !context.mounted) return;
     showQhMessage(ScaffoldMessenger.of(context), '无法打开链接：${task.url.trim()}');
   }
+}
+
+class _Strike extends CustomPainter {
+  const _Strike(
+    this.text,
+    this.style,
+    this.scaler,
+    this.direction,
+    this.lines,
+    this.progress,
+  );
+  final String text;
+  final TextStyle style;
+  final TextScaler scaler;
+  final TextDirection direction;
+  final int lines;
+  final double progress;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textScaler: scaler,
+      textDirection: direction,
+      maxLines: lines,
+      ellipsis: '…',
+    )..layout(maxWidth: size.width);
+    final metrics = painter.computeLineMetrics();
+    final paint = Paint()
+      ..color = style.color!
+      ..strokeWidth = QhControl.taskCheckStroke
+      ..strokeCap = StrokeCap.round;
+    for (final line in metrics) {
+      final fraction = (metrics.length * progress - line.lineNumber).clamp(
+        0.0,
+        1.0,
+      );
+      if (fraction == 0) break;
+      final y = line.baseline - line.ascent * .4;
+      final start = Offset(
+        direction == TextDirection.ltr ? line.left : line.left + line.width,
+        y,
+      );
+      canvas.drawLine(
+        start,
+        start.translate(
+          line.width * fraction * (direction == TextDirection.ltr ? 1 : -1),
+          0,
+        ),
+        paint,
+      );
+    }
+    painter.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_Strike old) =>
+      progress != old.progress ||
+      text != old.text ||
+      style != old.style ||
+      scaler != old.scaler ||
+      direction != old.direction ||
+      lines != old.lines;
 }
 
 class _MetadataIcon extends StatelessWidget {

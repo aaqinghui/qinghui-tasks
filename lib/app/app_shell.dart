@@ -24,6 +24,7 @@ import '../features/matrix/matrix_page.dart';
 import '../features/settings/settings_home_page.dart';
 import '../features/tasks/task_editor_sheet.dart';
 import '../features/tasks/task_page.dart';
+import '../features/tasks/completion_feedback.dart';
 import 'app_preferences.dart';
 
 part 'app_drawer.dart';
@@ -127,9 +128,15 @@ class _AppShellState extends ConsumerState<AppShell> {
         (activeTab == MainTab.tasks && taskSearchOrigin != null);
     Widget pageFor(MainTab tab) {
       return switch (tab) {
-        MainTab.tasks => const TaskPage(),
+        MainTab.tasks => CompletionSurface(
+          active: activeTab == MainTab.tasks && !selecting,
+          child: const TaskPage(),
+        ),
         MainTab.matrix => const MatrixPage(),
-        MainTab.calendar => const CalendarPage(),
+        MainTab.calendar => CompletionSurface(
+          active: activeTab == MainTab.calendar,
+          child: const CalendarPage(),
+        ),
         MainTab.mine => const SettingsHomePage(),
         MainTab.assistant => const QhAppearancePage(
           page: 'assistant',

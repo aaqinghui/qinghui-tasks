@@ -9,6 +9,7 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
 import 'package:qinghui_tasks/data/sync/project_sync.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
+import 'task_interaction_roundtrip.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 
 Future<void> main(List<String> args) async {
@@ -406,6 +407,8 @@ Future<void> main(List<String> args) async {
     if (merged.folderId != child.id || merged.name != '另一台设备改名') {
       throw StateError('Placement rebase lost a concurrent rename');
     }
+    await checkInteractionRoundTrip(deviceA, deviceB, syncA, syncB);
+    stdout.writeln('Inbox board, tag and saved filter round-trip passed');
     stdout.writeln('Two-device project folder sync passed');
     stdout.writeln('HTTP sync round-trip passed: ${created.id}, ${fromB.id}');
   } finally {
@@ -493,6 +496,26 @@ Future<void> _sync(
     );
     repository.applyRemoteOrganizerPage(page.changes, page.revision);
     if (!page.hasMore) break;
+  }
+  // Saved filters travel with metadata, separately from organizer documents.
+  final filters = repository.pendingMetadataMutations(entityType: 'filter');
+  if (filters.isNotEmpty) {
+    final response = await client.syncFilters(
+      serverUrl: serverUrl,
+      token: session.token,
+      deviceId: deviceId,
+      filters: [
+        for (final row in filters)
+          {...row.payload, 'mutationId': row.mutationId},
+      ],
+    );
+    repository.markMetadataMutationsDone(filters.map((row) => row.mutationId));
+    final raw = response['filters'];
+    if (raw is List) {
+      repository.applyRemoteFilters(
+        raw.whereType<Map>().map((entry) => Map<String, dynamic>.from(entry)),
+      );
+    }
   }
   await pushProjectHierarchy(
     repository: repository,

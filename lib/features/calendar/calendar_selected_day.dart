@@ -36,7 +36,8 @@ class _CalendarSelectedDayPanel extends ConsumerStatefulWidget {
 }
 
 class _CalendarSelectedDayPanelState
-    extends ConsumerState<_CalendarSelectedDayPanel> {
+    extends ConsumerState<_CalendarSelectedDayPanel>
+    with _CalendarCompletion<_CalendarSelectedDayPanel> {
   late bool _completedExpanded;
 
   @override
@@ -48,39 +49,9 @@ class _CalendarSelectedDayPanelState
   @override
   void didUpdateWidget(covariant _CalendarSelectedDayPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date) _resetCompletions();
     if (oldWidget.completedMode != widget.completedMode) {
       _completedExpanded = widget.completedMode == CompletedDisplayMode.show;
-    }
-  }
-
-  void _toggle(Task task) {
-    final completing = !task.completed;
-    if (task.occurrenceDate == null) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setCompleted(task.id, completing);
-    } else {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(task.id, task.occurrenceDate!, completing);
-    }
-    if (completing) {
-      showQhMessage(
-        ScaffoldMessenger.of(context),
-        '已完成“${task.title}”',
-        actionLabel: '撤销',
-        onAction: () {
-          if (task.occurrenceDate == null) {
-            ref
-                .read(taskControllerProvider.notifier)
-                .setCompleted(task.id, false);
-          } else {
-            ref
-                .read(taskControllerProvider.notifier)
-                .setOccurrenceCompleted(task.id, task.occurrenceDate!, false);
-          }
-        },
-      );
     }
   }
 
@@ -197,12 +168,12 @@ class _CalendarSelectedDayPanelState
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
-    final active = widget.tasks
-        .where((task) => !task.completed)
-        .toList(growable: false);
-    final completed = widget.tasks
-        .where((task) => task.completed)
-        .toList(growable: false);
+    final active = _visibleTasks(
+      widget.tasks,
+    ).where((task) => !task.completed).toList(growable: false);
+    final completed = _visibleTasks(
+      widget.tasks,
+    ).where((task) => task.completed).toList(growable: false);
     final showCompleted =
         widget.completedMode != CompletedDisplayMode.hide &&
         completed.isNotEmpty;
@@ -219,12 +190,15 @@ class _CalendarSelectedDayPanelState
           today: widget.today,
           tagNames: widget.tagNames,
           onTap: () => showTaskEntry(context, task),
-          onToggle: () => _toggle(task),
+          onToggle: () => _toggleCalendar(task),
+          completing: _holding(task),
+          arrived: task.completed && _latest == taskSelectionKey(task),
           onLongPress: () => _showQuickActions(task),
         ),
       if (showCompleted) ...[
         QhGroupHeading(
           title: '已完成',
+          animateCount: true,
           count: completed.length,
           dotColor: palette.green,
           expanded: widget.completedMode == CompletedDisplayMode.collapse
@@ -245,7 +219,9 @@ class _CalendarSelectedDayPanelState
               today: widget.today,
               tagNames: widget.tagNames,
               onTap: () => showTaskEntry(context, task),
-              onToggle: () => _toggle(task),
+              onToggle: () => _toggleCalendar(task),
+              completing: _holding(task),
+              arrived: task.completed && _latest == taskSelectionKey(task),
               onLongPress: () => _showQuickActions(task),
             ),
       ],

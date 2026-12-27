@@ -236,38 +236,14 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                         ),
                         const SizedBox(height: 14),
                       ],
-                      QhFilterSection(
-                        title: '优先级',
-                        children: [
-                          ChoiceChip(
-                            label: const Text('全部'),
-                            selected: _priority == TaskFilterCriteria.all,
-                            onSelected: (_) => setState(
-                              () => _priority = TaskFilterCriteria.all,
-                            ),
-                          ),
-                          for (final priority in TaskPriority.values)
-                            ChoiceChip(
-                              label: Text(priority.label),
-                              selected: _priority == priority.wireValue,
-                              onSelected: (_) => setState(
-                                () => _priority = priority.wireValue,
-                              ),
-                            ),
-                        ],
+                      QhPriorityChoices(
+                        value: _priority,
+                        onChanged: (v) => setState(() => _priority = v),
                       ),
-                      const SizedBox(height: 14),
-                      QhFilterSection(
-                        title: '日期',
-                        children: [
-                          for (final scope in TaskFilterDateScope.values)
-                            ChoiceChip(
-                              label: Text(scope.label),
-                              selected: _dateScope == scope,
-                              onSelected: (_) =>
-                                  setState(() => _dateScope = scope),
-                            ),
-                        ],
+                      const SizedBox(height: QhSpacing.xs),
+                      QhDateChoices(
+                        value: _dateScope,
+                        onChanged: (v) => setState(() => _dateScope = v),
                       ),
                       const SizedBox(height: QhSpacing.xs),
                       if (widget.collapsible)
@@ -328,7 +304,7 @@ class _TaskFilterSheetState extends State<_TaskFilterSheet> {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        SwitchListTile(
+                        QhSwitchTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('显示已完成'),
                           value: _includeCompleted,

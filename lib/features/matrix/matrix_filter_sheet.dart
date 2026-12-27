@@ -267,6 +267,8 @@ class _MatrixFilterSheetState extends State<_MatrixFilterSheet> {
                                 ),
                                 for (final priority in TaskPriority.values)
                                   ChoiceChip(
+                                    avatar: priorityFlag(context, priority),
+                                    showCheckmark: false,
                                     label: Text(priority.label),
                                     selected: _priority == priority.wireValue,
                                     onSelected: (_) => setState(

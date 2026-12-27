@@ -485,9 +485,21 @@ abstract final class QhTheme {
           ),
         ),
       ),
-      // QhSnackbar uses the themed Surface with a Line outline rather than
-      // Material's inverse-surface slab; floating keeps Scaffold clearance
-      // above the bottom bar and FAB, and disabled actions leave inverse ink.
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
+          return states.contains(WidgetState.selected)
+              ? Color.lerp(colors.primary, colors.primarySoft, 0.24)
+              : Color.lerp(colors.line, colors.muted, 0.25);
+        }),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.disabled) ? null : Colors.white,
+        ),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+      // Generic messages clear both the bottom bar and FAB.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: colors.surface,

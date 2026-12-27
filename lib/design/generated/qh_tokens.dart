@@ -130,7 +130,23 @@ abstract final class QhControl {
   static const double taskDetailPeekMinHeight = 216.0;
   static const double taskDetailPeekMaxHeight = 640.0;
   static const double quickAddMaxHeight = 560.0;
-  static const double boardColumnWidth = 205.0;
+  static const double boardColumnWidth = 224.0;
+  static const double boardHeaderWidth = 112.0;
+  static const double boardHeaderCompactWidth = 360.0;
+  static const double boardTailInset = 88.0;
+  static const double boardIndicator = 8.0;
+  static const double switchTrackWidth = 40.0;
+  static const double switchDefaultWidth = 52.0;
+  static const double segmentHeight = 36.0;
+  static const double segmentStretch = 0.22;
+  static const double segmentTrackPadding = 4.0;
+  static const double filterHeightRatio = 0.88;
+  static const double taskPressScale = 0.9;
+  static const double taskPopScale = 1.14;
+  static const double taskFeedbackInset = 80.0;
+  static const double taskCheckStroke = 1.5;
+  static const double taskCheckMark = 16.0;
+  static const double taskBoardCheck = 18.0;
   static const double boardModeWidth = 148.0;
   static const double taskCheckTouch = 40.0;
   static const double taskCheckInner = 21.0;
@@ -145,6 +161,8 @@ abstract final class QhMotionMs {
   static const int standardMs = 180;
   static const int emphasizedMs = 260;
   static const int sheetMs = 280;
+  static const int settleMs = 220;
+  static const int arrivalMs = 2100;
   static const int typingMs = 1200;
 }
 

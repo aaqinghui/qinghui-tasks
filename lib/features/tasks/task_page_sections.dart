@@ -85,6 +85,9 @@ extension _TaskPageSections on _TaskPageState {
         Padding(
           padding: const EdgeInsets.only(bottom: QhSpacing.xs),
           child: TaskGroupSection(
+            transfers: _transfers,
+            recent: _recent,
+            completedHeader: title == '已完成' ? _completedHeader : null,
             title: title,
             dotColor: dotColor,
             tasks: tasks,
@@ -356,6 +359,7 @@ extension _TaskPageSections on _TaskPageState {
       emitSlot(slot);
     }
     return ListView(
+      controller: _taskScroll,
       key: _searchOpen
           ? PageStorageKey((
               'task-search',

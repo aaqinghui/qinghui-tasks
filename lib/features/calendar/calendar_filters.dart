@@ -328,6 +328,8 @@ extension _CalendarFilters on _CalendarPageState {
                                       key: ValueKey(
                                         'calendar-filter-priority-${priority.wireValue}',
                                       ),
+                                      avatar: priorityFlag(context, priority),
+                                      showCheckmark: false,
                                       label: Text(priority.label),
                                       selected:
                                           selectedPriority ==

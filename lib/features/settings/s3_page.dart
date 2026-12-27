@@ -9,6 +9,7 @@ import '../../data/sync/s3_merge.dart';
 import '../../data/sync/s3_service.dart';
 import '../../data/sync/s3_wire.dart';
 import '../../design/generated/qh_tokens.dart';
+import '../../design/qh_components.dart';
 import '../../design/material.dart';
 
 class S3Page extends ConsumerStatefulWidget {
@@ -379,19 +380,13 @@ class _S3PageState extends ConsumerState<S3Page> {
                     _conflict(c, !canSync || dirty),
                 ],
                 _card([
-                  DropdownButtonFormField<S3Provider>(
+                  QhChoiceField<S3Provider>(
                     key: ValueKey(provider),
-                    initialValue: provider,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '存储服务商'),
-                    items: [
-                      for (final p in S3Provider.values)
-                        DropdownMenuItem(
-                          value: p,
-                          child: Text(p.label, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: enabled ? (v) => _selectProvider(v!) : null,
+                    value: provider,
+                    label: '存储服务商',
+                    choices: {for (final p in S3Provider.values) p: p.label},
+                    shortMenu: true,
+                    onChanged: enabled ? _selectProvider : null,
                   ),
                   const SizedBox(height: QhSpacing.sm),
                   field(
@@ -400,7 +395,8 @@ class _S3PageState extends ConsumerState<S3Page> {
                     hint: provider.regions.firstOrNull ?? '签名地域',
                     suffix: provider.regions.isEmpty
                         ? null
-                        : PopupMenuButton<String>(
+                        : QhMenuButton<String>(
+                            icon: const Icon(Icons.keyboard_arrow_down),
                             tooltip: '选择常用地域',
                             enabled: enabled,
                             position: PopupMenuPosition.under,
@@ -441,23 +437,20 @@ class _S3PageState extends ConsumerState<S3Page> {
                     hint: provider == S3Provider.cos ? '桶名-APPID' : null,
                   ),
                   field('对象路径', key),
-                  DropdownButtonFormField<S3Style>(
+                  QhChoiceField<S3Style>(
                     key: ValueKey(style),
-                    initialValue: style,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: '寻址方式'),
-                    items: const [
-                      DropdownMenuItem(value: S3Style.auto, child: Text('自动')),
-                      DropdownMenuItem(
-                        value: S3Style.virtual,
-                        child: Text('虚拟主机式'),
-                      ),
-                      DropdownMenuItem(value: S3Style.path, child: Text('路径式')),
-                    ],
+                    label: '寻址方式',
+                    value: style,
+                    shortMenu: true,
+                    choices: const {
+                      S3Style.auto: '自动',
+                      S3Style.virtual: '虚拟主机式',
+                      S3Style.path: '路径式',
+                    },
                     onChanged: !enabled || provider.virtualOnly
                         ? null
                         : (v) => setState(() {
-                            style = v!;
+                            style = v;
                             dirty = true;
                           }),
                   ),
@@ -489,7 +482,7 @@ class _S3PageState extends ConsumerState<S3Page> {
                     Text(error ?? view.message),
                 ]),
                 if (view.config != null) ...[
-                  SwitchListTile(
+                  QhSwitchTile(
                     title: const Text('前台自动同步'),
                     subtitle: Text(
                       view.last == null ? '请先完成一次手动同步' : '打开应用、回到前台或修改后同步',

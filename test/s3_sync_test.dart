@@ -19,6 +19,7 @@ import 'package:qinghui_tasks/application/s3_controller.dart';
 import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 
+import 'package:qinghui_tasks/design/qh_components.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -27,6 +28,8 @@ import 'package:qinghui_tasks/data/sync/s3_service.dart';
 import 'package:qinghui_tasks/data/backup/backup_service.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
+
+import '../tool/task_interaction_roundtrip.dart';
 
 class Bucket implements S3Objects {
   final objects = <String, String>{};
@@ -99,6 +102,18 @@ void main() {
       await s.save(config, 'access', 'secret');
     }
   });
+  test('收集箱看板、标签及筛选 S3 双向与个人备份', () async {
+    await checkInteractionRoundTrip(
+      a,
+      b,
+      () async {
+        await first.sync();
+      },
+      () async {
+        await second.sync();
+      },
+    );
+  });
   testWidgets(
     'provider drafts update endpoints, clear secrets and cancel without activation',
     (tester) async {
@@ -140,7 +155,7 @@ void main() {
       }
 
       Future<void> select(S3Provider p) async {
-        await tap(find.byType(DropdownButtonFormField<S3Provider>));
+        await tap(find.byType(QhChoiceField<S3Provider>));
         await tap(find.text(p.label).last);
       }
 

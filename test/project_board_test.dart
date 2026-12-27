@@ -106,7 +106,7 @@ void main() {
     await _pumpApp(tester, db);
     await _openBoard(tester, p.name);
     for (final name in ['放弃', '待办']) {
-      await tester.tap(find.text('移到列'));
+      await tester.tap(find.byTooltip('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
@@ -143,7 +143,7 @@ void main() {
     await _openBoard(tester, project.name);
     expect(find.text('放弃循环卡片'), findsOneWidget);
 
-    await tester.tap(find.text('移到列'));
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(of: find.byType(BottomSheet), matching: find.text('待办')),
@@ -271,7 +271,7 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    await tester.tap(find.text('移到列'));
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -307,7 +307,7 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    await tester.tap(find.text('移到列'));
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -495,8 +495,8 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    expect(find.text('移到列'), findsOneWidget);
-    await tester.tap(find.text('移到列'));
+    expect(find.byTooltip('移到列'), findsOneWidget);
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -533,7 +533,7 @@ void main() {
       await _openBoard(tester, project.name);
       final mutationsBefore = repository.pendingMutations().length;
 
-      await tester.tap(find.text('移到列'));
+      await tester.tap(find.byTooltip('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('进行中').last);
       await tester.pumpAndSettle();
@@ -545,7 +545,7 @@ void main() {
       expect(repository.pendingMutations().length, mutationsBefore);
       expect(repository.findById(series.id)!.kanbanColumnId, '');
 
-      await tester.tap(find.text('移到列'));
+      await tester.tap(find.byTooltip('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('进行中').last);
       await tester.pumpAndSettle();
@@ -561,7 +561,7 @@ void main() {
       expect(repository.pendingMutations().length, mutationsBefore);
       expect(repository.findById(series.id)!.kanbanColumnId, '');
 
-      await tester.tap(find.text('移到列'));
+      await tester.tap(find.byTooltip('移到列'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('进行中').last);
       await tester.pumpAndSettle();
@@ -583,7 +583,7 @@ void main() {
 
     await _pumpApp(tester, database);
     await _openBoard(tester, project.name);
-    await tester.tap(find.text('移到列'));
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -595,7 +595,7 @@ void main() {
       find.descendant(of: find.byType(Drawer), matching: find.text('所有任务')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('移到列'), findsNothing);
+    expect(find.byTooltip('移到列'), findsNothing);
     await tester.tap(find.text('撤销'));
     await tester.pumpAndSettle();
     expect(repository.findById(task.id)!.kanbanColumnId, '');
@@ -621,7 +621,7 @@ void main() {
       END
     ''');
 
-    await tester.tap(find.text('移到列'));
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();
@@ -646,7 +646,7 @@ void main() {
     repository.moveTaskToColumn(task.id, 'doing', projectId: project.id);
     final mutationsBefore = repository.pendingMutations().length;
 
-    await tester.tap(find.text('移到列'));
+    await tester.tap(find.byTooltip('移到列'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('进行中').last);
     await tester.pumpAndSettle();

@@ -29,7 +29,12 @@ extension _TaskPageCompletion on _TaskPageState {
       showQhMessage(messenger, '更新任务失败，请重试');
       return;
     }
-    if (!completing) return;
+    if (!completing) {
+      _forgetTransfer(key);
+      return;
+    }
+    completionHaptic(context);
+    final originalScope = _completionScope;
 
     bool undoTargetIsCurrent() {
       if (!mounted ||
@@ -62,21 +67,24 @@ extension _TaskPageCompletion on _TaskPageState {
               ref.read(mainTabProvider) != MainTab.tasks)) {
         return;
       }
-      showQhMessage(
-        messenger,
+      final transfer = _transfers[key];
+      showCompletion(
+        context,
         '已完成「${task.title}」',
-        duration: Duration(
-          milliseconds: QhInteractionRules.completionFeedbackMillis,
-        ),
-        actionLabel: '撤销',
-        replaceCurrent: false,
-        onAction: () {
+        view: transfer?.visible(_viewport) == true
+            ? null
+            : () {
+                if (!undoTargetIsCurrent()) return;
+                _locateCompleted(task, key, originalScope);
+              },
+        undo: () {
           if (!undoTargetIsCurrent()) {
             if (mounted) showQhMessage(messenger, '任务已更新，无法撤销');
             return;
           }
           try {
             _setTaskCompleted(task, false);
+            _forgetTransfer(key);
           } on Exception {
             showQhMessage(messenger, '撤销失败，请重试');
           }
@@ -89,16 +97,43 @@ extension _TaskPageCompletion on _TaskPageState {
       showUndo();
       return;
     }
+    _forgetTransfer(key);
+    final transfer = TaskTransfer(task, this);
+    _transfers[key] = transfer;
     late final Timer timer;
     timer = Timer(
       Duration(milliseconds: QhInteractionRules.completionHoldMillis),
       () {
         _completionTimers.remove(timer);
         if (!mounted) return;
-        if (identical(_completionHolds[key]?.timer, timer)) {
-          _updateState(() => _completionHolds.remove(key));
+        if (!identical(_completionHolds[key]?.timer, timer) ||
+            !identical(_transfers[key], transfer)) {
+          showUndo();
+          return;
         }
-        showUndo();
+        if (!undoTargetIsCurrent()) {
+          _forgetTransfer(key);
+          return;
+        }
+        transfer.start = transfer.originRect;
+        _updateState(() {
+          transfer.moving = true;
+          _recent = key;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(_transfers[key], transfer)) {
+            transfer.measure(_completedHeader);
+            showUndo();
+          }
+        });
+        transfer.progress.forward().then((_) {
+          if (!mounted || !identical(_transfers[key], transfer)) return;
+          _updateState(() {
+            transfer.moving = false;
+            _completionHolds.remove(key);
+          });
+          _scheduleForget(key, transfer);
+        });
       },
     );
     _completionTimers.add(timer);
@@ -110,6 +145,90 @@ extension _TaskPageCompletion on _TaskPageState {
         timer: timer,
       ),
     );
+  }
+
+  void _scheduleForget(String key, TaskTransfer transfer) {
+    late final Timer hide;
+    hide = Timer(const Duration(milliseconds: QhMotionMs.arrivalMs), () {
+      _completionTimers.remove(hide);
+      if (mounted && _recent == key && identical(_transfers[key], transfer)) {
+        _updateState(() => _recent = null);
+      }
+    });
+    _completionTimers.add(hide);
+    late final Timer forget;
+    forget = Timer(
+      Duration(
+        milliseconds:
+            QhInteractionRules.completionFeedbackMillis + QhMotionMs.arrivalMs,
+      ),
+      () {
+        _completionTimers.remove(forget);
+        if (mounted && identical(_transfers[key], transfer)) {
+          _forgetTransfer(key);
+        }
+      },
+    );
+    _completionTimers.add(forget);
+  }
+
+  void _forgetTransfer(String key) {
+    if (!mounted || !_transfers.containsKey(key)) return;
+    _updateState(() {
+      _transfers.remove(key)?.dispose();
+      _completionHolds.remove(key);
+      if (_recent == key) _recent = null;
+    });
+  }
+
+  void _locateCompleted(Task task, String key, Object? scope) {
+    final mode = ref.read(appPreferencesProvider).completedMode;
+    if (_completionScope != scope ||
+        mode == CompletedDisplayMode.hide ||
+        !_transfers.containsKey(key)) {
+      _openTask(task.copyWith(status: TaskStatus.completed));
+      return;
+    }
+    _updateState(() {
+      _completedExpanded = true;
+      _recent = key;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _completionScope != scope) return;
+      final duration = Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context)
+            ? 0
+            : QhMotionMs.emphasizedMs,
+      );
+      // Completed groups may never have been built in a long list. Seek only
+      // on an explicit user request, then refine to the occurrence itself.
+      if (_transfers[key]?.destination.currentContext == null &&
+          _taskScroll.hasClients) {
+        final limit = _taskScroll.position.maxScrollExtent;
+        if (duration == Duration.zero) {
+          _taskScroll.jumpTo(limit);
+        } else {
+          await _taskScroll.animateTo(
+            limit,
+            duration: duration,
+            curve: Curves.easeOutCubic,
+          );
+        }
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted || _completionScope != scope) return;
+      final target = _transfers[key]?.destination.currentContext;
+      if (target == null || !target.mounted) {
+        _openTask(task.copyWith(status: TaskStatus.completed));
+        return;
+      }
+      await Scrollable.ensureVisible(
+        target,
+        alignment: .4,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   void _skipOccurrenceFromRow(Task task) {

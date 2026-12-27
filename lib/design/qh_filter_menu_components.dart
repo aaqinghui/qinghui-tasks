@@ -192,6 +192,23 @@ class QhFilterSection extends StatelessWidget {
   }
 }
 
+AnimationStyle qhMenuMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: Duration(milliseconds: QhMotionMs.quickMs),
+        reverseDuration: Duration(milliseconds: QhMotionMs.pressMs),
+        reverseCurve: Curves.easeOut,
+      );
+
+AnimationStyle qhSheetMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: Duration(milliseconds: QhMotionMs.sheetMs),
+        reverseDuration: Duration(milliseconds: QhMotionMs.standardMs),
+      );
+
 /// Menu trigger that follows the `menupos` rule without changing callers.
 class QhMenuButton<T> extends StatelessWidget {
   const QhMenuButton({
@@ -203,7 +220,9 @@ class QhMenuButton<T> extends StatelessWidget {
     this.child,
     this.padding,
     this.position,
+    this.enabled = true,
   });
+  final bool enabled;
 
   final PopupMenuPosition? position;
   final List<PopupMenuEntry<T>> Function(BuildContext context) itemBuilder;
@@ -218,6 +237,7 @@ class QhMenuButton<T> extends StatelessWidget {
     final selected = await showModalBottomSheet<T>(
       context: context,
       useSafeArea: true,
+      sheetAnimationStyle: qhSheetMotion(context),
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -240,7 +260,7 @@ class QhMenuButton<T> extends StatelessWidget {
         ),
       ),
     );
-    if (selected != null) onSelected?.call(selected);
+    if (context.mounted && selected != null) onSelected?.call(selected);
   }
 
   @override
@@ -249,10 +269,9 @@ class QhMenuButton<T> extends StatelessWidget {
     if (!bottom) {
       return PopupMenuButton<T>(
         key: key,
-        // The SDK's staggered reveal and reverse hold make small action
-        // menus feel unresponsive, especially while switching overlays.
-        popUpAnimationStyle: AnimationStyle.noAnimation,
-        position: position,
+        enabled: enabled,
+        popUpAnimationStyle: qhMenuMotion(context),
+        position: position ?? PopupMenuPosition.under,
         tooltip: tooltip,
         padding: padding ?? const EdgeInsets.all(8),
         icon: icon,
@@ -264,14 +283,17 @@ class QhMenuButton<T> extends StatelessWidget {
     if (child != null) {
       return Tooltip(
         message: tooltip ?? '',
-        child: InkWell(onTap: () => _openBottomMenu(context), child: child),
+        child: InkWell(
+          onTap: enabled ? () => _openBottomMenu(context) : null,
+          child: child,
+        ),
       );
     }
     return IconButton(
       key: key,
       tooltip: tooltip,
       padding: padding,
-      onPressed: () => _openBottomMenu(context),
+      onPressed: enabled ? () => _openBottomMenu(context) : null,
       icon: icon ?? const SizedBox.shrink(),
     );
   }
@@ -303,16 +325,18 @@ List<Widget> qhDialogActions(BuildContext context, List<Widget> actions) {
 
 /// Select an item by stable identity, including an empty ID for an unassigned
 /// board column. Dismissal returns null and never changes the caller's draft.
-Future<String?> showChoiceSheet(
+Future<T?> showChoiceSheet<T extends Object>(
   BuildContext context, {
   required String title,
-  required String selected,
-  required Map<String, String> choices,
+  required T selected,
+  required Map<T, String> choices,
+  Widget? Function(T)? leading,
 }) {
   FocusScope.of(context).unfocus();
   var query = '';
-  return showModalBottomSheet<String>(
+  return showModalBottomSheet<T>(
     context: context,
+    sheetAnimationStyle: qhSheetMotion(context),
     useSafeArea: true,
     isScrollControlled: true,
     builder: (context) => StatefulBuilder(
@@ -364,6 +388,7 @@ Future<String?> showChoiceSheet(
                     if (matches.isEmpty) const ListTile(title: Text('没有匹配结果')),
                     for (final entry in matches)
                       ListTile(
+                        leading: leading?.call(entry.key),
                         title: Text(entry.value),
                         selected: entry.key == selected,
                         trailing: entry.key == selected
@@ -384,7 +409,7 @@ Future<String?> showChoiceSheet(
 
 /// A single-choice field for the task and organizer forms. Short menus follow
 /// the user's popup preference. Long option lists open a searchable sheet.
-class QhChoiceField extends StatelessWidget {
+class QhChoiceField<T extends Object> extends StatelessWidget {
   const QhChoiceField({
     super.key,
     required this.label,
@@ -392,28 +417,52 @@ class QhChoiceField extends StatelessWidget {
     required this.choices,
     required this.onChanged,
     this.shortMenu = false,
+    this.leading,
+    this.active = false,
   });
   final String label;
-  final String value;
-  final Map<String, String> choices;
-  final ValueChanged<String> onChanged;
+  final T value;
+  final Map<T, String> choices;
+  final ValueChanged<T>? onChanged;
+  final Widget? Function(T)? leading;
+  final bool active;
   final bool shortMenu;
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final mark = choices.containsKey(value) ? leading?.call(value) : null;
     final content = InputDecorator(
       decoration: InputDecoration(
+        enabled: onChanged != null,
         labelText: label,
+        filled: active ? true : null,
+        fillColor: active ? palette.primaryContainer : null,
+        labelStyle: active ? TextStyle(color: palette.primary) : null,
         suffixIcon: const Icon(Symbols.keyboard_arrow_down_rounded),
       ),
-      child: Text(
-        choices[value] ?? '未选择',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      child: Row(
+        children: [
+          if (mark != null) ...[mark, const SizedBox(width: QhSpacing.xs)],
+          Expanded(
+            child: Text(
+              choices[value] ?? '未选择',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: active
+                  ? TextStyle(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
+            ),
+          ),
+        ],
       ),
     );
-    if (shortMenu) {
-      return QhMenuButton<String>(
+    if (onChanged == null) return content;
+    if (shortMenu && choices.length <= 8) {
+      return QhMenuButton<T>(
         position: PopupMenuPosition.under,
         onSelected: onChanged,
         itemBuilder: (_) => [
@@ -441,9 +490,10 @@ class QhChoiceField extends StatelessWidget {
             title: label,
             selected: value,
             choices: choices,
+            leading: leading,
           );
           if (context.mounted && result != null && result != value) {
-            onChanged(result);
+            onChanged!(result);
           }
         },
         child: content,

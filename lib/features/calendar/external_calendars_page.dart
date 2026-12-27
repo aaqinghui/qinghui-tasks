@@ -180,7 +180,7 @@ class _ExternalCalendarsPageState extends ConsumerState<ExternalCalendarsPage> {
                           '${item.kind == 'caldav' ? 'CalDAV' : 'ICS / WebCal'} · ${item.enabled ? '只读' : '已停用'}',
                         ),
                         trailing: online
-                            ? Switch(
+                            ? QhSwitch(
                                 value: item.enabled,
                                 onChanged: busy
                                     ? null

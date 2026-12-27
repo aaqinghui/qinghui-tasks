@@ -13,6 +13,7 @@ import '../../domain/models/task.dart';
 import '../../domain/services/board.dart';
 import '../../domain/services/manual_sort.dart';
 import 'task_row.dart';
+import 'task_transfer.dart';
 
 /// A task list section with optional completion feedback and manual ordering.
 class TaskGroupSection extends StatelessWidget {
@@ -30,6 +31,9 @@ class TaskGroupSection extends StatelessWidget {
     required this.onLongPress,
     this.onSkipTask,
     required this.completingKeys,
+    required this.transfers,
+    this.completedHeader,
+    this.recent,
     required this.selecting,
     required this.selectedKeys,
     required this.onToggleSelection,
@@ -57,6 +61,9 @@ class TaskGroupSection extends StatelessWidget {
   final ValueChanged<Task> onLongPress;
   final ValueChanged<Task>? onSkipTask;
   final Set<String> completingKeys;
+  final Map<String, TaskTransfer> transfers;
+  final String? recent;
+  final GlobalKey? completedHeader;
   final bool selecting;
   final Set<String> selectedKeys;
   final ValueChanged<Task> onToggleSelection;
@@ -91,6 +98,8 @@ class TaskGroupSection extends StatelessWidget {
     }
 
     Widget rowFor(Task task, {bool handle = false, int? index}) {
+      final id = taskSelectionKey(task);
+      final transfer = transfers[id];
       final row = TaskRow(
         key: ValueKey('task-row-${task.id}-${task.occurrenceDate ?? ''}'),
         task: task,
@@ -103,7 +112,8 @@ class TaskGroupSection extends StatelessWidget {
             ? null
             : _kanbanColor(organizer, task),
         selecting: selecting,
-        completing: completingKeys.contains(taskSelectionKey(task)),
+        completing: !task.completed && completingKeys.contains(id),
+        arrived: task.completed && recent == id,
         selected: selectedKeys.contains(taskSelectionKey(task)),
         onTap: () => selecting ? onToggleSelection(task) : onOpen(task),
         onToggle: () => selecting ? onToggleSelection(task) : onToggle(task),
@@ -114,6 +124,9 @@ class TaskGroupSection extends StatelessWidget {
             : null,
         showDate: true,
       );
+      if (transfer != null && (task.completed || completingKeys.contains(id))) {
+        return transfer.slot(row, landing: task.completed);
+      }
       if (!handle || holdingRows || index == null) return row;
       final previous = neighborInGroup(index, -1);
       final next = neighborInGroup(index, 1);
@@ -149,6 +162,11 @@ class TaskGroupSection extends StatelessWidget {
     }
 
     final heading = QhGroupHeading(
+      key: completedHeader,
+      animateCount: completedHeader != null,
+      recentTitle: completedHeader == null
+          ? null
+          : transfers[recent]?.task.title,
       title: title,
       count: count ?? tasks.length,
       dotColor: dotColor,
