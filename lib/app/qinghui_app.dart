@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/task_controller.dart';
+import '../application/s3_controller.dart';
 import '../application/navigation_controller.dart';
 import '../application/reminder_sync_feedback.dart';
 import '../design/qh_appearance.dart';
@@ -52,6 +53,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.read(s3ControllerProvider);
     _nativeSurfaces = ref.read(nativeSurfacesProvider);
     _nativeSurfaces.setLaunchActionListener(_requestLaunchAction);
     _nativeSurfaces.setSurfaceSyncListener(_requestSurfaceSync);
@@ -77,6 +79,9 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    ref
+        .read(s3ControllerProvider.notifier)
+        .foreground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       _requestCommandConsume();
       _requestSurfaceSync();

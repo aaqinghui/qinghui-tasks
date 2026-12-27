@@ -4,13 +4,17 @@ publish_to: "none"
 version: 1.11.0+59
 
 environment:
-  sdk: ">=3.10.0 <4.0.0"
+  sdk: ">=3.11.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  aws_common: 0.7.16
+  aws_signature_v4: 0.6.13
+  crypto: 3.0.8
+  xml: 7.0.1
   collection: 1.19.1
   characters: 1.4.1
   flutter_riverpod: 3.2.1

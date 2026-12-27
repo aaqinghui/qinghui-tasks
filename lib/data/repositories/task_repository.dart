@@ -21,6 +21,8 @@ import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_definition.dart';
 import '../database/qh_database.dart';
 import '../sync/task_sync_payload.dart';
+import '../sync/s3_codec.dart';
+import '../sync/s3_wire.dart';
 
 part 'task_repository_agent_ledger.dart';
 part 'task_repository_backup_import.dart';
@@ -43,6 +45,7 @@ part 'task_repository_trash.dart';
 part 'task_repository_validation.dart';
 part 'task_repository_results.dart';
 part 'task_repository_scheduling.dart';
+part 'task_repository_s3.dart';
 
 typedef TaskTarget = ({String id, String? occurrenceDate});
 typedef TaskRescheduleTarget = ({String id, String? occurrenceDate});
