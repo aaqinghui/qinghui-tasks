@@ -28,6 +28,39 @@ Task _task({
 void main() {
   final today = DateTime(2026, 12, 19);
 
+  test('closed series exposes only the reopened occurrences in the matrix', () {
+    final original = addCalendarDays(today, -1);
+    final task = _task(
+      dueDate: original,
+      repeatKind: TaskRepeatKind.daily,
+      repeatConfig: {
+        'instances': {
+          isoDate(original): {
+            'date': isoDate(today),
+            'completed': false,
+            'priority': 'high',
+          },
+          isoDate(addCalendarDays(today, 4)): {'completed': false},
+        },
+      },
+    ).copyWith(status: TaskStatus.completed);
+    final displayed = matrixDisplayTask(task, today);
+    expect(displayed?.occurrenceDate, isoDate(original));
+    expect(displayed?.dueDate, today);
+    expect(displayed?.priority, TaskPriority.high);
+    expect(matrixDisplayTask(task.copyWith(deletedAt: today), today), isNull);
+    final next = task.copyWith(
+      repeatConfig: {
+        'instances': {
+          isoDate(original): {'completed': true},
+          isoDate(addCalendarDays(today, 4)): {'completed': false},
+        },
+      },
+    );
+    expect(matrixDisplayTask(next, today)?.dueDate, addCalendarDays(today, 4));
+    expect(matrixDisplayTask(task.copyWith(repeatConfig: {}), today), isNull);
+  });
+
   test(
     'completed latest occurrence does not resurrect a skipped older one',
     () {

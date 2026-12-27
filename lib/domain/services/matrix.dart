@@ -31,13 +31,8 @@ MatrixQuadrant matrixQuadrant(Task task, DateTime today) {
 
 Task? matrixDisplayTask(Task task, DateTime today) {
   final reference = dateOnly(today);
-  if (task.deleted ||
-      task.purged ||
-      task.completed ||
-      task.status != TaskStatus.open) {
-    return null;
-  }
-  if (!task.repeats) return task;
+  if (task.deleted || task.purged) return null;
+  if (!task.repeats) return task.isOpen ? task : null;
   final rawAnchor = task.dueDate;
   if (rawAnchor == null) return null;
   final anchor = dateOnly(rawAnchor);
@@ -51,6 +46,36 @@ Task? matrixDisplayTask(Task task, DateTime today) {
       right.dueTimeMinutes ?? 1440,
     );
     return time != 0 ? time : left.id.compareTo(right.id);
+  }
+
+  if (!task.isOpen) {
+    // A closed series can contribute only explicit exceptions. Scanning
+    // ordinary dates here would walk the entire future horizon on each edit.
+    final instances = task.repeatConfig['instances'];
+    if (instances is! Map) return null;
+    final oldest = addCalendarDays(
+      reference,
+      -QhControlPolicy.filterOverdueLookbackDays,
+    );
+    Task? latest;
+    Task? next;
+    for (final entry in instances.entries) {
+      final change = entry.value;
+      if (change is! Map || entry.key is! String) continue;
+      if (task.completed && change['completed'] != false) continue;
+      final original = parseIsoDate(entry.key as String);
+      if (original == null) continue;
+      final item = RecurrenceProjector.occurrenceAt(task, original);
+      if (item == null || !item.isOpen) continue;
+      final day = item.dueDate!;
+      if (day.isAfter(reference)) {
+        if (next == null || scheduleOrder(item, next) < 0) next = item;
+      } else if (!day.isBefore(oldest) &&
+          (latest == null || scheduleOrder(item, latest) > 0)) {
+        latest = item;
+      }
+    }
+    return latest ?? next;
   }
 
   bool tracked(Task item) =>

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
+import 'package:qinghui_tasks/domain/services/weekly_review.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<SharedPreferences> _pumpApp(
@@ -81,6 +83,154 @@ Future<void> _enterSearchQuery(
 }
 
 void main() {
+  testWidgets(
+    'one local ID survives page changes, edit, undo, trash and reopen',
+    (tester) async {
+      final directory = Directory.systemTemp.createTempSync('qinghui-pages-');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final path = '${directory.path}/tasks.db';
+      var db = QhDatabase.open(path);
+      addTearDown(() => db.close());
+      await _pumpApp(tester, db);
+      final repo = TaskRepository(db);
+      Future<void> tab(String label) async {
+        await tester.tap(_bottomTab(label));
+        await tester.pumpAndSettle();
+      }
+
+      // Prime the calendar before the first save to exercise cache invalidation.
+      await tab('日历');
+      await tab('任务');
+      await tester.tap(find.byTooltip('添加任务'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('task-editor-title')),
+        '首页核验事项',
+      );
+      await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+      await tester.pumpAndSettle();
+      final first = repo.listActive().single;
+      expect(first.dueDate, dateOnly(DateTime.now()));
+      for (final label in ['日历', '矩阵', '任务']) {
+        await tab(label);
+        expect(
+          find.textContaining(first.title, findRichText: true),
+          findsWidgets,
+        );
+      }
+      await tester.tap(find.text(first.title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(first.title).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('task-editor-title')),
+        '更新后的事项',
+      );
+      await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+      await tester.pumpAndSettle();
+      final edited = repo.findById(first.id)!;
+      expect(edited.title, '更新后的事项');
+      await _openSearch(tester, '任务');
+      await _enterSearchQuery(tester, '任务', '更新后');
+      expect(find.text(edited.title), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭搜索'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('task-checkbox-false')));
+      await tester.pump(const Duration(milliseconds: 420));
+      await tester.pumpAndSettle();
+      expect(repo.findById(first.id)!.completed, isTrue);
+      expect(
+        WeeklyReviewProjector.build(
+          repo.listActive(),
+          weekStart: DateTime.now(),
+        ).groups.single.completed.single.task.id,
+        first.id,
+      );
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      expect(repo.findById(first.id)!.isOpen, isTrue);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QinghuiApp)),
+      );
+      final controller = container.read(taskControllerProvider.notifier);
+      await tab('日历');
+      expect(
+        find.textContaining(edited.title, findRichText: true),
+        findsWidgets,
+      );
+      expect(
+        find.textContaining(first.title, findRichText: true),
+        findsNothing,
+      );
+      controller.moveToTrash(first.id);
+      await tester.pumpAndSettle();
+      expect(repo.listTrash().single.id, first.id);
+      expect(
+        find.textContaining(edited.title, findRichText: true),
+        findsNothing,
+      );
+      await tab('矩阵');
+      expect(
+        find.textContaining(edited.title, findRichText: true),
+        findsNothing,
+      );
+      controller.restoreFromTrash(first.id);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(edited.title, findRichText: true),
+        findsWidgets,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      db.close();
+      db = QhDatabase.open(path);
+      await _pumpApp(tester, db);
+      final restored = TaskRepository(db);
+      expect(restored.listActive().single.id, first.id);
+      expect(restored.listTrash(), isEmpty);
+      expect(find.text(edited.title), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'reopening one instance keeps it visible in matrix and calendar search',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final repo = TaskRepository(db);
+      final today = dateOnly(DateTime.now());
+      final task = repo.createTask(
+        TaskDraft(
+          title: '重开一项',
+          dueDate: today,
+          repeatKind: TaskRepeatKind.daily,
+        ),
+      );
+      repo.setCompleted(task.id, true);
+      repo.setOccurrenceCompleted(task.id, isoDate(today), false);
+      await _pumpApp(tester, db);
+      for (final label in ['日历', '矩阵']) {
+        await tester.tap(_bottomTab(label));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(task.title, findRichText: true),
+          findsWidgets,
+          reason: '$label normal view',
+        );
+        await _openSearch(tester, label);
+        // A full-title query would match the input itself on an empty page.
+        await _enterSearchQuery(tester, label, '重开');
+        expect(
+          find.textContaining(task.title, findRichText: true),
+          findsWidgets,
+          reason: label,
+        );
+        await tester.tap(_bottomTab(label));
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
   testWidgets('从我的侧栏打开搜索，浏览清单后返回到原搜索和侧栏', (tester) async {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);

@@ -6,6 +6,7 @@ import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/organizer.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/services/board.dart';
 import 'package:qinghui_tasks/domain/services/day_plan.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
 import 'package:qinghui_tasks/domain/services/matrix.dart';
@@ -13,17 +14,72 @@ import 'package:qinghui_tasks/domain/services/recurrence.dart';
 import 'package:qinghui_tasks/domain/services/reminder_planner.dart';
 import 'package:qinghui_tasks/domain/services/task_day_logic.dart';
 import 'package:qinghui_tasks/domain/services/task_filter.dart';
+import 'package:qinghui_tasks/domain/services/weekly_review.dart';
 import 'package:qinghui_tasks/domain/services/widget_snapshot.dart';
 
 void main() {
   final today = DateTime(2026, 12, 27);
   final tomorrow = addCalendarDays(today, 1);
   late TaskRepository repo;
+
   setUp(() {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);
     repo = TaskRepository(db);
   });
+
+  test(
+    'board, day plan, weekly review and cards track one task through undo and trash',
+    () {
+      final list = repo.createProject(name: '验收清单');
+      final t = repo.createTask(
+        TaskDraft(
+          title: '验收卡片',
+          projectId: list.id,
+          dueDate: today,
+          dueTimeMinutes: 540,
+        ),
+      );
+      final item = DayPlanItem(taskId: t.id);
+      final columns = [const BoardColumn(id: 'doing', name: '进行中')];
+      List<String> board() => buildBoardGroups(repo.listActive(), columns)
+          .where((g) => g.tasks.any((v) => v.id == t.id))
+          .map((g) => g.column.id)
+          .toList();
+      List<Task> planned() => resolveDayPlanTasks(
+        items: [item],
+        tasks: repo.listActive(),
+        date: today,
+      );
+      WeeklyReviewPlan review() =>
+          WeeklyReviewProjector.build(repo.listActive(), weekStart: today);
+      WidgetSnapshot cards() => WidgetSnapshotPlanner.build(
+        repo.listActive(),
+        now: today,
+        dataSpaceId: 'fixture',
+        writerGeneration: 1,
+      );
+      repo.moveTaskToColumn(t.id, 'doing', projectId: list.id);
+      expect(board(), ['doing']);
+      expect(planned().single.id, t.id);
+      expect(review().groups.single.unfinished.single.task.id, t.id);
+      expect(cards().tasks.single.taskId, t.id);
+      repo.setCompleted(t.id, true);
+      expect(board(), ['completed']);
+      expect(cards().totalCount, 0);
+      repo.setCompleted(t.id, false);
+      expect(board(), ['doing']);
+      repo.moveToTrash(t.id);
+      expect(board(), isEmpty);
+      expect(planned(), isEmpty);
+      expect(review().isEmpty, isTrue);
+      expect(cards().totalCount, 0);
+      repo.restoreFromTrash(t.id);
+      expect(board(), ['doing']);
+      expect(planned().single.id, t.id);
+      expect(cards().tasks.single.taskId, t.id);
+    },
+  );
   List<Task> filter(
     TaskFilterDateScope scope, {
     String priority = TaskFilterCriteria.all,
