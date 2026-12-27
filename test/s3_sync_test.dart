@@ -32,6 +32,9 @@ class Bucket implements S3Objects {
   final objects = <String, String>{};
   int writes = 0;
   bool fail = false;
+  bool loseResponse = false;
+  String? readOverride;
+  int slotReads = 0;
   void Function()? onList;
   void Function()? onPut;
   @override
@@ -41,13 +44,21 @@ class Bucket implements S3Objects {
   }
 
   @override
-  Future<String?> read(String key) async => objects[key];
+  Future<String?> read(String key) async {
+    if (key.startsWith(config.prefix)) {
+      slotReads++;
+      if (readOverride != null) return readOverride;
+    }
+    return objects[key];
+  }
+
   @override
   Future<void> put(String key, String data) async {
     onPut?.call();
     if (fail) throw const S3Error('连接失败');
     objects[key] = data;
     writes++;
+    if (loseResponse) throw const SocketException('response lost');
   }
 
   @override
@@ -88,6 +99,129 @@ void main() {
       await s.save(config, 'access', 'secret');
     }
   });
+  testWidgets(
+    'provider drafts update endpoints, clear secrets and cancel without activation',
+    (tester) async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final store = MemoryAgentCredentialStore();
+      final service = S3Service(
+        TaskRepository(db),
+        store,
+        factory: (_, _, _) => bucket,
+      );
+      await service.save(config, 'fixture-id', 'fixture-private');
+      var listings = 0;
+      bucket.onList = () => listings++;
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            qhDatabaseProvider.overrideWithValue(db),
+            agentCredentialStoreProvider.overrideWithValue(store),
+            s3ServiceProvider.overrideWithValue(service),
+          ],
+          child: const MaterialApp(home: S3Page()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Finder field(String label) => find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == label,
+      );
+      String value(String label) =>
+          tester.widget<TextField>(field(label)).controller!.text;
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> select(S3Provider p) async {
+        await tap(find.byType(DropdownButtonFormField<S3Provider>));
+        await tap(find.text(p.label).last);
+      }
+
+      await tester.enterText(field('Endpoint'), 'https://manual.example.org');
+      await tester.enterText(field('Secret Access Key'), 'draft-secret');
+      await select(S3Provider.oss);
+      expect(value('Secret Access Key'), isEmpty);
+      expect(value('Endpoint'), 'https://s3.oss-cn-hangzhou.aliyuncs.com');
+      expect(tester.widget<TextField>(field('Endpoint')).readOnly, isTrue);
+      await tester.enterText(field('Region'), 'cn-beijing');
+      await tester.pumpAndSettle();
+      expect(value('Endpoint'), 'https://s3.oss-cn-beijing.aliyuncs.com');
+      await select(S3Provider.kodo);
+      expect(field('S3 空间名'), findsOneWidget);
+      await select(S3Provider.cos);
+      expect(value('Endpoint'), 'https://cos.ap-shanghai.myqcloud.com');
+      await select(S3Provider.aws);
+      await tap(find.byTooltip('选择常用地域'));
+      await tap(find.text('cn-north-1').last);
+      expect(value('Endpoint'), 'https://s3.cn-north-1.amazonaws.com.cn');
+      await select(S3Provider.minio);
+      expect(value('Endpoint'), isEmpty);
+      await select(S3Provider.custom);
+      expect(value('Endpoint'), 'https://manual.example.org');
+      expect(value('Secret Access Key'), isEmpty);
+      await tester.enterText(field('Access Key ID'), 'other-id');
+      await tester.enterText(field('Secret Access Key'), 'other-value');
+      Future<void> preview(String action) async {
+        final save = find.text('保存并同步');
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        // The in-flight sync indicator keeps animating behind the dialog.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('切换同步位置？'), findsOneWidget);
+        await tester.tap(find.text(action));
+        await tester.pumpAndSettle();
+      }
+
+      await preview('取消');
+      expect(service.config!.source, config.source);
+      expect(bucket.writes, 0);
+      expect(listings, 1);
+      await preview('切换并同步');
+      expect(
+        listings,
+        3,
+        reason: 'Merge the revalidated snapshot without a third download',
+      );
+      expect(service.config!.origin.host, 'manual.example.org');
+      expect(bucket.writes, 1);
+      expect(value('Secret Access Key'), isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  test('switch preview detects edits while the confirmation is open', () async {
+    final target = S3Config(
+      endpoint: 'new.example.org',
+      region: 'dev',
+      bucket: 'new-tasks',
+      key: config.key,
+    );
+    await expectLater(
+      first.saveAndSync(
+        target,
+        'fixture',
+        'fixture',
+        confirm: (counts) async {
+          a.createTask(const TaskDraft(title: '不在预览里'));
+          return true;
+        },
+      ),
+      throwsA(
+        isA<S3Error>().having((e) => e.message, 'reconfirm', contains('重新确认')),
+      ),
+    );
+    expect(first.config!.source, config.source);
+    expect(bucket.writes, 0);
+    expect(a.listActive().single.title, '不在预览里');
+  });
   test('COS uses the bucket host once, IP uses path addressing', () {
     expect(
       config.uri(config.key).toString(),
@@ -121,6 +255,154 @@ void main() {
       throwsA(isA<S3Error>()),
     );
   });
+  test(
+    'path-style keeps the complete host and isolates saved credentials',
+    () async {
+      S3Config local(String host) => S3Config(
+        endpoint: host,
+        region: 'local',
+        bucket: 'storage',
+        key: config.key,
+        style: S3Style.path,
+      );
+      final instance = local('storage.example.org:9000');
+      final other = local('example.org:9000');
+      expect(
+        instance.uri('data').toString(),
+        'https://storage.example.org:9000/storage/data',
+      );
+      expect(instance.source, isNot(other.source));
+      expect(S3Config.fromJson(instance.toJson()).service, instance.service);
+      final client = device(a);
+      await client.save(instance, 'fixture', 'fixture');
+      await expectLater(client.test(other, '', ''), throwsA(isA<S3Error>()));
+    },
+  );
+  test('custom OSS rejects path style and a mismatching signing region', () {
+    for (final pair in [
+      (S3Style.path, 'cn-hangzhou'),
+      (S3Style.virtual, 'cn-beijing'),
+    ]) {
+      expect(
+        () => S3Config(
+          endpoint: 's3.oss-cn-hangzhou.aliyuncs.com',
+          region: pair.$2,
+          bucket: 'tasks',
+          key: 'data',
+          style: pair.$1,
+        ),
+        throwsA(isA<S3Error>()),
+      );
+    }
+  });
+  test('device key limit includes the UTF-8 suffix, before URL encoding', () {
+    S3Config at(String key) => S3Config(
+      endpoint: 's3.us-east-1.amazonaws.com',
+      region: 'us-east-1',
+      bucket: 'tasks',
+      key: key,
+    );
+    final key = List.filled(323, '中').join();
+    final c = at(key);
+    expect(
+      utf8.encode('${c.prefix}aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.json'),
+      hasLength(1024),
+    );
+    expect(
+      () => at('${key}a'),
+      throwsA(
+        isA<S3Error>().having((e) => e.message, 'limit', contains('969')),
+      ),
+    );
+  });
+  test(
+    'first PUT needs matching read-back, restart reuses the accepted object',
+    () async {
+      final store = MemoryAgentCredentialStore();
+      S3Service open() => S3Service(a, store, factory: (_, _, _) => bucket);
+      final client = open();
+      await client.save(config, 'fixture', 'fixture');
+      final task = a.createTask(const TaskDraft(title: '首次回读'));
+      await client.test(config, '', '');
+      expect(bucket.slotReads, 0);
+      expect(bucket.writes, 0);
+      bucket.readOverride = 'unexpected content';
+      await expectLater(
+        client.sync(),
+        throwsA(
+          isA<S3Error>().having(
+            (e) => e.message,
+            'pending',
+            contains('上传结果待确认'),
+          ),
+        ),
+      );
+      expect(client.last, isNull);
+      expect(bucket.writes, 1);
+      expect(a.findById(task.id)!.title, '首次回读');
+      bucket.readOverride = null;
+      final retry = open();
+      await retry.load();
+      await retry.sync();
+      expect(retry.last, isNotNull);
+      expect(bucket.writes, 1);
+      await second.sync();
+      expect(b.findById(task.id)!.title, '首次回读');
+    },
+  );
+  test(
+    'lost PUT response keeps last success and does not duplicate the edit',
+    () async {
+      await first.sync();
+      final last = first.last;
+      final task = a.createTask(const TaskDraft(title: '断线后重试'));
+      bucket.loseResponse = true;
+      await expectLater(
+        first.sync(),
+        throwsA(
+          isA<S3Error>().having(
+            (e) => e.message,
+            'pending',
+            contains('上传结果待确认'),
+          ),
+        ),
+      );
+      expect(first.last, last);
+      bucket.loseResponse = false;
+      await first.sync();
+      expect(bucket.writes, 2);
+      await second.sync();
+      expect(b.findById(task.id)!.title, '断线后重试');
+    },
+  );
+  test(
+    'another endpoint for the same bucket is a source mismatch, never a reset',
+    () async {
+      await first.sync();
+      final alias = S3Config(
+        endpoint: 'alias.example.org',
+        region: config.region,
+        bucket: config.bucket,
+        key: config.key,
+      );
+      final before = a.readS3State(config.source);
+      await expectLater(
+        first.saveAndSync(
+          alias,
+          'fixture',
+          'fixture',
+          confirm: (_) async =>
+              fail('invalid source must stop before confirmation'),
+        ),
+        throwsA(
+          isA<S3Error>().having((e) => e.message, 'source', contains('来源')),
+        ),
+      );
+      expect(first.config!.source, config.source);
+      expect(a.readS3State(config.source), before);
+      expect(bucket.writes, 1);
+    },
+  );
   test(
     'two devices merge, retain deletes and stop uploading unchanged folders',
     () async {

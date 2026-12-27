@@ -3,6 +3,8 @@
 // No external service, system certificate or production credential is used.
 import 'dart:convert';
 import 'dart:io';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
@@ -62,6 +64,90 @@ bool _valid(HttpRequest request, List<int> body) {
 }
 
 void main() {
+  test(
+    'OSS V4, signature and permission errors remain distinct and redacted',
+    () async {
+      final c = S3Config(
+        endpoint: 's3.oss-cn-hangzhou.aliyuncs.com',
+        region: 'cn-hangzhou',
+        bucket: 'tasks',
+        key: 'data',
+      );
+      var code = 'AccessDenied', detail = '<EC>0002-00000033</EC>';
+      final wire = S3Wire(
+        c,
+        'fixture',
+        'fixture',
+        client: MockClient(
+          (req) async => http.Response(
+            '<Error><Code>$code</Code><Message>private</Message>$detail</Error>',
+            403,
+          ),
+        ),
+      );
+      addTearDown(wire.close);
+      Matcher safe(String expected) => throwsA(
+        isA<S3Error>().having(
+          (e) => e.message,
+          'redacted',
+          allOf(contains(expected), isNot(contains('private'))),
+        ),
+      );
+      await expectLater(wire.list(), safe('S3 V4'));
+      detail = '';
+      await expectLater(wire.put('key', 'body'), safe('写入权限'));
+      await expectLater(wire.read('key'), safe('读取权限'));
+      code = 'SignatureDoesNotMatch';
+      await expectLater(wire.list(), safe('签名不匹配'));
+      code = 'KeyTooLongError';
+      await expectLater(wire.list(), safe('路径'));
+    },
+  );
+  test(
+    'failed second page aborts before merge or PUT without a silent fallback',
+    () async {
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final c = S3Config(
+        endpoint: 'storage.example.org',
+        region: 'local',
+        bucket: 'tasks',
+        key: 'data',
+      );
+      final requests = <http.Request>[];
+      final service = S3Service(
+        TaskRepository(db),
+        MemoryAgentCredentialStore(),
+        factory: (cfg, a, s) => S3Wire(
+          cfg,
+          a,
+          s,
+          client: MockClient((req) async {
+            requests.add(req);
+            if (requests.length == 1) {
+              return http.Response(
+                '<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>+/=</NextContinuationToken></ListBucketResult>',
+                200,
+              );
+            }
+            return http.Response('', 403);
+          }),
+        ),
+      );
+      await service.save(c, 'fixture', 'fixture');
+      await expectLater(
+        service.sync(),
+        throwsA(
+          isA<S3Error>().having((e) => e.message, 'page', contains('分页')),
+        ),
+      );
+      expect(requests, hasLength(2));
+      expect(requests.last.url.queryParameters['continuation-token'], '+/=');
+      expect(requests.every((req) => req.method == 'GET'), isTrue);
+      expect(service.repo.hasS3State(c.source), isFalse);
+      expect(service.last, isNull);
+    },
+  );
   test('only an explicitly accepted private IP may use HTTP', () {
     for (final endpoint in [
       'http://example.org',

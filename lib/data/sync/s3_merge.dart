@@ -114,6 +114,19 @@ class S3Baseline {
   }
 }
 
+/// Preview and merge must accept exactly the same legacy objects.
+List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
+  try {
+    final decoded = BackupService(repo).decode(legacy);
+    return snapshotRows(repo, legacy: decoded).entries.map((entry) {
+      validatePayload(entry.key, entry.value);
+      return S3Entity(entry.key, entry.value, {'legacy': 1});
+    }).toList();
+  } catch (_) {
+    throw const S3Error('旧对象不是有效的清辉备份，请检查对象路径');
+  }
+}
+
 /// All candidates must be validated before entering this transaction.
 ({int pulled, List<Json> entities, int conflicts, int sequence}) mergeS3(
   TaskRepository repo,
@@ -173,15 +186,7 @@ class S3Baseline {
       state.pending.remove(k);
     } else {
       if (!state.migrated && legacy != null) {
-        try {
-          final decoded = BackupService(repo).decode(legacy);
-          for (final entry in snapshotRows(repo, legacy: decoded).entries) {
-            validatePayload(entry.key, entry.value);
-            remote.add(S3Entity(entry.key, entry.value, {'legacy': 1}));
-          }
-        } catch (_) {
-          throw const S3Error('旧对象不是有效的清辉备份，请检查对象路径');
-        }
+        remote.addAll(legacyEntities(repo, legacy));
       }
       state.migrated = true;
       final groups = <KeyId, List<S3Entity>>{};

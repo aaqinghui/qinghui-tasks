@@ -21,6 +21,69 @@ class S3Error implements Exception {
 
 enum S3Style { auto, virtual, path }
 
+const pendingUpload = S3Error('上传结果待确认，请重试同步以核对云端快照');
+
+/// Presets only describe local connection defaults. The service and source
+/// identities continue to depend on the actual endpoint, not this label.
+enum S3Provider {
+  aws('AWS S3', [
+    'us-east-1',
+    'us-west-2',
+    'ap-southeast-1',
+    'ap-northeast-1',
+    'cn-north-1',
+    'cn-northwest-1',
+  ]),
+  cos('腾讯云 COS', [
+    'ap-shanghai',
+    'ap-beijing',
+    'ap-guangzhou',
+    'ap-chengdu',
+    'ap-hongkong',
+    'ap-singapore',
+  ]),
+  oss('阿里云 OSS', [
+    'cn-hangzhou',
+    'cn-shanghai',
+    'cn-beijing',
+    'cn-shenzhen',
+    'cn-hongkong',
+    'ap-southeast-1',
+  ]),
+  kodo('七牛云 Kodo', [
+    'cn-east-1',
+    'cn-east-2',
+    'cn-north-1',
+    'cn-south-1',
+    'us-north-1',
+    'ap-southeast-1',
+    'ap-southeast-2',
+    'ap-southeast-3',
+  ]),
+  minio('MinIO', []),
+  custom('其他 S3 兼容存储', []);
+
+  const S3Provider(this.label, this.regions);
+  final String label;
+  final List<String> regions;
+  bool get virtualOnly => this == cos || this == oss;
+  S3Style get defaultStyle => switch (this) {
+    minio => S3Style.path,
+    cos || oss => S3Style.virtual,
+    _ => S3Style.auto,
+  };
+
+  /// Null allows an editable service address. Region choices are suggestions
+  /// so newly opened regions can be entered without waiting for an app update.
+  String? endpointFor(String region) => switch (this) {
+    aws => 's3.$region.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}',
+    cos => 'cos.$region.myqcloud.com',
+    oss => 's3.oss-$region.aliyuncs.com',
+    kodo => 's3.$region.qiniucs.com',
+    _ => null,
+  };
+}
+
 String s3Hash(String value) => sha256.convert(utf8.encode(value)).toString();
 final s3Uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
@@ -46,12 +109,33 @@ class S3Config {
     required String region,
     required String bucket,
     required String key,
-    S3Style style = S3Style.auto,
+    S3Provider provider = S3Provider.custom,
+    S3Style? style,
     bool allowInsecure = false,
+  }) => S3Config._parse(
+    endpoint: endpoint,
+    region: region,
+    bucket: bucket,
+    key: key,
+    provider: provider,
+    style: style,
+    allowInsecure: allowInsecure,
+  );
+
+  factory S3Config._parse({
+    required String endpoint,
+    required String region,
+    required String bucket,
+    required String key,
+    required S3Provider provider,
+    required S3Style? style,
+    required bool allowInsecure,
+    bool restoring = false,
   }) {
     endpoint = endpoint.trim();
     region = region.trim();
     bucket = bucket.trim();
+    style ??= provider.defaultStyle;
     key = key.trim().replaceAll(RegExp(r'^/+|/+$'), '');
     final u = Uri.tryParse(
       endpoint.contains('://') ? endpoint : 'https://$endpoint',
@@ -75,30 +159,64 @@ class S3Config {
     if (!RegExp(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$').hasMatch(bucket) ||
         bucket.contains('..') ||
         InternetAddress.tryParse(bucket) != null) {
-      throw const S3Error('请检查 Bucket 名称，COS 需包含 APPID');
+      throw const S3Error('请检查 Bucket 名称');
+    }
+    if (provider == S3Provider.cos && !RegExp(r'-\d+$').hasMatch(bucket)) {
+      throw const S3Error('腾讯云 COS 桶名须包含数字 APPID');
     }
     if (key.isEmpty ||
         key.contains(RegExp(r'[\s\x00-\x1f\x7f?#&\\]')) ||
-        key.split('/').any((s) => s.isEmpty || s == '.' || s == '..') ||
-        utf8.encode(key).length > 960) {
+        key.split('/').any((s) => s.isEmpty || s == '.' || s == '..')) {
       throw const S3Error('请检查对象路径，不能包含空格、空目录或相对路径');
     }
     final local =
         u.host == 'localhost' || InternetAddress.tryParse(u.host) != null;
     if (local && style == S3Style.virtual) throw const S3Error('IP 地址请使用路径式寻址');
-    final virtual = style == S3Style.virtual || style == S3Style.auto && !local;
-    final base = u.host.startsWith('$bucket.') && !local
+    final dottedAws = provider == S3Provider.aws && bucket.contains('.');
+    if (dottedAws && style == S3Style.virtual) {
+      throw const S3Error('AWS 桶名含点，请选择自动或路径式以匹配 HTTPS 证书');
+    }
+    final virtual =
+        style == S3Style.virtual ||
+        style == S3Style.auto && !local && !dottedAws;
+    // A path-style endpoint may start with the bucket name by coincidence.
+    // Removing that label would change both the signed host and credential scope.
+    final generated = provider.endpointFor(region);
+    final base = virtual && u.host != generated && u.host.startsWith('$bucket.')
         ? u.host.substring(bucket.length + 1)
         : u.host;
-    return S3Config._(
+    if (generated != null &&
+        (base != generated || u.hasPort || u.scheme != 'https')) {
+      throw const S3Error('请核对服务商与 Region，其他地址请选择自定义服务');
+    }
+    final result = S3Config._(
       u.replace(host: base, path: ''),
       region,
       bucket,
       key,
       style,
       virtual,
+      provider,
     );
+    // Previously accepted settings must still open for correction. Recheck
+    // the restrictions at the request boundary, including automatic sync.
+    if (!restoring) {
+      result._checkAddress();
+      result.checkKeyLength();
+    }
+    return result;
   }
+  static final _oss = RegExp(r'^(?:.+\.)?s3\.oss-([a-z0-9-]+)\.aliyuncs\.com$');
+  void _checkAddress() {
+    final ossRegion = _oss.firstMatch(origin.host)?.group(1);
+    if ((provider.virtualOnly || ossRegion != null) && !virtual) {
+      throw const S3Error('此服务要求虚拟主机式寻址');
+    }
+    if (ossRegion != null && ossRegion != region) {
+      throw const S3Error('请核对阿里云 OSS 地址与 Region');
+    }
+  }
+
   S3Config._(
     this.origin,
     this.region,
@@ -106,15 +224,39 @@ class S3Config {
     this.key,
     this.style,
     this.virtual,
+    this.provider,
   );
+  final S3Provider provider;
   final Uri origin;
   final String region, bucket, key;
   final S3Style style;
   final bool virtual;
   String get prefix => '$key.sync/devices/';
+  String slotKey(String writer) => '$prefix$writer.json';
+
+  /// Count the complete unescaped object name, including the writer UUID.
+  /// The longer migration key applies only when upgrading the snapshot format.
+  void checkKeyLength({bool migration = false}) {
+    const writer = '00000000-0000-4000-8000-000000000000';
+    final longest = migration
+        ? '$key.sync/v2/migrations/$writer/9223372036854775807-${'0' * 64}.json'
+        : slotKey(writer);
+    final bytes = utf8.encode(longest).length;
+    final limit = _oss.hasMatch(origin.host)
+        ? 1023
+        : RegExp(r'^cos\.[a-z0-9-]+\.myqcloud\.com$').hasMatch(origin.host)
+        ? 850
+        : 1024;
+    if (bytes > limit) {
+      final available = limit - (bytes - utf8.encode(key).length);
+      throw S3Error('对象路径过长，最多 $available 个 UTF-8 字节，请缩短后重试');
+    }
+  }
+
   String get service => s3Hash(jsonEncode([origin.toString(), region]));
   String get source => s3Hash(jsonEncode([service, bucket, key]));
   Uri uri(String object, {Map<String, String>? query}) {
+    _checkAddress();
     final segments = [if (!virtual) bucket, ...object.split('/')];
     final path =
         '/${segments.map((s) => Uri.encodeComponent(s).replaceAllMapped(RegExp("[!'()*]"), (m) => '%${m[0]!.codeUnitAt(0).toRadixString(16).toUpperCase()}')).join('/')}';
@@ -126,6 +268,7 @@ class S3Config {
   }
 
   Map<String, dynamic> toJson() => {
+    'provider': provider.name,
     'endpoint': origin.toString(),
     'region': region,
     'bucket': bucket,
@@ -133,7 +276,9 @@ class S3Config {
     'style': style.name,
     'allowInsecure': origin.scheme == 'http',
   };
-  factory S3Config.fromJson(Map<String, dynamic> j) => S3Config(
+  factory S3Config.fromJson(Map<String, dynamic> j) => S3Config._parse(
+    restoring: true,
+    provider: S3Provider.values.byName(j['provider'] ?? 'custom'),
     endpoint: j['endpoint'],
     region: j['region'],
     bucket: j['bucket'],
@@ -179,12 +324,15 @@ class S3Wire implements S3Objects {
         const Duration(seconds: 60),
         onTimeout: () {
           close();
-          throw const S3Error('连接超时，请检查网络后重试');
+          throw method == AWSHttpMethod.put
+              ? pendingUpload
+              : const S3Error('连接超时，请检查网络后重试');
         },
       );
     } on S3Error {
       rethrow;
     } catch (_) {
+      if (method == AWSHttpMethod.put) throw pendingUpload;
       throw const S3Error('无法连接 S3，请检查网络、地址和证书');
     }
   }
@@ -245,7 +393,18 @@ class S3Wire implements S3Objects {
         (code == 'NoSuchKey' || text.trim().isEmpty)) {
       return null;
     }
+    if (status >= 500 && method == AWSHttpMethod.put) throw pendingUpload;
+    final operation = switch (method) {
+      AWSHttpMethod.put => '写入',
+      AWSHttpMethod.delete => '删除',
+      _ => query == null ? '读取' : '列举',
+    };
     throw S3Error(switch (code) {
+      _
+          when S3Config._oss.hasMatch(config.origin.host) &&
+              text.contains('0002-00000033') =>
+        '请确认阿里云 OSS 已开启 S3 V4 签名认证',
+      'KeyTooLong' || 'KeyTooLongError' => '对象路径超出服务限制，请缩短路径',
       'PathStyleDomainForbidden' => '此桶要求虚拟主机寻址，请选择自动或虚拟主机式',
       'SignatureDoesNotMatch' ||
       'InvalidAccessKeyId' => '签名不匹配，请检查访问密钥、Region 和服务地址',
@@ -254,7 +413,7 @@ class S3Wire implements S3Objects {
       'AuthorizationHeaderMalformed' ||
       'PermanentRedirect' => '请检查存储桶所在的 Region 和服务地址',
       _ when status >= 300 && status < 400 => '服务要求跳转，请检查 Region 和服务地址',
-      _ when status == 403 => '访问被拒绝，请检查密钥和存储桶的列举、读取及写入权限',
+      _ when status == 403 => '访问被拒绝，请检查密钥和存储桶的$operation权限',
       _ => 'S3 请求失败（HTTP $status）',
     });
   }
@@ -264,15 +423,21 @@ class S3Wire implements S3Objects {
     final keys = <String>{}, tokens = <String>{};
     String? token;
     for (var page = 0; page < 100; page++) {
-      final data = await _request(
-        AWSHttpMethod.get,
-        '',
-        query: {
-          'list-type': '2',
-          'prefix': config.prefix,
-          'continuation-token': ?token,
-        },
-      );
+      final String? data;
+      try {
+        data = await _request(
+          AWSHttpMethod.get,
+          '',
+          query: {
+            'list-type': '2',
+            'prefix': config.prefix,
+            'continuation-token': ?token,
+          },
+        );
+      } on S3Error catch (e) {
+        if (page == 0) rethrow;
+        throw S3Error('设备列表分页失败，${e.message}');
+      }
       try {
         if (data == null || data.contains('<!DOCTYPE')) {
           throw const FormatException();
@@ -297,7 +462,7 @@ class S3Wire implements S3Objects {
         token = root.getElement('NextContinuationToken')?.innerText;
         if (more != 'true' ||
             token == null ||
-            token.isEmpty ||
+            token.trim().isEmpty ||
             !tokens.add(token)) {
           throw const FormatException();
         }

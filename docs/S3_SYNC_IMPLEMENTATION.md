@@ -2,7 +2,7 @@
 
 [产品与验收契约](S3_SYNC_PRD.md) · [验证记录](MIGRATION_STATUS.md) · [原始 COS 问题](https://github.com/aaqinghui/qinghui-tasks/issues/3)
 
-第 1 至 5 节记录本地 main 的 v1 实现。第 6 节为[多厂商产品要求](S3_SYNC_PRD.md#13-多厂商接入与验收)的待开发方案，验收进度以实际记录为准。
+第 1 至 5 节记录 v1 实现。第 6 节为[多厂商产品要求](S3_SYNC_PRD.md#13-多厂商接入与验收)及其实现边界。五家服务的实际验证状态以[实桶验收记录](SYNC_COMPLETENESS_IMPLEMENTATION.md#73-多厂商实桶验收)为准。
 
 ## 1. 配置
 
@@ -12,7 +12,12 @@
 | --- | --- | --- | --- | --- |
 | 腾讯云 COS | `https://cos.ap-shanghai.myqcloud.com` | 桶名加连字符和 APPID | `ap-shanghai` | 自动或虚拟主机式 |
 | AWS S3 | `https://s3.us-east-1.amazonaws.com` | 桶名 | `us-east-1` | 自动 |
+| 阿里云 OSS | `https://s3.oss-cn-hangzhou.aliyuncs.com` | 桶名 | `cn-hangzhou` | 虚拟主机式 |
+| 七牛云 Kodo | `https://s3.cn-east-1.qiniucs.com` | S3 空间名 | `cn-east-1` | 自动或路径式 |
 | 自建 MinIO | `https://storage.example.org:9000` | 桶名 | 按实例设置 | 路径式 |
+| 其他 S3 兼容存储 | 手动填写服务地址 | 桶名 | 按服务设置 | 自动或手动指定 |
+
+预设可在 Region 右侧选择常用地域，也可输入地域 ID。路径式始终保留完整主机名和端口。旧版本若已把与桶同名的主机首段剥离后保存，无法凭现有记录推断原地址，请先核对并手动纠正地址，再重新输入该服务的密钥。
 
 [腾讯云域名规则](https://cloud.tencent.com/document/product/436/96243)要求新桶使用虚拟主机式。已填写桶子域时不重复拼接。IP 和 localhost 自动选择路径式。只有显式勾选风险提示后，才允许回环和 RFC 1918 私网地址使用明文 HTTP。客户端不跳过证书校验，不自动跟随签名请求重定向。
 
@@ -197,7 +202,7 @@ boardColumns
 
 ## 5. 复验
 
-运行 `flutter test test/s3_sync_test.dart test/s3_transport_test.dart test/settings_navigation_test.dart test/sync_controller_test.dart`、`dart analyze lib` 和 `./scripts/check.sh`。回环 HTTP 服务独立校验实际请求的 SigV4、正文摘要、非默认端口和中文路径。文件 SQLite 测试验证重启和连接切换。实桶需另用非生产凭据和隔离前缀验证，真机需检查安全存储、生命周期、网络权限和长列表性能。
+运行 `flutter test test/s3_provider_test.dart test/s3_sync_test.dart test/s3_transport_test.dart test/settings_navigation_test.dart test/sync_controller_test.dart`、`dart analyze lib` 和 `./scripts/check.sh`。回环 HTTP 服务独立校验实际请求的 SigV4、正文摘要、非默认端口和中文路径。六种配置使用模拟对象服务和两份文件 SQLite 验证重启与双向结果。实桶需另用非生产凭据和隔离前缀验证，真机需检查安全存储、生命周期、网络权限和长列表性能。
 
 ## 6. 多厂商传输方案
 
@@ -231,6 +236,10 @@ OSS 响应若明确含 [0002-00000033](https://help.aliyun.com/zh/oss/user-guide
 - 最小授权覆盖同步前缀的列举、旧对象和设备快照的读取、本机槽位的写入。使用快照 v2 时还须读取其他设备的迁移清单并写自己的清单。权限随启用的数据分组扩展。
 
 ### 6.4 对象键与来源（S3-P2-1、S3-P2-2）
+
+已识别的 [COS](https://cloud.tencent.com/document/api/436/13324) 和 [OSS](https://help.aliyun.com/zh/oss/user-guide/0016-00000003) 区域地址分别按 850 和 1023 字节校验完整键。v1 的设备后缀占用 55 字节。兼容接口的边界仍需实桶复核。
+
+首次接入和切换 S3 位置时，先读取目标设备快照和适用的旧备份，显示本机、远端、删除和内容差异数量。用户确认后重新读取并对比，任一侧有变化则要求重新确认。直接合并第二次核对的内容。旧位置未解决的冲突会阻止切换，取消保留原配置。这里仅涉及 S3 位置，HTTP 跨通道授权及快照 v2 迁移另见同步完整性方案。
 
 `S3Config` 对规范化对象键按 UTF-8 原始字节计数，含目录和后缀，不含域名、桶名和 URL 转义膨胀。共用实际构造键的函数，按当前启用协议中最长的写入键校验。AWS [上限 1024 字节](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html)。七牛[上传说明](https://developer.qiniu.com/products/kodo/development-guidelines/upload-types)列出 750 字节，须实测 S3 接口边界，不能直接认定与原生接口相同。其他服务按已确认的限制处理，未知时沿用 S3 基线并提示服务端明确返回的超限错误。
 
