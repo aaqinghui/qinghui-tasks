@@ -25,6 +25,9 @@ class _S3PageState extends ConsumerState<S3Page> {
       access = TextEditingController(),
       secret = TextEditingController();
   S3Style style = S3Style.auto;
+  S3Provider provider = S3Provider.custom;
+  final _addresses =
+      <S3Provider, ({String endpoint, String region, S3Style style})>{};
   bool hidden = true, dirty = false, loaded = false;
   String? error;
   bool allowInsecure = false;
@@ -38,6 +41,8 @@ class _S3PageState extends ConsumerState<S3Page> {
   }
 
   void _fill(S3Config? c) {
+    _addresses.clear();
+    provider = c?.provider ?? S3Provider.custom;
     endpoint.text = c?.origin.toString() ?? '';
     region.text = c?.region ?? '';
     bucket.text = c?.bucket ?? '';
@@ -52,6 +57,50 @@ class _S3PageState extends ConsumerState<S3Page> {
     error = null;
   }
 
+  void _resetKeys() {
+    access.clear();
+    secret.clear();
+    hidden = true;
+    error = null;
+    dirty = true;
+  }
+
+  void _updateRegion(String value) {
+    _resetKeys();
+    final generated = provider.endpointFor(value.trim());
+    if (generated != null) {
+      endpoint.text = value.trim().isEmpty ? '' : 'https://$generated';
+    }
+  }
+
+  void _selectProvider(S3Provider next) {
+    if (provider == next) return;
+    setState(() {
+      // Keep manually entered addresses for this page only. Never cache
+      // credentials or consent to an insecure transport in a draft.
+      _addresses[provider] = (
+        endpoint: endpoint.text,
+        region: region.text,
+        style: style,
+      );
+      provider = next;
+      style = next.defaultStyle;
+      allowInsecure = false;
+      final previous = _addresses[next];
+      if (previous != null) {
+        endpoint.text = previous.endpoint;
+        region.text = previous.region;
+        style = previous.style;
+      } else if (next.regions.isNotEmpty) {
+        region.text = next.regions.first;
+      } else if (next == S3Provider.minio) {
+        endpoint.clear();
+        region.text = 'us-east-1';
+      }
+      _updateRegion(region.text);
+    });
+  }
+
   @override
   void dispose() {
     for (final field in [endpoint, region, bucket, key, access, secret]) {
@@ -61,6 +110,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   }
 
   S3Config _draft() => S3Config(
+    provider: provider,
     endpoint: endpoint.text,
     region: region.text,
     bucket: bucket.text,
@@ -104,17 +154,26 @@ class _S3PageState extends ConsumerState<S3Page> {
       final draft = _draft();
       final old = ref.read(s3ControllerProvider).config;
       if (save) {
-        if (old != null &&
-            old.source != draft.source &&
-            !await _confirm(
-              '切换同步位置？',
-              '将清除原位置的本机同步记录和未处理冲突，并把本机数据合并到新位置。原云端对象会保留。',
-              '切换并同步',
-            )) {
-          return;
-        }
-        if (!mounted) return;
-        await controller.save(draft, access.text, secret.text);
+        String location(S3Config c) =>
+            '${c.origin} · ${c.region}\n${c.bucket}/${c.key}';
+        await controller.save(
+          draft,
+          access.text,
+          secret.text,
+          confirm: (preview) async {
+            if (!mounted) return false;
+            return _confirm(
+              old == null ? '确认同步位置？' : '切换同步位置？',
+              [
+                if (old != null) '原位置\n${location(old)}',
+                '目标位置\n${location(draft)}',
+                '本机 ${preview.local} 项，云端 ${preview.remote} 项（含删除记录 ${preview.deleted} 项），同一条目内容不同 ${preview.differing} 项。',
+                '确认后将本机数据与目标位置双向合并。',
+              ].join('\n\n'),
+              old == null ? '确认并同步' : '切换并同步',
+            );
+          },
+        );
         if (!mounted) return;
         final saved = ref.read(s3ControllerProvider).config;
         if (identical(saved, draft)) setState(() => _fill(saved));
@@ -231,17 +290,24 @@ class _S3PageState extends ConsumerState<S3Page> {
       TextEditingController input, {
       String? hint,
       bool sensitive = false,
+      bool readOnly = false,
+      Widget? suffix,
     }) => Padding(
       padding: const EdgeInsets.only(bottom: QhSpacing.sm),
       child: TextField(
         controller: input,
+        readOnly: readOnly,
         enabled: enabled,
         autocorrect: false,
         enableSuggestions: false,
         obscureText: sensitive && hidden,
         onChanged: (_) => setState(() {
           dirty = true;
-          if (input == endpoint) allowInsecure = false;
+          if (input == endpoint) {
+            allowInsecure = false;
+            _resetKeys();
+          }
+          if (input == region) _updateRegion(region.text);
           error = null;
         }),
         decoration: InputDecoration(
@@ -257,7 +323,7 @@ class _S3PageState extends ConsumerState<S3Page> {
                         : Icons.visibility_off_outlined,
                   ),
                 )
-              : null,
+              : suffix,
         ),
       ),
     );
@@ -313,10 +379,49 @@ class _S3PageState extends ConsumerState<S3Page> {
                     _conflict(c, !canSync || dirty),
                 ],
                 _card([
+                  DropdownButtonFormField<S3Provider>(
+                    key: ValueKey(provider),
+                    initialValue: provider,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: '存储服务商'),
+                    items: [
+                      for (final p in S3Provider.values)
+                        DropdownMenuItem(
+                          value: p,
+                          child: Text(p.label, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: enabled ? (v) => _selectProvider(v!) : null,
+                  ),
+                  const SizedBox(height: QhSpacing.sm),
+                  field(
+                    'Region',
+                    region,
+                    hint: provider.regions.firstOrNull ?? '签名地域',
+                    suffix: provider.regions.isEmpty
+                        ? null
+                        : PopupMenuButton<String>(
+                            tooltip: '选择常用地域',
+                            enabled: enabled,
+                            position: PopupMenuPosition.under,
+                            onSelected: (value) => setState(() {
+                              if (region.text == value) return;
+                              region.text = value;
+                              _updateRegion(value);
+                            }),
+                            itemBuilder: (_) => [
+                              for (final r in provider.regions)
+                                PopupMenuItem(value: r, child: Text(r)),
+                            ],
+                          ),
+                  ),
                   field(
                     'Endpoint',
                     endpoint,
-                    hint: 'https://cos.ap-shanghai.myqcloud.com',
+                    readOnly: provider.regions.isNotEmpty,
+                    hint: provider.regions.isEmpty
+                        ? 'https://storage.example.org:9000'
+                        : '根据 Region 生成',
                   ),
                   if (endpoint.text.trim().toLowerCase().startsWith('http://'))
                     CheckboxListTile(
@@ -330,8 +435,11 @@ class _S3PageState extends ConsumerState<S3Page> {
                               dirty = true;
                             }),
                     ),
-                  field('Region', region, hint: 'ap-shanghai'),
-                  field('Bucket', bucket, hint: '桶名-APPID'),
+                  field(
+                    provider == S3Provider.kodo ? 'S3 空间名' : 'Bucket',
+                    bucket,
+                    hint: provider == S3Provider.cos ? '桶名-APPID' : null,
+                  ),
                   field('对象路径', key),
                   DropdownButtonFormField<S3Style>(
                     key: ValueKey(style),
@@ -346,7 +454,7 @@ class _S3PageState extends ConsumerState<S3Page> {
                       ),
                       DropdownMenuItem(value: S3Style.path, child: Text('路径式')),
                     ],
-                    onChanged: !enabled
+                    onChanged: !enabled || provider.virtualOnly
                         ? null
                         : (v) => setState(() {
                             style = v!;

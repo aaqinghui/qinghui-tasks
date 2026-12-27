@@ -235,18 +235,35 @@ class S3Controller extends Notifier<S3View> {
   Future<void> test(S3Config c, String a, String s) =>
       _run('正在测试连接…', () async {
         await _service.test(c, a, s);
-        return '连接成功，可列举设备快照';
+        return '只读连接成功，可列举设备快照，尚未验证读写';
       });
-  Future<void> save(S3Config c, String a, String s) => _run('正在保存…', () async {
-    await _service.save(c, a, s);
-    _devices = [];
-    return _transfer();
+  Future<void> save(
+    S3Config c,
+    String a,
+    String s, {
+    required ConfirmS3Target confirm,
+  }) => _run('正在核对同步位置…', () async {
+    final result = await _service.saveAndSync(
+      c,
+      a,
+      s,
+      confirm: confirm,
+      progress: (s) => _show(s, busy: true),
+    );
+    if (result == null) return '已取消，原配置未变';
+    _schedule.pause();
+    _schedule.last = DateTime.now();
+    return _summary(result);
   }, writer: true);
   Future<void> sync() => _run('正在同步…', _transfer, writer: true);
   Future<String> _transfer() async {
     _schedule.pause();
     _schedule.last = DateTime.now();
     final result = await _service.sync(progress: (s) => _show(s, busy: true));
+    return _summary(result);
+  }
+
+  String _summary(S3Result result) {
     _devices = [];
     if (result.pulled == 0 && result.pushed == 0 && result.conflicts == 0) {
       return '已是最新';
