@@ -175,7 +175,7 @@ enum TaskRepeatKind {
           }
         }
       }
-      for (final field in ['completed', 'deleted']) {
+      for (final field in ['completed', 'deleted', 'scheduleReminderEnabled']) {
         if (item.containsKey(field) && item[field] is! bool) return false;
       }
       for (final field in ['date', 'endDate', 'deadlineDate']) {
@@ -252,6 +252,7 @@ class Task {
     this.dirty = true,
     this.labels = const [],
     this.checklistItems = const [],
+    this.scheduleReminderEnabled = true,
     this.reminders = const [],
     this.url = '',
   }) : timezone = (timezone == null || timezone.trim().isEmpty)
@@ -298,6 +299,9 @@ class Task {
   final bool dirty;
   final List<String> labels;
   final List<TaskChecklistItem> checklistItems;
+
+  /// Whether the schedule adds an implicit alarm in addition to explicit ones.
+  final bool scheduleReminderEnabled;
   final List<TaskReminder> reminders;
   final String url;
 
@@ -343,6 +347,7 @@ class Task {
     bool? dirty,
     List<String>? labels,
     List<TaskChecklistItem>? checklistItems,
+    bool? scheduleReminderEnabled,
     List<TaskReminder>? reminders,
     String? url,
     DateTime? updatedAt,
@@ -402,6 +407,8 @@ class Task {
       dirty: dirty ?? this.dirty,
       labels: labels ?? this.labels,
       checklistItems: checklistItems ?? this.checklistItems,
+      scheduleReminderEnabled:
+          scheduleReminderEnabled ?? this.scheduleReminderEnabled,
       reminders: reminders ?? this.reminders,
       url: url ?? this.url,
     );

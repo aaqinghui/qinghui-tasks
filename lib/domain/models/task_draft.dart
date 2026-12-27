@@ -25,6 +25,7 @@ class TaskDraft {
     this.kanbanColumnId = '',
     this.labels = const [],
     this.checklistItems = const [],
+    this.scheduleReminderEnabled = true,
     this.reminders = const [],
     this.url = '',
     this.timezone,
@@ -49,6 +50,9 @@ class TaskDraft {
   final String kanbanColumnId;
   final List<String> labels;
   final List<TaskChecklistItem> checklistItems;
+
+  /// Whether the schedule adds an implicit alarm in addition to explicit ones.
+  final bool scheduleReminderEnabled;
   final List<TaskReminder> reminders;
   final String url;
   final String? timezone;

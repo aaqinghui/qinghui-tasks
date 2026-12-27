@@ -30,6 +30,9 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 	if supportsCapability(r, taskTimeCapability) {
 		payload["capabilities"] = []string{folderCapability, taskTimeCapability}
 	}
+	if supportsCapability(r, scheduleCapability) {
+		payload["capabilities"] = append(payload["capabilities"].([]string), scheduleCapability)
+	}
 	writeJSON(w, http.StatusOK, payload)
 }
 

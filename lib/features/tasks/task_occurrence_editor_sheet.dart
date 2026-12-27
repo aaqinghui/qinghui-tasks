@@ -60,6 +60,7 @@ class _TaskOccurrenceEditorSheetState
   List<TaskChecklistItem> _checklist = [];
   List<TaskReminder> _reminders = [];
   bool _completed = false;
+  bool _scheduleAlarm = true;
   Task? _baseTask;
   Task? _occurrence;
   bool _initialized = false;
@@ -95,6 +96,7 @@ class _TaskOccurrenceEditorSheetState
     _checklist = List.of(occurrence.checklistItems);
     _reminders = List.of(occurrence.reminders);
     _completed = occurrence.completed;
+    _scheduleAlarm = occurrence.scheduleReminderEnabled;
   }
 
   @override
@@ -188,6 +190,12 @@ class _TaskOccurrenceEditorSheetState
             'sortOrder': item.sortOrder,
           },
       ];
+    }
+    if (_scheduleAlarm != occurrence.scheduleReminderEnabled) {
+      patch['scheduleReminderEnabled'] =
+          _scheduleAlarm == task.scheduleReminderEnabled
+          ? null
+          : _scheduleAlarm;
     }
     if (_remindersChanged(occurrence.reminders)) {
       patch['reminderTimes'] = [
@@ -614,6 +622,14 @@ class _TaskOccurrenceEditorSheetState
                     ),
                   ),
                   const SizedBox(height: QhSpacing.md),
+                  if (_timeMinutes != null || _endTimeMinutes != null)
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('按排程提醒'),
+                      value: _scheduleAlarm,
+                      onChanged: (enabled) =>
+                          setState(() => _scheduleAlarm = enabled),
+                    ),
                   Text('提醒', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: QhSpacing.xs),
                   Wrap(

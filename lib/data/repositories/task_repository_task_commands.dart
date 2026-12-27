@@ -31,6 +31,7 @@ extension _TaskTaskCommands on TaskRepository {
           : dateOnly(draft.deadlineDate!),
       labels: _cleanLabels(draft.labels),
       checklistItems: _cleanChecklist(draft.checklistItems),
+      scheduleReminderEnabled: draft.scheduleReminderEnabled,
       reminders: draft.reminders,
       url: draft.url.trim(),
       repeatKind: draft.repeatKind,

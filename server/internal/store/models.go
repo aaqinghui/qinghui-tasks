@@ -82,13 +82,14 @@ func normalizeClock(value string) string {
 // monotonic sync cursor: every synced write increments it and records a
 // SyncChange with the same revision.
 type Workspace struct {
-	PurgeBoundary *int64
-	ID            string    `gorm:"primaryKey;size:64"`
-	OwnerUserID   *string   `gorm:"size:64;index"`
-	Name          string    `gorm:"size:120;not null"`
-	Revision      int64     `gorm:"not null;default:0"`
-	CreatedAt     time.Time `gorm:"not null"`
-	UpdatedAt     time.Time `gorm:"not null"`
+	RequiresAlarmFlag bool `gorm:"not null;default:false"`
+	PurgeBoundary     *int64
+	ID                string    `gorm:"primaryKey;size:64"`
+	OwnerUserID       *string   `gorm:"size:64;index"`
+	Name              string    `gorm:"size:120;not null"`
+	Revision          int64     `gorm:"not null;default:0"`
+	CreatedAt         time.Time `gorm:"not null"`
+	UpdatedAt         time.Time `gorm:"not null"`
 }
 
 type User struct {
@@ -221,6 +222,7 @@ type Tag struct {
 // DeletedAt marks a restorable tombstone and PurgedAt hides that tombstone from
 // the recently-deleted list without physically deleting the row.
 type Task struct {
+	ScheduleMuted  bool           `gorm:"not null;default:false"`
 	PurgeFinal     bool           `gorm:"not null;default:false"`
 	PurgeRevision  int64          `gorm:"not null;default:0"`
 	ID             string         `gorm:"primaryKey;size:64"`
@@ -267,6 +269,7 @@ type ChecklistItem struct {
 }
 
 type Reminder struct {
+	Anchor         string      `gorm:"size:64;not null;default:scheduled"`
 	ID             string      `gorm:"primaryKey;size:64"`
 	TaskID         string      `gorm:"size:64;not null;index"`
 	OccurrenceDate *DateString `gorm:"type:date"`

@@ -384,6 +384,9 @@ abstract final class RecurrenceProjector {
       deadlineDate: deadlineDate,
       labels: labels,
       checklistItems: checklist,
+      scheduleReminderEnabled:
+          override['scheduleReminderEnabled'] as bool? ??
+          task.scheduleReminderEnabled,
       reminders: reminders,
       kanbanColumnId: kanban == 'abandoned' || kanban == 'completed'
           ? ''

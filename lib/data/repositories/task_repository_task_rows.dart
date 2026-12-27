@@ -75,12 +75,40 @@ extension _TaskTaskRows on TaskRepository {
         [task.id, jsonEncode(task.repeatConfig)],
       );
     }
-    if (task.deadlineDate == null) {
+    if (task.deadlineDate == null && task.scheduleReminderEnabled) {
       _db.execute('DELETE FROM task_extras WHERE task_id = ?', [task.id]);
     } else {
       _db.execute(
-        'INSERT OR REPLACE INTO task_extras(task_id, deadline_date) VALUES (?, ?)',
-        [task.id, isoDate(task.deadlineDate!)],
+        'INSERT OR REPLACE INTO task_extras(task_id, deadline_date, schedule_reminder_enabled) VALUES (?, ?, ?)',
+        [
+          task.id,
+          task.deadlineDate == null ? null : isoDate(task.deadlineDate!),
+          task.scheduleReminderEnabled ? 1 : 0,
+        ],
+      );
+    }
+  }
+
+  // Remote state only identifies completed days. A title-only update must
+  // neither replace real local times nor manufacture a time for new rows.
+  void _reconcileCompletedDays(Task task) {
+    final previous = _db
+        .select(
+          'SELECT occurrence_date FROM task_occurrence_completions WHERE task_id=?',
+          [task.id],
+        )
+        .map((row) => row['occurrence_date'] as String)
+        .toSet();
+    for (final date in previous.difference(task.completedOccurrences)) {
+      _db.execute(
+        'DELETE FROM task_occurrence_completions WHERE task_id=? AND occurrence_date=?',
+        [task.id, date],
+      );
+    }
+    for (final date in task.completedOccurrences.difference(previous)) {
+      _db.execute(
+        'INSERT INTO task_occurrence_completions(task_id,occurrence_date) VALUES (?,?)',
+        [task.id, date],
       );
     }
   }
@@ -171,11 +199,15 @@ extension _TaskTaskRows on TaskRepository {
         continue;
       }
     }
+    final muted = <String>{};
     final deadlines = <String, DateTime?>{};
     for (final row in _db.select(
-      'SELECT task_id, deadline_date FROM task_extras WHERE task_id IN ($marks)',
+      'SELECT task_id, deadline_date, schedule_reminder_enabled FROM task_extras WHERE task_id IN ($marks)',
       taskIds,
     )) {
+      if (row['schedule_reminder_enabled'] == 0) {
+        muted.add(row['task_id'] as String);
+      }
       deadlines[row['task_id'] as String] = parseIsoDate(
         row['deadline_date'] as String?,
       );
@@ -190,6 +222,7 @@ extension _TaskTaskRows on TaskRepository {
             completedOccurrences: completions[row['id']] ?? const {},
             occurrenceRevisions: occurrenceRevisions[row['id']] ?? const {},
             repeatConfig: repeatConfigs[row['id']] ?? const {},
+            scheduleReminderEnabled: !muted.contains(row['id']),
             deadlineDate: deadlines[row['id']],
           ),
         )
@@ -205,6 +238,7 @@ extension _TaskTaskRows on TaskRepository {
     required Map<String, int> occurrenceRevisions,
     required Map<String, dynamic> repeatConfig,
     required DateTime? deadlineDate,
+    required bool scheduleReminderEnabled,
   }) {
     DateTime? utcMillis(Object? value) => value == null
         ? null
@@ -236,6 +270,7 @@ extension _TaskTaskRows on TaskRepository {
       completedOccurrences: completedOccurrences,
       occurrenceRevisions: occurrenceRevisions,
       deadlineDate: deadlineDate,
+      scheduleReminderEnabled: scheduleReminderEnabled,
       createdAt: utcMillis(row['created_at'])!,
       updatedAt: utcMillis(row['updated_at'])!,
       completedAt: utcMillis(row['completed_at']),

@@ -239,6 +239,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
   late List<TaskReminder> _reminders;
+  bool _scheduleAlarm = true;
   String? _error;
   Task? _openedTask;
   bool _initialized = false;
@@ -292,6 +293,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _excludeDates = _rule.exclusions;
       _labels = List.of(draft?.labels ?? const []);
       _checklist = List.of(draft?.checklistItems ?? const []);
+      _scheduleAlarm = draft?.scheduleReminderEnabled ?? true;
       _reminders = List.of(draft?.reminders ?? const []);
       _mode = _DetailMode.edit;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -326,6 +328,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _excludeDates = _rule.exclusions;
       _labels = List.of(task.labels);
       _checklist = List.of(task.checklistItems);
+      _scheduleAlarm = task.scheduleReminderEnabled;
       _reminders = List.of(task.reminders);
       _completed = task.completed;
       _mode = _DetailMode.peek;

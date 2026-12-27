@@ -103,16 +103,7 @@ extension HttpTargetRepository on TaskRepository {
             _taskParameters(t),
           );
           _replaceRelations(t);
-          _db.execute(
-            'DELETE FROM task_occurrence_completions WHERE task_id=?',
-            [t.id],
-          );
-          for (final day in t.completedOccurrences) {
-            _db.execute(
-              'INSERT INTO task_occurrence_completions(task_id,occurrence_date,completed_at) VALUES(?,?,?)',
-              [t.id, day, t.updatedAt.millisecondsSinceEpoch],
-            );
-          }
+          _reconcileCompletedDays(t);
         }
         if (!outbound.contains(k)) {
           if (r != null) _setHttpVersion(k, base, false);

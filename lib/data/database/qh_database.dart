@@ -40,7 +40,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 16;
+  static const schemaVersion = 17;
 
   final Database raw;
   final String location;
@@ -122,7 +122,35 @@ class QhDatabase {
           conflict_json TEXT NOT NULL, resolution_json TEXT NOT NULL
         )''');
       }
-      if (current < 16) migrateSyncLedger(raw, upgrade: current > 0);
+      if (current < 17) {
+        _ensureColumn(
+          'task_extras',
+          'schedule_reminder_enabled',
+          'INTEGER NOT NULL DEFAULT 1',
+        );
+        // Received occurrences carry an original date but no completion instant.
+        // Keep historical values for audit without treating them as verified.
+        final columns = raw.select(
+          'PRAGMA table_info(task_occurrence_completions)',
+        );
+        if (columns.any(
+          (c) => c['name'] == 'completed_at' && c['notnull'] == 1,
+        )) {
+          raw.execute(
+            'ALTER TABLE task_occurrence_completions RENAME TO old_occurrence_completions',
+          );
+          raw.execute('''CREATE TABLE task_occurrence_completions(
+             task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+             occurrence_date TEXT NOT NULL, completed_at INTEGER,
+             historical_time INTEGER, PRIMARY KEY(task_id,occurrence_date))''');
+          raw.execute(
+            '''INSERT INTO task_occurrence_completions(task_id,occurrence_date,historical_time)
+            SELECT task_id,occurrence_date,completed_at FROM old_occurrence_completions''',
+          );
+          raw.execute('DROP TABLE old_occurrence_completions');
+        }
+        migrateSyncLedger(raw, upgrade: current > 0);
+      }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();

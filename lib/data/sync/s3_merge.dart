@@ -181,6 +181,9 @@ class S3Baseline {
 /// Preview and merge must accept exactly the same legacy objects.
 List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
   try {
+    if ((jsonDecode(legacy) as Map)['version'] != BackupService.version) {
+      throw const FormatException('Unsupported legacy version');
+    }
     final decoded = BackupService(repo).decode(legacy);
     return snapshotRows(repo, legacy: decoded).entries.map((entry) {
       validatePayload(entry.key, entry.value);

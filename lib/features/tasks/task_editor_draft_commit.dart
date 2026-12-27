@@ -110,6 +110,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
             .read(taskControllerProvider.notifier)
             .createTask(
               TaskDraft(
+                timezone: widget.initialDraft?.timezone,
                 title: _titleController.text,
                 note: _noteController.text,
                 projectId: _projectId,
@@ -125,6 +126,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 kanbanColumnId: _kanbanColumnId,
                 labels: persistedLabels,
                 checklistItems: _checklist,
+                scheduleReminderEnabled: _scheduleAlarm,
                 reminders: _reminders,
                 url: _originalUrl,
                 repeatKind: _repeatKind,
@@ -162,6 +164,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 kanbanColumnId: _kanbanColumnId,
                 labels: persistedLabels,
                 checklistItems: _checklist,
+                scheduleReminderEnabled: _scheduleAlarm,
                 reminders: _reminders,
                 repeatKind: _repeatKind,
                 repeatInterval: _repeatInterval,
@@ -202,6 +205,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
         kanbanColumnId: _kanbanColumnId == 'abandoned' ? '' : _kanbanColumnId,
         labels: persistedLabels,
         checklistItems: _checklist,
+        scheduleReminderEnabled: _scheduleAlarm,
         reminders: _reminders,
         repeatKind: _repeatKind,
         repeatInterval: _repeatInterval,

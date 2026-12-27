@@ -44,6 +44,7 @@ String taskDefinitionKey(Task task) {
           'sortOrder': item.sortOrder,
         },
     ],
+    if (!task.scheduleReminderEnabled) 'scheduleReminderEnabled': false,
     'reminders': [
       for (final reminder in reminders)
         {'minuteOfDay': reminder.minuteOfDay, 'anchor': reminder.anchor},

@@ -72,6 +72,7 @@ extension _TaskBackupImport on TaskRepository {
           dirty: true,
           labels: _cleanLabels(source.labels),
           checklistItems: _cleanChecklist(source.checklistItems),
+          scheduleReminderEnabled: source.scheduleReminderEnabled,
           reminders: source.reminders,
           url: source.url,
         );
@@ -113,14 +114,7 @@ extension _TaskBackupImport on TaskRepository {
               ],
         );
         _replaceRelations(task);
-        if (task.completedOccurrences.isNotEmpty) {
-          for (final date in task.completedOccurrences) {
-            _db.execute(
-              'INSERT OR REPLACE INTO task_occurrence_completions(task_id, occurrence_date, completed_at) VALUES (?, ?, ?)',
-              [task.id, date, _clock().toUtc().millisecondsSinceEpoch],
-            );
-          }
-        }
+        _reconcileCompletedDays(task);
         importedTasks.add(task);
         if (source.parentId != null) pendingParents.add(source);
         imported++;

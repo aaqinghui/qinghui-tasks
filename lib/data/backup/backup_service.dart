@@ -39,7 +39,19 @@ class BackupService {
     final legacyFilters = extras['taskFilters'];
     final root = <String, Object?>{
       'format': format,
-      'version': version,
+      'version':
+          tasks.any((t) {
+            final instances = t.repeatConfig['instances'];
+            return !t.scheduleReminderEnabled ||
+                t.reminders.any((r) => r.anchor != 'scheduled') ||
+                (instances is Map &&
+                    instances.values.any(
+                      (v) =>
+                          v is Map && v.containsKey('scheduleReminderEnabled'),
+                    ));
+          })
+          ? 2
+          : version,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'tasks': tasks.map(_taskToBackup).toList(growable: false),
       'categories': _repository
@@ -183,7 +195,7 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        decoded['version'] != version) {
+        !const {version, 2}.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
     }
     final rawTasks = decoded['tasks'];
@@ -364,6 +376,9 @@ class BackupService {
       'timezone': task.timezone,
       'allDay': task.allDay,
       'url': task.url,
+      if (!task.scheduleReminderEnabled) 'scheduleReminderEnabled': false,
+      if (task.reminders.any((r) => r.anchor != 'scheduled'))
+        'reminderAnchors': task.reminders.map((r) => r.anchor).toList(),
       'reminderTimesJson': task.reminders.isEmpty
           ? ''
           : jsonEncode(
@@ -451,12 +466,27 @@ class BackupService {
       }
     }
     final reminders = <TaskReminder>[];
+    if (json.containsKey('scheduleReminderEnabled') &&
+        json['scheduleReminderEnabled'] is! bool) {
+      throw const BackupException('排程提醒开关格式错误');
+    }
     final rawReminders = _decodeJsonArray(json['reminderTimesJson']);
+    final anchors = json['reminderAnchors'];
+    if (anchors != null &&
+        (anchors is! List ||
+            anchors.length != rawReminders.length ||
+            anchors.any((a) => a is! String || a.isEmpty || a.length > 64))) {
+      throw const BackupException('提醒关联格式错误');
+    }
     for (var index = 0; index < rawReminders.length; index++) {
       final minutes = _parseWallTime(rawReminders[index]);
       if (minutes == null) continue;
       reminders.add(
-        TaskReminder(id: '$id:backup:$index', minuteOfDay: minutes),
+        TaskReminder(
+          id: '$id:backup:$index',
+          minuteOfDay: minutes,
+          anchor: anchors is List ? anchors[index] as String : 'scheduled',
+        ),
       );
     }
     final completed = json['completed'] == true;
@@ -535,6 +565,7 @@ class BackupService {
       purgedAt: deleted ? _parseTimeOrMillis(json['purgedAt']) : null,
       labels: labels,
       checklistItems: checklist,
+      scheduleReminderEnabled: json['scheduleReminderEnabled'] != false,
       reminders: reminders,
       url: json['url'] as String? ?? '',
     );

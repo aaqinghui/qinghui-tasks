@@ -92,6 +92,7 @@ class SyncController extends Notifier<SyncViewState> {
   late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
   bool _unknownTimeSupported = false;
+  bool _alarmFlagSupported = false;
   bool? _folderSyncSupported;
   int _sessionGeneration = 0;
   String? _sessionSource;
@@ -800,6 +801,9 @@ class SyncController extends Notifier<SyncViewState> {
       );
       _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
+      _alarmFlagSupported = snapshot.capabilities.contains(
+        'task-schedule-reminder-v1',
+      );
       _unknownTimeSupported = snapshot.capabilities.contains(
         'task-time-unknown-v1',
       );
@@ -824,6 +828,7 @@ class SyncController extends Notifier<SyncViewState> {
         _folderSyncSupported = false;
         _categoryWrites = false;
         _unknownTimeSupported = false;
+        _alarmFlagSupported = false;
         return 0;
       }
       rethrow;
@@ -872,7 +877,16 @@ class SyncController extends Notifier<SyncViewState> {
         return false;
       }
       String? reason;
-      if (!_unknownTimeSupported &&
+      final repeat = entity['repeat'];
+      final instances = repeat is Map ? repeat['instances'] : null;
+      if (!_alarmFlagSupported &&
+          (entity['scheduleReminderEnabled'] == false ||
+              instances is Map &&
+                  instances.values.any(
+                    (v) => v is Map && v.containsKey('scheduleReminderEnabled'),
+                  ))) {
+        reason = '服务器需升级才能保留排程提醒设置，相关修改已留在本机';
+      } else if (!_unknownTimeSupported &&
           (entity['completed'] == true || entity['status'] == 'completed') &&
           entity['completedAt'] == null) {
         reason = '服务器需升级才能保留未知完成时间，相关修改已留在本机';

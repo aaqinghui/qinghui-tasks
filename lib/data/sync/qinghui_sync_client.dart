@@ -81,6 +81,7 @@ class QinghuiSyncClient {
     },
     'X-Qinghui-Capabilities': [
       'project-folder-sync',
+      'task-schedule-reminder-v1',
       if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
       if (taskTimes) 'task-time-unknown-v1',
     ].join(','),

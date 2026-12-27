@@ -17,6 +17,18 @@ import (
 	"gorm.io/gorm"
 )
 
+const scheduleCapability = "task-schedule-reminder-v1"
+
+// Old planners create an alarm from every clock, including a muted one.
+// Once a workspace has saved that choice, a legacy client cannot safely pull.
+func requiresAlarmUpgrade(w http.ResponseWriter, r *http.Request, workspace store.Workspace) bool {
+	if !workspace.RequiresAlarmFlag || supportsCapability(r, scheduleCapability) {
+		return false
+	}
+	writeError(w, http.StatusUpgradeRequired, "UPGRADE_REQUIRED", "请升级清辉以保留排程提醒设置")
+	return true
+}
+
 func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	var payload syncPullRequest
 	if !decodeJSON(w, r, &payload) {
@@ -32,6 +44,9 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
+		return
+	}
+	if requiresAlarmUpgrade(w, r, workspace) {
 		return
 	}
 	var rows []store.SyncChange
@@ -131,6 +146,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	workspace, err := requestWorkspace(r)
 	if err != nil {
 		internalError(w, err)
+		return
+	}
+	if requiresAlarmUpgrade(w, r, workspace) {
 		return
 	}
 	device, err := resolveSyncDeviceID(payload.DeviceID, r.Header.Get("X-Device-Id"))
@@ -298,6 +316,33 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					return errInvalidMutation
 				}
 				object["id"] = json.RawMessage(strconvQuote(mutation.EntityID))
+				if string(object["scheduleReminderEnabled"]) == "null" {
+					return errInvalidMutation
+				}
+				var rule struct {
+					Instances map[string]map[string]json.RawMessage
+				}
+				if len(object["repeat"]) > 0 {
+					_ = json.Unmarshal(object["repeat"], &rule)
+				}
+				protected := string(object["scheduleReminderEnabled"]) == "false"
+				for _, instance := range rule.Instances {
+					if b, ok := instance["scheduleReminderEnabled"]; ok {
+						if string(b) != "false" && string(b) != "true" {
+							return errInvalidMutation
+						}
+						protected = true
+					}
+				}
+				if protected && !workspace.RequiresAlarmFlag {
+					if !supportsCapability(r, scheduleCapability) {
+						return errInvalidMutation
+					}
+					if err := tx.Model(&store.Workspace{}).Where("id = ?", workspace.ID).Update("requires_alarm_flag", true).Error; err != nil {
+						return err
+					}
+					workspace.RequiresAlarmFlag = true
+				}
 				// Backup imports distinguish an explicit unknown time from a command
 				// that asks the server to timestamp a new completion.
 				negotiated := supportsCapability(r, taskTimeCapability)
