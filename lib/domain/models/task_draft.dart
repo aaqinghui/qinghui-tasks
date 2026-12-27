@@ -25,6 +25,7 @@ class TaskDraft {
     this.kanbanColumnId = '',
     this.labels = const [],
     this.checklistItems = const [],
+    this.checkedAt = const {},
     this.reminders = const [],
     this.url = '',
     this.timezone,
@@ -49,6 +50,9 @@ class TaskDraft {
   final String kanbanColumnId;
   final List<String> labels;
   final List<TaskChecklistItem> checklistItems;
+
+  /// Unsaved user gestures, discarded on cancel. Only surviving checks commit.
+  final Map<String, DateTime> checkedAt;
   final List<TaskReminder> reminders;
   final String url;
   final String? timezone;

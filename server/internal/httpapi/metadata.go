@@ -27,6 +27,9 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	if historyCapable(r, historyCapability) {
+		payload["capabilities"] = []string{folderCapability, historyCapability, historyTextCapability}
+	}
 	writeJSON(w, http.StatusOK, payload)
 }
 

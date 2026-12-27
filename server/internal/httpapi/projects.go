@@ -21,17 +21,18 @@ import (
 )
 
 type projectWriteRequest struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	Color         *string `json:"color"`
-	Archived      *bool   `json:"archived"`
-	FolderID      *string `json:"folderId"`
-	FolderPresent bool    `json:"-"`
-	Sort          *int    `json:"sort"`
-	MutationID    string  `json:"mutationId"`
-	BaseVersion   *int64  `json:"baseVersion"`
-	UpdatedAt     int64   `json:"updatedAt"`
-	UpdatedBy     string  `json:"updatedBy"`
+	historyFollows bool
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Color          *string `json:"color"`
+	Archived       *bool   `json:"archived"`
+	FolderID       *string `json:"folderId"`
+	FolderPresent  bool    `json:"-"`
+	Sort           *int    `json:"sort"`
+	MutationID     string  `json:"mutationId"`
+	BaseVersion    *int64  `json:"baseVersion"`
+	UpdatedAt      int64   `json:"updatedAt"`
+	UpdatedBy      string  `json:"updatedBy"`
 }
 
 type projectNameSnapshot struct {
@@ -144,6 +145,7 @@ func readProjectWrite(w http.ResponseWriter, r *http.Request) (projectWriteReque
 		writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid device ID")
 		return cmd, false
 	}
+	cmd.historyFollows = r.Header.Get("X-Qinghui-Project-History") == "follow"
 	cmd.UpdatedBy = deviceID
 	return cmd, true
 }
@@ -324,6 +326,7 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 		return result, nil
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
+	oldName, oldArchive := project.Name, project.Archived
 	if missing {
 		project = store.Project{
 			WorkspaceID: workspace.ID, ID: cmd.ID, Name: cmd.Name, Color: color, FolderID: folderID,
@@ -347,6 +350,32 @@ func persistProjectName(tx *gorm.DB, workspace *store.Workspace, actor string, c
 	}
 	if err != nil {
 		return result, err
+	}
+	if !cmd.historyFollows {
+		kinds := []string{}
+		if missing {
+			kinds = append(kinds, "projectCreate")
+		} else {
+			if oldName != project.Name {
+				kinds = append(kinds, "projectName")
+			}
+			if oldArchive != project.Archived {
+				if project.Archived {
+					kinds = append(kinds, "archive")
+				} else {
+					kinds = append(kinds, "unarchive")
+				}
+			}
+		}
+		op := newID("projectOp")
+		for i, k := range kinds {
+			id := newID("event")
+			event := map[string]any{"schema": 1, "eventId": id, "operationId": op, "ordinal": i, "mutationId": cmd.MutationID, "kind": k, "actorRef": "self", "source": "unknown", "projectAfter": project.ID,
+				"resultVersion": project.Version, "occurredAtUtc": now.UnixMilli(), "committedAtUtc": now.UnixMilli(), "localDay": now.Format("2006-01-02"), "offsetMinutes": 0, "coverage": "server"}
+			if err := insertHistory(tx, workspace.ID, "fact", id, "", event, nil); err != nil {
+				return result, err
+			}
+		}
 	}
 	result.Project = projectSnapshot(project)
 	payload, err := json.Marshal(result.Project)

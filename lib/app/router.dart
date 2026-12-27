@@ -11,6 +11,7 @@ import '../features/settings/settings_options_pages.dart';
 import '../features/settings/sync_page.dart';
 import '../features/settings/s3_page.dart';
 import '../features/tasks/completed_archive_page.dart';
+import '../features/activity/activity_page.dart';
 import '../features/tasks/task_page.dart';
 import '../features/calendar/external_calendars_page.dart';
 import '../features/review/weekly_review_page.dart';
@@ -32,6 +33,7 @@ final appRouter = GoRouter(
     _settingsRoute('/trash', const TrashPage()),
     _settingsRoute('/settings/recently-deleted', const TrashOptionsPage()),
     _settingsRoute('/completed', const CompletedArchivePage()),
+    _settingsRoute('/activity', const TaskActivityPage()),
     _settingsRoute('/settings/completed', const CompletedOptionsPage()),
     _settingsRoute('/settings/calendar', const CalendarDisplaySettingsPage()),
     _settingsRoute('/settings/tabs', const MainTabsSettingsPage()),

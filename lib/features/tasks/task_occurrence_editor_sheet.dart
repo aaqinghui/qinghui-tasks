@@ -54,6 +54,7 @@ class _TaskOccurrenceEditorSheetState
   String _projectId = 'inbox';
   List<String> _labels = [];
   List<TaskChecklistItem> _checklist = [];
+  final _checkedAt = <String, DateTime>{};
   List<TaskReminder> _reminders = [];
   bool _completed = false;
   Task? _baseTask;
@@ -65,6 +66,10 @@ class _TaskOccurrenceEditorSheetState
     super.didChangeDependencies();
     if (_initialized) return;
     _initialized = true;
+    _loadSavedOccurrence();
+  }
+
+  void _loadSavedOccurrence() {
     final task = ref
         .read(taskControllerProvider)
         .tasks
@@ -190,19 +195,38 @@ class _TaskOccurrenceEditorSheetState
         for (final item in _reminders) formatWallTime(item.minuteOfDay),
       ];
     }
-    if (patch.isNotEmpty) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceOverride(widget.taskId, widget.occurrenceDate, patch);
-    }
-    if (_completed != occurrence.completed) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(
-            widget.taskId,
-            widget.occurrenceDate,
-            _completed,
-          );
+    if (patch.isNotEmpty || _completed != occurrence.completed) {
+      final repo = ref.read(taskRepositoryProvider);
+      try {
+        repo.withHistoryContext(() {
+          final latest = repo.findById(widget.taskId, includeDeleted: false);
+          if (latest == null || latest.version != task.version) {
+            throw const TaskValidationException('任务已更新，请重新打开本次日程');
+          }
+          if (patch.isNotEmpty) {
+            repo.setOccurrenceOverride(
+              widget.taskId,
+              widget.occurrenceDate,
+              patch,
+            );
+          }
+          if (_completed != occurrence.completed) {
+            repo.setOccurrenceCompleted(
+              widget.taskId,
+              widget.occurrenceDate,
+              _completed,
+            );
+          }
+        }, checkedAt: _checkedAt);
+        ref.read(taskControllerProvider.notifier).refresh();
+        showTextUndo(context, ref, repo.lastTextOperation(widget.taskId));
+      } on Exception catch (error) {
+        showQhMessage(
+          ScaffoldMessenger.of(context),
+          error is TaskValidationException ? error.message : '保存失败，请重试',
+        );
+        return;
+      }
     }
     Navigator.of(context).pop();
   }
@@ -408,6 +432,45 @@ class _TaskOccurrenceEditorSheetState
                         ),
                       ),
                       IconButton(
+                        tooltip: '本次动态',
+                        icon: const Icon(Symbols.history_rounded),
+                        onPressed: () async {
+                          final o = _occurrence;
+                          if (o == null) return;
+                          final dirty =
+                              _titleController.text != o.title ||
+                              _noteController.text != o.note ||
+                              _urlController.text != o.url ||
+                              _completed != o.completed ||
+                              _checklistChanged(o.checklistItems) ||
+                              _date != o.dueDate ||
+                              _endDate != o.endDate ||
+                              _timeMinutes != o.dueTimeMinutes ||
+                              _endTimeMinutes != o.endTimeMinutes ||
+                              _priority != o.priority ||
+                              _categoryId != o.categoryId ||
+                              _projectId != o.projectId ||
+                              !const ListEquality<String>().equals(
+                                _labels,
+                                o.labels,
+                              ) ||
+                              _remindersChanged(o.reminders);
+                          await showActivityPage(
+                            context,
+                            taskId: widget.taskId,
+                            originalDate: widget.occurrenceDate,
+                            hasDraft: dirty,
+                          );
+                          if (!mounted || dirty) return;
+                          final updated = ref
+                              .read(taskRepositoryProvider)
+                              .findById(widget.taskId);
+                          if (updated?.version != _baseTask?.version) {
+                            setState(_loadSavedOccurrence);
+                          }
+                        },
+                      ),
+                      IconButton(
                         tooltip: '关闭',
                         onPressed: () => Navigator.of(context).pop(),
                         icon: const Icon(Symbols.close_rounded),
@@ -554,6 +617,7 @@ class _TaskOccurrenceEditorSheetState
                         Checkbox(
                           value: item.completed,
                           onChanged: (value) => setState(() {
+                            _checkedAt[item.id] = DateTime.now();
                             _checklist = [
                               for (final current in _checklist)
                                 current.id == item.id

@@ -7,6 +7,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -116,8 +117,17 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	duplicates := []string{}
 	entities := []map[string]any{}
 	var conflict *syncConflict
-	err = s.writeInWorkspace(&workspace, func(tx *gorm.DB) error {
+	stage := r.Header.Get("X-Qinghui-History-Stage")
+	if stage != "" && (!historyCapable(r, historyCapability) || len(payload.Mutations) != 1 || payload.Mutations[0].History != nil) {
+		writeError(w, 400, "HISTORY_STAGE", "Expected one staged mutation")
+		return
+	}
+	err = s.writeInWorkspace(&workspace, func(base *gorm.DB) error {
 		for _, mutation := range payload.Mutations {
+			if mutation.History != nil && !historyCapable(r, historyCapability) {
+				return errInvalidMutation
+			}
+			tx := base.WithContext(context.WithValue(base.Statement.Context, historyAttached{}, mutation.History != nil || stage != ""))
 			mutation.MutationID = strings.TrimSpace(mutation.MutationID)
 			mutation.EntityID = strings.TrimSpace(mutation.EntityID)
 			// Minimum key length keeps receipts from colliding trivially; the only
@@ -158,6 +168,13 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				continue
 			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
+			}
+			if stage != "" {
+				facts, err := consumeStage(tx, workspace.ID, mutation.MutationID, stage)
+				if err != nil {
+					return err
+				}
+				mutation.History = facts
 			}
 			existing, existingErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), mutation.EntityID, true)
 			existingExists := existingErr == nil
@@ -281,6 +298,17 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			default:
 				return errInvalidMutation
 			}
+			for _, event := range mutation.History {
+				if event["taskId"] != mutation.EntityID || event["mutationId"] != mutation.MutationID {
+					return errInvalidMutation
+				}
+				if err := putHistoryEvent(tx, workspace.ID, event); err != nil {
+					return err
+				}
+				if err := bindHistoryVersion(tx, workspace.ID, historyID(event["eventId"]), task.ID, task.Version); err != nil {
+					return err
+				}
+			}
 			receipt = store.MutationReceipt{
 				MutationID: receiptID, WorkspaceID: workspace.ID, DeviceID: device, Operation: mutation.Op, EntityID: mutation.EntityID,
 				RestoreIntent: restoreIntent, Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
@@ -295,6 +323,8 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, errHistoryConflict):
+			writeError(w, http.StatusConflict, "HISTORY_CONFLICT", "History identity conflict")
 		case errors.Is(err, errVersionConflict):
 			if conflict == nil {
 				internalError(w, err)

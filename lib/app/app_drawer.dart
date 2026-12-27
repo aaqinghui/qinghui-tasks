@@ -258,6 +258,12 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
                         onTap: () => push('/completed'),
                       ),
                     _DrawerEntry(
+                      icon: Symbols.history_rounded,
+                      label: '全部动态',
+                      selected: false,
+                      onTap: () => push('/activity'),
+                    ),
+                    _DrawerEntry(
                       icon: Symbols.delete_outline_rounded,
                       label: '最近删除',
                       selected: false,

@@ -70,6 +70,7 @@ extension _QuickAddDraft on _QuickAddSheetState {
       endTimeMinutes: _endTimeMinutes,
       deadlineDate: null,
       checklistItems: List.of(_checklist),
+      checkedAt: Map.of(_checkedAt),
       reminders: reminder == null || repeatDate == null
           ? const []
           : [TaskReminder(id: const Uuid().v4(), minuteOfDay: reminder)],

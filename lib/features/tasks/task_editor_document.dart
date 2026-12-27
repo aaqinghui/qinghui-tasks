@@ -42,6 +42,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
         _EditorMoreAction.board: '移到列',
       if (_repeatKind != TaskRepeatKind.none) _EditorMoreAction.repeat: '重复例外',
       _EditorMoreAction.pin: _pinned ? '取消置顶' : '置顶任务',
+      if (task != null) _EditorMoreAction.activity: '任务动态',
       if (task != null) _EditorMoreAction.delete: destructiveLabel,
     };
     Future<void> more(_EditorMoreAction action) async {
@@ -98,6 +99,29 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
           _updateState(() {
             _pinned = !_pinned;
             _dirty = true;
+          });
+        case _EditorMoreAction.activity:
+          if (task == null) return;
+          await showActivityPage(
+            context,
+            taskId: task.id,
+            originalDate: widget.occurrenceDate,
+            hasDraft: _dirty,
+          );
+          if (!mounted || _dirty) return;
+          final latest = ref
+              .read(taskRepositoryProvider)
+              .findById(task.id, includeDeleted: false);
+          if (latest == null || latest.version == task.version) return;
+          _updateState(() {
+            _titleController.text = latest.title;
+            _noteController.text = latest.note;
+            _checklist = List.of(latest.checklistItems);
+            _openedTask = _openedTask?.copyWith(
+              title: latest.title,
+              note: latest.note,
+              checklistItems: latest.checklistItems,
+            );
           });
         case _EditorMoreAction.delete:
           if (widget.occurrenceDate != null) {
@@ -382,6 +406,7 @@ extension _TaskEditorDocument on _TaskEditorSheetState {
             Checkbox(
               value: item.completed,
               onChanged: (value) => _updateState(() {
+                _checkedAt[item.id] = DateTime.now();
                 _checklist = [
                   for (final current in _checklist)
                     current.id == item.id

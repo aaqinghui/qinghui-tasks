@@ -11,6 +11,10 @@ import '../repositories/task_repository.dart';
 import 's3_codec.dart';
 import 's3_merge.dart';
 import 's3_wire.dart';
+import 'history_bundle.dart';
+
+part 's3_history.dart';
+part 's3_history_directory.dart';
 
 typedef S3Factory = S3Objects Function(S3Config, String, String);
 typedef S3Result = ({int pulled, int pushed, int conflicts});
@@ -28,7 +32,8 @@ typedef DeviceSlot = ({
 });
 
 class _Slot {
-  _Slot(this.device, this.entities);
+  _Slot(this.device, this.entities, this.history);
+  final Json? history;
   final DeviceSlot device;
   final List<S3Entity> entities;
 }
@@ -39,7 +44,8 @@ _Slot _decode(String text, String key, S3Config c, String mine) {
     final String writer = j['writerId'], binding = j['deviceBindingId'];
     checkS3(
       j['format'] == 'qinghui.tasks.s3.sync' &&
-          j['version'] == 1 &&
+          (j['version'] == 1 && j.length == 8 ||
+              j['version'] == 2 && j.length == 9 && j['history'] is Json) &&
           j['sourceFingerprint'] is String &&
           RegExp(r'^[a-f0-9]{64}$').hasMatch(j['sourceFingerprint']) &&
           s3Uuid.hasMatch(writer) &&
@@ -49,7 +55,7 @@ _Slot _decode(String text, String key, S3Config c, String mine) {
           j['sequence'] > 0 &&
           j['writtenAt'] is int &&
           (j['writtenAt'] as int).abs() <= 8640000000000000 &&
-          j.length == 8,
+          j['entities'] is List,
     );
     final keys = <KeyId>{};
     final entities = <S3Entity>[];
@@ -60,14 +66,18 @@ _Slot _decode(String text, String key, S3Config c, String mine) {
       if (e.key.$1 == 'task') checkS3(++tasks <= 100000);
       entities.add(e);
     }
-    return _Slot((
-      writer: writer,
-      binding: binding,
-      time: j['writtenAt'] as int,
-      sequence: j['sequence'] as int,
-      mine: writer == mine,
-      source: j['sourceFingerprint'] as String,
-    ), entities);
+    return _Slot(
+      (
+        writer: writer,
+        binding: binding,
+        time: j['writtenAt'] as int,
+        sequence: j['sequence'] as int,
+        mine: writer == mine,
+        source: j['sourceFingerprint'] as String,
+      ),
+      entities,
+      j['version'] == 2 ? j['history'] as Json : null,
+    );
   } catch (_) {
     throw const S3Error('快照损坏或版本不兼容，请检查路径或升级应用');
   }
@@ -75,7 +85,15 @@ _Slot _decode(String text, String key, S3Config c, String mine) {
 
 // File-backed merges use a separate connection. Never send SQLite handles
 // across isolates or block the UI while encoding a full device snapshot.
-typedef _Frozen = ({int pulled, int pushed, int conflicts, String? body});
+typedef _Frozen = ({
+  int pulled,
+  int pushed,
+  int conflicts,
+  String? body,
+  _HistoryOutput history,
+  String historyRevision,
+  ({int epoch, int? expiry}) fence,
+});
 _Frozen _freeze(
   TaskRepository repo,
   String source,
@@ -85,8 +103,16 @@ _Frozen _freeze(
   String? legacy,
   _Slot? own,
   Set<String> initialFolders,
+  _HistoryInput history,
 ) {
   return repo.runInTransaction(() {
+    // Validate the snapshot before business merge. A remote purge inside the
+    // transaction legitimately advances the epoch for the outgoing snapshot.
+    if (!repo.validHistoryFence(history.fence) ||
+        repo.historyTextAllowed(source) != history.authorized) {
+      throw const S3Error('历史数据或授权已变化，请重新同步');
+    }
+    if (repo.heldPurges.isNotEmpty) throw const S3Error('请在删除撤销提示结束后同步');
     final result = mergeS3(
       repo,
       source,
@@ -105,12 +131,30 @@ _Frozen _freeze(
         pushed++;
       }
     }
+    final unchanged =
+        own != null &&
+        own.history != null &&
+        pushed == 0 &&
+        result.pulled == 0 &&
+        result.conflicts == 0 &&
+        previous.length == result.entities.length &&
+        history.missing.isEmpty &&
+        history.idleRevision == repo.historyReplicaRevision;
+    final output = unchanged
+        ? _HistoryOutput(own.history, {})
+        : history.merge(repo, source, writer, result.conflicts, own?.history);
     final changed =
-        own == null || pushed > 0 || previous.length != result.entities.length;
+        own == null ||
+        pushed > 0 ||
+        previous.length != result.entities.length ||
+        !unchanged &&
+            canonical(_historyWire(own.history)) !=
+                canonical(_historyWire(output.root));
     final body = changed
         ? jsonEncode({
             'format': 'qinghui.tasks.s3.sync',
-            'version': 1,
+            'version': output.root == null ? 1 : 2,
+            if (output.root != null) 'history': _historyWire(output.root),
             'sourceFingerprint': source,
             'writerId': writer,
             'deviceBindingId': binding,
@@ -127,6 +171,9 @@ _Frozen _freeze(
       pushed: pushed,
       conflicts: result.conflicts,
       body: body,
+      history: output,
+      historyRevision: repo.historyReplicaRevision,
+      fence: repo.historyFence(),
     );
   });
 }
@@ -140,6 +187,7 @@ Future<_Frozen> _background(
   String? legacy,
   _Slot? own,
   Set<String> initialFolders,
+  _HistoryInput history,
 ) => Isolate.run(() {
   final db = QhDatabase.open(path);
   try {
@@ -152,6 +200,7 @@ Future<_Frozen> _background(
       legacy,
       own,
       initialFolders,
+      history,
     );
   } finally {
     db.close();
@@ -161,8 +210,15 @@ Future<_Frozen> _background(
 /// Owns the single credential record. Atomic replacement keeps endpoints
 /// paired with the correct credentials across restarts and failed saves.
 class S3Service {
-  S3Service(this.repo, this._store, {S3Factory? factory})
-    : _factory = factory ?? ((c, a, s) => S3Wire(c, a, s));
+  S3Service(
+    this.repo,
+    this._store, {
+    S3Factory? factory,
+    this.historyReadBudget = HistoryBundle.maxTotal,
+  }) : _factory = factory ?? ((c, a, s) => S3Wire(c, a, s));
+
+  /// Soft transfer budget in encoded bytes, independent of the per-page limit.
+  final int historyReadBudget;
   static const _alias = 's3.profile.v1';
   final TaskRepository repo;
   final AgentCredentialStore _store;
@@ -173,6 +229,11 @@ class S3Service {
   int? get last => _profile['last'] as int?;
   String get _writer => _profile['writer'];
   String get _binding => _profile['binding'];
+  bool get pendingHistoryCleanup =>
+      config != null && repo.historyGcPendingFor(config!.source, _writer);
+  String? get otherCleanupWriter => config == null
+      ? null
+      : repo.otherHistoryCleanupWriter(config!.source, _writer);
   Future<S3Result>? _active;
   bool _busy = false;
   bool get busy => _busy || _active != null;
@@ -246,14 +307,52 @@ class S3Service {
         await _install(c, a, s);
       });
 
-  Future<void> _install(S3Config c, String access, String secret) async {
+  Future<_Slot?> _install(
+    S3Config c,
+    String access,
+    String secret, {
+    List<_Slot> confirmed = const [],
+  }) async {
+    final old = config;
+    final switching = old != null && old.source != c.source;
+    final saved = Map<String, dynamic>.of(
+      _profile['cleanupWriters'] as Json? ?? const {},
+    );
+    if (switching && pendingHistoryCleanup) {
+      // Only persist the device-bound identity in secure storage. Never
+      // retain another destination's key, secret, consent or scheduler state.
+      saved[old.source] = {'writer': _writer, 'binding': _binding};
+    }
+    final prior = saved[c.source];
+    _Slot? returning;
+    if (switching && prior is Json) {
+      returning = confirmed
+          .where(
+            (slot) =>
+                slot.device.source == c.source &&
+                slot.device.writer == prior['writer'] &&
+                slot.device.binding == prior['binding'] &&
+                slot.history != null &&
+                repo.historyGcPendingFor(c.source, slot.device.writer),
+          )
+          .firstOrNull;
+      if (returning != null) saved.remove(c.source);
+    }
     await _write({
-      if (c.source == config?.source) ..._profile else ..._identity(),
+      if (c.source == old?.source)
+        ..._profile
+      else if (returning != null) ...{
+        'writer': returning.device.writer,
+        'binding': returning.device.binding,
+      } else
+        ..._identity(),
+      if (saved.isNotEmpty) 'cleanupWriters': saved,
       'config': c.toJson(),
       'access': access,
       'secret': secret,
     });
     config = c;
+    return returning;
   }
 
   /// A cancelled preview returns null without activating the new location.
@@ -278,12 +377,27 @@ class S3Service {
         if (!await confirm(before.counts)) return null;
         final folders = {for (final f in repo.listProjectFolders()) f.id};
         final incoming = <S3Entity>[];
-        final after = await _preview(c, client, collect: incoming);
+        final slots = <_Slot>[];
+        final after = await _preview(
+          c,
+          client,
+          collect: incoming,
+          slots: slots,
+        );
         if (after.revision != before.revision) {
           throw const S3Error('本机或云端内容已变化，请重新确认同步位置');
         }
-        await _install(c, a, s);
-        return await _apply(c, client, incoming, null, null, folders, progress);
+        final own = await _install(c, a, s, confirmed: slots);
+        return await _apply(
+          c,
+          client,
+          incoming,
+          null,
+          own,
+          folders,
+          progress,
+          slots,
+        );
       } finally {
         client.close();
       }
@@ -294,6 +408,7 @@ class S3Service {
     S3Config c,
     S3Objects client, {
     List<S3Entity>? collect,
+    List<_Slot>? slots,
   }) async {
     final remote = <KeyId, Set<String>>{};
     final deleted = <KeyId>{};
@@ -303,6 +418,7 @@ class S3Service {
       final raw = await client.read(key);
       if (raw == null) throw const S3Error('设备列表已变化，请重新同步');
       final slot = await _parseSlot(raw, key, c, '');
+      slots?.add(slot);
       total += slot.entities.length;
       if (total > 500000) throw const S3Error('设备数据量过大，已停止同步');
       revisions.add(s3Hash(raw));
@@ -418,7 +534,9 @@ class S3Service {
       throw const S3Error('不能移除当前设备或其他路径的快照');
     }
     final key = c.slotKey(slot.writer);
-    final latest = await _read(client, key, c);
+    final raw = await client.read(key);
+    if (raw == null) throw const S3Error('设备列表已变化，请重新同步');
+    final latest = await _parseSlot(raw, key, c, _writer);
     if (latest.device != slot) throw const S3Error('设备快照已更新，请刷新后重新确认');
     final own = await _read(client, c.slotKey(_writer), c);
     final saved = {for (final e in own.entities) e.key: e};
@@ -431,7 +549,65 @@ class S3Service {
         throw const S3Error('此设备还有未合并的内容，请先同步并处理冲突');
       }
     }
+    repo.cleanHistory();
+    final revision = repo.historyReplicaRevision, fence = repo.historyFence();
+    if (latest.history != null) {
+      if (_refs(latest.history!, 'text').isNotEmpty &&
+          !repo.historyTextAllowed(c.source)) {
+        throw const S3Error('此设备包含未核对的历史文字，请先授权并同步');
+      }
+      final local = repo.historyBundle();
+      final ids = local.events.map((e) => e['eventId']).toSet();
+      final purged = {
+        for (final r in local.redactions)
+          if (r['kind'] == 'task') r['target'],
+      };
+      final cleared = {
+        for (final r in local.redactions)
+          if (r['kind'] == 'text') r['target'],
+      };
+      final pages = await _readHistory(
+        client,
+        c,
+        [latest],
+        repo.historyTextAllowed(c.source),
+        repo,
+        verifyForRemoval: (page) {
+          if (page.events.any(
+                (e) =>
+                    !ids.contains(e['eventId']) &&
+                    !purged.contains(e['taskId']),
+              ) ||
+              page.texts.any(
+                (t) =>
+                    !cleared.contains(t['id']) &&
+                    (!ids.contains(t['id']) || !repo.retainsHistoryText(t)),
+              )) {
+            throw const S3Error('此设备还有未合并的历史版本');
+          }
+        },
+      );
+      if (pages.missingText || pages.deferred.isNotEmpty) {
+        throw const S3Error('历史文字尚未核对，暂不能移除设备');
+      }
+    }
+    // Long audits can span another PUT or a local clearing operation.
+    if (await client.read(key) != raw ||
+        !repo.validHistoryFence(fence) ||
+        repo.historyReplicaRevision != revision ||
+        repo.heldPurges.isNotEmpty) {
+      throw const S3Error('设备快照已更新，请刷新后重新确认');
+    }
     await client.remove(key);
+    if (await client.read(key) != null) throw pendingUpload;
+    await _removeWriterBlocks(
+      client,
+      c,
+      slot.writer,
+      latest.history,
+      repo.pendingHistoryBlocks(c.source, slot.writer),
+    );
+    repo.finishRemovedHistoryWriter(c.source, slot.writer);
   });
   Future<void> resolve(S3Conflict conflict, S3Entity? selected) =>
       _exclusive(() async {
@@ -465,6 +641,7 @@ class S3Service {
               ? await client.read(ownKey)
               : null;
           final incoming = <S3Entity>[];
+          final slots = <_Slot>[];
           _Slot? own;
           var count = 0;
           final all = unlisted == null ? keys : [...keys, ownKey];
@@ -473,8 +650,9 @@ class S3Service {
             final slot = unlisted != null && key == ownKey
                 ? await _parseSlot(unlisted, key, c, _writer)
                 : await _read(client, key, c);
+            slots.add(slot);
             if (slot.device.mine) {
-              if (slot.device.binding != _binding) {
+              if (slot.device.binding != _binding || slot.history == null) {
                 await _write({..._profile, ..._identity()});
               } else {
                 own = slot;
@@ -492,6 +670,7 @@ class S3Service {
             own,
             initialFolders,
             progress,
+            slots,
           );
         }).whenComplete(() {
           _active = null;
@@ -508,10 +687,46 @@ class S3Service {
     _Slot? own,
     Set<String> initialFolders,
     void Function(String)? progress,
+    List<_Slot> slots,
   ) async {
+    repo.cleanHistory();
+    final authorized = repo.historyTextAllowed(c.source);
+    final revision = repo.historyReplicaRevision;
+    final receipt = repo.historyReplicaReceipt(c.source, _writer)?.split('.');
+    final verifiedWriter =
+        own != null &&
+        authorized &&
+        receipt?.last ==
+            _writerReceipt(_writer, _binding, own.history, repo.historyEpoch);
+    final idle =
+        own != null &&
+        verifiedWriter &&
+        !pendingHistoryCleanup &&
+        receipt?.first ==
+            _replicaReceipt(slots, _writer, _binding, own.history, revision);
+    final history = await _readHistory(
+      client,
+      c,
+      slots,
+      authorized,
+      repo,
+      budget: historyReadBudget,
+      ownWriter: _writer,
+      idleRevision: idle ? revision : null,
+      verifiedWriter: verifiedWriter ? _writer : null,
+      auditSequence: own?.device.sequence,
+    );
+    late final _Frozen result;
+    void checkAccess() {
+      if (!repo.validHistoryFence(result.fence) ||
+          repo.historyTextAllowed(c.source) != history.authorized) {
+        throw const S3Error('授权已更改，请重新同步');
+      }
+    }
+
     progress?.call('正在合并本地修改…');
     final path = repo.s3Location;
-    final result = path == ':memory:'
+    result = path == ':memory:'
         ? _freeze(
             repo,
             c.source,
@@ -521,6 +736,7 @@ class S3Service {
             legacy,
             own,
             initialFolders,
+            history,
           )
         : await _background(
             path,
@@ -531,11 +747,32 @@ class S3Service {
             legacy,
             own,
             initialFolders,
+            history,
           );
+    checkAccess();
+    final root = result.history.root;
+    final retained = <String>{
+      if (root != null) ..._refs(root, 'blocks'),
+      if (root != null) ..._refs(root, 'text'),
+    };
     if (result.body != null) {
+      repo.trackHistoryBlocks(c.source, _writer, {
+        ...result.history.blocks.keys,
+        if (own?.history != null) ..._refs(own!.history!, 'blocks'),
+        if (own?.history != null) ..._refs(own!.history!, 'text'),
+      });
       progress?.call('正在上传本机快照…');
       final key = c.slotKey(_writer);
       try {
+        await _writeBlocks(
+          client,
+          c,
+          _writer,
+          result.history,
+          own?.history,
+          checkAccess,
+        );
+        checkAccess();
         await client.put(key, result.body!);
       } on S3Error {
         rethrow;
@@ -544,7 +781,10 @@ class S3Service {
       }
       // A successful PUT alone does not establish that the account
       // can read its own slot. A retry reconciles the frozen rows above.
-      if (last == null || own == null) {
+      if (last == null ||
+          own == null ||
+          result.history.blocks.isNotEmpty ||
+          own.history != null) {
         progress?.call('正在核对云端快照…');
         try {
           if (await client.read(key) != result.body) throw pendingUpload;
@@ -553,7 +793,62 @@ class S3Service {
         }
       }
     }
+    final pending = repo.pendingHistoryBlocks(c.source, _writer);
+    if (pending.isNotEmpty &&
+        !history.unreadableDirectories.contains(_writer)) {
+      // Compare the live root before garbage collection, including retries
+      // after a lost PUT response. Never delete another writer's objects.
+      final current = await _read(client, c.slotKey(_writer), c);
+      if (canonical(current.history) != canonical(_historyWire(root)) ||
+          current.device.binding != _binding) {
+        throw pendingUpload;
+      }
+      for (final digest in pending) {
+        if (!retained.contains(digest)) {
+          try {
+            final path = _blockKey(c, _writer, digest);
+            await client.remove(path);
+            if (await client.read(path) != null) throw pendingUpload;
+          } catch (_) {
+            throw const S3HistoryWarning('任务已同步，远端历史分块待清理，请重试');
+          }
+        }
+        repo.confirmHistoryBlock(c.source, _writer, digest);
+      }
+    }
     await _write({..._profile, 'last': DateTime.now().millisecondsSinceEpoch});
+    if (history.missingText || history.deferred.isNotEmpty) {
+      repo.confirmHistoryReplica(c.source, _writer, '');
+    }
+    if (history.missingText) throw const S3HistoryWarning('任务已同步，部分历史原文暂时不可用');
+    if (history.deferred.isNotEmpty) {
+      throw const S3HistoryWarning('任务已同步，历史文字正在分批接收，下次同步将继续');
+    }
+    if (pendingHistoryCleanup) {
+      throw const S3HistoryWarning('任务已同步，含有效文字的旧分块待清理，请在信任该位置时开启历史文字同步');
+    }
+    if (authorized &&
+        result.conflicts == 0 &&
+        history.missing.isEmpty &&
+        history.deferred.isEmpty &&
+        repo.validHistoryFence(result.fence)) {
+      // Record the revision frozen with the payload. A concurrent foreground
+      // edit after the freeze must not be acknowledged by this upload.
+      repo.confirmHistoryReplica(
+        c.source,
+        _writer,
+        [
+          _replicaReceipt(
+            slots,
+            _writer,
+            _binding,
+            root,
+            result.historyRevision,
+          ),
+          _writerReceipt(_writer, _binding, root, result.fence.epoch),
+        ].join('.'),
+      );
+    }
     return (
       pulled: result.pulled,
       pushed: result.pushed,

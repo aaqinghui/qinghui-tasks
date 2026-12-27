@@ -170,9 +170,9 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         throw const S3Error('冲突已变化，请刷新后重试');
       }
       final here = current[k];
-      if (selected != null &&
-          (here?.digest != conflict.local?.digest ||
-              !conflict.others.any((e) => e.digest == selected.digest))) {
+      if (here?.digest != conflict.local?.digest ||
+          selected != null &&
+              !conflict.others.any((e) => e.digest == selected.digest)) {
         throw const S3Error('本地内容已变化，请重新同步后再选择');
       }
       final chosen = selected ?? here;
@@ -182,6 +182,7 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         ...conflict.others.map((e) => e.vector),
       ]);
       target[k] = S3Entity(k, chosen.payload, increment(vector, writer));
+      if (k.$1 == 'task') repo.chooseHistoryBranch(source, k.$2, chosen.digest);
       repo.recordS3Decision(source, conflict.toJson(), target[k]!.toJson());
       state.pending.remove(k);
     } else {
@@ -231,6 +232,9 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         if (candidates.length == 1) {
           target[k] = candidates.single;
           if (old != null) {
+            if (k.$1 == 'task') {
+              repo.chooseHistoryBranch(source, k.$2, candidates.single.digest);
+            }
             repo.recordS3Decision(
               source,
               old.toJson(),

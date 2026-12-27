@@ -21,6 +21,10 @@ extension _TaskSyncEntityRows on TaskRepository {
           : existing.version;
       final purgeKnown = entity.containsKey('purgedAt');
       final remotePurged = _parseServerTime(entity['purgedAt']);
+      if (remotePurged != null) {
+        _purgeHistory(id);
+        _sweepHistoryBlobs();
+      }
       final purgedAt = existing.dirty
           ? existing.purgedAt ?? remotePurged
           : purgeKnown
@@ -307,6 +311,10 @@ extension _TaskSyncEntityRows on TaskRepository {
         ..._taskParameters(task).sublist(23),
       ],
     );
+    if (task.purged && entity['purgedAt'] != null) {
+      _purgeHistory(id);
+      _sweepHistoryBlobs();
+    }
     final changedOccurrences = _changedOccurrenceDates(existing, task);
     for (final date in changedOccurrences) {
       _bumpOccurrenceRevision(task.id, date);

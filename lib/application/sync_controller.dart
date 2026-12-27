@@ -88,6 +88,8 @@ class SyncController extends Notifier<SyncViewState> {
   late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
   bool? _folderSyncSupported;
+  bool _historyEnabled = false;
+  bool _historyTextEnabled = false;
   int _sessionGeneration = 0;
   Future<void>? _activeSync;
   Future<void>? _restoreFuture;
@@ -365,6 +367,20 @@ class SyncController extends Notifier<SyncViewState> {
       _ensureSession(generation);
       final metadataSecondPull = await _pullMetadata(token, generation);
       _ensureSession(generation);
+      // Committed task pages remain authoritative even if history fails.
+      _refreshCommittedPages(generation);
+      if (_historyEnabled) {
+        await _client.exchangeHistory(
+          _repository,
+          serverUrl: state.serverUrl,
+          token: token,
+          deviceId: state.deviceId,
+          target: historyHttpTarget(state.serverUrl, state.workspaceId),
+          allowText: _historyTextEnabled,
+          checkSession: () => _ensureSessionForToken(token, generation),
+        );
+        _ensureSessionForToken(token, generation);
+      }
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
@@ -380,7 +396,8 @@ class SyncController extends Notifier<SyncViewState> {
             '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}'
             '${hierarchy.deferred == 0 ? '' : '，${hierarchy.deferred} 项清单或文件夹修改待重试'}'
             '${conflicts.isEmpty ? '' : '，${conflicts.length} 项冲突待处理'}'
-            '${_folderSyncSupported != true && _repository.hasPendingPlacement ? '。服务器版本不支持文件夹同步，文件夹仅保存在本机' : ''}',
+            '${_folderSyncSupported != true && _repository.hasPendingPlacement ? '。服务器版本不支持文件夹同步，文件夹仅保存在本机' : ''}'
+            '${!_historyEnabled && _repository.activities(limit: 1).isNotEmpty ? '。服务器未支持任务动态，历史尚未同步' : ''}',
         error:
             conflicts.any(
               (c) =>
@@ -408,6 +425,7 @@ class SyncController extends Notifier<SyncViewState> {
       );
     } on SyncApiException catch (error) {
       if (!_isCurrentSession(generation)) return;
+      _refreshCommittedPages(generation);
       _repository.recordSyncError(error.message);
       final clearSession = error.statusCode == 401;
       if (clearSession) _sessionGeneration++;
@@ -423,6 +441,7 @@ class SyncController extends Notifier<SyncViewState> {
       }
     } on Exception catch (error) {
       if (!_isCurrentSession(generation)) return;
+      _refreshCommittedPages(generation);
       _repository.recordSyncError(error.toString());
       state = state.copyWith(
         syncing: false,
@@ -430,6 +449,12 @@ class SyncController extends Notifier<SyncViewState> {
         syncState: _repository.readSyncState(),
       );
     }
+  }
+
+  void _refreshCommittedPages(int generation) {
+    if (!ref.mounted || !_isCurrentSession(generation)) return;
+    ref.read(taskControllerProvider.notifier).refresh();
+    ref.read(organizerControllerProvider.notifier).refresh();
   }
 
   bool _isCurrentSession(int generation) => generation == _sessionGeneration;
@@ -523,6 +548,8 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   Future<int> _pullMetadata(String token, int generation) async {
+    _historyEnabled = false;
+    _historyTextEnabled = false;
     try {
       final snapshot = await _client.fetchMetadata(
         serverUrl: state.serverUrl,
@@ -532,6 +559,10 @@ class SyncController extends Notifier<SyncViewState> {
       _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
       _folderSyncSupported = snapshot.supportsFolders;
+      _historyEnabled = snapshot.capabilities.contains('task-history-v1');
+      _historyTextEnabled = snapshot.capabilities.contains(
+        'task-history-text-v1',
+      );
       _repository.applyRemoteMetadata(snapshot.raw);
       var count = 0;
       for (final key in const [
@@ -561,15 +592,25 @@ class SyncController extends Notifier<SyncViewState> {
     var duplicates = 0;
     var rejected = 0;
     final rejections = <String>[];
+    final deferred = <String>{};
     for (var batch = 0; batch < 50; batch++) {
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
-      final pending = _repository.pendingMutations();
+      final pending = _repository
+          .deliverableMutations()
+          .where((r) => !deferred.contains(r['entity_id']))
+          .toList();
       if (pending.isEmpty) break;
       final chunk = pending
           .take(QhControlPolicy.syncPushBatch)
           .toList(growable: false);
-      final counts = await _pushTaskBatch(token, generation, chunk, rejections);
+      final counts = await _pushTaskBatch(
+        token,
+        generation,
+        chunk,
+        rejections,
+        deferred,
+      );
       accepted += counts.accepted;
       duplicates += counts.duplicates;
       rejected += counts.rejected;
@@ -587,7 +628,9 @@ class SyncController extends Notifier<SyncViewState> {
     int generation,
     List<Map<String, Object?>> batch,
     List<String> rejections,
+    Set<String> deferred,
   ) async {
+    batch = batch.where((r) => !deferred.contains(r['entity_id'])).toList();
     if (batch.isEmpty) return const _PushCounts();
     _ensureSession(generation);
     _ensureSessionForToken(token, generation);
@@ -598,7 +641,7 @@ class SyncController extends Notifier<SyncViewState> {
         token: token,
         deviceId: state.deviceId,
         baseRevision: current.lastRevision,
-        mutations: batch,
+        mutations: _historyEnabled ? _repository.attachHistory(batch) : batch,
       );
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
@@ -620,7 +663,7 @@ class SyncController extends Notifier<SyncViewState> {
       final permanent =
           error.code == 'TASK_PURGED' ||
           const {400, 404, 422}.contains(error.statusCode);
-      if (!permanent) rethrow;
+      if (!permanent && error.statusCode != 413) rethrow;
       if (batch.length > 1) {
         final middle = batch.length ~/ 2;
         final left = await _pushTaskBatch(
@@ -628,6 +671,7 @@ class SyncController extends Notifier<SyncViewState> {
           generation,
           batch.sublist(0, middle),
           rejections,
+          deferred,
         );
         _ensureSession(generation);
         _ensureSessionForToken(token, generation);
@@ -636,6 +680,7 @@ class SyncController extends Notifier<SyncViewState> {
           generation,
           batch.sublist(middle),
           rejections,
+          deferred,
         );
         return _PushCounts(
           accepted: left.accepted + right.accepted,
@@ -643,6 +688,14 @@ class SyncController extends Notifier<SyncViewState> {
           rejected: left.rejected + right.rejected,
           conflicts: left.conflicts + right.conflicts,
         );
+      }
+      if (error.statusCode == 413 ||
+          (_historyEnabled && error.statusCode == 400)) {
+        // Keep the durable intent, including subsequent changes for this task.
+        // Other entities and redactions must still advance in the same round.
+        deferred.add(batch.single['entity_id'] as String);
+        rejections.add('有任务暂未同步，修改已保留。请检查内容大小及字段格式');
+        return const _PushCounts(rejected: 1);
       }
       final row = batch.single;
       final mutationId = row['mutation_id'] as String;

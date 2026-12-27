@@ -413,6 +413,9 @@ func (s *Server) createTaskTx(
 }
 
 func (s *Server) recordTaskChange(tx *gorm.DB, workspace *store.Workspace, task store.Task, operation, actorID, deviceID string) error {
+	if err := captureDirectHistory(tx, workspace.ID, task); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(taskMap(task))
 	if err != nil {
 		return err

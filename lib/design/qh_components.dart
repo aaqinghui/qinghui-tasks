@@ -527,6 +527,10 @@ class QhSegmented extends StatelessWidget {
   }
 }
 
+// A newer command must supersede a text undo, even when consecutive
+// completion messages normally queue to keep each completion actionable.
+final _pendingTextUndo = Expando<bool>();
+
 void showQhMessage(
   ScaffoldMessengerState messenger,
   String message, {
@@ -534,8 +538,12 @@ void showQhMessage(
   VoidCallback? onAction,
   Duration duration = const Duration(seconds: 4),
   bool replaceCurrent = true,
+  bool textUndo = false,
 }) {
-  if (replaceCurrent) messenger.hideCurrentSnackBar();
+  if (replaceCurrent || _pendingTextUndo[messenger] == true) {
+    messenger.hideCurrentSnackBar();
+  }
+  _pendingTextUndo[messenger] = textUndo;
   messenger.showSnackBar(
     SnackBar(
       content: Text(message),

@@ -51,10 +51,17 @@ extension _TaskTrash on TaskRepository {
 
   Task _implPurgeFromTrash(String id) {
     final task = _requireTask(id);
-    return _saveTask(
-      task.copyWith(purgedAt: _clock().toUtc(), updatedAt: _clock().toUtc()),
-      operation: 'delete',
-    );
+    // This API has no undo token. Only purgeTasksFromTrash returns the
+    // guarded rows used by the interactive trash snackbar.
+    return _database.transaction(() {
+      final saved = _saveTask(
+        task.copyWith(purgedAt: _clock().toUtc(), updatedAt: _clock().toUtc()),
+        operation: 'delete',
+      );
+      _purgeHistory(id);
+      _sweepHistoryBlobs();
+      return saved;
+    });
   }
 
   List<Task> _implPurgeTasksFromTrash(Iterable<String> ids) {
@@ -85,7 +92,9 @@ extension _TaskTrash on TaskRepository {
   void _implRestorePurgedTasks(List<Task> rows) {
     if (rows.isEmpty) return;
     _database.transaction(() {
+      final held = heldPurges;
       for (final row in rows.reversed) {
+        if (!held.contains(row.id)) continue;
         final current = findById(row.id);
         if (current == null ||
             current.purgedAt == null ||
@@ -94,6 +103,19 @@ extension _TaskTrash on TaskRepository {
             current.deletedAt != row.deletedAt) {
           continue;
         }
+        // The held mutation has never been sent. Publish a soft delete at
+        // the same version so a later undo cannot lose server history.
+        _db.execute(
+          """UPDATE sync_outbox SET payload=? WHERE rowid=(
+          SELECT rowid FROM sync_outbox WHERE entity_type='task' AND entity_id=?
+          AND state='pending' AND operation='delete' ORDER BY rowid DESC LIMIT 1)""",
+          [
+            jsonEncode({
+              'deletedAt': current.deletedAt!.toUtc().toIso8601String(),
+            }),
+            current.id,
+          ],
+        );
         _saveTask(
           current.copyWith(purgedAt: null, updatedAt: _clock().toUtc()),
           operation: 'delete',
@@ -114,7 +136,13 @@ extension _TaskTrash on TaskRepository {
               task.deletedAt!.toUtc().isBefore(cutoff),
         )
         .toList(growable: false);
-    purgeTasksFromTrash(expired.map((task) => task.id));
+    _database.transaction(() {
+      final purged = purgeTasksFromTrash(expired.map((task) => task.id));
+      for (final task in purged) {
+        _purgeHistory(task.id);
+      }
+      if (purged.isNotEmpty) _sweepHistoryBlobs();
+    });
     return expired.length;
   }
 }

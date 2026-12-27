@@ -49,6 +49,9 @@ func New(db *gorm.DB, cfg config.Config, manager *external.Manager) http.Handler
 	mux.Handle("POST /v1/auth/change-password", server.authenticate(http.HandlerFunc(server.changePassword)))
 	mux.Handle("GET /v1/me", server.authenticate(http.HandlerFunc(server.me)))
 	mux.Handle("GET /v1/metadata", server.authenticate(http.HandlerFunc(server.metadata)))
+	mux.Handle("POST /v1/history/push", server.authenticate(http.HandlerFunc(server.pushHistory)))
+	mux.Handle("POST /v1/history/stage", server.authenticate(http.HandlerFunc(server.stageHistory)))
+	mux.Handle("POST /v1/history/pull", server.authenticate(http.HandlerFunc(server.pullHistory)))
 	mux.Handle("POST /v1/projects", server.authenticate(http.HandlerFunc(server.writeProject)))
 	mux.Handle("PATCH /v1/projects/{id}", server.authenticate(http.HandlerFunc(server.writeProject)))
 	mux.Handle("GET /v1/organizer/changes", server.authenticate(http.HandlerFunc(server.organizerChanges)))
@@ -372,6 +375,11 @@ func decodeRawJSON(w http.ResponseWriter, r *http.Request) (json.RawMessage, boo
 	body := http.MaxBytesReader(w, r.Body, 4<<20)
 	defer body.Close()
 	raw, err := io.ReadAll(body)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) && r.URL.Path == "/v1/sync/push" {
+		writeError(w, http.StatusRequestEntityTooLarge, "REQUEST_TOO_LARGE", "Task request exceeds 4 MiB")
+		return nil, false
+	}
 	if err != nil || len(raw) == 0 || !json.Valid(raw) {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "Request validation failed")
 		return nil, false

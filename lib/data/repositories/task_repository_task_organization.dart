@@ -9,11 +9,13 @@ class TaskOrganizationUndo {
     required this.taskId,
     required this.before,
     required this.afterOrganizationSignature,
+    this.recordSort = true,
   });
 
   final String taskId;
   final Task before;
   final String afterOrganizationSignature;
+  final bool recordSort;
 }
 
 class _UndoGuardFailure implements Exception {
@@ -224,7 +226,10 @@ extension _TaskTaskOrganization on TaskRepository {
         resolved.add((entry, current));
       }
       for (final (entry, current) in resolved.reversed) {
-        _saveTask(_restoreOrganization(current, entry.before));
+        _saveTask(
+          _restoreOrganization(current, entry.before),
+          recordSort: entry.recordSort,
+        );
       }
       return resolved.length;
     });
@@ -514,11 +519,13 @@ extension _TaskTaskOrganization on TaskRepository {
         final before = beforeById[change.task.id] ?? change.task;
         final updated = _saveTask(
           change.task.copyWith(sortOrder: change.order),
+          recordSort: change.task.id == taskId,
         );
         undo.add(
           TaskOrganizationUndo(
             taskId: updated.id,
             before: before,
+            recordSort: updated.id == taskId,
             afterOrganizationSignature: _organizationSignature(updated),
           ),
         );

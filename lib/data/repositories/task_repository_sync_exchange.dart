@@ -37,6 +37,7 @@ extension _TaskSyncExchange on TaskRepository {
         final rawVersion = entity['version'] ?? change['entityVersion'];
         final remoteVersion = rawVersion is num ? rawVersion.toInt() : 0;
         if (remoteVersion <= 0) continue;
+        _noteRemoteEntity('task', entityId);
         entity['version'] = remoteVersion;
         if (change['operation'] == 'delete' && entity['deletedAt'] is! String) {
           entity['deletedAt'] = _clock().toUtc().toIso8601String();
@@ -223,6 +224,7 @@ extension _TaskSyncExchange on TaskRepository {
         final entity = entities[index];
         final mutationId = mutation['mutation_id'] as String? ?? '';
         final entityId = mutation['entity_id'] as String? ?? '';
+        _noteRemoteEntity('task', entityId);
         final operation = mutation['operation'] as String? ?? 'upsert';
         final baseVersion = mutation['base_version'] as int? ?? 0;
         if (mutationId.isNotEmpty) {

@@ -3,6 +3,8 @@
 // The real HTTP path runs separately in tool/sync_smoke.dart.
 import 'dart:async';
 import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,9 +23,11 @@ import 'package:qinghui_tasks/platform/agent_credentials.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSyncClient extends QinghuiSyncClient {
-  _FakeSyncClient({this.rejectTitle = ''});
+  _FakeSyncClient({this.rejectTitle = '', super.client});
+  bool history = false;
 
   final String rejectTitle;
+  int rejectionStatus = 422;
   void Function()? onPull;
   Completer<void>? loginGate;
   Completer<void>? loginStarted;
@@ -93,10 +97,12 @@ class _FakeSyncClient extends QinghuiSyncClient {
     required String token,
     required String deviceId,
   }) async {
-    return const SyncMetadataSnapshot(
+    return SyncMetadataSnapshot(
       revision: 0,
       categoryWrites: false,
-      raw: {},
+      raw: {
+        if (history) 'capabilities': ['task-history-v1'],
+      },
     );
   }
 
@@ -116,7 +122,7 @@ class _FakeSyncClient extends QinghuiSyncClient {
       final title = entity['title'] as String? ?? '';
       pushedTitles.add(title);
       if (rejectTitle.isNotEmpty && title == rejectTitle) {
-        throw const SyncApiException('服务器拒绝了这条修改', statusCode: 422);
+        throw SyncApiException('服务器拒绝了这条修改', statusCode: rejectionStatus);
       }
       final base = mutation['base_version'] as int? ?? 0;
       accepted.add(mutation['mutation_id'] as String);
@@ -298,6 +304,91 @@ Future<ProviderContainer> _container(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final code in [400, 413]) {
+    test(
+      '06 isolate an invalid entity $code without losing pending work or blocking cleanup',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final db = QhDatabase.inMemory();
+        addTearDown(db.close);
+        var cleared = false;
+        final client = _FakeSyncClient(
+          rejectTitle: '超限',
+          client: MockClient((req) async {
+            final data = jsonDecode(req.body) as Map;
+            if (req.url.path.endsWith('pull')) {
+              return http.Response(
+                '{"events":[],"texts":[],"redactions":[],"cursor":0,"hasMore":false,"version":1}',
+                200,
+              );
+            }
+            if (data.containsKey('redactions')) cleared = true;
+            return http.Response(
+              jsonEncode({'accepted': (data.values.first as List).length}),
+              200,
+            );
+          }),
+        )..rejectionStatus = code;
+        final c = await _container(
+          client,
+          db,
+          await SharedPreferences.getInstance(),
+        );
+        client.history = true;
+        final r = c.read(taskRepositoryProvider);
+        final bad = r.createTask(const TaskDraft(title: '超限'));
+        r.saveTask(bad.copyWith(title: '同一任务后续修改'));
+        final good = r.createTask(const TaskDraft(title: '正常'));
+        r.cleanHistory(clearText: true);
+        await c.read(syncControllerProvider.notifier).syncNow();
+        expect(r.pendingMutations().map((e) => e['entity_id']).toList(), [
+          bad.id,
+          bad.id,
+        ]);
+        expect(r.findById(good.id)!.dirty, isFalse);
+        expect(r.findById(bad.id)!.dirty, isTrue);
+        expect(cleared, isTrue);
+        expect(c.read(syncControllerProvider).error, isNotEmpty);
+        await c.read(syncControllerProvider.notifier).syncNow();
+        expect(r.pendingMutations(), hasLength(2));
+      },
+    );
+  }
+  test(
+    '01 real SyncController refreshes committed pages when history returns HTTP 500',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      var calls = 0;
+      final client = _FakeSyncClient(
+        client: MockClient((r) async {
+          expect(r.url.path, '/v1/history/pull');
+          calls++;
+          return http.Response('{"error":{"message":"offline"}}', 500);
+        }),
+      );
+      final container = await _container(
+        client,
+        db,
+        await SharedPreferences.getInstance(),
+      );
+      final store = container.read(taskControllerProvider.notifier);
+      final t = store.createTask(const TaskDraft(title: '甲', note: '原稿'));
+      await container.read(syncControllerProvider.notifier).syncNow();
+      client.history = true;
+      client.onPull = () => db.raw.execute(
+        'UPDATE tasks SET note=?, version=version+1 WHERE id=?',
+        ['另一端的新稿', t.id],
+      );
+      await container.read(syncControllerProvider.notifier).syncNow();
+      expect(calls, 1);
+      expect(
+        container.read(taskControllerProvider).tasks.single.note,
+        '另一端的新稿',
+      );
+    },
+  );
 
   Future<(TaskRepository, _FolderClient, ProviderContainer)>
   setupFolders() async {
@@ -310,6 +401,37 @@ void main() {
     return (TaskRepository(db), client, container);
   }
 
+  testWidgets('历史记录与存储会在清理前确认，取消后旧文仍可用', (tester) async {
+    final (repo, _, container) = await setupFolders();
+    final task = repo.createTask(const TaskDraft(title: '布展', note: '原稿'));
+    repo.saveTask(task.copyWith(note: '改稿'));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: QhTheme.light(), home: const SyncPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final entry = find.text('历史记录与存储');
+    await tester.scrollUntilVisible(entry, 150);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('30 天'), findsOneWidget);
+    await tester.tap(find.text('清理历史文字'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(
+      repo.activities(taskId: task.id, includeText: true).first.before,
+      '原稿',
+    );
+    await tester.tap(find.text('清理历史文字'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认清理'));
+    await tester.pumpAndSettle();
+    expect(repo.activities(taskId: task.id).first.expired, isTrue);
+    expect(repo.findById(task.id)!.note, '改稿');
+  });
   test(
     'lost legacy create receipt replays after a server upgrade without losing the move',
     () async {

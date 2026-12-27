@@ -367,6 +367,7 @@ extension _TaskSyncOutbox on TaskRepository {
         );
         if (rows.isNotEmpty) {
           final projectId = rows.single['project_id'] as String;
+          _noteRemoteEntity('project', projectId);
           final pending = _db.select(
             "SELECT 1 FROM project_outbox WHERE project_id = ? "
             "AND state IN ('pending', 'conflict') LIMIT 1",

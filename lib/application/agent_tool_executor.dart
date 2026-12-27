@@ -3,6 +3,7 @@
 // operation ledger plus task outbox in one transaction. External calendar
 // reads stay read-only and never enter task tables or sync logs.
 import 'dart:convert';
+import 'package:uuid/uuid.dart';
 
 import '../data/repositories/external_calendar_repository.dart';
 import '../data/repositories/task_repository.dart';

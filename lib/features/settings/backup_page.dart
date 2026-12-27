@@ -19,6 +19,8 @@ class BackupPage extends ConsumerStatefulWidget {
 
 class _BackupPageState extends ConsumerState<BackupPage> {
   bool _working = false;
+  bool _history = true;
+  bool _text = false;
   String _message = '';
   bool _error = false;
 
@@ -31,7 +33,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     });
     try {
       final service = BackupService(ref.read(taskRepositoryProvider));
-      final json = service.exportJson();
+      final json = service.exportJson(
+        includeHistory: _history,
+        includeHistoryText: _history && _text,
+      );
       final now = DateTime.now();
       final name =
           'qinghui-tasks-${now.year}'
@@ -83,6 +88,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           title: const Text('导入个人备份？'),
           content: Text(
             '文件包含 ${preview.tasks.length} 个任务。'
+            '${preview.history == null ? '' : '含 ${preview.history!.events.length} 条动态和 ${preview.history!.texts.length} 份历史文字。'}'
             '已有相同 ID 的任务会跳过，新任务会在本机排队等待同步。',
           ),
           actions: [
@@ -169,6 +175,26 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     ),
                   ),
                   const SizedBox(height: QhSpacing.md),
+                  SwitchListTile(
+                    title: const Text('包含操作记录'),
+                    subtitle: Text(_history ? '需使用支持动态的版本导入' : '兼容旧版本'),
+                    value: _history,
+                    onChanged: _working
+                        ? null
+                        : (v) => setState(() {
+                            _history = v;
+                            _text = false;
+                          }),
+                  ),
+                  if (_history)
+                    SwitchListTile(
+                      title: const Text('包含历史文字'),
+                      subtitle: const Text('备份可能包含你已删改的内容'),
+                      value: _text,
+                      onChanged: _working
+                          ? null
+                          : (v) => setState(() => _text = v),
+                    ),
                   FilledButton.icon(
                     onPressed: _working ? null : _export,
                     icon: const Icon(Symbols.file_upload_rounded, size: 19),

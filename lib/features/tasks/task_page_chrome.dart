@@ -39,6 +39,15 @@ class _TaskOverflowMenu extends StatelessWidget {
     return MenuAnchor(
       alignmentOffset: const Offset(0, 4),
       menuChildren: [
+        if (location.view == TaskView.project && !searchOpen)
+          MenuItemButton(
+            onPressed: () => showActivityPage(
+              context,
+              projectId: location.projectId ?? 'inbox',
+            ),
+            leadingIcon: const Icon(Symbols.history_rounded),
+            child: const Text('清单动态'),
+          ),
         if (showReview)
           MenuItemButton(
             onPressed: onWeeklyReview,

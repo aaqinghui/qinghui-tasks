@@ -2,6 +2,7 @@
 // Clients only own their own device slot. Mutations during I/O stay local until
 // a subsequent upload, and failed transfers never roll back committed edits.
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,9 @@ class Bucket implements S3Objects {
   int writes = 0;
   bool fail = false;
   bool loseResponse = false;
+  bool failDelete = false;
+  void Function(String key)? afterPut;
+  void Function(String key)? beforeRead;
   String? readOverride;
   int slotReads = 0;
   void Function()? onList;
@@ -45,6 +49,7 @@ class Bucket implements S3Objects {
 
   @override
   Future<String?> read(String key) async {
+    beforeRead?.call(key);
     if (key.startsWith(config.prefix)) {
       slotReads++;
       if (readOverride != null) return readOverride;
@@ -57,12 +62,14 @@ class Bucket implements S3Objects {
     onPut?.call();
     if (fail) throw const S3Error('连接失败');
     objects[key] = data;
+    afterPut?.call(key);
     writes++;
     if (loseResponse) throw const SocketException('response lost');
   }
 
   @override
   Future<void> remove(String key) async {
+    if (failDelete) throw const S3Error('模拟删除失败');
     objects.remove(key);
   }
 
@@ -99,6 +106,339 @@ void main() {
       await s.save(config, 'access', 'secret');
     }
   });
+  test(
+    '07 clearing while private chunk PUT is pending must not publish that root',
+    () async {
+      a.allowHistoryText(config.source, true);
+      a.createTask(const TaskDraft(title: '敏感文字'));
+      var cleared = false;
+      bucket.afterPut = (key) {
+        if (!cleared && key.contains('/blocks/')) {
+          cleared = true;
+          a.cleanHistory(clearText: true);
+        }
+      };
+      await expectLater(first.sync(), throwsA(isA<S3Error>()));
+      expect(await bucket.list(), isEmpty);
+      await first.sync();
+      expect(bucket.objects.keys.where((k) => k.contains('/blocks/')), isEmpty);
+    },
+  );
+  test(
+    '05 modified local S3 choice requires a fresh conflict and preserves its ancestors',
+    () async {
+      for (final r in [a, b]) {
+        r.allowHistoryText(config.source, true);
+      }
+      final t = a.createTask(const TaskDraft(title: '初始', note: '共同'));
+      await first.sync();
+      await second.sync();
+      a.saveTask(a.findById(t.id)!.copyWith(note: 'A'));
+      b.saveTask(b.findById(t.id)!.copyWith(note: 'B'));
+      await first.sync();
+      await second.sync();
+      final stale = second.conflicts.single;
+      b.saveTask(b.findById(t.id)!.copyWith(note: 'B2'));
+      await expectLater(second.resolve(stale, null), throwsA(isA<S3Error>()));
+      await second.sync();
+      await second.resolve(second.conflicts.single, null);
+      await second.sync();
+      await first.sync();
+      expect(b.activities(kinds: {'create'}).single.data['superseded'], isNull);
+      expect(
+        b.historyBundle().events.where((e) => e['kind'] == 'note'),
+        hasLength(2),
+      );
+      final latest = b
+          .activities(kinds: {'note'}, includeText: true)
+          .firstWhere((e) => e.after == 'B2');
+      expect(b.previewHistory(latest.id).target, 'B');
+    },
+  );
+  test(
+    '07 pending purge invalidates a live S3 upload before root publication',
+    () async {
+      a.allowHistoryText(config.source, true);
+      final t = a.createTask(const TaskDraft(title: '旧文'));
+      a.moveToTrash(t.id);
+      List<Task> undo = [];
+      bucket.afterPut = (k) {
+        if (k.contains('/blocks/') && undo.isEmpty) {
+          undo = a.purgeTasksFromTrash([t.id]);
+        }
+      };
+      await expectLater(first.sync(), throwsA(isA<S3Error>()));
+      expect(await bucket.list(), isEmpty);
+      bucket.afterPut = null;
+      a.restorePurgedTasks(undo);
+      await first.sync();
+      expect(a.activities(taskId: t.id), isNotEmpty);
+    },
+  );
+  test(
+    '09 a peer that opted out removes its own stale blocks on explicit remote clear',
+    () async {
+      for (final r in [a, b]) {
+        r.allowHistoryText(config.source, true);
+      }
+      a.createTask(const TaskDraft(title: '私有内容'));
+      await first.sync();
+      await second.sync();
+      final old = bucket.objects.keys
+          .where((k) => k.contains('/blocks/'))
+          .toSet();
+      expect(old.length, greaterThanOrEqualTo(2));
+      b.allowHistoryText(config.source, false);
+      a.cleanHistory(clearText: true);
+      await first.sync();
+      await second.sync();
+      expect(bucket.objects.keys.toSet().intersection(old), isEmpty);
+      expect(b.historyTextAllowed(config.source), isFalse);
+    },
+  );
+  test(
+    '10 one unavailable text page does not block unrelated new versions',
+    () async {
+      for (final r in [a, b]) {
+        r.allowHistoryText(config.source, true);
+      }
+      a.createTask(const TaskDraft(title: '缺块任务'));
+      await first.sync();
+      final missing = bucket.objects.keys.firstWhere(
+        (k) => k.contains('/blocks/'),
+      );
+      bucket.objects.remove(missing);
+      final t = b.createTask(const TaskDraft(title: '第二任务', note: '需同步的旧稿'));
+      b.saveTask(t.copyWith(note: '第二稿'));
+      await expectLater(second.sync(), throwsA(isA<S3HistoryWarning>()));
+      await expectLater(first.sync(), throwsA(isA<S3HistoryWarning>()));
+      expect(
+        a
+            .activities(taskId: t.id, kinds: {'note'}, includeText: true)
+            .single
+            .before,
+        '需同步的旧稿',
+      );
+    },
+  );
+  for (final local in [true, false]) {
+    test(
+      '05 verified legacy no-history candidate remains selectable: local=$local',
+      () async {
+        final t = a.createTask(const TaskDraft(title: '相同基线', note: '旧值'));
+        await first.sync();
+        await second.sync();
+        final firstKey = config.slotKey(
+          (await first.devices()).singleWhere((e) => e.mine).writer,
+        );
+        b.saveTask(b.findById(t.id)!.copyWith(note: '本地改稿'));
+        a.saveTask(a.findById(t.id)!.copyWith(note: '无历史远端'));
+        await first.sync();
+        final slot =
+            jsonDecode(bucket.objects[firstKey]!) as Map<String, dynamic>;
+        slot.remove('history');
+        slot['version'] = 1;
+        bucket.objects[firstKey] = jsonEncode(slot);
+        await second.sync();
+        final choice = second.conflicts.single;
+        await second.resolve(choice, local ? null : choice.others.single);
+        await second.sync();
+        expect(second.conflicts, isEmpty);
+        expect(b.findById(t.id)!.note, local ? '本地改稿' : '无历史远端');
+        expect(
+          b.activities(kinds: {'create'}).single.data['superseded'],
+          isNull,
+        );
+      },
+    );
+  }
+  test(
+    '09 local expiry while consent is off preserves another live cloud version',
+    () async {
+      var now = DateTime.utc(2026, 1, 1);
+      final db = QhDatabase.inMemory();
+      addTearDown(db.close);
+      final r = TaskRepository(db, clock: () => now);
+      final writer = device(r);
+      await writer.save(config, 'access', 'secret');
+      r.allowHistoryText(config.source, true);
+      r.createTask(const TaskDraft(title: 'X'));
+      now = now.add(const Duration(days: 10));
+      final t = r.createTask(const TaskDraft(title: 'Y', note: '应保留的旧稿'));
+      r.saveTask(t.copyWith(note: '当前内容'));
+      await writer.sync();
+      r.allowHistoryText(config.source, false);
+      now = now.add(const Duration(days: 21));
+      await writer.sync();
+      final dest = QhDatabase.inMemory();
+      addTearDown(dest.close);
+      final receiver = TaskRepository(dest, clock: () => now);
+      final endpoint = device(receiver);
+      await endpoint.save(config, 'access', 'secret');
+      receiver.allowHistoryText(config.source, true);
+      await endpoint.sync();
+      expect(
+        receiver
+            .activities(taskId: t.id, kinds: {'note'}, includeText: true)
+            .single
+            .before,
+        '应保留的旧稿',
+      );
+    },
+  );
+  test(
+    '10 bounded receiver resumes at unverified pages across reopen',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('qh-budget-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/replica.db';
+      final profile = MemoryAgentCredentialStore();
+      final random = math.Random(377);
+      String randomText() =>
+          base64Encode(List.generate(49152, (_) => random.nextInt(256)));
+      final ids = <String>[], values = <String>[];
+      for (final r in [a, b]) {
+        r.allowHistoryText(config.source, true);
+        final old = randomText();
+        final t = r.createTask(TaskDraft(title: '样本${ids.length}', note: old));
+        r.saveTask(t.copyWith(note: '新稿'));
+        ids.add(t.id);
+        values.add(old);
+      }
+      await first.sync();
+      await second.sync();
+      final reads = <String>[];
+      bucket.beforeRead = (key) {
+        if (key.contains('/blocks/')) reads.add(key);
+      };
+      for (var i = 0; i < 3; i++) {
+        final db = QhDatabase.open(path);
+        try {
+          final r = TaskRepository(db);
+          final s = S3Service(
+            r,
+            profile,
+            factory: (_, _, _) => bucket,
+            historyReadBudget: 80000,
+          );
+          if (await s.load() == null) {
+            await s.save(config, 'sample', 'sample');
+            r.allowHistoryText(config.source, true);
+          }
+          try {
+            await s.sync();
+          } on S3HistoryWarning catch (w) {
+            expect(w.message, contains('分批'));
+          }
+          expect(r.listActive(), hasLength(2));
+          if (i == 2) {
+            for (var j = 0; j < 2; j++) {
+              expect(
+                r
+                    .activities(
+                      taskId: ids[j],
+                      kinds: {'note'},
+                      includeText: true,
+                    )
+                    .single
+                    .before,
+                values[j],
+              );
+            }
+          }
+        } finally {
+          db.close();
+        }
+      }
+      expect(reads, isNotEmpty);
+    },
+  );
+  test('08 unrelated conflict cannot block a remote text redaction', () async {
+    for (final r in [a, b]) {
+      r.allowHistoryText(config.source, true);
+    }
+    final x = a.createTask(const TaskDraft(title: '甲'));
+    final y = a.createTask(const TaskDraft(title: '乙', note: '旧版'));
+    a.saveTask(y.copyWith(note: '新版'));
+    await first.sync();
+    await second.sync();
+    a.saveTask(a.findById(x.id)!.copyWith(note: 'A'));
+    b.saveTask(b.findById(x.id)!.copyWith(note: 'B'));
+    a.cleanHistory(clearText: true);
+    await first.sync();
+    await second.sync();
+    expect(second.conflicts, isNotEmpty);
+    expect(b.activities(taskId: y.id, includeText: true).first.expired, isTrue);
+    final decision = second.conflicts.single;
+    await second.resolve(decision, decision.others.first);
+    await second.sync();
+    expect(
+      b.activities(taskId: x.id).any((e) => e.data['superseded'] == true),
+      isTrue,
+    );
+  });
+  test(
+    '09 delete retry survives a root acknowledgement failure with text consent off',
+    () async {
+      a.allowHistoryText(config.source, true);
+      a.createTask(const TaskDraft(title: '清理前'));
+      await first.sync();
+      final old = bucket.objects.keys
+          .where((k) => k.contains('/blocks/'))
+          .toSet();
+      expect(old, isNotEmpty);
+      a.allowHistoryText(config.source, false);
+      a.cleanHistory(clearText: true);
+      bucket.loseResponse = true;
+      await expectLater(first.sync(), throwsA(isA<S3Error>()));
+      bucket.loseResponse = false;
+      bucket.failDelete = true;
+      await expectLater(first.sync(), throwsA(isA<S3Error>()));
+      bucket.failDelete = false;
+      await first.sync();
+      expect(bucket.objects.keys.toSet().intersection(old), isEmpty);
+    },
+  );
+  test(
+    'history manifests round-trip both ways, gate old text and reject missing blocks',
+    () async {
+      final task = a.createTask(const TaskDraft(title: '布展', note: '未授权的原文'));
+      a.saveTask(task.copyWith(note: '改后'));
+      await first.sync();
+      await second.sync();
+      expect(b.activities(taskId: task.id), hasLength(2));
+      expect(
+        b.activities(taskId: task.id, includeText: true).first.before,
+        isNull,
+      );
+      a.allowHistoryText(config.source, true);
+      b.allowHistoryText(config.source, true);
+      await first.sync();
+      await second.sync();
+      expect(
+        b.activities(taskId: task.id, includeText: true).first.before,
+        '未授权的原文',
+      );
+      b.setCompleted(task.id, true);
+      await second.sync();
+      await first.sync();
+      expect(a.activities(taskId: task.id, kinds: {'complete'}), hasLength(1));
+      await second.sync();
+      final writes = bucket.writes;
+      await first.sync();
+      await second.sync();
+      expect(bucket.writes, writes);
+      final chunk = bucket.objects.keys.firstWhere(
+        (k) => k.contains('/blocks/'),
+      );
+      bucket.objects.remove(chunk);
+      b.saveTask(b.findById(task.id)!.copyWith(title: '仅旧稿缺块，任务仍能写'));
+      await expectLater(second.sync(), throwsA(isA<S3Error>()));
+      await expectLater(first.sync(), throwsA(isA<S3Error>()));
+      expect(a.findById(task.id)!.completed, isTrue);
+      expect(a.findById(task.id)!.title, '仅旧稿缺块，任务仍能写');
+    },
+  );
   testWidgets(
     'provider drafts update endpoints, clear secrets and cancel without activation',
     (tester) async {

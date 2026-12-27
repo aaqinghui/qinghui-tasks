@@ -9,6 +9,7 @@ import '../../domain/models/task.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/system_timezone.dart';
 import '../repositories/task_repository.dart';
+import '../sync/history_bundle.dart';
 
 part 'backup_models.dart';
 
@@ -24,7 +25,10 @@ class BackupService {
 
   final TaskRepository _repository;
 
-  String exportJson() {
+  String exportJson({
+    bool includeHistory = false,
+    bool includeHistoryText = false,
+  }) {
     final tasks = _repository.listAllForBackup();
     if (tasks.length > maxTasks) {
       throw const BackupException('任务数量超过备份支持范围');
@@ -36,7 +40,11 @@ class BackupService {
     final legacyFilters = extras['taskFilters'];
     final root = <String, Object?>{
       'format': format,
-      'version': version,
+      'version': includeHistory ? 2 : version,
+      if (includeHistory)
+        'history': _repository
+            .historyBundle(includeText: includeHistoryText)
+            .pack(),
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'tasks': tasks.map(_taskToBackup).toList(growable: false),
       'categories': _repository
@@ -143,6 +151,7 @@ class BackupService {
       for (final tag in decoded.metadata.tags) {
         _repository.importTagMetadata(tag);
       }
+      final freshProjects = <String>{};
       for (final project in decoded.metadata.projects) {
         final inserted = _repository.ensureProjectMetadata(
           id: project.id,
@@ -152,7 +161,10 @@ class BackupService {
           archived: project.archived,
           folderId: project.folderId,
         );
-        if (inserted) _repository.enqueueImportedProject(project);
+        if (inserted) {
+          freshProjects.add(project.id);
+          _repository.enqueueImportedProject(project);
+        }
       }
       for (final entry in decoded.organizer) {
         _repository.importOrganizerDocument(
@@ -162,7 +174,21 @@ class BackupService {
           updatedAtMs: entry.updatedAt,
         );
       }
-      return _repository.importTasks(decoded.tasks);
+      final fresh = decoded.history == null
+          ? <String>{}
+          : {
+              for (final t in decoded.tasks)
+                if (_repository.findById(t.id) == null) t.id,
+            };
+      final imported = _repository.importTasks(decoded.tasks);
+      if (decoded.history != null) {
+        _repository.mergeHistory(
+          decoded.history!,
+          importedIds: fresh,
+          importedProjects: freshProjects,
+        );
+      }
+      return imported;
     });
   }
 
@@ -180,8 +206,16 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        decoded['version'] != version) {
+        !const {version, 2}.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
+    }
+    HistoryBundle? history;
+    if (decoded['version'] == 2) {
+      try {
+        history = HistoryBundle.unpack(decoded['history']);
+      } on Object {
+        throw const BackupException('历史记录分卷损坏或版本不兼容，未导入');
+      }
     }
     final rawTasks = decoded['tasks'];
     if (rawTasks is! List) throw const BackupException('备份缺少任务数据');
@@ -203,6 +237,7 @@ class BackupService {
       );
     }
     return BackupDecodeResult(
+      history: history,
       tasks: tasks,
       metadata: BackupMetadata(
         categories: _categoriesFromBackup(decoded['categories']),

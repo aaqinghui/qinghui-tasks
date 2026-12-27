@@ -231,23 +231,28 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
     }
     if (updated.version == before.version) return;
     if (!mounted) return;
+    final historyRepository = container.read(taskRepositoryProvider);
+    final operation = historyRepository.committedActivityOperation;
     showQhMessage(
       messenger,
       '已移到「${_columnLabel(columnId, columns)}」',
       actionLabel: '撤销',
       onAction: () {
         try {
-          container
-              .read(taskControllerProvider.notifier)
-              .restoreTaskBoardMove(
-                before.id,
-                projectId: projectId,
-                expectedStatus: updated.status,
-                expectedKanbanColumnId: updated.kanbanColumnId,
-                status: before.status,
-                completedAt: before.completedAt,
-                kanbanColumnId: before.kanbanColumnId,
-              );
+          historyRepository.asHistoryUndo(
+            () => container
+                .read(taskControllerProvider.notifier)
+                .restoreTaskBoardMove(
+                  before.id,
+                  projectId: projectId,
+                  expectedStatus: updated.status,
+                  expectedKanbanColumnId: updated.kanbanColumnId,
+                  status: before.status,
+                  completedAt: before.completedAt,
+                  kanbanColumnId: before.kanbanColumnId,
+                ),
+            operation: operation,
+          );
         } on TaskValidationException catch (error) {
           showQhMessage(messenger, error.message);
         } catch (_) {
@@ -308,6 +313,8 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
       return;
     }
     if (!mounted) return;
+    final historyRepository = container.read(taskRepositoryProvider);
+    final operation = historyRepository.committedActivityOperation;
     showQhMessage(
       messenger,
       '已移到「${_columnLabel(columnId, columns)}」',
@@ -341,14 +348,17 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
           return;
         }
         try {
-          container
-              .read(taskControllerProvider.notifier)
-              .restoreOccurrenceBoardMove(
-                latest.id,
-                originalDate,
-                overrideFields: savedFields,
-                inCompletionTable: wasInCompletionTable,
-              );
+          historyRepository.asHistoryUndo(
+            () => container
+                .read(taskControllerProvider.notifier)
+                .restoreOccurrenceBoardMove(
+                  latest.id,
+                  originalDate,
+                  overrideFields: savedFields,
+                  inCompletionTable: wasInCompletionTable,
+                ),
+            operation: operation,
+          );
         } on TaskValidationException catch (error) {
           showQhMessage(messenger, error.message);
         } catch (_) {

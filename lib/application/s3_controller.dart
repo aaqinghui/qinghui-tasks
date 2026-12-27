@@ -103,6 +103,8 @@ class S3Controller extends Notifier<S3View> {
         'organizer_documents',
         'task_repeat_configs',
         'task_occurrence_completions',
+        'task_history_redactions',
+        'task_history_settings',
         'checklist_items',
         'task_tags',
         'reminders',
@@ -209,6 +211,8 @@ class S3Controller extends Notifier<S3View> {
       } else {
         message = await action();
       }
+    } on S3HistoryWarning catch (warning) {
+      message = warning.message;
     } catch (e) {
       failed = true;
       message = e is S3Error ? e.message : '操作失败，请检查安全存储、网络和本机数据后重试';

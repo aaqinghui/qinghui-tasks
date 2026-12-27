@@ -69,6 +69,7 @@ extension _TaskRemoteMetadata on TaskRepository {
 
   void _applyRemoteProjectMetadata(Map<String, dynamic> entity, bool enabled) {
     final id = entity['id'] as String? ?? '';
+    if (id.isNotEmpty) _noteRemoteEntity('project', id);
     final name = (entity['name'] as String? ?? '').trim();
     if (id.isEmpty || name.isEmpty) return;
     final pending = _db.select(

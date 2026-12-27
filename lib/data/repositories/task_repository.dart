@@ -4,6 +4,7 @@
 // acknowledgement protects newer local edits and replays restore content safely.
 // Keep protocol fields aligned with the shared sync contract and Go server DTOs.
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 
 import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
@@ -23,6 +24,7 @@ import '../database/qh_database.dart';
 import '../sync/task_sync_payload.dart';
 import '../sync/s3_codec.dart';
 import '../sync/s3_wire.dart';
+import '../sync/history_bundle.dart';
 
 part 'task_repository_agent_ledger.dart';
 part 'task_repository_backup_import.dart';
@@ -46,6 +48,12 @@ part 'task_repository_validation.dart';
 part 'task_repository_results.dart';
 part 'task_repository_scheduling.dart';
 part 'task_repository_s3.dart';
+part 'task_repository_history.dart';
+part 'task_repository_history_capture.dart';
+part 'task_repository_history_restore.dart';
+part 'task_repository_history_identity.dart';
+part 'task_repository_history_baseline.dart';
+part 'task_repository_history_transfer.dart';
 
 typedef TaskTarget = ({String id, String? occurrenceDate});
 typedef TaskRescheduleTarget = ({String id, String? occurrenceDate});
@@ -57,11 +65,14 @@ class TaskRepository {
     Uuid uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _uuid = uuid,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now {
+    _preserveLegacySeries();
+  }
 
   final QhDatabase _database;
   final Uuid _uuid;
   final DateTime Function() _clock;
+  final _history = _HistoryContext();
 
   Database get _db => _database.raw;
 
@@ -342,14 +353,16 @@ class TaskRepository {
     required TaskStatus status,
     required String kanbanColumnId,
     required DateTime? completedAt,
-  }) => _implRestoreTaskBoardMove(
-    taskId,
-    projectId: projectId,
-    expectedStatus: expectedStatus,
-    expectedKanbanColumnId: expectedKanbanColumnId,
-    status: status,
-    kanbanColumnId: kanbanColumnId,
-    completedAt: completedAt,
+  }) => asHistoryUndo(
+    () => _implRestoreTaskBoardMove(
+      taskId,
+      projectId: projectId,
+      expectedStatus: expectedStatus,
+      expectedKanbanColumnId: expectedKanbanColumnId,
+      status: status,
+      kanbanColumnId: kanbanColumnId,
+      completedAt: completedAt,
+    ),
   );
 
   /// Restores the exact occurrence board fields captured before a move.
@@ -358,11 +371,13 @@ class TaskRepository {
     String occurrenceDate, {
     required Map<String, Object?> overrideFields,
     required bool inCompletionTable,
-  }) => _implRestoreOccurrenceBoardMove(
-    taskId,
-    occurrenceDate,
-    overrideFields: overrideFields,
-    inCompletionTable: inCompletionTable,
+  }) => asHistoryUndo(
+    () => _implRestoreOccurrenceBoardMove(
+      taskId,
+      occurrenceDate,
+      overrideFields: overrideFields,
+      inCompletionTable: inCompletionTable,
+    ),
   );
 
   Task setOccurrenceOverride(
@@ -382,7 +397,7 @@ class TaskRepository {
   ) => _implMoveTasksToProjectWithUndo(targets, projectId);
 
   int undoTaskOrganization(List<TaskOrganizationUndo> undo) =>
-      _implUndoTaskOrganization(undo);
+      asHistoryUndo(() => _implUndoTaskOrganization(undo));
 
   int rescheduleTasks(Iterable<TaskRescheduleTarget> targets, DateTime date) =>
       _implRescheduleTasks(targets, date);
@@ -393,7 +408,7 @@ class TaskRepository {
   ) => _implRescheduleTasksWithUndo(targets, date);
 
   int undoTaskSchedule(List<TaskScheduleUndo> undo) =>
-      _implUndoTaskSchedule(undo);
+      asHistoryUndo(() => _implUndoTaskSchedule(undo));
 
   void reorderTasks(Iterable<String> orderedIds) =>
       _implReorderTasks(orderedIds);
@@ -603,7 +618,7 @@ class TaskRepository {
   void rejectTaskMutation(String mutationId, {bool purged = false}) =>
       _implRejectTaskMutation(mutationId, purged: purged);
 
-  void _enqueue(
+  String _enqueue(
     Task task, {
     required String operation,
     required int baseVersion,
@@ -617,6 +632,7 @@ class TaskRepository {
       'restore' => {'projectId': task.projectId},
       _ => taskSyncPayload(task, tags: listTags(projectId: task.projectId)),
     };
+    final mutationId = _uuid.v4();
     _db.execute(
       '''
       INSERT INTO sync_outbox(
@@ -625,7 +641,7 @@ class TaskRepository {
       ) VALUES (?, 'task', ?, ?, ?, 'local', ?, ?, 'pending')
       ''',
       [
-        _uuid.v4(),
+        mutationId,
         task.id,
         operation,
         baseVersion,
@@ -633,5 +649,6 @@ class TaskRepository {
         createdAt,
       ],
     );
+    return mutationId;
   }
 }

@@ -71,6 +71,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   ScheduleRepeat _rule = const ScheduleRepeat();
   final Set<String> _labels = {};
   List<TaskChecklistItem> _checklist = const [];
+  final _checkedAt = <String, DateTime>{};
   bool _manualDate = false;
   bool _manualTime = false;
   bool _manualReminder = false;
@@ -109,6 +110,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       _noteController.text = draft.note;
       _labels.addAll(draft.labels);
       _checklist = List.of(draft.checklistItems);
+      _checkedAt.addAll(draft.checkedAt);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
@@ -206,15 +208,22 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   }
 
   Future<void> _openChecklistSheet() async {
+    final stamps = Map.of(_checkedAt);
     final result = await showModalBottomSheet<List<TaskChecklistItem>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: false,
-      builder: (_) => _QuickChecklistSheet(items: _checklist),
+      builder: (_) =>
+          _QuickChecklistSheet(items: _checklist, checkedAt: stamps),
     );
     if (result != null && mounted) {
-      setState(() => _checklist = result);
+      setState(() {
+        _checklist = result;
+        _checkedAt
+          ..clear()
+          ..addAll(stamps);
+      });
     }
   }
 
