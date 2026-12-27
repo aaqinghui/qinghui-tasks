@@ -49,7 +49,7 @@ class _TestSyncController extends SyncController {
   }
 
   @override
-  void expireSession(String message) {
+  Future<void> expireSession(String message) async {
     expireCount++;
     expiredMessage = message;
     setSession(token: null, workspaceId: '');

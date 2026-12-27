@@ -10,7 +10,9 @@ extension _CalendarWeekDayViews on _CalendarPageState {
     required DateTime today,
     required Map<String, String> tagNames,
   }) {
-    final preferences = ref.watch(appPreferencesProvider);
+    final preferences =
+        _desktopPreferences ??
+        ref.watch<AppPreferences>(appPreferencesProvider);
     final monday = addCalendarDays(_selectedDate, -(_selectedDate.weekday - 1));
     final sunday = addCalendarDays(monday, 6);
     final days = List.generate(7, (index) => addCalendarDays(monday, index));

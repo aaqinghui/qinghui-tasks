@@ -3,6 +3,7 @@
 // a subsequent upload, and failed transfers never roll back committed edits.
 import 'dart:convert';
 import '../tool/statistics_roundtrip.dart';
+import '../tool/desktop_roundtrip.dart';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -191,6 +192,25 @@ void main() {
     },
   );
 
+  test(
+    'desktop tasks, instance completion and backup survive an S3 round trip',
+    () async {
+      await desktopRoundTrip(
+        a,
+        b,
+        () async {
+          await first.sync();
+        },
+        () async {
+          await second.sync();
+        },
+      );
+      expect(
+        bucket.objects.values.join(),
+        isNot(contains('desktop.scopeEpoch')),
+      );
+    },
+  );
   testWidgets(
     'provider drafts update endpoints, clear secrets and cancel without activation',
     (tester) async {

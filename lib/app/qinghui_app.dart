@@ -2,7 +2,11 @@
 // Projects reminders/widgets after local writes and surfaces native failures.
 // Native identity and reminder contracts live in platform/native_surfaces.dart.
 import 'package:qinghui_tasks/design/material.dart';
+import 'dart:io';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import '../application/desktop_controller.dart';
+import '../application/organizer_controller.dart';
+import '../features/desktop/desktop_destination.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/task_controller.dart';
@@ -44,6 +48,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   bool _surfaceSyncDirty = false;
   bool _consumeRunning = false;
   bool _consumeDirty = false;
+  final _desktopRoutes = DesktopRoutes();
   bool _launchActionRunning = false;
   bool _launchActionDirty = false;
   String _lastReminderWarning = '';
@@ -58,6 +63,13 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     _nativeSurfaces = ref.read(nativeSurfacesProvider);
     _nativeSurfaces.setLaunchActionListener(_requestLaunchAction);
     _nativeSurfaces.setSurfaceSyncListener(_requestSurfaceSync);
+    _nativeSurfaces.onDesktopRefresh = () {
+      if (!mounted) return;
+      // A short-lived host may have finished a receipt during UI startup.
+      ref.read(taskControllerProvider.notifier).refresh();
+      ref.read(organizerControllerProvider.notifier).refresh();
+      ref.read(desktopControllerProvider.notifier).schedule();
+    };
     _nativeSurfaces.setSystemDynamicSchemeListener(
       _refreshPlatformCapabilities,
     );
@@ -73,6 +85,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _nativeSurfaces.setLaunchActionListener(null);
+    _nativeSurfaces.onDesktopRefresh = null;
     _nativeSurfaces.setSurfaceSyncListener(null);
     _nativeSurfaces.setSystemDynamicSchemeListener(null);
     super.dispose();
@@ -96,6 +109,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
 
   @override
   void didChangePlatformBrightness() {
+    ref.read(desktopControllerProvider.notifier).schedule();
     _refreshPlatformCapabilities();
   }
 
@@ -180,6 +194,15 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       );
     }
     switch (type) {
+      case 'desktop':
+        try {
+          await _desktopRoutes.open(context, ref, action);
+        } on Exception {
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            const SnackBar(content: Text('小组件操作未能完成，请重试')),
+          );
+        }
+        return true;
       case 'today':
         ref.read(mainTabProvider.notifier).select(MainTab.tasks);
         ref
@@ -370,6 +393,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   }
 
   void _requestSurfaceSync() {
+    ref.read(desktopControllerProvider.notifier).schedule();
     _surfaceSyncDirty = true;
     if (!_surfaceSyncRunning) _drainSurfaceSync();
   }
@@ -413,6 +437,9 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
             );
           }
         }
+        // Only legacy platforms receive a shared v2 document. Never expose it
+        // to per-instance hosts, even if a v3 publish has just failed.
+        if (Platform.isAndroid || Platform.operatingSystem == 'ohos') continue;
         final snapshot = WidgetSnapshotPlanner.build(
           tasks,
           now: now,
@@ -451,6 +478,18 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         ? Color(systemAccentValue)
         : null;
     final accentColor = appearanceAccent ?? fallbackDynamicAccent;
+    ref.listen(
+      organizerControllerProvider,
+      (_, _) => ref.read(desktopControllerProvider.notifier).schedule(),
+    );
+    ref.listen(
+      appPreferencesProvider,
+      (_, _) => ref.read(desktopControllerProvider.notifier).schedule(),
+    );
+    ref.listen(
+      nativeIdentityProvider,
+      (_, _) => ref.read(desktopControllerProvider.notifier).schedule(),
+    );
     ref.listen(taskControllerProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _requestSurfaceSync();

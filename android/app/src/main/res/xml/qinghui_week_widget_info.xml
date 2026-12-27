@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/week_widget_description"
-    android:initialLayout="@layout/qinghui_week_calendar"
-    android:minHeight="180dp"
-    android:minWidth="250dp"
-    android:previewImage="@mipmap/ic_launcher"
+    android:description="@string/desk_week"
+    android:initialLayout="@layout/desk_loading"
+    android:previewLayout="@layout/desk_example_week"
+    android:minHeight="200dp" android:minWidth="250dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="4"
-    android:targetCellWidth="4"
-    android:updatePeriodMillis="0"
+    android:targetCellHeight="4" android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

@@ -3,7 +3,8 @@
 part of 'assistant_page.dart';
 
 class _AgentHistoryPage extends ConsumerWidget {
-  const _AgentHistoryPage();
+  const _AgentHistoryPage({required this.local});
+  final bool local;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,9 +51,17 @@ class _AgentHistoryPage extends ConsumerWidget {
                       timeLabel: entry.timeLabel,
                       current: entry.conversation.id == state.conversationId,
                       onOpen: () async {
-                        await controller.openConversation(
-                          entry.conversation.id,
-                        );
+                        if (local) {
+                          if (!controller.openLocalSnapshot(
+                            entry.conversation.id,
+                          )) {
+                            return;
+                          }
+                        } else {
+                          await controller.openConversation(
+                            entry.conversation.id,
+                          );
+                        }
                         if (context.mounted) Navigator.of(context).pop();
                       },
                       onRename: () => _rename(context, ref, entry.conversation),

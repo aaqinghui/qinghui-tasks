@@ -12,6 +12,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../application/organizer_controller.dart';
+import '../../application/desktop_controller.dart';
+import '../../application/desktop_input.dart';
+import '../desktop/input_tag.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
@@ -57,6 +60,7 @@ Future<bool?> showTaskEditor(
   bool fromReview = false,
   String? reviewOriginal,
   bool Function()? reviewActive,
+  DesktopInput? desktopInput,
 }) {
   // The modal route can call its builder for every IME inset. Its inputs
   // stay fixed for this opening; the editor still watches live task state.
@@ -74,6 +78,7 @@ Future<bool?> showTaskEditor(
       reviewOriginal: reviewOriginal,
       reviewActive: reviewActive,
       initialDraft: initialDraft,
+      desktopInput: desktopInput,
     ),
   );
   return Navigator.of(context).push(
@@ -171,6 +176,7 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
     this.initialTitle = '',
     this.initialNote = '',
     this.initialDraft,
+    this.desktopInput,
   });
 
   final String? taskId;
@@ -184,6 +190,7 @@ class TaskEditorSheet extends ConsumerStatefulWidget {
   final String initialTitle;
   final String initialNote;
   final TaskDraft? initialDraft;
+  final DesktopInput? desktopInput;
 
   @override
   ConsumerState<TaskEditorSheet> createState() => _TaskEditorSheetState();
@@ -409,6 +416,20 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.desktopInput != null) {
+      ref.watch(desktopControllerProvider.select((value) => value.scope));
+      if (widget.desktopInput!.scope !=
+          ref.read(desktopControllerProvider.notifier).scope) {
+        return Material(
+          child: SafeArea(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('工作区已切换，关闭录入'),
+            ),
+          ),
+        );
+      }
+    }
     final palette = QhPalette.of(context);
     final state = ref.watch(taskControllerProvider);
     final organizer = ref.watch(organizerControllerProvider);
@@ -637,6 +658,13 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
                               child: document,
                             ),
                             tools,
+                            if (widget.desktopInput?.tagId != null)
+                              DesktopTagChip(
+                                input: widget.desktopInput!,
+                                projectId: _projectId,
+                                onChanged: () =>
+                                    _updateState(() => _error = null),
+                              ),
                             if (_error != null)
                               Padding(
                                 padding: const EdgeInsets.symmetric(

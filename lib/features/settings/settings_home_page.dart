@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -108,6 +110,14 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
         onTap: () =>
             _pushAndRestoreFocus('trash', '/settings/recently-deleted'),
       ),
+      if (!Platform.isIOS)
+        _SettingsShortcut(
+          id: 'widgets',
+          icon: Symbols.widgets_rounded,
+          label: '桌面小组件',
+          focusNode: _focusFor('widgets'),
+          onTap: () => _pushAndRestoreFocus('widgets', '/settings/widgets'),
+        ),
     ];
     final dataItems = <_SettingsShortcut>[
       _SettingsShortcut(

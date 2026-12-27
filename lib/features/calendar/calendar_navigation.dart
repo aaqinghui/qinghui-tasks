@@ -155,7 +155,9 @@ extension _CalendarNavigation on _CalendarPageState {
         _expandedDate = null;
         _monthExpansionAnchor = null;
       });
-      ref.read(searchOverlayActiveProvider.notifier).setActive(true);
+      if (widget.desktopFocus == null) {
+        ref.read(searchOverlayActiveProvider.notifier).setActive(true);
+      }
     }
   }
 
@@ -168,7 +170,9 @@ extension _CalendarNavigation on _CalendarPageState {
       _query = '';
       _searchAllLists = true;
     });
-    ref.read(searchOverlayActiveProvider.notifier).setActive(false);
+    if (widget.desktopFocus == null) {
+      ref.read(searchOverlayActiveProvider.notifier).setActive(false);
+    }
   }
 
   Future<void> _pickDate() async {

@@ -1338,6 +1338,7 @@ function approve(operationId, allow) {
 // native host wrappers in both AgentRuntimeHost implementations.
 globalThis.window = globalThis.window || globalThis;
 globalThis.QhAgent = {
+  currentId: () => state ? String(state.conversation.id) : "",
   start,
   send,
   stop,

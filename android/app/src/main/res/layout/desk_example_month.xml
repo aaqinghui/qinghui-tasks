@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="14dp" android:gravity="start" android:orientation="vertical" android:background="@drawable/qinghui_widget_background">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/desk_month" android:textStyle="bold" android:textColor="@color/widget_primary" android:textSize="16sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp" android:text="一   二   三   四   五   六   日\n1    2    3    4    5    6    7\n8    9  10  11  12  13  14\n\n今天 · 3 项" android:textColor="@color/widget_ink" android:textSize="14sp" android:lineSpacingExtra="6dp" />
+</LinearLayout>

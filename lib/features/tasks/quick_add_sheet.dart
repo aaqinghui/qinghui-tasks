@@ -7,6 +7,9 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../application/organizer_controller.dart';
+import '../../application/desktop_controller.dart';
+import '../../application/desktop_input.dart';
+import '../desktop/input_tag.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
@@ -30,6 +33,7 @@ Future<bool?> showQuickAddSheet(
   BuildContext context, {
   String initialText = '',
   TaskDraft? initialDraft,
+  DesktopInput? desktopInput,
 }) {
   return showModalBottomSheet<bool>(
     context: context,
@@ -41,16 +45,23 @@ Future<bool?> showQuickAddSheet(
       child: QuickAddSheet(
         initialText: initialText,
         initialDraft: initialDraft,
+        desktopInput: desktopInput,
       ),
     ),
   );
 }
 
 class QuickAddSheet extends ConsumerStatefulWidget {
-  const QuickAddSheet({super.key, this.initialText = '', this.initialDraft});
+  const QuickAddSheet({
+    super.key,
+    this.initialText = '',
+    this.initialDraft,
+    this.desktopInput,
+  });
 
   final String initialText;
   final TaskDraft? initialDraft;
+  final DesktopInput? desktopInput;
 
   @override
   ConsumerState<QuickAddSheet> createState() => _QuickAddSheetState();
@@ -252,7 +263,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final existing = tags
         .where((tag) => tag.name.toLowerCase() == name.toLowerCase())
         .firstOrNull;
-    if (existing == null) {
+    if (existing == null && widget.desktopInput == null) {
       ref
           .read(organizerControllerProvider.notifier)
           .saveTag(projectId: projectId, name: name);
@@ -283,10 +294,15 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       dueDate: dueDate,
       dueTime: dueTime,
       reminder: reminder,
-      resolveLabels: true,
+      resolveLabels: widget.desktopInput == null,
     );
     try {
-      ref.read(taskControllerProvider.notifier).createTask(draft);
+      final desktop = widget.desktopInput;
+      if (desktop == null) {
+        ref.read(taskControllerProvider.notifier).createTask(draft);
+      } else {
+        desktop.submit(ref, draft);
+      }
       setState(() {
         _allowPop = true;
         _error = null;
@@ -310,7 +326,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     (parsed.projectName ?? '').toLowerCase(),
               )
               .firstOrNull;
-    final project = parsedProject ?? store.project(_projectId ?? 'inbox');
+    final project =
+        parsedProject ??
+        (widget.desktopInput != null &&
+                _projectId != null &&
+                !store.projects.any((p) => p.id == _projectId)
+            ? TaskProject(id: _projectId!, name: '清单不可用', color: '')
+            : store.project(_projectId ?? 'inbox'));
     final effectiveDate = _manualDate
         ? _selectedDate
         : parsed.dueDate ?? _selectedDate;
@@ -345,17 +367,37 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       dueTime: effectiveTime,
       reminder: effectiveReminder,
     );
+    final desktopInput = widget.desktopInput;
     final hostContext = Navigator.of(context, rootNavigator: true).context;
     Navigator.of(context).pop();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (hostContext.mounted) {
-        showTaskEditor(hostContext, null, initialDraft: draft);
+        showTaskEditor(
+          hostContext,
+          null,
+          initialDraft: draft,
+          desktopInput: desktopInput,
+        );
       }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.desktopInput != null) {
+      ref.watch(desktopControllerProvider.select((value) => value.scope));
+      if (widget.desktopInput!.scope !=
+          ref.read(desktopControllerProvider.notifier).scope) {
+        return Material(
+          child: SafeArea(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('工作区已切换，关闭录入'),
+            ),
+          ),
+        );
+      }
+    }
     final palette = QhPalette.of(context);
     final textTheme = Theme.of(context).textTheme;
     final store = ref.watch(taskControllerProvider);
@@ -375,7 +417,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     (parsed.projectName ?? '').toLowerCase(),
               )
               .firstOrNull;
-    final project = parsedProject ?? store.project(_projectId ?? 'inbox');
+    final project =
+        parsedProject ??
+        (widget.desktopInput != null &&
+                _projectId != null &&
+                !store.projects.any((p) => p.id == _projectId)
+            ? TaskProject(id: _projectId!, name: '清单不可用', color: '')
+            : store.project(_projectId ?? 'inbox'));
     final effectiveDate = _manualDate
         ? _selectedDate
         : parsed.dueDate ?? _selectedDate;
@@ -712,6 +760,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             color: palette.mutedStrong,
                           ),
                         ),
+                      ),
+                    if (widget.desktopInput?.tagId != null)
+                      DesktopTagChip(
+                        input: widget.desktopInput!,
+                        projectId: project.id,
+                        onChanged: () => setState(() => _error = null),
                       ),
                     if (_error != null)
                       Padding(

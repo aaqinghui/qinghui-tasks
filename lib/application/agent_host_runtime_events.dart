@@ -5,7 +5,7 @@ part of 'agent_controller.dart';
 
 extension _AgentHostRuntimeEvents on AgentHostController {
   void _handleEvent(Map<String, dynamic> event) {
-    if (!_hostRef.mounted) return;
+    if (!_hostRef.mounted || _desktopIntercept(event)) return;
     final type = event['type'] as String? ?? '';
     switch (type) {
       case 'ready':

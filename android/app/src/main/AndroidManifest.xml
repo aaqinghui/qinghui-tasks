@@ -71,48 +71,103 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver
-            android:name=".TodayTasksWidgetProvider"
-            android:exported="true"
-            android:permission="android.permission.BIND_APPWIDGET">
+        <receiver android:name=".TodayTasksWidgetProvider" android:label="@string/desk_today"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/qinghui_today_widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_today_widget_info" />
         </receiver>
-        <receiver
-            android:name=".WeekCalendarWidgetProvider"
-            android:exported="true"
-            android:permission="android.permission.BIND_APPWIDGET">
+        <receiver android:name=".ListWidgetProvider" android:label="@string/desk_list"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/qinghui_week_widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_list_widget_info" />
         </receiver>
-        <receiver
-            android:name=".QuickAddWidgetProvider"
-            android:exported="true"
-            android:permission="android.permission.BIND_APPWIDGET">
+        <receiver android:name=".WeekCalendarWidgetProvider" android:label="@string/desk_week"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/qinghui_quick_add_widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_week_widget_info" />
         </receiver>
-        <receiver
-            android:name=".WidgetActionReceiver"
-            android:exported="false" />
+        <receiver android:name=".QuickAddWidgetProvider" android:label="@string/desk_quick_add"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_quick_add_widget_info" />
+        </receiver>
+        <receiver android:name=".NextTaskWidgetProvider" android:label="@string/desk_next"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_next_widget_info" />
+        </receiver>
+        <receiver android:name=".MonthWidgetProvider" android:label="@string/desk_month"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_month_widget_info" />
+        </receiver>
+        <receiver android:name=".ProgressWidgetProvider" android:label="@string/desk_progress"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_progress_widget_info" />
+        </receiver>
+        <receiver android:name=".AssistantWidgetProvider" android:label="@string/desk_assistant"
+            android:exported="true" android:permission="android.permission.BIND_APPWIDGET">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qinghui_assistant_widget_info" />
+        </receiver>
+        <receiver android:name=".DesktopEvents" android:exported="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

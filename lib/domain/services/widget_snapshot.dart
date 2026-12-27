@@ -358,7 +358,7 @@ abstract final class WidgetSnapshotPlanner {
               overlapping:
                   showTime &&
                   task.dueTimeMinutes != null &&
-                  _overlaps(task, timed),
+                  overlaps(task, timed),
               definitionKey: taskOccurrenceKey(task),
             );
           })
@@ -386,7 +386,8 @@ abstract final class WidgetSnapshotPlanner {
     return '${task.id}:${task.occurrenceDate ?? 'single'}';
   }
 
-  static bool _overlaps(Task task, List<Task> timed) {
+  /// The v2 and v3 calendar layouts mark the same intersecting timed rows.
+  static bool overlaps(Task task, List<Task> timed) {
     final start = task.dueTimeMinutes!;
     final end = _endMinutes(task, start);
     for (final other in timed) {

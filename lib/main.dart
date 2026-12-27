@@ -1,10 +1,14 @@
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
+import 'dart:io';
+import 'application/desktop_controller.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_preferences.dart';
+import 'features/assistant/assistant_page.dart';
 import 'app/qinghui_app.dart';
 import 'app/system_accent.dart';
 import 'application/task_controller.dart';
@@ -13,6 +17,47 @@ import 'design/generated/qh_tokens.dart';
 import 'design/qh_theme.dart';
 import 'domain/services/system_timezone.dart';
 import 'platform/native_surfaces.dart';
+
+/// Android and Form Kit cold callback. Reuses the foreground transaction
+/// without starting sync, assistant sessions or notification prompts.
+@pragma('vm:entry-point')
+Future<void> desktopBackground() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('qinghui/native_surfaces');
+  var more = true;
+  while (more) {
+    QhDatabase? db;
+    ProviderContainer? container;
+    try {
+      final support = await getApplicationSupportDirectory();
+      final path = p.join(support.path, 'qinghui_tasks.sqlite');
+      if (!File(path).existsSync()) return;
+      configureSystemTimezone(await readSystemTimezone());
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      db = QhDatabase.open(path);
+      container = ProviderContainer(
+        overrides: [
+          desktopIsBackground.overrideWithValue(true),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          qhDatabaseProvider.overrideWithValue(db),
+        ],
+      );
+      final controller = container.read(desktopControllerProvider.notifier);
+      await controller.refresh();
+      // A short-lived engine cannot depend on a Timer after it is disposed.
+      // Retry the durable work once now. Later wakeups retain the same ids.
+      if (controller.needsBackgroundRetry) {
+        await Future<void>.delayed(const Duration(milliseconds: 240));
+        await controller.refresh(force: false);
+      }
+    } finally {
+      container?.dispose();
+      db?.close();
+      more = await channel.invokeMethod<bool>('desktopDone') ?? false;
+    }
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,10 +93,16 @@ Future<void> main() async {
   }
   configureSystemTimezone(await readSystemTimezone());
   final systemAccentColor = await readSystemAccentColor();
+  // Native queues peek without consuming. Avoid starting a WebView that would
+  // write an index before the shortcut user has chosen to start a conversation.
+  final launch = await NativeSurfaces().consumeLaunchAction();
+  final readOnly =
+      launch?['action'] == 'desktop' && launch?['kind'] == 'assistant';
   runApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
+        desktopAssistantBootProvider.overrideWithValue(readOnly),
         qhDatabaseProvider.overrideWithValue(database),
         systemAccentColorValueProvider.overrideWithValue(systemAccentColor),
       ],

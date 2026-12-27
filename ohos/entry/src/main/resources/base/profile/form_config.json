@@ -75,6 +75,132 @@
         "phone",
         "tablet"
       ]
+    },
+    {
+      "name": "task_list",
+      "displayName": "$string:desk_list_title",
+      "description": "$string:desk_list_desc",
+      "src": "./ets/widgets/ListCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "4*4"
+      ],
+      "fontScaleFollowSystem": true,
+      "supportDeviceTypes": [
+        "phone",
+        "tablet"
+      ]
+    },
+    {
+      "name": "next_task",
+      "displayName": "$string:desk_next_title",
+      "description": "$string:desk_next_desc",
+      "src": "./ets/widgets/NextTaskCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "fontScaleFollowSystem": true,
+      "supportDeviceTypes": [
+        "phone",
+        "tablet"
+      ]
+    },
+    {
+      "name": "month_agenda",
+      "displayName": "$string:desk_month_title",
+      "description": "$string:desk_month_desc",
+      "src": "./ets/widgets/MonthCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "4*4",
+      "supportDimensions": [
+        "4*4"
+      ],
+      "fontScaleFollowSystem": true,
+      "supportDeviceTypes": [
+        "phone",
+        "tablet"
+      ]
+    },
+    {
+      "name": "day_progress",
+      "displayName": "$string:desk_progress_title",
+      "description": "$string:desk_progress_desc",
+      "src": "./ets/widgets/ProgressCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "fontScaleFollowSystem": true,
+      "supportDeviceTypes": [
+        "phone",
+        "tablet"
+      ]
+    },
+    {
+      "name": "assistant_entry",
+      "displayName": "$string:desk_assistant_title",
+      "description": "$string:desk_assistant_desc",
+      "src": "./ets/widgets/AssistantCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "fontScaleFollowSystem": true,
+      "supportDeviceTypes": [
+        "phone",
+        "tablet"
+      ]
     }
   ]
 }
