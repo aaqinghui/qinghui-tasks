@@ -3,6 +3,7 @@
 // the pinned sqlite3 2.x native library boundary is recorded in ADR 0001.
 import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
+import 'habit_schema.dart';
 
 class NewerTaskDatabase extends StateError {
   NewerTaskDatabase(this.version)
@@ -40,7 +41,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 16;
+  static const schemaVersion = 17;
 
   final Database raw;
   final String location;
@@ -123,6 +124,7 @@ class QhDatabase {
         )''');
       }
       if (current < 16) migrateSyncLedger(raw, upgrade: current > 0);
+      if (current < 17) migrateHabits(raw);
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();
