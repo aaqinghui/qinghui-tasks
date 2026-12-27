@@ -54,6 +54,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ref.read(s3ControllerProvider);
+    ref.read(webDavControllerProvider);
     _nativeSurfaces = ref.read(nativeSurfacesProvider);
     _nativeSurfaces.setLaunchActionListener(_requestLaunchAction);
     _nativeSurfaces.setSurfaceSyncListener(_requestSurfaceSync);
@@ -81,6 +82,9 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     ref
         .read(s3ControllerProvider.notifier)
+        .foreground(state == AppLifecycleState.resumed);
+    ref
+        .read(webDavControllerProvider.notifier)
         .foreground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       _requestCommandConsume();

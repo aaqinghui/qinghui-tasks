@@ -62,6 +62,16 @@ class _SyncPageState extends ConsumerState<SyncPage> {
   Widget build(BuildContext context) {
     final sync = ref.watch(syncControllerProvider);
     final palette = QhPalette.of(context);
+    final target = ref.watch(syncDestinationProvider);
+    final dav = ref.watch(webDavControllerProvider);
+    final s3 = ref.watch(s3ControllerProvider);
+    String label(String channel, FileSyncView view) {
+      if (view.config == null) return view.status;
+      if (target.lease.channel != channel) return '已保存';
+      if (target.phase != 'active') return '已暂停';
+      return view.message.isEmpty ? '当前使用' : '当前使用 · ${view.message}';
+    }
+
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
@@ -99,19 +109,6 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           ],
           if (!widget.accountOnly) ...[
             const SizedBox(height: QhSpacing.sm),
-            Card(
-              child: ListTile(
-                leading: const Icon(Symbols.cloud_sync_rounded),
-                title: const Text('S3 兼容存储'),
-                subtitle: Text(
-                  sync.authenticated
-                      ? '服务器账号已登录，S3 同步已暂停'
-                      : ref.watch(s3ControllerProvider).status,
-                ),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => context.push('/sync/s3'),
-              ),
-            ),
             if (sync.conflicts.isNotEmpty) ...[
               const SizedBox(height: QhSpacing.lg),
               Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
@@ -141,6 +138,24 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                 ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
               ),
             ],
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.cloud_sync_rounded),
+                title: const Text('S3 兼容存储'),
+                subtitle: Text(label('s3', s3)),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => context.push('/sync/s3'),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.folder_shared_rounded),
+                title: const Text('WebDAV'),
+                subtitle: Text(label('webdav', dav)),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => context.push('/sync/webdav'),
+              ),
+            ),
             const SizedBox(height: QhSpacing.lg),
             Card(
               child: ListTile(
@@ -155,7 +170,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             const _InfoCard(
               icon: Symbols.lock_rounded,
               title: '凭据安全',
-              message: '登录令牌和 S3 密钥保存在系统安全存储中，不包含在个人备份里。',
+              message: '登录令牌、S3 密钥和 WebDAV 密码仅保存在系统安全存储中，不进入个人备份。',
             ),
           ],
         ],

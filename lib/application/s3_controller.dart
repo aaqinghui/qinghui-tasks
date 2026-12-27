@@ -1,8 +1,13 @@
-// Foreground-only scheduling and state for S3. Every trigger uses the same
+// Foreground-only scheduling and state for file storage. Every trigger uses the same
 // single-flight service and HTTP writer fence. Never store keys in view state
 // or display a transport exception, which could include Authorization.
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/database/sync_ledger.dart';
+import '../data/sync/file_store.dart';
+import '../data/sync/webdav_config.dart';
+import '../data/sync/webdav_service.dart';
+import '../data/sync/webdav_wire.dart';
 import '../data/sync/s3_wire.dart';
 import '../data/sync/s3_service.dart';
 import '../data/sync/s3_merge.dart';
@@ -22,9 +27,68 @@ final s3ControllerProvider = NotifierProvider<S3Controller, S3View>(
   S3Controller.new,
 );
 
+final webDavServiceProvider = Provider<WebDavService>(
+  (ref) => WebDavService(
+    ref.watch(taskRepositoryProvider),
+    ref.watch(agentCredentialStoreProvider),
+  ),
+);
+final webDavControllerProvider =
+    NotifierProvider<WebDavController, FileSyncView<WebDavConfig>>(
+      WebDavController.new,
+    );
+typedef S3View = FileSyncView<S3Config>;
+
+/// Re-read only after a committed authorization change. A stale timer must
+/// still validate its own lease even when the UI has not rebuilt yet.
+final syncDestinationProvider =
+    NotifierProvider<SyncDestination, ({SyncLease lease, String phase})>(
+      SyncDestination.new,
+    );
+
+class SyncDestination extends Notifier<({SyncLease lease, String phase})> {
+  @override
+  ({SyncLease lease, String phase}) build() {
+    final book = ref.watch(taskRepositoryProvider).ledger;
+    var changed = false;
+    final changes = book.db.updatesSync.listen((event) {
+      if (event.tableName == 'sync_authority') changed = true;
+    });
+    final commits = book.db.commits.listen((_) {
+      if (!changed) return;
+      changed = false;
+      scheduleMicrotask(() {
+        if (ref.mounted) refresh();
+      });
+    });
+    ref.onDispose(() {
+      changes.cancel();
+      commits.cancel();
+    });
+    return (lease: book.lease, phase: book.phase);
+  }
+
+  void refresh() {
+    final book = ref.read(taskRepositoryProvider).ledger;
+    final now = (lease: book.lease, phase: book.phase);
+    if (state != now) state = now;
+  }
+}
+
+class S3Controller extends FileSyncController<S3Config> {
+  @override
+  FileSyncService<S3Config> createService() => ref.watch(s3ServiceProvider);
+}
+
+class WebDavController extends FileSyncController<WebDavConfig> {
+  @override
+  FileSyncService<WebDavConfig> createService() =>
+      ref.watch(webDavServiceProvider);
+}
+
 /// A view snapshot deliberately excludes all credential material.
-class S3View {
-  const S3View({
+class FileSyncView<C extends FileLocation> {
+  const FileSyncView({
     this.config,
     this.message = '',
     this.busy = false,
@@ -34,7 +98,7 @@ class S3View {
     this.devices = const [],
     this.error = false,
   });
-  final S3Config? config;
+  final C? config;
   final String message;
   final bool busy, automatic, error;
   final int? last;
@@ -76,8 +140,34 @@ class S3Schedule {
   }
 }
 
-class S3Controller extends Notifier<S3View> {
-  late S3Service _service;
+abstract class FileSyncController<C extends FileLocation>
+    extends Notifier<FileSyncView<C>> {
+  late FileSyncService<C> _service;
+  FileSyncService<C> createService();
+  Completer<void>? _flight;
+  bool get requiresReview => _service.requiresReview;
+  bool get active => _service.enabled;
+  Future<String?> refreshTarget(SyncLease requested) async {
+    await ready;
+    final current = _flight;
+    if (current != null) await current.future;
+    if (!ref.mounted || _service.ledger.lease != requested || !_service.enabled)
+      return '同步目标已变化，请重新确认';
+    await sync();
+    if (!ref.mounted || _service.ledger.lease != requested)
+      return '同步目标已变化，请重新确认';
+    if (state.error || state.conflicts.isNotEmpty) return state.message;
+    return null;
+  }
+
+  void pause() {
+    if (_running || !active) return;
+    _schedule.pause();
+    _service.ledger.pause();
+    _show('已暂停');
+    ref.read(syncDestinationProvider.notifier).refresh();
+  }
+
   late S3Schedule _schedule;
   late Future<void> ready;
   bool _foreground = true;
@@ -86,8 +176,8 @@ class S3Controller extends Notifier<S3View> {
   List<DeviceSlot> _devices = [];
   List<S3Conflict> _conflicts = [];
   @override
-  S3View build() {
-    _service = ref.watch(s3ServiceProvider);
+  FileSyncView<C> build() {
+    _service = createService();
     _schedule = S3Schedule(_auto);
     final db = ref.watch(qhDatabaseProvider).raw;
     // File-backed S3 applies use a separate connection and cannot recursively
@@ -118,11 +208,8 @@ class S3Controller extends Notifier<S3View> {
     final rollbacks = db.rollbacks.listen((_) {
       changed = false;
     });
-    ref.listen(syncControllerProvider.select((v) => v.authenticated), (
-      _,
-      active,
-    ) {
-      if (active) _schedule.pause();
+    ref.listen(syncDestinationProvider, (_, next) {
+      if (!_service.enabled) _schedule.pause();
     });
     ref.onDispose(() {
       updates.cancel();
@@ -131,13 +218,15 @@ class S3Controller extends Notifier<S3View> {
       _schedule.pause();
     });
     ready = Future.microtask(_load);
-    return const S3View(busy: true, message: '正在读取配置…');
+    return FileSyncView<C>(busy: true, message: '正在读取配置…');
   }
 
   bool get _enabled =>
       _foreground &&
       _service.automatic &&
-      !ref.read(syncControllerProvider).authenticated;
+      _service.enabled &&
+      !_service.requiresReview &&
+      !_service.pending;
   Future<void> _load() async {
     try {
       await _service.load();
@@ -174,7 +263,7 @@ class S3Controller extends Notifier<S3View> {
 
   void _show(String message, {bool busy = false, bool error = false}) {
     if (!ref.mounted) return;
-    state = S3View(
+    state = FileSyncView<C>(
       config: _service.config,
       message: message,
       busy: busy,
@@ -190,31 +279,54 @@ class S3Controller extends Notifier<S3View> {
     String label,
     Future<String> Function() action, {
     bool writer = false,
+    bool switching = false,
   }) async {
     if (_running) return;
     _running = true;
+    final done = _flight = Completer<void>();
     await ready;
-    if (!ref.mounted) return;
+    if (!ref.mounted) {
+      done.complete();
+      return;
+    }
     _show(label, busy: true);
     String message = '';
     var failed = false;
     try {
       if (writer) {
-        final ok = await ref.read(syncControllerProvider.notifier).withS3Writer(
-          () async {
-            message = await action();
-          },
-        );
-        if (!ok) throw const S3Error('服务器账号已登录或正在同步，S3 同步已暂停');
+        final ok = await ref
+            .read(syncControllerProvider.notifier)
+            .withFileWriter(
+              () async {
+                message = await action();
+              },
+              switching: switching,
+              fileEnabled: _service.enabled,
+            );
+        if (!ok) throw const S3Error('当前同步已暂停或有其他操作正在进行');
       } else {
         message = await action();
       }
     } catch (e) {
       failed = true;
-      message = e is S3Error ? e.message : '操作失败，请检查安全存储、网络和本机数据后重试';
+      if (writer &&
+          _service.enabled &&
+          e is DavError &&
+          e.code == 401 &&
+          !switching) {
+        _service.ledger.pause();
+      }
+      message = e is S3Error
+          ? e.message
+          : e is SyncScopeException
+          ? e.message
+          : '操作失败，请检查安全存储、网络和本机数据后重试';
     } finally {
       _running = false;
+      _flight = null;
+      done.complete();
       if (ref.mounted) {
+        ref.read(syncDestinationProvider.notifier).refresh();
         if (writer) {
           ref.read(taskControllerProvider.notifier).refresh();
           ref.read(organizerControllerProvider.notifier).refresh();
@@ -232,29 +344,34 @@ class S3Controller extends Notifier<S3View> {
     }
   }
 
-  Future<void> test(S3Config c, String a, String s) =>
-      _run('正在测试连接…', () async {
-        await _service.test(c, a, s);
-        return '只读连接成功，可列举设备快照，尚未验证读写';
-      });
+  Future<void> test(C c, String a, String s) => _run('正在测试连接…', () async {
+    await _service.test(c, a, s);
+    if (_service.directoryMissing) return '连接成功，确认同步后将创建清辉目录';
+    return '只读连接成功，可列举设备快照，尚未验证读写';
+  });
   Future<void> save(
-    S3Config c,
+    C c,
     String a,
     String s, {
     required ConfirmS3Target confirm,
-  }) => _run('正在核对同步位置…', () async {
-    final result = await _service.saveAndSync(
-      c,
-      a,
-      s,
-      confirm: confirm,
-      progress: (s) => _show(s, busy: true),
-    );
-    if (result == null) return '已取消，原配置未变';
-    _schedule.pause();
-    _schedule.last = DateTime.now();
-    return _summary(result);
-  }, writer: true);
+  }) => _run(
+    '正在核对同步位置…',
+    () async {
+      final result = await _service.saveAndSync(
+        c,
+        a,
+        s,
+        confirm: confirm,
+        progress: (s) => _show(s, busy: true),
+      );
+      if (result == null) return '已取消，原配置未变';
+      _schedule.pause();
+      _schedule.last = DateTime.now();
+      return _summary(result);
+    },
+    writer: true,
+    switching: true,
+  );
   Future<void> sync() => _run('正在同步…', _transfer, writer: true);
   Future<String> _transfer() async {
     _schedule.pause();

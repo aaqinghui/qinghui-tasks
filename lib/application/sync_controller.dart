@@ -11,6 +11,8 @@ import 'package:uuid/uuid.dart';
 
 import '../app/app_preferences.dart';
 import '../data/repositories/task_repository.dart';
+import '../data/database/sync_ledger.dart';
+import '../data/sync/s3_wire.dart';
 import '../data/sync/qinghui_sync_client.dart';
 import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
@@ -19,6 +21,7 @@ import 'agent_controller.dart';
 import 'organizer_controller.dart';
 import 'sync_session_store.dart';
 import 'task_controller.dart';
+import 's3_controller.dart';
 
 final syncClientProvider = Provider<QinghuiSyncClient>(
   (ref) => QinghuiSyncClient(),
@@ -89,6 +92,56 @@ class SyncController extends Notifier<SyncViewState> {
   bool _categoryWrites = false;
   bool? _folderSyncSupported;
   int _sessionGeneration = 0;
+  String? _sessionSource;
+  SyncLease? _httpLease;
+
+  Future<({String source, HttpIdentity identity})> _verify(
+    String server,
+    String token,
+    String workspace, {
+    SyncAuthSession? login,
+  }) async {
+    final identity = await _client.identify(
+      serverUrl: server,
+      token: token,
+      deviceId: state.deviceId,
+    );
+    final source = s3Hash(
+      jsonEncode([
+        'http',
+        server,
+        identity.instance,
+        identity.user,
+        identity.workspace,
+      ]),
+    );
+    final ledger = _repository.ledger;
+    if (workspace != identity.workspace ||
+        (login != null &&
+            (login.instanceId != identity.instance ||
+                login.userId != identity.user)) ||
+        (ledger.httpSource.isNotEmpty && source != ledger.httpSource) ||
+        (login == null && _sessionSource != null && _sessionSource != source) ||
+        (ledger.httpSource.isEmpty &&
+            _repository.readSyncState().workspaceId.isNotEmpty &&
+            !identity.legacySession)) {
+      throw const SyncApiException(
+        '无法核实原服务器、账号或工作区，已暂停同步',
+        code: 'SYNC_TARGET_CHANGED',
+      );
+    }
+    _client.bindIdentity(token, identity);
+    return (source: source, identity: identity);
+  }
+
+  void _pauseHttp() {
+    final ledger = _repository.ledger;
+    if (ledger.lease.channel == 'http') ledger.pause();
+    final token = state.token;
+    if (token != null) _client.forgetBinding(token);
+    _httpLease = null;
+  }
+
   Future<void>? _activeSync;
   Future<void>? _restoreFuture;
   Future<void>? _s3Round;
@@ -96,12 +149,16 @@ class SyncController extends Notifier<SyncViewState> {
   /// Reserve the same foreground writer across session restoration, HTTP
   /// login and S3. Authentication can start but cannot bind a new workspace
   /// until the current S3 database transaction and upload have completed.
-  Future<bool> withS3Writer(Future<void> Function() action) async {
+  Future<bool> withFileWriter(
+    Future<void> Function() action, {
+    required bool switching,
+    required bool fileEnabled,
+  }) async {
     await _restoreFuture;
     final http = _activeSync;
     if (http != null) await http;
     if (!ref.mounted ||
-        state.authenticated ||
+        (state.authenticated && !fileEnabled && !switching) ||
         state.syncing ||
         _s3Round != null) {
       return false;
@@ -167,10 +224,32 @@ class SyncController extends Notifier<SyncViewState> {
       final previousS3 = _s3Round;
       if (previousS3 != null) await previousS3;
       if (!_isCurrentSession(generation)) return;
-      _repository.configureSync(
-        serverUrl: normalized,
-        workspaceId: session.workspaceId,
+      final verified = await _verify(
+        normalized,
+        session.token,
+        session.workspaceId,
+        login: session,
       );
+      if (!_isCurrentSession(generation)) return;
+      final ledger = _repository.ledger;
+      if (ledger.lease.channel.isNotEmpty && ledger.lease.channel != 'http') {
+        throw const SyncScopeException('请先核对切换到清辉服务器的内容');
+      }
+      _repository.runInTransaction(() {
+        ledger.checkSwitch('http', verified.source);
+        _repository.configureSync(
+          serverUrl: normalized,
+          workspaceId: session.workspaceId,
+        );
+        final lease = ledger.begin(
+          'http',
+          verified.source,
+          previous: ledger.lease,
+          revision: ledger.revision,
+        );
+        ledger.complete(lease);
+      });
+      _sessionSource = verified.source;
       await ref.read(agentHostControllerProvider.notifier).resetForWorkspace();
       if (!_isCurrentSession(generation)) return;
       await _preferences.setString(_serverUrlKey, normalized);
@@ -190,6 +269,7 @@ class SyncController extends Notifier<SyncViewState> {
         workspaceId: state.workspaceId,
         serverUrl: state.serverUrl,
         email: state.email,
+        source: _sessionSource,
       );
       if (!_isCurrentSession(generation)) {
         await _deleteStoredSession(onlyToken: session.token);
@@ -203,6 +283,7 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   void signOut() {
+    _pauseHttp();
     final previousToken = state.token;
     _sessionGeneration++;
     _folderSyncSupported = null;
@@ -219,6 +300,7 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   void expireSession(String message) {
+    _pauseHttp();
     final previousToken = state.token;
     _sessionGeneration++;
     _folderSyncSupported = null;
@@ -307,6 +389,18 @@ class SyncController extends Notifier<SyncViewState> {
   Future<SyncPullOutcome> pullToRefresh() async {
     final restore = _restoreFuture;
     if (restore != null) await restore;
+    final ledger = _repository.ledger;
+    final ticket = ledger.lease;
+    if (ticket.channel == 'webdav' || ticket.channel == 's3') {
+      final error = ticket.channel == 'webdav'
+          ? await ref
+                .read(webDavControllerProvider.notifier)
+                .refreshTarget(ticket)
+          : await ref.read(s3ControllerProvider.notifier).refreshTarget(ticket);
+      if (!ref.mounted) return SyncPullOutcome.failed;
+      state = state.copyWith(error: error ?? '', message: '');
+      return error == null ? SyncPullOutcome.completed : SyncPullOutcome.failed;
+    }
     if (!state.authenticated) return SyncPullOutcome.needsAccount;
     final active = _activeSync;
     if (active != null) {
@@ -328,6 +422,11 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   Future<void> _syncNow() async {
+    final ledger = _repository.ledger;
+    if (ledger.lease.channel.isNotEmpty && ledger.lease.channel != 'http') {
+      state = state.copyWith(error: '请先确认切换到清辉服务器', syncing: false);
+      return;
+    }
     final token = state.token;
     if (token == null || state.workspaceId.isEmpty) {
       state = state.copyWith(error: '请先登录同步账号');
@@ -336,6 +435,16 @@ class SyncController extends Notifier<SyncViewState> {
     final generation = _sessionGeneration;
     state = state.copyWith(syncing: true, message: '正在同步', error: '');
     try {
+      final ticket = ledger.lease;
+      if (ticket.channel != 'http' ||
+          (!ledger.active && ledger.phase != 'installing'))
+        throw const SyncScopeException('服务器同步已暂停，请先重新确认');
+      _httpLease = ticket;
+      final verified = await _verify(state.serverUrl, token, state.workspaceId);
+      _ensureSessionForToken(token, generation);
+      if (ticket.source != verified.source)
+        throw const SyncApiException('原同步位置已变化', code: 'SYNC_TARGET_CHANGED');
+      if (ledger.hasLegacy) throw const SyncScopeException('旧版请求尚未核实，请先核对原服务器');
       _folderSyncSupported = null;
       final metadataFirstPull = await _pullMetadata(token, generation);
       _ensureSession(generation);
@@ -410,6 +519,7 @@ class SyncController extends Notifier<SyncViewState> {
       if (!_isCurrentSession(generation)) return;
       _repository.recordSyncError(error.message);
       final clearSession = error.statusCode == 401;
+      if (clearSession || error.code == 'SYNC_TARGET_CHANGED') _pauseHttp();
       if (clearSession) _sessionGeneration++;
       state = state.copyWith(
         syncing: false,
@@ -443,6 +553,7 @@ class SyncController extends Notifier<SyncViewState> {
       return;
     }
     if (!ref.mounted) return;
+    _sessionSource = stored.source;
     state = state.copyWith(
       serverUrl: stored.serverUrl,
       email: stored.email.isEmpty ? state.email : stored.email,
@@ -458,6 +569,8 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   void _ensureSession(int generation) {
+    final ticket = _httpLease;
+    if (ticket != null) _repository.ledger.guard(ticket);
     if (!_isCurrentSession(generation) ||
         state.token == null ||
         state.workspaceId.isEmpty) {
@@ -466,6 +579,7 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   void _ensureSessionForToken(String token, int generation) {
+    _ensureSession(generation);
     if (!_isCurrentSession(generation) ||
         state.token != token ||
         state.workspaceId.isEmpty) {
@@ -474,28 +588,45 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   Future<int> _pullAll(String token, int generation) async {
-    var count = 0;
-    for (var pageIndex = 0; pageIndex < 50; pageIndex++) {
+    final ledger = _repository.ledger;
+    final source = ledger.httpSource;
+    final start = _repository.readSyncState().lastRevision;
+    final stage = jsonDecode(ledger.get(source, 'pullStage') ?? '{}') as Map;
+    final resume = stage['since'] == start;
+    var cursor = resume ? stage['cursor'] as int : start;
+    final changes = resume
+        ? List<Map<String, dynamic>>.from(stage['changes'])
+        : <Map<String, dynamic>>[];
+    for (var index = 0; index < 50; index++) {
       _ensureSessionForToken(token, generation);
-      final current = _repository.readSyncState();
       final page = await _client.pull(
         serverUrl: state.serverUrl,
         token: token,
         deviceId: state.deviceId,
-        sinceRevision: current.lastRevision,
+        sinceRevision: cursor,
       );
       _ensureSessionForToken(token, generation);
-      _repository.applyRemotePage(
-        page.changes,
-        page.revision,
-        folderSyncEnabled: _folderSyncSupported == true,
-        deviceId: state.deviceId,
-      );
-      count += page.changes.length;
-      if (!page.hasMore) return count;
-      if (page.revision <= current.lastRevision) {
+      if (page.hasMore && page.revision <= cursor)
         throw const SyncApiException('服务器分页游标没有前进');
+      changes.addAll(page.changes);
+      cursor = page.revision;
+      if (!page.hasMore) {
+        _repository.runInTransaction(() {
+          _repository.applyRemotePage(
+            changes,
+            cursor,
+            folderSyncEnabled: _folderSyncSupported == true,
+            deviceId: state.deviceId,
+          );
+          ledger.put(source, 'pullStage', null);
+        });
+        return changes.length;
       }
+      ledger.put(
+        source,
+        'pullStage',
+        jsonEncode({'since': start, 'cursor': cursor, 'changes': changes}),
+      );
     }
     throw const SyncApiException('拉取分页超过安全上限');
   }
@@ -593,6 +724,10 @@ class SyncController extends Notifier<SyncViewState> {
     _ensureSessionForToken(token, generation);
     try {
       final current = _repository.readSyncState();
+      _repository.ledger.beforeHttp(
+        'sync_outbox',
+        batch.map((m) => m['mutation_id'] as String),
+      );
       final result = await _client.push(
         serverUrl: state.serverUrl,
         token: token,
@@ -670,6 +805,7 @@ class SyncController extends Notifier<SyncViewState> {
           ? Map<String, dynamic>.from(payload)
           : <String, dynamic>{};
       try {
+        _repository.ledger.beforeHttp('organizer_outbox', [mutationId]);
         final result = await _client.upsertOrganizer(
           serverUrl: state.serverUrl,
           token: token,
@@ -736,6 +872,7 @@ class SyncController extends Notifier<SyncViewState> {
         _ensureSessionForToken(token, generation);
         try {
           final data = row.payload;
+          _repository.ledger.beforeHttp('metadata_outbox', [row.mutationId]);
           final result = await _client.upsertOrganizer(
             serverUrl: state.serverUrl,
             token: token,
@@ -774,6 +911,10 @@ class SyncController extends Notifier<SyncViewState> {
     );
     if (pendingFilters.isNotEmpty) {
       _ensureSessionForToken(token, generation);
+      _repository.ledger.beforeHttp(
+        'metadata_outbox',
+        pendingFilters.map((e) => e.mutationId),
+      );
       final response = await _client.syncFilters(
         serverUrl: state.serverUrl,
         token: token,

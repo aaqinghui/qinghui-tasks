@@ -43,6 +43,8 @@ Future<({int accepted, int deferred})> pushProjectHierarchy({
         if (blocked.contains(id)) continue;
         checkSession();
         final key = item['mutation_id'] as String;
+        if (repository.ledger.lease.channel == 'http')
+          repository.ledger.beforeHttp('organizer_outbox', [key]);
         final row = repository.beginFolderPush(key);
         if (row == null) continue;
         try {
@@ -114,6 +116,8 @@ Future<({int accepted, int deferred})> pushProjectHierarchy({
         sent['folderId'] = null;
       }
     }
+    if (repository.ledger.lease.channel == 'http')
+      repository.ledger.beforeHttp('project_outbox', [key]);
     final write = row['operation'] == 'update'
         ? client.updateProject
         : client.createProject;

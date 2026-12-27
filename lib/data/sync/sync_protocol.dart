@@ -9,13 +9,25 @@ class SyncAuthSession {
     required this.workspaceId,
     required this.revision,
     required this.email,
+    this.instanceId,
+    this.userId,
   });
 
   final String token;
   final String workspaceId;
   final int revision;
   final String email;
+  final String? instanceId, userId;
 }
+
+/// Bound to the current authenticated principal, not the display address.
+typedef HttpIdentity = ({
+  String instance,
+  String user,
+  String workspace,
+  int revision,
+  bool legacySession,
+});
 
 /// One validated, monotonically ordered pull page.
 class SyncPullPage {

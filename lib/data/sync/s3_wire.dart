@@ -10,6 +10,7 @@ import 'package:aws_signature_v4/aws_signature_v4.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
+import 'file_store.dart';
 
 /// Only this controlled text may be shown to the user.
 class S3Error implements Exception {
@@ -103,7 +104,13 @@ bool _privateHost(String host) {
 /// HTTPS is the default, with explicit opt-in for private test networks.
 /// A user-supplied bucket prefix
 /// is normalized once so the signed host and the outgoing URI always match.
-class S3Config {
+class S3Config implements FileLocation {
+  @override
+  String get format => 'qinghui.tasks.s3.sync';
+  @override
+  String get channel => 's3';
+  @override
+  String get legacyKey => key;
   factory S3Config({
     required String endpoint,
     required String region,
@@ -289,13 +296,7 @@ class S3Config {
 }
 
 /// A missing object is distinct from an unreadable or truncated response.
-abstract interface class S3Objects {
-  Future<List<String>> list();
-  Future<String?> read(String key);
-  Future<void> put(String key, String data);
-  Future<void> remove(String key);
-  void close();
-}
+typedef S3Objects = FileStore;
 
 /// The signer never receives an arbitrary URL from the network.
 class S3Wire implements S3Objects {

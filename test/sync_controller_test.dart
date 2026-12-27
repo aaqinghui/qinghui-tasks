@@ -23,6 +23,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _FakeSyncClient extends QinghuiSyncClient {
   _FakeSyncClient({this.rejectTitle = ''});
 
+  @override
+  Future<HttpIdentity> identify({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+  }) async => (
+    instance: 'test-instance',
+    user: 'test-user',
+    workspace: 'workspace-1',
+    revision: 0,
+    legacySession: false,
+  );
   final String rejectTitle;
   void Function()? onPull;
   Completer<void>? loginGate;
@@ -45,6 +57,8 @@ class _FakeSyncClient extends QinghuiSyncClient {
     if (gate != null) await gate.future;
     return SyncAuthSession(
       token: 'token-1',
+      instanceId: 'test-instance',
+      userId: 'test-user',
       workspaceId: 'workspace-1',
       revision: 0,
       email: email,
