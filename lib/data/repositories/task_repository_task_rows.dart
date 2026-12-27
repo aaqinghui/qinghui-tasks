@@ -87,6 +87,19 @@ extension _TaskTaskRows on TaskRepository {
 
   List<Task> _withRelations(ResultSet rows) {
     if (rows.isEmpty) return const [];
+    // Keep relation queries below the smallest supported SQLite bind limit.
+    if (rows.length <= 900) return _readRelations(rows);
+    return _database.transaction(
+      () => [
+        for (int i = 0; i < rows.length; i += 900)
+          ..._readRelations(
+            rows.sublist(i, i + 900 > rows.length ? rows.length : i + 900),
+          ),
+      ],
+    );
+  }
+
+  List<Task> _readRelations(List<Row> rows) {
     final taskIds = rows.map((row) => row['id'] as String).toList();
     final marks = List.filled(taskIds.length, '?').join(',');
     final checklists = <String, List<TaskChecklistItem>>{};
@@ -148,15 +161,14 @@ extension _TaskTaskRows on TaskRepository {
       'SELECT task_id, config_json FROM task_repeat_configs WHERE task_id IN ($marks)',
       taskIds,
     )) {
+      final id = row['task_id'] as String;
+      // Mark invalid input in memory, never replace the original stored JSON.
+      repeatConfigs[id] = const {'type': 'invalid'};
       try {
         final value = jsonDecode(row['config_json'] as String);
-        if (value is Map) {
-          repeatConfigs[row['task_id'] as String] = Map<String, dynamic>.from(
-            value,
-          );
-        }
+        if (value is Map) repeatConfigs[id] = Map<String, dynamic>.from(value);
       } on FormatException {
-        // Corrupt derived repeat metadata degrades to the typed rule columns.
+        continue;
       }
     }
     final deadlines = <String, DateTime?>{};
@@ -217,7 +229,10 @@ extension _TaskTaskRows on TaskRepository {
       repeatKind: TaskRepeatKind.fromWire(row['repeat_kind'] as String?),
       repeatInterval: row['repeat_interval'] as int? ?? 1,
       repeatUntil: parseIsoDate(row['repeat_until'] as String?),
-      repeatConfig: repeatConfig,
+      repeatConfig:
+          TaskRepeatKind.values.any((v) => v.wireValue == row['repeat_kind'])
+          ? repeatConfig
+          : {...repeatConfig, 'type': row['repeat_kind']},
       completedOccurrences: completedOccurrences,
       occurrenceRevisions: occurrenceRevisions,
       deadlineDate: deadlineDate,

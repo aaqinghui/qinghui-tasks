@@ -18,10 +18,16 @@ const folderCapability = "project-folder-sync"
 
 var errFolderValidation = errors.New("invalid folder")
 
+const taskTimeCapability = "task-time-unknown-v1"
+
 func folderCapable(r *http.Request) bool {
+	return supportsCapability(r, folderCapability)
+}
+
+func supportsCapability(r *http.Request, capability string) bool {
 	for _, header := range r.Header.Values("X-Qinghui-Capabilities") {
 		for _, v := range strings.Split(header, ",") {
-			if strings.TrimSpace(v) == folderCapability {
+			if strings.TrimSpace(v) == capability {
 				return true
 			}
 		}

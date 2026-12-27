@@ -100,20 +100,8 @@ func repeatJSON(raw json.RawMessage) (datatypes.JSON, error) {
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return nil, fmt.Errorf("repeat must be a JSON object")
 	}
-	instances, _ := object["instances"].(map[string]any)
-	for date, instance := range instances {
-		fields, _ := instance.(map[string]any)
-		if value, present := fields["deadlineDate"]; present {
-			if !validDay(date) {
-				return nil, fmt.Errorf("invalid original date for instance deadline")
-			}
-			if value != nil {
-				deadline, ok := value.(string)
-				if !ok || !validDay(deadline) {
-					return nil, fmt.Errorf("invalid instance deadlineDate")
-				}
-			}
-		}
+	if !validRepeatRule(object) {
+		return nil, fmt.Errorf("invalid repeat rule")
 	}
 	return datatypes.JSON(append([]byte(nil), raw...)), nil
 }
@@ -369,7 +357,7 @@ func (s *Server) createTaskTx(
 				completedAt = &parsed
 			}
 		}
-		if completedAt == nil {
+		if completedAt == nil && !payload.unknownCompletion {
 			completedAt = &now
 		}
 	}
@@ -872,15 +860,16 @@ func (s *Server) updateTaskTx(
 		if status != "open" && status != "completed" && status != "cancelled" {
 			return store.Task{}, fmt.Errorf("invalid task status")
 		}
+		wasCompleted := task.Status == "completed"
 		task.Status = status
-		if status == "completed" {
+		if status == "completed" && !payload.unknownCompletion {
 			if payload.CompletedAt != nil && *payload.CompletedAt != "" {
 				stamp, err := time.Parse(time.RFC3339, *payload.CompletedAt)
 				if err != nil {
 					return store.Task{}, fmt.Errorf("invalid completedAt")
 				}
 				task.CompletedAt = &stamp
-			} else if task.CompletedAt == nil {
+			} else if task.CompletedAt == nil && !wasCompleted {
 				task.CompletedAt = &now
 			}
 		} else {

@@ -42,14 +42,39 @@ extension _TaskEditorDeleteActions on _TaskEditorSheetState {
     );
     if (confirmed != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    ref.read(taskControllerProvider.notifier).moveToTrash(taskId);
+    final controller = ref.read(taskControllerProvider.notifier);
+    final fromReview = widget.fromReview;
+    final original = widget.reviewOriginal;
+    final valid = widget.reviewActive;
+    final Task deleted;
+    try {
+      if (valid?.call() == false) throw const FormatException('任务或工作区已变化');
+      deleted = fromReview
+          ? controller.trashReviewedTask(
+              _openedTask ?? task,
+              original: original,
+            )
+          : controller.moveToTrash(taskId);
+    } on Exception catch (error) {
+      _updateState(() => _error = error.toString());
+      return;
+    }
     Navigator.of(context).pop(true);
     showQhMessage(
       messenger,
       repeatingSeries ? '已删除重复系列' : '已删除任务',
       actionLabel: '撤销',
       onAction: () {
-        ref.read(taskControllerProvider.notifier).restoreFromTrash(taskId);
+        if (valid?.call() == false) return;
+        try {
+          if (fromReview) {
+            controller.restoreReviewedTask(deleted, original: original);
+          } else {
+            controller.restoreFromTrash(taskId);
+          }
+        } on Exception {
+          if (messenger.mounted) showQhMessage(messenger, '任务已变化，无法撤销删除');
+        }
       },
     );
   }

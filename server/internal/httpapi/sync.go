@@ -56,10 +56,14 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	} else if revision > nextCursor {
 		nextCursor = revision
 	}
+	quarantine := supportsCapability(r, repeatQuarantineCapability)
 	changes := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		var entity any
 		_ = json.Unmarshal(row.PayloadJSON, &entity)
+		if quarantine && row.EntityType == "task" {
+			isolateInvalidRepeat(entity)
+		}
 		changes = append(changes, map[string]any{
 			"revision": row.Revision, "entityType": row.EntityType, "entityId": row.EntityID,
 			"operation": row.Operation, "entity": entity, "entityVersion": row.EntityVersion,
@@ -95,6 +99,28 @@ func strconvFormatInt(value int64) string {
 		buffer[index] = '-'
 	}
 	return string(buffer[index:])
+}
+
+// Negotiated full upserts carry both keys. JSON null is reserved for an
+// unknown completion; unknown creation uses the epoch like the local reader.
+func validTaskClocks(fields map[string]json.RawMessage) bool {
+	for _, key := range []string{"createdAt", "completedAt"} {
+		raw, ok := fields[key]
+		if !ok {
+			return false
+		}
+		if key == "completedAt" && string(raw) == "null" {
+			continue
+		}
+		var stamp string
+		if json.Unmarshal(raw, &stamp) != nil {
+			return false
+		}
+		if _, err := time.Parse(time.RFC3339, stamp); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
@@ -272,12 +298,20 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					return errInvalidMutation
 				}
 				object["id"] = json.RawMessage(strconvQuote(mutation.EntityID))
+				// Backup imports distinguish an explicit unknown time from a command
+				// that asks the server to timestamp a new completion.
+				negotiated := supportsCapability(r, taskTimeCapability)
+				if negotiated && !validTaskClocks(object) {
+					return errInvalidMutation
+				}
+				unknownCompletion := negotiated && string(object["completedAt"]) == "null"
 				normalizedEntity, _ := json.Marshal(object)
 				if !existingExists {
 					var create taskCreate
 					if err := json.Unmarshal(normalizedEntity, &create); err != nil {
 						return errInvalidMutation
 					}
+					create.unknownCompletion = unknownCompletion
 					var createErr error
 					task, createErr = s.createTaskTx(tx, &workspace, create, "api", device, device)
 					if createErr != nil {
@@ -294,6 +328,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					if err := json.Unmarshal(normalizedEntity, &patch); err != nil {
 						return errInvalidMutation
 					}
+					patch.unknownCompletion = unknownCompletion
 					// Older Android clients send zero on every edit, including title-only updates.
 					// An explicit sortOrder=0 is preserved through SortOrderExplicit.
 					if patch.SortOrder != nil && *patch.SortOrder == 0 && !patch.SortOrderExplicit {

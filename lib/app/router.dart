@@ -32,6 +32,7 @@ final appRouter = GoRouter(
     ),
     _settingsRoute('/trash', const TrashPage()),
     _settingsRoute('/settings/recently-deleted', const TrashOptionsPage()),
+    _settingsRoute('/statistics', const WeeklyReviewPage(overview: true)),
     _settingsRoute('/completed', const CompletedArchivePage()),
     _settingsRoute('/settings/completed', const CompletedOptionsPage()),
     _settingsRoute('/settings/calendar', const CalendarDisplaySettingsPage()),

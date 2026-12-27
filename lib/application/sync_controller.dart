@@ -91,6 +91,7 @@ class SyncController extends Notifier<SyncViewState> {
   late QinghuiSyncClient _client;
   late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
+  bool _unknownTimeSupported = false;
   bool? _folderSyncSupported;
   int _sessionGeneration = 0;
   String? _sessionSource;
@@ -637,6 +638,7 @@ class SyncController extends Notifier<SyncViewState> {
       );
     } on SyncApiException catch (error) {
       if (!_isCurrentSession(generation)) return;
+      _refreshCommittedData();
       _repository.recordSyncError(error.message);
       final clearSession = error.statusCode == 401;
       if (clearSession || error.code == 'SYNC_TARGET_CHANGED') _pauseHttp();
@@ -653,6 +655,7 @@ class SyncController extends Notifier<SyncViewState> {
       }
     } on Exception catch (error) {
       if (!_isCurrentSession(generation)) return;
+      _refreshCommittedData();
       _repository.recordSyncError(error.toString());
       state = state.copyWith(
         syncing: false,
@@ -707,6 +710,16 @@ class SyncController extends Notifier<SyncViewState> {
     }
   }
 
+  // Earlier pages are durable even if a later request fails or stalls.
+  void _refreshCommittedData() {
+    ref.read(taskControllerProvider.notifier).refresh();
+    ref.read(organizerControllerProvider.notifier).refresh();
+    state = state.copyWith(
+      syncState: _repository.readSyncState(),
+      conflicts: _repository.listConflicts(),
+    );
+  }
+
   Future<int> _pullAll(String token, int generation) async {
     final ledger = _repository.ledger;
     final source = ledger.httpSource;
@@ -741,6 +754,9 @@ class SyncController extends Notifier<SyncViewState> {
           );
           ledger.put(source, 'pullStage', null);
         });
+        // A partial revision chain is staged only. Publish the snapshot at
+        // the transaction boundary, before organizer or push I/O can fail.
+        if (changes.isNotEmpty) _refreshCommittedData();
         return changes.length;
       }
       ledger.put(
@@ -765,6 +781,7 @@ class SyncController extends Notifier<SyncViewState> {
       );
       _ensureSessionForToken(token, generation);
       _repository.applyRemoteOrganizerPage(page.changes, page.revision);
+      if (page.changes.isNotEmpty) _refreshCommittedData();
       count += page.changes.length;
       if (!page.hasMore) return count;
       if (page.revision <= current.organizerCursor) {
@@ -783,8 +800,12 @@ class SyncController extends Notifier<SyncViewState> {
       );
       _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
+      _unknownTimeSupported = snapshot.capabilities.contains(
+        'task-time-unknown-v1',
+      );
       _folderSyncSupported = snapshot.supportsFolders;
       _repository.applyRemoteMetadata(snapshot.raw);
+      if (snapshot.raw.isNotEmpty) _refreshCommittedData();
       var count = 0;
       for (final key in const [
         'projects',
@@ -802,6 +823,7 @@ class SyncController extends Notifier<SyncViewState> {
         _ensureSessionForToken(token, generation);
         _folderSyncSupported = false;
         _categoryWrites = false;
+        _unknownTimeSupported = false;
         return 0;
       }
       rethrow;
@@ -813,6 +835,56 @@ class SyncController extends Notifier<SyncViewState> {
     var duplicates = 0;
     var rejected = 0;
     final rejections = <String>[];
+    final held = <String>{};
+    final archived = {
+      for (final p in _repository.listProjects(includeArchived: true))
+        if (p.archived) p.id,
+    };
+    // A batch can be split on a permanent rejection. A dependent create
+    // must wait for its parent's acknowledgement, even on a legacy server.
+    final unavailable = <String>{};
+    final deferred = <String>{};
+    // Intermediate creates can be acknowledged in an earlier batch. Walk
+    // the persisted ancestry from each queued parent, including held rows.
+    // The shared visited set bounds the walk even for a corrupt cycle.
+    final referenced = <String>{};
+    Map<String, String> parents = const {};
+    bool canSend(Map<String, Object?> row) {
+      final id = row['entity_id'] as String;
+      final upsert = row['operation'] == 'upsert';
+      final entity = upsert
+          ? jsonDecode(row['payload'] as String) as Map
+          : const {};
+      var ancestor = entity['parentId'] as String?;
+      while (ancestor != null &&
+          ancestor.isNotEmpty &&
+          referenced.add(ancestor)) {
+        ancestor = parents[ancestor];
+      }
+      if (held.contains(id) || deferred.contains(id)) return false;
+      if (row['operation'] == 'delete' && referenced.contains(id)) {
+        deferred.add(id);
+        return false;
+      }
+      if (!upsert) return true;
+      if (unavailable.contains(entity['parentId'])) {
+        deferred.add(id);
+        return false;
+      }
+      String? reason;
+      if (!_unknownTimeSupported &&
+          (entity['completed'] == true || entity['status'] == 'completed') &&
+          entity['completedAt'] == null) {
+        reason = '服务器需升级才能保留未知完成时间，相关修改已留在本机';
+      } else if (archived.contains(entity['projectId'])) {
+        reason = '清单已归档，请恢复清单后重试同步';
+      }
+      if (reason == null) return true;
+      held.add(id);
+      if (!rejections.contains(reason)) rejections.add(reason);
+      return false;
+    }
+
     for (var batch = 0; batch < 50; batch++) {
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
@@ -821,10 +893,40 @@ class SyncController extends Notifier<SyncViewState> {
       }
       final pending = _repository.pendingMutations();
       if (pending.isEmpty) break;
+      deferred.clear();
+      referenced.clear();
+      parents = pending.any((row) => row['operation'] == 'delete')
+          ? _repository.taskParentLinks()
+          : const {};
+      unavailable
+        ..clear()
+        ..addAll(held)
+        ..addAll(
+          _repository
+              .listConflicts()
+              .where((c) => c.entityType == 'task')
+              .map((c) => c.entityId),
+        )
+        ..addAll(
+          pending
+              .where(
+                (row) =>
+                    row['operation'] == 'upsert' && row['base_version'] == 0,
+              )
+              .map((row) => row['entity_id'] as String),
+        );
       final chunk = pending
+          .where(canSend)
           .take(QhControlPolicy.syncPushBatch)
           .toList(growable: false);
-      final counts = await _pushTaskBatch(token, generation, chunk, rejections);
+      if (chunk.isEmpty) break;
+      final counts = await _pushTaskBatch(
+        token,
+        generation,
+        chunk,
+        rejections,
+        held,
+      );
       accepted += counts.accepted;
       duplicates += counts.duplicates;
       rejected += counts.rejected;
@@ -842,7 +944,9 @@ class SyncController extends Notifier<SyncViewState> {
     int generation,
     List<Map<String, Object?>> batch,
     List<String> rejections,
+    Set<String> held,
   ) async {
+    batch = batch.where((row) => !held.contains(row['entity_id'])).toList();
     if (batch.isEmpty) return const _PushCounts();
     _ensureSession(generation);
     _ensureSessionForToken(token, generation);
@@ -862,19 +966,23 @@ class SyncController extends Notifier<SyncViewState> {
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
       _repository.acknowledgeTaskPush(sent: batch, entities: result.entities);
+      _refreshCommittedData();
       return _PushCounts(
         accepted: result.accepted.length,
         duplicates: result.duplicates.length,
       );
     } on SyncConflictException catch (conflict) {
+      _ensureSessionForToken(token, generation);
       for (final item in conflict.conflicts) {
         final mutationId = item['mutationId'] as String?;
         if (mutationId != null) {
           _repository.markMutationConflict(mutationId, item['serverEntity']);
         }
       }
+      _refreshCommittedData();
       return const _PushCounts(conflicts: 1);
     } on SyncApiException catch (error) {
+      _ensureSessionForToken(token, generation);
       if (error.statusCode == 401) rethrow;
       final permanent =
           error.code == 'TASK_PURGED' ||
@@ -887,6 +995,7 @@ class SyncController extends Notifier<SyncViewState> {
           generation,
           batch.sublist(0, middle),
           rejections,
+          held,
         );
         _ensureSession(generation);
         _ensureSessionForToken(token, generation);
@@ -895,6 +1004,7 @@ class SyncController extends Notifier<SyncViewState> {
           generation,
           batch.sublist(middle),
           rejections,
+          held,
         );
         return _PushCounts(
           accepted: left.accepted + right.accepted,
@@ -905,11 +1015,26 @@ class SyncController extends Notifier<SyncViewState> {
       }
       final row = batch.single;
       final mutationId = row['mutation_id'] as String;
+      if (error.code == 'INVARIANT' &&
+          error.message.toLowerCase().contains('archived project')) {
+        _repository.ledger.rejectAttempt('sync_outbox', mutationId);
+        held.add(row['entity_id'] as String);
+        rejections.add('服务器清单已归档，修改已保留，请恢复清单后重试同步');
+        return const _PushCounts(rejected: 1);
+      }
+      if (error.code == 'INVARIANT' &&
+          error.message.toLowerCase().contains('parent task not found')) {
+        _repository.ledger.rejectAttempt('sync_outbox', mutationId);
+        held.add(row['entity_id'] as String);
+        rejections.add('上级任务尚未同步，子任务修改已保留');
+        return const _PushCounts(rejected: 1);
+      }
       final purged = error.code == 'TASK_PURGED';
       _repository.runInTransaction(() {
         _repository.ledger.rejectAttempt('sync_outbox', mutationId);
         _repository.rejectTaskMutation(mutationId, purged: purged);
       });
+      _refreshCommittedData();
       rejections.add(
         purged
             ? '任务已彻底删除，无法恢复'
@@ -950,6 +1075,7 @@ class SyncController extends Notifier<SyncViewState> {
         }
         accepted++;
       } on SyncConflictException catch (conflict) {
+        _ensureSessionForToken(token, generation);
         if (kind == 'tag') {
           final serverEntity = conflict.conflicts.firstOrNull?['serverEntity'];
           if (serverEntity is Map && _tagDocumentMatches(serverEntity, data)) {
@@ -1025,6 +1151,7 @@ class SyncController extends Notifier<SyncViewState> {
           }
           accepted++;
         } on SyncConflictException catch (conflict) {
+          _ensureSessionForToken(token, generation);
           _repository.markMetadataConflict(
             row.mutationId,
             conflict.conflicts.firstOrNull?['serverEntity'],

@@ -247,6 +247,60 @@ class TaskController extends Notifier<TaskStoreState> {
     return task;
   }
 
+  void saveReviewedOccurrence(
+    Task opened,
+    String original,
+    Map<String, Object?> patch, {
+    bool? completed,
+  }) {
+    _repository.saveReviewedOccurrence(
+      opened,
+      original,
+      patch,
+      completed: completed,
+    );
+    state = _read();
+  }
+
+  void saveReviewedTask(
+    Task opened,
+    Task draft, {
+    required bool repeatEdited,
+    String? original,
+  }) {
+    _repository.saveReviewedTask(
+      opened,
+      draft,
+      repeatEdited: repeatEdited,
+      original: original,
+    );
+    state = _read();
+  }
+
+  Task trashReviewedTask(Task opened, {String? original}) {
+    final deleted = _repository.trashReviewedTask(opened, original: original);
+    state = _read();
+    return deleted;
+  }
+
+  void restoreReviewedTask(Task deleted, {String? original}) {
+    if (!ref.mounted) return;
+    _repository.restoreReviewedTask(deleted, original: original);
+    state = _read();
+  }
+
+  ReviewChange? rescheduleReview(Task opened, String? original, DateTime day) {
+    final undo = _repository.rescheduleReview(opened, original, day);
+    if (undo != null) state = _read();
+    return undo;
+  }
+
+  bool undoReview(ReviewChange undo) {
+    final restored = _repository.undoReview(undo);
+    state = _read();
+    return restored;
+  }
+
   Task setOccurrenceOverride(
     String id,
     String occurrenceDate,
