@@ -388,7 +388,7 @@ class _DetailState extends ConsumerState<HabitDetail> {
                 _Heatmap(p: p, year: date.year),
                 ListTile(
                   title: Text(
-                    '达标 · 部分 · 休息',
+                    '✓ 达标　◐ 部分　× 漏打　— 跳过　休 休息',
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
@@ -428,14 +428,29 @@ class _DetailState extends ConsumerState<HabitDetail> {
   }
 }
 
+String _dayMarker(HabitDay day) {
+  if (day.conflict) return '?';
+  if (!day.planned || day.future) return '';
+  if (day.done) return '✓';
+  if (day.skipped) return '—';
+  if (day.rest) return '休';
+  if (day.amount > 0) return '◐';
+  if (day.missed) return '×';
+  return day.past || day.rule.weekly ? '' : '·';
+}
+
 Color _dayColor(BuildContext c, HabitDay d) {
   final p = QhPalette.of(c);
   return d.done
       ? p.green
       : d.amount > 0
       ? p.amber
-      : d.skipped || d.rest
+      : d.skipped
       ? p.violetSoft
+      : d.rest
+      ? p.canvas
+      : d.missed
+      ? p.redSoft
       : !d.eligible || d.future
       ? p.canvas
       : p.line;
@@ -456,19 +471,7 @@ Widget _calendar(BuildContext c, HabitProjector p, DateTime month) {
                 builder: (context) {
                   if (dt.month != month.month) return const SizedBox.shrink();
                   final d = p.day(dt);
-                  final marker = d.done
-                      ? '✓'
-                      : d.amount > 0
-                      ? '◐'
-                      : d.skipped
-                      ? '—'
-                      : d.rest
-                      ? '休'
-                      : !d.planned || d.future
-                      ? ''
-                      : d.rule.weekly
-                      ? ''
-                      : '·';
+                  final marker = _dayMarker(d);
                   return Semantics(
                     label: '${d.day} ${d.status}',
                     button: true,
@@ -536,6 +539,16 @@ class _Heatmap extends StatelessWidget {
                                 color: _dayColor(c, d),
                                 borderRadius: BorderRadius.circular(
                                   QhSpacing.xxs,
+                                ),
+                              ),
+                              child: ExcludeSemantics(
+                                child: Center(
+                                  child: FittedBox(
+                                    child: Text(
+                                      _dayMarker(d),
+                                      style: Theme.of(c).textTheme.labelSmall,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),

@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../application/navigation_controller.dart';
+import '../application/s3_controller.dart';
+import '../platform/native_identity.dart';
 import '../application/organizer_controller.dart';
 import '../application/task_controller.dart';
 import '../design/generated/qh_tokens.dart';
@@ -39,6 +41,7 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _drawerOpen = false;
+  bool _visitedHabits = false;
 
   Future<void> _openDrawerPage(String path) async {
     if (!mounted || !_drawerOpen || ModalRoute.of(context)?.isCurrent != true) {
@@ -66,6 +69,13 @@ class _AppShellState extends ConsumerState<AppShell> {
         ? const [MainTab.tasks]
         : preferences.mainTabs;
     final activeTab = ref.watch(mainTabProvider);
+    if (activeTab == MainTab.habits) _visitedHabits = true;
+    final native = ref.watch(nativeIdentityProvider);
+    final habitKey = ValueKey((
+      native.dataSpaceId,
+      native.writerGeneration,
+      ref.watch(syncDestinationProvider.select((s) => s.lease)),
+    ));
     // Most tabs begin with a surface header. Chat starts directly on the canvas.
     // Paint behind the system icons without consuming the inset twice.
     final topColor = activeTab == MainTab.assistant
@@ -134,8 +144,8 @@ class _AppShellState extends ConsumerState<AppShell> {
         MainTab.calendar => const CalendarPage(),
         MainTab.mine => const SettingsHomePage(),
         MainTab.habits =>
-          activeTab == MainTab.habits
-              ? const HabitPage(embedded: true)
+          _visitedHabits && visibleTabs.contains(MainTab.habits)
+              ? HabitPage(key: habitKey, embedded: true)
               : const SizedBox.shrink(),
         MainTab.assistant => const QhAppearancePage(
           page: 'assistant',

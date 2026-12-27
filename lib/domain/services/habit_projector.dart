@@ -17,12 +17,14 @@ class HabitDay {
     this.rest,
     this.skipped,
     this.future,
+    this.past,
     this.conflict,
   );
   final String day;
   final HabitRule rule;
   final int amount;
-  final bool planned, rest, skipped, future, conflict;
+  final bool planned, rest, skipped, future, past, conflict;
+  bool get missed => past && eligible && !done && amount == 0 && !rule.weekly;
   bool get done => planned && !conflict && !future && amount >= rule.target;
   bool get eligible => planned && !conflict && !skipped && (!rest || done);
   bool get writable => planned && !rest && !skipped && !future && !conflict;
@@ -40,6 +42,10 @@ class HabitDay {
       ? '未开始'
       : amount > 0
       ? '部分完成'
+      : missed
+      ? '漏打'
+      : past
+      ? '未记录'
       : '待打卡';
 }
 
@@ -180,6 +186,7 @@ class HabitProjector {
         resting(d),
         v?['skipState'] == 'skipped',
         d.compareTo(today) > 0,
+        d.compareTo(today) < 0,
         conflicts.contains(d) || conflicts.contains('*'),
       );
     });

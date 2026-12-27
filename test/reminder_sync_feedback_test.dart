@@ -44,7 +44,7 @@ void main() {
         'scheduled': 0,
         'failed': true,
       }, hasPlan: false),
-      isEmpty,
+      contains('清理失败'),
     );
     expect(
       reminderSyncWarning(const {

@@ -475,10 +475,37 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
               taskStates: taskStates,
               requestPermission: plan.isNotEmpty || ask,
             );
+        if (!mounted) return;
+        if (_surfaceSyncDirty ||
+            reminderResult['superseded'] == true ||
+            identity != ref.read(nativeIdentityProvider)) {
+          _surfaceSyncDirty = true;
+          continue;
+        }
+        // Only remember unresolved IDs. On restart the entire desired plan
+        // (including an empty one) is rebuilt, never an old command payload.
+        final prefs = ref.read(sharedPreferencesProvider);
+        final retryKey =
+            'reminder.retry.${identity.dataSpaceId}.${identity.writerGeneration}';
+        final oldPending = prefs.getStringList(retryKey);
         final warning = reminderSyncWarning(
-          reminderResult,
+          oldPending != null && reminderResult['unsupported'] == true
+              ? const {'unknown': 1}
+              : reminderResult,
           hasPlan: plan.isNotEmpty || habitPlan.isNotEmpty,
         );
+        if (warning.isNotEmpty) {
+          final ids =
+              (reminderResult['pendingIds'] as List?)
+                  ?.whereType<String>()
+                  .toList() ??
+              <String>[];
+          await prefs.setStringList(retryKey, ids.isEmpty ? ['*'] : ids);
+        } else if (reminderResult['unsupported'] != true &&
+            prefs.containsKey(retryKey)) {
+          await prefs.remove(retryKey);
+        }
+        if (!mounted) return;
         if (warning != _lastReminderWarning) {
           _lastReminderWarning = warning;
           if (warning.isNotEmpty) {

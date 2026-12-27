@@ -226,8 +226,8 @@ class NativeSurfaces {
     bool requestPermission = false,
     List<ReminderTaskState> taskStates = const [],
   }) async {
+    final revision = ++_planRevision;
     try {
-      final revision = ++_planRevision;
       var legacy = false;
       if (plan.any((item) => item.habitId != null)) {
         try {
@@ -241,6 +241,7 @@ class NativeSurfaces {
         }
       }
       final sent = legacy ? plan.where((e) => e.habitId == null) : plan;
+      if (revision != _planRevision) return const {'superseded': true};
       final result = await _channel.invokeMethod<String>('syncReminders', {
         'planRevision': revision,
         'plan': jsonEncode(sent.map((entry) => entry.toJson()).toList()),
@@ -251,14 +252,54 @@ class NativeSurfaces {
       });
       if (revision != _planRevision) return const {'superseded': true};
       final report = result == null
-          ? <String, dynamic>{'scheduled': 0}
+          ? <String, dynamic>{'unknown': 1}
           : Map<String, dynamic>.from(jsonDecode(result) as Map);
+      if (report['planRevision'] != null &&
+          report['planRevision'] != revision) {
+        return const {'unknown': 1, 'error': 'stale_receipt'};
+      }
+      final receipts = report['receipts'];
+      if (receipts is List) {
+        final unresolved = <String>{};
+        for (final row in receipts) {
+          if (row is! Map || row['logicalId'] is! String) {
+            report['unknown'] = 1;
+            continue;
+          }
+          final status = row['result'];
+          if (status == 'unknown' ||
+              status == 'cancelFailed' ||
+              status == 'scheduleFailed' ||
+              status == 'failed') {
+            unresolved.add(row['logicalId'] as String);
+            report[status == 'scheduleFailed' || status == 'failed'
+                    ? 'failed'
+                    : status as String] =
+                1;
+          } else if (!const {
+            'scheduled',
+            'retained',
+            'cancelled',
+            'deferred',
+            'denied',
+          }.contains(status)) {
+            report['unknown'] = 1;
+          }
+        }
+        report['pendingIds'] = unresolved.toList();
+      }
       if (legacy) report['habitUnsupported'] = true;
       return report;
     } on MissingPluginException {
       return const {'scheduled': 0, 'unsupported': true};
     } on PlatformException {
-      return const {'scheduled': 0, 'failed': true};
+      return revision == _planRevision
+          ? const {'scheduled': 0, 'failed': true}
+          : const {'superseded': true};
+    } on FormatException {
+      return const {'unknown': 1};
+    } on TypeError {
+      return const {'unknown': 1};
     }
   }
 

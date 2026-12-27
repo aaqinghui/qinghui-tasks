@@ -26,8 +26,9 @@ type habitFact struct {
 func (f habitFact) key() string { return f.Type + "/" + f.ID }
 
 type habitChange struct {
-	Before *habitFact `json:"before"`
-	After  habitFact  `json:"after"`
+	Parents []string   `json:"parents,omitempty"`
+	Before  *habitFact `json:"before"`
+	After   habitFact  `json:"after"`
 }
 type habitGroup struct {
 	GroupID  string        `json:"groupId"`
@@ -188,6 +189,18 @@ func (s *Server) habitPush(w http.ResponseWriter, r *http.Request) {
 			if f.Stamp != g.GroupID || staged[f.key()] != nil || !validHabitFact(*f, scope) {
 				return errHabitInvalid
 			}
+			if scope == "journal" {
+				if change.Before != nil || len(g.Changes) != 1 {
+					return errHabitInvalid
+				}
+				for _, ref := range change.Parents {
+					if !habitID.MatchString(ref) || ref == g.GroupID {
+						return errHabitInvalid
+					}
+				}
+			} else if len(change.Parents) != 0 {
+				return errHabitInvalid
+			}
 			if b := change.Before; b != nil && (b.key() != f.key() || b.Owner != f.Owner || b.Day != f.Day || !validHabitFact(*b, scope)) {
 				return errHabitInvalid
 			}
@@ -204,6 +217,13 @@ func (s *Server) habitPush(w http.ResponseWriter, r *http.Request) {
 				return errHabitInvalid
 			}
 			matches := existing == nil && ch.Before == nil || existing != nil && ch.Before != nil && reflect.DeepEqual(existing.Value, ch.Before.Value)
+			if existing != nil && scope == "journal" {
+				for _, ref := range ch.Parents {
+					if ref == existing.Stamp {
+						matches = true
+					}
+				}
+			}
 			if existing != nil && f.Type == "day" {
 				merged, ok := mergeHabitDay(existing, ch.Before, f)
 				if !ok {
@@ -249,6 +269,11 @@ func (s *Server) habitPush(w http.ResponseWriter, r *http.Request) {
 			data, _ := json.Marshal(f)
 			row := store.HabitState{WorkspaceID: ws.ID, Scope: scope, EntityKey: f.key(), Owner: f.Owner, Stamp: g.GroupID, Payload: data}
 			if err = tx.Save(&row).Error; err != nil {
+				return err
+			}
+		}
+		if scope == "core" {
+			if err = validateHabitDays(tx, ws.ID, g.Changes); err != nil {
 				return err
 			}
 		}

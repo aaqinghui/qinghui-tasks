@@ -8,6 +8,11 @@ import '../repositories/habit_repository.dart';
 import '../database/sync_ledger.dart';
 import '../../domain/models/habit.dart';
 import 'qinghui_sync_client.dart';
+import '../../domain/services/local_date.dart';
+import 's3_wire.dart' show s3Hash;
+part 'habit_decisions.dart';
+part 'habit_baseline.dart';
+part 'habit_comparison.dart';
 
 const _same = DeepCollectionEquality();
 const habitCapabilities = {
@@ -18,10 +23,11 @@ const habitCapabilities = {
 
 /// Only already admitted, explicitly enabled target/scope pairs can transfer.
 class HabitExchange {
-  HabitExchange(this.repo, this.ticket, this.scope)
+  HabitExchange(this.repo, this.ticket, this.scope, {this.previewFrom})
     : epoch = _epoch(repo, ticket.source, scope);
   final HabitRepository repo;
   final SyncLease ticket;
+  final SyncLease? previewFrom;
   final String scope;
   final String epoch;
   String get target => ticket.source;
@@ -61,7 +67,13 @@ class HabitExchange {
   }
 
   void guard() {
-    repo.ledger.guard(ticket);
+    if (previewFrom != null) {
+      if (repo.ledger.lease != previewFrom) {
+        throw const SyncScopeException('同步位置已变化');
+      }
+    } else {
+      repo.ledger.guard(ticket);
+    }
     if (epoch.isEmpty ||
         _epoch(repo, target, scope) != epoch ||
         !enabled(repo, target, 'core')) {
@@ -76,6 +88,7 @@ class HabitExchange {
           ).firstOrNull?['value']
           as String?;
   void put(String key, String? value) {
+    if (previewFrom != null) throw const SyncScopeException('比较期间不可写入');
     if (value == null) {
       repo.db.execute(
         'DELETE FROM habit_sync_state WHERE target=? AND scope=? AND name=?',
@@ -130,32 +143,77 @@ class HabitExchange {
       )
       .map((r) => jsonDecode(r['candidate'] as String) as HabitJson)
       .toList();
-  Set<String> get _held => {
-    for (final g in conflicts)
-      for (final f in _after(g)) f.key,
-  };
+  Set<String> get _held => {for (final g in conflicts) ...inspect(g).keys};
   Iterable<HabitFact> _after(HabitJson g) =>
       (g['changes'] as List).map((c) => HabitFact.read(c['after']));
   bool acknowledged(String id) => get('ack:$id') != null;
 
+  // Journal payloads are a projection of the current row, never a replay of
+  // private edits. Version references, including those from another replica,
+  // allow an older slot to arrive after its successor without carrying text.
+  Map<String, Set<String>> _journalLineage() {
+    final byDay = <String, Set<String>>{};
+    for (final row in repo.db.select(
+      "SELECT changes,request FROM habit_operations WHERE scope='journal' ORDER BY seq",
+    )) {
+      final request = row['request'] as String;
+      for (final body in [
+        jsonDecode(row['changes'] as String),
+        if (request.startsWith('{')) jsonDecode(request)['changes'],
+      ]) {
+        for (final change in body as List) {
+          final after = change['after'];
+          final refs = byDay.putIfAbsent(after['id'], () => <String>{});
+          refs.add(after['stamp']);
+          if (change['before'] != null) refs.add(change['before']['stamp']);
+          if (change['parents'] != null) {
+            refs.addAll((change['parents'] as List).cast<String>());
+          }
+        }
+      }
+    }
+    return byDay;
+  }
+
+  List<HabitJson> _journal(bool all) {
+    final held = _held;
+    final versions = _journalLineage();
+    final result = <HabitJson>[];
+    for (final f in repo.rows('note')) {
+      if (!_allowed(f) ||
+          held.contains(f.key) ||
+          !all && acknowledged(f.stamp)) {
+        continue;
+      }
+      final parents = versions[f.id] ?? <String>{};
+      parents.remove(f.stamp);
+      result.add({
+        'groupId': f.stamp,
+        'changes': [
+          {
+            'before': null,
+            'after': f.json(),
+            if (parents.isNotEmpty) 'parents': parents.toList()..sort(),
+          },
+        ],
+      });
+    }
+    return result;
+  }
+
   /// Imported journals are filtered here, before serialization or hashing.
   List<HabitJson> outgoing({bool all = false}) {
     guard();
+    if (scope == 'journal') return _journal(all);
     final held = _held;
-    final list = <HabitJson>[];
+    final list = _seeds(all);
     for (final row in repo.db.select(
-      'SELECT id,changes,origin,request FROM habit_operations WHERE scope=? ORDER BY seq',
-      [scope],
+      'SELECT id,changes,origin,request FROM habit_operations WHERE scope=? AND seq>? ORDER BY seq',
+      [scope, _seedCut],
     )) {
       final id = row['id'] as String;
       if ((!all && acknowledged(id)) || get('discard:$id') != null) continue;
-      final group =
-          row['origin'] != '' && (row['request'] as String).startsWith('{')
-          ? jsonDecode(row['request']) as HabitJson
-          : <String, dynamic>{
-              'groupId': id,
-              'changes': jsonDecode(row['changes'] as String),
-            };
+      final group = _wireGroup(row);
       final facts = _after(group).toList();
       // Already published ancestors must stay in a self-contained snapshot.
       if (facts.any(
@@ -170,18 +228,31 @@ class HabitExchange {
   }
 
   void _hold(HabitJson group) {
-    repo.db.execute('INSERT OR REPLACE INTO habit_conflicts VALUES(?,?,?,?)', [
-      target,
-      scope,
-      group['groupId'],
-      jsonEncode(group),
-    ]);
+    repo.db.execute(
+      'INSERT INTO habit_conflicts VALUES(?,?,?,?) ON CONFLICT(target,scope,id) DO UPDATE SET candidate=excluded.candidate',
+      [target, scope, group['groupId'], jsonEncode(group)],
+    );
   }
 
   HabitFact? _combine(HabitFact? current, HabitFact? before, HabitFact next) {
     if (current == null) return before == null ? next : null;
     if (current.owner != next.owner || current.day != next.day) return null;
     if (next.type != 'day') {
+      // A reorder includes anchors whose value can remain identical within
+      // a millisecond. Comparing values alone would split a pending group.
+      if (before != null &&
+          before.stamp != current.stamp &&
+          !acknowledged(current.stamp) &&
+          !_same.equals(current.value, next.value)) {
+        final saved = repo.db.select(
+          'SELECT changes FROM habit_operations WHERE id=? AND seq>?',
+          [current.stamp, _seedCut],
+        ).firstOrNull;
+        if (saved != null &&
+            (jsonDecode(saved['changes'] as String) as List).length > 1) {
+          return null;
+        }
+      }
       if (_same.equals(current.value, next.value) ||
           _same.equals(current.value, before?.value)) {
         return next;
@@ -217,6 +288,9 @@ class HabitExchange {
   int receive(List<HabitJson> groups, {bool http = false}) {
     guard();
     return repo.database.transaction(() {
+      final lineage = scope == 'journal'
+          ? _journalLineage()
+          : <String, Set<String>>{};
       final held = _held;
       int count = 0;
       for (final input in groups) {
@@ -230,9 +304,10 @@ class HabitExchange {
               g.length == 2,
           '习惯操作组不完整',
         );
-        if (repo.db.select('SELECT 1 FROM habit_operations WHERE id=?', [
-          id,
-        ]).isNotEmpty) {
+        if (get('seed:$id') != null ||
+            repo.db.select('SELECT 1 FROM habit_operations WHERE id=?', [
+              id,
+            ]).isNotEmpty) {
           put('ack:$id', '1');
           continue;
         }
@@ -247,7 +322,10 @@ class HabitExchange {
               : HabitFact.read(c['before']);
           requireHabit(
             c is HabitJson &&
-                c.length == 2 &&
+                (c.length == 2 ||
+                    scope == 'journal' &&
+                        c.length == 3 &&
+                        c['parents'] is List) &&
                 c.containsKey('before') &&
                 next.stamp == id &&
                 scope == next.scope &&
@@ -263,6 +341,24 @@ class HabitExchange {
             continue;
           }
           final now = repo.find(next.type, next.id);
+          if (scope == 'journal') {
+            final parents = (c['parents'] as List? ?? []).cast<String>();
+            final refs = lineage.putIfAbsent(next.id, () => <String>{});
+            if (refs.contains(id)) {
+              put('ack:$id', '1');
+              continue;
+            }
+            if (now == null ||
+                parents.contains(now.stamp) ||
+                before?.stamp == now.stamp ||
+                _same.equals(now.value, next.value)) {
+              output.add(next);
+              refs.addAll([...parents, id]);
+            } else {
+              blocked = true;
+            }
+            continue;
+          }
           final f = _combine(now, before, next);
           if (f == null) {
             blocked = true;
@@ -270,6 +366,7 @@ class HabitExchange {
           }
           output.add(f);
         }
+        if (!blocked && output.isEmpty) continue;
         if (!blocked) blocked = !_canApply(output);
         if (blocked) {
           _hold(g);
@@ -285,6 +382,7 @@ class HabitExchange {
   }
 
   bool _canApply(List<HabitFact> facts) {
+    if (_invalidPairs(repo, facts).isNotEmpty) return false;
     final after = {for (final f in facts) f.key: f};
     HabitFact? read(String type, String id) =>
         after['$type/$id'] ?? repo.find(type, id);
@@ -312,64 +410,13 @@ class HabitExchange {
           return false;
         }
       }
-      if (f.voided) continue;
-      if (f.type == 'entry' &&
-          read('day', '${f.owner}@${f.day}')?.value['skipState'] == 'skipped') {
-        return false;
-      }
-      if (f.type == 'day' &&
-          f.value['skipState'] == 'skipped' &&
-          repo
-              .rows('entry', owner: f.owner, first: f.day, last: f.day)
-              .any((e) => !(after[e.key] ?? e).voided)) {
-        return false;
-      }
     }
     return true;
   }
 
   /// The decision replaces every member together after checking its observed state.
-  void resolve(HabitJson group, bool useRemote, Map<String, String?> seen) {
-    guard();
-    repo.database.transaction(() {
-      final rows = _after(group).toList();
-      final id = group['groupId'] as String;
-      requireHabit(
-        conflicts.any((g) => _same.equals(g, group)) && rows.every(_allowed),
-        '请重新核对授权和候选',
-      );
-      final chosen = <HabitFact>[];
-      final prior = <String, HabitFact>{};
-      for (final row in rows) {
-        final local = repo.find(row.type, row.id);
-        requireHabit(
-          seen.containsKey(row.key) && local?.stamp == seen[row.key],
-          '本机记录已改变',
-        );
-        if (local != null) prior[row.key] = local;
-        if (useRemote || local != null) chosen.add(useRemote ? row : local!);
-      }
-      requireHabit(_canApply(chosen), '请先处理依赖的冲突');
-      final op = const Uuid().v4();
-      final changes = [
-        for (final fact in chosen)
-          {
-            'before': rows.firstWhere((r) => r.key == fact.key).json(),
-            'after': fact.marked(op).json(),
-          },
-      ];
-      final wire = {'groupId': op, 'changes': changes};
-      for (final local in prior.values) {
-        if (!acknowledged(local.stamp)) put('discard:${local.stamp}', '1');
-      }
-      repo.applyRows(chosen, op, origin: 'decision', request: jsonEncode(wire));
-      put('discard:$id', '1');
-      repo.db.execute(
-        'DELETE FROM habit_conflicts WHERE target=? AND scope=? AND id=?',
-        [target, scope, id],
-      );
-    });
-  }
+  void resolve(HabitJson group, bool useRemote, Map<String, String?> seen) =>
+      _resolveGroup(group, useRemote, seen);
 }
 
 typedef HabitCall = Future<HabitJson> Function(String action, HabitJson body);
@@ -404,7 +451,12 @@ Future<int> exchangeHabitHttp(HabitExchange stream, HabitCall call) async {
       requireHabit((res['groups'] as List).isNotEmpty, '习惯同步空页');
     }
     return stream.repo.database.transaction(() {
+      if (cursor == 0) stream._freezeEmptyTarget();
       final count = stream.receive(staged, http: true);
+      final flight = stream.get('httpFlight');
+      if (flight != null && stream.acknowledged(flight)) {
+        stream._finishFlight(flight, accepted: true);
+      }
       stream.put('cursor', '$cursor');
       return count;
     });
@@ -412,17 +464,64 @@ Future<int> exchangeHabitHttp(HabitExchange stream, HabitCall call) async {
 
   var n = await pull();
   final held = <String>{};
-  for (final g in stream.outgoing()) {
+  final pending = stream.outgoing();
+  final prior = stream.get('httpFlight');
+  if (prior != null) {
+    final i = pending.indexWhere(
+      (g) =>
+          g['groupId'] == prior ||
+          (stream.scope == 'journal' &&
+              (g['changes'] as List).any(
+                (v) => (v['parents'] as List? ?? []).contains(prior),
+              )),
+    );
+    final frozen = stream.get('httpFlightRequest');
+    if (frozen != null && stream.scope != 'journal') {
+      final original = jsonDecode(frozen) as HabitJson;
+      requireHabit(original['groupId'] == prior, '未决请求标识不一致');
+      if (i >= 0) pending.removeAt(i);
+      pending.insert(0, original);
+    } else if (i >= 0) {
+      pending.insert(0, pending.removeAt(i));
+    } else {
+      // Old installations stored only an ID. Recover the exact group even
+      // if it is no longer eligible for ordinary outgoing selection.
+      final row = stream.repo.db.select(
+        'SELECT id,origin,request,changes FROM habit_operations WHERE id=? AND scope=?',
+        [prior, stream.scope],
+      ).firstOrNull;
+      if (row == null || stream.scope == 'journal') {
+        throw const SyncApiException('习惯上传结果仍需核对，请在原位置重试');
+      }
+      pending.insert(0, stream._wireGroup(row));
+    }
+  }
+  for (final g in pending) {
     stream.guard();
     if (stream._after(g).any((f) => held.contains(f.key))) continue;
     if (utf8.encode(jsonEncode(g)).length > 4 * 1024 * 1024 - 1024) {
       throw const FormatException('习惯变更过大，已保留在本机');
     }
+    if (stream.scope == 'journal' &&
+        stream
+            ._after(g)
+            .any(
+              (f) =>
+                  stream.repo.find('note', f.id)?.stamp != f.stamp ||
+                  !stream._allowed(f),
+            )) {
+      continue;
+    }
+    stream._startFlight(g);
     final reply = await call('push', g);
     stream.guard();
     final id = g['groupId'] as String;
     if (reply['conflict'] == true) {
-      held.addAll(stream._after(g).map((f) => f.key));
+      requireHabit(reply['groupId'] == id, '未决请求的冲突回执不匹配');
+      stream._finishFlight(id, accepted: false);
+      if (stream.get('discard:$id') == null) {
+        held.addAll(stream._after(g).map((f) => f.key));
+      }
       continue;
     }
     final rows = stream._after(reply).toList(),
@@ -444,7 +543,7 @@ Future<int> exchangeHabitHttp(HabitExchange stream, HabitCall call) async {
         '习惯回执不匹配',
       );
     }
-    stream.put('ack:$id', '1');
+    stream._finishFlight(id, accepted: true);
     n++;
   }
   n += await pull();

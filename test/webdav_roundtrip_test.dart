@@ -9,6 +9,9 @@ import 'package:http/testing.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
+import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_service.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
@@ -141,6 +144,47 @@ void main() {
       dir.deleteSync(recursive: true);
     });
   });
+  test('C06 仅习惯差异也进入确认，取消零写，确认期间远端有新打卡则停止', () async {
+    await a.confirm(c);
+    await b.confirm(c);
+    for (final d in [a, b]) {
+      HabitExchange.authorize(d.repo.habits, c.source, 'core', true);
+    }
+    final id = a.repo.habits.create(
+      const HabitDraft(name: '测试', kind: HabitKind.quantity),
+    );
+    await a.service.sync();
+    final before = cloud.uploads;
+    final result = await b.service.saveAndSync(
+      c,
+      c.username,
+      'fake password',
+      confirm: (p) async {
+        expect(p.habitSummary, contains('待接收 1 组'));
+        return false;
+      },
+    );
+    expect(result, isNull);
+    expect(cloud.uploads, before);
+    expect(b.repo.habits.load(), isEmpty);
+    await expectLater(
+      b.service.saveAndSync(
+        c,
+        c.username,
+        'fake password',
+        confirm: (p) async {
+          a.repo.habits.record(id, a.repo.habits.today);
+          await a.service.sync();
+          return true;
+        },
+      ),
+      throwsA(isA<S3Error>()),
+    );
+    expect(b.repo.habits.load(), isEmpty);
+    await b.service.sync();
+    expect(b.repo.habits.one(id).day(DateTime.now()).amount, 1);
+  });
+
   test(
     'all portable families survive two SQLite restarts, return edits and backup',
     () async {

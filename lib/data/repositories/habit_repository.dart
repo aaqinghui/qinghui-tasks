@@ -98,7 +98,8 @@ class HabitRepository {
     }
     final conflicts = <String, Set<String>>{};
     for (final row in db.select(
-      "SELECT candidate FROM habit_conflicts WHERE scope='core'",
+      "SELECT candidate FROM habit_conflicts WHERE scope='core' AND target=?",
+      [ledger.lease.source],
     )) {
       final c = jsonDecode(row['candidate'] as String) as HabitJson;
       for (final e in c['changes'] as List) {

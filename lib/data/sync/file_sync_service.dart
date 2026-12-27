@@ -35,6 +35,7 @@ class S3Preview {
     required this.total,
   });
   final int local, remote, deleted, differing, pending, total;
+  String habitSummary = '';
   final List<String> sending, receiving;
   final Map<KeyId, S3Conflict> conflicts;
   final choices = <KeyId, String>{};
@@ -372,13 +373,41 @@ abstract class FileSyncService<C extends FileLocation> {
         if (client is DirectoryStore) client.bypassCache();
         if (client is VersionedStore) await client.open(confirmMigration: true);
         final before = await _preview(c, client);
+        Future<HabitComparison> checkHabits() => HabitComparison.read(
+          repo.habits,
+          c.channel,
+          c.source,
+          previous,
+          (stream, comparison) async {
+            if (stream.scope == 'journal' &&
+                c is S3Config &&
+                c.origin.scheme != 'https') {
+              throw const S3Error('日志传输需要 HTTPS');
+            }
+            await syncHabitFiles(
+              c,
+              client,
+              stream,
+              compare: (groups, hashes) =>
+                  comparison.include(stream, groups, hashes),
+            );
+          },
+          samePrincipal:
+              c.source == config?.source &&
+              _profile['access'] == a &&
+              _profile['secret'] == s,
+        );
+        final initialHabits = await checkHabits();
+        before.counts.habitSummary = initialHabits.message;
         if (!await confirm(before.counts)) return null;
         before.counts.validate();
         final folders = {for (final f in repo.listProjectFolders()) f.id};
         final incoming = <S3Entity>[];
         if (client is VersionedStore) await client.open(confirmMigration: true);
         final after = await _preview(c, client, collect: incoming);
-        if (after.revision != before.revision ||
+        final checkedHabits = await checkHabits();
+        if (checkedHabits.digest != initialHabits.digest ||
+            after.revision != before.revision ||
             ledger.revision != revision ||
             ledger.lease != previous) {
           throw const S3Error('本机或云端内容已变化，请重新确认同步位置');

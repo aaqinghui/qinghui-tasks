@@ -48,6 +48,14 @@ interface ReminderPlan {
   definitionKey?: string;
 }
 
+interface ReminderTaskState {
+  taskId: string;
+  definitionKey: string;
+  dataSpaceId: string;
+  occurrenceDate?: string;
+  writerGeneration: number;
+}
+
 interface ReminderReceipt {
   logicalId: string;
   bindingId: number;
@@ -296,7 +304,9 @@ export class NativeSurfacesHandler {
         const plan: string = typeof planArg === 'string' ? planArg : '[]';
         const requestPermission: boolean =
           typeof permissionArg === 'boolean' ? permissionArg : false;
-        this.serialized(() => this.syncReminders(plan, requestPermission))
+        const stateArg: ESObject = call.argument('taskStates');
+        const stateJson: string = typeof stateArg === 'string' ? stateArg : '[]';
+        this.serialized(() => this.syncReminders(plan, requestPermission, stateJson))
           .then((value: string) => result.success(value))
           .catch((error: BusinessError) => {
             console.error(`${TAG} syncReminders failed: ${errorMessage(error)}`);
@@ -557,9 +567,11 @@ export class NativeSurfacesHandler {
       const raw = await store.get(BINDINGS_KEY, '[]');
       if (typeof raw !== 'string' || raw.length === 0) return [];
       const decoded = JSON.parse(raw) as ReminderBinding[];
-      return Array.isArray(decoded) ? decoded : [];
+      if (!Array.isArray(decoded)) throw new Error('invalid bindings');
+      return decoded;
     } catch (error) {
-      return [];
+      // Never interpret an unreadable registry as permission to publish again.
+      throw new Error('reminder bindings unavailable');
     }
   }
 
@@ -579,13 +591,17 @@ export class NativeSurfacesHandler {
 
   private async syncReminders(
     planJson: string,
-    requestPermission: boolean
+    requestPermission: boolean,
+    stateJson: string
   ): Promise<string> {
     let plans: ReminderPlan[] = [];
+    let states: ReminderTaskState[] = [];
     try {
       const parsed = JSON.parse(planJson) as ReminderPlan[];
       if (!Array.isArray(parsed)) throw new Error('invalid plan');
       plans = parsed;
+      states = JSON.parse(stateJson) as ReminderTaskState[];
+      if (!Array.isArray(states)) throw new Error('invalid task states');
     } catch (error) {
       return JSON.stringify({ scheduled: 0, error: 'invalid_plan' });
     }
@@ -604,6 +620,16 @@ export class NativeSurfacesHandler {
       }
     }
     const previous = await this.loadBindings();
+    // A reservation is durable before calling publishReminder. A crash between
+    // publication and acknowledgement must not cause a duplicate notification.
+    let valid: reminderAgentManager.ReminderInfo[] = [];
+    if (previous.some((b: ReminderBinding) => b.reminderId < 0)) {
+      try {
+        valid = await reminderAgentManager.getAllValidReminders();
+      } catch (error) {
+        return JSON.stringify({ scheduled: 0, unknown: 1, error: 'reconcile_pending' });
+      }
+    }
     const now = Date.now();
     const pending = plans.filter((p: ReminderPlan) => p.triggerAtUtcMs > now)
       .sort((a: ReminderPlan, b: ReminderPlan) => {
@@ -624,7 +650,19 @@ export class NativeSurfacesHandler {
     // Uncertain bindings reserve both their ID and a system slot.
     for (const item of previous) {
       const key = item.logicalId ?? item.reminderId.toString();
-      if (item.snoozed === true && allowed && item.triggerAtMs > now) {
+      if (item.reminderId < 0) {
+        const matches = valid.filter((info: reminderAgentManager.ReminderInfo) =>
+          info.reminderReq.notificationId === item.notificationId &&
+          info.reminderReq.groupId === 'qinghui_task_reminders');
+        if (matches.length === 0) continue;
+        if (matches.length > 1) return JSON.stringify({ scheduled: 0, unknown: 1, error: 'ambiguous_binding' });
+        item.reminderId = matches[0].reminderId;
+      }
+      const stillOpen = states.some((st: ReminderTaskState) =>
+        st.taskId === item.taskId && (st.occurrenceDate ?? '') === (item.occurrenceDate ?? '') &&
+        st.definitionKey === item.definitionKey && st.dataSpaceId === item.dataSpaceId &&
+        st.writerGeneration === item.writerGeneration);
+      if (item.snoozed === true && stillOpen && allowed && item.triggerAtMs > now) {
         bindings.push(item);
         receipts.push({logicalId: key, bindingId: item.reminderId, result: 'retained'});
         continue;
@@ -632,7 +670,7 @@ export class NativeSurfacesHandler {
       const match = pending.findIndex((p: ReminderPlan) => p.id === key &&
         p.dataSpaceId === item.dataSpaceId && p.writerGeneration === item.writerGeneration &&
         p.triggerAtUtcMs === item.triggerAtMs && (p.definitionKey ?? '') === item.definitionKey);
-      if (allowed && match >= 0 && match < MAX_REMINDERS && !kept.has(key)) {
+      if (item.snoozed !== true && allowed && match >= 0 && match < MAX_REMINDERS && !kept.has(key)) {
         bindings.push(item);
         kept.add(key);
         continue;
@@ -689,24 +727,28 @@ export class NativeSurfacesHandler {
           nid = (nid + 1) % 2147483647;
         }
         request.notificationId = nid;
-        const reminderId = await reminderAgentManager.publishReminder(request);
-        bindings.push({
-          logicalId: plan.id, habitId: plan.habitId, reminderId: reminderId, notificationId: nid,
+        const reserved: ReminderBinding = {
+          logicalId: plan.id, habitId: plan.habitId, reminderId: -1, notificationId: nid,
           taskId: plan.taskId ?? '', taskVersion: plan.taskVersion ?? 0, title: plan.title,
           body: plan.body, dataSpaceId: plan.dataSpaceId, writerGeneration: plan.writerGeneration,
           occurrenceDate: plan.occurrenceDate, definitionKey: plan.definitionKey ?? '',
           triggerAtMs: plan.triggerAtUtcMs
-        });
+        };
+        bindings.push(reserved);
         await this.saveBindings(bindings);
-        receipts.push({logicalId: plan.id, bindingId: reminderId, result: 'scheduled'});
+        reserved.reminderId = await reminderAgentManager.publishReminder(request);
+        await this.saveBindings(bindings);
+        receipts.push({logicalId: plan.id, bindingId: reserved.reminderId, result: 'scheduled'});
       } catch (error) {
         failed++;
-        receipts.push({logicalId: plan.id, bindingId: -1, result: 'scheduleFailed'});
+        blocked.add(plan.id);
+        receipts.push({logicalId: plan.id, bindingId: -1, result: 'unknown'});
       }
     }
     await this.saveBindings(bindings);
     return JSON.stringify({
-      scheduled: bindings.length - cancelFailed, failed: failed, cancelFailed: cancelFailed,
+      scheduled: Math.max(0, bindings.length - cancelFailed - failed),
+      unknown: failed, failed: failed, cancelFailed: cancelFailed,
       notificationsAllowed: allowed, deferred: deferred, firstDeferredAt: firstDeferredAt, receipts: receipts
     });
   }

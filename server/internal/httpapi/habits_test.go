@@ -54,4 +54,25 @@ func TestHabitProtocol(t *testing.T) {
 		t.Fatalf("unexpected page %v", page)
 	}
 	a.call("POST", "/v1/habits/preferences/pull", map[string]any{"cursor": 0}, 403)
+	for _, skipped := range []bool{true, false} {
+		day := "2026-12-29"
+		if !skipped {
+			day = "2026-12-30"
+		}
+		entryID := "amount-" + day
+		entry := map[string]any{"groupId": entryID, "changes": []any{change(entryID, "entry", entryID, day, map[string]any{"amount": 1, "recordedAt": 1, "zone": "UTC", "offsetMinutes": 0, "backfilled": false, "voidedAt": nil})}}
+		skipID := "skip-" + day
+		skip := map[string]any{"groupId": skipID, "changes": []any{change(skipID, "day", id+"@"+day, day, map[string]any{"checks": map[string]any{}, "removedCheckIds": []string{}, "skipState": "skipped"})}}
+		if skipped {
+			a.call("POST", push, skip, 200)
+			a.call("POST", push, entry, 409)
+		} else {
+			a.call("POST", push, entry, 200)
+			a.call("POST", push, skip, 409)
+		}
+	}
+	onlyThu := map[string]any{"target": 30, "mode": "weekdays", "weekdayMask": 8, "quotaDays": 0, "voidedAt": nil}
+	a.call("POST", push, map[string]any{"groupId": "new-weekdays", "changes": []any{change("new-weekdays", "rule", id+"@2026-12-28", "2026-12-28", onlyThu)}}, 409)
+	a.call("POST", push, map[string]any{"groupId": "next-weekdays", "changes": []any{change("next-weekdays", "rule", id+"@2027-01-01", "2027-01-01", onlyThu)}}, 200)
+	a.call("POST", push, map[string]any{"groupId": "wrong-weekday", "changes": []any{change("wrong-weekday", "entry", "wrong-weekday", "2027-01-02", map[string]any{"amount": 1, "recordedAt": 1, "zone": "UTC", "offsetMinutes": 0, "backfilled": false, "voidedAt": nil})}}, 409)
 }

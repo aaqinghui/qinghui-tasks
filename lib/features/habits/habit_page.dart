@@ -237,8 +237,23 @@ class _HabitPageState extends ConsumerState<HabitPage> {
     final id = await _page<String>(context, const HabitEditor());
     if (id == null || !mounted) return;
     final p = ref.read(habitRepositoryProvider).one(id, date: DateTime.now());
+    if (selected != null && dateOnly(selected!) != dateOnly(DateTime.now())) {
+      showQhMessage(
+        ScaffoldMessenger.of(context),
+        '已新建「${p.habit.name}」',
+        actionLabel: '查看',
+        onAction: () {
+          if (mounted) {
+            _page(
+              context,
+              HabitDetail(id: id, date: parseIsoDate(p.habit.start)!),
+            );
+          }
+        },
+      );
+      return;
+    }
     setState(() {
-      selected = null;
       highlight = id;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {

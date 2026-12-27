@@ -109,6 +109,34 @@ void main() {
       await b.sync();
       await a.sync();
       expect(a.repo.habits.one(habit).day(DateTime.now()).done, isTrue);
+      // A note replaced or cleared before first consent must never reach
+      // another replica, even as a before-image in the operation journal.
+      final day = a.repo.habits.today;
+      a.repo.habits.note(habit, day, 'not-approved-body');
+      a.repo.habits.note(habit, day, '');
+      for (final device in [a, b]) {
+        HabitExchange.authorize(
+          device.repo.habits,
+          cfg.source,
+          'journal',
+          true,
+        );
+      }
+      await a.sync();
+      await b.sync();
+      final notes = b.repo.habits.db.select(
+        "SELECT changes,request FROM habit_operations WHERE scope='journal'",
+      );
+      expect(notes, isNotEmpty);
+      expect(
+        notes.map((row) => '${row['changes']}${row['request']}').join(),
+        isNot(contains('not-approved-body')),
+      );
+      expect(b.repo.habits.one(habit).notes[day]!.value['cleared'], isTrue);
+      a.repo.habits.note(habit, day, 'approved');
+      await a.sync();
+      await b.sync();
+      expect(b.repo.habits.one(habit).notes[day]!.value['text'], 'approved');
       a.repo.moveToTrash(t.id);
       await a.sync();
       await b.sync();

@@ -116,12 +116,38 @@ void main() {
           dir.deleteSync(recursive: true);
         });
         final http = container.read(syncControllerProvider.notifier);
+        final cancelled = <String>{};
+        Future<void> cancelFirst(
+          String channel,
+          Future<void> Function() decline,
+        ) async {
+          if (!real || a.repo.ledger.lease.channel.isEmpty) return;
+          final old = a.repo.ledger.lease;
+          final before = a.repo.habits.revision;
+          await decline();
+          expect(a.repo.ledger.lease, old);
+          expect(a.repo.habits.revision, before);
+          cancelled.add('${old.channel}-$channel');
+        }
+
         Future<void> enterHttp() async {
+          await cancelFirst('http', () async {
+            bool shown = false;
+            await http.selectHttp((p) async {
+              shown = true;
+              expect(p.habitSummary, contains('习惯'));
+              return false;
+            });
+            expect(shown, isTrue);
+          });
           await http.authenticate(
             serverUrl: url,
             email: 'test@example.com',
             password: 'secret123',
             confirm: (plan) async {
+              if (real && a.repo.habits.load().isNotEmpty) {
+                expect(plan.habitSummary, contains('习惯和打卡'));
+              }
               expect(
                 plan.conflicts,
                 isEmpty,
@@ -140,21 +166,55 @@ void main() {
             await d.confirm(c);
             return;
           }
+          if (d == a) {
+            await cancelFirst('webdav', () async {
+              final result = await d.service.saveAndSync(
+                c,
+                c.username,
+                'test only',
+                confirm: (p) async {
+                  expect(p.habitSummary, contains('习惯'));
+                  return false;
+                },
+              );
+              expect(result, isNull);
+            });
+          }
           await d.service.saveAndSync(
             c,
             c.username,
             'test only',
-            confirm: (_) async => true,
+            confirm: (plan) async {
+              if (d == a && a.repo.habits.load().isNotEmpty) {
+                expect(plan.habitSummary, contains('习惯'));
+              }
+              return true;
+            },
           );
           expect(d.repo.ledger.lease.channel, 'webdav');
         }
 
         Future<void> enterS3() async {
+          await cancelFirst('s3', () async {
+            final result = await object.saveAndSync(
+              target,
+              key,
+              secret,
+              confirm: (p) async {
+                expect(p.habitSummary, contains('习惯'));
+                return false;
+              },
+            );
+            expect(result, isNull);
+          });
           await object.saveAndSync(
             target,
             key,
             secret,
-            confirm: (_) async => true,
+            confirm: (plan) async {
+              if (real) expect(plan.habitSummary, contains('习惯'));
+              return true;
+            },
           );
           expect(a.repo.ledger.lease.channel, 's3');
         }
@@ -266,6 +326,9 @@ void main() {
         expect(a.repo.findById(task.id)!.title, '来自对象存储');
         expect(a.repo.pendingMutations(), isEmpty);
         expect(a.repo.listConflicts(), isEmpty);
+        if (real) {
+          expect(cancelled, hasLength(6));
+        }
       }, _Loopback());
     },
   );

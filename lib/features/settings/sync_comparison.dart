@@ -63,7 +63,7 @@ Future<bool> reviewFileChanges(
   return _review(
     context,
     title,
-    '$description\n\n本机快照包含 ${p.total} 项，原队列待发 ${p.pending} 项。',
+    '$description\n\n本机快照包含 ${p.total} 项，原队列待发 ${p.pending} 项。${p.habitSummary}',
     action,
     p.sending,
     p.receiving,
@@ -116,7 +116,7 @@ Future<bool> reviewHttpChanges(
   return _review(
     context,
     '确认同步位置？',
-    '当前 · $from\n目标 · 清辉服务器\n$server\n$account\n\n本机 ${p.local.length} 项，服务器 ${p.remote.length} 项。待发 ${p.pending} 项，涉及删除 ${p.deletions} 项。',
+    '当前 · $from\n目标 · 清辉服务器\n$server\n$account\n\n本机 ${p.local.length} 项，服务器 ${p.remote.length} 项。待发 ${p.pending} 项，涉及删除 ${p.deletions} 项。${p.habitSummary}',
     '确认并同步',
     [for (final k in p.outbound) syncDescription(p.local[k]!)],
     [for (final k in p.inbound) syncDescription(p.remote[k]!)],

@@ -147,18 +147,13 @@ class HabitSyncCard extends ConsumerWidget {
                             }
                           },
                         ),
-                      for (final g in stream.conflicts)
+                      for (final g in stream.decisions)
                         ListTile(
                           title: Text('${label[scope]}待核对'),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () async {
-                            final rows = (g['changes'] as List)
-                                .map((e) => HabitFact.read(e['after']))
-                                .toList();
-                            final seen = {
-                              for (final f in rows)
-                                f.key: repo.find(f.type, f.id)?.stamp,
-                            };
+                            final decision = stream.inspect(g);
+                            final seen = decision.seen;
                             String describe(HabitFact? f) {
                               if (f == null) return '无记录';
                               final v = f.value;
@@ -196,9 +191,13 @@ class HabitSyncCard extends ConsumerWidget {
                                 content: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    for (final f in rows)
+                                    if (decision.disputedDays.isNotEmpty)
+                                      Text(
+                                        '以下日期的记录与计划冲突。保留跳过或非计划日将撤销所列打卡，保留打卡将恢复原计划。\n${decision.disputedDays.join('、')}',
+                                      ),
+                                    for (final key in decision.keys)
                                       SelectableText(
-                                        '${repo.find('habit', f.owner)?.value['name'] ?? ''} ${f.day}\n本机 · ${describe(repo.find(f.type, f.id))}\n另一端 · ${describe(f)}\n',
+                                        '${repo.find("habit", (decision.local[key] ?? decision.remote[key])!.owner)?.value["name"] ?? ""} ${(decision.local[key] ?? decision.remote[key])!.day}\n本机 · ${describe(decision.local[key])}\n另一端 · ${describe(decision.remote[key])}\n',
                                       ),
                                   ],
                                 ),

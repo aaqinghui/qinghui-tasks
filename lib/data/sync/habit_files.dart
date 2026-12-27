@@ -56,11 +56,16 @@ class _Storage implements HabitFiles {
 Future<({int pulled, int pushed, int conflicts})> syncHabitFiles(
   FileLocation location,
   FileStore client,
-  HabitExchange stream,
-) async {
+  HabitExchange stream, {
+  void Function(List<HabitJson>, Map<String, String>)? compare,
+}) async {
   final path = 'habits/v1/${stream.scope}';
   final prefix = location is S3Config ? '${location.key}.sync/$path/' : '';
-  return exchangeHabitFiles(stream, _Storage(client, path, prefix, stream));
+  return exchangeHabitFiles(
+    stream,
+    _Storage(client, path, prefix, stream),
+    compare: compare,
+  );
 }
 
 const _broken = S3Error('习惯快照不完整或版本不兼容，已停止写入');
@@ -75,6 +80,7 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
   HabitExchange stream,
   HabitFiles files, {
   int partBytes = 6 * 1024 * 1024,
+  void Function(List<HabitJson>, Map<String, String>)? compare,
 }) async {
   stream.guard();
   final previous = stream.get('flight');
@@ -196,14 +202,39 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
     if (hashes[key] != null && !allowed.contains(hashes[key])) {
       throw const S3Error('旧习惯槽内容不符，请核对写入设备');
     }
-    history.add({
-      'writer': writer,
-      'binding': binding,
-      'sequence': flight['sequence'],
-      'hashes': allowed,
-    });
+    // Journal cuts intentionally omit unapproved rows. Neither an old
+    // manifest nor the delayed replacement is known to be fully covered.
+    // Keep both possible digests readable under the old writer; version
+    // ancestry deduplicates any notes also published by the successor.
+    if (stream.scope != 'journal') {
+      history.add({
+        'writer': writer,
+        'binding': binding,
+        'sequence': flight['sequence'],
+        'hashes': allowed,
+      });
+    }
     writer = const Uuid().v4();
     binding = const Uuid().v4();
+  }
+  // A withdrawn import grant must not replace the only remote copy. Publish
+  // unrelated notes under a fresh writer, leaving the restricted slot intact.
+  if (stream.scope == 'journal' && stream.pendingImports().isNotEmpty) {
+    final ownGroups = groups['devices/$writer.json'] ?? const <HabitJson>[];
+    final allowed = stream
+        .outgoing(all: true)
+        .expand((g) => g['changes'] as List)
+        .map((c) => c['after']['id'])
+        .toSet();
+    if (ownGroups.any(
+      (g) => (g['changes'] as List).any(
+        (c) => !allowed.contains(c['after']['id']),
+      ),
+    )) {
+      if (flight != null) throw const S3Error('请先核对待授权日志和未决上传');
+      writer = const Uuid().v4();
+      binding = const Uuid().v4();
+    }
   }
   final own = 'devices/$writer.json';
   final prior = cuts[own];
@@ -255,10 +286,24 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
   for (final id in incoming.keys) {
     visit(id);
   }
+  if (compare != null) {
+    stream.guard();
+    compare(sorted, hashes);
+    return (pulled: 0, pushed: 0, conflicts: 0);
+  }
+  if (sorted.isEmpty) stream.freezeEmptyFileTarget();
   final pulled = stream.receive(sorted);
   final conflicting = stream.conflicts;
   final pending = stream.outgoing();
   final full = stream.outgoing(all: true);
+  final frozenRevision = stream.repo.revision;
+  void verifyConsent() {
+    stream.guard();
+    if (stream.scope == 'journal' && frozenRevision != stream.repo.revision) {
+      throw const S3Error('日志已变化，请重新同步');
+    }
+  }
+
   if ((conflicting.isNotEmpty &&
           (stream.scope == 'journal' || flight != null)) ||
       flight == null && pending.isEmpty) {
@@ -294,6 +339,7 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
       final existing = await files.read(key);
       if (existing == null) {
         stream.guard();
+        verifyConsent();
         await files.write(key, encoded);
         stream.guard();
         _check(await files.read(key) == encoded);
@@ -307,6 +353,7 @@ Future<({int pulled, int pushed, int conflicts})> exchangeHabitFiles(
   stream.guard();
   final current = await files.read(own);
   _check(current == null ? prior == null : s3Hash(current) == hashes[own]);
+  verifyConsent();
   final body = jsonEncode(manifest);
   _check(utf8.encode(body).length <= 25 * 1024 * 1024);
   stream.guard();

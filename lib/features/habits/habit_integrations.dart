@@ -109,7 +109,8 @@ class HabitReview extends ConsumerWidget {
               p.habit.deleted == null &&
               p.habit.start.compareTo(isoDate(end)) <= 0 &&
               (p.habit.end == null ||
-                  p.habit.end!.compareTo(isoDate(first)) >= 0),
+                  p.habit.end!.compareTo(isoDate(first)) >= 0 ||
+                  p.stats(first, end).weekCount > 0),
         );
     if (rows.isEmpty) return const SizedBox.shrink();
     final total = _total(rows.map((p) => p.stats(first, end)));
