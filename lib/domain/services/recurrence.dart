@@ -40,6 +40,7 @@ abstract final class RecurrenceProjector {
         final rawStart = task.dueDate ?? task.endDate;
         final start = rawStart == null ? null : dateOnly(rawStart);
         if (start == null) continue;
+        if (occurrencesStartInRange && start.isBefore(rangeStart)) continue;
         final rawEnd = task.endDate == null ? start : dateOnly(task.endDate!);
         final end = rawEnd.isBefore(start) ? start : rawEnd;
         if (!end.isBefore(rangeStart) && !start.isAfter(rangeEnd)) {

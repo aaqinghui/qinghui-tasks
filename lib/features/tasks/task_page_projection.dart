@@ -42,12 +42,9 @@ extension _TaskPageProjection on _TaskPageState {
         ];
         return _dedupeTasks([...openToday, ...overdue, ...completedToday]);
       case TaskView.upcoming:
-        return RecurrenceProjector.projectRange(
+        return TaskFilterProjector.upcoming(
           tasks,
-          start: addCalendarDays(today, 1),
-          end: addCalendarDays(today, 7),
-          maxPerTask: 64,
-          occurrencesStartInRange: true,
+          today,
         ).where((task) => task.status != TaskStatus.cancelled).toList();
       case TaskView.inbox:
         return TaskFilterProjector.project(

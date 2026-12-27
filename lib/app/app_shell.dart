@@ -17,7 +17,6 @@ import '../design/qh_theme.dart';
 import '../domain/models/task.dart';
 import '../domain/services/local_date.dart';
 import '../domain/services/generated/qh_control_policy.dart';
-import '../domain/services/recurrence.dart';
 import '../domain/services/task_filter.dart';
 import '../features/assistant/assistant_page.dart';
 import '../features/calendar/calendar_page.dart';

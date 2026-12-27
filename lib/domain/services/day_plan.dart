@@ -11,7 +11,8 @@ List<Task> resolveDayPlanTasks({
   final byId = {for (final task in tasks) task.id: task};
   final result = <Task>[];
   final seen = <String>{};
-  final target = dateOnly(date);
+  // The plan date selects the saved document. An item may have been
+  // scheduled for another day or moved again after it was added.
   for (final item in items) {
     final series = byId[item.taskId];
     if (series == null || series.deleted || series.purged) continue;
@@ -21,25 +22,8 @@ List<Task> resolveDayPlanTasks({
     } else {
       final occurrenceDate = parseIsoDate(item.occurrenceDate);
       if (occurrenceDate == null) continue;
-      final occurrences = RecurrenceProjector.projectRange(
-        [series],
-        start: occurrenceDate,
-        end: occurrenceDate,
-      );
-      for (final occurrence in occurrences) {
-        if (occurrence.occurrenceDate == item.occurrenceDate &&
-            !occurrence.completed) {
-          resolved = occurrence;
-          break;
-        }
-      }
-    }
-    if (resolved == null) continue;
-    if (item.occurrenceDate != null &&
-        resolved.dueDate != null &&
-        dateOnly(resolved.dueDate!) != target) {
-      // A recurring instance retains its original instance date in the plan.
-      // It is still a valid selected item for the target day.
+      resolved = RecurrenceProjector.occurrenceAt(series, occurrenceDate);
+      if (resolved == null || !resolved.isOpen) continue;
     }
     final key = '${resolved.id}:${resolved.occurrenceDate ?? ''}';
     if (seen.add(key)) result.add(resolved);

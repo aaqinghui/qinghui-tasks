@@ -1,3 +1,6 @@
+// Edits the plan for today using the original date as the occurrence key.
+// A date picked by the user is a display date. Moving a single occurrence
+// must not create a new identity or replace a second occurrence on that day.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -11,6 +14,7 @@ import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
 import '../../domain/services/day_plan.dart';
 import '../../domain/services/local_date.dart';
+import '../../domain/services/recurrence.dart';
 
 class DayPlanPage extends ConsumerStatefulWidget {
   const DayPlanPage({super.key});
@@ -72,17 +76,39 @@ class _DayPlanPageState extends ConsumerState<DayPlanPage> {
       lastDate: DateTime(2100),
     );
     if (picked == null || !mounted) return;
-    final occurrence = isoDate(picked);
-    final resolved = resolveDayPlanTasks(
-      items: [DayPlanItem(taskId: task.id, occurrenceDate: occurrence)],
-      tasks: [task],
-      date: _date,
-    );
-    if (resolved.isEmpty) {
+    final current = ref
+        .read(taskControllerProvider)
+        .tasks
+        .where((item) => item.id == task.id)
+        .firstOrNull;
+    if (current == null) return;
+    final candidates = RecurrenceProjector.projectRange(
+      [current],
+      start: picked,
+      end: picked,
+    ).where((item) => item.isOpen && item.occurrenceDate != null).toList();
+    if (candidates.isEmpty) {
       setState(() => _message = '这一天没有可安排的重复实例');
       return;
     }
-    _add(DayPlanItem(taskId: task.id, occurrenceDate: occurrence));
+    final selected = candidates.length == 1
+        ? candidates.single
+        : await showDialog<Task>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: const Text('选择本次任务'),
+              children: [
+                for (final candidate in candidates)
+                  ListTile(
+                    title: Text(candidate.title),
+                    subtitle: Text('原日期 ${candidate.occurrenceDate}'),
+                    onTap: () => Navigator.of(context).pop(candidate),
+                  ),
+              ],
+            ),
+          );
+    if (selected == null || !mounted) return;
+    _add(DayPlanItem(taskId: task.id, occurrenceDate: selected.occurrenceDate));
   }
 
   void _move(int index, int destination) {
