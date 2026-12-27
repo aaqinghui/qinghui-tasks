@@ -16,6 +16,7 @@ import 'agent_controller.dart';
 import 'organizer_controller.dart';
 import 'sync_controller.dart';
 import 'task_controller.dart';
+import 'habit_controller.dart';
 
 final s3ServiceProvider = Provider<S3Service>(
   (ref) => S3Service(
@@ -201,6 +202,7 @@ abstract class FileSyncController<C extends FileLocation>
         'task_tags',
         'reminders',
         'task_extras',
+        'habit_operations',
       }.contains(event.tableName)) {
         changed = true;
       }
@@ -334,6 +336,7 @@ abstract class FileSyncController<C extends FileLocation>
         if (writer) {
           ref.read(taskControllerProvider.notifier).refresh();
           ref.read(organizerControllerProvider.notifier).refresh();
+          ref.read(habitRevisionProvider.notifier).refresh();
         }
         try {
           _conflicts = _service.conflicts;

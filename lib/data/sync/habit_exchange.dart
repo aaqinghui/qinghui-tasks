@@ -157,7 +157,10 @@ class HabitExchange {
               'changes': jsonDecode(row['changes'] as String),
             };
       final facts = _after(group).toList();
-      if (facts.any((f) => !_allowed(f) || held.contains(f.key))) {
+      // Already published ancestors must stay in a self-contained snapshot.
+      if (facts.any(
+        (f) => !_allowed(f) || held.contains(f.key) && !acknowledged(id),
+      )) {
         held.addAll(facts.map((f) => f.key));
         continue;
       }

@@ -5,6 +5,12 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:http/io_client.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
+import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
+import 'package:qinghui_tasks/data/database/qh_database.dart';
+import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/platform/agent_credentials.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -154,17 +160,45 @@ void main() {
         }
 
         await enterHttp();
+        void allow(dav.DavDevice d) {
+          final source = d.repo.ledger.lease.source;
+          if (!HabitExchange.enabled(d.repo.habits, source, 'core')) {
+            HabitExchange.authorize(d.repo.habits, source, 'core', true);
+          }
+        }
+
+        final habit = real
+            ? a.repo.habits.create(
+                const HabitDraft(
+                  name: '六向习惯',
+                  kind: HabitKind.quantity,
+                  target: 8,
+                ),
+              )
+            : null;
+        if (real) allow(a);
         final task = a.repo.createTask(const TaskDraft(title: '服务器任务'));
         await http.syncNow();
         expect(a.repo.pendingMutations(), isEmpty);
         await enterDav(a); // HTTP to DAV
         await enterDav(b);
+        if (habit != null) {
+          allow(a);
+          allow(b);
+          await a.service.sync();
+          await b.service.sync();
+          expect(b.repo.habits.one(habit).habit.name, '六向习惯');
+          b.repo.habits.record(habit, b.repo.habits.today, amount: 2);
+        }
         expect(b.repo.listActive().single.title, '服务器任务');
         b.repo.saveTask(b.repo.findById(task.id)!.copyWith(title: '来自网盘'));
         await b.service.sync();
         await a.service.sync();
         await enterS3(); // DAV to S3
         if (real) {
+          allow(a);
+          await object.sync();
+          expect(a.repo.habits.one(habit!).day(DateTime.now()).amount, 2);
           final probe = S3Wire(target, key, secret);
           try {
             expect(
@@ -174,19 +208,61 @@ void main() {
           } finally {
             probe.close();
           }
+          final empty = QhDatabase.inMemory();
+          try {
+            final other = S3Service(
+              TaskRepository(empty),
+              MemoryAgentCredentialStore(),
+            );
+            await other.save(target, key, secret);
+            HabitExchange.authorize(
+              other.repo.habits,
+              target.source,
+              'core',
+              true,
+            );
+            await other.sync();
+            expect(other.repo.habits.one(habit).day(DateTime.now()).amount, 2);
+            other.repo.habits.record(habit, other.repo.habits.today);
+            await other.sync();
+            await object.sync();
+            expect(a.repo.habits.one(habit).day(DateTime.now()).amount, 3);
+          } finally {
+            empty.close();
+          }
         } else {
           expect(bucket.objects.values.single, contains('来自网盘'));
         }
         await enterHttp(); // S3 to HTTP
         expect(a.repo.findById(task.id)!.title, '来自网盘');
         expect(a.repo.pendingMutations(), isEmpty);
+        if (habit != null) {
+          allow(a);
+          await http.syncNow();
+          expect(container.read(syncControllerProvider).error, isEmpty);
+          a.repo.habits.record(habit, a.repo.habits.today);
+          await http.syncNow();
+        }
         await enterS3(); // HTTP to S3
         a.repo.saveTask(a.repo.findById(task.id)!.copyWith(title: '来自对象存储'));
         await object.sync();
         await enterDav(a); // S3 to DAV
+        if (habit != null) {
+          allow(a);
+          await a.service.sync();
+        }
         await b.service.sync();
+        if (habit != null) {
+          expect(b.repo.habits.one(habit).day(DateTime.now()).amount, 4);
+        }
         expect(b.repo.findById(task.id)!.title, '来自对象存储');
         await enterHttp(); // DAV to HTTP
+        if (habit != null) {
+          allow(a);
+          await http.syncNow();
+          expect(a.repo.habits.one(habit).day(DateTime.now()).amount, 4);
+          expect(container.read(syncControllerProvider).error, isEmpty);
+        }
         expect(a.repo.findById(task.id)!.title, '来自对象存储');
         expect(a.repo.pendingMutations(), isEmpty);
         expect(a.repo.listConflicts(), isEmpty);

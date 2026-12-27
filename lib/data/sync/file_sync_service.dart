@@ -13,6 +13,8 @@ import 's3_codec.dart';
 import 's3_merge.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
+import 'habit_exchange.dart';
+import 'habit_files.dart';
 import 's3_wire.dart';
 
 typedef S3Result = ({int pulled, int pushed, int conflicts});
@@ -324,6 +326,11 @@ abstract class FileSyncService<C extends FileLocation> {
   });
 
   Future<void> _install(C c, String access, String secret) async {
+    if (c.source != config?.source ||
+        _profile['access'] != access ||
+        _profile['secret'] != secret) {
+      HabitExchange.rotateCredentials(repo.habits, c.source);
+    }
     await _write({
       if (c.source == config?.source) ..._profile else ..._identity(),
       'config': c.toJson(),
@@ -391,6 +398,9 @@ abstract class FileSyncService<C extends FileLocation> {
               previous: previous,
               revision: revision,
             );
+            if (!same || _profile['access'] != a || _profile['secret'] != s) {
+              HabitExchange.rotateCredentials(repo.habits, c.source);
+            }
             ledger.put(_alias, 'profile', staged);
             ledger.put(_alias, 'prior', ledger.get(_alias, 'prior') ?? oldKey);
             if (rotate) {
@@ -427,11 +437,34 @@ abstract class FileSyncService<C extends FileLocation> {
           after.counts.choices,
         );
 
-        return result;
+        return await _withHabits(c, client, ticket, result);
       } finally {
         client.close();
       }
     });
+  }
+
+  Future<S3Result> _withHabits(
+    C c,
+    FileStore client,
+    SyncLease ticket,
+    S3Result initial,
+  ) async {
+    var result = initial;
+    for (final scope in habitCapabilities.keys) {
+      if (!HabitExchange.enabled(repo.habits, c.source, scope)) continue;
+      final stream = HabitExchange(repo.habits, ticket, scope);
+      if (scope == 'journal' && c is S3Config && c.origin.scheme != 'https') {
+        throw const S3Error('日志传输需要 HTTPS');
+      }
+      final extra = await syncHabitFiles(c, client, stream);
+      result = (
+        pulled: result.pulled + extra.pulled,
+        pushed: result.pushed + extra.pushed,
+        conflicts: result.conflicts + extra.conflicts,
+      );
+    }
+    return result;
   }
 
   Future<({S3Preview counts, String revision, _Slot? own})> _preview(
@@ -627,6 +660,7 @@ abstract class FileSyncService<C extends FileLocation> {
 
   Future<void> clear() => _exclusive(() async {
     final source = config?.source;
+    if (source != null) HabitExchange.rotateCredentials(repo.habits, source);
     if (source != null && ledger.lease.source == source) ledger.pause();
     final prior = ledger.get(_alias, 'prior');
     await _store.delete(_currentKey);
@@ -837,7 +871,11 @@ abstract class FileSyncService<C extends FileLocation> {
                 'last': DateTime.now().millisecondsSinceEpoch,
               });
               ledger.guard(ticket);
-              return (pulled: 0, pushed: 0, conflicts: 0);
+              return _withHabits(c, client, ticket, (
+                pulled: 0,
+                pushed: 0,
+                conflicts: 0,
+              ));
             }
           }
           // A lost PUT response can precede a stale listing. Probe just our
@@ -867,7 +905,7 @@ abstract class FileSyncService<C extends FileLocation> {
           final legacy = migrated || c.legacyKey == null
               ? null
               : await client.read(c.legacyKey!);
-          return _apply(
+          final taskResult = await _apply(
             c,
             client,
             incoming,
@@ -879,6 +917,7 @@ abstract class FileSyncService<C extends FileLocation> {
             null,
             null,
           );
+          return _withHabits(c, client, ticket, taskResult);
         }).whenComplete(() {
           _active = null;
         });

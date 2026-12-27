@@ -11,6 +11,9 @@ import 'package:qinghui_tasks/data/sync/s3_wire.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_service.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
+import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
 
 void main() {
@@ -95,6 +98,17 @@ void main() {
       a = await device(0);
       await a.sync();
       expect(a.repo.listActive().single.title, '火车');
+      HabitExchange.authorize(a.repo.habits, cfg.source, 'core', true);
+      HabitExchange.authorize(b.repo.habits, cfg.source, 'core', true);
+      final habit = a.repo.habits.create(const HabitDraft(name: '拉伸'));
+      await a.sync();
+      await b.sync();
+      b = await device(1);
+      expect(b.repo.habits.find('habit', habit)?.value['name'], '拉伸');
+      b.repo.habits.record(habit, b.repo.habits.today);
+      await b.sync();
+      await a.sync();
+      expect(a.repo.habits.one(habit).day(DateTime.now()).done, isTrue);
       a.repo.moveToTrash(t.id);
       await a.sync();
       await b.sync();
