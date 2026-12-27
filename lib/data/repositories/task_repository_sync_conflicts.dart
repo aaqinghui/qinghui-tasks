@@ -25,6 +25,76 @@ extension _TaskSyncConflicts on TaskRepository {
         .toList(growable: false);
   }
 
+  // A failed HTTP transaction applied none of these deletes. Retrying only
+  // one sibling would turn the guarded batch into independent deletions.
+  bool _resolveImportGroup(Row conflict, {required bool keepLocal}) {
+    if (conflict['entity_type'] != 'task') return false;
+    final group = _db.select(
+      'SELECT group_id FROM transfer_undo WHERE request=?',
+      [conflict['mutation_id']],
+    ).firstOrNull?['group_id'];
+    if (group == null) return false;
+    final members = _db.select(
+      '''SELECT m.*,o.rowid AS seq FROM transfer_undo m JOIN sync_outbox o ON m.request=o.mutation_id
+      WHERE m.group_id=? AND o.state IN ('pending','conflict') ORDER BY o.rowid DESC''',
+      [group],
+    );
+    if (members.isEmpty) return false;
+    final version =
+        (jsonDecode(conflict['server_json'] as String) as Map)['version'];
+    for (final m in members) {
+      final id = m['entity'] as String;
+      if (keepLocal) {
+        // Only rebase the rejected member, keeping the group and delete guard.
+        final next = _uuid.v4();
+        _db.execute("UPDATE sync_outbox SET state='done' WHERE mutation_id=?", [
+          m['request'],
+        ]);
+        _db.execute(
+          "UPDATE sync_outbox SET mutation_id=?,state='pending',base_version=? WHERE mutation_id=?",
+          [
+            next,
+            id == conflict['entity_id'] && version is int
+                ? version
+                : m['original_version'],
+            m['request'],
+          ],
+        );
+        _db.execute('UPDATE transfer_undo SET request=? WHERE request=?', [
+          next,
+          m['request'],
+        ]);
+      } else {
+        _db.execute("UPDATE sync_outbox SET state='done' WHERE mutation_id=?", [
+          m['request'],
+        ]);
+        _db.execute(
+          'UPDATE tasks SET deleted_at=NULL,version=?,dirty=0 WHERE id=? AND purged_at IS NULL',
+          [m['original_version'], id],
+        );
+        if (id == conflict['entity_id']) {
+          final entity = Map<String, dynamic>.from(
+            jsonDecode(conflict['server_json'] as String) as Map,
+          );
+          if (entity['id'] == id) _applyRemoteTask(entity);
+        }
+      }
+      _db.execute(
+        "DELETE FROM sync_conflicts WHERE entity_type='task' AND mutation_id=?",
+        [m['request']],
+      );
+    }
+    return true;
+  }
+
+  bool _undoInFlight(String id) => _db
+      .select(
+        '''SELECT 1 FROM transfer_undo m LEFT JOIN sync_outbox o ON o.mutation_id=m.request
+    WHERE m.entity=? AND m.confirmed=0 AND (m.channel!='http' OR o.state!='done') LIMIT 1''',
+        [id],
+      )
+      .isNotEmpty;
+
   void _implResolveConflictWithServer(int conflictId, bool folderSyncEnabled) {
     _database.transaction(() {
       final rows = _db.select('SELECT * FROM sync_conflicts WHERE id = ?', [
@@ -32,6 +102,7 @@ extension _TaskSyncConflicts on TaskRepository {
       ]);
       if (rows.isEmpty) return;
       final row = rows.single;
+      if (_resolveImportGroup(row, keepLocal: false)) return;
       final entityId = row['entity_id'] as String;
       if (row['entity_type'] == 'projectFolder') {
         _resolveFolder(row, local: false);
@@ -140,6 +211,7 @@ extension _TaskSyncConflicts on TaskRepository {
       ]);
       if (rows.isEmpty) return;
       final row = rows.single;
+      if (_resolveImportGroup(row, keepLocal: true)) return;
       final entityId = row['entity_id'] as String;
       if (row['entity_type'] == 'projectFolder') {
         _resolveFolder(row, local: true);

@@ -1,3 +1,4 @@
+import EventKit
 import Flutter
 import Security
 import UIKit
@@ -7,6 +8,7 @@ import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var calendarHandler: ReadCalendarChannel?
   private var documentHandler: DocumentChannelHandler?
   private var surfacesHandler: NativeSurfacesHandler?
   private var credentialChannel: AgentCredentialChannel?
@@ -23,6 +25,7 @@ import WidgetKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
+    calendarHandler = ReadCalendarChannel(messenger: messenger)
     documentHandler = DocumentChannelHandler(messenger: messenger)
     surfacesHandler = NativeSurfacesHandler(messenger: messenger)
     credentialChannel = AgentCredentialChannel(messenger: messenger)
@@ -268,6 +271,41 @@ private final class AgentCredentialChannel {
   }
 }
 
+// A private, disposable export directory avoids retaining plaintext copies
+// after the system picker closes. Import reads at most limit + 1 bytes.
+enum TransferDocuments {
+  static let limit = 25 * 1024 * 1024
+  static let directory = FileManager.default.temporaryDirectory
+    .appendingPathComponent("qinghui-transfer", isDirectory: true)
+
+  enum ReadFailure: Error { case tooLarge, invalidEncoding, unreadable }
+
+  static func cleanup() {
+    try? FileManager.default.removeItem(at: directory)
+  }
+
+  static func read(_ url: URL) throws -> String {
+    if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
+      throw ReadFailure.tooLarge
+    }
+    guard let input = InputStream(url: url) else { throw ReadFailure.unreadable }
+    input.open()
+    defer { input.close() }
+    var data = Data()
+    var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+    while true {
+      let available = min(chunk.count, limit + 1 - data.count)
+      let n = input.read(&chunk, maxLength: available)
+      if n < 0 { throw ReadFailure.unreadable }
+      if n == 0 { break }
+      if data.count + n > limit { throw ReadFailure.tooLarge }
+      data.append(contentsOf: chunk.prefix(n))
+    }
+    guard let decoded = String(data: data, encoding: .utf8) else { throw ReadFailure.invalidEncoding }
+    return decoded
+  }
+}
+
 final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
   private let channel: FlutterMethodChannel
   private var pendingExport: (FlutterResult, URL)?
@@ -276,6 +314,7 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "qinghui/documents", binaryMessenger: messenger)
     super.init()
+    TransferDocuments.cleanup()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else {
         result(FlutterError(code: "unavailable", message: "Handler released", details: nil))
@@ -304,10 +343,16 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
       return
     }
     let safeName = URL(fileURLWithPath: name).lastPathComponent
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+    guard safeName != ".", safeName != "..", !safeName.isEmpty, content.utf8.count <= TransferDocuments.limit else {
+      result(FlutterError(code: "too_large", message: "文件名无效或文件超过 25 MiB", details: nil))
+      return
+    }
+    let url = TransferDocuments.directory.appendingPathComponent(safeName)
     do {
+      try FileManager.default.createDirectory(at: TransferDocuments.directory, withIntermediateDirectories: true)
       try content.write(to: url, atomically: true, encoding: .utf8)
     } catch {
+      TransferDocuments.cleanup()
       result(FlutterError(code: "write_failed", message: error.localizedDescription, details: nil))
       return
     }
@@ -324,8 +369,8 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
     }
     pendingImport = result
     let picker = UIDocumentPickerViewController(
-      forOpeningContentTypes: [UTType.json, UTType.plainText],
-      asCopy: true
+      forOpeningContentTypes: [UTType.json, UTType.plainText, UTType.commaSeparatedText, UTType(filenameExtension: "ics") ?? .data],
+      asCopy: false
     )
     picker.delegate = self
     present(picker)
@@ -336,6 +381,7 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
       guard let viewController = Self.topViewController() else {
         if let pending = self.pendingExport {
           self.pendingExport = nil
+          TransferDocuments.cleanup()
           pending.0(FlutterError(code: "unavailable", message: "No active view controller", details: nil))
         } else if let pending = self.pendingImport {
           self.pendingImport = nil
@@ -350,6 +396,7 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     if let pending = pendingExport {
       pendingExport = nil
+      TransferDocuments.cleanup()
       pending.0(urls.first?.absoluteString)
       return
     }
@@ -364,12 +411,11 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
       if accessing { url.stopAccessingSecurityScopedResource() }
     }
     do {
-      let data = try Data(contentsOf: url)
-      guard data.count <= 25 * 1024 * 1024 else {
-        result(FlutterError(code: "too_large", message: "备份文件超过 25 MB", details: nil))
-        return
-      }
-      result(String(data: data, encoding: .utf8))
+      result(try TransferDocuments.read(url))
+    } catch TransferDocuments.ReadFailure.tooLarge {
+      result(FlutterError(code: "too_large", message: "文件超过 25 MiB", details: nil))
+    } catch TransferDocuments.ReadFailure.invalidEncoding {
+      result(FlutterError(code: "invalid_utf8", message: "请将文件另存为 UTF-8 后重试", details: nil))
     } catch {
       result(FlutterError(code: "read_failed", message: error.localizedDescription, details: nil))
     }
@@ -378,6 +424,7 @@ final class DocumentChannelHandler: NSObject, UIDocumentPickerDelegate {
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     if let pending = pendingExport {
       pendingExport = nil
+      TransferDocuments.cleanup()
       pending.0(nil)
     } else if let pending = pendingImport {
       pendingImport = nil
@@ -808,5 +855,68 @@ enum WidgetSnapshotBridge {
     WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
     WidgetCenter.shared.reloadTimelines(ofKind: weekWidgetKind)
     return true
+  }
+}
+
+// EventKit requires full access to read existing meetings on iOS 17+.
+// All operations here are read-only and constrained to selected calendars.
+private final class ReadCalendarChannel {
+  private let store = EKEventStore()
+  private let channel: FlutterMethodChannel
+
+  private var allowed: Bool {
+    let status = EKEventStore.authorizationStatus(for: .event)
+    if #available(iOS 17.0, *) { return status == .fullAccess }
+    return status == .authorized
+  }
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "qinghui/device_calendars", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(false); return }
+      if call.method == "allowed" { result(self.allowed); return }
+      if call.method == "request" {
+        let done: EKEventStoreRequestAccessCompletionHandler = { granted, _ in
+          DispatchQueue.main.async { result(granted) }
+        }
+        if #available(iOS 17.0, *) {
+          self.store.requestFullAccessToEvents(completion: done)
+        } else {
+          self.store.requestAccess(to: .event, completion: done)
+        }
+        return
+      }
+      guard self.allowed else { result(FlutterError(code: "denied", message: "未授权读取日历", details: nil)); return }
+      let calendars = self.store.calendars(for: .event)
+      if call.method == "list" {
+        result(calendars.map { ["id": $0.calendarIdentifier, "name": $0.title, "account": $0.source.title] })
+        return
+      }
+      guard call.method == "events", let args = call.arguments as? [String: Any],
+        let ids = args["ids"] as? [String], let from = args["from"] as? NSNumber,
+        let to = args["to"] as? NSNumber else { result(FlutterMethodNotImplemented); return }
+      let chosen = calendars.filter { ids.contains($0.calendarIdentifier) }
+      guard !chosen.isEmpty else { result([]); return }
+      let filter = self.store.predicateForEvents(withStart: Date(timeIntervalSince1970: from.doubleValue / 1000),
+        end: Date(timeIntervalSince1970: to.doubleValue / 1000), calendars: chosen)
+      let events = self.store.events(matching: filter).filter { $0.status != .canceled }
+      guard events.count <= 5000 else { result(FlutterError(code: "limit", message: "请缩小日历范围", details: nil)); return }
+      let rows: [[String: Any]] = events.map { event in
+        func millis(_ instant: Date) -> Int64 {
+          var value = instant
+          if event.isAllDay {
+            let local = Calendar(identifier: .gregorian)
+            var utc = local
+            utc.timeZone = TimeZone(secondsFromGMT: 0)!
+            value = utc.date(from: local.dateComponents([.year, .month, .day], from: instant)) ?? instant
+          }
+          return Int64(value.timeIntervalSince1970 * 1000)
+        }
+        return ["calendar": event.calendar.calendarIdentifier, "id": event.calendarItemIdentifier,
+          "title": event.title ?? "", "note": event.notes ?? "", "location": event.location ?? "",
+          "allDay": event.isAllDay, "start": millis(event.startDate), "end": millis(event.endDate)]
+      }
+      result(self.allowed ? rows : [])
+    }
   }
 }

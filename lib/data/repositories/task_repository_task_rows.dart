@@ -36,10 +36,12 @@ extension _TaskTaskRows on TaskRepository {
     ];
   }
 
-  void _replaceRelations(Task task) {
-    _db.execute('DELETE FROM checklist_items WHERE task_id = ?', [task.id]);
-    _db.execute('DELETE FROM reminders WHERE task_id = ?', [task.id]);
-    _db.execute('DELETE FROM task_tags WHERE task_id = ?', [task.id]);
+  void _replaceRelations(Task task, {bool fresh = false}) {
+    if (!fresh) {
+      _db.execute('DELETE FROM checklist_items WHERE task_id = ?', [task.id]);
+      _db.execute('DELETE FROM reminders WHERE task_id = ?', [task.id]);
+      _db.execute('DELETE FROM task_tags WHERE task_id = ?', [task.id]);
+    }
     for (var index = 0; index < task.checklistItems.length; index++) {
       final item = task.checklistItems[index];
       _db.execute(
@@ -66,9 +68,11 @@ extension _TaskTaskRows on TaskRepository {
       ]);
     }
     if (task.repeatConfig.isEmpty) {
-      _db.execute('DELETE FROM task_repeat_configs WHERE task_id = ?', [
-        task.id,
-      ]);
+      if (!fresh) {
+        _db.execute('DELETE FROM task_repeat_configs WHERE task_id = ?', [
+          task.id,
+        ]);
+      }
     } else {
       _db.execute(
         'INSERT OR REPLACE INTO task_repeat_configs(task_id, config_json) VALUES (?, ?)',
@@ -76,7 +80,9 @@ extension _TaskTaskRows on TaskRepository {
       );
     }
     if (task.deadlineDate == null && task.scheduleReminderEnabled) {
-      _db.execute('DELETE FROM task_extras WHERE task_id = ?', [task.id]);
+      if (!fresh) {
+        _db.execute('DELETE FROM task_extras WHERE task_id = ?', [task.id]);
+      }
     } else {
       _db.execute(
         'INSERT OR REPLACE INTO task_extras(task_id, deadline_date, schedule_reminder_enabled) VALUES (?, ?, ?)',

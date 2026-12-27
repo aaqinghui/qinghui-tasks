@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:qinghui_tasks/domain/services/system_timezone.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +23,7 @@ void main() {
                 .map((s) => s.trim()),
             containsAll([
               'project-folder-sync',
+              'task-schedule-reminder-v1',
               'sync-target-v1',
               'final-purge-v1',
               pull ? 'task-repeat-quarantine-v1' : 'task-time-unknown-v1',
@@ -262,8 +264,11 @@ void main() {
 
     expect(captured.path, '/v1/external-events');
     expect(captured.queryParameters, {
-      'from': '2026-12-01',
-      'to': '2026-12-31',
+      'from': '2026-11-29',
+      'to': '2027-01-02',
+      'startUtc': DateTime(2026, 12, 1).toUtc().toIso8601String(),
+      'endUtc': DateTime(2027, 1, 1).toUtc().toIso8601String(),
+      'viewerZone': systemTimezoneId(),
     });
     expect(events.single.title, '评审');
     expect(events.single.covers(DateTime(2026, 12, 20)), isTrue);

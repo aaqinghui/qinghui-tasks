@@ -623,6 +623,7 @@ class TaskRepository {
     Task task, {
     required String operation,
     required int baseVersion,
+    List<TaskTag>? knownTags,
   }) {
     final createdAt = _clock().toUtc().millisecondsSinceEpoch;
     final payload = switch (operation) {
@@ -634,7 +635,10 @@ class TaskRepository {
                 'purgeFinal': true,
               },
       'restore' => {'projectId': task.projectId},
-      _ => taskSyncPayload(task, tags: listTags(projectId: task.projectId)),
+      _ => taskSyncPayload(
+        task,
+        tags: knownTags ?? listTags(projectId: task.projectId),
+      ),
     };
     _db.execute(
       '''

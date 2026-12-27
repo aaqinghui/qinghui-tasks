@@ -30,6 +30,9 @@ class ExternalCalendarRepository {
             color: row['color'] as String,
             enabled: (row['enabled'] as int) == 1,
             syncFailed: row['sync_failed'] == 1,
+            lastSyncedAt: DateTime.tryParse(
+              row['source_sync_at'] as String? ?? '',
+            ),
             calendars: decodeCalendarSources(row['calendars_json'] as String),
           ),
         )
@@ -41,8 +44,26 @@ class ExternalCalendarRepository {
         .select(
           'SELECT * FROM external_events_cache ORDER BY start_date ASC, start_time ASC, title ASC, id ASC',
         )
-        .map(
-          (row) => ExternalEvent(
+        .map((row) {
+          final day = parseIsoDate(row['start_date'] as String)!,
+              last = parseIsoDate(row['end_date'] as String)!;
+          final lo = row['start_time'] as int?, hi = row['end_time'] as int?;
+          final legacy = lo != null && hi != null && row['all_day'] == 0
+              ? legacyEventBounds(day, last, lo, hi, row['timezone'] as String)
+              : null;
+          final a =
+              DateTime.tryParse(row['start_utc'] as String? ?? '') ??
+              legacy?.$1;
+          final b =
+              DateTime.tryParse(row['end_utc'] as String? ?? '') ?? legacy?.$2;
+          final start = viewerWall(a), end = viewerWall(b);
+          final midnight =
+              end != null &&
+              start != null &&
+              end.isAfter(start) &&
+              end.hour == 0 &&
+              end.minute == 0;
+          return ExternalEvent(
             id: row['id'] as String,
             subscriptionId: row['subscription_id'] as String,
             calendarId: row['calendar_id'] as String,
@@ -50,11 +71,17 @@ class ExternalCalendarRepository {
             uid: row['uid'] as String,
             recurrenceId: row['recurrence_id'] as String,
             title: row['title'] as String,
-            startDate: parseIsoDate(row['start_date'] as String)!,
-            endDate: parseIsoDate(row['end_date'] as String)!,
-            startTimeMinutes: row['start_time'] as int?,
-            endTimeMinutes: row['end_time'] as int?,
+            startDate: start == null ? day : dateOnly(start),
+            endDate: end == null
+                ? last
+                : addCalendarDays(dateOnly(end), midnight ? -1 : 0),
+            startTimeMinutes: start == null
+                ? lo
+                : start.hour * 60 + start.minute,
+            endTimeMinutes: end == null ? hi : end.hour * 60 + end.minute,
             allDay: (row['all_day'] as int) == 1,
+            startUtc: a,
+            endUtc: b,
             color: row['color'] as String,
             location: row['location'] as String,
             description: row['description'] as String,
@@ -63,8 +90,8 @@ class ExternalCalendarRepository {
             url: row['url'] as String,
             sourceName: row['source_name'] as String,
             recurring: (row['recurring'] as int) == 1,
-          ),
-        )
+          );
+        })
         .toList(growable: false);
   }
 
@@ -112,8 +139,8 @@ class ExternalCalendarRepository {
       _db.execute(
         '''
           INSERT INTO external_calendar_subscriptions(
-            id, kind, name, color, enabled, updated_at, calendars_json,sync_failed
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            id, kind, name, color, enabled, updated_at, calendars_json,sync_failed,source_sync_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''',
         [
           subscription.id,
@@ -124,6 +151,7 @@ class ExternalCalendarRepository {
           now,
           encodeCalendarSources(subscription.calendars),
           subscription.syncFailed ? 1 : 0,
+          subscription.lastSyncedAt?.toUtc().toIso8601String(),
         ],
       );
     }
@@ -187,8 +215,8 @@ class ExternalCalendarRepository {
             id, subscription_id, calendar_id, calendar_name, uid,
             recurrence_id, title, start_date, end_date, start_time, end_time,
             all_day, color, location, description, timezone, status, url,
-            source_name, recurring, fetched_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            source_name, recurring, fetched_at, start_utc, end_utc
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''',
           [
             event.id,
@@ -212,6 +240,8 @@ class ExternalCalendarRepository {
             event.sourceName,
             event.recurring ? 1 : 0,
             now,
+            event.startUtc?.toIso8601String(),
+            event.endUtc?.toIso8601String(),
           ],
         );
       }

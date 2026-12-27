@@ -535,6 +535,26 @@ X-Device-Id: feishu-agent-prod
 
 外部日程是只读数据，不属于任务实体，不能通过任务更新、完成或删除接口修改。
 
+### 7.1 文件日历和日程时间
+
+文件日历由用户主动选取，是与外部订阅、任务日志分开的静态集合。所有请求都由服务端会话确定工作区。对象的 id 和 writer 是随机 UUID。列表不会下发日历名称、事件正文、原文件路径或系统日历标识。
+
+| 方法与路径 | 请求与结果 |
+| --- | --- |
+| GET /file-calendars | 返回 ids 数组，仅列出活动集合。客户端只在用户打开接收入口时发现可用集合 |
+| GET /file-calendars/{id} | 独立授权后读取 version、metadata、content。未创建返回 version=0。删除保留版本与墓碑，不返回原文 |
+| PUT /file-calendars/{id} | 发送 baseVersion、mutationId、metadata 和 content。成功返回新 version。同一工作区使用相同 mutationId 与内容重放返回原版本。变更基线过期、复用标识但内容不同、旧向量及墓碑复活返回 409 |
+
+metadata 包含 id、writer、clock、name、color、visibility、deleted 和 digest。clock 以写入者为键，计数须正向推进。活动集合正文为规范化 VCALENDAR，按 UTF-8 计算摘要，最多 2 MiB，整个 JSON 请求另受 4 MiB 限制。删除时名称、内容和摘要清空。每工作区最多 256 个集合，单集合最多 64 个写入者。授权只在设备端按位置、集合和授权代次保存，服务端仍按工作区鉴权。
+
+GET /external-events 保留 from、to 日期参数。客户端同时发送 startUtc、endUtc 和 viewerZone，以用户可见日的两个本地零点计算瞬时半开区间。新版返回 instants、truncated，定时事件另带 startUtc 与 endUtc，全天带 endDayExclusive。旧日期字段继续用于兼容。客户端遇到截断不覆盖上次完整缓存。手动刷新单源先 POST /external-calendars/{id}/refresh，子日历显示使用 PATCH /external-calendars/{id}/calendars/{calendarID}。
+
+### 7.2 任务迁移的同步能力
+
+- 客户端通过 X-Qinghui-Capabilities 与 /metadata 协商 task-schedule-reminder-v1 和 guarded-import-undo-v1。缺支持时保留受影响的本机变更。普通任务的状态与真实完成时间仍遵守 task-time-unknown-v1。
+- scheduleReminderEnabled 字段控制排程时刻产生的自动提醒。单次例外缺键时继承，额外提醒独立使用 reminderTimes 与 reminderAnchors。曾保存静音设置的工作区对不支持该语义的同步拉取及推送返回 426，避免旧客户端错误响铃。
+- /sync/push 的撤销删除携带 importUndo 分组键，同一关联组按子项在前的顺序发送。工作区事务内校验版本和活动引用。父项还有活跃子项时保留冲突，离线创建遇到父墓碑不会自动转为顶层任务。超过请求批次上限的关联组暂留本机。
+
 ## 8. 兼容策略
 
 - URL 主版本升级才允许破坏性变更；新增字段向后兼容。

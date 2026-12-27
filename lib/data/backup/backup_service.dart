@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
+import '../../domain/transfer/ics_codec.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/system_timezone.dart';
 import '../repositories/task_repository.dart';
@@ -20,11 +21,19 @@ class BackupService {
   static const version = 1;
   static const maxBytes = 25 * 1024 * 1024;
   static const maxTasks = 100000;
+  static const maxFileCalendars = 256;
   static const _reservedBackupKeys = {'projectFolders', 'taskFilters'};
 
   final TaskRepository _repository;
 
-  String exportJson() {
+  String exportJson({Set<String> fileIds = const {}}) {
+    if (fileIds.length > maxFileCalendars) {
+      throw const BackupException('一次最多备份 256 个文件日历，请分批勾选');
+    }
+    final files = _repository.selectedCalendars(fileIds);
+    if (files.length != fileIds.length) {
+      throw const BackupException('所选日历已发生变化，请重新选择');
+    }
     final tasks = _repository.listAllForBackup();
     if (tasks.any((t) => t.hasUnsupportedRule)) {
       throw const BackupException('有无法识别的重复规则，请先修复或升级后再导出');
@@ -40,19 +49,22 @@ class BackupService {
     final root = <String, Object?>{
       'format': format,
       'version':
-          tasks.any((t) {
-            final instances = t.repeatConfig['instances'];
-            return !t.scheduleReminderEnabled ||
-                t.reminders.any((r) => r.anchor != 'scheduled') ||
-                (instances is Map &&
-                    instances.values.any(
-                      (v) =>
-                          v is Map && v.containsKey('scheduleReminderEnabled'),
-                    ));
-          })
+          files.isNotEmpty ||
+              tasks.any((t) {
+                final instances = t.repeatConfig['instances'];
+                return !t.scheduleReminderEnabled ||
+                    t.reminders.any((r) => r.anchor != 'scheduled') ||
+                    (instances is Map &&
+                        instances.values.any(
+                          (v) =>
+                              v is Map &&
+                              v.containsKey('scheduleReminderEnabled'),
+                        ));
+              })
           ? 2
           : version,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      if (files.isNotEmpty) 'fileCalendars': files,
       'tasks': tasks.map(_taskToBackup).toList(growable: false),
       'categories': _repository
           .listCategories(includeDeleted: true)
@@ -177,6 +189,9 @@ class BackupService {
           updatedAtMs: entry.updatedAt,
         );
       }
+      for (final file in decoded.calendars) {
+        _repository.appendCalendar(file);
+      }
       return _repository.importTasks(decoded.tasks);
     });
   }
@@ -217,7 +232,50 @@ class BackupService {
         _taskFromBackup(Map<String, dynamic>.from(value), tagNames: tagNames),
       );
     }
+    final calendars = <Map<String, dynamic>>[];
+    final rawCalendars = decoded['fileCalendars'];
+    if (rawCalendars != null) {
+      if (decoded['version'] != 2 ||
+          rawCalendars is! List ||
+          rawCalendars.length > maxFileCalendars) {
+        throw const BackupException('日历备份版本或数量不受支持');
+      }
+      final ids = <String>{};
+      for (final entry in rawCalendars) {
+        if (entry is! Map<String, dynamic> ||
+            entry['id'] is! String ||
+            !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(entry['id']) ||
+            !ids.add(entry['id']) ||
+            entry['name'] is! String ||
+            entry['content'] is! String ||
+            entry['color'] is! String ||
+            !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(entry['color']) ||
+            !const {
+              'calendar',
+              'tasks',
+              'hidden',
+            }.contains(entry['visibility'])) {
+          throw const BackupException('文件日历信息损坏');
+        }
+        try {
+          final parsed = IcsCodec.parse(entry['content']);
+          if (parsed.issues.isNotEmpty) {
+            throw const BackupException('文件日历中的日程不完整');
+          }
+          calendars.add({
+            'id': entry['id'],
+            'name': entry['name'],
+            'visibility': entry['visibility'],
+            'color': entry['color'],
+            'content': parsed.content,
+          });
+        } on FormatException {
+          throw const BackupException('文件日历内容损坏');
+        }
+      }
+    }
     return BackupDecodeResult(
+      calendars: calendars,
       tasks: tasks,
       metadata: BackupMetadata(
         categories: _categoriesFromBackup(decoded['categories']),

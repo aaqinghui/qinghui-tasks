@@ -116,6 +116,11 @@
     ],
     "requestPermissions": [
       {
+        "name": "ohos.permission.READ_WHOLE_CALENDAR",
+        "reason": "$string:calendar_read_reason",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
         "name": "ohos.permission.INTERNET"
       },
       {

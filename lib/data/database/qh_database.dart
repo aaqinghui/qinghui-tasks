@@ -3,6 +3,7 @@
 // the pinned sqlite3 2.x native library boundary is recorded in ADR 0001.
 import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
+import 'transfer_tables.dart';
 
 class NewerTaskDatabase extends StateError {
   NewerTaskDatabase(this.version)
@@ -40,7 +41,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 17;
+  static const schemaVersion = 18;
 
   final Database raw;
   final String location;
@@ -150,7 +151,16 @@ class QhDatabase {
           raw.execute('DROP TABLE old_occurrence_completions');
         }
         migrateSyncLedger(raw, upgrade: current > 0);
+        migrateTransferTables(raw);
+        _ensureColumn(
+          'external_calendar_subscriptions',
+          'source_sync_at',
+          'TEXT',
+        );
+        _ensureColumn('external_events_cache', 'start_utc', 'TEXT');
+        _ensureColumn('external_events_cache', 'end_utc', 'TEXT');
       }
+      if (current < 18) migrateTransferReview(raw);
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();

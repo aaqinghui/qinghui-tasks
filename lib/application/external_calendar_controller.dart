@@ -317,6 +317,22 @@ class ExternalEventsController extends Notifier<ExternalEventsState> {
     }
   }
 
+  Future<void> refreshSource(String id) => _mutate(
+    (client, sync, token) =>
+        client.refreshSource(sync.serverUrl, token, sync.deviceId, id),
+  );
+  Future<void> setCalendarVisible(String id, String child, bool enabled) =>
+      _mutate(
+        (client, sync, token) => client.setCalendarVisible(
+          sync.serverUrl,
+          token,
+          sync.deviceId,
+          id,
+          child,
+          enabled,
+        ),
+      );
+
   /// Creates a remote subscription and refreshes the read-only lists.
   /// A refresh error is exposed in state separately from creation failure.
   Future<void> addSubscription({
@@ -404,6 +420,7 @@ bool _sameSubscriptions(
     if (a.id != b.id ||
         a.enabled != b.enabled ||
         a.syncFailed != b.syncFailed ||
+        a.lastSyncedAt != b.lastSyncedAt ||
         a.color != b.color ||
         a.name != b.name ||
         a.kind != b.kind ||

@@ -75,7 +75,19 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
     return result;
   }
 
-  void _save() {
+  void _save() async {
+    final verify = widget.authorizeCopy;
+    if (verify != null) {
+      if (_verifyingCopy) return;
+      _verifyingCopy = true;
+      final allowed = await verify();
+      _verifyingCopy = false;
+      if (!mounted) return;
+      if (!allowed || widget.reviewActive?.call() == false) {
+        Navigator.of(context).pop();
+        return;
+      }
+    }
     final task = _task;
     if (widget.reviewActive?.call() == false) {
       _updateState(() => _error = '任务或工作区已变化，请重新打开');
@@ -106,7 +118,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
             (_repeatKind == TaskRepeatKind.none
                 ? null
                 : dateOnly(DateTime.now()));
-        ref
+        final created = ref
             .read(taskControllerProvider.notifier)
             .createTask(
               TaskDraft(
@@ -139,6 +151,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                     : null,
               ),
             );
+        widget.onCopied?.call(created);
         Navigator.of(context).pop(true);
         return;
       }

@@ -424,6 +424,61 @@ class S3Wire implements S3Objects {
     });
   }
 
+  /// Calendar directories are not task writer slots. Never fetch a body
+  /// during discovery or trust an arbitrary server-provided path.
+  Future<List<String>> calendarKeys(String? id, void Function() check) async {
+    if (id != null && !s3Uuid.hasMatch(id)) throw const S3Error('日历编号无效');
+    final prefix =
+        '${config.key}.sync/file-calendars/v1/${id == null ? "" : "$id/manifests/"}';
+    final ids = <String>{}, seen = <String>{};
+    String? token;
+    for (int page = 0; page < 100; page++) {
+      check();
+      final raw = await _request(
+        AWSHttpMethod.get,
+        '',
+        query: {
+          'list-type': '2',
+          'delimiter': '/',
+          'prefix': prefix,
+          'continuation-token': ?token,
+        },
+      );
+      if (raw == null || raw.contains('<!DOCTYPE')) {
+        throw const S3Error('日历目录不完整');
+      }
+      final root = XmlDocument.parse(raw).rootElement;
+      if (root.name.local != 'ListBucketResult') {
+        throw const S3Error('日历目录响应无效');
+      }
+      for (final row in root.findElements(
+        id == null ? 'CommonPrefixes' : 'Contents',
+      )) {
+        final full = row.getElement(id == null ? 'Prefix' : 'Key')!.innerText;
+        final suffix = id == null ? '/' : '.json';
+        if (!full.startsWith(prefix) || !full.endsWith(suffix)) {
+          throw const S3Error('日历目录不完整');
+        }
+        final key = full.substring(prefix.length, full.length - suffix.length);
+        if (!s3Uuid.hasMatch(key) ||
+            !ids.add(key) ||
+            ids.length > (id == null ? 256 : 64)) {
+          throw const S3Error('日历目录超限或重复');
+        }
+      }
+      final more = root.getElement('IsTruncated')?.innerText.trim();
+      if (more == 'false') return ids.toList()..sort();
+      token = root.getElement('NextContinuationToken')?.innerText;
+      if (more != 'true' ||
+          token == null ||
+          token.isEmpty ||
+          !seen.add(token)) {
+        break;
+      }
+    }
+    throw const S3Error('日历目录分页不完整');
+  }
+
   @override
   Future<List<String>> list() => listSlots(config.prefix);
 

@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
+import '../../application/transfer_controller.dart';
 import '../../data/backup/backup_service.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
@@ -18,6 +19,7 @@ class BackupPage extends ConsumerStatefulWidget {
 }
 
 class _BackupPageState extends ConsumerState<BackupPage> {
+  final _fileIds = <String>{};
   bool _working = false;
   String _message = '';
   bool _error = false;
@@ -31,7 +33,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     });
     try {
       final service = BackupService(ref.read(taskRepositoryProvider));
-      final json = service.exportJson();
+      final json = service.exportJson(fileIds: _fileIds);
       final now = DateTime.now();
       final name =
           'qinghui-tasks-${now.year}'
@@ -83,6 +85,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           title: const Text('导入个人备份？'),
           content: Text(
             '文件包含 ${preview.tasks.length} 个任务。'
+            '${preview.calendars.isEmpty ? "" : "另含 ${preview.calendars.length} 个文件日历，同标识的日历会跳过，恢复后不自动同步。"}'
             '已有相同 ID 的任务会跳过，新任务会在本机排队等待同步。',
           ),
           actions: [
@@ -112,6 +115,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       }
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
+      ref.invalidate(fileCalendarsProvider);
       if (!mounted) return;
       setState(() {
         _working = false;
@@ -169,6 +173,21 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     ),
                   ),
                   const SizedBox(height: QhSpacing.md),
+                  for (final file in ref.watch(fileCalendarsProvider))
+                    CheckboxListTile(
+                      title: Text('包含日历「${file.name}」'),
+                      subtitle: const Text('包含日程正文，需要新版清辉恢复'),
+                      value: _fileIds.contains(file.id),
+                      onChanged: _working
+                          ? null
+                          : (v) => setState(() {
+                              if (v == true) {
+                                _fileIds.add(file.id);
+                              } else {
+                                _fileIds.remove(file.id);
+                              }
+                            }),
+                    ),
                   FilledButton.icon(
                     onPressed: _working ? null : _export,
                     icon: const Icon(Symbols.file_upload_rounded, size: 19),

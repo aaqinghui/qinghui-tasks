@@ -5,6 +5,8 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/transfer_controller.dart';
+import '../application/external_calendar_controller.dart';
 import '../application/task_controller.dart';
 import '../application/s3_controller.dart';
 import '../application/navigation_controller.dart';
@@ -80,6 +82,9 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(deviceEventsProvider);
+    }
     ref
         .read(s3ControllerProvider.notifier)
         .foreground(state == AppLifecycleState.resumed);
@@ -110,6 +115,8 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
     if (!mounted) return;
     configureSystemTimezone(zone);
     if (previousZone != systemTimezoneId()) {
+      ref.invalidate(externalEventsProvider);
+      ref.invalidate(calendarWindowProvider);
       // Reload wall dates after the asynchronous IANA lookup, even if two
       // locations currently have the same abbreviation or UTC offset.
       ref.read(taskControllerProvider.notifier).refresh();

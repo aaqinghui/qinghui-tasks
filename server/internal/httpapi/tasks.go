@@ -267,6 +267,36 @@ func (s *Server) replaceReminders(tx *gorm.DB, taskID string, times, anchors []s
 	return nil
 }
 
+// Both CRUD and sync use this transaction. A workspace must never expose a
+// muted task to a planner that schedules every wall-clock time by default.
+func ensureAlarmSupport(tx *gorm.DB, workspace *store.Workspace, task store.Task) error {
+	var rule struct {
+		Instances map[string]map[string]json.RawMessage
+	}
+	if len(task.RepeatJSON) > 0 {
+		if err := json.Unmarshal(task.RepeatJSON, &rule); err != nil {
+			return errInvalidMutation
+		}
+	}
+	protected := task.ScheduleMuted
+	for _, row := range rule.Instances {
+		if raw, ok := row["scheduleReminderEnabled"]; ok {
+			if string(raw) != "true" && string(raw) != "false" {
+				return errInvalidMutation
+			}
+			protected = true
+		}
+	}
+	if !protected || workspace.RequiresAlarmFlag {
+		return nil
+	}
+	if err := tx.Model(&store.Workspace{}).Where("id = ?", workspace.ID).Update("requires_alarm_flag", true).Error; err != nil {
+		return err
+	}
+	workspace.RequiresAlarmFlag = true
+	return nil
+}
+
 func (s *Server) createTaskTx(
 	tx *gorm.DB, workspace *store.Workspace, payload taskCreate,
 	actorID, deviceID, updatedBy string,
@@ -381,6 +411,9 @@ func (s *Server) createTaskTx(
 		Timezone: timezone, AllDay: allDay, SortOrder: payload.SortOrder,
 		RepeatJSON: repeat, CompletedAt: completedAt,
 		CreatedAt: createdAt, UpdatedAt: now, Version: 1, UpdatedBy: updatedBy,
+	}
+	if err := ensureAlarmSupport(tx, workspace, task); err != nil {
+		return store.Task{}, err
 	}
 	if err := tx.Create(&task).Error; err != nil {
 		return store.Task{}, err
@@ -905,6 +938,9 @@ func (s *Server) updateTaskTx(
 	task.PurgedAt = nil
 	if payload.ScheduleReminderEnabled != nil {
 		task.ScheduleMuted = !*payload.ScheduleReminderEnabled
+	}
+	if err := ensureAlarmSupport(tx, workspace, task); err != nil {
+		return store.Task{}, err
 	}
 	updates := map[string]any{"schedule_muted": task.ScheduleMuted,
 		"parent_id": task.ParentID, "project_id": task.ProjectID, "category_id": task.CategoryID,

@@ -2,6 +2,9 @@
 // databases, the production HTTP client and in-process object transports.
 // Every switch runs through the controller or the same confirmation contract.
 import 'dart:io';
+import '../../tool/calendar_exchange_smoke.dart';
+import 'package:qinghui_tasks/data/transfer/calendar_ports.dart';
+import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'dart:convert';
 import 'package:http/io_client.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
@@ -154,6 +157,22 @@ void main() {
         }
 
         await enterHttp();
+        final other = QhDatabase.inMemory();
+        try {
+          other.raw.execute(
+            "UPDATE sync_authority SET phase='active',channel='http', source='loopback-fixture'",
+          );
+          final auth = container.read(syncControllerProvider);
+          final client = container.read(syncClientProvider);
+          await checkCalendarExchange(
+            a.db,
+            other,
+            HttpCalendarPort(client, url, auth.token!, auth.deviceId, (_) {}),
+            HttpCalendarPort(client, url, auth.token!, auth.deviceId, (_) {}),
+          );
+        } finally {
+          other.close();
+        }
         final task = a.repo.createTask(const TaskDraft(title: '服务器任务'));
         await http.syncNow();
         expect(a.repo.pendingMutations(), isEmpty);

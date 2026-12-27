@@ -429,3 +429,21 @@ type ExternalEvent struct {
 	CreatedAt    time.Time      `gorm:"not null"`
 	UpdatedAt    time.Time      `gorm:"not null"`
 }
+
+// FileCalendar stores a normalized, explicitly shared static calendar.
+type FileCalendar struct {
+	WorkspaceID string `gorm:"primaryKey;size:64"`
+	ID          string `gorm:"primaryKey;size:36"`
+	Version     int64
+	Metadata    string `gorm:"type:text"`
+	Content     string `gorm:"type:longtext"`
+	Deleted     bool
+}
+
+// FileCalendarReceipt stores hashes only, never deleted calendar bodies.
+type FileCalendarReceipt struct {
+	WorkspaceID string `gorm:"primaryKey;size:64"`
+	MutationID  string `gorm:"primaryKey;size:100"`
+	Fingerprint string `gorm:"size:64"`
+	Version     int64
+}

@@ -2,6 +2,7 @@
 // single-flight service and HTTP writer fence. Never store keys in view state
 // or display a transport exception, which could include Authorization.
 import 'dart:async';
+import 'calendar_gateway.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -203,6 +204,7 @@ abstract class FileSyncController<C extends FileLocation>
         'task_tags',
         'reminders',
         'task_extras',
+        'file_calendars',
       }.contains(event.tableName)) {
         changed = true;
       }
@@ -255,6 +257,14 @@ abstract class FileSyncController<C extends FileLocation>
       _schedule.pause();
     } else if (_enabled) {
       _schedule.request();
+    }
+  }
+
+  /// A committed background SQLite transaction bypasses main-connection
+  /// hooks. Route it through the existing debounce and destination guard.
+  void externalCommit(SyncLease ticket) {
+    if (_enabled && _service.ledger.lease == ticket) {
+      _schedule.request(edit: true);
     }
   }
 
@@ -394,7 +404,9 @@ abstract class FileSyncController<C extends FileLocation>
       onCommitted: _afterMerge,
       progress: (s) => _show(s, busy: true),
     );
-    return _summary(result);
+    if (!ref.mounted) return _summary(result);
+    final calendars = await ref.read(calendarGatewayProvider).afterTasks();
+    return '${_summary(result)}$calendars';
   }
 
   String _summary(S3Result result) {

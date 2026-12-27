@@ -409,271 +409,331 @@ class _TaskOccurrenceEditorSheetState
           top: false,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: screenHeight * 0.92),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                QhSpacing.lg,
-                QhSpacing.md,
-                QhSpacing.lg,
-                QhSpacing.lg,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '修改本次实例',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Symbols.close_rounded),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    '只影响 ${widget.occurrenceDate} 这一天',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.mutedStrong,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      QhSpacing.lg,
+                      QhSpacing.md,
+                      QhSpacing.lg,
+                      QhSpacing.lg,
                     ),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  TextField(
-                    controller: _titleController,
-                    decoration: const InputDecoration(hintText: '任务标题'),
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  TextField(
-                    controller: _noteController,
-
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(hintText: '本次备注'),
-                  ),
-                  const SizedBox(height: QhSpacing.sm),
-                  TextField(
-                    controller: _urlController,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(hintText: 'https://'),
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('日期与时间'),
-                    subtitle: Text(
-                      [
-                        if (_date != null) taskRowDateLabel(_date!, today),
-                        if (_timeMinutes != null) formatWallTime(_timeMinutes!),
-                        if (_endDate != null)
-                          '– ${taskRowDateLabel(_endDate!, today)}',
-                        if (_endTimeMinutes != null)
-                          formatWallTime(_endTimeMinutes!),
-                      ].join(' '),
-                    ),
-                    trailing: ChoiceChip(
-                      label: const Text('全天'),
-                      selected: _timeMinutes == null && _endTimeMinutes == null,
-                      onSelected: (_) => setState(() {
-                        _timeMinutes = null;
-                        _endTimeMinutes = null;
-                      }),
-                    ),
-                    onTap: _scheduleOccurrence,
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('本次已完成'),
-                    value: _completed,
-                    onChanged: (value) => setState(() => _completed = value),
-                  ),
-                  const SizedBox(height: QhSpacing.xs),
-                  Text('优先级', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (final priority in TaskPriority.values)
-                        ChoiceChip(
-                          label: Text(priority.label),
-                          selected: _priority == priority,
-                          onSelected: (_) =>
-                              setState(() => _priority = priority),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('分类', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (final category in store.categories)
-                        ChoiceChip(
-                          avatar: Text(category.icon),
-                          label: Text(category.name),
-                          selected: _categoryId == category.id,
-                          onSelected: (_) =>
-                              setState(() => _categoryId = category.id),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  QhChoiceField(
-                    label: '清单',
-                    value: _projectId,
-                    choices: {for (final p in projectOptions) p.id: p.name},
-                    onChanged: _changeProject,
-                    shortMenu: false,
-                  ),
-                  const SizedBox(height: QhSpacing.xs),
-                  Text('标签', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
-                    children: [
-                      for (final label in _labels)
-                        InputChip(
-                          label: Text('#${tagNames[label] ?? label}'),
-                          onDeleted: () => setState(() {
-                            _labels = _labels
-                                .where((item) => item != label)
-                                .toList();
-                          }),
-                        ),
-                      for (final tag in projectTags)
-                        if (!_labels.contains(tag.id) &&
-                            !_labels.any(
-                              (label) =>
-                                  label.toLowerCase() == tag.name.toLowerCase(),
-                            ))
-                          ActionChip(
-                            avatar: Icon(
-                              Symbols.tag_rounded,
-                              size: 16,
-                              color: colorFromHex(tag.color),
-                            ),
-                            label: Text('#${tag.name}'),
-                            onPressed: () => setState(() {
-                              _labels = [..._labels, tag.id];
-                            }),
-                          ),
-                    ],
-                  ),
-                  const SizedBox(height: QhSpacing.md),
-                  Text('待办', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  for (final item in _checklist)
-                    Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Checkbox(
-                          value: item.completed,
-                          onChanged: (value) => setState(() {
-                            _checklist = [
-                              for (final current in _checklist)
-                                current.id == item.id
-                                    ? current.copyWith(
-                                        completed: value ?? false,
-                                      )
-                                    : current,
-                            ];
-                          }),
-                        ),
-                        Expanded(
-                          child: TextFormField(
-                            initialValue: item.title,
-                            decoration: const InputDecoration(
-                              filled: false,
-                              isDense: true,
-                              border: InputBorder.none,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '修改本次实例',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
                             ),
-                            onChanged: (value) => setState(() {
-                              _checklist = [
-                                for (final current in _checklist)
-                                  current.id == item.id
-                                      ? current.copyWith(title: value)
-                                      : current,
-                              ];
-                            }),
+                            IconButton(
+                              tooltip: '关闭',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Symbols.close_rounded),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '只影响 ${widget.occurrenceDate} 这一天',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: palette.mutedStrong),
+                        ),
+                        const SizedBox(height: QhSpacing.md),
+                        TextField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(hintText: '任务标题'),
+                        ),
+                        const SizedBox(height: QhSpacing.sm),
+                        TextField(
+                          controller: _noteController,
+
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(hintText: '本次备注'),
+                        ),
+                        const SizedBox(height: QhSpacing.sm),
+                        TextField(
+                          controller: _urlController,
+                          keyboardType: TextInputType.url,
+                          decoration: const InputDecoration(
+                            hintText: 'https://',
                           ),
                         ),
-                        IconButton(
-                          tooltip: '移除待办',
-                          onPressed: () => setState(() {
-                            _checklist = _checklist
-                                .where((current) => current.id != item.id)
-                                .toList();
-                          }),
-                          icon: const Icon(Symbols.close_rounded, size: 18),
+                        const SizedBox(height: QhSpacing.md),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('日期与时间'),
+                          subtitle: Text(
+                            [
+                              if (_date != null)
+                                taskRowDateLabel(_date!, today),
+                              if (_timeMinutes != null)
+                                formatWallTime(_timeMinutes!),
+                              if (_endDate != null)
+                                '– ${taskRowDateLabel(_endDate!, today)}',
+                              if (_endTimeMinutes != null)
+                                formatWallTime(_endTimeMinutes!),
+                            ].join(' '),
+                          ),
+                          trailing: ChoiceChip(
+                            label: const Text('全天'),
+                            selected:
+                                _timeMinutes == null && _endTimeMinutes == null,
+                            onSelected: (_) => setState(() {
+                              _timeMinutes = null;
+                              _endTimeMinutes = null;
+                            }),
+                          ),
+                          onTap: _scheduleOccurrence,
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('本次已完成'),
+                          value: _completed,
+                          onChanged: (value) =>
+                              setState(() => _completed = value),
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Text(
+                          '优先级',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Wrap(
+                          spacing: QhSpacing.xs,
+                          runSpacing: QhSpacing.xs,
+                          children: [
+                            for (final priority in TaskPriority.values)
+                              ChoiceChip(
+                                label: Text(priority.label),
+                                selected: _priority == priority,
+                                onSelected: (_) =>
+                                    setState(() => _priority = priority),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: QhSpacing.md),
+                        Text(
+                          '分类',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Wrap(
+                          spacing: QhSpacing.xs,
+                          runSpacing: QhSpacing.xs,
+                          children: [
+                            for (final category in store.categories)
+                              ChoiceChip(
+                                avatar: Text(category.icon),
+                                label: Text(category.name),
+                                selected: _categoryId == category.id,
+                                onSelected: (_) =>
+                                    setState(() => _categoryId = category.id),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: QhSpacing.md),
+                        QhChoiceField(
+                          label: '清单',
+                          value: _projectId,
+                          choices: {
+                            for (final p in projectOptions) p.id: p.name,
+                          },
+                          onChanged: _changeProject,
+                          shortMenu: false,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Text(
+                          '标签',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Wrap(
+                          spacing: QhSpacing.xs,
+                          runSpacing: QhSpacing.xs,
+                          children: [
+                            for (final label in _labels)
+                              InputChip(
+                                label: Text('#${tagNames[label] ?? label}'),
+                                onDeleted: () => setState(() {
+                                  _labels = _labels
+                                      .where((item) => item != label)
+                                      .toList();
+                                }),
+                              ),
+                            for (final tag in projectTags)
+                              if (!_labels.contains(tag.id) &&
+                                  !_labels.any(
+                                    (label) =>
+                                        label.toLowerCase() ==
+                                        tag.name.toLowerCase(),
+                                  ))
+                                ActionChip(
+                                  avatar: Icon(
+                                    Symbols.tag_rounded,
+                                    size: 16,
+                                    color: colorFromHex(tag.color),
+                                  ),
+                                  label: Text('#${tag.name}'),
+                                  onPressed: () => setState(() {
+                                    _labels = [..._labels, tag.id];
+                                  }),
+                                ),
+                          ],
+                        ),
+                        const SizedBox(height: QhSpacing.md),
+                        Text(
+                          '待办',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        for (final item in _checklist)
+                          Row(
+                            children: [
+                              Checkbox(
+                                value: item.completed,
+                                onChanged: (value) => setState(() {
+                                  _checklist = [
+                                    for (final current in _checklist)
+                                      current.id == item.id
+                                          ? current.copyWith(
+                                              completed: value ?? false,
+                                            )
+                                          : current,
+                                  ];
+                                }),
+                              ),
+                              Expanded(
+                                child: TextFormField(
+                                  initialValue: item.title,
+                                  decoration: const InputDecoration(
+                                    filled: false,
+                                    isDense: true,
+                                    border: InputBorder.none,
+                                  ),
+                                  onChanged: (value) => setState(() {
+                                    _checklist = [
+                                      for (final current in _checklist)
+                                        current.id == item.id
+                                            ? current.copyWith(title: value)
+                                            : current,
+                                    ];
+                                  }),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '移除待办',
+                                onPressed: () => setState(() {
+                                  _checklist = _checklist
+                                      .where((current) => current.id != item.id)
+                                      .toList();
+                                }),
+                                icon: const Icon(
+                                  Symbols.close_rounded,
+                                  size: 18,
+                                ),
+                              ),
+                            ],
+                          ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _addChecklistItem,
+                            icon: const Icon(Symbols.add_rounded, size: 18),
+                            label: const Text('添加待办'),
+                          ),
+                        ),
+                        const SizedBox(height: QhSpacing.md),
+                        if (_timeMinutes != null || _endTimeMinutes != null)
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('按排程提醒'),
+                            value: _scheduleAlarm,
+                            onChanged: (enabled) =>
+                                setState(() => _scheduleAlarm = enabled),
+                          ),
+                        Text(
+                          '提醒',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: QhSpacing.xs),
+                        Wrap(
+                          spacing: QhSpacing.xs,
+                          runSpacing: QhSpacing.xs,
+                          children: [
+                            for (
+                              var index = 0;
+                              index < _reminders.length;
+                              index++
+                            )
+                              InputChip(
+                                avatar: const Icon(
+                                  Symbols.alarm_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  formatWallTime(_reminders[index].minuteOfDay),
+                                ),
+                                onDeleted: () => setState(() {
+                                  _reminders = [
+                                    ..._reminders.sublist(0, index),
+                                    ..._reminders.sublist(index + 1),
+                                  ];
+                                }),
+                              ),
+                            ActionChip(
+                              avatar: const Icon(
+                                Symbols.add_alarm_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('添加提醒'),
+                              onPressed: _addReminder,
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _addChecklistItem,
-                      icon: const Icon(Symbols.add_rounded, size: 18),
-                      label: const Text('添加待办'),
-                    ),
                   ),
-                  const SizedBox(height: QhSpacing.md),
-                  if (_timeMinutes != null || _endTimeMinutes != null)
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('按排程提醒'),
-                      value: _scheduleAlarm,
-                      onChanged: (enabled) =>
-                          setState(() => _scheduleAlarm = enabled),
-                    ),
-                  Text('提醒', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: QhSpacing.xs),
-                  Wrap(
-                    spacing: QhSpacing.xs,
-                    runSpacing: QhSpacing.xs,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    QhSpacing.lg,
+                    QhSpacing.xs,
+                    QhSpacing.lg,
+                    QhSpacing.md,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (var index = 0; index < _reminders.length; index++)
-                        InputChip(
-                          avatar: const Icon(Symbols.alarm_rounded, size: 18),
-                          label: Text(
-                            formatWallTime(_reminders[index].minuteOfDay),
-                          ),
-                          onDeleted: () => setState(() {
-                            _reminders = [
-                              ..._reminders.sublist(0, index),
-                              ..._reminders.sublist(index + 1),
-                            ];
-                          }),
+                      if (_saveError != null)
+                        Text(
+                          _saveError!,
+                          style: TextStyle(color: palette.highRed),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ActionChip(
-                        avatar: const Icon(Symbols.add_alarm_rounded, size: 18),
-                        label: const Text('添加提醒'),
-                        onPressed: _addReminder,
+                      Wrap(
+                        spacing: QhSpacing.sm,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _skipOccurrence,
+                            child: const Text('跳过本次'),
+                          ),
+                          FilledButton(
+                            onPressed: _save,
+                            child: const Text('保存本次修改'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: QhSpacing.lg),
-                  if (_saveError != null)
-                    Text(_saveError!, style: TextStyle(color: palette.highRed)),
-                  Wrap(
-                    spacing: QhSpacing.sm,
-                    children: [
-                      OutlinedButton(
-                        onPressed: _skipOccurrence,
-                        child: const Text('跳过本次'),
-                      ),
-                      FilledButton(
-                        onPressed: _save,
-                        child: const Text('保存本次修改'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

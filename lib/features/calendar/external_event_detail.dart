@@ -2,6 +2,10 @@
 // Source names and links are display-only; writes never enter task storage.
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'calendar_copy_guard.dart';
+import '../../domain/models/task_draft.dart';
+import '../tasks/task_editor_sheet.dart';
 
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
@@ -15,16 +19,107 @@ import '../../platform/native_surfaces.dart';
 Future<void> showExternalEventDetail(
   BuildContext context,
   ExternalEvent event,
-) {
-  return showDialog<void>(
+) async {
+  ProviderContainer? container;
+  try {
+    container = ProviderScope.containerOf(context, listen: false);
+  } on StateError {
+    container = null;
+  }
+  final guard = container == null ? null : CalendarCopyGuard(container, event);
+  final saved = guard?.saved;
+  final copy = await showDialog<bool>(
     context: context,
-    builder: (_) => ExternalEventDetailDialog(event: event),
+    builder: (_) {
+      final details = ExternalEventDetailDialog(
+        event: event,
+        hasCopy: saved != null,
+      );
+      return guard?.protect(details) ?? details;
+    },
+  );
+  if (copy != true ||
+      !context.mounted ||
+      guard == null ||
+      !await guard.verify() ||
+      !context.mounted) {
+    return;
+  }
+  if (saved != null) {
+    if (guard.saved != null) await showTaskEntry(context, guard.saved!);
+    return;
+  }
+  var include = false;
+  final choice = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => guard.protect(
+      StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: const Text('复制为任务'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(guard.destination),
+              if (event.location.isNotEmpty || event.description.isNotEmpty)
+                CheckboxListTile(
+                  title: const Text('带入地点和说明'),
+                  value: include,
+                  onChanged: (v) => update(() => include = v == true),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('确认复制'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (choice != true ||
+      !context.mounted ||
+      !await guard.verify() ||
+      !context.mounted) {
+    return;
+  }
+  await showTaskEditor(
+    context,
+    null,
+    reviewActive: guard.current,
+    authorizeCopy: guard.verify,
+    onCopied: guard.remember,
+    protectCopy: guard.protect,
+    initialDraft: TaskDraft(
+      title: event.title,
+      note: include
+          ? [
+              event.location,
+              event.description,
+            ].where((s) => s.isNotEmpty).join('\n')
+          : '',
+      dueDate: event.startDate,
+      dueTimeMinutes: event.startTimeMinutes,
+      endDate: _realEndDay(event),
+      endTimeMinutes: event.endTimeMinutes,
+      scheduleReminderEnabled: false,
+    ),
   );
 }
 
 /// Read-only external event detail that mirrors the Android dialog.
 class ExternalEventDetailDialog extends StatelessWidget {
-  const ExternalEventDetailDialog({super.key, required this.event});
+  const ExternalEventDetailDialog({
+    super.key,
+    required this.event,
+    this.hasCopy = false,
+  });
+  final bool hasCopy;
 
   final ExternalEvent event;
 
@@ -83,7 +178,7 @@ class ExternalEventDetailDialog extends StatelessWidget {
             ),
             const SizedBox(height: QhSpacing.sm),
             Text(
-              '外部日程不能在此完成、编辑或设置提醒；如需处理，可复制标题后新建任务。',
+              '复制后可单独编辑任务，原日程保持不变。',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: palette.mutedStrong,
               ),
@@ -92,6 +187,13 @@ class ExternalEventDetailDialog extends StatelessWidget {
         ),
       ),
       actions: [
+        if (event.allDay || event.startUtc != null && event.endUtc != null)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(hasCopy ? '打开已复制任务' : '复制为任务'),
+          )
+        else
+          const Text('无法确认时区或起止时刻，请更新来源后再复制'),
         if (sourceUrl != null)
           TextButton(
             onPressed: () => _openSource(context, sourceUrl),
@@ -116,16 +218,26 @@ class ExternalEventDetailDialog extends StatelessWidget {
   }
 }
 
+DateTime _realEndDay(ExternalEvent event) {
+  final midnight =
+      !event.allDay &&
+      event.endTimeMinutes == 0 &&
+      ((event.startUtc != null && event.endUtc != null)
+          ? event.endUtc!.isAfter(event.startUtc!)
+          : false);
+  return midnight ? addCalendarDays(event.endDate, 1) : event.endDate;
+}
+
 String _formatRange(ExternalEvent event) {
   final start = event.allDay || event.startTimeMinutes == null
       ? isoDate(event.startDate)
       : '${isoDate(event.startDate)} ${formatWallTime(event.startTimeMinutes!)}';
   final hasEndTime = !event.allDay && event.endTimeMinutes != null;
-  final differentDay = isoDate(event.endDate) != isoDate(event.startDate);
+  final differentDay = isoDate(_realEndDay(event)) != isoDate(event.startDate);
   if (!differentDay && !hasEndTime) {
     return event.allDay ? '$start · 全天' : start;
   }
-  var end = differentDay ? isoDate(event.endDate) : '';
+  var end = differentDay ? isoDate(_realEndDay(event)) : '';
   if (hasEndTime) {
     end = end.isEmpty
         ? formatWallTime(event.endTimeMinutes!)

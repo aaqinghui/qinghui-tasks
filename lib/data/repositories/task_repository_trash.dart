@@ -50,6 +50,9 @@ extension _TaskTrash on TaskRepository {
   }
 
   Task _implPurgeFromTrash(String id) {
+    if (_undoInFlight(id)) {
+      throw const TaskValidationException('撤销导入仍待核对，暂不能彻底删除');
+    }
     final task = _requireTask(id);
     return runInTransaction(() {
       final result = _saveTask(
@@ -70,6 +73,7 @@ extension _TaskTrash on TaskRepository {
     return _database.transaction(() {
       final purged = <Task>[];
       for (final id in unique) {
+        if (_undoInFlight(id)) continue;
         final task = findById(id);
         if (task == null || task.purgedAt != null || task.deletedAt == null) {
           continue;
@@ -152,6 +156,7 @@ extension _TaskTrash on TaskRepository {
     final expired = listTrash()
         .where(
           (task) =>
+              !_undoInFlight(task.id) &&
               task.deletedAt != null &&
               task.deletedAt!.toUtc().isBefore(cutoff),
         )

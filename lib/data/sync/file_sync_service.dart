@@ -15,6 +15,7 @@ import 's3_codec.dart';
 import 's3_merge.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
+import 's3_versioned_store.dart';
 import 's3_wire.dart';
 
 typedef S3Result = ({int pulled, int pushed, int conflicts});
@@ -70,13 +71,26 @@ class _Slot {
   final List<S3Entity> entities;
 }
 
+// A legacy planner interprets every scheduled time as an alarm. Mark
+// snapshots carrying opt-outs so such readers stop before applying them.
+// Envelope v2 is already reserved for the S3 final-purge migration.
+bool _needsScheduleGate(Map task) {
+  final config = task['repeatConfig'];
+  final instances = config is Map ? config['instances'] : null;
+  return task['scheduleReminderEnabled'] == false ||
+      instances is Map &&
+          instances.values.any(
+            (row) => row is Map && row.containsKey('scheduleReminderEnabled'),
+          );
+}
+
 _Slot _decode(String text, String key, FileLocation c, String mine) {
   try {
     final Json j = jsonDecode(text);
     final String writer = j['writerId'], binding = j['deviceBindingId'];
     checkS3(
       j['format'] == c.format &&
-          j['version'] == 1 &&
+          const {1, 3}.contains(j['version']) &&
           j['sourceFingerprint'] is String &&
           RegExp(r'^[a-f0-9]{64}$').hasMatch(j['sourceFingerprint']) &&
           s3Uuid.hasMatch(writer) &&
@@ -97,6 +111,10 @@ _Slot _decode(String text, String key, FileLocation c, String mine) {
       if (e.key.$1 == 'task') checkS3(++tasks <= 100000);
       entities.add(e);
     }
+    final gated = entities.any(
+      (e) => e.key.$1 == 'task' && _needsScheduleGate(e.payload),
+    );
+    checkS3(gated == (j['version'] == 3));
     return _Slot((
       writer: writer,
       binding: binding,
@@ -176,7 +194,13 @@ _Frozen _freeze(
     final body = changed
         ? jsonEncode({
             'format': format,
-            'version': 1,
+            'version':
+                result.entities.any(
+                  (e) =>
+                      e['kind'] == 'task' && _needsScheduleGate(e['payload']),
+                )
+                ? 3
+                : 1,
             'sourceFingerprint': source,
             'writerId': writer,
             'deviceBindingId': binding,
@@ -786,6 +810,24 @@ abstract class FileSyncService<C extends FileLocation> {
     ledger.put(c.source, 'retired', jsonEncode(retired));
   }
 
+  /// Reuse only active credentials. Never enumerate the device directory
+  /// or migrate a legacy task object to discover calendars.
+  Future<T> withCalendarWire<T>(Future<T> Function(Object) action) =>
+      _exclusive(() async {
+        final c = config;
+        if (c == null || !enabled || requiresReview || pending) {
+          throw const S3Error('请确认当前同步位置');
+        }
+        final client = _factory(c, _profile['access'], _profile['secret']);
+        try {
+          return await action(
+            client is VersionedS3Store ? client.wire : client,
+          );
+        } finally {
+          client.close();
+        }
+      });
+
   Future<void> _reconcile(C c, FileStore client, SyncLease ticket) async {
     final raw = ledger.get(c.source, 'upload');
     if (raw == null) return;
@@ -1008,7 +1050,18 @@ abstract class FileSyncService<C extends FileLocation> {
         'last': DateTime.now().millisecondsSinceEpoch,
       });
       ledger.guard(ticket);
-      ledger.complete(ticket);
+      // File destinations do not acknowledge the HTTP queue. Release the
+      // purge hold only after verifying this exact revision and target.
+      repo.runInTransaction(() {
+        ledger.guard(ticket);
+        if (ledger.revision == result.revision) {
+          ledger.db.execute(
+            "UPDATE transfer_undo SET confirmed=1 WHERE confirmed=0 AND channel=? AND target=?",
+            [ticket.channel, ticket.source],
+          );
+        }
+        ledger.complete(ticket);
+      });
       final oldKey = ledger.get(_alias, 'prior');
       if (oldKey != null && oldKey != _currentKey) {
         await _store.delete(oldKey);

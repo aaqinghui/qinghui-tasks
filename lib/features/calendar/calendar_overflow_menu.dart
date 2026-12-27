@@ -322,6 +322,18 @@ class _CalendarMenuPanelState extends State<_CalendarMenuPanel> {
                 if (!menu.searchOpen) ...[
                   MenuItemButton(
                     overflowAxis: Axis.vertical,
+                    onPressed: () {
+                      final router = GoRouter.of(context);
+                      _run(() => router.push('/external-calendars'));
+                    },
+                    leadingIcon: const Icon(
+                      Symbols.calendar_month_rounded,
+                      size: 20,
+                    ),
+                    child: const Text('管理日历'),
+                  ),
+                  MenuItemButton(
+                    overflowAxis: Axis.vertical,
                     key: const ValueKey('calendar-menu-today'),
                     onPressed: () => _run(menu.onToday),
                     leadingIcon: const Icon(Symbols.today_rounded, size: 20),
@@ -351,6 +363,18 @@ class _CalendarMenuPanelState extends State<_CalendarMenuPanel> {
                   child: Text(menu.searchOpen ? '关闭搜索' : '搜索任务'),
                 ),
                 if (!menu.searchOpen) ...[
+                  MenuItemButton(
+                    overflowAxis: Axis.vertical,
+                    onPressed: () {
+                      final router = GoRouter.of(context);
+                      _run(() => router.push('/external-calendars'));
+                    },
+                    leadingIcon: const Icon(
+                      Symbols.calendar_month_rounded,
+                      size: 20,
+                    ),
+                    child: const Text('管理日历'),
+                  ),
                   MenuItemButton(
                     overflowAxis: Axis.vertical,
                     key: const ValueKey('calendar-filter-menu-item'),

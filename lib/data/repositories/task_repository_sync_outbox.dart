@@ -10,6 +10,16 @@ extension _TaskSyncOutbox on TaskRepository {
           SELECT o.* FROM sync_outbox o
           WHERE o.state = 'pending'
             AND NOT EXISTS (
+              SELECT 1 FROM transfer_undo u JOIN sync_outbox prior ON prior.mutation_id=u.request
+              WHERE u.entity=o.entity_id AND prior.state!='done' AND prior.rowid<o.rowid
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM transfer_undo u JOIN transfer_undo m ON m.group_id=u.group_id
+              JOIN sync_outbox peer ON peer.mutation_id=m.request
+              WHERE u.request=o.mutation_id AND (peer.state='conflict' OR EXISTS(
+                SELECT 1 FROM sync_conflicts f WHERE f.entity_type='task' AND f.entity_id=m.entity))
+            )
+            AND NOT EXISTS (
               SELECT 1 FROM sync_conflicts c
               WHERE c.entity_type = 'task' AND c.entity_id = o.entity_id
             )

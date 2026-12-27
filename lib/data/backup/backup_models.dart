@@ -8,10 +8,12 @@ class BackupDecodeResult {
     required this.tasks,
     required this.metadata,
     required this.organizer,
+    this.calendars = const [],
     required this.extras,
   });
 
   final List<Task> tasks;
+  final List<Map<String, dynamic>> calendars;
   final BackupMetadata metadata;
   final List<BackupOrganizerEntry> organizer;
   final Map<String, Object?> extras;

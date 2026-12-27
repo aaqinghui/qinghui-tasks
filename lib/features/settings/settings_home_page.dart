@@ -120,9 +120,9 @@ class _SettingsHomePageState extends ConsumerState<SettingsHomePage> {
       _SettingsShortcut(
         id: 'external',
         icon: Symbols.link_rounded,
-        label: '外部日历订阅',
+        label: '关联与导入导出',
         focusNode: _focusFor('external'),
-        onTap: () => _pushAndRestoreFocus('external', '/external-calendars'),
+        onTap: () => _pushAndRestoreFocus('external', '/transfer'),
       ),
       _SettingsShortcut(
         id: 'about',
