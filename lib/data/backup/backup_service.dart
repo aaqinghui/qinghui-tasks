@@ -26,6 +26,9 @@ class BackupService {
 
   String exportJson() {
     final tasks = _repository.listAllForBackup();
+    if (tasks.any((t) => t.hasUnsupportedRule)) {
+      throw const BackupException('有无法识别的重复规则，请先修复或升级后再导出');
+    }
     if (tasks.length > maxTasks) {
       throw const BackupException('任务数量超过备份支持范围');
     }
@@ -699,14 +702,19 @@ class BackupService {
   }
 
   Map<String, dynamic> _decodeRepeat(Object? raw) {
+    if (raw == null || raw is String && raw.trim().isEmpty) return const {};
     try {
-      final value = raw is String && raw.trim().isNotEmpty
-          ? jsonDecode(raw)
-          : raw;
-      return value is Map ? Map<String, dynamic>.from(value) : const {};
+      final value = raw is String ? jsonDecode(raw) : raw;
+      if (value == null) return const {};
+      if (value is Map<String, dynamic> &&
+          TaskRepeatKind.validRuleShape(value, wire: true) &&
+          TaskRepeatKind.supportsConfig(value)) {
+        return value;
+      }
     } on FormatException {
-      return const {};
+      throw const BackupException('重复规则损坏，未导入');
     }
+    throw const BackupException('备份中有无法识别的重复规则，未导入');
   }
 
   Map<String, dynamic> _repeatConfig(Task task) {
@@ -728,7 +736,11 @@ class BackupService {
     for (final date in instances.keys.toList(growable: false)) {
       final value = instances[date];
       if (value is! Map) continue;
-      final entry = Map<String, dynamic>.from(value)..remove('completed');
+      final entry = Map<String, dynamic>.from(value);
+      // A false override reopens exactly one occurrence of a closed series.
+      if (!task.completed || entry['completed'] != false) {
+        entry.remove('completed');
+      }
       if (entry.isEmpty) {
         instances.remove(date);
       } else {

@@ -10,6 +10,8 @@ import 'local_date.dart';
 import 'lunar_calendar.dart';
 import 'task_definition.dart';
 
+part 'review_occurrences.dart';
+
 /// Projects repeating series into concrete occurrences for a date window.
 abstract final class RecurrenceProjector {
   static const _repeatMaxScannedDays = QhControlPolicy.repeatMaxScannedDays;

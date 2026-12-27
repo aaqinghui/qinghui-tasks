@@ -1,11 +1,47 @@
-// Atomic bridge from a validated S3 merge into the existing task aggregate.
-// Only internal field lists become SQL identifiers. Replacing pending HTTP
-// mutations in the same transaction prevents obsolete edits from replaying.
+// Atomic bridge from a validated file merge into the task aggregate.
+// Pending work for a bound HTTP account stays isolated until a confirmed
+// return with fresh, verified server versions (task_repository_http_target).
 part of 'task_repository.dart';
 
 /// Calls which change rows run inside the merge transaction on this connection.
 extension S3Repository on TaskRepository {
   String get s3Location => _database.location;
+
+  /// Copy the chosen live payload under a stable new ID, never its tombstoned
+  /// key. Repeating a resolution on another device yields the same child IDs.
+  String copyFileCandidate(S3Entity candidate) {
+    if (candidate.key.$1 != 'task' || candidate.deleted) {
+      throw const S3Error('只能另存有效任务');
+    }
+    final p = Map<String, dynamic>.from(candidate.payload);
+    const namespace = '29aa9f3c-56a8-478e-941b-64ac89c72342';
+    final signature = s3Hash(canonical({...p}..remove('updatedAt')));
+    final id = _uuid.v5(namespace, '${candidate.key.$2}:$signature');
+    p['id'] = id;
+    for (final kind in ['reminders', 'checklistItems']) {
+      p[kind] = [
+        for (final row in p[kind] as List)
+          {
+            ...Map<String, dynamic>.from(row),
+            'id': _uuid.v5(id, '$kind:${row['id']}'),
+          },
+      ];
+    }
+    final marker = ledger.get('conflict-copy', id);
+    final existing = findById(id);
+    if (existing != null) {
+      if (marker != signature &&
+          s3Hash(canonical(encodeTask(existing))) != s3Hash(canonical(p))) {
+        throw const S3Error('另存任务的标识冲突，请先核对');
+      }
+      return id;
+    }
+    validatePayload(('task', id), p);
+    applyS3Rows([S3Entity(('task', id), p, const {})]);
+    ledger.put('conflict-copy', id, signature);
+    return id;
+  }
+
   String? readS3State(String source) =>
       _db.select('SELECT state_json FROM s3_state WHERE source=?', [
             source,
@@ -26,9 +62,9 @@ extension S3Repository on TaskRepository {
         : jsonDecode(rows.single['conflicts_json'] as String) as List;
   }
 
-  void clearS3State() => runInTransaction(() {
-    _db.execute('DELETE FROM s3_state');
-    _db.execute('DELETE FROM s3_decisions');
+  void clearS3State(String source) => runInTransaction(() {
+    _db.execute('DELETE FROM s3_state WHERE source=?', [source]);
+    _db.execute('DELETE FROM s3_decisions WHERE source=?', [source]);
   });
   void writeS3State(
     String source,
@@ -77,12 +113,14 @@ extension S3Repository on TaskRepository {
     if (changes.isEmpty) return;
     _db.execute('PRAGMA defer_foreign_keys = ON');
     final tasks = <Task>[];
+    final detached =
+        ledger.httpSource.isNotEmpty && ledger.lease.channel != 'http';
     for (final e in changes.where((e) => e.key.$1 != 'task')) {
-      _s3Metadata(e);
+      _s3Metadata(e, send: !detached);
     }
     for (final e in changes.where((e) => e.key.$1 == 'task')) {
       final old = findById(e.key.$2);
-      final base = _s3Base(e.key);
+      final base = detached ? 0 : _s3Base(e.key);
       final task = decodeTask(e.payload, version: (old?.version ?? 0) + 1);
       const columns =
           'id title note project_id category_id parent_id status priority pinned due_date due_time end_date end_time timezone sort_order created_at updated_at completed_at deleted_at purged_at version dirty url repeat_kind repeat_interval repeat_until kanban_column_id';
@@ -99,6 +137,10 @@ extension S3Repository on TaskRepository {
           'INSERT INTO task_occurrence_completions(task_id,occurrence_date,completed_at) VALUES (?,?,?)',
           [task.id, day, task.updatedAt.millisecondsSinceEpoch],
         );
+      }
+      if (detached) {
+        if (!e.deleted) tasks.add(task);
+        continue;
       }
       final restore = old?.deleted == true && !e.deleted && base > 0;
       _enqueue(
@@ -160,16 +202,21 @@ extension S3Repository on TaskRepository {
     return rows.firstOrNull?['base_version'] as int? ?? 0;
   }
 
-  void _s3Metadata(S3Entity e) {
+  void _s3Metadata(S3Entity e, {bool send = true, int? httpBase}) {
     final (kind, id) = e.key;
     final p = e.payload;
     if (kind == 'projectFolder') {
       if (e.deleted) {
-        _db.execute('DELETE FROM project_folders WHERE id=?', [id]);
+        _db.execute(
+          """INSERT INTO project_folders(id,name,updated_at,deleted_at,dirty)
+          VALUES(?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,
+          deleted_at=excluded.deleted_at,dirty=1""",
+          [id, '已删除文件夹', p['deletedAt'], p['deletedAt']],
+        );
       } else {
         _s3Upsert(
           'project_folders',
-          'id name parent_id icon sort_order collapsed updated_at dirty',
+          'id name parent_id icon sort_order collapsed updated_at dirty deleted_at',
           [
             id,
             p['name'],
@@ -179,12 +226,14 @@ extension S3Repository on TaskRepository {
             p['collapsed'] ? 1 : 0,
             p['updatedAt'],
             1,
+            null,
           ],
         );
       }
+      if (send && httpBase != null) _queueFolder(id, httpBase);
       return;
     }
-    final base = _s3Base(e.key);
+    final base = httpBase ?? (send ? _s3Base(e.key) : 0);
     final version = base + 1;
     final mutation = _uuid.v4();
     final now = _clock().millisecondsSinceEpoch;
@@ -205,6 +254,7 @@ extension S3Repository on TaskRepository {
             1,
           ],
         );
+        if (!send) return;
         _enqueueCategoryMutation(
           TaskCategory(
             id: id,
@@ -232,6 +282,7 @@ extension S3Repository on TaskRepository {
             1,
           ],
         );
+        if (!send) return;
         _enqueueFilterMutation(
           SavedTaskFilter(
             id: id,
@@ -260,12 +311,14 @@ extension S3Repository on TaskRepository {
             1,
           ],
         );
-        if (id == 'inbox') return;
+        if (!send || id == 'inbox') return;
         final payload = {
           'id': id,
           'name': p['name'],
           'color': p['color'],
           'archived': p['archived'],
+          'folderId': p['folderId'],
+          'sort': p['sortOrder'],
           'mutationId': mutation,
           'baseVersion': base,
           'updatedAt': p['updatedAt'],
@@ -305,6 +358,7 @@ extension S3Repository on TaskRepository {
           ],
           conflict: 'kind,id',
         );
+        if (!send) return;
         _db.execute(
           "INSERT INTO organizer_outbox(mutation_id,kind,document_id,base_version,payload,created_at,state) VALUES(?,?,?,?,?,?,'pending')",
           [

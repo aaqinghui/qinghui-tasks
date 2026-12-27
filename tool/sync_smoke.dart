@@ -3,6 +3,7 @@
 // Never point the registration and mutation flow at a production account.
 import 'dart:convert';
 import 'dart:io';
+import 'statistics_roundtrip.dart';
 
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -407,6 +408,37 @@ Future<void> main(List<String> args) async {
       throw StateError('Placement rebase lost a concurrent rename');
     }
     stdout.writeln('Two-device project folder sync passed');
+    if (Uri.parse(serverUrl).host == '127.0.0.1') {
+      final email =
+          'stats-${DateTime.now().microsecondsSinceEpoch}@example.com';
+      final left = await client.login(
+        serverUrl: serverUrl,
+        email: email,
+        password: password,
+        deviceId: 'stats-a',
+        register: true,
+      );
+      final right = await client.login(
+        serverUrl: serverUrl,
+        email: email,
+        password: password,
+        deviceId: 'stats-b',
+      );
+      await verifyStatisticsRoundTrip((repo, i) async {
+        final who = i == 0 ? left : right;
+        repo.configureSync(serverUrl: serverUrl, workspaceId: who.workspaceId);
+        await _sync(
+          client,
+          repo,
+          serverUrl,
+          who,
+          i == 0 ? 'stats-a' : 'stats-b',
+        );
+      });
+      stdout.writeln(
+        'A08 + F01/F03/F04/F09 HTTP statistics and backup round-trip passed',
+      );
+    }
     stdout.writeln('HTTP sync round-trip passed: ${created.id}, ${fromB.id}');
   } finally {
     databaseA.close();

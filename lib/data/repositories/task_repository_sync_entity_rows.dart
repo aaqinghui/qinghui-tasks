@@ -6,6 +6,15 @@ part of 'task_repository.dart';
 extension _TaskSyncEntityRows on TaskRepository {
   Task? _applyRemoteTask(Map<String, dynamic> entity) {
     final id = entity['id'] as String;
+    if (entity['purgeFinal'] == true) {
+      if (entity['purgedAt'] == null || entity['deletedAt'] == null) {
+        throw const SyncScopeException('服务器清除状态不完整');
+      }
+      ledger.put('purge', id, 'final');
+    } else if (ledger.get('purge', id) == 'final' &&
+        entity['purgedAt'] == null) {
+      return findById(id);
+    }
     final existing = findById(id);
     final now = _clock().toUtc();
     final rawTitle = entity['title'];
@@ -171,6 +180,9 @@ extension _TaskSyncEntityRows on TaskRepository {
       }
     }
     final rawRepeat = entity['repeat'];
+    if (!TaskRepeatKind.validRuleShape(rawRepeat, wire: true)) {
+      throw const FormatException('同步任务的重复规则损坏，本页未应用');
+    }
     final hasRepeat = entity.containsKey('repeat');
     final repeat = hasRepeat
         ? rawRepeat is Map
@@ -179,7 +191,7 @@ extension _TaskSyncEntityRows on TaskRepository {
         : existing?.repeatConfig ?? const <String, dynamic>{};
     final repeatKind = hasRepeat
         ? TaskRepeatKind.fromWire(
-            repeat['type'] as String? ?? repeat['frequency'] as String?,
+            (repeat['type'] ?? repeat['frequency'])?.toString(),
           )
         : existing?.repeatKind ?? TaskRepeatKind.none;
     final completedOccurrences = hasRepeat
@@ -243,7 +255,9 @@ extension _TaskSyncEntityRows on TaskRepository {
       repeatConfig: repeat,
       completedOccurrences: completedOccurrences,
       createdAt:
-          _parseServerTime(entity['createdAt']) ?? existing?.createdAt ?? now,
+          _parseServerTime(entity['createdAt']) ??
+          existing?.createdAt ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       updatedAt: _parseServerTime(entity['updatedAt']) ?? now,
       completedAt: entity.containsKey('completedAt')
           ? _parseServerTime(entity['completedAt'])
@@ -289,6 +303,7 @@ extension _TaskSyncEntityRows on TaskRepository {
         end_time = excluded.end_time,
         timezone = excluded.timezone,
         sort_order = excluded.sort_order,
+        created_at = excluded.created_at,
         updated_at = excluded.updated_at,
         completed_at = excluded.completed_at,
         deleted_at = excluded.deleted_at,

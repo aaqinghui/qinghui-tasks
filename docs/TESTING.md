@@ -10,6 +10,14 @@
 两份锁文件中的 hosted URL 统一为 `https://pub.dev`。使用镜像环境运行包命令后若看到
 `pub.flutter-io.cn` 差异，不要提交该噪声；`check.sh` 和 `check-ohos.sh` 会恢复锁文件。
 
+## 文件同步回归
+
+- 运行 `flutter test test/webdav_transport_test.dart test/webdav_roundtrip_test.dart test/webdav_settings_test.dart test/file_sync_upgrade_test.dart test/sync_destination_test.dart test/sync_identity_test.dart test/sync_target_migration_test.dart`。覆盖只读探测、凭据与路径隔离、两个 SQLite 文件、服务响应异常、旧版输入和用户操作。
+- 单独运行 `flutter test tool/webdav_scale_test.dart` 测一万条合成任务。进程峰值包括 Flutter 引擎、两台逻辑设备、HTTP 模拟存储与测试框架，不能解释为手机应用的常驻内存。
+- 进入 `tools/webdav-test-server`，用 `go build -o <临时二进制> .` 编译独立 Go WebDAV 服务。回仓库根后把临时二进制的路径作为环境变量 `QH_DAV_TEST_SERVER` 运行 `flutter test tool/webdav_tls_smoke_test.dart`。服务只监听本机，使用临时 TLS 证书和内存目录。关闭进程后数据清空。
+- 在 `server` 运行 `go test -tags=filesync ./internal/httpapi -run TestFileSyncSwitch -count=1`。默认使用隔离的真实清辉服务器和模拟文件存储。若同时设置 `QH_TEST_MINIO`（仅 127.0.0.1）、`QH_TEST_ACCESS`、`QH_TEST_SECRET`、`QH_DAV_TEST_SERVER`，改用临时 MinIO 的空私有桶 `qh-fixture` 与本机 HTTPS WebDAV。凭据仅在本轮临时生成。禁止连接日常账号与生产目录。
+- 实际设备与各厂商证据分开登记，详见 [WebDAV 实施记录](WEBDAV_SYNC_PROGRESS.md)。
+
 ## 本地功能回归
 
 从用户实际入口创建一次，记录 taskId。重复实例再记录原始 occurrenceDate，改期后的显示日期可以不同。先打开日历再返回任务页修改，验证已经加载的列表也能刷新。用不同于完整标题的关键词搜索，避免把输入框本身误当成命中结果。

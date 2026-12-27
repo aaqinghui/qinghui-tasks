@@ -94,13 +94,16 @@ func Migrate(db *gorm.DB) error {
 		return err
 	}
 	if err := db.AutoMigrate(
-		&User{}, &Workspace{}, &WorkspaceMember{}, &AuthSession{},
+		&User{}, &Workspace{}, &WorkspaceMember{}, &AuthSession{}, &SyncInstance{},
 		&AdminSession{}, &AuditEvent{}, &DeviceAuthRequest{},
 		&ProjectFolder{}, &Project{}, &Category{}, &SavedFilter{},
 		&KanbanColumn{}, &Tag{}, &Task{}, &ChecklistItem{}, &Reminder{},
 		&SyncChange{}, &MutationReceipt{}, &FilterSyncReceipt{}, &ProjectWriteReceipt{}, &OrganizerDocument{}, &OrganizerReceipt{}, &SchemaMigration{},
 		&ExternalSubscription{}, &ExternalCalendar{}, &ExternalEvent{},
 	); err != nil {
+		return err
+	}
+	if err := provisionSyncInstance(db); err != nil {
 		return err
 	}
 	for _, migration := range []SchemaMigration{
@@ -110,6 +113,7 @@ func Migrate(db *gorm.DB) error {
 		{Version: 5, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 		{Version: 6, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 		{Version: 7, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
+		{Version: 8, AppliedAt: time.Now().UTC().Format(time.RFC3339)},
 	} {
 		if err := db.FirstOrCreate(&migration, SchemaMigration{Version: migration.Version}).Error; err != nil {
 			return err

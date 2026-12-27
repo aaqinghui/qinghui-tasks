@@ -247,6 +247,12 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
                         ),
                     ],
                     const _DrawerSectionLabel('历史记录'),
+                    _DrawerEntry(
+                      icon: Symbols.bar_chart_rounded,
+                      label: '统计与回顾',
+                      selected: false,
+                      onTap: () => push('/statistics'),
+                    ),
                     if (!hiddenFilters.contains('system:completed'))
                       _DrawerEntry(
                         icon: Symbols.check_circle_rounded,

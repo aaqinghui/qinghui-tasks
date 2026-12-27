@@ -2,6 +2,7 @@
 // Dates are user-local calendar days, clocks are wall-clock minutes, and
 // timestamps are UTC instants; repeating occurrences never mutate the series.
 import '../services/system_timezone.dart';
+import '../services/local_date.dart';
 
 const _unset = Object();
 
@@ -55,6 +56,156 @@ enum TaskRepeatKind {
 
   final String wireValue;
   final String label;
+
+  static final _clockPattern = RegExp(r'^(?:[01]?\d|2[0-3]):[0-5]\d$');
+
+  /// Detect unsupported persisted rules before the legacy enum fallback.
+  static bool supportsConfig(Map<String, dynamic> config) {
+    final type = config['type'] ?? config['frequency'];
+    return (type == null || values.any((v) => v.wireValue == type)) &&
+        validRuleShape(config);
+  }
+
+  /// Future rule names can be retained read-only. Malformed data must never
+  /// erase a previous rule or turn a finite recurrence into an unbounded one.
+  static bool validRuleShape(Object? value, {bool wire = false}) {
+    if (value == null) return true;
+    if (value is! Map) return false;
+    if (value.isEmpty) return true;
+    final enabled = value['enabled'],
+        type = value['type'] ?? value['frequency'];
+    if (enabled != null && enabled is! bool) return false;
+    if (type != null && (type is! String || type.trim().isEmpty)) return false;
+    if (enabled == true && (type == null || type == 'none')) return false;
+    if (wire && type == null && value.isNotEmpty && enabled != false) {
+      return false;
+    }
+    bool positive(Object? n) => n is int && n > 0;
+    bool day(Object? d) => d is String && isValidIsoDate(d);
+    bool inRange(Object? n, int min, int max) =>
+        n is int && n >= min && n <= max;
+    // Older lunar series may omit both coordinates. Preserve the row for
+    // editing, but never treat missing coordinates as a complete projection.
+    if (value['lunarLeap'] != null && value['lunarLeap'] is! bool) return false;
+    if (value.containsKey('lunarMonth') || value.containsKey('lunarDay')) {
+      if (!inRange(value['lunarMonth'], 1, 12) ||
+          !inRange(value['lunarDay'], 1, 30)) {
+        return false;
+      }
+    }
+    bool weekday(Object? order, Object? day) =>
+        (order == -1 || inRange(order, 1, 5)) && inRange(day, 0, 6);
+    if (value['monthlyRepeatMode'] == 'weekday') {
+      final rules = value['monthlyWeekRules'];
+      if (rules != null && rules is! List) return false;
+      if (rules is List && rules.isNotEmpty) {
+        if (!rules.every(
+          (r) => r is Map && weekday(r['order'], r['weekday']),
+        )) {
+          return false;
+        }
+      } else if (!weekday(value['monthlyWeekOrder'], value['monthlyWeekday'])) {
+        return false;
+      }
+    }
+    final end = value['endType'];
+    if (end != null &&
+        !const {'never', 'none', 'date', 'count'}.contains(end)) {
+      return false;
+    }
+    if (value.containsKey('interval') && !positive(value['interval'])) {
+      return false;
+    }
+    if (end == 'count' && !positive(value['endCount'])) return false;
+    if (end == 'date' &&
+        !day(value['endDate'] ?? value['until'] ?? value['untilDate'])) {
+      return false;
+    }
+    for (final name in ['endDate', 'until', 'untilDate']) {
+      final d = value[name];
+      if (d != null && d != '' && !day(d)) return false;
+    }
+    final excluded = value['excludeDates'];
+    if (excluded != null && (excluded is! List || !excluded.every(day))) {
+      return false;
+    }
+    for (final (name, min, max) in [
+      ('weekDays', 0, 6),
+      ('monthDays', 1, 31),
+      ('months', 1, 12),
+    ]) {
+      final list = value[name];
+      if (list != null &&
+          (list is! List || list.any((v) => v is! int || v < min || v > max))) {
+        return false;
+      }
+    }
+    final instances = value['instances'];
+    if (instances == null) return true;
+    if (instances is! Map) return false;
+    for (final e in instances.entries) {
+      final item = e.value;
+      if (!day(e.key) || item is! Map) return false;
+      // An empty list intentionally clears inherited reminders. An invalid
+      // element would otherwise be silently discarded during projection.
+      final reminders = item['reminderTimes'];
+      if (reminders != null &&
+          (reminders is! List ||
+              reminders.any(
+                (v) => v is! String || !_clockPattern.hasMatch(v),
+              ))) {
+        return false;
+      }
+      for (final field in ['tagIds', 'tagNames']) {
+        final list = item[field];
+        if (list != null && (list is! List || list.any((v) => v is! String))) {
+          return false;
+        }
+      }
+      final checks = item['checklistItems'];
+      if (checks != null) {
+        if (checks is! List) return false;
+        for (final step in checks) {
+          if (step is! Map ||
+              step['id'] != null && step['id'] is! String ||
+              step['title'] != null && step['title'] is! String ||
+              step['completed'] != null && step['completed'] is! bool ||
+              step['sortOrder'] != null && step['sortOrder'] is! int) {
+            return false;
+          }
+        }
+      }
+      for (final field in ['completed', 'deleted']) {
+        if (item.containsKey(field) && item[field] is! bool) return false;
+      }
+      for (final field in ['date', 'endDate', 'deadlineDate']) {
+        final date = item[field];
+        if (date != null && !(field == 'endDate' && date == '') && !day(date)) {
+          return false;
+        }
+      }
+      for (final field in ['time', 'dueTime', 'endTime']) {
+        final clock = item[field];
+        if (clock != null &&
+            clock != '' &&
+            (clock is! String || !_clockPattern.hasMatch(clock))) {
+          return false;
+        }
+      }
+      for (final field in [
+        'projectId',
+        'categoryId',
+        'title',
+        'kanbanStatus',
+        'priority',
+        'note',
+        'url',
+      ]) {
+        if (item[field] != null && item[field] is! String) return false;
+      }
+    }
+    return true;
+  }
 
   static TaskRepeatKind fromWire(String? value) {
     return values.firstWhere(
@@ -155,6 +306,9 @@ class Task {
   bool get purged => purgedAt != null;
   bool get isOpen => status == TaskStatus.open && !deleted && !purged;
   bool get allDay => dueTimeMinutes == null && endTimeMinutes == null;
+
+  /// Unreadable source data must not be written back as a one-off task.
+  bool get hasUnsupportedRule => !TaskRepeatKind.supportsConfig(repeatConfig);
   bool get repeats => repeatKind != TaskRepeatKind.none;
 
   Task copyWith({

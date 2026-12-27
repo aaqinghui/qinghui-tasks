@@ -17,11 +17,18 @@ import (
 	"github.com/qinghui/tasks-server/internal/secure"
 	"github.com/qinghui/tasks-server/internal/store"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Each test gets its own temporary SQLite database and HTTP server so auth, workspace
 // isolation and revision state cannot leak between cases.
 func newTestAPI(t *testing.T) (*httptest.Server, func()) {
+	t.Helper()
+	server, _, closeServer := newTestAPIWithDB(t)
+	return server, closeServer
+}
+
+func newTestAPIWithDB(t *testing.T) (*httptest.Server, *gorm.DB, func()) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "qinghui.db")
 	db, err := store.Open("sqlite://" + path)
@@ -81,7 +88,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, func()) {
 			_ = sqlDB.Close()
 		}
 	}
-	return server, cleanup
+	return server, db, cleanup
 }
 
 func requestJSON(t *testing.T, client *http.Client, method, url string, body any, headers map[string]string) (int, map[string]any, string) {

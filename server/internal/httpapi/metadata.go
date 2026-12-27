@@ -27,6 +27,9 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	if supportsCapability(r, taskTimeCapability) {
+		payload["capabilities"] = []string{folderCapability, taskTimeCapability}
+	}
 	writeJSON(w, http.StatusOK, payload)
 }
 

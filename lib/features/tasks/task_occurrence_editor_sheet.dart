@@ -7,6 +7,7 @@ Future<void> showTaskOccurrenceEditor(
   BuildContext context, {
   required String taskId,
   required String occurrenceDate,
+  bool Function()? reviewActive,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -15,6 +16,7 @@ Future<void> showTaskOccurrenceEditor(
     builder: (_) => _TaskOccurrenceEditorSheet(
       taskId: taskId,
       occurrenceDate: occurrenceDate,
+      reviewActive: reviewActive,
     ),
   );
 }
@@ -30,10 +32,12 @@ class _TaskOccurrenceEditorSheet extends ConsumerStatefulWidget {
   const _TaskOccurrenceEditorSheet({
     required this.taskId,
     required this.occurrenceDate,
+    this.reviewActive,
   });
 
   final String taskId;
   final String occurrenceDate;
+  final bool Function()? reviewActive;
 
   @override
   ConsumerState<_TaskOccurrenceEditorSheet> createState() =>
@@ -146,8 +150,8 @@ class _TaskOccurrenceEditorSheetState
     }
     if (_timeMinutes != occurrence.dueTimeMinutes) {
       patch['time'] = _timeMinutes == null ? '' : formatWallTime(_timeMinutes!);
+      if (state.containsKey('dueTime')) patch['dueTime'] = null;
     }
-    if (state.containsKey('dueTime')) patch['dueTime'] = null;
     final endDateChanged =
         (_endDate == null) != (occurrence.endDate == null) ||
         (_endDate != null &&
@@ -190,22 +194,33 @@ class _TaskOccurrenceEditorSheetState
         for (final item in _reminders) formatWallTime(item.minuteOfDay),
       ];
     }
-    if (patch.isNotEmpty) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceOverride(widget.taskId, widget.occurrenceDate, patch);
-    }
-    if (_completed != occurrence.completed) {
-      ref
-          .read(taskControllerProvider.notifier)
-          .setOccurrenceCompleted(
-            widget.taskId,
-            widget.occurrenceDate,
-            _completed,
-          );
-    }
-    Navigator.of(context).pop();
+    _commit(
+      task,
+      patch,
+      completed: _completed == occurrence.completed ? null : _completed,
+    );
   }
+
+  void _commit(Task task, Map<String, Object?> patch, {bool? completed}) {
+    try {
+      if (widget.reviewActive?.call() == false) {
+        throw const FormatException('任务或工作区已变化');
+      }
+      ref
+          .read(taskControllerProvider.notifier)
+          .saveReviewedOccurrence(
+            task,
+            widget.occurrenceDate,
+            patch,
+            completed: completed,
+          );
+      Navigator.of(context).pop();
+    } on Exception catch (error) {
+      setState(() => _saveError = error.toString());
+    }
+  }
+
+  String? _saveError;
 
   bool _checklistChanged(List<TaskChecklistItem> original) {
     if (original.length != _checklist.length) return true;
@@ -329,12 +344,7 @@ class _TaskOccurrenceEditorSheetState
       ),
     );
     if (confirmed != true || !mounted) return;
-    ref.read(taskControllerProvider.notifier).setOccurrenceOverride(
-      widget.taskId,
-      widget.occurrenceDate,
-      {'deleted': true},
-    );
-    Navigator.of(context).pop();
+    _commit(_baseTask!, {'deleted': true});
   }
 
   @override
@@ -346,7 +356,9 @@ class _TaskOccurrenceEditorSheetState
     final occurrence = _occurrence;
     final today = dateOnly(DateTime.now());
     final screenHeight = MediaQuery.sizeOf(context).height;
-    if (task == null || occurrence == null) {
+    if (task == null ||
+        occurrence == null ||
+        !store.tasks.any((t) => t.id == widget.taskId)) {
       return Material(
         color: palette.surface,
         child: SafeArea(
@@ -629,18 +641,18 @@ class _TaskOccurrenceEditorSheetState
                     ],
                   ),
                   const SizedBox(height: QhSpacing.lg),
-                  Row(
+                  if (_saveError != null)
+                    Text(_saveError!, style: TextStyle(color: palette.highRed)),
+                  Wrap(
+                    spacing: QhSpacing.sm,
                     children: [
                       OutlinedButton(
                         onPressed: _skipOccurrence,
                         child: const Text('跳过本次'),
                       ),
-                      const SizedBox(width: QhSpacing.sm),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _save,
-                          child: const Text('保存本次修改'),
-                        ),
+                      FilledButton(
+                        onPressed: _save,
+                        child: const Text('保存本次修改'),
                       ),
                     ],
                   ),

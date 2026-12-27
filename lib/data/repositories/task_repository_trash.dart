@@ -51,10 +51,14 @@ extension _TaskTrash on TaskRepository {
 
   Task _implPurgeFromTrash(String id) {
     final task = _requireTask(id);
-    return _saveTask(
-      task.copyWith(purgedAt: _clock().toUtc(), updatedAt: _clock().toUtc()),
-      operation: 'delete',
-    );
+    return runInTransaction(() {
+      final result = _saveTask(
+        task.copyWith(purgedAt: _clock().toUtc(), updatedAt: _clock().toUtc()),
+        operation: 'delete',
+      );
+      ledger.put('purge', id, 'final');
+      return result;
+    });
   }
 
   List<Task> _implPurgeTasksFromTrash(Iterable<String> ids) {
@@ -78,6 +82,23 @@ extension _TaskTrash on TaskRepository {
           ),
         );
       }
+      for (final task in purged) {
+        final row = _db.select(
+          "SELECT mutation_id FROM sync_outbox WHERE entity_id=? AND operation='delete' ORDER BY rowid DESC LIMIT 1",
+          [task.id],
+        ).single;
+        ledger.put(
+          'undo',
+          task.id,
+          jsonEncode({
+            'until': task.purgedAt!
+                .add(const Duration(seconds: 5))
+                .millisecondsSinceEpoch,
+            'version': task.version,
+            'request': row['mutation_id'],
+          }),
+        );
+      }
       return purged;
     });
   }
@@ -94,6 +115,27 @@ extension _TaskTrash on TaskRepository {
             current.deletedAt != row.deletedAt) {
           continue;
         }
+        final raw = ledger.get('undo', row.id);
+        if (raw == null) continue;
+        final Json guard = jsonDecode(raw);
+        if (guard['version'] != current.version ||
+            guard['until'] < _clock().millisecondsSinceEpoch ||
+            ledger.get('purge', row.id) == 'final') {
+          continue;
+        }
+        // Only an unattempted request may be collapsed to a soft deletion.
+        _db.execute(
+          """UPDATE sync_outbox SET payload=? WHERE mutation_id=? AND entity_id=? AND state='pending'
+         AND NOT EXISTS(SELECT 1 FROM sync_attempt WHERE request_id=?)""",
+          [
+            jsonEncode({'deletedAt': current.deletedAt?.toIso8601String()}),
+            guard['request'],
+            row.id,
+            guard['request'],
+          ],
+        );
+        if (_db.updatedRows != 1) continue;
+        ledger.put('undo', row.id, null);
         _saveTask(
           current.copyWith(purgedAt: null, updatedAt: _clock().toUtc()),
           operation: 'delete',

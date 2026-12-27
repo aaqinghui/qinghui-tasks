@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'sync_comparison.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -55,6 +56,14 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           email: _emailController.text,
           password: _passwordController.text,
           register: register,
+          confirm: (plan) async =>
+              mounted &&
+              await reviewHttpChanges(
+                context,
+                plan,
+                _serverController.text.trim(),
+                _emailController.text.trim(),
+              ),
         );
   }
 
@@ -62,6 +71,16 @@ class _SyncPageState extends ConsumerState<SyncPage> {
   Widget build(BuildContext context) {
     final sync = ref.watch(syncControllerProvider);
     final palette = QhPalette.of(context);
+    final target = ref.watch(syncDestinationProvider);
+    final dav = ref.watch(webDavControllerProvider);
+    final s3 = ref.watch(s3ControllerProvider);
+    String label(String channel, FileSyncView view) {
+      if (view.config == null) return view.status;
+      if (target.lease.channel != channel) return '已保存';
+      if (target.phase != 'active') return '已暂停';
+      return view.message.isEmpty ? '当前使用' : '当前使用 · ${view.message}';
+    }
+
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
@@ -99,19 +118,6 @@ class _SyncPageState extends ConsumerState<SyncPage> {
           ],
           if (!widget.accountOnly) ...[
             const SizedBox(height: QhSpacing.sm),
-            Card(
-              child: ListTile(
-                leading: const Icon(Symbols.cloud_sync_rounded),
-                title: const Text('S3 兼容存储'),
-                subtitle: Text(
-                  sync.authenticated
-                      ? '服务器账号已登录，S3 同步已暂停'
-                      : ref.watch(s3ControllerProvider).status,
-                ),
-                trailing: const Icon(Symbols.chevron_right_rounded),
-                onTap: () => context.push('/sync/s3'),
-              ),
-            ),
             if (sync.conflicts.isNotEmpty) ...[
               const SizedBox(height: QhSpacing.lg),
               Text('待处理冲突', style: Theme.of(context).textTheme.titleMedium),
@@ -141,6 +147,24 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                 ).textTheme.bodySmall?.copyWith(color: palette.mutedStrong),
               ),
             ],
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.cloud_sync_rounded),
+                title: const Text('S3 兼容存储'),
+                subtitle: Text(label('s3', s3)),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => context.push('/sync/s3'),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.folder_shared_rounded),
+                title: const Text('WebDAV'),
+                subtitle: Text(label('webdav', dav)),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => context.push('/sync/webdav'),
+              ),
+            ),
             const SizedBox(height: QhSpacing.lg),
             Card(
               child: ListTile(
@@ -155,7 +179,7 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             const _InfoCard(
               icon: Symbols.lock_rounded,
               title: '凭据安全',
-              message: '登录令牌和 S3 密钥保存在系统安全存储中，不包含在个人备份里。',
+              message: '登录令牌、S3 密钥和 WebDAV 密码仅保存在系统安全存储中，不进入个人备份。',
             ),
           ],
         ],
@@ -384,6 +408,9 @@ class _SyncPageState extends ConsumerState<SyncPage> {
     QhPalette palette,
   ) {
     final state = sync.syncState;
+    final destination = ref.watch(syncDestinationProvider);
+    final active =
+        destination.lease.channel == 'http' && destination.phase == 'active';
     final lastSync = state.lastSyncAt?.toLocal();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -410,7 +437,23 @@ class _SyncPageState extends ConsumerState<SyncPage> {
         FilledButton.icon(
           onPressed: sync.syncing
               ? null
-              : () => ref.read(syncControllerProvider.notifier).syncNow(),
+              : () {
+                  final controller = ref.read(syncControllerProvider.notifier);
+                  if (active) {
+                    controller.syncNow();
+                  } else {
+                    controller.selectHttp(
+                      (plan) async =>
+                          mounted &&
+                          await reviewHttpChanges(
+                            context,
+                            plan,
+                            sync.serverUrl,
+                            sync.email,
+                          ),
+                    );
+                  }
+                },
           icon: sync.syncing
               ? const SizedBox(
                   width: 18,
@@ -418,7 +461,13 @@ class _SyncPageState extends ConsumerState<SyncPage> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Symbols.sync_rounded, size: 19),
-          label: Text(sync.syncing ? '正在同步…' : '立即同步'),
+          label: Text(
+            sync.syncing
+                ? '正在同步…'
+                : active
+                ? '立即同步'
+                : '切换到清辉服务器',
+          ),
         ),
         const SizedBox(height: QhSpacing.xs),
         OutlinedButton(

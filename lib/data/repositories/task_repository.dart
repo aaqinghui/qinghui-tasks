@@ -19,13 +19,17 @@ import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_definition.dart';
+import '../../domain/services/task_editor_merge.dart';
 import '../database/qh_database.dart';
+import '../database/sync_ledger.dart';
+import '../sync/sync_protocol.dart';
 import '../sync/task_sync_payload.dart';
 import '../sync/s3_codec.dart';
 import '../sync/s3_wire.dart';
 
 part 'task_repository_agent_ledger.dart';
 part 'task_repository_backup_import.dart';
+part 'task_repository_review.dart';
 part 'task_repository_backup_metadata.dart';
 part 'task_repository_catalog_commands.dart';
 part 'task_repository_folder_sync.dart';
@@ -46,6 +50,7 @@ part 'task_repository_validation.dart';
 part 'task_repository_results.dart';
 part 'task_repository_scheduling.dart';
 part 'task_repository_s3.dart';
+part 'task_repository_http_target.dart';
 
 typedef TaskTarget = ({String id, String? occurrenceDate});
 typedef TaskRescheduleTarget = ({String id, String? occurrenceDate});
@@ -64,6 +69,8 @@ class TaskRepository {
   final DateTime Function() _clock;
 
   Database get _db => _database.raw;
+
+  SyncLedger get ledger => SyncLedger(_db);
 
   T runInTransaction<T>(T Function() action) => _database.transaction(action);
 
@@ -502,6 +509,15 @@ class TaskRepository {
 
   List<Map<String, Object?>> pendingMutations() => _implPendingMutations();
 
+  /// The server checks every ancestor while applying a child upsert.
+  /// Keep links for trashed rows until their queued deletes are confirmed.
+  Map<String, String> taskParentLinks() => {
+    for (final row in _db.select(
+      'SELECT id,parent_id FROM tasks WHERE parent_id IS NOT NULL',
+    ))
+      row['id'] as String: row['parent_id'] as String,
+  };
+
   List<Map<String, Object?>> pendingProjectMutations() =>
       _implPendingProjectMutations();
 
@@ -613,7 +629,10 @@ class TaskRepository {
       'delete' =>
         task.purgedAt == null
             ? {'deletedAt': task.deletedAt?.toUtc().toIso8601String()}
-            : {'purgedAt': task.purgedAt!.toUtc().toIso8601String()},
+            : {
+                'purgedAt': task.purgedAt!.toUtc().toIso8601String(),
+                'purgeFinal': true,
+              },
       'restore' => {'projectId': task.projectId},
       _ => taskSyncPayload(task, tags: listTags(projectId: task.projectId)),
     };

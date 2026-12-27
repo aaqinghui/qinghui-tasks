@@ -56,10 +56,14 @@ func (s *Server) syncPull(w http.ResponseWriter, r *http.Request) {
 	} else if revision > nextCursor {
 		nextCursor = revision
 	}
+	quarantine := supportsCapability(r, repeatQuarantineCapability)
 	changes := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		var entity any
 		_ = json.Unmarshal(row.PayloadJSON, &entity)
+		if quarantine && row.EntityType == "task" {
+			isolateInvalidRepeat(entity)
+		}
 		changes = append(changes, map[string]any{
 			"revision": row.Revision, "entityType": row.EntityType, "entityId": row.EntityID,
 			"operation": row.Operation, "entity": entity, "entityVersion": row.EntityVersion,
@@ -97,6 +101,28 @@ func strconvFormatInt(value int64) string {
 	return string(buffer[index:])
 }
 
+// Negotiated full upserts carry both keys. JSON null is reserved for an
+// unknown completion; unknown creation uses the epoch like the local reader.
+func validTaskClocks(fields map[string]json.RawMessage) bool {
+	for _, key := range []string{"createdAt", "completedAt"} {
+		raw, ok := fields[key]
+		if !ok {
+			return false
+		}
+		if key == "completedAt" && string(raw) == "null" {
+			continue
+		}
+		var stamp string
+		if json.Unmarshal(raw, &stamp) != nil {
+			return false
+		}
+		if _, err := time.Parse(time.RFC3339, stamp); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 	var payload syncPushRequest
 	if !decodeJSON(w, r, &payload) {
@@ -128,7 +154,26 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			if mutation.EntityType != "" && mutation.EntityType != "task" {
 				return errInvalidMutation
 			}
-			var restoreProjectID, restoreIntent string
+			var restoreProjectID, restoreIntent, deleteIntent string
+			final := false
+			if mutation.Op == "delete" {
+				var fields struct {
+					Final bool `json:"purgeFinal"`
+				}
+				if len(mutation.Entity) > 0 && json.Unmarshal(mutation.Entity, &fields) != nil {
+					return errInvalidMutation
+				}
+				final = fields.Final
+				present, at, err := readPurgedAt(mutation.Entity)
+				if err != nil {
+					return err
+				}
+				if final && (!present || at == nil || mutation.BaseVersion <= 0) {
+					return errInvalidMutation
+				}
+				raw, _ := json.Marshal([]any{"delete", mutation.BaseVersion, present, at, final})
+				deleteIntent = digestKey(raw)
+			}
 			if mutation.Op == "restore" {
 				var err error
 				restoreProjectID, err = readRestoreProject(mutation.Entity)
@@ -146,7 +191,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				// A receipt with the same ID but a different intent means the
 				// caller reused a key for another edit; replaying it would be wrong.
 				if (receipt.Operation != "" && (receipt.Operation != mutation.Op || receipt.EntityID != mutation.EntityID)) ||
-					(receipt.RestoreIntent != "" && receipt.RestoreIntent != restoreIntent) {
+					(receipt.RestoreIntent != "" && receipt.RestoreIntent != restoreIntent) ||
+					(receipt.DeleteIntent != "" && receipt.DeleteIntent != deleteIntent) ||
+					(final && receipt.DeleteIntent == "") {
 					return errProjectMutationReused
 				}
 				task, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), mutation.EntityID, true)
@@ -163,6 +210,10 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			existingExists := existingErr == nil
 			if !existingExists && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
 				return existingErr
+			}
+			if existingExists && existing.PurgeFinal {
+				conflict = newSyncConflict(mutation, existing)
+				return errTaskPurged
 			}
 			var task store.Task
 			switch mutation.Op {
@@ -192,6 +243,10 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				}
 				now := time.Now().UTC()
 				existing.DeletedAt = &now
+				if final {
+					existing.PurgeFinal = true
+					existing.PurgeRevision = workspace.Revision + 1
+				}
 				if purgePresent {
 					existing.PurgedAt = purgedAt
 				} else {
@@ -201,7 +256,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				existing.UpdatedBy = device
 				existing.Version++
 				if err := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
-					"deleted_at": now, "purged_at": existing.PurgedAt, "updated_at": now,
+					"deleted_at": now, "purged_at": existing.PurgedAt, "purge_final": existing.PurgeFinal, "purge_revision": existing.PurgeRevision, "updated_at": now,
 					"updated_by": device, "version": existing.Version,
 				}).Error; err != nil {
 					return err
@@ -243,12 +298,20 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					return errInvalidMutation
 				}
 				object["id"] = json.RawMessage(strconvQuote(mutation.EntityID))
+				// Backup imports distinguish an explicit unknown time from a command
+				// that asks the server to timestamp a new completion.
+				negotiated := supportsCapability(r, taskTimeCapability)
+				if negotiated && !validTaskClocks(object) {
+					return errInvalidMutation
+				}
+				unknownCompletion := negotiated && string(object["completedAt"]) == "null"
 				normalizedEntity, _ := json.Marshal(object)
 				if !existingExists {
 					var create taskCreate
 					if err := json.Unmarshal(normalizedEntity, &create); err != nil {
 						return errInvalidMutation
 					}
+					create.unknownCompletion = unknownCompletion
 					var createErr error
 					task, createErr = s.createTaskTx(tx, &workspace, create, "api", device, device)
 					if createErr != nil {
@@ -265,6 +328,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 					if err := json.Unmarshal(normalizedEntity, &patch); err != nil {
 						return errInvalidMutation
 					}
+					patch.unknownCompletion = unknownCompletion
 					// Older Android clients send zero on every edit, including title-only updates.
 					// An explicit sortOrder=0 is preserved through SortOrderExplicit.
 					if patch.SortOrder != nil && *patch.SortOrder == 0 && !patch.SortOrderExplicit {
@@ -283,7 +347,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			}
 			receipt = store.MutationReceipt{
 				MutationID: receiptID, WorkspaceID: workspace.ID, DeviceID: device, Operation: mutation.Op, EntityID: mutation.EntityID,
-				RestoreIntent: restoreIntent, Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
+				RestoreIntent: restoreIntent, DeleteIntent: deleteIntent, Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
 			}
 			if err := tx.Create(&receipt).Error; err != nil {
 				return err
@@ -309,6 +373,11 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, errProjectMutationReused):
 			writeError(w, 409, "MUTATION_REUSED", "Use a new mutationId for a different edit")
 		case errors.Is(err, errTaskPurged):
+			if conflict != nil {
+				w.Header().Set("X-Qinghui-Error-Code", "TASK_PURGED")
+				writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "TASK_PURGED", "message": "Task was permanently deleted"}, "entity": conflict.ServerEntity})
+				return
+			}
 			writeError(w, http.StatusConflict, "TASK_PURGED", "Task was permanently deleted and cannot be restored")
 		case errors.Is(err, errInvalidMutation):
 			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid sync mutation")

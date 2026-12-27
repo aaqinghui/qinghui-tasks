@@ -7,6 +7,68 @@ import 'package:qinghui_tasks/data/sync/qinghui_sync_client.dart';
 import 'package:qinghui_tasks/domain/models/external_event.dart';
 
 void main() {
+  test(
+    'bound targets negotiate time and repeat support without losing identity or final purge',
+    () async {
+      final client = QinghuiSyncClient(
+        client: MockClient((request) async {
+          final pull = request.url.path.endsWith('/pull');
+          expect(request.headers['X-Qinghui-Instance'], 'instance');
+          expect(request.headers['X-Qinghui-User'], 'user');
+          expect(request.headers['X-Qinghui-Workspace'], 'space');
+          expect(
+            request.headers['X-Qinghui-Capabilities']!
+                .split(',')
+                .map((s) => s.trim()),
+            containsAll([
+              'project-folder-sync',
+              'sync-target-v1',
+              'final-purge-v1',
+              pull ? 'task-repeat-quarantine-v1' : 'task-time-unknown-v1',
+            ]),
+          );
+          return http.Response(
+            jsonEncode({
+              'revision': 0,
+              'changes': [],
+              'hasMore': false,
+              'accepted': [],
+              'duplicates': [],
+              'entities': [],
+            }),
+            200,
+          );
+        }),
+      );
+      client.bindIdentity('session', (
+        instance: 'instance',
+        user: 'user',
+        workspace: 'space',
+        revision: 0,
+        legacySession: false,
+      ));
+      const url = 'https://tasks.example.com';
+      await client.fetchMetadata(
+        serverUrl: url,
+        token: 'session',
+        deviceId: 'device',
+      );
+      await client.pull(
+        serverUrl: url,
+        token: 'session',
+        deviceId: 'device',
+        sinceRevision: 0,
+      );
+      await client.push(
+        serverUrl: url,
+        token: 'session',
+        deviceId: 'device',
+        baseRevision: 0,
+        mutations: const [],
+      );
+    },
+  );
+
   test('requires HTTPS except for loopback development servers', () {
     expect(
       QinghuiSyncClient.normalizeServerUrl('https://tasks.example.com///'),

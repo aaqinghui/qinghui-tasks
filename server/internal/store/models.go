@@ -82,12 +82,13 @@ func normalizeClock(value string) string {
 // monotonic sync cursor: every synced write increments it and records a
 // SyncChange with the same revision.
 type Workspace struct {
-	ID          string    `gorm:"primaryKey;size:64"`
-	OwnerUserID *string   `gorm:"size:64;index"`
-	Name        string    `gorm:"size:120;not null"`
-	Revision    int64     `gorm:"not null;default:0"`
-	CreatedAt   time.Time `gorm:"not null"`
-	UpdatedAt   time.Time `gorm:"not null"`
+	PurgeBoundary *int64
+	ID            string    `gorm:"primaryKey;size:64"`
+	OwnerUserID   *string   `gorm:"size:64;index"`
+	Name          string    `gorm:"size:120;not null"`
+	Revision      int64     `gorm:"not null;default:0"`
+	CreatedAt     time.Time `gorm:"not null"`
+	UpdatedAt     time.Time `gorm:"not null"`
 }
 
 type User struct {
@@ -220,6 +221,8 @@ type Tag struct {
 // DeletedAt marks a restorable tombstone and PurgedAt hides that tombstone from
 // the recently-deleted list without physically deleting the row.
 type Task struct {
+	PurgeFinal     bool           `gorm:"not null;default:false"`
+	PurgeRevision  int64          `gorm:"not null;default:0"`
 	ID             string         `gorm:"primaryKey;size:64"`
 	WorkspaceID    string         `gorm:"size:64;not null;index"`
 	ParentID       *string        `gorm:"size:64;index"`
@@ -295,6 +298,7 @@ type SyncChange struct {
 // key (workspace-scoped since v6); Operation and EntityID let the server reject
 // a key reused for a different edit instead of replaying the old result.
 type MutationReceipt struct {
+	DeleteIntent  string    `gorm:"size:64"`
 	RestoreIntent string    `gorm:"size:64"`
 	EntityID      string    `gorm:"size:64"`
 	Operation     string    `gorm:"size:16"`

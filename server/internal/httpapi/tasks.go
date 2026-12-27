@@ -100,20 +100,8 @@ func repeatJSON(raw json.RawMessage) (datatypes.JSON, error) {
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return nil, fmt.Errorf("repeat must be a JSON object")
 	}
-	instances, _ := object["instances"].(map[string]any)
-	for date, instance := range instances {
-		fields, _ := instance.(map[string]any)
-		if value, present := fields["deadlineDate"]; present {
-			if !validDay(date) {
-				return nil, fmt.Errorf("invalid original date for instance deadline")
-			}
-			if value != nil {
-				deadline, ok := value.(string)
-				if !ok || !validDay(deadline) {
-					return nil, fmt.Errorf("invalid instance deadlineDate")
-				}
-			}
-		}
+	if !validRepeatRule(object) {
+		return nil, fmt.Errorf("invalid repeat rule")
 	}
 	return datatypes.JSON(append([]byte(nil), raw...)), nil
 }
@@ -369,7 +357,7 @@ func (s *Server) createTaskTx(
 				completedAt = &parsed
 			}
 		}
-		if completedAt == nil {
+		if completedAt == nil && !payload.unknownCompletion {
 			completedAt = &now
 		}
 	}
@@ -472,8 +460,8 @@ func taskMap(task store.Task) map[string]any {
 		"timezone": task.Timezone, "allDay": task.AllDay, "sortOrder": task.SortOrder,
 		"completedAt": isoPtr(task.CompletedAt), "createdAt": iso(task.CreatedAt),
 		"updatedAt": iso(task.UpdatedAt), "deletedAt": isoPtr(task.DeletedAt),
-		"purgedAt": isoPtr(task.PurgedAt),
-		"version":  task.Version, "updatedBy": task.UpdatedBy, "repeat": repeat,
+		"purgedAt": isoPtr(task.PurgedAt), "purgeFinal": task.PurgeFinal, "purgeRevision": task.PurgeRevision,
+		"version": task.Version, "updatedBy": task.UpdatedBy, "repeat": repeat,
 		"checklistItems": checklistItems, "reminderTimes": reminderTimes,
 		"tagIds": tagIDs, "tagNames": tagNames,
 	}
@@ -872,15 +860,16 @@ func (s *Server) updateTaskTx(
 		if status != "open" && status != "completed" && status != "cancelled" {
 			return store.Task{}, fmt.Errorf("invalid task status")
 		}
+		wasCompleted := task.Status == "completed"
 		task.Status = status
-		if status == "completed" {
+		if status == "completed" && !payload.unknownCompletion {
 			if payload.CompletedAt != nil && *payload.CompletedAt != "" {
 				stamp, err := time.Parse(time.RFC3339, *payload.CompletedAt)
 				if err != nil {
 					return store.Task{}, fmt.Errorf("invalid completedAt")
 				}
 				task.CompletedAt = &stamp
-			} else if task.CompletedAt == nil {
+			} else if task.CompletedAt == nil && !wasCompleted {
 				task.CompletedAt = &now
 			}
 		} else {
@@ -1163,7 +1152,11 @@ func (s *Server) restoreTask(w http.ResponseWriter, r *http.Request) {
 // purgeTask hides a task from the recently deleted list. Replaying a purge is
 // idempotent; active tasks must be soft-deleted first.
 func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
-	var payload taskStateRequest
+	var payload struct {
+		Version    int64  `json:"version"`
+		PurgeFinal bool   `json:"purgeFinal"`
+		MutationID string `json:"mutationId"`
+	}
 	if !decodeOptionalJSON(w, r, &payload) {
 		return
 	}
@@ -1179,7 +1172,30 @@ func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
 		if loadErr != nil {
 			return loadErr
 		}
-		if existing.PurgedAt != nil {
+		var receipt store.MutationReceipt
+		if payload.PurgeFinal {
+			mid := strings.TrimSpace(payload.MutationID)
+			if mid == "" {
+				mid = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+			}
+			if len(mid) < 8 || payload.Version <= 0 {
+				return errInvalidMutation
+			}
+			rid := "v6:" + digestKey([]byte(workspace.ID+"\x00"+mid))
+			intent := digestKey([]byte("final-purge:" + strconv.FormatInt(payload.Version, 10)))
+			var old store.MutationReceipt
+			if err := tx.Where("workspace_id = ? AND mutation_id IN ?", workspace.ID, []string{rid, mid}).First(&old).Error; err == nil {
+				if old.EntityID != id || old.DeleteIntent != intent || !existing.PurgeFinal {
+					return errProjectMutationReused
+				}
+				task = existing
+				return nil
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			receipt = store.MutationReceipt{MutationID: rid, WorkspaceID: workspace.ID, DeviceID: deviceID(r), Operation: "delete", EntityID: id, DeleteIntent: intent, CreatedAt: time.Now().UTC()}
+		}
+		if existing.PurgeFinal || existing.PurgedAt != nil && !payload.PurgeFinal {
 			task = existing
 			return nil
 		}
@@ -1191,11 +1207,15 @@ func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
 		}
 		now := time.Now().UTC()
 		existing.PurgedAt = &now
+		if payload.PurgeFinal {
+			existing.PurgeFinal = true
+			existing.PurgeRevision = workspace.Revision + 1
+		}
 		existing.UpdatedAt = now
 		existing.UpdatedBy = deviceID(r)
 		existing.Version++
 		if updateErr := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
-			"purged_at": existing.PurgedAt, "updated_at": existing.UpdatedAt,
+			"purged_at": existing.PurgedAt, "purge_final": existing.PurgeFinal, "purge_revision": existing.PurgeRevision, "updated_at": existing.UpdatedAt,
 			"updated_by": existing.UpdatedBy, "version": existing.Version,
 		}).Error; updateErr != nil {
 			return updateErr
@@ -1204,12 +1224,20 @@ func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request) {
 			return changeErr
 		}
 		task = existing
+		if payload.PurgeFinal {
+			receipt.Revision = workspace.Revision
+			return tx.Create(&receipt).Error
+		}
 		return nil
 	})
 	if err != nil {
 		switch {
+		case errors.Is(err, errInvalidMutation):
+			writeError(w, 400, "VALIDATION", "Final purge requires a version and mutation ID")
+		case errors.Is(err, errProjectMutationReused):
+			writeError(w, 409, "MUTATION_REUSED", "Invalid mutation replay")
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			writeError(w, http.StatusNotFound, "NOT_FOUND", "Task not found")
+			writeError(w, 404, "NOT_FOUND", "Task not found")
 		case errors.Is(err, errTaskNotDeleted):
 			writeError(w, http.StatusConflict, "TASK_NOT_DELETED", "Only recently deleted tasks can be permanently removed")
 		case errors.Is(err, errVersionConflict):
