@@ -33,6 +33,21 @@ class QhDatabase {
     }
   }
 
+  /// Read-only report connection. It never migrates or seeds a database.
+  factory QhDatabase.snapshot(String path) {
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA busy_timeout = 5000');
+      db.execute('BEGIN');
+      final snapshot = QhDatabase._(db, path);
+      if (snapshot.userVersion != schemaVersion) throw StateError('数据库版本已变化');
+      return snapshot;
+    } catch (_) {
+      db.dispose();
+      rethrow;
+    }
+  }
+
   factory QhDatabase.inMemory() {
     final database = sqlite3.openInMemory();
     database.execute('PRAGMA foreign_keys = ON');

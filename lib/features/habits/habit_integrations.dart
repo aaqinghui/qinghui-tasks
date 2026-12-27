@@ -143,27 +143,16 @@ class HabitStatsPage extends ConsumerStatefulWidget {
 class _StatsPageState extends ConsumerState<HabitStatsPage> {
   int period = 0;
   late DateTime selected = widget.date;
-  DateTime start(int delta) => switch (period) {
-    0 => addCalendarDays(habitMonday(selected), 7 * delta),
-    1 => DateTime(selected.year, selected.month + delta),
-    _ => DateTime(selected.year + delta),
-  };
+  HabitReportQuery get query =>
+      (selected: selected, period: period, owner: widget.id);
+  DateTime start(int delta) => habitPeriodStart(query, delta);
   @override
   Widget build(BuildContext context) {
     final first = start(0), last = addCalendarDays(start(1), -1);
-    final rows = ref
-        .watch(habitRangeProvider((start(-3), last)))
-        .where(
-          (p) =>
-              p.habit.deleted == null &&
-              (widget.id == null || p.habit.id == widget.id),
-        )
-        .toList();
-    final stats = {for (final p in rows) p: p.stats(first, last)};
+    final data = ref.watch(habitReportProvider(query));
+    final rows = data.asData?.value ?? const <HabitReport>[];
+    final stats = {for (final row in rows) row: row.periods.last};
     final total = _total(stats.values);
-    rows.sort(
-      (a, b) => stats[b]!.achievedDays.compareTo(stats[a]!.achievedDays),
-    );
     return Scaffold(
       appBar: AppBar(title: const Text('习惯统计')),
       body: SafeArea(
@@ -201,18 +190,27 @@ class _StatsPageState extends ConsumerState<HabitStatsPage> {
                 ),
               ],
             ),
-            _heading(context, '已结束的计划'),
-            QhSectionCard(
-              children: [
-                ListTile(
-                  title: Text(_rates(total)),
-                  subtitle:
-                      rows.isNotEmpty && stats[rows.first]!.achievedDays > 0
-                      ? Text('达标天数最多 · ${rows.first.habit.name}')
-                      : null,
-                ),
-              ],
-            ),
+            if (data.isLoading)
+              const LinearProgressIndicator()
+            else if (data.hasError)
+              TextButton(
+                onPressed: () => ref.invalidate(habitReportProvider(query)),
+                child: const Text('读取失败，重试'),
+              )
+            else
+              _heading(context, '已结束的计划'),
+            if (data.hasValue)
+              QhSectionCard(
+                children: [
+                  ListTile(
+                    title: Text(_rates(total)),
+                    subtitle:
+                        rows.isNotEmpty && stats[rows.first]!.achievedDays > 0
+                        ? Text('达标天数最多 · ${rows.first.habit.name}')
+                        : null,
+                  ),
+                ],
+              ),
             for (final p in rows) ...[
               _heading(context, p.habit.name),
               QhSectionCard(
@@ -234,9 +232,8 @@ class _StatsPageState extends ConsumerState<HabitStatsPage> {
                       for (int i = -3; i <= 0; i++)
                         Builder(
                           builder: (c) {
-                            final s = start(i),
-                                end = addCalendarDays(start(i + 1), -1);
-                            final value = p.stats(s, end);
+                            final s = start(i);
+                            final value = p.periods[i + 3];
                             return ListTile(
                               title: Text(isoDate(s)),
                               subtitle: Text(_rates(value)),

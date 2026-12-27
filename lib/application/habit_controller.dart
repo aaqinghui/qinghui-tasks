@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'task_controller.dart';
 import '../data/repositories/habit_repository.dart';
+import '../data/repositories/habit_reports.dart';
 import '../domain/services/habit_projector.dart';
 import '../domain/models/habit.dart';
 import '../domain/services/local_date.dart';
@@ -14,6 +15,12 @@ final habitRepositoryProvider = Provider(
 final habitRevisionProvider = NotifierProvider<HabitController, int>(
   HabitController.new,
 );
+
+final habitReportProvider = FutureProvider.autoDispose
+    .family<List<HabitReport>, HabitReportQuery>((ref, query) {
+      ref.watch(habitRevisionProvider);
+      return habitReports(ref.watch(habitRepositoryProvider), query);
+    });
 
 class HabitController extends Notifier<int> {
   bool requestReminderPermission = false;

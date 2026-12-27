@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
+import 'package:qinghui_tasks/data/repositories/habit_reports.dart';
 import 'package:qinghui_tasks/domain/models/habit.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
 
@@ -27,6 +28,24 @@ void main() {
     repo = HabitRepository(db, clock: () => now);
   }
 
+  test('H07 文件库四年统计从只读快照返回，期间补记不复用旧结果', () async {
+    final id = repo.create(
+      const HabitDraft(
+        name: '阅读',
+        kind: HabitKind.minutes,
+        target: 10,
+        start: '2023-01-01',
+      ),
+    );
+    repo.record(id, '2023-12-23', amount: 13);
+    repo.record(id, '2026-12-21', amount: 10);
+    final query = (selected: now, period: 2, owner: id);
+    final a = await habitReports(repo, query);
+    expect(a.single.periods.map((p) => p.amount), [13, 0, 0, 10]);
+    repo.record(id, '2025-12-23', amount: 14);
+    final b = await habitReports(repo, query);
+    expect(b.single.periods.map((p) => p.amount), [13, 0, 14, 10]);
+  });
   test('H04 周一到周五按有效计划计数，跳过中性，补记回算历史', () {
     final monday = DateTime(2026, 12, 21);
     final id = repo.create(

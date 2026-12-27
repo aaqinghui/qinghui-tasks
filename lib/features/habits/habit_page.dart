@@ -13,6 +13,7 @@ import '../../domain/models/habit.dart';
 import '../../domain/services/local_date.dart';
 import '../../domain/services/habit_projector.dart';
 import '../../data/repositories/habit_repository.dart';
+import '../../data/repositories/habit_reports.dart';
 import 'habit_tiles.dart';
 
 part 'habit_editor.dart';
@@ -262,7 +263,9 @@ class _HabitPageState extends ConsumerState<HabitPage> {
       }
     });
     highlightTimer?.cancel();
-    highlightTimer=Timer(const Duration(seconds:2),(){if(mounted&&highlight==id)setState(()=>highlight=null);});
+    highlightTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && highlight == id) setState(() => highlight = null);
+    });
   }
 
   @override

@@ -137,6 +137,19 @@ void main() {
     await sync(a);
     expect(a.repo.one(ids[3]).day(DateTime.now()).done, isTrue);
     expect(a.repo.load().map((p) => p.habit.name), ['丙', '乙', '甲', '丁']);
+    final seen = {
+      for (final id in ids) 'habit/$id': b.repo.find('habit', id)?.stamp,
+    };
+    b.resolve(b.conflicts.single, false, seen);
+    await sync(b);
+    await sync(a);
+    final c = endpoint('core');
+    await sync(c);
+    for (final peer in [a, b, c]) {
+      expect(peer.repo.load().map((p) => p.habit.name), ['甲', '乙改', '丙', '丁']);
+      expect(peer.conflicts, isEmpty);
+      expect(peer.repo.one(ids[3]).day(DateTime.now()).done, isTrue);
+    }
   });
   test('R5 日志批次复核、编辑及同路径换凭据失效', () async {
     final a = endpoint('journal');
