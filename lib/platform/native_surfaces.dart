@@ -78,8 +78,21 @@ class ReminderEntry {
     required this.writerGeneration,
     this.occurrenceDate,
     this.definitionKey = '',
-  });
+  }) : habitId = null;
 
+  const ReminderEntry.habit({
+    required this.id,
+    required this.habitId,
+    required this.triggerAtUtcMs,
+    required this.dataSpaceId,
+    required this.writerGeneration,
+    required this.occurrenceDate,
+    required this.definitionKey,
+  }) : taskId = '',
+       taskVersion = 0,
+       title = '清辉清单',
+       body = '你有习惯待打卡';
+  final String? habitId;
   final String id;
   final String taskId;
   final int taskVersion;
@@ -93,8 +106,13 @@ class ReminderEntry {
 
   Map<String, Object?> toJson() => {
     'id': id,
-    'taskId': taskId,
-    'taskVersion': taskVersion,
+    if (habitId != null) ...{
+      'kind': 'habit',
+      'habitId': habitId,
+    } else ...{
+      'taskId': taskId,
+      'taskVersion': taskVersion,
+    },
     'triggerAtUtcMs': triggerAtUtcMs,
     'title': title,
     'body': body,
@@ -202,21 +220,41 @@ class NativeSurfaces {
     _onSystemDynamicSchemeChanged = listener;
   }
 
+  int _planRevision = 0;
   Future<Map<String, dynamic>> syncReminders(
     List<ReminderEntry> plan, {
     bool requestPermission = false,
     List<ReminderTaskState> taskStates = const [],
   }) async {
     try {
+      final revision = ++_planRevision;
+      var legacy = false;
+      if (plan.any((item) => item.habitId != null)) {
+        try {
+          legacy =
+              await _channel.invokeMethod<bool>('supportsHabitReminders') !=
+              true;
+        } on MissingPluginException {
+          legacy = true;
+        } on PlatformException {
+          legacy = true;
+        }
+      }
+      final sent = legacy ? plan.where((e) => e.habitId == null) : plan;
       final result = await _channel.invokeMethod<String>('syncReminders', {
-        'plan': jsonEncode(plan.map((entry) => entry.toJson()).toList()),
+        'planRevision': revision,
+        'plan': jsonEncode(sent.map((entry) => entry.toJson()).toList()),
         'taskStates': jsonEncode(
           taskStates.map((state) => state.toJson()).toList(),
         ),
         'requestPermission': requestPermission,
       });
-      if (result == null) return const {'scheduled': 0};
-      return Map<String, dynamic>.from(jsonDecode(result) as Map);
+      if (revision != _planRevision) return const {'superseded': true};
+      final report = result == null
+          ? <String, dynamic>{'scheduled': 0}
+          : Map<String, dynamic>.from(jsonDecode(result) as Map);
+      if (legacy) report['habitUnsupported'] = true;
+      return report;
     } on MissingPluginException {
       return const {'scheduled': 0, 'unsupported': true};
     } on PlatformException {

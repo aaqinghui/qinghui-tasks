@@ -16,6 +16,7 @@ final habitRevisionProvider = NotifierProvider<HabitController, int>(
 );
 
 class HabitController extends Notifier<int> {
+  bool requestReminderPermission = false;
   @override
   int build() {
     ref.watch(habitRepositoryProvider);

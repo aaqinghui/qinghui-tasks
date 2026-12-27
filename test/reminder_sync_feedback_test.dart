@@ -2,6 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qinghui_tasks/application/reminder_sync_feedback.dart';
 
 void main() {
+  test('R6 空计划仍提示取消失败，名额不足不能误报成功', () {
+    expect(
+      reminderSyncWarning(const {'cancelFailed': 1}, hasPlan: false),
+      contains('仍会响'),
+    );
+    expect(
+      reminderSyncWarning(const {'deferred': 2}, hasPlan: true),
+      contains('2'),
+    );
+  });
+
   test('surfaces native reminder permission and registration failures', () {
     expect(
       reminderSyncWarning(const {

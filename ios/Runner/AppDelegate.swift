@@ -419,6 +419,8 @@ final class NativeSurfacesHandler {
         return
       }
       switch call.method {
+      case "supportsHabitReminders":
+        result(true)
       case "syncReminders":
         let arguments = call.arguments as? [String: Any]
         let plan = arguments?["plan"] as? String ?? "[]"
@@ -537,62 +539,99 @@ final class NativeSurfacesHandler {
       }.map(\.identifier)
 
       let finish: (Bool) -> Void = { authorized in
-        guard authorized else {
-          center.removePendingNotificationRequests(withIdentifiers: old + staleSnoozes)
-          result("{\"scheduled\":0,\"failed\":0,\"notificationsAllowed\":false}")
-          return
-        }
-        let candidates = objects.compactMap { object -> (String, [String: Any], Double)? in
+        let ranked = objects.compactMap { object -> (String, [String: Any], Double)? in
           guard let id = object["id"] as? String,
-                (object["taskId"] as? String)?.isEmpty == false,
+                ((object["taskId"] as? String)?.isEmpty == false ||
+                 (object["habitId"] as? String)?.isEmpty == false),
                 let triggerAt = (object["triggerAtUtcMs"] as? NSNumber)?.doubleValue,
                 triggerAt > now else { return nil }
           return (id, object, triggerAt)
-        }.sorted { $0.2 < $1.2 }.prefix(64)
-        let desired = Set(candidates.map { "qinghui.reminder.\($0.0)" })
-        let obsolete = old.filter { !desired.contains($0) }
-        let group = DispatchGroup()
-        let lock = NSLock()
-        var scheduled = 0
-        var failed = 0
-        for (id, object, triggerAt) in candidates {
-          let content = UNMutableNotificationContent()
-          content.title = object["title"] as? String ?? "清辉清单"
-          content.body = object["body"] as? String ?? "点击完成或稍后提醒"
-          content.sound = .default
-          content.categoryIdentifier = "QH_TASK"
-          content.userInfo = [
-            "taskId": object["taskId"] as? String ?? "",
-            "taskVersion": (object["taskVersion"] as? NSNumber)?.intValue ?? 0,
-            "reminderId": id,
-            "title": content.title,
-            "body": content.body,
-            "dataSpaceId": object["dataSpaceId"] as? String ?? "",
-            "writerGeneration": (object["writerGeneration"] as? NSNumber)?.intValue ?? 0,
-            "occurrenceDate": object["occurrenceDate"] as? String ?? "",
-            "definitionKey": object["definitionKey"] as? String ?? "",
-          ]
-          let seconds = max(1, (triggerAt - now) / 1000)
-          let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
-          group.enter()
-          center.add(
-            UNNotificationRequest(
-              identifier: "qinghui.reminder.\(id)",
-              content: content,
-              trigger: trigger
-            )
-          ) { error in
-            lock.lock()
-            if error == nil { scheduled += 1 } else { failed += 1 }
-            lock.unlock()
-            group.leave()
-          }
+        }.sorted { a, b in
+          let left = a.1["habitId"] != nil, right = b.1["habitId"] != nil
+          if left != right { return !left }
+          return a.2 == b.2 ? a.0 < b.0 : a.2 < b.2
         }
-        group.notify(queue: .main) {
-          center.removePendingNotificationRequests(withIdentifiers: obsolete + staleSnoozes)
-          result(
-            "{\"scheduled\":\(scheduled),\"failed\":\(failed),\"notificationsAllowed\":\(authorized)}"
-          )
+        // Snoozes and other notification types already occupy system slots.
+        // Re-read after cancellation: a submitted removal is not confirmation.
+        let stale = Set(staleSnoozes)
+        let occupied = requests.filter {
+          !$0.identifier.hasPrefix("qinghui.reminder.") && !stale.contains($0.identifier)
+        }.count
+        let desired = Set(ranked.prefix(authorized ? max(0, 64 - occupied) : 0)
+          .map { "qinghui.reminder.\($0.0)" })
+        let obsolete = old.filter { !desired.contains($0) } + staleSnoozes
+        if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
+        center.getPendingNotificationRequests { remaining in
+          let installed = Set(remaining.map(\.identifier))
+          let used = installed.subtracting(desired).count
+          let candidates = ranked.prefix(authorized ? max(0, 64 - used) : 0)
+          let deferred = ranked.dropFirst(candidates.count)
+          let secondPass = desired.subtracting(candidates.map { "qinghui.reminder.\($0.0)" })
+            .intersection(installed)
+          if !secondPass.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: Array(secondPass))
+          }
+          let group = DispatchGroup()
+          let lock = NSLock()
+          var receipts = [[String: Any]]()
+          var failed = 0
+          for (id, object, triggerAt) in candidates {
+            let identifier = "qinghui.reminder.\(id)"
+            if let prior = remaining.first(where: { $0.identifier == identifier }),
+               let previous = prior.content.userInfo["triggerAtUtcMs"] as? NSNumber,
+               previous.doubleValue == triggerAt,
+               prior.content.userInfo["definitionKey"] as? String == object["definitionKey"] as? String,
+               prior.content.userInfo["dataSpaceId"] as? String == object["dataSpaceId"] as? String,
+               prior.content.userInfo["writerGeneration"] as? NSNumber == object["writerGeneration"] as? NSNumber {
+              lock.lock()
+              receipts.append(["logicalId": id, "bindingId": identifier, "result": "retained"])
+              lock.unlock()
+              continue
+            }
+            let content = UNMutableNotificationContent()
+            content.title = object["title"] as? String ?? "清辉清单"
+            content.body = object["body"] as? String ?? ""
+            content.sound = .default
+            var info = object
+            info["reminderId"] = id
+            if object["habitId"] == nil { content.categoryIdentifier = "QH_TASK" }
+            content.userInfo = info
+            let trigger = UNTimeIntervalNotificationTrigger(
+              timeInterval: max(1, (triggerAt - now) / 1000), repeats: false)
+            group.enter()
+            center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)) { error in
+              lock.lock()
+              if error != nil { failed += 1 }
+              receipts.append(["logicalId": id, "bindingId": identifier,
+                               "result": error == nil ? "scheduled" : "scheduleFailed"])
+              lock.unlock()
+              group.leave()
+            }
+          }
+          group.notify(queue: .main) {
+            center.getPendingNotificationRequests { verified in
+              let nowBound = Set(verified.map(\.identifier))
+              let removed = Set(obsolete).union(secondPass)
+              let uncancelled = removed.intersection(nowBound)
+              for key in removed {
+                receipts.append(["bindingId": key, "logicalId": key,
+                                 "result": uncancelled.contains(key) ? "cancelFailed" : "cancelled"])
+              }
+              for item in deferred {
+                receipts.append(["logicalId": item.0, "result": authorized ? "deferred" : "denied"])
+              }
+              let missing = candidates.filter { !nowBound.contains("qinghui.reminder.\($0.0)") }.count
+              var report: [String: Any] = [
+                "notificationsAllowed": authorized, "receipts": receipts,
+                "scheduled": candidates.count - missing, "failed": max(failed, missing),
+                "cancelFailed": uncancelled.count, "deferred": authorized ? deferred.count : 0
+              ]
+              if let time = deferred.map({ $0.2 }).min() { report["firstDeferredAt"] = Int64(time) }
+              let data = try? JSONSerialization.data(withJSONObject: report)
+              let json = data.flatMap { String(data: $0, encoding: .utf8) }
+              DispatchQueue.main.async { result(json ?? "{\"failed\":1}") }
+            }
+          }
         }
       }
       if requestPermission {
@@ -612,6 +651,19 @@ final class NativeSurfacesHandler {
 
   func handleNotificationResponse(_ response: UNNotificationResponse) {
     let info = response.notification.request.content.userInfo
+    if let habit = info["habitId"] as? String, !habit.isEmpty {
+      let payload: [String: Any] = [
+        "action": "habit", "habitId": habit,
+        "occurrenceDate": info["occurrenceDate"] as? String ?? "",
+        "definitionKey": info["definitionKey"] as? String ?? "",
+        "dataSpaceId": info["dataSpaceId"] as? String ?? "",
+        "writerGeneration": info["writerGeneration"] as? NSNumber ?? 0
+      ]
+      if LaunchActionInbox.append(payload) {
+        DispatchQueue.main.async { self.notifyLaunchActionAvailable() }
+      }
+      return
+    }
     guard let taskId = info["taskId"] as? String else { return }
     let version = (info["taskVersion"] as? NSNumber)?.intValue
     let title = info["title"] as? String ?? "清辉清单"
@@ -685,7 +737,21 @@ final class NativeSurfacesHandler {
       content: content,
       trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false)
     )
-    UNUserNotificationCenter.current().add(request)
+    let center = UNUserNotificationCenter.current()
+    center.getPendingNotificationRequests { all in
+      if all.count >= 64 {
+        let removable = all.filter { $0.identifier.hasPrefix("qinghui.reminder.") }
+        let latest = removable.sorted { a,b in
+          let ah = a.content.userInfo["habitId"] != nil, bh = b.content.userInfo["habitId"] != nil
+          if ah != bh { return ah }
+          return (a.content.userInfo["triggerAtUtcMs"] as? NSNumber)?.doubleValue ?? 0 >
+            ((b.content.userInfo["triggerAtUtcMs"] as? NSNumber)?.doubleValue ?? 0)
+        }
+        guard let item = latest.first else { return }
+        center.removePendingNotificationRequests(withIdentifiers: [item.identifier])
+      }
+      center.add(request)
+    }
   }
 
   private func appendCommand(

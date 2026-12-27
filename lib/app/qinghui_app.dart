@@ -18,6 +18,7 @@ import '../domain/services/local_date.dart';
 import '../domain/services/system_timezone.dart';
 import 'localization_delegates.dart';
 import '../domain/services/reminder_planner.dart';
+import '../domain/services/habit_reminders.dart';
 import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
 import 'system_accent.dart';
@@ -206,6 +207,33 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       );
     }
     switch (type) {
+      case 'habit':
+        final id = action['habitId'], day = action['occurrenceDate'];
+        if (!hasIdentity ||
+            id is! String ||
+            day is! String ||
+            !isValidIsoDate(day)) {
+          return true;
+        }
+        final p = ref
+            .read(habitRepositoryProvider)
+            .load(owner: id, from: parseIsoDate(day), to: parseIsoDate(day))
+            .firstOrNull;
+        if (p == null ||
+            !HabitReminderPlanner.canOpen(
+              p,
+              day,
+              action['definitionKey'] as String?,
+            )) {
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            const SnackBar(content: Text('这条习惯提醒已失效')),
+          );
+        } else {
+          unawaited(
+            appRouter.push<void>('/habits/${Uri.encodeComponent(id)}?day=$day'),
+          );
+        }
+        return true;
       case 'today':
         ref.read(mainTabProvider.notifier).select(MainTab.tasks);
         ref
@@ -420,22 +448,43 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
           dataSpaceId: identity.dataSpaceId,
           writerGeneration: identity.writerGeneration,
         );
+        final habits = ref
+            .read(habitRepositoryProvider)
+            .load(from: now, to: addCalendarDays(now, 14));
+        final habitPlan = HabitReminderPlanner.upcoming(
+          habits,
+          now: now,
+          dataSpaceId: identity.dataSpaceId,
+          writerGeneration: identity.writerGeneration,
+        );
+        final controller = ref.read(habitRevisionProvider.notifier);
+        final ask = controller.requestReminderPermission;
+        controller.requestReminderPermission = false;
         final reminderResult = await ref
             .read(nativeSurfacesProvider)
             .syncReminders(
-              plan,
+              [...plan, ...habitPlan],
               taskStates: taskStates,
-              requestPermission: plan.isNotEmpty,
+              requestPermission: plan.isNotEmpty || ask,
             );
         final warning = reminderSyncWarning(
           reminderResult,
-          hasPlan: plan.isNotEmpty,
+          hasPlan: plan.isNotEmpty || habitPlan.isNotEmpty,
         );
         if (warning != _lastReminderWarning) {
           _lastReminderWarning = warning;
           if (warning.isNotEmpty) {
             rootScaffoldMessengerKey.currentState?.showSnackBar(
-              SnackBar(content: Text(warning)),
+              SnackBar(
+                content: Text(warning),
+                action: SnackBarAction(
+                  label: '重试',
+                  onPressed: () {
+                    _lastReminderWarning = '';
+                    _requestSurfaceSync();
+                  },
+                ),
+              ),
             );
           }
         }

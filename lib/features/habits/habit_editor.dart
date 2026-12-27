@@ -195,6 +195,11 @@ class _HabitEditorState extends ConsumerState<HabitEditor> {
           id = repo.create(value);
         }
       })) {
+        if (value.reminders.isNotEmpty &&
+            (!editing || old!.habit.reminders.isEmpty)) {
+          ref.read(habitRevisionProvider.notifier).requestReminderPermission =
+              true;
+        }
         leaving = true;
         Navigator.of(context).pop(id);
       }
