@@ -128,7 +128,26 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			if mutation.EntityType != "" && mutation.EntityType != "task" {
 				return errInvalidMutation
 			}
-			var restoreProjectID, restoreIntent string
+			var restoreProjectID, restoreIntent, deleteIntent string
+			final := false
+			if mutation.Op == "delete" {
+				var fields struct {
+					Final bool `json:"purgeFinal"`
+				}
+				if len(mutation.Entity) > 0 && json.Unmarshal(mutation.Entity, &fields) != nil {
+					return errInvalidMutation
+				}
+				final = fields.Final
+				present, at, err := readPurgedAt(mutation.Entity)
+				if err != nil {
+					return err
+				}
+				if final && (!present || at == nil || mutation.BaseVersion <= 0) {
+					return errInvalidMutation
+				}
+				raw, _ := json.Marshal([]any{"delete", mutation.BaseVersion, present, at, final})
+				deleteIntent = digestKey(raw)
+			}
 			if mutation.Op == "restore" {
 				var err error
 				restoreProjectID, err = readRestoreProject(mutation.Entity)
@@ -146,7 +165,9 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				// A receipt with the same ID but a different intent means the
 				// caller reused a key for another edit; replaying it would be wrong.
 				if (receipt.Operation != "" && (receipt.Operation != mutation.Op || receipt.EntityID != mutation.EntityID)) ||
-					(receipt.RestoreIntent != "" && receipt.RestoreIntent != restoreIntent) {
+					(receipt.RestoreIntent != "" && receipt.RestoreIntent != restoreIntent) ||
+					(receipt.DeleteIntent != "" && receipt.DeleteIntent != deleteIntent) ||
+					(final && receipt.DeleteIntent == "") {
 					return errProjectMutationReused
 				}
 				task, loadErr := s.loadTask(tx.Where("workspace_id = ?", workspace.ID), mutation.EntityID, true)
@@ -163,6 +184,10 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			existingExists := existingErr == nil
 			if !existingExists && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
 				return existingErr
+			}
+			if existingExists && existing.PurgeFinal {
+				conflict = newSyncConflict(mutation, existing)
+				return errTaskPurged
 			}
 			var task store.Task
 			switch mutation.Op {
@@ -192,6 +217,10 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				}
 				now := time.Now().UTC()
 				existing.DeletedAt = &now
+				if final {
+					existing.PurgeFinal = true
+					existing.PurgeRevision = workspace.Revision + 1
+				}
 				if purgePresent {
 					existing.PurgedAt = purgedAt
 				} else {
@@ -201,7 +230,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 				existing.UpdatedBy = device
 				existing.Version++
 				if err := tx.Model(&store.Task{}).Where("id = ?", existing.ID).Updates(map[string]any{
-					"deleted_at": now, "purged_at": existing.PurgedAt, "updated_at": now,
+					"deleted_at": now, "purged_at": existing.PurgedAt, "purge_final": existing.PurgeFinal, "purge_revision": existing.PurgeRevision, "updated_at": now,
 					"updated_by": device, "version": existing.Version,
 				}).Error; err != nil {
 					return err
@@ -283,7 +312,7 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 			}
 			receipt = store.MutationReceipt{
 				MutationID: receiptID, WorkspaceID: workspace.ID, DeviceID: device, Operation: mutation.Op, EntityID: mutation.EntityID,
-				RestoreIntent: restoreIntent, Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
+				RestoreIntent: restoreIntent, DeleteIntent: deleteIntent, Revision: workspace.Revision, CreatedAt: time.Now().UTC(),
 			}
 			if err := tx.Create(&receipt).Error; err != nil {
 				return err
@@ -309,6 +338,11 @@ func (s *Server) syncPush(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, errProjectMutationReused):
 			writeError(w, 409, "MUTATION_REUSED", "Use a new mutationId for a different edit")
 		case errors.Is(err, errTaskPurged):
+			if conflict != nil {
+				w.Header().Set("X-Qinghui-Error-Code", "TASK_PURGED")
+				writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "TASK_PURGED", "message": "Task was permanently deleted"}, "entity": conflict.ServerEntity})
+				return
+			}
 			writeError(w, http.StatusConflict, "TASK_PURGED", "Task was permanently deleted and cannot be restored")
 		case errors.Is(err, errInvalidMutation):
 			writeError(w, http.StatusBadRequest, "VALIDATION", "Invalid sync mutation")

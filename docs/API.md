@@ -84,6 +84,14 @@ HTTP 状态：400/401/403/404/409/429/500。客户端不得根据 `message` 做�
 服务器只保存令牌的 SHA-256 哈希。默认会话有效期为 30 天，可用
 `QINGHUI_SESSION_DAYS` 调整。密码使用 bcrypt cost 12 保存。
 
+### 同步目标身份
+
+新版清辉客户端访问私有网盘时不经过 Go 服务。本节约束清辉 HTTP 账号的安全绑定和切换。
+
+注册、登录、设备换取令牌以及 `GET /v1/me` 额外返回持久化的 `instanceId`。登录的 `user.id` 与 `workspace.id` 必须匹配当前会话的 `userId` 和 `workspaceId`。`/v1/me` 还提供 `capabilities` 中的 `sync-target-v1`、`final-purge-v1`，以及工作区的 `purgeBoundary` 和原会话是否早于实例迁移的 `legacySession`。旧令牌失效且无法证明原绑定时，客户端停止复用旧游标与队列。
+
+新客户端在每轮前核对身份，并在请求中携带 `X-Qinghui-Instance`、`X-Qinghui-User`、`X-Qinghui-Workspace` 三个预期值。提供任一项时三者必须与数据库和当前会话完全一致，否则返回 `409 SYNC_TARGET_CHANGED`。旧客户端不带三项时继续走原鉴权。升级服务时先迁移数据库并保留会话，再更新客户端。单实例的多个副本共用同一数据库。克隆到独立实例或恢复到不同的历史时，在隔离环境启动前使用 `store.RotateSyncInstance` 轮换标识并撤销旧用户会话，不能在日常重启时轮换。
+
 ### 会话
 
 除公开接口外，请求带：
@@ -191,6 +199,12 @@ mutation 的 `entity.purgedAt` 更新该隐藏状态，传显式 `null` 可撤�
 旧服务端不返回 `purgedAt` 时，客户端把本地隐藏状态视为本机兼容状态，不因字段缺失
 永久保持 dirty；新服务端会将该状态同步到同一工作区的其他设备。
 独立截止日、当日手选计划、个人模板、标签写入和软删除恢复的新增兼容协议见[个人计划与清单整理](reference/legacy/adr/0002-personal-planning.md)。
+
+#### 受保护的最终清除
+
+上述显式 null 撤销只适用于旧隐藏状态。新客户端确认能力后，推送 `op=delete` 时传递 `entity.purgeFinal=true`、非空的 `entity.purgedAt`、当前软删版本和稳定 `mutationId`。单条 `POST /tasks/{id}/purge` 也接受 `purgeFinal: true`、`version` 与 `mutationId` 或 `Idempotency-Key`。服务端把清除标记、修订、实体与回执一并提交。任务 DTO 增加布尔值 `purgeFinal` 和首次生效的 `purgeRevision`。
+
+已受保护的记录不允许旧删除请求的遗漏字段或空值使其退回回收站。冲突回写返回 `409 TASK_PURGED`，同请求同意图的重复提交不新增修订。复用请求 ID 改变清除意图返回 `409 MUTATION_REUSED`。旧版三次操作「软删除 → 隐藏 → 撤销隐藏」仍应得到回收站中的原任务。旧历史不能据单页非空的 `purgedAt` 推断最终清除。
 
 #### 最近删除、恢复和彻底删除
 

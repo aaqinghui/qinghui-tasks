@@ -22,6 +22,47 @@ class QinghuiSyncClient {
   QinghuiSyncClient({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
+  final _bindings = <String, HttpIdentity>{};
+  void forgetBinding(String token) => _bindings.remove(token);
+
+  /// Consult the authenticated server, including on resume and before pushes.
+  Future<HttpIdentity> identify({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+  }) async {
+    final data = await _get(
+      Uri.parse('${normalizeServerUrl(serverUrl)}/v1/me'),
+      token: token,
+      deviceId: deviceId,
+    );
+    final features = data['capabilities'];
+    if (features is! List ||
+        !features.contains('sync-target-v1') ||
+        !features.contains('final-purge-v1') ||
+        [
+          data['instanceId'],
+          data['userId'],
+          data['workspaceId'],
+        ].any((v) => v is! String || v.trim().isEmpty) ||
+        data['revision'] is! int) {
+      throw const SyncApiException(
+        '服务器缺少安全切换能力，请升级后重试',
+        code: 'SYNC_TARGET_CHANGED',
+      );
+    }
+    return (
+      instance: data['instanceId'] as String,
+      user: data['userId'] as String,
+      workspace: data['workspaceId'] as String,
+      revision: data['revision'] as int,
+      legacySession: data['legacySession'] == true,
+    );
+  }
+
+  void bindIdentity(String token, HttpIdentity identity) {
+    _bindings[token] = identity;
+  }
 
   Map<String, String> _headers(
     String? token,
@@ -32,7 +73,14 @@ class QinghuiSyncClient {
     if (jsonBody) HttpHeaders.contentTypeHeader: 'application/json',
     if (token != null) HttpHeaders.authorizationHeader: 'Bearer $token',
     'X-Device-Id': ?deviceId,
-    'X-Qinghui-Capabilities': 'project-folder-sync',
+    if (_bindings[token] case final identity?) ...{
+      'X-Qinghui-Instance': identity.instance,
+      'X-Qinghui-User': identity.user,
+      'X-Qinghui-Workspace': identity.workspace,
+    },
+    'X-Qinghui-Capabilities': _bindings.containsKey(token)
+        ? 'project-folder-sync,sync-target-v1,final-purge-v1'
+        : 'project-folder-sync',
   };
 
   static String normalizeServerUrl(String value) {
@@ -85,6 +133,10 @@ class QinghuiSyncClient {
       workspaceId: workspace['id'] as String? ?? '',
       revision: workspace['revision'] as int? ?? 0,
       email: email.trim(),
+      instanceId: response['instanceId'] as String?,
+      userId: response['user'] is Map
+          ? response['user']['id'] as String?
+          : null,
     );
   }
 

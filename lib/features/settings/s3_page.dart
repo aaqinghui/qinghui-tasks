@@ -2,8 +2,9 @@
 // short-lived draft only. Stored values never populate a text controller.
 // Cloud deletion and local reset have separate confirmations and effects.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'sync_comparison.dart';
 import '../../application/s3_controller.dart';
-import '../../application/sync_controller.dart';
+
 import '../../data/sync/s3_codec.dart';
 import '../../data/sync/s3_merge.dart';
 import '../../data/sync/s3_service.dart';
@@ -162,13 +163,16 @@ class _S3PageState extends ConsumerState<S3Page> {
           secret.text,
           confirm: (preview) async {
             if (!mounted) return false;
-            return _confirm(
+            return reviewFileChanges(
+              context,
+              preview,
               old == null ? '确认同步位置？' : '切换同步位置？',
               [
                 if (old != null) '原位置\n${location(old)}',
                 '目标位置\n${location(draft)}',
                 '本机 ${preview.local} 项，云端 ${preview.remote} 项（含删除记录 ${preview.deleted} 项），同一条目内容不同 ${preview.differing} 项。',
                 '确认后将本机数据与目标位置双向合并。',
+                '如包含彻底清除记录，将使用独立的新版快照。请先停用旧版设备同步。',
               ].join('\n\n'),
               old == null ? '确认并同步' : '切换并同步',
             );
@@ -188,7 +192,7 @@ class _S3PageState extends ConsumerState<S3Page> {
   Future<void> _clear() async {
     if (!await _confirm(
           '清除配置？',
-          '删除本机 S3 配置、密钥、设备身份和冲突记录。不会删除本地任务或云端对象。再次配置需重新输入密钥。',
+          '删除本机 S3 配置、密钥和设备身份。未核对的冲突记录保留。不会删除本地任务或云端对象。再次配置需重新输入密钥。',
           '清除',
         ) ||
         !mounted) {
@@ -241,6 +245,7 @@ class _S3PageState extends ConsumerState<S3Page> {
         '${kinds[c.key.$1]} · ${_date(c.created)}',
         style: Theme.of(context).textTheme.titleMedium,
       ),
+      if (c.quarantined) const Text('旧版本待核对，不能直接恢复原任务'),
       if (c.cycle) const Text('上级关系存在循环，请先调整后同步'),
       if (c.local != null) ...[
         Text('本地 · ${_summary(c.local!)}'),
@@ -252,17 +257,30 @@ class _S3PageState extends ConsumerState<S3Page> {
       for (final e in c.others) ...[
         const Divider(),
         Text('远端 · ${_summary(e)}'),
-        TextButton(
-          onPressed: disabled
-              ? null
-              : () async {
-                  if (await _confirm('采用远端版本？', _summary(e), '采用远端') &&
-                      mounted) {
-                    await controller.resolve(c, e);
-                  }
-                },
-          child: const Text('采用远端'),
-        ),
+        if (c.quarantined && !e.deleted && e.key.$1 == 'task')
+          TextButton(
+            onPressed: disabled
+                ? null
+                : () async {
+                    if (await _confirm('另存为新任务？', _summary(e), '另存') &&
+                        mounted) {
+                      await controller.saveAsCopy(c, e);
+                    }
+                  },
+            child: const Text('另存为新任务'),
+          )
+        else
+          TextButton(
+            onPressed: disabled || !c.canChoose(e)
+                ? null
+                : () async {
+                    if (await _confirm('采用远端版本？', _summary(e), '采用远端') &&
+                        mounted) {
+                      await controller.resolve(c, e);
+                    }
+                  },
+            child: const Text('采用远端'),
+          ),
       ],
     ]);
   }
@@ -279,9 +297,12 @@ class _S3PageState extends ConsumerState<S3Page> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(s3ControllerProvider);
-    final paused = ref.watch(
-      syncControllerProvider.select((v) => v.authenticated),
-    );
+    final target = ref.watch(syncDestinationProvider);
+    final paused =
+        view.config != null &&
+        (target.lease.source != view.config!.source ||
+            target.phase == 'paused' ||
+            target.phase == 'unconfirmed');
     final enabled = loaded && !view.busy;
     final canSync = enabled && !paused;
     final reuse = _canReuse(view.config);
@@ -350,7 +371,12 @@ class _S3PageState extends ConsumerState<S3Page> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _card([
-                  if (paused) const Text('服务器账号已登录，S3 同步已暂停。仍可测试连接。'),
+                  if (paused) const Text('S3 同步已暂停，可测试连接或切换到此位置。'),
+                  if (!paused && view.config != null)
+                    TextButton(
+                      onPressed: enabled ? controller.pause : null,
+                      child: const Text('暂停同步'),
+                    ),
                   if (view.busy) const LinearProgressIndicator(),
                   Semantics(
                     liveRegion: true,
@@ -482,8 +508,8 @@ class _S3PageState extends ConsumerState<S3Page> {
                     child: const Text('测试连接'),
                   ),
                   FilledButton(
-                    onPressed: canSync ? () => _submit(true) : null,
-                    child: const Text('保存并同步'),
+                    onPressed: enabled ? () => _submit(true) : null,
+                    child: Text(paused && !dirty ? '切换到此位置' : '保存并同步'),
                   ),
                   if (error != null || view.message.isNotEmpty)
                     Text(error ?? view.message),

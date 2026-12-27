@@ -10,12 +10,14 @@ class SyncStoredSession {
     required this.workspaceId,
     required this.serverUrl,
     required this.email,
+    this.source,
   });
 
   final String token;
   final String workspaceId;
   final String serverUrl;
   final String email;
+  final String? source;
 }
 
 class SyncSessionStore {
@@ -47,6 +49,7 @@ class SyncSessionStore {
         workspaceId: workspaceId,
         serverUrl: serverUrl,
         email: email is String ? email : '',
+        source: decoded['source'] as String?,
       );
     } catch (_) {
       return null;
@@ -58,6 +61,7 @@ class SyncSessionStore {
     required String workspaceId,
     required String serverUrl,
     required String email,
+    String? source,
   }) {
     return _credentials.write(
       _key,
@@ -66,6 +70,7 @@ class SyncSessionStore {
         'workspaceId': workspaceId,
         'serverUrl': serverUrl,
         'email': email,
+        'source': ?source,
       }),
     );
   }

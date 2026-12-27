@@ -10,6 +10,7 @@ import '../features/settings/projects_page.dart';
 import '../features/settings/settings_options_pages.dart';
 import '../features/settings/sync_page.dart';
 import '../features/settings/s3_page.dart';
+import '../features/settings/webdav_page.dart';
 import '../features/tasks/completed_archive_page.dart';
 import '../features/tasks/task_page.dart';
 import '../features/calendar/external_calendars_page.dart';
@@ -50,6 +51,7 @@ final appRouter = GoRouter(
     ),
     _settingsRoute('/sync', const SyncPage()),
     _settingsRoute('/sync/s3', const S3Page()),
+    _settingsRoute('/sync/webdav', const WebDavPage()),
     _settingsRoute('/account', const SyncPage(accountOnly: true)),
     _settingsRoute('/backup', const BackupPage()),
     GoRoute(

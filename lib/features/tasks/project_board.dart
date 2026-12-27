@@ -410,7 +410,8 @@ class _ProjectBoardState extends ConsumerState<ProjectBoard> {
           pending: boardSync.pending,
           conflictId: boardSync.conflictId,
           error: sync.error,
-          onSync: () => ref.read(syncControllerProvider.notifier).syncNow(),
+          onSync: () =>
+              ref.read(syncControllerProvider.notifier).pullToRefresh(),
           onResolve: (useServer) {
             final conflictId = boardSync.conflictId;
             if (conflictId == null) return;

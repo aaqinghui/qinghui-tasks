@@ -255,7 +255,7 @@ func (s *Server) deviceAuthToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyRequestPrincipal(r, user, workspace, session.ID)
-	writeJSON(w, http.StatusOK, s.authResponse(user, workspace, rawToken, now))
+	s.writeAuthResponse(w, http.StatusOK, user, workspace, rawToken, now)
 }
 
 var errDeviceCodeConsumed = errors.New("device code already consumed")
