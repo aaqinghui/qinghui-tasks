@@ -3,6 +3,9 @@
 // backups out of SQLite. Imports are additive and run in one repository transaction.
 // Never writes credentials, API keys or synchronization session state.
 import 'dart:convert';
+import 'package:uuid/uuid.dart';
+import '../../domain/models/habit.dart';
+import '../repositories/habit_repository.dart';
 
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
@@ -11,6 +14,7 @@ import '../../domain/services/system_timezone.dart';
 import '../repositories/task_repository.dart';
 
 part 'backup_models.dart';
+part 'habit_backup.dart';
 
 /// Encodes and decodes the versioned personal backup format.
 class BackupService {
@@ -20,11 +24,27 @@ class BackupService {
   static const version = 1;
   static const maxBytes = 25 * 1024 * 1024;
   static const maxTasks = 100000;
-  static const _reservedBackupKeys = {'projectFolders', 'taskFilters'};
+  static const _reservedBackupKeys = {
+    'projectFolders',
+    'taskFilters',
+    'habitData',
+    'habitNotes',
+    'habitPreferences',
+    'format',
+    'version',
+  };
 
   final TaskRepository _repository;
 
-  String exportJson() {
+  String exportJson({
+    bool includeHabitNotes = false,
+    bool includeHabitPreferences = false,
+  }) {
+    final habits = HabitBackup.encode(
+      _repository.habits,
+      notes: includeHabitNotes,
+      preferences: includeHabitPreferences,
+    );
     final tasks = _repository.listAllForBackup();
     if (tasks.length > maxTasks) {
       throw const BackupException('任务数量超过备份支持范围');
@@ -36,7 +56,8 @@ class BackupService {
     final legacyFilters = extras['taskFilters'];
     final root = <String, Object?>{
       'format': format,
-      'version': version,
+      'version': habits.isEmpty ? version : 2,
+      ...habits,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'tasks': tasks.map(_taskToBackup).toList(growable: false),
       'categories': _repository
@@ -124,10 +145,19 @@ class BackupService {
     return encoded;
   }
 
-  BackupImportResult importJson(String raw, {bool save = true}) {
+  BackupImportResult importJson(
+    String raw, {
+    bool save = true,
+    bool restoreHabitPreferences = false,
+  }) {
     final decoded = decode(raw);
     if (!save) {
-      return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
+      return BackupImportResult(
+        imported: decoded.tasks.length,
+        skipped: 0,
+        importedHabits: decoded.habits.count - decoded.habits.duplicates,
+        skippedHabits: decoded.habits.duplicates,
+      );
     }
     return _repository.runInTransaction(() {
       _repository.saveBackupExtras(decoded.extras);
@@ -162,7 +192,18 @@ class BackupService {
           updatedAtMs: entry.updatedAt,
         );
       }
-      return _repository.importTasks(decoded.tasks);
+      final tasks = _repository.importTasks(decoded.tasks);
+      final (added, skipped, prefs) = decoded.habits.restore(
+        _repository.habits,
+        preferences: restoreHabitPreferences,
+      );
+      return BackupImportResult(
+        imported: tasks.imported,
+        skipped: tasks.skipped,
+        importedHabits: added,
+        skippedHabits: skipped,
+        habitSettings: prefs,
+      );
     });
   }
 
@@ -180,8 +221,16 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        decoded['version'] != version) {
+        ![version, 2].contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
+    }
+    if (decoded['version'] == 1 &&
+        [
+          'habitData',
+          'habitNotes',
+          'habitPreferences',
+        ].any(decoded.containsKey)) {
+      throw const BackupException('习惯备份版本不匹配');
     }
     final rawTasks = decoded['tasks'];
     if (rawTasks is! List) throw const BackupException('备份缺少任务数据');
@@ -203,6 +252,9 @@ class BackupService {
       );
     }
     return BackupDecodeResult(
+      habits: decoded['version'] == 2
+          ? HabitBackup.decode(decoded, _repository.habits)
+          : const HabitBackup([], 0),
       tasks: tasks,
       metadata: BackupMetadata(
         categories: _categoriesFromBackup(decoded['categories']),

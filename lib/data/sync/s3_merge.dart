@@ -182,6 +182,7 @@ class S3Baseline {
 List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
   try {
     final decoded = BackupService(repo).decode(legacy);
+    if (decoded.habits.rows.isNotEmpty) throw const S3Error('请从个人备份导入习惯');
     return snapshotRows(repo, legacy: decoded).entries.map((entry) {
       validatePayload(entry.key, entry.value);
       return S3Entity(entry.key, entry.value, {'legacy': 1});
