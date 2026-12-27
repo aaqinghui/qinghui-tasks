@@ -8,6 +8,16 @@ import (
 	"testing"
 )
 
+func TestHabitAndStatisticsCapabilities(t *testing.T) {
+	s, stop := newTestAPI(t)
+	defer stop()
+	p := planningCaller{t, s.Client(), s.URL, map[string]string{"X-Qinghui-Capabilities": taskTimeCapability}}
+	caps := arr(p.call("GET", "/v1/metadata", nil, 200), "capabilities")
+	if !reflect.DeepEqual(caps, []any{folderCapability, "habits-v1", "habit-journal-v1", "habit-preferences-v1", taskTimeCapability}) {
+		t.Fatalf("missing capability: %v", caps)
+	}
+}
+
 func TestHabitProtocol(t *testing.T) {
 	s, stop := newTestAPI(t)
 	defer stop()

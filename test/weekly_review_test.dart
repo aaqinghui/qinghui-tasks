@@ -3,6 +3,72 @@ import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/services/weekly_review.dart';
 
 void main() {
+  test('closing a whole series does not invent seven achievements', () {
+    final week = DateTime(2026, 12, 21);
+    final plan = WeeklyReviewProjector.build([
+      Task(
+        id: 'x',
+        title: '已关闭',
+        dueDate: week,
+        repeatKind: TaskRepeatKind.daily,
+        status: TaskStatus.completed,
+        completedAt: week,
+        createdAt: week,
+        updatedAt: week,
+        completedOccurrences: const {'2026-12-21'},
+        repeatConfig: const {
+          'instances': {
+            '2026-12-23': {'completed': false},
+          },
+        },
+      ),
+    ], weekStart: week);
+    expect(plan.groups.single.completed.map((i) => i.task.occurrenceDate), [
+      '2026-12-21',
+    ]);
+    expect(
+      plan.groups.single.unfinished.single.task.occurrenceDate,
+      '2026-12-23',
+    );
+  });
+  test('an explicit board reopen under an abandoned series stays visible', () {
+    final week = DateTime(2026, 12, 21);
+    final plan = WeeklyReviewProjector.build([
+      Task(
+        id: 'x',
+        title: '放弃后恢复',
+        dueDate: week,
+        repeatKind: TaskRepeatKind.daily,
+        status: TaskStatus.cancelled,
+        createdAt: week,
+        updatedAt: week,
+        repeatConfig: const {
+          'instances': {
+            '2026-12-24': {'kanbanStatus': ''},
+          },
+        },
+      ),
+    ], weekStart: week);
+    expect(plan.groups, isNotEmpty);
+    expect(
+      plan.groups.single.unfinished.single.task.occurrenceDate,
+      '2026-12-24',
+    );
+  });
+  test('a later-created task does not appear as an earlier week carryover', () {
+    final day = DateTime(2026, 12, 18), created = DateTime(2026, 12, 22);
+    final plan = WeeklyReviewProjector.build([
+      Task(
+        id: 'later',
+        title: '补录',
+        dueDate: day,
+        createdAt: created,
+        updatedAt: created,
+      ),
+    ], weekStart: day);
+    expect(plan.groups, isEmpty);
+  });
+
   test('groups weekly completed, overdue and next-week deadline tasks', () {
     final weekStart = DateTime(2026, 12, 14);
     final completed = Task(

@@ -2,7 +2,9 @@
 // single-flight service and HTTP writer fence. Never store keys in view state
 // or display a transport exception, which could include Authorization.
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../data/database/sync_ledger.dart';
 import '../data/sync/file_store.dart';
 import '../data/sync/webdav_config.dart';
@@ -356,6 +358,13 @@ abstract class FileSyncController<C extends FileLocation>
     if (_service.directoryMissing) return '连接成功，确认同步后将创建清辉目录';
     return '只读连接成功，可列举设备快照，尚未验证读写';
   });
+
+  void _afterMerge() {
+    if (!ref.mounted) return;
+    ref.read(taskControllerProvider.notifier).refresh();
+    ref.read(organizerControllerProvider.notifier).refresh();
+  }
+
   Future<void> save(
     C c,
     String a,
@@ -369,6 +378,7 @@ abstract class FileSyncController<C extends FileLocation>
         a,
         s,
         confirm: confirm,
+        onCommitted: _afterMerge,
         progress: (s) => _show(s, busy: true),
       );
       if (result == null) return '已取消，原配置未变';
@@ -383,7 +393,10 @@ abstract class FileSyncController<C extends FileLocation>
   Future<String> _transfer() async {
     _schedule.pause();
     _schedule.last = DateTime.now();
-    final result = await _service.sync(progress: (s) => _show(s, busy: true));
+    final result = await _service.sync(
+      onCommitted: _afterMerge,
+      progress: (s) => _show(s, busy: true),
+    );
     return _summary(result);
   }
 

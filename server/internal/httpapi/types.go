@@ -23,6 +23,8 @@ type tagInput struct {
 }
 
 type taskCreate struct {
+	unknownCompletion bool
+
 	ID             string           `json:"id"`
 	ParentID       *string          `json:"parentId"`
 	ProjectID      string           `json:"projectId"`
@@ -55,6 +57,8 @@ type taskCreate struct {
 }
 
 type taskPatch struct {
+	unknownCompletion bool
+
 	ParentID       *string           `json:"parentId"`
 	ProjectID      *string           `json:"projectId"`
 	ProjectName    *string           `json:"projectName"`

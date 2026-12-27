@@ -19,6 +19,7 @@ import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_definition.dart';
+import '../../domain/services/task_editor_merge.dart';
 import '../database/qh_database.dart';
 import 'habit_repository.dart';
 import '../database/sync_ledger.dart';
@@ -29,6 +30,7 @@ import '../sync/s3_wire.dart';
 
 part 'task_repository_agent_ledger.dart';
 part 'task_repository_backup_import.dart';
+part 'task_repository_review.dart';
 part 'task_repository_backup_metadata.dart';
 part 'task_repository_catalog_commands.dart';
 part 'task_repository_folder_sync.dart';
@@ -508,6 +510,15 @@ class TaskRepository {
   );
 
   List<Map<String, Object?>> pendingMutations() => _implPendingMutations();
+
+  /// The server checks every ancestor while applying a child upsert.
+  /// Keep links for trashed rows until their queued deletes are confirmed.
+  Map<String, String> taskParentLinks() => {
+    for (final row in _db.select(
+      'SELECT id,parent_id FROM tasks WHERE parent_id IS NOT NULL',
+    ))
+      row['id'] as String: row['parent_id'] as String,
+  };
 
   List<Map<String, Object?>> pendingProjectMutations() =>
       _implPendingProjectMutations();

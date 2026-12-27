@@ -4,8 +4,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
+
 import 'package:uuid/uuid.dart';
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
+
 import '../../platform/agent_credentials.dart';
 import '../database/qh_database.dart';
 import '../repositories/task_repository.dart';
@@ -160,7 +162,13 @@ _Frozen _freeze(
     }
     final blocked =
         result.conflicts > 0 &&
-        repo.readS3Conflicts(source).any((e) => e['quarantined'] == true);
+        repo.readS3Conflicts(source).any((raw) {
+          final conflict = S3Conflict.parse(raw as Json);
+          return conflict.quarantined ||
+              (conflict.key.$1 == 'task' &&
+                  conflict.local?.deleted == false &&
+                  conflict.others.any((e) => e.deleted));
+        });
     final changed =
         !blocked &&
         (own == null ||
@@ -348,6 +356,7 @@ abstract class FileSyncService<C extends FileLocation> {
     String secret, {
     required ConfirmS3Target confirm,
     void Function(String)? progress,
+    void Function()? onCommitted,
   }) async {
     return _exclusive(() async {
       final (a, s) = credentials(c, access, secret);
@@ -435,6 +444,7 @@ abstract class FileSyncService<C extends FileLocation> {
           ticket,
           revision,
           after.counts.choices,
+          onCommitted,
         );
 
         return await _withHabits(c, client, ticket, result);
@@ -829,7 +839,10 @@ abstract class FileSyncService<C extends FileLocation> {
     ledger.put(c.source, 'upload', null);
   }
 
-  Future<S3Result> sync({void Function(String)? progress}) {
+  Future<S3Result> sync({
+    void Function(String)? progress,
+    void Function()? onCommitted,
+  }) {
     final active = _active;
     if (active != null) return active;
     final run =
@@ -916,6 +929,7 @@ abstract class FileSyncService<C extends FileLocation> {
             ticket,
             null,
             null,
+            onCommitted,
           );
           return _withHabits(c, client, ticket, taskResult);
         }).whenComplete(() {
@@ -936,6 +950,7 @@ abstract class FileSyncService<C extends FileLocation> {
     SyncLease ticket,
     int? expectedRevision,
     Map<KeyId, String>? choices,
+    void Function()? onCommitted,
   ) async {
     progress?.call('正在合并本地修改…');
     final path = repo.s3Location;
@@ -969,6 +984,7 @@ abstract class FileSyncService<C extends FileLocation> {
             choices,
           );
     ledger.guard(ticket);
+    onCommitted?.call();
     final key = c.slotKey(_writer);
     final body = result.body;
     if (body != null) {

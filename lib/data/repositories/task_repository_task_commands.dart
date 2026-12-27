@@ -46,6 +46,9 @@ extension _TaskTaskCommands on TaskRepository {
       version: 1,
       dirty: true,
     );
+    if (!TaskRepeatKind.validRuleShape(task.repeatConfig)) {
+      throw const TaskValidationException('重复规则或单次提醒时间无效');
+    }
     _validateRelations(task);
     _database.transaction(() {
       _db.execute('''
@@ -75,6 +78,9 @@ extension _TaskTaskCommands on TaskRepository {
     final existing = findById(task.id);
     if (existing == null) {
       throw const TaskValidationException('任务已不存在');
+    }
+    if (existing.hasUnsupportedRule || task.hasUnsupportedRule) {
+      throw const TaskValidationException('重复规则暂不支持，请先同步修正版本或升级');
     }
     final title = task.title.trim();
     if (title.isEmpty) {
@@ -167,11 +173,12 @@ extension _TaskTaskCommands on TaskRepository {
   Task _implSetOccurrenceCompleted(
     String taskId,
     String occurrenceDate,
-    bool completed,
-  ) {
+    bool completed, {
+    Map<String, Object?> patch = const {},
+  }) {
     final task = _requireTask(taskId);
     if (!task.repeats) {
-      return setCompleted(taskId, completed);
+      throw const TaskValidationException('重复系列已变化，请重新打开');
     }
     final rawState = _occurrenceOverride(task, occurrenceDate);
     final stateHasCompleted = rawState.containsKey('completed');
@@ -183,7 +190,10 @@ extension _TaskTaskCommands on TaskRepository {
         : task.completed
         ? stateCompleted != false
         : stateHasCompleted;
-    if (!needsTableChange && !needsStateChange) return task;
+    if (!needsTableChange && !needsStateChange) {
+      if (patch.isEmpty) return task;
+      return _writeOccurrenceOverride(taskId, occurrenceDate, patch);
+    }
     return _database.transaction(() {
       if (completed) {
         _db.execute(
@@ -228,6 +238,13 @@ extension _TaskTaskCommands on TaskRepository {
       final current = rawCurrent is Map
           ? Map<String, dynamic>.from(jsonDecode(jsonEncode(rawCurrent)) as Map)
           : <String, dynamic>{};
+      for (final entry in patch.entries) {
+        if (entry.value == null) {
+          current.remove(entry.key);
+        } else {
+          current[entry.key] = entry.value;
+        }
+      }
       if (completed) {
         current.remove('completed');
         current.remove('completedTime');

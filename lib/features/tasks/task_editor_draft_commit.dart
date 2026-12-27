@@ -64,7 +64,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 item.name.toLowerCase() == value.toLowerCase(),
           )
           .firstOrNull;
-      if (tag == null) {
+      if (tag == null && !widget.fromReview) {
         tag = notifier.saveTag(projectId: _projectId, name: value);
         tags.add(tag);
       }
@@ -77,6 +77,10 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
 
   void _save() {
     final task = _task;
+    if (widget.reviewActive?.call() == false) {
+      _updateState(() => _error = '任务或工作区已变化，请重新打开');
+      return;
+    }
     if (widget.taskId != null && task == null) {
       _updateState(() => _error = '任务已移除，当前修改尚未保存');
       return;
@@ -211,6 +215,19 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
         completedAt: _completed ? task.completedAt ?? now : null,
         updatedAt: now,
       );
+      if (widget.fromReview) {
+        ref
+            .read(taskControllerProvider.notifier)
+            .saveReviewedTask(
+              opened,
+              draft,
+              repeatEdited: _repeatEdited(opened),
+              original: widget.reviewOriginal,
+            );
+        ref.read(organizerControllerProvider.notifier).refresh();
+        Navigator.of(context).pop(true);
+        return;
+      }
       final merged = mergeTaskEditorChanges(
         opened: opened,
         draft: draft,

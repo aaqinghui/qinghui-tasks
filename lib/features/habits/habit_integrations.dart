@@ -92,29 +92,38 @@ class HabitSection extends ConsumerWidget {
 }
 
 class HabitReview extends ConsumerWidget {
-  const HabitReview({super.key, required this.monday});
-  final DateTime monday;
+  const HabitReview({
+    super.key,
+    required this.first,
+    required this.end,
+    this.month = false,
+  });
+  final DateTime first, end;
+  final bool month;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final end = addCalendarDays(monday, 6);
     final rows = ref
-        .watch(habitRangeProvider((monday, end)))
+        .watch(habitRangeProvider((first, end)))
         .where(
           (p) =>
               p.habit.deleted == null &&
               p.habit.start.compareTo(isoDate(end)) <= 0 &&
               (p.habit.end == null ||
-                  p.habit.end!.compareTo(isoDate(monday)) >= 0),
+                  p.habit.end!.compareTo(isoDate(first)) >= 0),
         );
     if (rows.isEmpty) return const SizedBox.shrink();
-    final total = _total(rows.map((p) => p.stats(monday, end)));
+    final total = _total(rows.map((p) => p.stats(first, end)));
     return QhSectionCard(
+      margin: const EdgeInsets.only(bottom: QhSpacing.sm),
       children: [
         ListTile(
           title: const Text('习惯回顾'),
           subtitle: Text(_rates(total)),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => _page(context, HabitStatsPage(date: monday)),
+          onTap: () => _page(
+            context,
+            HabitStatsPage(date: first, initialPeriod: month ? 1 : 0),
+          ),
         ),
       ],
     );
@@ -133,7 +142,13 @@ HabitStats _total(Iterable<HabitStats> values) {
 }
 
 class HabitStatsPage extends ConsumerStatefulWidget {
-  const HabitStatsPage({super.key, required this.date, this.id});
+  const HabitStatsPage({
+    super.key,
+    required this.date,
+    this.id,
+    this.initialPeriod = 0,
+  });
+  final int initialPeriod;
   final DateTime date;
   final String? id;
   @override
@@ -141,7 +156,7 @@ class HabitStatsPage extends ConsumerStatefulWidget {
 }
 
 class _StatsPageState extends ConsumerState<HabitStatsPage> {
-  int period = 0;
+  late int period = widget.initialPeriod;
   late DateTime selected = widget.date;
   HabitReportQuery get query =>
       (selected: selected, period: period, owner: widget.id);

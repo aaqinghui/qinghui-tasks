@@ -45,4 +45,12 @@ func TestUnifiedRepository(t *testing.T) {
 	} else {
 		t.Log(string(out))
 	}
+	controller := exec.Command("flutter", "test", "--no-pub", "--reporter", "expanded", "test/integration/statistics_sync_smoke.dart")
+	controller.Dir = root
+	controller.Env = append(os.Environ(), "QH_TEST_SERVER="+server.URL)
+	if out, err := controller.CombinedOutput(); err != nil {
+		t.Fatalf("statistics controller: %v %s", err, out)
+	} else {
+		t.Log(string(out))
+	}
 }

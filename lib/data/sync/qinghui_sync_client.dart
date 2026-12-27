@@ -68,6 +68,7 @@ class QinghuiSyncClient {
     String? token,
     String? deviceId, {
     bool jsonBody = false,
+    bool taskTimes = false,
   }) => {
     HttpHeaders.acceptHeader: 'application/json',
     if (jsonBody) HttpHeaders.contentTypeHeader: 'application/json',
@@ -78,9 +79,11 @@ class QinghuiSyncClient {
       'X-Qinghui-User': identity.user,
       'X-Qinghui-Workspace': identity.workspace,
     },
-    'X-Qinghui-Capabilities': _bindings.containsKey(token)
-        ? 'project-folder-sync,sync-target-v1,final-purge-v1'
-        : 'project-folder-sync',
+    'X-Qinghui-Capabilities': [
+      'project-folder-sync',
+      if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
+      if (taskTimes) 'task-time-unknown-v1',
+    ].join(','),
   };
 
   static String normalizeServerUrl(String value) {
@@ -628,8 +631,20 @@ class QinghuiSyncClient {
     String? capability,
   }) async {
     try {
-      final headers = _headers(token, deviceId, jsonBody: true);
-      if (capability != null) headers['X-Qinghui-Capabilities'] = capability;
+      final headers = _headers(
+        token,
+        deviceId,
+        jsonBody: true,
+        taskTimes: uri.path.endsWith('/v1/sync/push'),
+      );
+      if (uri.path.endsWith('/v1/sync/pull')) {
+        headers['X-Qinghui-Capabilities'] =
+            "${headers['X-Qinghui-Capabilities']},task-repeat-quarantine-v1";
+      }
+      if (capability != null) {
+        headers['X-Qinghui-Capabilities'] =
+            "${headers['X-Qinghui-Capabilities']},$capability";
+      }
       final response = await _client
           .post(uri, headers: headers, body: jsonEncode(body))
           .timeout(const Duration(seconds: 25));
@@ -716,7 +731,15 @@ class QinghuiSyncClient {
   }) async {
     try {
       final response = await _client
-          .get(uri, headers: _headers(token, deviceId, jsonBody: false))
+          .get(
+            uri,
+            headers: _headers(
+              token,
+              deviceId,
+              jsonBody: false,
+              taskTimes: uri.path.endsWith('/v1/metadata'),
+            ),
+          )
           .timeout(const Duration(seconds: 25));
       final decoded = response.body.isEmpty
           ? <String, dynamic>{}
