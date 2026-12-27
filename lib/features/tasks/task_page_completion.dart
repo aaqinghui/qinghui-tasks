@@ -42,23 +42,10 @@ extension _TaskPageCompletion on _TaskPageState {
           !identical(ref.read(taskRepositoryProvider), repository)) {
         return false;
       }
-      final current = ref
-          .read(taskControllerProvider)
-          .tasks
-          .where((item) => item.id == saved.id)
-          .firstOrNull;
-      if (current == null || current.createdAt != saved.createdAt) return false;
-      final occurrence = task.occurrenceDate;
-      // A sibling completion updates the series version, not this occurrence.
-      // Check the existing occurrence guard so the undo still targets one date.
-      if (occurrence != null && saved.repeats) {
-        return current.completedOccurrences.contains(occurrence) &&
-            taskOccurrenceKeyFor(current, occurrence) ==
-                taskOccurrenceKeyFor(saved, occurrence);
-      }
-      return current.completed &&
-          current.updatedAt == saved.updatedAt &&
-          current.version == saved.version;
+      return repository.taskStillMatches(
+        saved,
+        occurrenceDate: task.occurrenceDate,
+      );
     }
 
     void showUndo() {
@@ -75,15 +62,18 @@ extension _TaskPageCompletion on _TaskPageState {
             ? null
             : () {
                 if (!undoTargetIsCurrent()) return;
-                _locateCompleted(task, key, originalScope);
+                _locateCompleted(task, key, originalScope, undoTargetIsCurrent);
               },
         undo: () {
+          ++_locateGeneration;
           if (!undoTargetIsCurrent()) {
             if (mounted) showQhMessage(messenger, '任务已更新，无法撤销');
             return;
           }
           try {
-            _setTaskCompleted(task, false);
+            ref
+                .read(taskControllerProvider.notifier)
+                .undoCompletion(saved, task.occurrenceDate);
             _forgetTransfer(key);
           } on Exception {
             showQhMessage(messenger, '撤销失败，请重试');
@@ -181,11 +171,25 @@ extension _TaskPageCompletion on _TaskPageState {
     });
   }
 
-  void _locateCompleted(Task task, String key, Object? scope) {
-    final mode = ref.read(appPreferencesProvider).completedMode;
-    if (_completionScope != scope ||
-        mode == CompletedDisplayMode.hide ||
-        !_transfers.containsKey(key)) {
+  void _locateCompleted(
+    Task task,
+    String key,
+    Object? scope,
+    bool Function() stillCurrent,
+  ) {
+    final generation = ++_locateGeneration;
+    final route = ModalRoute.of(context);
+    final transfer = _transfers[key];
+    bool active() =>
+        mounted &&
+        generation == _locateGeneration &&
+        (widget.drawerSearch || ref.read(mainTabProvider) == MainTab.tasks) &&
+        (route == null || route.isCurrent) &&
+        _completionScope == scope &&
+        identical(_transfers[key], transfer) &&
+        stillCurrent();
+    if (!active()) return;
+    if (!_completedKeys.contains(key) || transfer == null) {
       _openTask(task.copyWith(status: TaskStatus.completed));
       return;
     }
@@ -194,7 +198,7 @@ extension _TaskPageCompletion on _TaskPageState {
       _recent = key;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || _completionScope != scope) return;
+      if (!active()) return;
       final duration = Duration(
         milliseconds: MediaQuery.disableAnimationsOf(context)
             ? 0
@@ -216,8 +220,8 @@ extension _TaskPageCompletion on _TaskPageState {
         }
         await WidgetsBinding.instance.endOfFrame;
       }
-      if (!mounted || _completionScope != scope) return;
-      final target = _transfers[key]?.destination.currentContext;
+      if (!active() || !_completedKeys.contains(key)) return;
+      final target = transfer.destination.currentContext;
       if (target == null || !target.mounted) {
         _openTask(task.copyWith(status: TaskStatus.completed));
         return;

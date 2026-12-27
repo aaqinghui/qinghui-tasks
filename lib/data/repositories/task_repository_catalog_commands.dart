@@ -410,12 +410,23 @@ extension _TaskCatalogCommands on TaskRepository {
       'color': color,
       'deleted': false,
     };
-    final saved = saveOrganizerDocument(
-      kind: 'tag',
-      id: tagId,
-      data: data,
-      deleted: false,
-    );
+    final saved = _database.transaction(() {
+      final result = saveOrganizerDocument(
+        kind: 'tag',
+        id: tagId,
+        data: data,
+        deleted: false,
+      );
+      final oldName = existing?.data['name'];
+      if (existing != null &&
+          !existing.deleted &&
+          existing.data['projectId'] == projectId &&
+          oldName is String &&
+          oldName != normalized) {
+        _bindRenamedTag(projectId, tagId, oldName);
+      }
+      return result;
+    });
     return TaskTag(
       id: tagId,
       projectId: projectId,
@@ -423,6 +434,48 @@ extension _TaskCatalogCommands on TaskRepository {
       color: color,
       version: saved.version,
     );
+  }
+
+  // Old tasks can carry either a name or an ID. Bind only references owned
+  // by this project, including explicitly moved instances, before commit.
+  void _bindRenamedTag(String projectId, String tagId, String oldName) {
+    final normalized = oldName.toLowerCase();
+    List<String> bind(List<String> values) => values
+        .map((v) => v.toLowerCase() == normalized ? tagId : v)
+        .toSet()
+        .toList();
+    bool needsId(Iterable<String> values) =>
+        values.any((v) => v != tagId && v.toLowerCase() == normalized);
+    for (final task in listActive()) {
+      final root = task.projectId == projectId && needsId(task.labels);
+      final raw = task.repeatConfig['instances'];
+      Map<String, dynamic>? edits;
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          final instance = entry.value;
+          if (instance is! Map ||
+              (instance['projectId'] ?? task.projectId) != projectId) {
+            continue;
+          }
+          final values = instance['tagIds'] ?? instance['tagNames'];
+          if (values is! List || !needsId(values.whereType<String>())) continue;
+          final updated = Map<String, dynamic>.from(instance)
+            ..remove('tagNames');
+          updated['tagIds'] = bind(values.whereType<String>().toList());
+          (edits ??= Map<String, dynamic>.from(raw))[entry.key as String] =
+              updated;
+        }
+      }
+      if (!root && edits == null) continue;
+      _saveTask(
+        task.copyWith(
+          labels: root ? bind(task.labels) : task.labels,
+          repeatConfig: edits == null
+              ? task.repeatConfig
+              : {...task.repeatConfig, 'instances': edits},
+        ),
+      );
+    }
   }
 
   TaskTag _implDeleteTag(String id) {

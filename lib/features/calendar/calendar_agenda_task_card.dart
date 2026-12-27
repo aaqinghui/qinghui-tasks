@@ -74,6 +74,8 @@ class _CalendarAgendaList extends ConsumerStatefulWidget {
 
 class _CalendarAgendaListState extends ConsumerState<_CalendarAgendaList>
     with _CalendarCompletion<_CalendarAgendaList> {
+  @override
+  List<Task> get _calendarRows => widget.tasks;
   late bool _completedExpanded;
 
   @override

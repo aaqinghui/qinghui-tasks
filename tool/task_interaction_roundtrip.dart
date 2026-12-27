@@ -26,7 +26,14 @@ Future<void> checkInteractionRoundTrip(
     ),
   );
   final task = a.createTask(
-    TaskDraft(title: '清单交互往返', priority: TaskPriority.high, labels: [tag.name]),
+    TaskDraft(title: '清单交互往返', priority: TaskPriority.high, labels: [tag.id]),
+  );
+  final legacy = a.createTask(
+    TaskDraft(
+      title: '旧名称标签样本',
+      labels: [tag.name],
+      priority: TaskPriority.high,
+    ),
   );
   a.moveTaskToColumn(task.id, 'doing', projectId: 'inbox');
   await syncA();
@@ -39,13 +46,46 @@ Future<void> checkInteractionRoundTrip(
   if (other?.projectId != 'inbox' ||
       other?.kanbanColumnId != 'doing' ||
       other?.priority != TaskPriority.high ||
-      !other!.labels.contains(tag.name) ||
+      !other!.labels.contains(tag.id) ||
       !b.listTags().any((t) => t.id == tag.id && t.color == tag.color) ||
       criteria.tagId != tag.id ||
       criteria.dateScope != TaskFilterDateScope.noDate ||
       criteria.priority != 'high' ||
       !criteria.includeCompleted) {
     throw StateError('The receiving list lost the column, tag or filter');
+  }
+  // Retain the filter during the backup. Both legacy names and IDs must
+  // survive a rename from the other replica and a later restore.
+  b.saveTag(id: tag.id, projectId: 'inbox', name: '已校对', color: tag.color);
+  await syncB();
+  await syncA();
+  for (final repo in [a, b]) {
+    if (!repo.listTags().any((t) => t.id == tag.id && t.name == '已校对') ||
+        !repo.findById(task.id)!.labels.contains(tag.id) ||
+        !repo.findById(legacy.id)!.labels.contains(tag.id)) {
+      throw StateError(
+        'Tag rename detached a task on replica ${repo == a ? 'A' : 'B'}',
+      );
+    }
+  }
+  final backup = QhDatabase.inMemory();
+  try {
+    final copy = TaskRepository(backup);
+    BackupService(copy).importJson(BackupService(b).exportJson());
+    copy.saveTag(id: tag.id, projectId: 'inbox', name: '再次改名');
+    final restoredFilter = copy.listSavedFilters().singleWhere(
+      (f) => f.name == filter.name,
+    );
+    final linked = copy.listActive().where(
+      (t) => t.labels.contains(restoredFilter.criteria.tagId),
+    );
+    if (restoredFilter.criteria.tagId != tag.id ||
+        !linked.any((t) => t.title == task.title) ||
+        !linked.any((t) => t.title == legacy.title)) {
+      throw StateError('Filter lost its tasks after restore and rename');
+    }
+  } finally {
+    backup.close();
   }
   b.moveTaskToColumn(task.id, 'completed', projectId: 'inbox');
   b.saveSavedFilter(
@@ -83,7 +123,7 @@ Future<void> checkInteractionRoundTrip(
     final row = restored.listActive().singleWhere((t) => t.title == task.title);
     if (row.projectId != 'inbox' ||
         row.kanbanColumnId != 'long_term' ||
-        !row.labels.contains(tag.name) ||
+        !row.labels.contains(tag.id) ||
         !restored.listSavedFilters().any(
           (f) => f.name == '已核对' && f.criteria.includeCompleted,
         )) {

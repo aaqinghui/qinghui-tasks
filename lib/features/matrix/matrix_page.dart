@@ -101,12 +101,14 @@ class _MatrixPageState extends ConsumerState<MatrixPage> {
     }
     if (_tagId != '全部') {
       final selected = tags.where((tag) => tag.id == _tagId).firstOrNull;
+      if (selected == null || selected.projectId != task.projectId) {
+        return false;
+      }
       final matches =
           task.labels.contains(_tagId) ||
-          (selected != null &&
-              task.labels.any(
-                (label) => label.toLowerCase() == selected.name.toLowerCase(),
-              ));
+          (task.labels.any(
+            (label) => label.toLowerCase() == selected.name.toLowerCase(),
+          ));
       if (!matches) return false;
     }
     return true;

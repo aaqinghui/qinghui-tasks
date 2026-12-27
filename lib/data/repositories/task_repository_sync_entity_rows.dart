@@ -127,17 +127,27 @@ extension _TaskSyncEntityRows on TaskRepository {
         entity.containsKey('tagNames') || entity.containsKey('tagIds');
     if (!hasTagData) {
       labels.addAll(existing?.labels ?? const <String>[]);
-    } else if (rawTags is List) {
-      labels.addAll(rawTags.whereType<String>());
-    } else if (entity['tagIds'] is List) {
-      final tagsById = {
-        for (final tag in listTags(projectId: projectId)) tag.id: tag.name,
-      };
-      labels.addAll(
-        (entity['tagIds'] as List).whereType<String>().map(
-          (id) => tagsById[id] ?? id,
-        ),
-      );
+    } else {
+      final ids = entity['tagIds'];
+      // HTTP supplies parallel lists. Names are presentation data when the
+      // stable ID exists, but name-only legacy responses remain readable.
+      if (ids is List && ids.isNotEmpty) {
+        for (var i = 0; i < ids.length; i++) {
+          final id = ids[i];
+          if (id is String && id.isNotEmpty) {
+            labels.add(id);
+          } else if (rawTags is List &&
+              i < rawTags.length &&
+              rawTags[i] is String) {
+            labels.add(rawTags[i] as String);
+          }
+        }
+        if (rawTags is List && rawTags.length > ids.length) {
+          labels.addAll(rawTags.skip(ids.length).whereType<String>());
+        }
+      } else if (rawTags is List) {
+        labels.addAll(rawTags.whereType<String>());
+      }
     }
     final reminders = <TaskReminder>[];
     final reusableReminderIds = <String, List<String>>{};

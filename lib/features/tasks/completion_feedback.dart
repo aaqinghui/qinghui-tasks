@@ -21,6 +21,11 @@ class CompletionSurface extends StatefulWidget {
   State<CompletionSurface> createState() => _CompletionSurfaceState();
 }
 
+/// Notifications outlive inner date/agenda pages but never the tab host.
+BuildContext completionHost(BuildContext context) =>
+    context.findAncestorStateOfType<_CompletionSurfaceState>()?.context ??
+    context;
+
 void showCompletion(
   BuildContext context,
   String message, {
@@ -41,6 +46,8 @@ void showCompletion(
     );
     return;
   }
+  // An earlier action (for example a sort) may still have an undo button.
+  ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
   host.show(message, duration, undo, view);
 }
 
@@ -70,6 +77,7 @@ class _CompletionSurfaceState extends State<CompletionSurface> {
           undo();
         },
         view: view,
+        close: MediaQuery.accessibleNavigationOf(context) ? clear : null,
       ),
     );
     if (!MediaQuery.accessibleNavigationOf(context)) {
@@ -121,11 +129,13 @@ class TaskCompletionNotice extends StatelessWidget {
     required this.message,
     required this.duration,
     required this.undo,
+    this.close,
     this.view,
   });
   final String message;
   final Duration duration;
   final VoidCallback undo;
+  final VoidCallback? close;
   final VoidCallback? view;
   @override
   Widget build(BuildContext context) {
@@ -135,6 +145,12 @@ class TaskCompletionNotice extends StatelessWidget {
       children: [
         if (view != null) TextButton(onPressed: view, child: const Text('查看')),
         TextButton(onPressed: undo, child: const Text('撤销')),
+        if (close != null)
+          IconButton(
+            onPressed: close,
+            tooltip: '关闭',
+            icon: const Icon(Icons.close),
+          ),
       ],
     );
     final text = Text(
@@ -144,10 +160,12 @@ class TaskCompletionNotice extends StatelessWidget {
       style: Theme.of(context).textTheme.bodyMedium,
     );
     final large =
+        close != null ||
         MediaQuery.textScalerOf(context).scale(16) >= 22 ||
         MediaQuery.sizeOf(context).width < 350;
     return Semantics(
       liveRegion: true,
+      onDismiss: close,
       child: TweenAnimationBuilder<double>(
         duration: Duration(
           milliseconds: MediaQuery.disableAnimationsOf(context)

@@ -142,7 +142,10 @@ void main() {
     expect(created.dueDate, dateOnly(DateTime.now()));
     expect(created.dueTimeMinutes, 15 * 60);
     expect(created.priority.name, 'high');
-    expect(created.labels, contains('工作'));
+    final work = repository
+        .listTags(projectId: created.projectId)
+        .singleWhere((tag) => tag.name == '工作');
+    expect(created.labels, [work.id]);
   });
 
   testWidgets('toggles lunar calendar display settings in preferences', (

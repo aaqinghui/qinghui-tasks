@@ -80,41 +80,65 @@ extension _TaskPageSections on _TaskPageState {
       int? count,
       bool reorderable = false,
       bool headerInCard = true,
+      bool completionGroup = false,
+      bool keepEmpty = false,
     }) {
-      (slots[slot] ??= []).add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: QhSpacing.xs),
-          child: TaskGroupSection(
-            transfers: _transfers,
-            recent: _recent,
-            completedHeader: title == '已完成' ? _completedHeader : null,
-            title: title,
-            dotColor: dotColor,
-            tasks: tasks,
-            emptyText: emptyText,
-            actionLabel: actionLabel,
-            onAction: onAction,
-            expanded: completedExpanded,
-            onToggleExpanded: onToggleCompleted,
-            count: count,
-            headerInCard: headerInCard,
-            store: store,
-            organizer: organizer,
-            today: today,
-            groupDate: groupDate,
-            tagNames: tagNames,
-            onOpen: _openTask,
-            onToggle: (task) => _toggleTask(task, open),
-            completingKeys: _completionHolds.keys.toSet(),
-            onLongPress: _showTaskActions,
-            onSkipTask: _skipOccurrenceFromRow,
-            selecting: selecting,
-            selectedKeys: selectedKeys,
-            onToggleSelection: onToggleSelection,
-            onReorder: reorderable ? onReorder : null,
-            onMoveRelative: reorderable ? onMoveRelative : null,
-          ),
+      // When the last visible row leaves, the section chrome or empty state
+      // changes height too. Use the last transfer's clock for those pixels.
+      Animation<double>? leaving;
+      if (!completionGroup && tasks.isNotEmpty && _transfers.isNotEmpty) {
+        for (final task in tasks) {
+          final move = _transfers[_taskKey(task)];
+          if (move == null || !move.moving) {
+            leaving = null;
+            break;
+          }
+          if (leaving == null || move.progress.value < leaving.value) {
+            leaving = move.progress;
+          }
+        }
+      }
+      final section = Padding(
+        padding: const EdgeInsets.only(bottom: QhSpacing.xs),
+        child: TaskGroupSection(
+          transfers: _transfers,
+          recent: _recent,
+          completedHeader: completionGroup ? _completedHeader : null,
+          incomingEmpty: keepEmpty ? leaving : null,
+          title: title,
+          dotColor: dotColor,
+          tasks: tasks,
+          emptyText: emptyText,
+          actionLabel: actionLabel,
+          onAction: onAction,
+          expanded: completedExpanded,
+          onToggleExpanded: onToggleCompleted,
+          count: count,
+          headerInCard: headerInCard,
+          store: store,
+          organizer: organizer,
+          today: today,
+          groupDate: groupDate,
+          tagNames: tagNames,
+          onOpen: _openTask,
+          onToggle: (task) => _toggleTask(task, open),
+          completingKeys: _completionHolds.keys.toSet(),
+          onLongPress: _showTaskActions,
+          onSkipTask: _skipOccurrenceFromRow,
+          selecting: selecting,
+          selectedKeys: selectedKeys,
+          onToggleSelection: onToggleSelection,
+          onReorder: reorderable ? onReorder : null,
+          onMoveRelative: reorderable ? onMoveRelative : null,
         ),
+      );
+      (slots[slot] ??= []).add(
+        leaving == null || keepEmpty
+            ? section
+            : SizeTransition(
+                sizeFactor: ReverseAnimation(leaving),
+                child: section,
+              ),
       );
     }
 
@@ -203,6 +227,7 @@ extension _TaskPageSections on _TaskPageState {
               tasks: currentOpen,
               dotColor: palette.primary,
               groupDate: isoDate(today),
+              keepEmpty: true,
               emptyText: '这一天没有安排',
             );
           }
@@ -276,6 +301,7 @@ extension _TaskPageSections on _TaskPageState {
             );
             addGroup(
               slot: manualSlot,
+              keepEmpty: true,
               title: _workspaceSectionTitle(
                 location,
                 store,
@@ -329,6 +355,7 @@ extension _TaskPageSections on _TaskPageState {
             };
       addGroup(
         slot: completedSlot,
+        completionGroup: true,
         title: '已完成',
         tasks: completedExpanded ? completed : const [],
         count: completed.length,

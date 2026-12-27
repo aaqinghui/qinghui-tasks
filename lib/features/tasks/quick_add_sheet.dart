@@ -603,7 +603,14 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectivePriority != TaskPriority.none,
                           ),
                         ),
-                        QhMenuButton<String>(
+                        _QuickChoices(
+                          label: '标签',
+                          choices: {
+                            for (final tag in projectTags)
+                              tag.name: '#${tag.name}',
+                          },
+                          isSelected: (name) => effectiveLabels.contains(name),
+                          more: ('__new__', '＋ 新建标签'),
                           tooltip: '标签',
                           onSelected: (value) {
                             if (value == '__new__') {
@@ -644,7 +651,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             active: effectiveLabels.isNotEmpty,
                           ),
                         ),
-                        QhMenuButton<String>(
+                        _QuickChoices(
+                          label: '清单',
+                          choices: {
+                            for (final item in store.projects)
+                              item.id: item.name,
+                          },
+                          isSelected: (id) => id == project.id,
                           tooltip: '清单，${project.name}',
                           onSelected: (value) => setState(() {
                             _projectId = value;
@@ -684,7 +697,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           active: _checklist.isNotEmpty,
                           onTap: _openChecklistSheet,
                         ),
-                        QhMenuButton<String>(
+                        _QuickChoices(
+                          label: '分类',
+                          choices: {
+                            for (final c in store.categories) c.id: c.name,
+                          },
+                          isSelected: (id) => id == categoryId,
+                          more: ('__details__', '详细设置'),
                           tooltip: '更多操作',
                           onSelected: (value) {
                             if (value == '__details__') {

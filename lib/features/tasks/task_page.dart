@@ -28,7 +28,6 @@ import '../../domain/services/local_date.dart';
 import '../../domain/services/manual_sort.dart';
 import '../../domain/services/recurrence.dart';
 import '../../domain/services/task_day_logic.dart';
-import '../../domain/services/task_definition.dart';
 import '../../domain/services/task_filter.dart';
 import '../../domain/services/task_ordering.dart';
 import '../templates/list_templates_page.dart';
@@ -114,8 +113,11 @@ class _TaskPageState extends ConsumerState<TaskPage>
   final _viewport = GlobalKey();
   final _taskScroll = ScrollController();
   String? _recent;
+  int _locateGeneration = 0;
+  Set<String> _completedKeys = const {};
 
   void _clearTransfers() {
+    _locateGeneration++;
     _recent = null;
     for (final transfer in _transfers.values) {
       transfer.dispose();
@@ -155,6 +157,9 @@ class _TaskPageState extends ConsumerState<TaskPage>
   @override
   Widget build(BuildContext context) {
     if (!widget.drawerSearch) {
+      ref.listen(mainTabProvider, (_, next) {
+        if (next != MainTab.tasks) _locateGeneration++;
+      });
       ref.listen(searchCloseRequestProvider, (_, _) {
         if (_searchOpen) _closeSearch();
       });
@@ -375,6 +380,9 @@ class _TaskPageState extends ConsumerState<TaskPage>
     final showCompleted = _searchOpen && _hasSearchFilters
         ? _searchCriteria.includeCompleted
         : preferences.completedMode != CompletedDisplayMode.hide;
+    _completedKeys = showCompleted && _transfers.isNotEmpty
+        ? completed.map(_taskKey).toSet()
+        : const {};
     final completedExpanded =
         (_searchOpen && _searchCriteria.includeCompleted) ||
         preferences.completedMode == CompletedDisplayMode.show ||

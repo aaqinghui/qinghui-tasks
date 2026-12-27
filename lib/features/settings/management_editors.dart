@@ -371,6 +371,9 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
                   tag.projectId == _projectId),
         )
         .toList(growable: false);
+    final projectsById = {for (final p in widget.projects) p.id: p};
+    final categoriesById = {for (final c in widget.categories) c.id: c};
+    final tagsById = {for (final t in availableTags) t.id: t};
     final palette = QhPalette.of(context);
     return SizedBox(
       key: const ValueKey('saved-filter-sheet'),
@@ -435,13 +438,9 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
                         label: '清单',
                         value: _projectId,
                         active: _projectId != TaskFilterCriteria.all,
-                        leading: (id) => id == TaskFilterCriteria.all
+                        leading: (id) => projectsById[id] == null
                             ? null
-                            : qhColorDot(
-                                availableProjects
-                                    .firstWhere((p) => p.id == id)
-                                    .color,
-                              ),
+                            : qhColorDot(projectsById[id]!.color),
                         choices: {
                           TaskFilterCriteria.all: '全部清单',
                           for (final p in availableProjects) p.id: p.name,
@@ -466,16 +465,22 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
                         value: _categoryId,
                         active: _categoryId != TaskFilterCriteria.all,
                         leading: (id) {
-                          final category = widget.categories
-                              .where((c) => c.id == id)
-                              .firstOrNull;
+                          final category = categoriesById[id];
                           if (category == null) return null;
                           return Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               qhColorDot(category.color),
                               const SizedBox(width: QhSpacing.xxs),
-                              Text(category.icon),
+                              SizedBox(
+                                width: QhControl.settingsIconTile,
+                                child: Text(
+                                  category.icon,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  semanticsLabel: category.icon,
+                                ),
+                              ),
                             ],
                           );
                         },
@@ -489,17 +494,15 @@ class _FilterEditorDialogState extends ConsumerState<_FilterEditorDialog> {
                       const SizedBox(height: QhSpacing.xs),
                       QhChoiceField(
                         label: '标签',
-                        active: availableTags.any((t) => t.id == _tagId),
-                        leading: (id) => id == TaskFilterCriteria.all
+                        active: _tagId != TaskFilterCriteria.all,
+                        leading: (id) => tagsById[id] == null
                             ? null
-                            : qhColorDot(
-                                availableTags
-                                    .firstWhere((t) => t.id == id)
-                                    .color,
-                              ),
-                        value: availableTags.any((t) => t.id == _tagId)
-                            ? _tagId
-                            : TaskFilterCriteria.all,
+                            : qhColorDot(tagsById[id]!.color),
+                        subtitle: (id) => _projectId == TaskFilterCriteria.all
+                            ? projectsById[tagsById[id]?.projectId]?.name
+                            : null,
+                        value: _tagId,
+                        missingLabel: '标签已删除',
                         choices: {
                           TaskFilterCriteria.all: '全部标签',
                           for (final t in availableTags) t.id: '#${t.name}',

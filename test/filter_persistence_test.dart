@@ -87,7 +87,10 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('已筛选，出行计划')), findsOneWidget);
     await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(MenuItemButton, '出行计划'), findsOneWidget);
+    expect(
+      find.widgetWithText(PopupMenuItem<VoidCallback>, '出行计划'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('筛选'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('重置'));
@@ -127,8 +130,14 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('已筛选，今天')), findsOneWidget);
     await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(MenuItemButton, '今天'), findsOneWidget);
-    expect(find.widgetWithText(MenuItemButton, '无日期'), findsNothing);
+    expect(
+      find.widgetWithText(PopupMenuItem<VoidCallback>, '今天'),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(PopupMenuItem<VoidCallback>, '无日期'),
+      findsNothing,
+    );
     await tester.tap(find.text('编辑筛选器'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '无日期'));

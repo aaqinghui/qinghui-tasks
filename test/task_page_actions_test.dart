@@ -57,12 +57,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
-      final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor).first);
-      final items = menu.menuChildren;
-      expect(items.first, isA<MenuItemButton>());
-      expect(items.last, isA<MenuItemButton>());
+      final trigger = find.byType(PopupMenuButton<VoidCallback>).first;
+      final menu = tester.widget<PopupMenuButton<VoidCallback>>(trigger);
       expect(
-        items.whereType<Divider>(),
+        menu.popUpAnimationStyle?.duration,
+        const Duration(milliseconds: 140),
+      );
+      final items = menu.itemBuilder(tester.element(trigger));
+      expect(items.first, isA<PopupMenuItem<VoidCallback>>());
+      expect(items.last, isA<PopupMenuItem<VoidCallback>>());
+      expect(
+        items.whereType<PopupMenuDivider>(),
         hasLength(location.view == TaskView.upcoming ? 1 : 2),
       );
       await tester.tapAt(const Offset(10, 900));

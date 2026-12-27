@@ -331,6 +331,9 @@ Future<T?> showChoiceSheet<T extends Object>(
   required T selected,
   required Map<T, String> choices,
   Widget? Function(T)? leading,
+  String? Function(T)? subtitle,
+  bool Function(T)? isSelected,
+  Widget? extraAction,
 }) {
   FocusScope.of(context).unfocus();
   var query = '';
@@ -342,7 +345,12 @@ Future<T?> showChoiceSheet<T extends Object>(
     builder: (context) => StatefulBuilder(
       builder: (context, refresh) {
         final matches = choices.entries
-            .where((e) => e.value.toLowerCase().contains(query))
+            .where(
+              (e) =>
+                  e.value.toLowerCase().contains(query) ||
+                  (subtitle?.call(e.key)?.toLowerCase().contains(query) ??
+                      false),
+            )
             .toList();
         return Padding(
           padding: EdgeInsets.only(
@@ -385,13 +393,21 @@ Future<T?> showChoiceSheet<T extends Object>(
                               refresh(() => query = value.trim().toLowerCase()),
                         ),
                       ),
+                    ?extraAction,
                     if (matches.isEmpty) const ListTile(title: Text('没有匹配结果')),
                     for (final entry in matches)
                       ListTile(
                         leading: leading?.call(entry.key),
                         title: Text(entry.value),
-                        selected: entry.key == selected,
-                        trailing: entry.key == selected
+                        subtitle: subtitle?.call(entry.key) == null
+                            ? null
+                            : Text(subtitle!(entry.key)!),
+                        selected:
+                            isSelected?.call(entry.key) ??
+                            entry.key == selected,
+                        trailing:
+                            (isSelected?.call(entry.key) ??
+                                entry.key == selected)
                             ? const Icon(Symbols.check_rounded)
                             : null,
                         onTap: () => Navigator.pop(context, entry.key),
@@ -417,6 +433,8 @@ class QhChoiceField<T extends Object> extends StatelessWidget {
     required this.choices,
     required this.onChanged,
     this.shortMenu = false,
+    this.subtitle,
+    this.missingLabel = '未选择',
     this.leading,
     this.active = false,
   });
@@ -427,6 +445,8 @@ class QhChoiceField<T extends Object> extends StatelessWidget {
   final Widget? Function(T)? leading;
   final bool active;
   final bool shortMenu;
+  final String? Function(T)? subtitle;
+  final String missingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -446,7 +466,9 @@ class QhChoiceField<T extends Object> extends StatelessWidget {
           if (mark != null) ...[mark, const SizedBox(width: QhSpacing.xs)],
           Expanded(
             child: Text(
-              choices[value] ?? '未选择',
+              choices[value] == null
+                  ? missingLabel
+                  : [choices[value]!, ?subtitle?.call(value)].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: active
@@ -491,6 +513,7 @@ class QhChoiceField<T extends Object> extends StatelessWidget {
             selected: value,
             choices: choices,
             leading: leading,
+            subtitle: subtitle,
           );
           if (context.mounted && result != null && result != value) {
             onChanged!(result);

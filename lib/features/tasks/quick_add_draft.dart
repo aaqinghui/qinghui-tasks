@@ -25,9 +25,7 @@ extension _QuickAddDraft on _QuickAddSheetState {
         tag = notifier.saveTag(projectId: projectId, name: value);
         tags.add(tag);
       }
-      if (!result.any((item) => item.toLowerCase() == value.toLowerCase())) {
-        result.add(value);
-      }
+      if (!result.contains(tag.id)) result.add(tag.id);
     }
     return result;
   }

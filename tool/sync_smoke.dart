@@ -323,7 +323,7 @@ Future<void> main(List<String> args) async {
         .where((tag) => tag.name == '本周')
         .toList(growable: false);
     if (localTagsOnB.length != 1 ||
-        !deviceB.findById(tagged.id)!.labels.contains('本周')) {
+        !deviceB.findById(tagged.id)!.labels.contains(localTag.id)) {
       throw StateError('Device B duplicated or lost the synchronized tag');
     }
     final folder = deviceA.saveProjectFolder(name: '跨端文件夹');

@@ -12,6 +12,7 @@ import '../features/settings/sync_page.dart';
 import '../features/settings/s3_page.dart';
 import '../features/tasks/completed_archive_page.dart';
 import '../features/tasks/task_page.dart';
+import '../features/tasks/completion_feedback.dart';
 import '../features/calendar/external_calendars_page.dart';
 import '../features/review/weekly_review_page.dart';
 import '../features/planning/day_plan_page.dart';
@@ -27,7 +28,14 @@ final appRouter = GoRouter(
     GoRoute(path: '/', builder: (context, state) => const AppShell()),
     _settingsRoute(
       '/search',
-      const Scaffold(body: SafeArea(child: TaskPage(drawerSearch: true))),
+      const Scaffold(
+        body: SafeArea(
+          child: CompletionSurface(
+            active: true,
+            child: TaskPage(drawerSearch: true),
+          ),
+        ),
+      ),
     ),
     _settingsRoute('/trash', const TrashPage()),
     _settingsRoute('/settings/recently-deleted', const TrashOptionsPage()),

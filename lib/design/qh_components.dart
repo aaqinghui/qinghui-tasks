@@ -89,9 +89,21 @@ class QhPageHeader extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   title,
-                                  maxLines: 1,
+                                  maxLines:
+                                      MediaQuery.textScalerOf(
+                                            context,
+                                          ).scale(16) >=
+                                          24
+                                      ? 2
+                                      : 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: textTheme.headlineMedium,
+                                  style:
+                                      MediaQuery.textScalerOf(
+                                            context,
+                                          ).scale(16) >=
+                                          24
+                                      ? textTheme.titleMedium
+                                      : textTheme.headlineMedium,
                                 ),
                               ),
                               const SizedBox(width: QhSpacing.xs),

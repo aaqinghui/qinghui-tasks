@@ -125,7 +125,7 @@ class BackupService {
   }
 
   BackupImportResult importJson(String raw, {bool save = true}) {
-    final decoded = decode(raw);
+    final decoded = decode(raw, preserveTagIds: true);
     if (!save) {
       return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
     }
@@ -166,7 +166,9 @@ class BackupService {
     });
   }
 
-  BackupDecodeResult decode(String raw) {
+  // A readable legacy preview may resolve IDs to names. Import must keep
+  // the IDs shared by restored filters, tag metadata and task relations.
+  BackupDecodeResult decode(String raw, {bool preserveTagIds = false}) {
     final bytes = utf8.encode(raw);
     if (bytes.isEmpty) throw const BackupException('备份文件为空');
     if (bytes.length > maxBytes) {
@@ -199,7 +201,10 @@ class BackupService {
         throw BackupException('第 ${index + 1} 条任务格式错误');
       }
       tasks.add(
-        _taskFromBackup(Map<String, dynamic>.from(value), tagNames: tagNames),
+        _taskFromBackup(
+          Map<String, dynamic>.from(value),
+          tagNames: preserveTagIds ? const {} : tagNames,
+        ),
       );
     }
     return BackupDecodeResult(

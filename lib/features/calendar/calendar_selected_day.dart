@@ -38,6 +38,8 @@ class _CalendarSelectedDayPanel extends ConsumerStatefulWidget {
 class _CalendarSelectedDayPanelState
     extends ConsumerState<_CalendarSelectedDayPanel>
     with _CalendarCompletion<_CalendarSelectedDayPanel> {
+  @override
+  List<Task> get _calendarRows => widget.tasks;
   late bool _completedExpanded;
 
   @override

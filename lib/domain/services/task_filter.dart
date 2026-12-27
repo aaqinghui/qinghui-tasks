@@ -13,6 +13,7 @@ abstract final class TaskFilterProjector {
     TaskFilterCriteria criteria, {
     required DateTime today,
     Map<String, String> tagNames = const {},
+    Map<String, String>? tagProjects,
     bool includeCancelled = false,
   }) {
     final day = dateOnly(today);
@@ -35,7 +36,12 @@ abstract final class TaskFilterProjector {
     return [
       for (final task in candidates)
         if (_includeTask(task, criteria, includeCancelled) &&
-            _matchesFields(task, criteria, tagNames: tagNames))
+            _matchesFields(
+              task,
+              criteria,
+              tagNames: tagNames,
+              tagProjects: tagProjects,
+            ))
           task,
     ];
   }
@@ -77,6 +83,7 @@ abstract final class TaskFilterProjector {
     Task task,
     TaskFilterCriteria criteria, {
     required Map<String, String> tagNames,
+    required Map<String, String>? tagProjects,
   }) {
     if (criteria.projectId != TaskFilterCriteria.all &&
         task.projectId != criteria.projectId) {
@@ -91,6 +98,11 @@ abstract final class TaskFilterProjector {
       return false;
     }
     if (criteria.tagId != TaskFilterCriteria.all) {
+      // The projected instance, not the series, owns a legacy label.
+      if (tagProjects != null &&
+          tagProjects[criteria.tagId] != task.projectId) {
+        return false;
+      }
       final tagName = tagNames[criteria.tagId];
       final hasTag =
           task.labels.contains(criteria.tagId) ||

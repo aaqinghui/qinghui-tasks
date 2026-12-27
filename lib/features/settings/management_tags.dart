@@ -9,7 +9,7 @@ class _TagSection extends ConsumerWidget {
   final ValueChanged<String> onToggle;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final data = _TagData(ref);
+    final data = ref.watch(_tagDataProvider);
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         QhSpacing.md,
@@ -131,8 +131,12 @@ class _TagSection extends ConsumerWidget {
   }
 }
 
+// Search keystrokes only filter the open group. Recount tasks when the
+// underlying store changes, and share the index with the management page.
+final _tagDataProvider = Provider.autoDispose<_TagData>(_TagData.new);
+
 class _TagData {
-  _TagData(WidgetRef ref) {
+  _TagData(Ref ref) {
     final store = ref.watch(taskControllerProvider);
     projects = store.projects.where((p) => !p.archived).toList()
       ..sort((a, b) {
@@ -353,7 +357,7 @@ class _AllTagsState extends ConsumerState<_AllTags> {
   String query = '';
   @override
   Widget build(BuildContext context) {
-    final data = _TagData(ref);
+    final data = ref.watch(_tagDataProvider);
     final project = widget.project;
     final tags = (data.byProject[project.id] ?? const <TaskTag>[])
         .where((t) => t.name.toLowerCase().contains(query))

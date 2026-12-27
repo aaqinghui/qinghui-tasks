@@ -33,6 +33,7 @@ class TaskGroupSection extends StatelessWidget {
     required this.completingKeys,
     required this.transfers,
     this.completedHeader,
+    this.incomingEmpty,
     this.recent,
     required this.selecting,
     required this.selectedKeys,
@@ -64,6 +65,7 @@ class TaskGroupSection extends StatelessWidget {
   final Map<String, TaskTransfer> transfers;
   final String? recent;
   final GlobalKey? completedHeader;
+  final Animation<double>? incomingEmpty;
   final bool selecting;
   final Set<String> selectedKeys;
   final ValueChanged<Task> onToggleSelection;
@@ -175,32 +177,33 @@ class TaskGroupSection extends StatelessWidget {
       expanded: expanded,
       onToggle: onToggleExpanded,
     );
+    Widget emptyPanel() => Padding(
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(QhRadii.section),
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: QhSpacing.editorDocument,
+              vertical: 22,
+            ),
+            child: Text(
+              emptyText ?? '当前没有待办任务',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
+            ),
+          ),
+        ),
+      ),
+    );
     Widget content;
     if (expanded == false) {
       content = const SizedBox.shrink();
     } else if (tasks.isEmpty) {
-      content = Padding(
-        padding: EdgeInsets.zero,
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(QhRadii.section),
-          child: SizedBox(
-            width: double.infinity,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: QhSpacing.editorDocument,
-                vertical: 22,
-              ),
-              child: Text(
-                emptyText ?? '当前没有待办任务',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: palette.mutedStrong),
-              ),
-            ),
-          ),
-        ),
-      );
+      content = emptyPanel();
     } else if (onReorder != null) {
       content = Padding(
         padding: EdgeInsets.zero,
@@ -267,7 +270,12 @@ class TaskGroupSection extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [heading, if (expanded != false) content],
+            children: [
+              heading,
+              if (expanded != false) content,
+              if (incomingEmpty != null)
+                SizeTransition(sizeFactor: incomingEmpty!, child: emptyPanel()),
+            ],
           ),
         ),
       );

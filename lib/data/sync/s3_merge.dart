@@ -335,10 +335,14 @@ void _repair(
   for (final t in target.values.where((v) => v.key.$1 == 'tag' && v.deleted)) {
     (deadTags[t.payload['projectId']] ??= {})[t.payload['name']] = t;
   }
-  // Task labels carry names, not tag IDs. A newly-created tag can reuse
-  // a retired name and must keep its own associations.
+  // A reused name is live again, but references to the retired ID are not.
   for (final t in target.values.where((v) => v.key.$1 == 'tag' && !v.deleted)) {
     deadTags[t.payload['projectId']]?.remove(t.payload['name']);
+  }
+  for (final tag in target.values.where(
+    (e) => e.key.$1 == 'tag' && e.deleted,
+  )) {
+    (deadTags[tag.payload['projectId']] ??= {})[tag.key.$2] = tag;
   }
   for (final e in target.values.toList()) {
     final k = e.key;

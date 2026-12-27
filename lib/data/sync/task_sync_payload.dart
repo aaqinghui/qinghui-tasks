@@ -16,6 +16,7 @@ Map<String, Object?> taskSyncPayload(
   Task task, {
   required Iterable<TaskTag> tags,
 }) {
+  final byId = {for (final tag in tags) tag.id: tag};
   final localTags = {for (final tag in tags) tag.name.toLowerCase(): tag};
   final tagIds = <String>[];
   final tagNames = <String>[];
@@ -23,7 +24,7 @@ Map<String, Object?> taskSyncPayload(
   for (final raw in task.labels) {
     final name = raw.trim();
     if (name.isEmpty) continue;
-    final tag = localTags[name.toLowerCase()];
+    final tag = byId[name] ?? localTags[name.toLowerCase()];
     if (tag != null) {
       tagIds.add(tag.id);
       tagNames.add(tag.name);

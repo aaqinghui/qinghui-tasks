@@ -125,6 +125,20 @@ class _QhSegmentedState extends State<QhSegmented>
   @override
   Widget build(BuildContext context) {
     final palette = QhPalette.of(context);
+    // Preserve the chosen accent as far as the actual surface allows.
+    Color readable(Color text, Color surface) {
+      final l = surface.computeLuminance();
+      for (var i = 0; i <= 20; i++) {
+        final candidate = Color.lerp(text, palette.ink, i / 20)!;
+        final x = candidate.computeLuminance();
+        final ratio = (x + .05) / (l + .05);
+        if (ratio >= 4.6 || ratio <= 1 / 4.6) return candidate;
+      }
+      return palette.ink;
+    }
+
+    final selectedInk = readable(palette.primary, palette.surface);
+    final idleInk = readable(palette.mutedStrong, palette.line);
     const inset = QhControl.segmentTrackPadding;
     final radius = BorderRadius.circular(QhRadii.pill);
     return SizedBox(
@@ -241,8 +255,8 @@ class _QhSegmentedState extends State<QhSegmented>
                                           .labelLarge!
                                           .copyWith(
                                             color: i == widget.selectedIndex
-                                                ? palette.primary
-                                                : palette.mutedStrong,
+                                                ? selectedInk
+                                                : idleInk,
                                             fontWeight: FontWeight.w600,
                                           ),
                                       child: Text(

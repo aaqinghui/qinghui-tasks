@@ -36,16 +36,31 @@ class _TaskOverflowMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final showReview = location.view == TaskView.today && !searchOpen;
     final showFilter = onFilter != null && !searchOpen;
-    final entries = <Widget>[
+    PopupMenuItem<VoidCallback> action({
+      required VoidCallback? onPressed,
+      required Widget leadingIcon,
+      required Widget child,
+    }) => PopupMenuItem(
+      value: onPressed,
+      enabled: onPressed != null,
+      child: Row(
+        children: [
+          leadingIcon,
+          const SizedBox(width: QhSpacing.sm),
+          Expanded(child: child),
+        ],
+      ),
+    );
+    final entries = <PopupMenuEntry<VoidCallback>>[
       if (showReview)
-        MenuItemButton(
+        action(
           onPressed: onWeeklyReview,
           leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
           child: const Text('每周回顾'),
         ),
       if (showFilter) ...[
-        if (showReview) const Divider(height: 1),
-        MenuItemButton(
+        if (showReview) const PopupMenuDivider(),
+        action(
           onPressed: onFilter,
           leadingIcon: const Icon(Symbols.filter_alt_rounded, size: 20),
           child: Wrap(
@@ -63,26 +78,26 @@ class _TaskOverflowMenu extends StatelessWidget {
           ),
         ),
         if (onTemplates != null)
-          MenuItemButton(
+          action(
             onPressed: onTemplates,
             leadingIcon: const Icon(Symbols.folder_open_rounded, size: 20),
             child: const Text('清单模板'),
           ),
         if (onSaveTemplate != null)
-          MenuItemButton(
+          action(
             onPressed: onSaveTemplate,
             leadingIcon: const Icon(Symbols.add_rounded, size: 20),
             child: const Text('保存为模板'),
           ),
       ],
-      if (showReview || showFilter) const Divider(height: 1),
-      MenuItemButton(
+      if (showReview || showFilter) const PopupMenuDivider(),
+      action(
         onPressed: onStartSelection,
         leadingIcon: const Icon(Symbols.checklist_rounded, size: 20),
         child: const Text('多选任务'),
       ),
-      const Divider(height: 1),
-      MenuItemButton(
+      const PopupMenuDivider(),
+      action(
         onPressed: onSort,
         leadingIcon: const Icon(Symbols.sort_rounded, size: 20),
         child: Wrap(
@@ -116,56 +131,11 @@ class _TaskOverflowMenu extends StatelessWidget {
             ),
           )
         : const Icon(Symbols.more_vert_rounded);
-    if (QhAppearanceScope.layoutOf(context, 'menupos') == 'bottom') {
-      return IconButton(
-        tooltip: '更多操作',
-        icon: trigger,
-        onPressed: () async {
-          final action = await showModalBottomSheet<VoidCallback>(
-            context: context,
-            useSafeArea: true,
-            sheetAnimationStyle: qhSheetMotion(context),
-            builder: (sheet) => SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final entry in entries)
-                      if (entry is MenuItemButton)
-                        ListTile(
-                          leading: entry.leadingIcon,
-                          title: entry.child,
-                          enabled: entry.onPressed != null,
-                          onTap: entry.onPressed == null
-                              ? null
-                              : () => Navigator.pop(sheet, entry.onPressed),
-                        )
-                      else
-                        entry,
-                  ],
-                ),
-              ),
-            ),
-          );
-          if (context.mounted) action?.call();
-        },
-      );
-    }
-    return MenuAnchor(
-      alignmentOffset: const Offset(0, QhSpacing.xxs),
-      menuChildren: entries,
-      builder: (context, controller, _) => IconButton(
-        tooltip: '更多操作',
-        onPressed: () {
-          if (controller.isOpen) {
-            controller.close();
-          } else {
-            controller.open();
-          }
-        },
-        icon: trigger,
-      ),
+    return QhMenuButton<VoidCallback>(
+      tooltip: '更多操作',
+      icon: trigger,
+      itemBuilder: (_) => entries,
+      onSelected: (run) => run(),
     );
   }
 }
