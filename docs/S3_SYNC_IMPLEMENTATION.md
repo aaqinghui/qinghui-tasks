@@ -2,6 +2,8 @@
 
 [产品与验收契约](S3_SYNC_PRD.md) · [验证记录](MIGRATION_STATUS.md) · [原始 COS 问题](https://github.com/aaqinghui/qinghui-tasks/issues/3)
 
+第 1 至 5 节记录本地 main 的 v1 实现。第 6 节为[多厂商产品要求](S3_SYNC_PRD.md#13-多厂商接入与验收)的待开发方案，验收进度以实际记录为准。
+
 ## 1. 配置
 
 从“我的 → 同步与备份 → S3 兼容存储”进入。推荐使用专用私有桶、独立的最小权限密钥和桶版本控制。快照正文没有端到端加密。只有启用前台自动同步后，启动、回到前台和本地变更才会触发同步。
@@ -196,3 +198,42 @@ boardColumns
 ## 5. 复验
 
 运行 `flutter test test/s3_sync_test.dart test/s3_transport_test.dart test/settings_navigation_test.dart test/sync_controller_test.dart`、`dart analyze lib` 和 `./scripts/check.sh`。回环 HTTP 服务独立校验实际请求的 SigV4、正文摘要、非默认端口和中文路径。文件 SQLite 测试验证重启和连接切换。实桶需另用非生产凭据和隔离前缀验证，真机需检查安全存储、生命周期、网络权限和长列表性能。
+
+## 6. 多厂商传输方案
+
+共用 `S3Config`、`S3Wire`、`S3Service` 和现有合并算法。服务商预设只生成配置和必要的校验。沿用现有 SigV4 签名器、HTTPS 策略和设备快照，不引入各家原生 SDK。按[多厂商验收矩阵](SYNC_COMPLETENESS_IMPLEMENTATION.md#73-多厂商实桶验收)核对结果。
+
+### 6.1 设置与签名（S3-P2-3、S3-P1-2）
+
+在 `s3_page.dart` 的连接信息顶部加服务商选择。Region 变化时只更新自动生成的地址。旧配置缺少服务商时按原值打开，未识别的地址走自定义。预设名只保存在本机配置，不参与来源指纹，不发送给 HTTP、S3 或个人备份。切换服务后清空草稿密钥，沿用现有凭据绑定检查，地址或签名地域变化必须重填。
+
+| 服务 | 配置与测试样例 | 需要核对的差异 |
+| --- | --- | --- |
+| [AWS S3](https://docs.aws.amazon.com/general/latest/gr/s3.html) | `us-east-1` → `s3.us-east-1.amazonaws.com` | 按区域生成端点。中国区域使用对应的 `amazonaws.com.cn` 域名。通用桶名含点时可用支持的路径式，保留证书校验 |
+| [腾讯云 COS](https://cloud.tencent.com/document/product/436/41284) | `ap-shanghai` → `cos.ap-shanghai.myqcloud.com` | Bucket 填完整名称含 APPID。新预设使用桶子域，旧桶已存路径式不自动改写 |
+| [阿里云 OSS](https://help.aliyun.com/zh/oss/developer-reference/use-aws-sdks-to-access-oss) | `cn-hangzhou` → `s3.oss-cn-hangzhou.aliyuncs.com` | [仅允许虚拟主机式](https://help.aliyun.com/zh/oss/developer-reference/compatibility-with-amazon-s3)。使用地域 ID 和服务名 `s3` 签名，不套原生 OSS 签名 |
+| [七牛云 Kodo](https://developer.qiniu.com/kodo/4088/s3-access-domainname) | `cn-east-1` → `s3.cn-east-1.qiniucs.com` | 填空间概览的 S3 空间名。支持两种寻址和 [V4 签名](https://developer.qiniu.com/kodo/4093/s3-authentication)。[列举](https://developer.qiniu.com/kodo/4087/compatible-s3-api)不要求 encoding-type |
+| MinIO / 其他 | 保留用户提供的主机、端口及地域 | MinIO 预设默认路径式。自定义沿用第 1 节规则，已知 OSS 端点仍限制寻址 |
+
+OSS 响应若明确含 [0002-00000033](https://help.aliyun.com/zh/oss/user-guide/0002-00000033)，提示确认该服务是否开启 S3 V4。签名不匹配提示核对地域、地址与密钥。普通 403 只提示检查对应操作权限。只展示预定义提示，不打印响应正文或签名，不退回 V2 签名。
+
+### 6.2 列举（S3-P1-3）
+
+保留 `S3Wire.list` 的前缀过滤、页数和设备数上限。V2 按 `IsTruncated` 和 `NextContinuationToken` 继续，游标原样作为参数交给签名器编码。截断却没有有效下一页、游标重复或某页失败时，丢弃本轮未完成列表，提示分页失败，不合并、不上传。
+
+用隔离前缀和小分页实测。仅在目标服务确认不支持 [ListObjectsV2](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html) 时增加旧版列举。此时从第一页按同一前缀重新列举，使用 `marker` 和 `NextMarker`，无分隔符且省略 NextMarker 时取本页最后一个原始 Key。游标必须前进，禁止拼接两种协议的分页结果。403、超时、坏 XML 或第二页失败不触发协议切换。没有此需求时不增加回退请求。
+
+### 6.3 只读测试与正式同步（S3-P1-4）
+
+- `S3Service.test` 只列举，提示“可列举设备快照”，不写配置或探测对象。空桶可通过。
+- 正式同步走现有列表、读取、合并、写本机槽位流程。首次实际 PUT 后 GET 同一对象，对比本次上传的原始字节摘要。已完成的回读可直接复用。普通无变化同步不写对象，无需 DELETE 权限。设备移除仍单独确认和授权。
+- 读取失败不当空桶。写入被拒提示缺写权限。PUT 响应丢失或回读失败时提示“上传结果待确认”，不更新最近成功时间，保留已落库的修改。重试先读本机槽位，按现有摘要和向量比对，已一致时不重复上传。结果不一致时重新合并，保留冲突。快照 v2 复用已有迁移清单校验，不重复请求。
+- 最小授权覆盖同步前缀的列举、旧对象和设备快照的读取、本机槽位的写入。使用快照 v2 时还须读取其他设备的迁移清单并写自己的清单。权限随启用的数据分组扩展。
+
+### 6.4 对象键与来源（S3-P2-1、S3-P2-2）
+
+`S3Config` 对规范化对象键按 UTF-8 原始字节计数，含目录和后缀，不含域名、桶名和 URL 转义膨胀。共用实际构造键的函数，按当前启用协议中最长的写入键校验。AWS [上限 1024 字节](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-keys.html)。七牛[上传说明](https://developer.qiniu.com/products/kodo/development-guidelines/upload-types)列出 750 字节，须实测 S3 接口边界，不能直接认定与原生接口相同。其他服务按已确认的限制处理，未知时沿用 S3 基线并提示服务端明确返回的超限错误。
+
+示例：K 长 960 字节时，v1 设备键长 1015 字节。快照 v2 迁移清单含 36 字符 UUID、十进制序号与 64 位十六进制摘要，序号为 1 时已达 1088 字节。按最多 19 位正整数预留 146 字节后缀，1024 字节上限下 K 最长 878 字节。仅在启用对应格式时应用该限制。现有配置仍可载入和读取，升级前先检查，过长则保留旧数据并提示缩短路径后按切换流程确认，不截断或自动换桶。
+
+沿用 v1 来源算法，规范化协议、域名、默认端口和单个桶子域；Region、桶和键参与比较。预设与自定义输入相同位置时指纹相同。区域地址、双栈地址和自有别名不自动互信。读取到有效快照且来源指纹不同，在 `s3_service.dart` 单独提示核对另一端的连接设置，不把该错误吞并为格式损坏。切换位置按[目的地授权规则](SYNC_COMPLETENESS_IMPLEMENTATION.md#41-所有写入入口共用目的地授权p1-4)先只读核对，再确认和保存。
