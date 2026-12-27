@@ -15,6 +15,8 @@ import '../data/database/sync_ledger.dart';
 import '../data/sync/s3_wire.dart';
 import '../data/sync/http_switch.dart';
 import '../data/sync/qinghui_sync_client.dart';
+import '../data/sync/habit_exchange.dart';
+import 'habit_controller.dart';
 import '../data/sync/project_sync.dart';
 import '../domain/models/sync_state.dart';
 import '../domain/services/generated/qh_control_policy.dart';
@@ -92,6 +94,7 @@ class SyncController extends Notifier<SyncViewState> {
   late SyncSessionStore _sessionStore;
   bool _categoryWrites = false;
   bool? _folderSyncSupported;
+  Set<String> _habitCapabilities = {};
   int _sessionGeneration = 0;
   String? _sessionSource;
   SyncLease? _httpLease;
@@ -559,6 +562,7 @@ class SyncController extends Notifier<SyncViewState> {
       }
       if (ledger.hasLegacy) throw const SyncScopeException('旧版请求尚未核实，请先核对原服务器');
       _folderSyncSupported = null;
+      _habitCapabilities = {};
       final metadataFirstPull = await _pullMetadata(token, generation);
       _ensureSession(generation);
       final firstPull = await _pullAll(token, generation);
@@ -587,6 +591,39 @@ class SyncController extends Notifier<SyncViewState> {
       _ensureSession(generation);
       final metadataSecondPull = await _pullMetadata(token, generation);
       _ensureSession(generation);
+      final habits = _repository.habits;
+      final habitNotes = <String>[];
+      final before = habits.revision;
+      try {
+        for (final scope in habitCapabilities.keys) {
+          if (!HabitExchange.enabled(habits, ticket.source, scope)) continue;
+          if (!_habitCapabilities.contains(habitCapabilities[scope])) {
+            habitNotes.add('服务器不支持相应习惯数据，已保留本机变更');
+            continue;
+          }
+          final stream = HabitExchange(habits, ticket, scope);
+          final count = await exchangeHabitHttp(stream, (action, body) {
+            _ensureSessionForToken(token, generation);
+            return _client.habitRequest(
+              serverUrl: state.serverUrl,
+              token: token,
+              deviceId: state.deviceId,
+              scope: scope,
+              action: action,
+              body: body,
+            );
+          });
+          _ensureSessionForToken(token, generation);
+          if (count > 0) habitNotes.add('习惯同步 $count 组');
+          if (stream.conflicts.isNotEmpty) habitNotes.add('习惯有待核对记录');
+        }
+      } finally {
+        if (ref.mounted &&
+            _isCurrentSession(generation) &&
+            (before != habits.revision || habitNotes.isNotEmpty)) {
+          ref.read(habitRevisionProvider.notifier).refresh();
+        }
+      }
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
@@ -605,6 +642,7 @@ class SyncController extends Notifier<SyncViewState> {
         message:
             '同步完成：拉取 ${firstPull + secondPull + organizerFirstPull + organizerSecondPull + metadataFirstPull + metadataSecondPull} 项，'
             '推送 ${pushed.accepted + hierarchy.accepted + organizerPushed + metadataPushed} 项'
+            '${habitNotes.isEmpty ? '' : '。${habitNotes.join('。')}'}'
             '${pushed.duplicates == 0 ? '' : '，重放确认 ${pushed.duplicates} 项'}'
             '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}'
             '${hierarchy.deferred == 0 ? '' : '，${hierarchy.deferred} 项清单或文件夹修改待重试'}'
@@ -784,6 +822,7 @@ class SyncController extends Notifier<SyncViewState> {
       _ensureSessionForToken(token, generation);
       _categoryWrites = snapshot.categoryWrites;
       _folderSyncSupported = snapshot.supportsFolders;
+      _habitCapabilities = snapshot.capabilities;
       _repository.applyRemoteMetadata(snapshot.raw);
       var count = 0;
       for (final key in const [

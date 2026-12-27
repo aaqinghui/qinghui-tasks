@@ -10,6 +10,14 @@ V1 是多用户 API。每个账号拥有独立工作区；除注册、登录和�
 携带登录会话，并且只能读写会话所属工作区的数据。工作区成员表为后续共享清单和邀请
 能力预留，当前每个用户只有一个自动创建的个人工作区。
 
+## 习惯打卡 V1
+
+metadata 声明 habits-v1、habit-journal-v1 和 habit-preferences-v1。选定目标后分别授权 core、journal、preferences。客户端通过 X-Qinghui-Capabilities 携带当前组的能力。所有路径均要求会话，服务端从会话取工作区，不接受请求体指定另一个工作区。
+
+- POST /habits/{group}/push 接受 groupId 和非空 changes 数组。每项含 before（新建时为 null）和 after，业务行由 type、id、owner、day、value、stamp 组成。stamp 为创建本版本的操作组 ID。以完整前像核对前置条件，组内每个 type/id 唯一。检查集合及已撤 ID 分别并集，其他异值并发返回 409。事务内写当前行、按组递增的 revision 和持久回执。返回原组、实际合并结果和 revision。相同 ID 不同正文拒绝。单次至多 4096 行、请求 4 MiB，超限不拆组。
+- POST /habits/{group}/pull 接受整数 cursor、limit 和可选 upperRevision。首次 cursor=0，下一页沿用首个 upperRevision。响应 groups、upperRevision、nextCursor、hasMore，不拆分事务组。每页最多 200 组。旧任务流游标和内容不变。
+- 操作组 ID 与组内业务键共同标记行的唯一变更。相对技术方案中的示意请求，实际传输以原子组、稳定行键和完整前像表达逐笔变更、基线与操作依赖。授权和导入批次信息仅留本机。详情见[产品规则](HABIT_TRACKING_PRD.md)与[实现记录](HABIT_TRACKING_PROGRESS.md)。
+
 ## 1. 错误格式
 
 ```json

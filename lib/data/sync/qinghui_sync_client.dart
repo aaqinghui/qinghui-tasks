@@ -591,15 +591,45 @@ class QinghuiSyncClient {
     return parseExternalEvents(response['events']);
   }
 
+  /// The habit stream has a separate cursor and capability per consent scope.
+  Future<Map<String, dynamic>> habitRequest({
+    required String serverUrl,
+    required String token,
+    required String deviceId,
+    required String scope,
+    required String action,
+    required Map<String, dynamic> body,
+  }) {
+    final capability = const {
+      'core': 'habits-v1',
+      'journal': 'habit-journal-v1',
+      'preferences': 'habit-preferences-v1',
+    }[scope];
+    if (capability == null || !['push', 'pull'].contains(action)) {
+      throw const SyncApiException('无效的习惯同步请求');
+    }
+    final base = normalizeServerUrl(serverUrl);
+    return _post(
+      Uri.parse('$base/v1/habits/$scope/$action'),
+      body,
+      token: token,
+      deviceId: deviceId,
+      capability: capability,
+      allowConflict: action == 'push',
+    );
+  }
+
   Future<Map<String, dynamic>> _post(
     Uri uri,
     Map<String, Object?> body, {
     String? token,
     String? deviceId,
     bool allowConflict = false,
+    String? capability,
   }) async {
     try {
       final headers = _headers(token, deviceId, jsonBody: true);
+      if (capability != null) headers['X-Qinghui-Capabilities'] = capability;
       final response = await _client
           .post(uri, headers: headers, body: jsonEncode(body))
           .timeout(const Duration(seconds: 25));

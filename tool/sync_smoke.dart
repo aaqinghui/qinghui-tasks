@@ -3,6 +3,7 @@
 // Never point the registration and mutation flow at a production account.
 import 'dart:convert';
 import 'dart:io';
+import 'habit_smoke.dart';
 
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
@@ -406,6 +407,7 @@ Future<void> main(List<String> args) async {
     if (merged.folderId != child.id || merged.name != '另一台设备改名') {
       throw StateError('Placement rebase lost a concurrent rename');
     }
+    await habitSmoke(client, serverUrl, session.token, sessionB.token);
     stdout.writeln('Two-device project folder sync passed');
     stdout.writeln('HTTP sync round-trip passed: ${created.id}, ${fromB.id}');
   } finally {

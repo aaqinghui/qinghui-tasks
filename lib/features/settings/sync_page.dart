@@ -9,6 +9,7 @@ import 'sync_comparison.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../habits/habit_sync_card.dart';
 import '../../application/sync_controller.dart';
 import '../../application/s3_controller.dart';
 import '../../application/task_controller.dart';
@@ -117,6 +118,18 @@ class _SyncPageState extends ConsumerState<SyncPage> {
             ),
           ],
           if (!widget.accountOnly) ...[
+            HabitSyncCard(
+              destination: switch (target.lease.channel) {
+                's3' => 'S3 · ${s3.config?.bucket ?? ''}',
+                'webdav' => 'WebDAV · ${dav.config?.base.host ?? ''}',
+                _ => '清辉服务器 · ${Uri.tryParse(sync.serverUrl)?.host ?? ''}',
+              },
+              secure: switch (target.lease.channel) {
+                's3' => s3.config?.origin.scheme == 'https',
+                'webdav' => dav.config?.base.scheme == 'https',
+                _ => Uri.tryParse(sync.serverUrl)?.scheme == 'https',
+              },
+            ),
             const SizedBox(height: QhSpacing.sm),
             if (sync.conflicts.isNotEmpty) ...[
               const SizedBox(height: QhSpacing.lg),
