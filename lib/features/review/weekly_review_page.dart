@@ -2,6 +2,8 @@ import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../habits/habit_page.dart';
+import '../../application/habit_controller.dart';
 import '../../application/task_controller.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_components.dart';
@@ -74,6 +76,15 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
     final today = dateOnly(DateTime.now());
     final currentWeekStart = WeeklyReviewProjector.weekStartFor(today);
     final isPastWeek = plan.weekEnd.isBefore(today);
+    final hasHabits = ref
+        .watch(habitRangeProvider((plan.weekStart, plan.weekEnd)))
+        .any(
+          (p) =>
+              p.habit.deleted == null &&
+              p.habit.start.compareTo(isoDate(plan.weekEnd)) <= 0 &&
+              (p.habit.end == null ||
+                  p.habit.end!.compareTo(isoDate(plan.weekStart)) >= 0),
+        );
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: () => Navigator.of(context).pop()),
@@ -113,7 +124,7 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
             ),
           ),
           Expanded(
-            child: plan.isEmpty
+            child: plan.isEmpty && !hasHabits
                 ? const QhEmptyState(
                     icon: Symbols.event_available_rounded,
                     title: '这周还没有可回顾的任务',
@@ -122,6 +133,7 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(0, 0, 0, QhSpacing.xxl),
                     children: [
+                      if (hasHabits) HabitReview(monday: _weekStart),
                       for (final group in plan.groups)
                         ..._projectSection(
                           context,

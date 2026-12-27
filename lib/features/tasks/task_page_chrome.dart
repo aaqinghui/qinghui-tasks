@@ -45,6 +45,7 @@ class _TaskOverflowMenu extends StatelessWidget {
             leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
             child: const Text('每周回顾'),
           ),
+        if (showReview) const HabitVisibilitySwitch(calendar: false),
         if (showFilter) ...[
           if (showReview) const Divider(height: 1),
           MenuItemButton(

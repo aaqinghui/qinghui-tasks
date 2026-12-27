@@ -19,6 +19,7 @@ import '../domain/services/local_date.dart';
 import '../domain/services/generated/qh_control_policy.dart';
 import '../domain/services/task_filter.dart';
 import '../features/assistant/assistant_page.dart';
+import '../features/habits/habit_page.dart';
 import '../features/calendar/calendar_page.dart';
 import '../features/matrix/matrix_page.dart';
 import '../features/settings/settings_home_page.dart';
@@ -82,6 +83,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       MainTab.calendar => 'calendar',
       MainTab.mine => 'settings',
       MainTab.assistant => 'assistant',
+      MainTab.habits => 'today',
     };
     // Keep the conversation bar mounted behind the IME. Scaffold already
     // reserves max(IME, bar); removing the bar at the first pixel reverses
@@ -131,6 +133,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         MainTab.matrix => const MatrixPage(),
         MainTab.calendar => const CalendarPage(),
         MainTab.mine => const SettingsHomePage(),
+        MainTab.habits =>
+          activeTab == MainTab.habits
+              ? const HabitPage(embedded: true)
+              : const SizedBox.shrink(),
         MainTab.assistant => const QhAppearancePage(
           page: 'assistant',
           child: AssistantPage(),
@@ -502,6 +508,7 @@ class QhBottomBar extends StatelessWidget {
       MainTab.calendar => Symbols.calendar_month_rounded,
       MainTab.mine => Symbols.person_outline_rounded,
       MainTab.assistant => Symbols.auto_awesome_rounded,
+      MainTab.habits => Icons.track_changes_rounded,
     };
   }
 
@@ -517,7 +524,7 @@ class QhBottomBar extends StatelessWidget {
       // The shell may briefly retain a hidden tab until the post-frame fallback.
       // Resolve against visible order, never the enum index.
       final index = tabs.indexOf(selected);
-      return NavigationBar(
+      final bar = NavigationBar(
         maintainBottomViewPadding: selected == MainTab.assistant,
         selectedIndex: index < 0 ? 0 : index,
         // The SDK normally animates outgoing and incoming indicators together.
@@ -527,6 +534,18 @@ class QhBottomBar extends StatelessWidget {
           for (final tab in tabs)
             NavigationDestination(icon: Icon(_iconFor(tab)), label: tab.title),
         ],
+      );
+      if (tabs.length < 6) return bar;
+      final width = MediaQuery.sizeOf(context).width;
+      final extent = largeFont ? QhSpacing.xxl * 3 : QhSpacing.xxl * 2;
+      if (width >= extent * tabs.length) return bar;
+      return _ScrollableTabs(
+        key: ValueKey(('habit-nav', index, width, extent)),
+        offset: (extent * (index + 0.5) - width / 2).clamp(
+          0.0,
+          extent * tabs.length - width,
+        ),
+        child: SizedBox(width: extent * tabs.length, child: bar),
       );
     }
     // NavigationBar stacks labels below icons. Keep the user's wide layout.
@@ -551,6 +570,33 @@ class QhBottomBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ScrollableTabs extends StatefulWidget {
+  const _ScrollableTabs({super.key, required this.offset, required this.child});
+  final double offset;
+  final Widget child;
+  @override
+  State<_ScrollableTabs> createState() => _ScrollableTabsState();
+}
+
+class _ScrollableTabsState extends State<_ScrollableTabs> {
+  late final controller = ScrollController(
+    initialScrollOffset: widget.offset,
+    keepScrollOffset: false,
+  );
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: controller,
+    scrollDirection: Axis.horizontal,
+    child: widget.child,
+  );
 }
 
 class _InlineTab extends StatelessWidget {

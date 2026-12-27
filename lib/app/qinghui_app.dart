@@ -1,6 +1,8 @@
 // Application composition root: database, preferences, routing and native bridges.
 // Projects reminders/widgets after local writes and surfaces native failures.
 // Native identity and reminder contracts live in platform/native_surfaces.dart.
+import 'dart:async';
+import '../application/habit_controller.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,11 +50,39 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   bool _launchActionDirty = false;
   String _lastReminderWarning = '';
   late NativeSurfaces _nativeSurfaces;
+  Timer? _midnight;
+  void _applyHabitTab() {
+    if (!mounted) return;
+    final pos =
+        ref.read(habitRepositoryProvider).setting('tabPosition') as int?;
+    if (pos == null) return;
+    final tabs = ref.read(appPreferencesProvider).mainTabs;
+    final current = tabs.indexOf(MainTab.habits);
+    final remaining = tabs.where((t) => t != MainTab.habits).toList();
+    final next = pos.clamp(-1, remaining.length);
+    if (next == current) return;
+    if (next >= 0) remaining.insert(next, MainTab.habits);
+    ref.read(appPreferencesProvider.notifier).setMainTabs(remaining);
+  }
+
+  void _scheduleNextDay() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        if (!mounted) return;
+        ref.read(habitRevisionProvider.notifier).refresh();
+        _scheduleNextDay();
+      },
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleNextDay();
     ref.read(s3ControllerProvider);
     ref.read(webDavControllerProvider);
     _nativeSurfaces = ref.read(nativeSurfacesProvider);
@@ -62,6 +92,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       _refreshPlatformCapabilities,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyHabitTab();
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
@@ -71,6 +102,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
 
   @override
   void dispose() {
+    _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _nativeSurfaces.setLaunchActionListener(null);
     _nativeSurfaces.setSurfaceSyncListener(null);
@@ -87,6 +119,8 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         .read(webDavControllerProvider.notifier)
         .foreground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
+      _scheduleNextDay();
+      ref.read(habitRevisionProvider.notifier).refresh();
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
@@ -443,6 +477,14 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         ? Color(systemAccentValue)
         : null;
     final accentColor = appearanceAccent ?? fallbackDynamicAccent;
+    ref.listen(habitRevisionProvider, (previous, next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _applyHabitTab();
+          _requestSurfaceSync();
+        }
+      });
+    });
     ref.listen(taskControllerProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _requestSurfaceSync();

@@ -13,6 +13,7 @@ import '../features/settings/s3_page.dart';
 import '../features/settings/webdav_page.dart';
 import '../features/tasks/completed_archive_page.dart';
 import '../features/tasks/task_page.dart';
+import '../features/habits/habit_page.dart';
 import '../features/calendar/external_calendars_page.dart';
 import '../features/review/weekly_review_page.dart';
 import '../features/planning/day_plan_page.dart';
@@ -29,6 +30,17 @@ final appRouter = GoRouter(
     _settingsRoute(
       '/search',
       const Scaffold(body: SafeArea(child: TaskPage(drawerSearch: true))),
+    ),
+    _settingsRoute('/habits', const HabitPage()),
+    _settingsRoute('/habits/manage', const HabitManagement()),
+    GoRoute(
+      path: '/habits/:id',
+      builder: (context, state) => HabitDetail(
+        id: state.pathParameters['id']!,
+        date:
+            DateTime.tryParse(state.uri.queryParameters['day'] ?? '') ??
+            DateTime.now(),
+      ),
     ),
     _settingsRoute('/trash', const TrashPage()),
     _settingsRoute('/settings/recently-deleted', const TrashOptionsPage()),
