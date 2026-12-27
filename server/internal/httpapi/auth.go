@@ -164,7 +164,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyRequestPrincipal(r, user, workspace, "")
-	writeJSON(w, http.StatusCreated, s.authResponse(user, workspace, rawToken, now))
+	s.writeAuthResponse(w, http.StatusCreated, user, workspace, rawToken, now)
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -231,7 +231,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clearLoginFailures(attemptKey)
 	s.applyRequestPrincipal(r, user, workspace, "")
-	writeJSON(w, http.StatusOK, s.authResponse(user, workspace, rawToken, now))
+	s.writeAuthResponse(w, http.StatusOK, user, workspace, rawToken, now)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -339,6 +339,20 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Workspace is unavailable")
 			return
 		}
+		// All three headers are optional as a group for legacy clients only.
+		// A mismatched binding cannot reach a receipt lookup, a pull or a mutation.
+		instance, uid, wid := r.Header.Get("X-Qinghui-Instance"), r.Header.Get("X-Qinghui-User"), r.Header.Get("X-Qinghui-Workspace")
+		if instance != "" || uid != "" || wid != "" {
+			var identity store.SyncInstance
+			if err := s.DB.First(&identity, "slot = 1").Error; err != nil {
+				internalError(w, err)
+				return
+			}
+			if instance != identity.InstanceID || uid != user.ID || wid != workspace.ID {
+				writeError(w, http.StatusConflict, "SYNC_TARGET_CHANGED", "Sign in to the original sync destination")
+				return
+			}
+		}
 		if session.LastUsedAt == nil || now.Sub(*session.LastUsedAt) >= 5*time.Minute {
 			// last_used_at is throttled; updating it on every request would make
 			// reads write to the database.
@@ -377,15 +391,21 @@ func (s *Server) createSessionTx(
 	return raw, session, nil
 }
 
-func (s *Server) authResponse(
+func (s *Server) writeAuthResponse(w http.ResponseWriter, status int,
 	user store.User,
 	workspace store.Workspace,
 	rawToken string,
 	now time.Time,
-) map[string]any {
-	return map[string]any{
-		"token":     rawToken,
-		"expiresAt": now.Add(time.Duration(s.Config.SessionDays) * 24 * time.Hour).UTC().Format(time.RFC3339),
+) {
+	var identity store.SyncInstance
+	if err := s.DB.First(&identity, "slot = 1").Error; err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, status, map[string]any{
+		"instanceId": identity.InstanceID,
+		"token":      rawToken,
+		"expiresAt":  now.Add(time.Duration(s.Config.SessionDays) * 24 * time.Hour).UTC().Format(time.RFC3339),
 		"user": map[string]any{
 			"id": user.ID, "email": user.Email, "displayName": user.DisplayName,
 			"instanceRole": user.InstanceRole,
@@ -393,7 +413,7 @@ func (s *Server) authResponse(
 		"workspace": map[string]any{
 			"id": workspace.ID, "name": workspace.Name, "revision": workspace.Revision,
 		},
-	}
+	})
 }
 
 func (s *Server) loginAllowed(key string) bool {

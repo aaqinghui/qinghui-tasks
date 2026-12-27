@@ -26,9 +26,9 @@ extension S3Repository on TaskRepository {
         : jsonDecode(rows.single['conflicts_json'] as String) as List;
   }
 
-  void clearS3State() => runInTransaction(() {
-    _db.execute('DELETE FROM s3_state');
-    _db.execute('DELETE FROM s3_decisions');
+  void clearS3State(String source) => runInTransaction(() {
+    _db.execute('DELETE FROM s3_state WHERE source=?', [source]);
+    _db.execute('DELETE FROM s3_decisions WHERE source=?', [source]);
   });
   void writeS3State(
     String source,

@@ -115,7 +115,7 @@ func (s *Server) createWorkspaceTx(
 		owner = &ownerUserID
 	}
 	workspace := store.Workspace{
-		ID: workspaceID, OwnerUserID: owner, Name: name, Revision: 0,
+		ID: workspaceID, OwnerUserID: owner, Name: name, Revision: 0, PurgeBoundary: new(int64),
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := tx.Create(&workspace).Error; err != nil {
@@ -184,8 +184,16 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal := principalFromContext(r.Context())
+	var identity store.SyncInstance
+	if err := s.DB.First(&identity, "slot = 1").Error; err != nil {
+		internalError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"userId": principal.User.ID, "email": principal.User.Email,
+		"instanceId": identity.InstanceID, "purgeBoundary": workspace.PurgeBoundary,
+		"capabilities":  []string{"sync-target-v1", "final-purge-v1"},
+		"legacySession": principal.Session.CreatedAt.Before(identity.CreatedAt),
+		"userId":        principal.User.ID, "email": principal.User.Email,
 		"displayName": principal.User.DisplayName, "instanceRole": principal.User.InstanceRole,
 		"workspaceId": workspace.ID, "workspaceName": workspace.Name,
 		"revision": workspace.Revision,

@@ -11,35 +11,66 @@ typedef Entities = Map<KeyId, S3Entity>;
 
 /// An unresolved decision retains all candidates, even after a peer resolves.
 class S3Conflict {
-  S3Conflict(this.local, this.others, this.created, {this.cycle = false});
+  S3Conflict(
+    this.local,
+    this.others,
+    this.created, {
+    this.cycle = false,
+    this.quarantined = false,
+  });
   final S3Entity? local;
   final List<S3Entity> others;
   final int created;
-  final bool cycle;
+  final bool cycle, quarantined;
   KeyId get key => others.first.key;
   Json toJson() => {
     'local': local?.toJson(),
     'others': others.map((e) => e.toJson()).toList(),
     'created': created,
     'cycle': cycle,
+    if (quarantined) 'quarantined': true,
   };
   factory S3Conflict.parse(Json p) => S3Conflict(
     p['local'] == null ? null : S3Entity.parse(p['local']),
     [for (final e in p['others']) S3Entity.parse(e)],
     p['created'],
     cycle: p['cycle'] == true,
+    quarantined: p['quarantined'] == true,
   );
 }
 
-List<S3Entity> _combine(Iterable<S3Entity> all) {
+// Never join equal digests before removing ancestors. A join may invent a
+// concurrent live version even when every original was independently deleted.
+List<S3Entity> _frontier(Iterable<S3Entity> raw) {
+  final unique = <String, S3Entity>{};
+  for (final e in raw) {
+    final key = canonical(e.vector);
+    checkS3(!unique.containsKey(key) || unique[key]!.digest == e.digest);
+    unique[key] = e;
+  }
+  return unique.values
+      .where((e) => !unique.values.any((v) => dominates(v.vector, e.vector)))
+      .toList();
+}
+
+List<S3Entity> _byContent(Iterable<S3Entity> all) {
   final result = <String, S3Entity>{};
   for (final e in all) {
-    final old = result[e.digest];
-    result[e.digest] = old == null
-        ? e
-        : S3Entity(e.key, e.payload, joined([old.vector, e.vector]));
+    result.putIfAbsent(e.digest, () => e);
   }
   return result.values.toList();
+}
+
+// Old v1 deduplication could create X{A:1,B:1} from two live replicas.
+// A single descendant cannot cover both parts after independent deletes.
+// Keep the original for inspection; never infer two originals by splitting it.
+bool _unprovenJoin(S3Entity e, List<S3Entity> versions) {
+  if (e.deleted || e.vector.length < 2) return false;
+  final dead = versions.where((v) => v.deleted).toList();
+  return dead.length > 1 &&
+      e.vector.entries.every(
+        (part) => dead.any((d) => (d.vector[part.key] ?? 0) > part.value),
+      );
 }
 
 List<Json> entityList(Entities rows) {
@@ -65,6 +96,7 @@ class S3Baseline {
   final Map<KeyId, S3Conflict> pending;
   bool migrated;
   int sequence;
+  final evidence = <KeyId, List<S3Entity>>{};
   factory S3Baseline.read(TaskRepository repo, String source) {
     final raw = repo.readS3State(source);
     if (raw == null) return S3Baseline(source, {}, {}, false, 0);
@@ -79,10 +111,26 @@ class S3Baseline {
       final c = S3Conflict.parse(value);
       conflicts[c.key] = c;
     }
-    return S3Baseline(source, rows, conflicts, j['migrated'], j['sequence']);
+    final baseline = S3Baseline(
+      source,
+      rows,
+      conflicts,
+      j['migrated'],
+      j['sequence'],
+    );
+    for (final row in j['evidence'] ?? const []) {
+      final e = S3Entity.parse(row);
+      (baseline.evidence[e.key] ??= []).add(e);
+    }
+    return baseline;
   }
   void persist(TaskRepository r) => r.writeS3State(source, {
     'entities': entityList(rows),
+    if (evidence.isNotEmpty)
+      'evidence': [
+        for (final group in evidence.values)
+          for (final e in group) e.toJson(),
+      ],
     'migrated': migrated,
     'sequence': sequence,
   }, pending.values.map((c) => c.toJson()).toList());
@@ -97,7 +145,17 @@ class S3Baseline {
       final same = old != null && s3Hash(canonical(p)) == old.digest;
       result[k] = same
           ? old
-          : S3Entity(k, p, increment(old?.vector ?? {}, writer));
+          : S3Entity(
+              k,
+              p,
+              increment(
+                joined([
+                  if (old != null) old.vector,
+                  for (final e in evidence[k] ?? <S3Entity>[]) e.vector,
+                ]),
+                writer,
+              ),
+            );
     }
     for (final old in rows.values) {
       if (result.containsKey(old.key)) continue;
@@ -176,6 +234,9 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
         throw const S3Error('本地内容已变化，请重新同步后再选择');
       }
       final chosen = selected ?? here;
+      if (conflict.quarantined && chosen?.deleted != true) {
+        throw const S3Error('旧版本待核对，不能恢复原任务，请另存为新任务');
+      }
       if (chosen == null) throw const S3Error('此设备还没有本地版本');
       final vector = joined([
         if (here != null) here.vector,
@@ -184,6 +245,7 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
       target[k] = S3Entity(k, chosen.payload, increment(vector, writer));
       repo.recordS3Decision(source, conflict.toJson(), target[k]!.toJson());
       state.pending.remove(k);
+      state.evidence.remove(k);
     } else {
       if (!state.migrated && legacy != null) {
         remote.addAll(legacyEntities(repo, legacy));
@@ -203,19 +265,52 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
             here != null &&
             !state.rows.containsKey(k) &&
             incoming.any((e) => e.digest == here.digest);
-        final all = _combine([
+        final raw = [
           if (!inherited && here != null) here,
           ...incoming,
           ...?old?.others,
-        ]);
-        final candidates = old != null
-            ? all
-            : all
-                  .where(
-                    (e) =>
-                        !all.any((other) => dominates(other.vector, e.vector)),
-                  )
-                  .toList();
+          ...?state.evidence[k],
+        ];
+        final frontier = _frontier(raw);
+        final suspect = frontier
+            .where((e) => _unprovenJoin(e, frontier))
+            .toList();
+        final quarantined = suspect.isNotEmpty || old?.quarantined == true;
+        final candidates = _byContent(frontier);
+        // A prior unresolved choice stays visible after another device chooses,
+        // unless it has been superseded by deletion on every surviving branch.
+        if (old != null &&
+            !quarantined &&
+            candidates.every((e) => !e.deleted)) {
+          for (final e in [if (here != null) here, ...old.others]) {
+            if (!candidates.any((v) => v.digest == e.digest)) candidates.add(e);
+          }
+        }
+        final deleted = candidates.where((e) => e.deleted).toList();
+        if (deleted.isNotEmpty &&
+            (quarantined || deleted.length == candidates.length)) {
+          final tombstone = deleted.first;
+          target[k] = tombstone;
+          final others = candidates
+              .where((e) => e.digest != tombstone.digest)
+              .toList();
+          if (others.isNotEmpty) {
+            state.pending[k] = S3Conflict(
+              tombstone,
+              others,
+              old?.created ?? now,
+              quarantined: quarantined,
+            );
+          } else {
+            state.pending.remove(k);
+          }
+          state.evidence.remove(k);
+          continue;
+        }
+        state.evidence.remove(k);
+        if (frontier.length > candidates.length) {
+          state.evidence[k] = frontier;
+        }
         // A pristine built-in category or inbox is a seed, not a user edit.
         final seed =
             here != null &&
@@ -243,7 +338,7 @@ List<S3Entity> legacyEntities(TaskRepository repo, String legacy) {
               .where((e) => e.digest != here?.digest)
               .toList();
           if (others.isNotEmpty) {
-            final matching = all
+            final matching = candidates
                 .where((e) => e.digest == here?.digest)
                 .firstOrNull;
             if (matching != null) target[k] = matching;

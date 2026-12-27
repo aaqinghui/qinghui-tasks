@@ -105,8 +105,15 @@ _Frozen _freeze(
         pushed++;
       }
     }
+    final blocked =
+        result.conflicts > 0 &&
+        repo.readS3Conflicts(source).any((e) => e['quarantined'] == true);
     final changed =
-        own == null || pushed > 0 || previous.length != result.entities.length;
+        !blocked &&
+        (own == null ||
+            pushed > 0 ||
+            previous.length != result.entities.length);
+    if (blocked) pushed = 0;
     final body = changed
         ? jsonEncode({
             'format': 'qinghui.tasks.s3.sync',
@@ -346,10 +353,12 @@ class S3Service {
   }
 
   Future<void> clear() => _exclusive(() async {
+    final source = config?.source;
     await _store.delete(_alias);
     _profile = {};
     config = null;
-    repo.clearS3State();
+    if (source != null && repo.readS3Conflicts(source).isEmpty)
+      repo.clearS3State(source);
   });
   Future<void> setAutomatic(bool value) => _exclusive(() async {
     if (last == null) throw const S3Error('请先完成一次手动同步');
@@ -553,7 +562,12 @@ class S3Service {
         }
       }
     }
-    await _write({..._profile, 'last': DateTime.now().millisecondsSinceEpoch});
+    if (result.conflicts == 0) {
+      await _write({
+        ..._profile,
+        'last': DateTime.now().millisecondsSinceEpoch,
+      });
+    }
     return (
       pulled: result.pulled,
       pushed: result.pushed,
