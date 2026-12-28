@@ -62,7 +62,11 @@ extension _TaskTaskCommands on TaskRepository {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', _taskParameters(task));
       _replaceRelations(task);
-      _enqueue(task, operation: 'upsert', baseVersion: 0);
+      final mutation = _enqueue(task, operation: 'upsert', baseVersion: 0);
+      withHistoryContext(
+        () => _captureTask(null, task, mutation),
+        checkedAt: draft.checkedAt,
+      );
     });
     return task;
   }
@@ -75,7 +79,12 @@ extension _TaskTaskCommands on TaskRepository {
     });
   }
 
-  Task _saveTask(Task task, {String operation = 'upsert'}) {
+  Task _saveTask(
+    Task task, {
+    String operation = 'upsert',
+    Task? historyBefore,
+    bool recordSort = true,
+  }) {
     task = _withoutDeletedTags(task);
     final existing = findById(task.id);
     if (existing == null) {
@@ -155,7 +164,17 @@ extension _TaskTaskCommands on TaskRepository {
         _bumpOccurrenceRevision(updated.id, date);
       }
       _replaceRelations(updated);
-      _enqueue(updated, operation: operation, baseVersion: existing.version);
+      final mutation = _enqueue(
+        updated,
+        operation: operation,
+        baseVersion: existing.version,
+      );
+      _captureTask(
+        historyBefore ?? existing,
+        updated,
+        mutation,
+        recordSort: recordSort,
+      );
     });
     return findById(updated.id) ?? updated;
   }
@@ -278,6 +297,7 @@ extension _TaskTaskCommands on TaskRepository {
           repeatConfig: config,
           updatedAt: _clock().toUtc(),
         ),
+        historyBefore: task,
       );
     });
   }
@@ -466,6 +486,7 @@ extension _TaskTaskCommands on TaskRepository {
           repeatConfig: config,
           updatedAt: _clock().toUtc(),
         ),
+        historyBefore: task,
       );
       if ((saved.occurrenceRevisions[occurrenceDate] ?? 0) <= beforeRevision) {
         _bumpOccurrenceRevision(taskId, occurrenceDate);
@@ -545,6 +566,7 @@ extension _TaskTaskCommands on TaskRepository {
           repeatConfig: config,
           updatedAt: _clock().toUtc(),
         ),
+        historyBefore: task,
       );
       if ((saved.occurrenceRevisions[occurrenceDate] ?? 0) <= beforeRevision) {
         _bumpOccurrenceRevision(taskId, occurrenceDate);

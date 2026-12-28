@@ -132,6 +132,7 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
                 kanbanColumnId: _kanbanColumnId,
                 labels: persistedLabels,
                 checklistItems: _checklist,
+                checkedAt: Map.of(_checkedAt),
                 reminders: _reminders,
                 url: _originalUrl,
                 repeatKind: _repeatKind,
@@ -222,28 +223,43 @@ extension _TaskEditorDraftCommit on _TaskEditorSheetState {
         completedAt: _completed ? task.completedAt ?? now : null,
         updatedAt: now,
       );
+      final repo = ref.read(taskRepositoryProvider);
       if (widget.fromReview) {
-        ref
-            .read(taskControllerProvider.notifier)
-            .saveReviewedTask(
-              opened,
-              draft,
-              repeatEdited: _repeatEdited(opened),
-              original: widget.reviewOriginal,
-            );
+        repo.withHistoryContext(
+          () => repo.saveReviewedTask(
+            opened,
+            draft,
+            repeatEdited: _repeatEdited(opened),
+            original: widget.reviewOriginal,
+          ),
+          checkedAt: _checkedAt,
+        );
+        final operation = repo.lastTextOperation(task.id);
+        ref.read(taskControllerProvider.notifier).refresh();
         ref.read(organizerControllerProvider.notifier).refresh();
+        showTextUndo(context, ref, operation);
         Navigator.of(context).pop(true);
         return;
       }
-      final merged = mergeTaskEditorChanges(
-        opened: opened,
-        draft: draft,
-        latest: task,
-        repeatEdited: _repeatEdited(opened),
-        now: now,
-      );
-      if (!taskEditorContentEquals(merged, task)) {
-        ref.read(taskControllerProvider.notifier).saveTask(merged);
+      final saved = repo.withHistoryContext(() {
+        final latest = repo.findById(task.id, includeDeleted: false);
+        if (latest == null) {
+          throw const TaskValidationException('任务已移除，当前修改尚未保存');
+        }
+        final merged = mergeTaskEditorChanges(
+          opened: opened,
+          draft: draft,
+          latest: latest,
+          repeatEdited: _repeatEdited(opened),
+          now: now,
+        );
+        if (taskEditorContentEquals(merged, latest)) return null;
+        return repo.saveTask(merged);
+      }, checkedAt: _checkedAt);
+      if (saved != null) {
+        final operation = repo.lastTextOperation(saved.id);
+        ref.read(taskControllerProvider.notifier).refresh();
+        showTextUndo(context, ref, operation);
       }
       Navigator.of(context).pop(true);
     } on Exception catch (error) {

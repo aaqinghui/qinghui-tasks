@@ -3,6 +3,7 @@
 // the pinned sqlite3 2.x native library boundary is recorded in ADR 0001.
 import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
+import 'task_history_schema.dart';
 
 class NewerTaskDatabase extends StateError {
   NewerTaskDatabase(this.version)
@@ -40,7 +41,15 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 16;
+  static const schemaVersion = 20;
+
+  /// Opaque identity shared by nested commands until commit or rollback.
+  Object? get transactionScope => _transactionScope;
+  Object? _transactionScope;
+  Object? _lastCommittedScope;
+
+  /// Identifies the most recent successful local transaction for immediate undo.
+  Object? get lastCommittedScope => _lastCommittedScope;
 
   final Database raw;
   final String location;
@@ -122,7 +131,12 @@ class QhDatabase {
           conflict_json TEXT NOT NULL, resolution_json TEXT NOT NULL
         )''');
       }
-      if (current < 16) migrateSyncLedger(raw, upgrade: current > 0);
+      // Two development lines used v16 for different tables. Reconcile
+      // both schemas in one transaction without replacing a live authority.
+      if (current < 20) {
+        migrateSyncLedger(raw, upgrade: current > 0);
+        createTaskHistorySchema(raw);
+      }
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();
@@ -623,14 +637,17 @@ class QhDatabase {
     if (_inTransaction) return action();
     raw.execute('BEGIN IMMEDIATE');
     _inTransaction = true;
+    _transactionScope = Object();
     try {
       final result = action();
       raw.execute('COMMIT');
+      _lastCommittedScope = _transactionScope;
       return result;
     } catch (_) {
       raw.execute('ROLLBACK');
       rethrow;
     } finally {
+      _transactionScope = null;
       _inTransaction = false;
     }
   }

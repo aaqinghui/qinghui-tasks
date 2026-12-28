@@ -16,6 +16,9 @@ import 's3_merge.dart';
 import '../database/sync_ledger.dart';
 import 'file_store.dart';
 import 's3_wire.dart';
+import 'history_bundle.dart';
+part 's3_history.dart';
+part 's3_history_directory.dart';
 
 typedef S3Result = ({int pulled, int pushed, int conflicts});
 
@@ -65,7 +68,8 @@ typedef DeviceSlot = ({
 });
 
 class _Slot {
-  _Slot(this.device, this.entities);
+  _Slot(this.device, this.entities, this.history);
+  final Json? history;
   final DeviceSlot device;
   final List<S3Entity> entities;
 }
@@ -76,7 +80,8 @@ _Slot _decode(String text, String key, FileLocation c, String mine) {
     final String writer = j['writerId'], binding = j['deviceBindingId'];
     checkS3(
       j['format'] == c.format &&
-          j['version'] == 1 &&
+          (j['version'] == 1 && j.length == 8 ||
+              j['version'] == 2 && j.length == 9 && j['history'] is Json) &&
           j['sourceFingerprint'] is String &&
           RegExp(r'^[a-f0-9]{64}$').hasMatch(j['sourceFingerprint']) &&
           s3Uuid.hasMatch(writer) &&
@@ -86,7 +91,7 @@ _Slot _decode(String text, String key, FileLocation c, String mine) {
           j['sequence'] > 0 &&
           j['writtenAt'] is int &&
           (j['writtenAt'] as int).abs() <= 8640000000000000 &&
-          j.length == 8,
+          j['entities'] is List,
     );
     final keys = <KeyId>{};
     final entities = <S3Entity>[];
@@ -97,14 +102,18 @@ _Slot _decode(String text, String key, FileLocation c, String mine) {
       if (e.key.$1 == 'task') checkS3(++tasks <= 100000);
       entities.add(e);
     }
-    return _Slot((
-      writer: writer,
-      binding: binding,
-      time: j['writtenAt'] as int,
-      sequence: j['sequence'] as int,
-      mine: writer == mine,
-      source: j['sourceFingerprint'] as String,
-    ), entities);
+    return _Slot(
+      (
+        writer: writer,
+        binding: binding,
+        time: j['writtenAt'] as int,
+        sequence: j['sequence'] as int,
+        mine: writer == mine,
+        source: j['sourceFingerprint'] as String,
+      ),
+      entities,
+      j['version'] == 2 ? j['history'] as Json : null,
+    );
   } catch (_) {
     throw const S3Error('快照损坏或版本不兼容，请检查路径或升级应用');
   }
@@ -118,6 +127,10 @@ typedef _Frozen = ({
   int conflicts,
   String? body,
   int revision,
+  _HistoryOutput history,
+  String historyRevision,
+  ({int epoch, int? expiry}) fence,
+  bool blocked,
 });
 _Frozen _freeze(
   TaskRepository repo,
@@ -132,6 +145,7 @@ _Frozen _freeze(
   SyncLease ticket,
   int? expectedRevision,
   Map<KeyId, String>? choices,
+  _HistoryInput history,
 ) {
   return repo.runInTransaction(() {
     repo.ledger.guard(ticket);
@@ -139,6 +153,13 @@ _Frozen _freeze(
     if (expectedRevision != null && repo.ledger.revision != expectedRevision) {
       throw const S3Error('本机内容已变化，请重新确认同步位置');
     }
+    // Validate the snapshot before business merge. A remote purge inside the
+    // transaction legitimately advances the epoch for the outgoing snapshot.
+    if (!repo.validHistoryFence(history.fence) ||
+        repo.historyTextAllowed(source) != history.authorized) {
+      throw const S3Error('历史数据或授权已变化，请重新同步');
+    }
+    if (repo.heldPurges.isNotEmpty) throw const S3Error('请在删除撤销提示结束后同步');
     final result = mergeS3(
       repo,
       source,
@@ -146,6 +167,8 @@ _Frozen _freeze(
       incoming,
       legacy: legacy,
       choices: choices,
+      onHistoryChoice: (conflict, selected) =>
+          history.stageChoice(repo, source, conflict, selected),
       previousSequence: own?.device.sequence ?? 0,
       initialFolders: initialFolders,
     );
@@ -167,16 +190,32 @@ _Frozen _freeze(
                   conflict.local?.deleted == false &&
                   conflict.others.any((e) => e.deleted));
         });
+    final unchanged =
+        own != null &&
+        own.history != null &&
+        history._choices.isEmpty &&
+        pushed == 0 &&
+        result.pulled == 0 &&
+        result.conflicts == 0 &&
+        previous.length == result.entities.length &&
+        history.missing.isEmpty &&
+        history.idleRevision == repo.historyReplicaRevision;
+    final output = unchanged
+        ? _HistoryOutput(own.history, {})
+        : history.merge(repo, source, writer, result.conflicts, own?.history);
     final changed =
-        !blocked &&
-        (own == null ||
-            pushed > 0 ||
-            previous.length != result.entities.length);
+        own == null ||
+        pushed > 0 ||
+        previous.length != result.entities.length ||
+        !unchanged &&
+            canonical(_historyWire(own.history)) !=
+                canonical(_historyWire(output.root));
     if (blocked) pushed = 0;
-    final body = changed
+    final body = !blocked && changed
         ? jsonEncode({
             'format': format,
-            'version': 1,
+            'version': output.root == null ? 1 : 2,
+            if (output.root != null) 'history': _historyWire(output.root),
             'sourceFingerprint': source,
             'writerId': writer,
             'deviceBindingId': binding,
@@ -194,6 +233,10 @@ _Frozen _freeze(
       conflicts: result.conflicts,
       body: body,
       revision: repo.ledger.revision,
+      history: output,
+      historyRevision: repo.historyReplicaRevision,
+      fence: repo.historyFence(),
+      blocked: blocked,
     );
   });
 }
@@ -211,6 +254,7 @@ Future<_Frozen> _background(
   SyncLease ticket,
   int? expectedRevision,
   Map<KeyId, String>? choices,
+  _HistoryInput history,
 ) => Isolate.run(() {
   final db = QhDatabase.open(path);
   try {
@@ -227,6 +271,7 @@ Future<_Frozen> _background(
       ticket,
       expectedRevision,
       choices,
+      history,
     );
   } finally {
     db.close();
@@ -241,8 +286,10 @@ abstract class FileSyncService<C extends FileLocation> {
     this._store,
     this._alias,
     this._decodeConfig,
-    this._factory,
-  );
+    this._factory, {
+    int? historyReadBudget,
+  }) : historyReadBudget = historyReadBudget ?? HistoryBundle.maxTotal;
+  final int historyReadBudget;
   final String _alias;
   final C Function(Json) _decodeConfig;
   final TaskRepository repo;
@@ -266,6 +313,11 @@ abstract class FileSyncService<C extends FileLocation> {
   int? get last => _profile['last'] as int?;
   String get _writer => _profile['writer'];
   String get _binding => _profile['binding'];
+  bool get pendingHistoryCleanup =>
+      config != null && repo.historyGcPendingFor(config!.source, _writer);
+  String? get otherCleanupWriter => config == null
+      ? null
+      : repo.otherHistoryCleanupWriter(config!.source, _writer);
   Future<S3Result>? _active;
   bool _busy = false;
   bool get busy => _busy || _active != null;
@@ -370,7 +422,13 @@ abstract class FileSyncService<C extends FileLocation> {
         final folders = {for (final f in repo.listProjectFolders()) f.id};
         final incoming = <S3Entity>[];
         if (client is VersionedStore) await client.open(confirmMigration: true);
-        final after = await _preview(c, client, collect: incoming);
+        final slots = <_Slot>[];
+        final after = await _preview(
+          c,
+          client,
+          collect: incoming,
+          slots: slots,
+        );
         if (after.revision != before.revision ||
             ledger.revision != revision ||
             ledger.lease != previous) {
@@ -380,10 +438,42 @@ abstract class FileSyncService<C extends FileLocation> {
         after.counts.validate();
         final staged = '$_alias.${const Uuid().v4()}';
         final same = c.source == config?.source;
-        final rotate = same && (requiresReview || pending);
+        // A history-aware writer must not replace a logical v1 snapshot.
+        // Keep the old slot readable while publishing the upgraded one.
+        final rotate =
+            same &&
+            (requiresReview ||
+                pending ||
+                (after.own != null && after.own!.history == null));
+        // Reuse a pending writer only after the second confirmed read and
+        // only when its binding still matches our secure device identity.
+        final saved = Map<String, dynamic>.of(
+          _profile['cleanupWriters'] as Json? ?? const {},
+        );
+        if (!same && pendingHistoryCleanup) {
+          saved[config!.source] = {'writer': _writer, 'binding': _binding};
+        }
+        final prior = saved[c.source];
+        final returning = !same && prior is Json
+            ? slots
+                  .where(
+                    (slot) =>
+                        slot.device.writer == prior['writer'] &&
+                        slot.device.binding == prior['binding'] &&
+                        slot.history != null &&
+                        repo.historyGcPendingFor(c.source, slot.device.writer),
+                  )
+                  .firstOrNull
+            : null;
+        if (returning != null) saved.remove(c.source);
         final next = <String, dynamic>{
           if (same) ..._profile,
-          if (!same || rotate) ..._identity(),
+          if (returning != null) ...{
+            'writer': returning.device.writer,
+            'binding': returning.device.binding,
+          } else if (!same || rotate)
+            ..._identity(),
+          if (saved.isNotEmpty) 'cleanupWriters': saved,
           'config': c.toJson(),
           'access': a,
           'secret': s,
@@ -419,7 +509,7 @@ abstract class FileSyncService<C extends FileLocation> {
           client.setGuard(() => ledger.guard(ticket));
           await client.initialize();
         }
-        final own = same && !rotate ? after.own : null;
+        final own = same && !rotate ? after.own : returning;
         if (own != null && own.device.binding != _binding) {
           throw const S3Error('设备身份已变化，请重新核对');
         }
@@ -435,6 +525,7 @@ abstract class FileSyncService<C extends FileLocation> {
           revision,
           after.counts.choices,
           onCommitted,
+          slots,
         );
 
         return result;
@@ -449,6 +540,7 @@ abstract class FileSyncService<C extends FileLocation> {
     FileStore client, {
     List<S3Entity>? collect,
     Database? staging,
+    List<_Slot>? slots,
   }) async {
     _Slot? own;
     final records = collect ?? <S3Entity>[];
@@ -465,6 +557,7 @@ abstract class FileSyncService<C extends FileLocation> {
         c,
         c.source == config?.source ? _writer : '',
       );
+      slots?.add(slot);
       if (slot.device.mine) own = slot;
       if (client is DirectoryStore) {
         client.accept(key, raw, slot.entities.length);
@@ -607,15 +700,29 @@ abstract class FileSyncService<C extends FileLocation> {
       guard();
       staging.execute('DELETE FROM candidates');
       final records = <S3Entity>[];
+      final slots = <_Slot>[];
       final second = await _preview(
         c,
         reader,
+        slots: slots,
         staging: staging,
         collect: records,
       );
       await reader.verify('', null);
       if (second.revision != first.revision) {
         throw const S3Error('原位置已变化，已停止恢复');
+      }
+      final history = await _readHistory(
+        reader,
+        c,
+        slots,
+        repo.historyTextAllowed(c.source),
+        repo,
+        guard: guard,
+        ownWriter: _writer,
+      );
+      if (history.missingText || history.deferred.isNotEmpty) {
+        throw const S3Error('历史版本尚未读完，未恢复或写入远端');
       }
       repo.runInTransaction(() {
         guard();
@@ -625,7 +732,11 @@ abstract class FileSyncService<C extends FileLocation> {
           _writer,
           records,
           choices: first.counts.choices,
+          onHistoryChoice: (conflict, selected) =>
+              history.stageChoice(repo, c.source, conflict, selected),
         );
+        history.importPages(repo, c.source);
+        repo.cleanHistory();
         ledger.pause(expected: ticket);
       });
       return true;
@@ -726,7 +837,12 @@ abstract class FileSyncService<C extends FileLocation> {
       throw const S3Error('不能移除当前设备或其他路径的快照');
     }
     final key = c.slotKey(slot.writer);
-    final latest = await _read(client, key, c);
+    final raw = await client.read(key);
+    if (raw == null) throw const S3Error('设备列表已变化，请重新同步');
+    final latest = await _parseSlot(raw, key, c, _writer);
+    if (client is DirectoryStore) {
+      client.accept(key, raw, latest.entities.length);
+    }
     if (latest.device != slot) throw const S3Error('设备快照已更新，请刷新后重新确认');
     final own = await _read(client, c.slotKey(_writer), c);
     final saved = {for (final e in own.entities) e.key: e};
@@ -739,8 +855,68 @@ abstract class FileSyncService<C extends FileLocation> {
         throw const S3Error('此设备还有未合并的内容，请先同步并处理冲突');
       }
     }
+    repo.cleanHistory();
+    final revision = repo.historyReplicaRevision, fence = repo.historyFence();
+    if (latest.history != null) {
+      if (_refs(latest.history!, 'text').isNotEmpty &&
+          !repo.historyTextAllowed(c.source)) {
+        throw const S3Error('此设备包含未核对的历史文字，请先授权并同步');
+      }
+      final local = repo.historyBundle();
+      final ids = local.events.map((e) => e['eventId']).toSet();
+      final purged = {
+        for (final r in local.redactions)
+          if (r['kind'] == 'task') r['target'],
+      };
+      final cleared = {
+        for (final r in local.redactions)
+          if (r['kind'] == 'text') r['target'],
+      };
+      final pages = await _readHistory(
+        client,
+        c,
+        [latest],
+        repo.historyTextAllowed(c.source),
+        repo,
+        guard: () => ledger.guard(ticket),
+        verifyForRemoval: (page) {
+          if (page.events.any(
+                (e) =>
+                    !ids.contains(e['eventId']) &&
+                    !purged.contains(e['taskId']),
+              ) ||
+              page.texts.any(
+                (t) =>
+                    !cleared.contains(t['id']) &&
+                    (!ids.contains(t['id']) || !repo.retainsHistoryText(t)),
+              )) {
+            throw const S3Error('此设备还有未合并的历史版本');
+          }
+        },
+      );
+      if (pages.missingText || pages.deferred.isNotEmpty) {
+        throw const S3Error('历史文字尚未核对，暂不能移除设备');
+      }
+    }
+    // Long audits can span another PUT or a local clearing operation.
+    if (await client.read(key) != raw ||
+        !repo.validHistoryFence(fence) ||
+        repo.historyReplicaRevision != revision ||
+        repo.heldPurges.isNotEmpty) {
+      throw const S3Error('设备快照已更新，请刷新后重新确认');
+    }
     ledger.guard(ticket);
     await client.remove(key);
+    ledger.guard(ticket);
+    if (await client.read(key) != null) throw pendingUpload;
+    await _removeWriterBlocks(
+      client,
+      c,
+      slot.writer,
+      latest.history,
+      repo.pendingHistoryBlocks(c.source, slot.writer),
+    );
+    repo.finishRemovedHistoryWriter(c.source, slot.writer);
   });
   Future<void> resolve(S3Conflict conflict, S3Entity? selected) =>
       _exclusive(() async {
@@ -831,6 +1007,7 @@ abstract class FileSyncService<C extends FileLocation> {
             for (final f in repo.listProjectFolders()) f.id,
           };
           progress?.call('正在读取设备列表…');
+          repo.cleanHistory();
           final keys = await client.list();
           final migrated = repo.hasS3State(c.source);
           final ownKey = c.slotKey(_writer);
@@ -840,10 +1017,12 @@ abstract class FileSyncService<C extends FileLocation> {
               keys.contains(ownKey) &&
               !pending &&
               !requiresReview &&
+              !pendingHistoryCleanup &&
               enabled &&
               conflicts.isEmpty) {
             final marker = ledger.get(c.source, 'verifiedListing');
-            if (marker == '${ledger.revision}:${client.verifiedListing}') {
+            if (marker ==
+                '${ledger.revision}:${repo.historyReplicaRevision}:${client.verifiedListing}') {
               ledger.guard(ticket);
               await _write({
                 ..._profile,
@@ -859,6 +1038,7 @@ abstract class FileSyncService<C extends FileLocation> {
               ? await client.read(ownKey)
               : null;
           final incoming = <S3Entity>[];
+          final slots = <_Slot>[];
           _Slot? own;
           var count = 0;
           final all = unlisted == null ? keys : [...keys, ownKey];
@@ -867,8 +1047,10 @@ abstract class FileSyncService<C extends FileLocation> {
             final slot = unlisted != null && key == ownKey
                 ? await _parseSlot(unlisted, key, c, _writer)
                 : await _read(client, key, c);
+            slots.add(slot);
             if (slot.device.mine) {
-              if (slot.device.binding != _binding) {
+              if (slot.device.binding != _binding || slot.history == null) {
+                ledger.guard(ticket);
                 await _write({..._profile, ..._identity()});
               } else {
                 own = slot;
@@ -892,6 +1074,7 @@ abstract class FileSyncService<C extends FileLocation> {
             null,
             null,
             onCommitted,
+            slots,
           );
         }).whenComplete(() {
           _active = null;
@@ -912,10 +1095,49 @@ abstract class FileSyncService<C extends FileLocation> {
     int? expectedRevision,
     Map<KeyId, String>? choices,
     void Function()? onCommitted,
+    List<_Slot> slots,
   ) async {
+    ledger.guard(ticket);
+    repo.cleanHistory();
+    final authorized = repo.historyTextAllowed(c.source);
+    final revision = repo.historyReplicaRevision;
+    final receipt = repo.historyReplicaReceipt(c.source, _writer)?.split('.');
+    final verifiedWriter =
+        own != null &&
+        authorized &&
+        receipt?.last ==
+            _writerReceipt(_writer, _binding, own.history, repo.historyEpoch);
+    final idle =
+        own != null &&
+        verifiedWriter &&
+        !pendingHistoryCleanup &&
+        receipt?.first ==
+            _replicaReceipt(slots, _writer, _binding, own.history, revision);
+    final history = await _readHistory(
+      client,
+      c,
+      slots,
+      authorized,
+      repo,
+      guard: () => ledger.guard(ticket),
+      budget: historyReadBudget,
+      ownWriter: _writer,
+      idleRevision: idle ? revision : null,
+      verifiedWriter: verifiedWriter ? _writer : null,
+      auditSequence: own?.device.sequence,
+    );
+    late final _Frozen result;
+    void checkAccess() {
+      ledger.guard(ticket);
+      if (!repo.validHistoryFence(result.fence) ||
+          repo.historyTextAllowed(c.source) != history.authorized) {
+        throw const S3Error('授权已更改，请重新同步');
+      }
+    }
+
     progress?.call('正在合并本地修改…');
     final path = repo.s3Location;
-    final result = path == ':memory:'
+    result = path == ':memory:'
         ? _freeze(
             repo,
             c.source,
@@ -929,6 +1151,7 @@ abstract class FileSyncService<C extends FileLocation> {
             ticket,
             expectedRevision,
             choices,
+            history,
           )
         : await _background(
             path,
@@ -943,16 +1166,37 @@ abstract class FileSyncService<C extends FileLocation> {
             ticket,
             expectedRevision,
             choices,
+            history,
           );
     ledger.guard(ticket);
     onCommitted?.call();
+    checkAccess();
+    final root = result.history.root;
+    final retained = <String>{
+      if (root != null) ..._refs(root, 'blocks'),
+      if (root != null) ..._refs(root, 'text'),
+    };
     final key = c.slotKey(_writer);
     final body = result.body;
     if (body != null) {
       if (requiresReview) throw const S3Error('旧设备快照已封存，请确认换用新的设备标识');
       if (client is DirectoryStore) await client.verify(key, body);
       ledger.guard(ticket);
+      repo.trackHistoryBlocks(c.source, _writer, {
+        ...result.history.blocks.keys,
+        if (own?.history != null) ..._refs(own!.history!, 'blocks'),
+        if (own?.history != null) ..._refs(own!.history!, 'text'),
+      });
       progress?.call('正在上传本机快照…');
+      await _writeBlocks(
+        client,
+        c,
+        _writer,
+        result.history,
+        own?.history,
+        checkAccess,
+      );
+      checkAccess();
       final flight = jsonEncode({
         'key': key,
         'hash': s3Hash(body),
@@ -971,7 +1215,10 @@ abstract class FileSyncService<C extends FileLocation> {
         throw pendingUpload;
       }
       ledger.guard(ticket);
-      if (client is DirectoryStore || last == null || own == null) {
+      if (client is DirectoryStore ||
+          last == null ||
+          own == null ||
+          result.history.blocks.isNotEmpty) {
         progress?.call('正在核对云端快照…');
         try {
           if (await client.read(key) != body) throw pendingUpload;
@@ -996,10 +1243,40 @@ abstract class FileSyncService<C extends FileLocation> {
       ledger.put(
         c.source,
         'verifiedListing',
-        stamp != null && result.conflicts == 0
-            ? '${result.revision}:$stamp'
+        stamp != null &&
+                result.conflicts == 0 &&
+                !history.missingText &&
+                history.deferred.isEmpty
+            ? '${result.revision}:${result.historyRevision}:$stamp'
             : null,
       );
+    }
+    checkAccess();
+    final pending = repo.pendingHistoryBlocks(c.source, _writer);
+    if (!result.blocked &&
+        pending.isNotEmpty &&
+        !history.unreadableDirectories.contains(_writer)) {
+      // Compare the live root before garbage collection, including retries
+      // after a lost PUT response. Never delete another writer's objects.
+      final current = await _read(client, c.slotKey(_writer), c);
+      if (canonical(current.history) != canonical(_historyWire(root)) ||
+          current.device.binding != _binding) {
+        throw pendingUpload;
+      }
+      for (final digest in pending) {
+        checkAccess();
+        if (!retained.contains(digest)) {
+          try {
+            final path = _blockKey(c, _writer, digest);
+            await client.remove(path);
+            checkAccess();
+            if (await client.read(path) != null) throw pendingUpload;
+          } catch (_) {
+            throw const S3HistoryWarning('任务已同步，远端历史分块待清理，请重试');
+          }
+        }
+        repo.confirmHistoryBlock(c.source, _writer, digest);
+      }
     }
     ledger.guard(ticket);
     if (result.conflicts == 0) {
@@ -1014,6 +1291,38 @@ abstract class FileSyncService<C extends FileLocation> {
         await _store.delete(oldKey);
         ledger.put(_alias, 'prior', null);
       }
+    }
+    if (history.missingText || history.deferred.isNotEmpty) {
+      repo.confirmHistoryReplica(c.source, _writer, '');
+    }
+    if (history.missingText) throw const S3HistoryWarning('任务已同步，部分历史原文暂时不可用');
+    if (history.deferred.isNotEmpty) {
+      throw const S3HistoryWarning('任务已同步，历史文字正在分批接收，下次同步将继续');
+    }
+    if (pendingHistoryCleanup) {
+      throw const S3HistoryWarning('任务已同步，含有效文字的旧分块待清理，请在信任该位置时开启历史文字同步');
+    }
+    if (authorized &&
+        result.conflicts == 0 &&
+        history.missing.isEmpty &&
+        history.deferred.isEmpty &&
+        repo.validHistoryFence(result.fence)) {
+      // Record the revision frozen with the payload. A concurrent foreground
+      // edit after the freeze must not be acknowledged by this upload.
+      repo.confirmHistoryReplica(
+        c.source,
+        _writer,
+        [
+          _replicaReceipt(
+            slots,
+            _writer,
+            _binding,
+            root,
+            result.historyRevision,
+          ),
+          _writerReceipt(_writer, _binding, root, result.fence.epoch),
+        ].join('.'),
+      );
     }
     return (
       pulled: result.pulled,

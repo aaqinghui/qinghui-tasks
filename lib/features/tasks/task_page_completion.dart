@@ -33,6 +33,7 @@ extension _TaskPageCompletion on _TaskPageState {
       _forgetTransfer(key);
       return;
     }
+    final operation = repository.committedActivityOperation;
     completionHaptic(context);
     final originalScope = _completionScope;
 
@@ -74,9 +75,12 @@ extension _TaskPageCompletion on _TaskPageState {
             return;
           }
           try {
-            ref
-                .read(taskControllerProvider.notifier)
-                .undoCompletion(saved, task.occurrenceDate);
+            repository.asHistoryUndo(
+              () => ref
+                  .read(taskControllerProvider.notifier)
+                  .undoCompletion(saved, task.occurrenceDate),
+              operation: operation,
+            );
             _forgetTransfer(key);
           } on Exception {
             showQhMessage(messenger, '撤销失败，请重试');
@@ -263,16 +267,24 @@ extension _TaskPageCompletion on _TaskPageState {
       occurrence,
       const {'deleted': true},
     );
+    final operation = ref
+        .read(taskRepositoryProvider)
+        .committedActivityOperation;
     showQhMessage(
       ScaffoldMessenger.of(context),
       '已跳过本次',
       actionLabel: '撤销',
       onAction: () {
-        ref.read(taskControllerProvider.notifier).setOccurrenceOverride(
-          task.id,
-          occurrence,
-          {'deleted': null},
-        );
+        ref
+            .read(taskRepositoryProvider)
+            .asHistoryUndo(
+              () => ref
+                  .read(taskControllerProvider.notifier)
+                  .setOccurrenceOverride(task.id, occurrence, {
+                    'deleted': null,
+                  }),
+              operation: operation,
+            );
       },
     );
   }

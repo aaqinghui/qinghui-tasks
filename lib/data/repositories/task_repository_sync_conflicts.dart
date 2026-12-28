@@ -113,6 +113,8 @@ extension _TaskSyncConflicts on TaskRepository {
         }
         return;
       }
+      chooseHistoryBranch('http', entityId, 'server');
+      _discardPendingBranch(entityId, 'http-server');
       _db.execute(
         "UPDATE sync_outbox SET state = 'done' WHERE entity_id = ? AND state IN ('pending', 'conflict')",
         [entityId],
@@ -289,6 +291,14 @@ extension _TaskSyncConflicts on TaskRepository {
       if (!local.deleted && remotePurged) {
         throw const TaskValidationException('任务已在服务器彻底删除，无法恢复；请保留本地内容为新任务');
       }
+      final baseline = row['local_version'] as int? ?? 0;
+      if (serverVersion > baseline) {
+        _db.execute(
+          'INSERT OR IGNORE INTO history_http_boundaries(scope,task_id,base,through,decision) VALUES(?,?,?,?,?)',
+          [_historyHttpScope(), entityId, baseline, serverVersion, _uuid.v4()],
+        );
+      }
+      chooseHistoryBranch('http', entityId, 'local');
       _db.execute(
         "UPDATE sync_outbox SET state = 'done' WHERE entity_type = 'task' "
         "AND entity_id = ? AND state IN ('pending', 'conflict')",

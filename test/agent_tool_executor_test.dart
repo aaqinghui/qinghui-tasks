@@ -13,6 +13,37 @@ import 'package:qinghui_tasks/platform/agent_credentials.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('17 AI checklist IDs fit MySQL and stay stable across a replay', () {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final executor = AgentToolExecutor(
+      repository: repo,
+      externalCalendars: ExternalCalendarRepository(db),
+    );
+    final task = repo.createTask(const TaskDraft(title: '行程'));
+    void edit() => executor.execute(
+      name: 'task_update',
+      operationId: 'update-steps',
+      arguments: {
+        'taskId': task.id,
+        'expectedVersion': task.version,
+        'patch': {
+          'checklistItems': [
+            {'title': '同名'},
+            {'title': '同名'},
+          ],
+        },
+      },
+    );
+    edit();
+    final items = repo.findById(task.id)!.checklistItems;
+    expect(items, hasLength(2));
+    expect(items.map((i) => i.id).toSet(), hasLength(2));
+    expect(items.every((item) => item.id.length <= 64), isTrue);
+    edit();
+    expect(repo.findById(task.id)!.checklistItems.first.id, items.first.id);
+  });
 
   test('agent writes Markdown source intact and searches displayed text', () {
     final database = QhDatabase.inMemory();

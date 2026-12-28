@@ -13,6 +13,60 @@ import 'package:qinghui_tasks/features/tasks/completion_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('15 快速添加的同名待办保留各自勾选时间', (tester) async {
+    tester.view.physicalSize = const Size(960, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          qhDatabaseProvider.overrideWithValue(db),
+        ],
+        child: MaterialApp(
+          theme: QhTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showQuickAddSheet(context),
+                child: const Text('新建'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('新建'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('quick-add-input')), '出行');
+    await tester.tap(find.bySemanticsLabel('添加待办').first);
+    await tester.pumpAndSettle();
+    for (int i = 0; i < 2; i++) {
+      await tester.enterText(find.widgetWithText(TextField, '添加待办步骤'), '同名');
+      await tester.tap(find.byTooltip('添加待办').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Checkbox).last);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('完成').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quick-add-submit')));
+    await tester.pumpAndSettle();
+    final t = repo.listActive().single;
+    final log = repo.activities(taskId: t.id, kinds: {'itemComplete'});
+    expect(log, hasLength(2));
+    expect(
+      log.map((e) => e.itemId).toSet(),
+      t.checklistItems.map((i) => i.id).toSet(),
+    );
+    expect(log.every((e) => !e.occurred.isAfter(e.committed)), isTrue);
+  });
   testWidgets('creates a local task from the Android-style task detail sheet', (
     tester,
   ) async {

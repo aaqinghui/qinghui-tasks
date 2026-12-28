@@ -122,6 +122,10 @@ extension S3Repository on TaskRepository {
       final old = findById(e.key.$2);
       final base = detached ? 0 : _s3Base(e.key);
       final task = decodeTask(e.payload, version: (old?.version ?? 0) + 1);
+      if (task.purged) {
+        _purgeHistory(task.id);
+        _sweepHistoryBlobs();
+      }
       const columns =
           'id title note project_id category_id parent_id status priority pinned due_date due_time end_date end_time timezone sort_order created_at updated_at completed_at deleted_at purged_at version dirty url repeat_kind repeat_interval repeat_until kanban_column_id';
       _s3Upsert('tasks', columns, _taskParameters(task));

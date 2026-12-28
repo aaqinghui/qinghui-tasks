@@ -52,6 +52,15 @@ class _TaskOverflowMenu extends StatelessWidget {
       ),
     );
     final entries = <PopupMenuEntry<VoidCallback>>[
+      if (location.view == TaskView.project && !searchOpen)
+        action(
+          onPressed: () => showActivityPage(
+            context,
+            projectId: location.projectId ?? 'inbox',
+          ),
+          leadingIcon: const Icon(Symbols.history_rounded, size: 20),
+          child: const Text('清单动态'),
+        ),
       if (showReview)
         action(
           onPressed: onWeeklyReview,

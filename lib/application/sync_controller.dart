@@ -93,6 +93,8 @@ class SyncController extends Notifier<SyncViewState> {
   bool _categoryWrites = false;
   bool _unknownTimeSupported = false;
   bool? _folderSyncSupported;
+  bool _historyEnabled = false;
+  bool _historyTextEnabled = false;
   int _sessionGeneration = 0;
   String? _sessionSource;
   SyncLease? _httpLease;
@@ -596,6 +598,20 @@ class SyncController extends Notifier<SyncViewState> {
       _ensureSession(generation);
       final metadataSecondPull = await _pullMetadata(token, generation);
       _ensureSession(generation);
+      // Committed task pages remain authoritative even if history fails.
+      _refreshCommittedData();
+      if (_historyEnabled) {
+        await _client.exchangeHistory(
+          _repository,
+          serverUrl: state.serverUrl,
+          token: token,
+          deviceId: state.deviceId,
+          target: ticket.source,
+          allowText: _historyTextEnabled,
+          checkSession: () => _ensureSessionForToken(token, generation),
+        );
+        _ensureSessionForToken(token, generation);
+      }
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       final syncState = _repository.readSyncState();
@@ -618,7 +634,8 @@ class SyncController extends Notifier<SyncViewState> {
             '${pushed.rejections.isEmpty ? '' : '，${pushed.rejections.length} 项被服务器拒绝'}'
             '${hierarchy.deferred == 0 ? '' : '，${hierarchy.deferred} 项清单或文件夹修改待重试'}'
             '${conflicts.isEmpty ? '' : '，${conflicts.length} 项冲突待处理'}'
-            '${_folderSyncSupported != true && _repository.hasPendingPlacement ? '。服务器版本不支持文件夹同步，文件夹仅保存在本机' : ''}',
+            '${_folderSyncSupported != true && _repository.hasPendingPlacement ? '。服务器版本不支持文件夹同步，文件夹仅保存在本机' : ''}'
+            '${!_historyEnabled && _repository.activities(limit: 1).isNotEmpty ? '。服务器未支持任务动态，历史尚未同步' : ''}',
         error:
             conflicts.any(
               (c) =>
@@ -800,6 +817,8 @@ class SyncController extends Notifier<SyncViewState> {
   }
 
   Future<int> _pullMetadata(String token, int generation) async {
+    _historyEnabled = false;
+    _historyTextEnabled = false;
     try {
       final snapshot = await _client.fetchMetadata(
         serverUrl: state.serverUrl,
@@ -812,6 +831,10 @@ class SyncController extends Notifier<SyncViewState> {
         'task-time-unknown-v1',
       );
       _folderSyncSupported = snapshot.supportsFolders;
+      _historyEnabled = snapshot.capabilities.contains('task-history-v1');
+      _historyTextEnabled = snapshot.capabilities.contains(
+        'task-history-text-v1',
+      );
       _repository.applyRemoteMetadata(snapshot.raw);
       if (snapshot.raw.isNotEmpty) _refreshCommittedData();
       var count = 0;
@@ -899,7 +922,7 @@ class SyncController extends Notifier<SyncViewState> {
       if (_repository.ledger.undoWait > 0) {
         throw const SyncScopeException('清除仍可撤销，请稍后再同步');
       }
-      final pending = _repository.pendingMutations();
+      final pending = _repository.deliverableMutations();
       if (pending.isEmpty) break;
       deferred.clear();
       referenced.clear();
@@ -969,7 +992,7 @@ class SyncController extends Notifier<SyncViewState> {
         token: token,
         deviceId: state.deviceId,
         baseRevision: current.lastRevision,
-        mutations: batch,
+        mutations: _historyEnabled ? _repository.attachHistory(batch) : batch,
       );
       _ensureSession(generation);
       _ensureSessionForToken(token, generation);
@@ -995,7 +1018,7 @@ class SyncController extends Notifier<SyncViewState> {
       final permanent =
           error.code == 'TASK_PURGED' ||
           const {400, 404, 422}.contains(error.statusCode);
-      if (!permanent) rethrow;
+      if (!permanent && error.statusCode != 413) rethrow;
       if (batch.length > 1) {
         final middle = batch.length ~/ 2;
         final left = await _pushTaskBatch(
@@ -1020,6 +1043,18 @@ class SyncController extends Notifier<SyncViewState> {
           rejected: left.rejected + right.rejected,
           conflicts: left.conflicts + right.conflicts,
         );
+      }
+      if (error.statusCode == 413 ||
+          (_historyEnabled && error.statusCode == 400)) {
+        // Keep the durable intent, including subsequent changes for this task.
+        // Other entities and redactions must still advance in the same round.
+        _repository.ledger.rejectAttempt(
+          'sync_outbox',
+          batch.single['mutation_id'] as String,
+        );
+        held.add(batch.single['entity_id'] as String);
+        rejections.add('有任务暂未同步，修改已保留。请检查内容大小及字段格式');
+        return const _PushCounts(rejected: 1);
       }
       final row = batch.single;
       final mutationId = row['mutation_id'] as String;

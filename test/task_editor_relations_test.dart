@@ -83,6 +83,125 @@ Future<void> _switchProject(WidgetTester tester, {bool header = false}) async {
 }
 
 void main() {
+  testWidgets('11 清除历史时同步关闭确认框和旧原文选择', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final task = repo.createTask(const TaskDraft(title: '清理', note: '不可继续复制'));
+    repo.saveTask(task.copyWith(note: '已更改'));
+    await _openEditor(tester, db, task.id);
+    await _openProperties(tester);
+    await tester.ensureVisible(find.text('任务动态'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('任务动态'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我修改了描述'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复修改前的描述'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认恢复'), findsOneWidget);
+    repo.cleanHistory(clearText: true);
+    await tester.pumpAndSettle();
+    expect(find.text('确认恢复'), findsNothing);
+    expect(find.text('不可继续复制', findRichText: true), findsNothing);
+    expect(repo.findById(task.id)!.note, '已更改');
+  });
+  testWidgets('保存标题时从事务内合并数据库已收到的新正文', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final task = repo.createTask(const TaskDraft(title: '原标题', note: '原稿'));
+    await _openEditor(tester, db, task.id);
+    await tester.tap(find.text('原标题').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('task-editor-title')),
+      '仅改标题',
+    );
+    repo.saveTask(task.copyWith(note: '服务器刚到的新稿'));
+    await tester.tap(find.byKey(const ValueKey('task-editor-save')));
+    await tester.pumpAndSettle();
+    expect(repo.findById(task.id)!.title, '仅改标题');
+    expect(repo.findById(task.id)!.note, '服务器刚到的新稿');
+  });
+  testWidgets('长文在深色大字号下能展开，取消恢复保留当前版本', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final prefix = '这是保留的行。\n' * 180;
+    final task = repo.createTask(TaskDraft(title: '长文', note: '$prefix原句'));
+    repo.saveTask(task.copyWith(note: '$prefix现在的句子'));
+    await _openEditor(tester, db, task.id, largeDark: true);
+    await _openProperties(tester);
+    await tester.ensureVisible(find.text('任务动态'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('任务动态'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我修改了描述'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('展开全文').first);
+    await tester.pumpAndSettle();
+    expect(find.text('收起全文'), findsOneWidget);
+    await tester.tap(find.text('收起全文'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('恢复修改前的描述'),
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('恢复修改前的描述'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    expect(repo.findById(task.id)!.note, '$prefix现在的句子');
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('任务动态可对比和恢复描述，返回时保留任务状态', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final task = repo.createTask(const TaskDraft(title: '布展', note: '带纸胶带'));
+    repo.saveTask(task.copyWith(note: '带灯泡'));
+    repo.setCompleted(task.id, true);
+    await _openEditor(tester, db, task.id);
+    await _openProperties(tester);
+    await tester.ensureVisible(find.text('任务动态'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('任务动态'));
+    await tester.pumpAndSettle();
+    expect(find.text('我完成了任务'), findsOneWidget);
+    await tester.tap(find.text('我修改了描述'));
+    await tester.pumpAndSettle();
+    expect(find.text('修改前'), findsOneWidget);
+    await tester.tap(find.text('恢复修改前的描述'));
+    await tester.pumpAndSettle();
+    expect(find.text('当前内容'), findsOneWidget);
+    await tester.tap(find.text('确认恢复'));
+    await tester.pumpAndSettle();
+    expect(repo.findById(task.id)!.note, '带纸胶带');
+    expect(repo.findById(task.id)!.completed, isTrue);
+  });
+
+  testWidgets('从重复编辑查看本次动态，不打开其他日期', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = TaskRepository(db);
+    final day = dateOnly(DateTime.now());
+    final series = repo.createTask(
+      TaskDraft(title: '练习', dueDate: day, repeatKind: TaskRepeatKind.daily),
+    );
+    repo.setOccurrenceCompleted(series.id, isoDate(day), true);
+    repo.setOccurrenceOverride(
+      series.id,
+      isoDate(day.add(const Duration(days: 1))),
+      {'note': '第二天'},
+    );
+    await _openEditor(tester, db, series.id, occurrenceDate: isoDate(day));
+    await tester.tap(find.byTooltip('本次动态'));
+    await tester.pumpAndSettle();
+    expect(find.text('我完成了任务'), findsOneWidget);
+    expect(find.text('我修改了描述'), findsNothing);
+  });
   testWidgets('直接编辑：单次备注没有格式栏，只保存本次 Markdown 原文', (tester) async {
     final db = QhDatabase.inMemory();
     addTearDown(db.close);

@@ -75,7 +75,7 @@ extension _AgentToolTaskWrites on AgentToolExecutor {
           : repeat.config,
       kanbanColumnId: kanbanStatus,
       labels: labels,
-      checklistItems: _checklist(args['checklistItems'], scope: taskId),
+      checklistItems: _checklist(args['checklistItems']),
       reminders: [
         for (var index = 0; index < reminders.length; index++)
           TaskReminder(
@@ -223,7 +223,7 @@ extension _AgentToolTaskWrites on AgentToolExecutor {
     }
     if (patch.containsKey('checklistItems')) {
       updated = updated.copyWith(
-        checklistItems: _checklist(patch['checklistItems'], scope: task.id),
+        checklistItems: _checklist(patch['checklistItems']),
       );
     }
     if (patch.containsKey('kanbanStatus')) {

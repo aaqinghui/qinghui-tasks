@@ -4,6 +4,7 @@
 // rejections and missing receipts remain distinct typed failures.
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -14,8 +15,11 @@ import '../../domain/services/local_date.dart';
 import 'external_subscriptions.dart';
 import 'sync_pull_validation.dart';
 import 'sync_protocol.dart';
+import '../repositories/task_repository.dart';
+import 'history_bundle.dart';
 
 export 'sync_protocol.dart';
+part 'history_http.dart';
 
 /// Typed HTTP client for the server sync protocol.
 class QinghuiSyncClient {
@@ -83,6 +87,7 @@ class QinghuiSyncClient {
       'project-folder-sync',
       if (_bindings.containsKey(token)) ...['sync-target-v1', 'final-purge-v1'],
       if (taskTimes) 'task-time-unknown-v1',
+      if (taskTimes) _historyCapabilities,
     ].join(','),
   };
 
@@ -193,14 +198,56 @@ class QinghuiSyncClient {
               'entityId': row['entity_id'],
               'op': row['operation'],
               'baseVersion': SyncProtocol.wireBaseVersion(row),
+              if (row.containsKey('history')) 'history': row['history'],
               'entity': jsonDecode(row['payload'] as String),
             },
           )
           .toList(growable: false),
     };
+    // Measure the final escaped JSON envelope, not just the entity column.
+    const cap = 4 * 1024 * 1024;
+    String? stage;
+    if (utf8.encode(jsonEncode(payload)).length > cap) {
+      if (mutations.length > 1) {
+        throw const SyncApiException('请拆分同步批次', statusCode: 413);
+      }
+      final row = (payload['mutations'] as List).single as Map;
+      final history = row.remove('history');
+      if (history is! List ||
+          history.isEmpty ||
+          utf8.encode(jsonEncode(payload)).length > cap) {
+        throw const SyncApiException('任务超过 4 MiB，已保留待同步修改', statusCode: 413);
+      }
+      final bytes = utf8.encode(jsonEncode(history));
+      if (bytes.length > 16 * 1024 * 1024) {
+        throw const SyncApiException('历史过大，已保留待同步修改', statusCode: 413);
+      }
+      stage = sha256.convert(bytes).toString();
+      const size = 512 * 1024;
+      for (int i = 0; i < bytes.length; i += size) {
+        final receipt = await _post(
+          Uri.parse('$base/v1/history/stage'),
+          {
+            'digest': stage,
+            'mutationId': row['mutationId'],
+            'index': i ~/ size,
+            'count': (bytes.length + size - 1) ~/ size,
+            'data': base64Encode(
+              bytes.sublist(i, (i + size).clamp(0, bytes.length)),
+            ),
+          },
+          token: token,
+          deviceId: deviceId,
+        );
+        if (receipt['accepted'] != true) {
+          throw const SyncApiException('历史分片尚未确认，已保留本机修改');
+        }
+      }
+    }
     final response = await _post(
       Uri.parse('$base/v1/sync/push'),
       payload,
+      historyStage: stage,
       token: token,
       deviceId: deviceId,
       allowConflict: true,
@@ -601,6 +648,7 @@ class QinghuiSyncClient {
   Future<Map<String, dynamic>> _post(
     Uri uri,
     Map<String, Object?> body, {
+    String? historyStage,
     String? token,
     String? deviceId,
     bool allowConflict = false,
@@ -615,6 +663,16 @@ class QinghuiSyncClient {
       if (uri.path.endsWith('/v1/sync/pull')) {
         headers['X-Qinghui-Capabilities'] =
             "${headers['X-Qinghui-Capabilities']},task-repeat-quarantine-v1";
+      }
+      if (uri.path.endsWith('/v1/projects')) {
+        headers['X-Qinghui-Project-History'] = 'follow';
+      }
+      if (historyStage != null) {
+        headers['X-Qinghui-History-Stage'] = historyStage;
+      }
+      if (uri.path.contains('/v1/history/')) {
+        headers['X-Qinghui-Capabilities'] =
+            "${headers['X-Qinghui-Capabilities']},$_historyCapabilities";
       }
       final response = await _client
           .post(uri, headers: headers, body: jsonEncode(body))
@@ -748,6 +806,9 @@ class QinghuiSyncClient {
     try {
       final request = http.Request(method, uri)
         ..headers.addAll(_headers(token, deviceId, jsonBody: body != null));
+      if (uri.path.contains('/v1/projects/')) {
+        request.headers['X-Qinghui-Project-History'] = 'follow';
+      }
       if (body != null) request.body = jsonEncode(body);
       final streamed = await _client
           .send(request)

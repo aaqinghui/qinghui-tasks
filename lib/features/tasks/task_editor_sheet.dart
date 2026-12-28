@@ -13,6 +13,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
+import '../../data/repositories/task_repository.dart';
+import '../activity/activity_page.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_appearance.dart';
 import '../../design/qh_components.dart';
@@ -156,7 +158,7 @@ Future<void> showTaskOccurrenceActions(
 
 enum _DetailMode { peek, read, edit }
 
-enum _EditorMoreAction { category, board, repeat, pin, delete }
+enum _EditorMoreAction { category, board, repeat, pin, activity, delete }
 
 class TaskEditorSheet extends ConsumerStatefulWidget {
   const TaskEditorSheet({
@@ -239,6 +241,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
   List<String> _excludeDates = const [];
   late List<String> _labels;
   late List<TaskChecklistItem> _checklist;
+  final _checkedAt = <String, DateTime>{};
   late List<TaskReminder> _reminders;
   String? _error;
   Task? _openedTask;
@@ -293,6 +296,7 @@ class _TaskEditorSheetState extends ConsumerState<TaskEditorSheet> {
       _excludeDates = _rule.exclusions;
       _labels = List.of(draft?.labels ?? const []);
       _checklist = List.of(draft?.checklistItems ?? const []);
+      if (draft != null) _checkedAt.addAll(draft.checkedAt);
       _reminders = List.of(draft?.reminders ?? const []);
       _mode = _DetailMode.edit;
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -86,6 +86,12 @@ extension _TaskProjectCommands on TaskRepository {
           now,
         ],
       );
+      _record(
+        'projectCreate',
+        mutationId,
+        projectAfter: project.id,
+        after: project.name,
+      );
     });
     return project;
   }
@@ -206,6 +212,22 @@ extension _TaskProjectCommands on TaskRepository {
         ''',
         [mutationId, id, baseVersion, jsonEncode(payload), now],
       );
+      if (normalizedName != row['name']) {
+        _record(
+          'projectName',
+          mutationId,
+          projectAfter: id,
+          before: row['name'] as String,
+          after: normalizedName,
+        );
+      }
+      if (nextArchived != (row['archived'] == 1)) {
+        _record(
+          nextArchived ? 'archive' : 'unarchive',
+          mutationId,
+          projectAfter: id,
+        );
+      }
     });
     return TaskProject(
       id: id,

@@ -15,6 +15,7 @@ import '../../application/task_controller.dart';
 import '../../domain/models/sync_state.dart';
 import '../../design/generated/qh_tokens.dart';
 import '../../design/qh_theme.dart';
+import 'history_storage_page.dart';
 
 class SyncPage extends ConsumerStatefulWidget {
   const SyncPage({super.key, this.accountOnly = false});
@@ -166,6 +167,18 @@ class _SyncPageState extends ConsumerState<SyncPage> {
               ),
             ),
             const SizedBox(height: QhSpacing.lg),
+            Card(
+              child: ListTile(
+                leading: const Icon(Symbols.history_rounded),
+                title: const Text('历史记录与存储'),
+                trailing: const Icon(Symbols.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HistoryStoragePage(),
+                  ),
+                ),
+              ),
+            ),
             Card(
               child: ListTile(
                 leading: const Icon(Symbols.backup_rounded),

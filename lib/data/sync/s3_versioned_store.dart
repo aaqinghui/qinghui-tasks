@@ -72,6 +72,7 @@ class VersionedS3Store implements VersionedStore {
 
   @override
   Future<String?> read(String key) async {
+    if (key.startsWith('${c.key}.sync/history/v1/')) return wire.read(key);
     if (!upgraded || key == c.key) {
       return key == c.key && upgraded ? null : wire.read(key);
     }
@@ -91,7 +92,9 @@ class VersionedS3Store implements VersionedStore {
       if (proof == null) throw _invalid;
       final expected = _proof(writer, object['sequence'], hash);
       if (canonical(jsonDecode(proof)) != canonical(expected)) throw _moved;
-      object['version'] = 1;
+      // The physical v2 manifest governs final purges. The logical
+      // history envelope is independent of that storage migration.
+      object['version'] = object.containsKey('history') ? 2 : 1;
       return jsonEncode(object);
     } on S3Error {
       rethrow;
@@ -111,6 +114,7 @@ class VersionedS3Store implements VersionedStore {
 
   @override
   Future<void> put(String key, String data) async {
+    if (key.startsWith('${c.key}.sync/history/v1/')) return wire.put(key, data);
     final Json slot = jsonDecode(data);
     final terminal = (slot['entities'] as List).any(
       (e) => e['kind'] == 'task' && e['payload']['purgedAt'] != null,
@@ -144,7 +148,12 @@ class VersionedS3Store implements VersionedStore {
   }
 
   @override
-  Future<void> remove(String key) => wire.remove(upgraded ? _actual(key) : key);
+  Future<void> remove(String key) async {
+    if (key.startsWith('${c.key}.sync/history/v1/')) return wire.remove(key);
+    await wire.remove(upgraded ? _actual(key) : key);
+    _slots.remove(key);
+  }
+
   @override
   void close() => wire.close();
 }

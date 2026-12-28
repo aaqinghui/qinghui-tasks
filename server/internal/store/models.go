@@ -294,6 +294,37 @@ type SyncChange struct {
 	CreatedAt     time.Time      `gorm:"not null"`
 }
 
+// TaskHistoryRow separates immutable facts, expiring text and permanent
+// redactions. Sequence is a keyset cursor scoped by the authenticated workspace.
+type TaskHistoryRow struct {
+	ConfirmedVersion int64  `gorm:"not null;default:0"`
+	Sequence         int64  `gorm:"primaryKey;autoIncrement"`
+	WorkspaceID      string `gorm:"size:64;not null;uniqueIndex:history_identity;index:history_owner"`
+	Kind             string `gorm:"size:16;not null;uniqueIndex:history_identity"`
+	Target           string `gorm:"size:128;not null;uniqueIndex:history_identity"`
+	TaskID           string `gorm:"size:64;not null;index:history_owner"`
+	Body             string `gorm:"type:longtext;not null"`
+	Expires          *int64 `gorm:"index"`
+}
+
+// HistoryPolicy tracks explicit lifetime changes for accepted and late text.
+type HistoryPolicy struct {
+	WorkspaceID string `gorm:"primaryKey;size:64"`
+	EventID     string `gorm:"size:128;not null"`
+	Stamp       int64  `gorm:"not null"`
+	Days        int    `gorm:"not null"`
+}
+
+// HistorySegment is unpublished transit state, purged on commit or expiry.
+type HistorySegment struct {
+	BatchID     string `gorm:"primaryKey;size:64"`
+	Position    int    `gorm:"primaryKey;autoIncrement:false"`
+	Parts       int
+	WorkspaceID string    `gorm:"size:64;index"`
+	Payload     string    `gorm:"type:longtext;not null"`
+	CreatedAt   time.Time `gorm:"index"`
+}
+
 // MutationReceipt deduplicates sync push mutations. MutationID is the stored
 // key (workspace-scoped since v6); Operation and EntityID let the server reject
 // a key reused for a different edit instead of replaying the old result.

@@ -58,6 +58,7 @@ class _TaskOccurrenceEditorSheetState
   String _projectId = 'inbox';
   List<String> _labels = [];
   List<TaskChecklistItem> _checklist = [];
+  final _checkedAt = <String, DateTime>{};
   List<TaskReminder> _reminders = [];
   bool _completed = false;
   Task? _baseTask;
@@ -69,6 +70,10 @@ class _TaskOccurrenceEditorSheetState
     super.didChangeDependencies();
     if (_initialized) return;
     _initialized = true;
+    _loadSavedOccurrence();
+  }
+
+  void _loadSavedOccurrence() {
     final task = ref
         .read(taskControllerProvider)
         .tasks
@@ -206,14 +211,19 @@ class _TaskOccurrenceEditorSheetState
       if (widget.reviewActive?.call() == false) {
         throw const FormatException('任务或工作区已变化');
       }
-      ref
-          .read(taskControllerProvider.notifier)
-          .saveReviewedOccurrence(
-            task,
-            widget.occurrenceDate,
-            patch,
-            completed: completed,
-          );
+      final repo = ref.read(taskRepositoryProvider);
+      repo.withHistoryContext(
+        () => repo.saveReviewedOccurrence(
+          task,
+          widget.occurrenceDate,
+          patch,
+          completed: completed,
+        ),
+        checkedAt: _checkedAt,
+      );
+      final op = repo.lastTextOperation(widget.taskId);
+      ref.read(taskControllerProvider.notifier).refresh();
+      showTextUndo(context, ref, op);
       Navigator.of(context).pop();
     } on Exception catch (error) {
       setState(() => _saveError = error.toString());
@@ -420,6 +430,45 @@ class _TaskOccurrenceEditorSheetState
                         ),
                       ),
                       IconButton(
+                        tooltip: '本次动态',
+                        icon: const Icon(Symbols.history_rounded),
+                        onPressed: () async {
+                          final o = _occurrence;
+                          if (o == null) return;
+                          final dirty =
+                              _titleController.text != o.title ||
+                              _noteController.text != o.note ||
+                              _urlController.text != o.url ||
+                              _completed != o.completed ||
+                              _checklistChanged(o.checklistItems) ||
+                              _date != o.dueDate ||
+                              _endDate != o.endDate ||
+                              _timeMinutes != o.dueTimeMinutes ||
+                              _endTimeMinutes != o.endTimeMinutes ||
+                              _priority != o.priority ||
+                              _categoryId != o.categoryId ||
+                              _projectId != o.projectId ||
+                              !const ListEquality<String>().equals(
+                                _labels,
+                                o.labels,
+                              ) ||
+                              _remindersChanged(o.reminders);
+                          await showActivityPage(
+                            context,
+                            taskId: widget.taskId,
+                            originalDate: widget.occurrenceDate,
+                            hasDraft: dirty,
+                          );
+                          if (!mounted || dirty) return;
+                          final updated = ref
+                              .read(taskRepositoryProvider)
+                              .findById(widget.taskId);
+                          if (updated?.version != _baseTask?.version) {
+                            setState(_loadSavedOccurrence);
+                          }
+                        },
+                      ),
+                      IconButton(
                         tooltip: '关闭',
                         onPressed: () => Navigator.of(context).pop(),
                         icon: const Icon(Symbols.close_rounded),
@@ -569,6 +618,7 @@ class _TaskOccurrenceEditorSheetState
                           key: ValueKey(item.id),
                           value: item.completed,
                           onChanged: (value) => setState(() {
+                            _checkedAt[item.id] = DateTime.now();
                             _checklist = [
                               for (final current in _checklist)
                                 current.id == item.id

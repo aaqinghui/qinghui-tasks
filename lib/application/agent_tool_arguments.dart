@@ -366,7 +366,7 @@ extension _AgentToolArguments on AgentToolExecutor {
     return jsonEncode(value.toString());
   }
 
-  List<TaskChecklistItem> _checklist(Object? value, {required String scope}) {
+  List<TaskChecklistItem> _checklist(Object? value) {
     if (value == null) return const [];
     if (value is! List ||
         value.length > QhControlPolicy.agentMaxChecklistItems) {
@@ -393,7 +393,7 @@ extension _AgentToolArguments on AgentToolExecutor {
         throw const AgentToolException('INVALID_ARGUMENT', '清单项 ID 必须是字符串');
       }
       final id = (rawId as String? ?? '').trim().isEmpty
-          ? '$scope:checklist:$index'
+          ? const Uuid().v4()
           : (rawId as String).trim();
       if (!ids.add(id)) {
         throw const AgentToolException('INVALID_ARGUMENT', '清单项 ID 重复');

@@ -163,7 +163,7 @@ extension _TaskAgentLedger on TaskRepository {
         final decoded = jsonDecode(row['result_json'] as String);
         if (decoded is Map) return Map<String, dynamic>.from(decoded);
       }
-      final result = action();
+      final result = withHistoryContext(action, source: 'assistant');
       _db.execute(
         '''
         INSERT INTO agent_operations(

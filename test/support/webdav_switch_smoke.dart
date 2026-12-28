@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:http/io_client.dart';
 import 'package:qinghui_tasks/data/sync/s3_wire.dart';
+import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,13 +158,33 @@ void main() {
         final task = a.repo.createTask(const TaskDraft(title: '服务器任务'));
         await http.syncNow();
         expect(a.repo.pendingMutations(), isEmpty);
+        // Activity uses the active destination, even when HTTP credentials
+        // remain installed. Do not carry the DAV text grant over to S3.
+        for (final d in [a, b]) {
+          d.repo.allowHistoryText(c.source, true);
+        }
         await enterDav(a); // HTTP to DAV
         await enterDav(b);
         expect(b.repo.listActive().single.title, '服务器任务');
+        expect(
+          b.repo
+              .activities(taskId: task.id, kinds: {'create'}, includeText: true)
+              .single
+              .after,
+          '服务器任务',
+        );
         b.repo.saveTask(b.repo.findById(task.id)!.copyWith(title: '来自网盘'));
         await b.service.sync();
         await a.service.sync();
         await enterS3(); // DAV to S3
+        expect(
+          a.repo
+              .activities(taskId: task.id, kinds: {'title'}, includeText: true)
+              .single
+              .before,
+          '服务器任务',
+        );
+        expect(a.repo.historyTextAllowed(target.source), isFalse);
         if (real) {
           final probe = S3Wire(target, key, secret);
           try {
@@ -188,6 +209,17 @@ void main() {
         expect(b.repo.findById(task.id)!.title, '来自对象存储');
         await enterHttp(); // DAV to HTTP
         expect(a.repo.findById(task.id)!.title, '来自对象存储');
+        for (final d in [a, b]) {
+          expect(
+            d.repo.activities(taskId: task.id, kinds: {'create'}),
+            hasLength(1),
+          );
+          expect(
+            d.repo.activities(taskId: task.id, kinds: {'title'}),
+            hasLength(2),
+          );
+        }
+        expect(a.repo.historyTextAllowed(a.repo.ledger.lease.source), isFalse);
         expect(a.repo.pendingMutations(), isEmpty);
         expect(a.repo.listConflicts(), isEmpty);
       }, _Loopback());

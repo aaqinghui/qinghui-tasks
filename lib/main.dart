@@ -9,6 +9,7 @@ import 'app/qinghui_app.dart';
 import 'app/system_accent.dart';
 import 'application/task_controller.dart';
 import 'data/database/qh_database.dart';
+import 'data/repositories/task_repository.dart';
 import 'design/generated/qh_tokens.dart';
 import 'design/qh_theme.dart';
 import 'domain/services/system_timezone.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
     return;
   }
   configureSystemTimezone(await readSystemTimezone());
+  TaskRepository(database).cleanHistory(afterRestart: true);
   final systemAccentColor = await readSystemAccentColor();
   runApp(
     ProviderScope(

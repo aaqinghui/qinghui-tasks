@@ -122,12 +122,13 @@ type filterSyncRequest struct {
 }
 
 type syncMutation struct {
-	MutationID  string          `json:"mutationId"`
-	EntityType  string          `json:"entityType"`
-	EntityID    string          `json:"entityId"`
-	Op          string          `json:"op"`
-	BaseVersion int64           `json:"baseVersion"`
-	Entity      json.RawMessage `json:"entity"`
+	History     []map[string]any `json:"history"`
+	MutationID  string           `json:"mutationId"`
+	EntityType  string           `json:"entityType"`
+	EntityID    string           `json:"entityId"`
+	Op          string           `json:"op"`
+	BaseVersion int64            `json:"baseVersion"`
+	Entity      json.RawMessage  `json:"entity"`
 }
 
 type syncPushRequest struct {

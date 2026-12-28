@@ -3,9 +3,10 @@
 part of 'quick_add_sheet.dart';
 
 class _QuickChecklistSheet extends StatefulWidget {
-  const _QuickChecklistSheet({required this.items});
+  const _QuickChecklistSheet({required this.items, required this.checkedAt});
 
   final List<TaskChecklistItem> items;
+  final Map<String, DateTime> checkedAt;
 
   @override
   State<_QuickChecklistSheet> createState() => _QuickChecklistSheetState();
@@ -135,6 +136,7 @@ class _QuickChecklistSheetState extends State<_QuickChecklistSheet> {
                             icon: const Icon(Symbols.close_rounded, size: 18),
                           ),
                           onChanged: (value) => setState(() {
+                            widget.checkedAt[_items[index].id] = DateTime.now();
                             _items = [
                               for (var i = 0; i < _items.length; i++)
                                 i == index

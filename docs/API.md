@@ -10,6 +10,28 @@ V1 是多用户 API。每个账号拥有独立工作区；除注册、登录和�
 携带登录会话，并且只能读写会话所属工作区的数据。工作区成员表为后续共享清单和邀请
 能力预留，当前每个用户只有一个自动创建的个人工作区。
 
+### 任务动态与可选原文
+
+支持动态的客户端在请求 `GET /v1/metadata` 时，在 `X-Qinghui-Capabilities` 中声明 `task-history-v1` 和 `task-history-text-v1`。服务端按请求返回能力。没有协商成功时沿用旧任务请求，保留本地历史并提示尚未同步。服务端从会话确定工作区，客户端不能通过指定个人、设备或工作区字段扩大范围。
+
+- 支持旧版重复系列凭据的客户端在历史请求中另声明 `task-history-series-v1`。当 `POST /v1/history/pull` 返回 `seriesBaselines=true` 时，才补传 `seriesBaseline` 元数据。旧端拉取时跳过该类型并正常前移游标。服务端不支持时，本机保留待补传记录，其他事实和文字照常同步。
+- `seriesBaseline` 只兼容旧开发库。它将原始和标准规则标识、精确创建时刻及旧规则未写出的默认字段关联起来。`seriesGeneration` 是原标识，`to` 是标准标识，`from` 只能包含 enabled、type、interval、until 中原先缺省的键名。该记录不携带正文，不计入用户操作，也不作为后续编辑的前序。恢复时必须从当前任务重新算出两个匹配标识，存在换代证据就拒绝。
+- `POST /v1/sync/push` 的每项任务变更可带 `history` 数组，和实体及 mutation 回执同事务写入。数组中的 taskId 与 mutationId 必须匹配外层请求。新端传空数组表示没有新的结构事实，省略则走旧端兼容路径。直接写入和旧客户端只记可证明的差异，来源未知，标识服务端记录时间，不推断原始用户操作时间。
+- 当单项任务可以在 4 MiB 内提交、附加结构事件后超限时，新客户端先向 `POST /v1/history/stage` 发送按 512 KiB 原始字节切出的分片。每片包含 mutationId、原事件数组 UTF-8 字节的 SHA-256 十六进制摘要 digest、从 0 起的 index、总数 count 和 Base64 编码的 data，最多 32 片。最终向 `/v1/sync/push` 发送一项不含 history 的原任务，并带 `X-Qinghui-History-Stage` 摘要头。服务端在同一工作区写事务内校验完整分片、摘要和任务关联，确认实体与事件后再消费分片。缺片返回 409，任务请求本身超限返回 413，客户端保留待发送数据。暂存内容不参与历史拉取，超过 24 小时的分片在后续暂存请求时清理。
+- 清单直写记录创建、改名和归档变更。携带 `X-Qinghui-Project-History: follow` 的新端另行补传同一操作的事实，避免生成两组记录。新端按远端已确认的任务或清单筛选补传，原文按目标确认状态逐页读取。任务先到或历史先到都不会重建业务实体。
+- `POST /v1/history/push` 增量补传 `events`、`texts` 或 `redactions`。每次合计至多 500 行，客户端实际按 100 行和编码后约 3 MiB 切批。响应的 `accepted` 为本次确认数，含幂等重放。工作区内相同事件 ID 的内容不一致时返回 409 HISTORY_CONFLICT。原文行包含 id、before、after、expires，时间为 UTC 毫秒或空。独立授权才发送，清除标记优先于重放。任务彻底清除与历史文字清理分别使用 task 和 text 两种标记。
+- `POST /v1/history/pull` 请求包含非负 `since` 和 `includeText`。首轮从 0 开始。响应包含 version 1、上述三组数组、cursor 和 hasMore。使用按工作区过滤的递增序号，每页最多 64 行，按响应内容量提前截页。业务任务与历史游标相互独立，含文字和不含文字两个范围分别提交游标。客户端在整页落库及身份复核完成后才推进。
+- 所有事实含 eventId、operationId、ordinal、kind、source、actorRef、mutationId、committedAtUtc 和 occurredAtUtc。可选 taskId、originalDate、itemId、projectBefore、projectAfter 确定对象。文字内容单独保存，空字符串、未知和已清理分别表达。选择同步保留期限后，retention 事实携带 0、7、30 或 90 天。0 表示永久。此偏好不授权传输原文。工作区按已明确同步的策略版本更新已接收文字的截止日，对同一版本的晚到原文同样执行该策略。已经清理或在策略修改前就已到期的文字不再恢复。
+
+每个历史拉取响应附带两个兼容字段。客户端不应把用户上传的本地版本号当作服务器确认依据。
+
+| 字段 | 语义 |
+| --- | --- |
+| `effectiveRetention` | 该工作区当前生效的保留策略事件，未设置时为空。与同页历史在同一个读取事务中查得。已授权期限同步的客户端只采用生效策略。兼容旧端时把每页的候选策略保存至末页后统一应用，避免用较早的短期限永久清除仍有效的内容 |
+| `confirmedVersions` | 当前页事件 ID 到该事件随任务写入事务实际确认的任务版本的映射。只对对应的 HTTP 服务地址、工作区和任务生效。服务端直写和任务同步确认时绑定。独立补传、S3 或备份行中的 resultVersion 不能替代它 |
+
+验证入口为 `server/internal/httpapi/history_test.go` 和 `history_flutter_test.go`。后者由 `./scripts/check-all.sh integration` 启动回环地址上的临时服务，使用两个 Flutter SQLite 数据集交叉验证。
+
 ## 1. 错误格式
 
 ```json

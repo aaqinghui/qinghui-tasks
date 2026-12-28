@@ -82,7 +82,17 @@ class WebDavWire implements DirectoryStore {
   void close() => _http.close();
   String get _source => config.source;
   List<String> get _path => config.devices;
+  // Immutable history objects are siblings of devices/. They never enter
+  // slot discovery, conditional slot cache, or the directory-size witness.
+  static final _historyFile = RegExp(
+    r'^history-([0-9a-f-]{36})-(?:index-)?([0-9a-f]{64})\.json$',
+  );
+  bool _probedDelete = false;
   Uri _file(String key) {
+    final history = _historyFile.firstMatch(key);
+    if (history != null && s3Uuid.hasMatch(history.group(1)!)) {
+      return config.uri([...config.root, 'sync', key]);
+    }
     if (!key.endsWith('.json') ||
         !s3Uuid.hasMatch(key.substring(0, key.length - 5))) {
       throw invalidListing;
@@ -467,6 +477,7 @@ class WebDavWire implements DirectoryStore {
   // Only reached from the separate remove confirmation. Probe using an
   // owned throwaway file outside devices, never an actual device snapshot.
   Future<void> _verifyDelete() async {
+    if (_probedDelete) return;
     const denied = S3Error('网盘未通过条件删除验证，未移除设备快照');
     final nonce = const Uuid().v4();
     final probe = config.uri([...config.root, 'sync', 'check-$nonce.tmp']);
@@ -499,10 +510,27 @@ class WebDavWire implements DirectoryStore {
         (await _request('GET', probe)).status != 404) {
       throw denied;
     }
+    _probedDelete = true;
   }
 
   @override
   Future<void> remove(String key) async {
+    final history = _historyFile.firstMatch(key);
+    if (history != null) {
+      if (recovery || _guard == null) throw _changed;
+      final raw = await _read(key, force: true);
+      if (raw == null) return;
+      final etag = _observed[key];
+      if (etag == null || s3Hash(raw) != history.group(2)) throw _changed;
+      await _verifyDelete();
+      final response = await _request(
+        'DELETE',
+        _file(key),
+        headers: {'If-Match': etag},
+      );
+      if (!const {200, 204, 404}.contains(response.status)) throw _changed;
+      return;
+    }
     final tag = _observed[key];
     if (recovery || tag == null || _guard == null) {
       throw const S3Error('网盘不支持安全移除设备快照');

@@ -15,6 +15,7 @@ class S3Service extends FileSyncService<S3Config> {
     TaskRepository repo,
     AgentCredentialStore store, {
     S3Factory? factory,
+    super.historyReadBudget,
   }) : super(repo, store, 's3.profile.v1', S3Config.fromJson, (c, a, s) {
          final wire = factory?.call(c, a, s) ?? S3Wire(c, a, s);
          return wire is S3Wire ? VersionedS3Store(wire, repo.ledger) : wire;

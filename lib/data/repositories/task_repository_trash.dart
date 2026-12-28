@@ -3,6 +3,10 @@
 // Public calls still enter through TaskRepository; do not fork a second write path.
 part of 'task_repository.dart';
 
+// The authority ledger and history must release the same task at the
+// same instant, including on the first automatic sync after the snackbar.
+const _purgeUndoWindow = Duration(seconds: 5);
+
 extension _TaskTrash on TaskRepository {
   Task _implMoveToTrash(String id) {
     final task = _requireTask(id);
@@ -51,13 +55,17 @@ extension _TaskTrash on TaskRepository {
 
   Task _implPurgeFromTrash(String id) {
     final task = _requireTask(id);
-    return runInTransaction(() {
-      final result = _saveTask(
+    // This API has no undo token. Only purgeTasksFromTrash returns the
+    // guarded rows used by the interactive trash snackbar.
+    return _database.transaction(() {
+      final saved = _saveTask(
         task.copyWith(purgedAt: _clock().toUtc(), updatedAt: _clock().toUtc()),
         operation: 'delete',
       );
       ledger.put('purge', id, 'final');
-      return result;
+      _purgeHistory(id);
+      _sweepHistoryBlobs();
+      return saved;
     });
   }
 
@@ -92,7 +100,7 @@ extension _TaskTrash on TaskRepository {
           task.id,
           jsonEncode({
             'until': task.purgedAt!
-                .add(const Duration(seconds: 5))
+                .add(_purgeUndoWindow)
                 .millisecondsSinceEpoch,
             'version': task.version,
             'request': row['mutation_id'],
@@ -106,7 +114,9 @@ extension _TaskTrash on TaskRepository {
   void _implRestorePurgedTasks(List<Task> rows) {
     if (rows.isEmpty) return;
     _database.transaction(() {
+      final held = heldPurges;
       for (final row in rows.reversed) {
+        if (!held.contains(row.id)) continue;
         final current = findById(row.id);
         if (current == null ||
             current.purgedAt == null ||
@@ -156,7 +166,13 @@ extension _TaskTrash on TaskRepository {
               task.deletedAt!.toUtc().isBefore(cutoff),
         )
         .toList(growable: false);
-    purgeTasksFromTrash(expired.map((task) => task.id));
+    _database.transaction(() {
+      final purged = purgeTasksFromTrash(expired.map((task) => task.id));
+      for (final task in purged) {
+        _purgeHistory(task.id);
+      }
+      if (purged.isNotEmpty) _sweepHistoryBlobs();
+    });
     return expired.length;
   }
 }

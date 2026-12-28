@@ -27,8 +27,15 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	if supportsCapability(r, taskTimeCapability) {
-		payload["capabilities"] = []string{folderCapability, taskTimeCapability}
+	if supportsCapability(r, taskTimeCapability) || historyCapable(r, historyCapability) {
+		capabilities := []string{folderCapability}
+		if supportsCapability(r, taskTimeCapability) {
+			capabilities = append(capabilities, taskTimeCapability)
+		}
+		if historyCapable(r, historyCapability) {
+			capabilities = append(capabilities, historyCapability, historyTextCapability)
+		}
+		payload["capabilities"] = capabilities
 	}
 	writeJSON(w, http.StatusOK, payload)
 }

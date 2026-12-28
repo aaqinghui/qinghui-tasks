@@ -5,6 +5,7 @@ part of 'backup_service.dart';
 
 class BackupDecodeResult {
   const BackupDecodeResult({
+    this.history,
     required this.tasks,
     required this.metadata,
     required this.organizer,
@@ -12,6 +13,7 @@ class BackupDecodeResult {
   });
 
   final List<Task> tasks;
+  final HistoryBundle? history;
   final BackupMetadata metadata;
   final List<BackupOrganizerEntry> organizer;
   final Map<String, Object?> extras;

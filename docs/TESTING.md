@@ -12,6 +12,8 @@
 
 ## 文件同步回归
 
+- `flutter test test/activity_sync_integration_test.dart` 检查两种 v16 库及 v17–v19 的升级，核对 WebDAV 动态、原文授权与清除、确认冲突和旧槽保护，以及恢复文字前后的统计身份与完成时间。文件同步往返使用相互独立的 SQLite 数据库和模拟 HTTP 存储。
+
 - 运行 `flutter test test/webdav_transport_test.dart test/webdav_roundtrip_test.dart test/webdav_settings_test.dart test/file_sync_upgrade_test.dart test/sync_destination_test.dart test/sync_identity_test.dart test/sync_target_migration_test.dart`。覆盖只读探测、凭据与路径隔离、两个 SQLite 文件、服务响应异常、旧版输入和用户操作。
 - 单独运行 `flutter test tool/webdav_scale_test.dart` 测一万条合成任务。进程峰值包括 Flutter 引擎、两台逻辑设备、HTTP 模拟存储与测试框架，不能解释为手机应用的常驻内存。
 - 进入 `tools/webdav-test-server`，用 `go build -o <临时二进制> .` 编译独立 Go WebDAV 服务。回仓库根后把临时二进制的路径作为环境变量 `QH_DAV_TEST_SERVER` 运行 `flutter test tool/webdav_tls_smoke_test.dart`。服务只监听本机，使用临时 TLS 证书和内存目录。关闭进程后数据清空。

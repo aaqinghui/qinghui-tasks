@@ -199,6 +199,8 @@ abstract class FileSyncController<C extends FileLocation>
         'organizer_documents',
         'task_repeat_configs',
         'task_occurrence_completions',
+        'task_history_redactions',
+        'task_history_settings',
         'checklist_items',
         'task_tags',
         'reminders',
@@ -313,6 +315,8 @@ abstract class FileSyncController<C extends FileLocation>
       } else {
         message = await action();
       }
+    } on S3HistoryWarning catch (warning) {
+      message = warning.message;
     } catch (e) {
       failed = true;
       if (writer &&
