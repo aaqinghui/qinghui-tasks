@@ -8,6 +8,9 @@ import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
+import 'package:qinghui_tasks/application/habit_controller.dart';
 import 'package:qinghui_tasks/platform/native_surfaces.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,6 +20,7 @@ class _FakeNativeSurfaces extends NativeSurfaces {
 
   static int _next = 0;
   final List<Map<String, dynamic>> actions;
+  List<ReminderEntry> upcoming = const [];
 
   @override
   Future<Map<String, dynamic>?> consumeLaunchAction() async {
@@ -38,6 +42,7 @@ class _FakeNativeSurfaces extends NativeSurfaces {
     bool requestPermission = false,
     List<ReminderTaskState> taskStates = const [],
   }) async {
+    upcoming = plan;
     return const {'scheduled': 0};
   }
 
@@ -66,6 +71,41 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('H08 习惯计划不包含任务 ID 或正文，达标后移除当天提醒', (tester) async {
+    final db = QhDatabase.inMemory();
+    addTearDown(db.close);
+    final repo = HabitRepository(db);
+    final id = repo.create(
+      const HabitDraft(name: '保密习惯', reminders: [600, 1200]),
+    );
+    final surfaces = _FakeNativeSurfaces([]);
+    await _pumpApp(tester, database: db, surfaces: surfaces);
+    final first = surfaces.upcoming.map((e) => e.toJson()).toList();
+    expect(first, isNotEmpty);
+    expect(
+      first.every(
+        (e) =>
+            e['kind'] == 'habit' &&
+            e['habitId'] == id &&
+            !e.containsKey('taskId'),
+      ),
+      isTrue,
+    );
+    expect(first.toString(), isNot(contains('保密习惯')));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QinghuiApp)),
+    );
+    container
+        .read(habitRevisionProvider.notifier)
+        .run((r) => r.record(id, r.today));
+    await tester.pumpAndSettle();
+    expect(
+      surfaces.upcoming.where((e) => e.occurrenceDate == repo.today),
+      isEmpty,
+    );
+    expect(surfaces.upcoming, isNotEmpty);
+  });
+
   testWidgets(
     'external task links open the current task without widget identity',
     (tester) async {

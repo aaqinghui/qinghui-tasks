@@ -10,6 +10,8 @@ import 'package:qinghui_tasks/app/router.dart';
 import 'package:qinghui_tasks/application/task_controller.dart';
 import 'package:qinghui_tasks/data/database/qh_database.dart';
 import 'package:qinghui_tasks/data/repositories/task_repository.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
 import 'package:qinghui_tasks/domain/models/task.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
 import 'package:qinghui_tasks/domain/services/local_date.dart';
@@ -69,6 +71,28 @@ void main() {
     repo = TaskRepository(db);
   });
   tearDown(() => db.close());
+  testWidgets('H07 只有习惯也能从统计和每周回顾进入，任务统计仍为空', (t) async {
+    final r = repo.habits;
+    final id = r.create(
+      const HabitDraft(name: '阅读三十分钟', kind: HabitKind.minutes, target: 30),
+    );
+    r.record(id, r.today, amount: 30);
+    await _pumpApp(t, db);
+    for (final route in ['/weekly-review', '/statistics']) {
+      appRouter.push(route);
+      await t.pumpAndSettle();
+      expect(find.text('习惯回顾'), findsOneWidget);
+      await t.tap(find.text('习惯回顾'));
+      await t.pumpAndSettle();
+      expect(find.text('阅读三十分钟'), findsOneWidget);
+      expect(find.textContaining('30 分钟'), findsWidgets);
+      expect(repo.listActive(), isEmpty);
+      await t.tap(find.byType(BackButton).first);
+      await t.pumpAndSettle();
+      appRouter.pop();
+      await t.pumpAndSettle();
+    }
+  });
   testWidgets(
     'resume after Shanghai to UTC reloads the original Monday deadline without restarting',
     (t) async {

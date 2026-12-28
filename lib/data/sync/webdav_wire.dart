@@ -88,6 +88,92 @@ class WebDavWire implements DirectoryStore {
     r'^history-([0-9a-f-]{36})-(?:index-)?([0-9a-f]{64})\.json$',
   );
   bool _probedDelete = false;
+
+  // Habit objects never share the task listing, validators or cached bodies.
+  final _missingHabitKeys = <String>{};
+  final _habitTags = <String, String?>{};
+  List<String> _habitRoot(String path) {
+    if (!const [
+      'habits/v1/core',
+      'habits/v1/journal',
+      'habits/v1/preferences',
+    ].contains(path)) {
+      throw invalidListing;
+    }
+    return [...config.root, 'sync', ...path.split('/')];
+  }
+
+  Future<List<String>> habitListing(String path, void Function() guard) async {
+    guard();
+    final rows = await _find([..._habitRoot(path), 'devices'], children: true);
+    if (rows == null) return [];
+    if (rows.length > 64) throw _tooLarge;
+    return [
+      for (final e in rows.entries)
+        if (e.key.endsWith('.json') &&
+            s3Uuid.hasMatch(e.key.substring(0, e.key.length - 5)) &&
+            !e.value.folder)
+          'devices/${e.key}'
+        else
+          throw invalidListing,
+    ];
+  }
+
+  Future<String?> readHabit(
+    String path,
+    String key,
+    void Function() guard,
+  ) async {
+    guard();
+    final url = config.uri([..._habitRoot(path), ...key.split('/')]);
+    final r = await _request(
+      'GET',
+      url,
+      headers: {'Cache-Control': 'no-cache'},
+    );
+    _habitTags[url.toString()] = r.etag;
+    if (r.status == 404) {
+      _missingHabitKeys.add(url.toString());
+      return null;
+    }
+    _missingHabitKeys.remove(url.toString());
+    if (r.status != 200 || r.body.isEmpty) throw _changed;
+    return r.body;
+  }
+
+  Future<void> writeHabit(
+    String path,
+    String key,
+    String body,
+    void Function() guard,
+  ) async {
+    final folder = [..._habitRoot(path), ...key.split('/')];
+    folder.removeLast();
+    for (var n = config.root.length + 1; n <= folder.length; n++) {
+      guard();
+      final dir = folder.take(n).toList();
+      if (await _find(dir) != null) continue;
+      guard();
+      final mk = await _request('MKCOL', config.uri(dir, folder: true));
+      if (mk.status != 201 && (mk.status != 405 || await _find(dir) == null)) {
+        throw _changed;
+      }
+    }
+    final url = config.uri([..._habitRoot(path), ...key.split('/')]);
+    final tag = _habitTags[url.toString()];
+    guard();
+    final r = await _request(
+      'PUT',
+      url,
+      body: body,
+      headers: {
+        'If-Match': ?tag,
+        if (_missingHabitKeys.contains(url.toString())) 'If-None-Match': '*',
+      },
+    );
+    if (!const {200, 201, 204}.contains(r.status)) throw pendingUpload;
+  }
+
   Uri _file(String key) {
     final history = _historyFile.firstMatch(key);
     if (history != null && s3Uuid.hasMatch(history.group(1)!)) {

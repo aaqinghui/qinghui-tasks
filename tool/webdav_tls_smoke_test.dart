@@ -11,6 +11,9 @@ import 'package:qinghui_tasks/data/sync/s3_wire.dart';
 import 'package:qinghui_tasks/data/sync/webdav_config.dart';
 import 'package:qinghui_tasks/data/sync/webdav_service.dart';
 import 'package:qinghui_tasks/domain/models/task_draft.dart';
+import 'package:qinghui_tasks/domain/models/habit.dart';
+import 'package:qinghui_tasks/data/sync/habit_exchange.dart';
+import 'package:qinghui_tasks/data/repositories/habit_repository.dart';
 import 'package:qinghui_tasks/platform/agent_credentials.dart';
 
 void main() {
@@ -95,6 +98,45 @@ void main() {
       a = await device(0);
       await a.sync();
       expect(a.repo.listActive().single.title, '火车');
+      HabitExchange.authorize(a.repo.habits, cfg.source, 'core', true);
+      HabitExchange.authorize(b.repo.habits, cfg.source, 'core', true);
+      final habit = a.repo.habits.create(const HabitDraft(name: '拉伸'));
+      await a.sync();
+      await b.sync();
+      b = await device(1);
+      expect(b.repo.habits.find('habit', habit)?.value['name'], '拉伸');
+      b.repo.habits.record(habit, b.repo.habits.today);
+      await b.sync();
+      await a.sync();
+      expect(a.repo.habits.one(habit).day(DateTime.now()).done, isTrue);
+      // A note replaced or cleared before first consent must never reach
+      // another replica, even as a before-image in the operation journal.
+      final day = a.repo.habits.today;
+      a.repo.habits.note(habit, day, 'not-approved-body');
+      a.repo.habits.note(habit, day, '');
+      for (final device in [a, b]) {
+        HabitExchange.authorize(
+          device.repo.habits,
+          cfg.source,
+          'journal',
+          true,
+        );
+      }
+      await a.sync();
+      await b.sync();
+      final notes = b.repo.habits.db.select(
+        "SELECT changes,request FROM habit_operations WHERE scope='journal'",
+      );
+      expect(notes, isNotEmpty);
+      expect(
+        notes.map((row) => '${row['changes']}${row['request']}').join(),
+        isNot(contains('not-approved-body')),
+      );
+      expect(b.repo.habits.one(habit).notes[day]!.value['cleared'], isTrue);
+      a.repo.habits.note(habit, day, 'approved');
+      await a.sync();
+      await b.sync();
+      expect(b.repo.habits.one(habit).notes[day]!.value['text'], 'approved');
       a.repo.moveToTrash(t.id);
       await a.sync();
       await b.sync();

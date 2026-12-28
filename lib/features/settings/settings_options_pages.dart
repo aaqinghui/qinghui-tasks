@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../habits/habit_page.dart';
+import '../../application/habit_controller.dart';
 import '../../app/app_preferences.dart';
 import '../../application/navigation_controller.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -25,13 +27,25 @@ class MainTabsSettingsPage extends ConsumerWidget {
         .toList(growable: false);
     final tabs = preferences.mainTabs;
 
+    void saveTabs(List<MainTab> next) {
+      if (next.indexOf(MainTab.habits) != tabs.indexOf(MainTab.habits)) {
+        ref
+            .read(habitRevisionProvider.notifier)
+            .run(
+              (r) =>
+                  r.setPreference('tabPosition', next.indexOf(MainTab.habits)),
+            );
+      }
+      controller.setMainTabs(next);
+    }
+
     void move(int index, int delta) {
       final target = index + delta;
       if (target < 0 || target >= tabs.length) return;
       final next = List<MainTab>.of(tabs);
       final item = next.removeAt(index);
       next.insert(target, item);
-      controller.setMainTabs(next);
+      saveTabs(next);
     }
 
     return Scaffold(
@@ -90,7 +104,7 @@ class MainTabsSettingsPage extends ConsumerWidget {
                       onMoveUp: () => move(index, -1),
                       onMoveDown: () => move(index, 1),
                       onRemove: tabs.length > 1
-                          ? () => controller.setMainTabs(
+                          ? () => saveTabs(
                               tabs
                                   .where((item) => item != tabs[index])
                                   .toList(),
@@ -116,7 +130,7 @@ class MainTabsSettingsPage extends ConsumerWidget {
                         label: '添加${tab.title}',
                         child: InkWell(
                           borderRadius: BorderRadius.circular(QhRadii.md),
-                          onTap: () => controller.setMainTabs([...tabs, tab]),
+                          onTap: () => saveTabs([...tabs, tab]),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: QhSpacing.xs,
@@ -251,6 +265,7 @@ class CalendarDisplaySettingsPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const HabitVisibilitySwitch(calendar: true),
                   QhSwitchTile(
                     key: const ValueKey('calendar-show-lunar'),
                     contentPadding: EdgeInsets.zero,

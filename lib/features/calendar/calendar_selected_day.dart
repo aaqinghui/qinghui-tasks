@@ -181,6 +181,7 @@ class _CalendarSelectedDayPanelState
         completed.isNotEmpty;
     final completedVisible =
         widget.completedMode == CompletedDisplayMode.show || _completedExpanded;
+    final habits = habitSectionRows(ref, widget.date, calendar: true);
     final content = <Widget>[
       for (final task in active)
         TaskRow(
@@ -197,6 +198,8 @@ class _CalendarSelectedDayPanelState
           arrived: task.completed && _latest == taskSelectionKey(task),
           onLongPress: () => _showQuickActions(task),
         ),
+      if (habits.isNotEmpty)
+        HabitSection(rows: habits, date: widget.date, calendar: true),
       if (showCompleted) ...[
         QhGroupHeading(
           title: '已完成',
@@ -298,7 +301,10 @@ class _CalendarSelectedDayPanelState
             ),
             Divider(height: 1, color: palette.line),
             Expanded(
-              child: widget.tasks.isEmpty && widget.events.isEmpty
+              child:
+                  widget.tasks.isEmpty &&
+                      widget.events.isEmpty &&
+                      habits.isEmpty
                   ? Center(
                       child: Text(
                         '当天没有安排',

@@ -1,6 +1,8 @@
 // Application composition root: database, preferences, routing and native bridges.
 // Projects reminders/widgets after local writes and surfaces native failures.
 // Native identity and reminder contracts live in platform/native_surfaces.dart.
+import 'dart:async';
+import '../application/habit_controller.dart';
 import 'package:qinghui_tasks/design/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,7 @@ import '../domain/services/local_date.dart';
 import '../domain/services/system_timezone.dart';
 import 'localization_delegates.dart';
 import '../domain/services/reminder_planner.dart';
+import '../domain/services/habit_reminders.dart';
 import '../domain/services/widget_snapshot.dart';
 import '../platform/native_surfaces.dart';
 import 'system_accent.dart';
@@ -48,11 +51,39 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
   bool _launchActionDirty = false;
   String _lastReminderWarning = '';
   late NativeSurfaces _nativeSurfaces;
+  Timer? _midnight;
+  void _applyHabitTab() {
+    if (!mounted) return;
+    final pos =
+        ref.read(habitRepositoryProvider).setting('tabPosition') as int?;
+    if (pos == null) return;
+    final tabs = ref.read(appPreferencesProvider).mainTabs;
+    final current = tabs.indexOf(MainTab.habits);
+    final remaining = tabs.where((t) => t != MainTab.habits).toList();
+    final next = pos.clamp(-1, remaining.length);
+    if (next == current) return;
+    if (next >= 0) remaining.insert(next, MainTab.habits);
+    ref.read(appPreferencesProvider.notifier).setMainTabs(remaining);
+  }
+
+  void _scheduleNextDay() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        if (!mounted) return;
+        ref.read(habitRevisionProvider.notifier).refresh();
+        _scheduleNextDay();
+      },
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleNextDay();
     ref.read(s3ControllerProvider);
     ref.read(webDavControllerProvider);
     _nativeSurfaces = ref.read(nativeSurfacesProvider);
@@ -62,6 +93,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       _refreshPlatformCapabilities,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyHabitTab();
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
@@ -71,6 +103,7 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
 
   @override
   void dispose() {
+    _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _nativeSurfaces.setLaunchActionListener(null);
     _nativeSurfaces.setSurfaceSyncListener(null);
@@ -87,6 +120,8 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         .read(webDavControllerProvider.notifier)
         .foreground(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
+      _scheduleNextDay();
+      ref.read(habitRevisionProvider.notifier).refresh();
       _requestCommandConsume();
       _requestSurfaceSync();
       _requestLaunchAction();
@@ -180,6 +215,33 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
       );
     }
     switch (type) {
+      case 'habit':
+        final id = action['habitId'], day = action['occurrenceDate'];
+        if (!hasIdentity ||
+            id is! String ||
+            day is! String ||
+            !isValidIsoDate(day)) {
+          return true;
+        }
+        final p = ref
+            .read(habitRepositoryProvider)
+            .load(owner: id, from: parseIsoDate(day), to: parseIsoDate(day))
+            .firstOrNull;
+        if (p == null ||
+            !HabitReminderPlanner.canOpen(
+              p,
+              day,
+              action['definitionKey'] as String?,
+            )) {
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            const SnackBar(content: Text('这条习惯提醒已失效')),
+          );
+        } else {
+          unawaited(
+            appRouter.push<void>('/habits/${Uri.encodeComponent(id)}?day=$day'),
+          );
+        }
+        return true;
       case 'today':
         ref.read(mainTabProvider.notifier).select(MainTab.tasks);
         ref
@@ -394,22 +456,70 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
           dataSpaceId: identity.dataSpaceId,
           writerGeneration: identity.writerGeneration,
         );
+        final habits = ref
+            .read(habitRepositoryProvider)
+            .load(from: now, to: addCalendarDays(now, 14));
+        final habitPlan = HabitReminderPlanner.upcoming(
+          habits,
+          now: now,
+          dataSpaceId: identity.dataSpaceId,
+          writerGeneration: identity.writerGeneration,
+        );
+        final controller = ref.read(habitRevisionProvider.notifier);
+        final ask = controller.requestReminderPermission;
+        controller.requestReminderPermission = false;
         final reminderResult = await ref
             .read(nativeSurfacesProvider)
             .syncReminders(
-              plan,
+              [...plan, ...habitPlan],
               taskStates: taskStates,
-              requestPermission: plan.isNotEmpty,
+              requestPermission: plan.isNotEmpty || ask,
             );
+        if (!mounted) return;
+        if (_surfaceSyncDirty ||
+            reminderResult['superseded'] == true ||
+            identity != ref.read(nativeIdentityProvider)) {
+          _surfaceSyncDirty = true;
+          continue;
+        }
+        // Only remember unresolved IDs. On restart the entire desired plan
+        // (including an empty one) is rebuilt, never an old command payload.
+        final prefs = ref.read(sharedPreferencesProvider);
+        final retryKey =
+            'reminder.retry.${identity.dataSpaceId}.${identity.writerGeneration}';
+        final oldPending = prefs.getStringList(retryKey);
         final warning = reminderSyncWarning(
-          reminderResult,
-          hasPlan: plan.isNotEmpty,
+          oldPending != null && reminderResult['unsupported'] == true
+              ? const {'unknown': 1}
+              : reminderResult,
+          hasPlan: plan.isNotEmpty || habitPlan.isNotEmpty,
         );
+        if (warning.isNotEmpty) {
+          final ids =
+              (reminderResult['pendingIds'] as List?)
+                  ?.whereType<String>()
+                  .toList() ??
+              <String>[];
+          await prefs.setStringList(retryKey, ids.isEmpty ? ['*'] : ids);
+        } else if (reminderResult['unsupported'] != true &&
+            prefs.containsKey(retryKey)) {
+          await prefs.remove(retryKey);
+        }
+        if (!mounted) return;
         if (warning != _lastReminderWarning) {
           _lastReminderWarning = warning;
           if (warning.isNotEmpty) {
             rootScaffoldMessengerKey.currentState?.showSnackBar(
-              SnackBar(content: Text(warning)),
+              SnackBar(
+                content: Text(warning),
+                action: SnackBarAction(
+                  label: '重试',
+                  onPressed: () {
+                    _lastReminderWarning = '';
+                    _requestSurfaceSync();
+                  },
+                ),
+              ),
             );
           }
         }
@@ -451,6 +561,14 @@ class _QinghuiAppState extends ConsumerState<QinghuiApp>
         ? Color(systemAccentValue)
         : null;
     final accentColor = appearanceAccent ?? fallbackDynamicAccent;
+    ref.listen(habitRevisionProvider, (previous, next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _applyHabitTab();
+          _requestSurfaceSync();
+        }
+      });
+    });
     ref.listen(taskControllerProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _requestSurfaceSync();

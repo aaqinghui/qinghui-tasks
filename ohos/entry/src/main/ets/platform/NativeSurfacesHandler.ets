@@ -36,6 +36,7 @@ const TAG = 'QinghuiNativeSurfaces';
 
 interface ReminderPlan {
   id: string;
+  habitId?: string;
   taskId: string;
   taskVersion: number;
   triggerAtUtcMs: number;
@@ -47,7 +48,24 @@ interface ReminderPlan {
   definitionKey?: string;
 }
 
+interface ReminderTaskState {
+  taskId: string;
+  definitionKey: string;
+  dataSpaceId: string;
+  occurrenceDate?: string;
+  writerGeneration: number;
+}
+
+interface ReminderReceipt {
+  logicalId: string;
+  bindingId: number;
+  result: string;
+}
+
 interface ReminderBinding {
+  logicalId?: string;
+  habitId?: string;
+  snoozed?: boolean;
   reminderId: number;
   notificationId: number;
   taskId: string;
@@ -276,13 +294,19 @@ export class NativeSurfacesHandler {
 
   private onMethodCall(call: MethodCall, result: MethodResult): void {
     switch (call.method) {
+      case 'supportsHabitReminders': {
+        result.success(true);
+        return;
+      }
       case 'syncReminders': {
         const planArg: ESObject = call.argument('plan');
         const permissionArg: ESObject = call.argument('requestPermission');
         const plan: string = typeof planArg === 'string' ? planArg : '[]';
         const requestPermission: boolean =
           typeof permissionArg === 'boolean' ? permissionArg : false;
-        this.serialized(() => this.syncReminders(plan, requestPermission))
+        const stateArg: ESObject = call.argument('taskStates');
+        const stateJson: string = typeof stateArg === 'string' ? stateArg : '[]';
+        this.serialized(() => this.syncReminders(plan, requestPermission, stateJson))
           .then((value: string) => result.success(value))
           .catch((error: BusinessError) => {
             console.error(`${TAG} syncReminders failed: ${errorMessage(error)}`);
@@ -421,11 +445,17 @@ export class NativeSurfacesHandler {
       action = 'task';
     }
     if (action !== 'today' && action !== 'quick_add' &&
-      action !== 'task' && action !== 'calendar') {
+      action !== 'task' && action !== 'calendar' && action !== 'habit') {
       return;
     }
     const source = stringParameter(parameters, 'qh_form_source');
     const launch: Record<string, Object> = { 'action': action };
+    if (action === 'habit') {
+      const habitId = stringParameter(parameters, 'qh_habit_id');
+      if (!isValidTaskId(habitId)) return;
+      launch['habitId'] = habitId;
+      launch['definitionKey'] = stringParameter(parameters, 'qh_definition_key');
+    }
     if (taskId.length > 0) {
       if (!isValidTaskId(taskId)) return;
       launch['taskId'] = taskId;
@@ -537,9 +567,11 @@ export class NativeSurfacesHandler {
       const raw = await store.get(BINDINGS_KEY, '[]');
       if (typeof raw !== 'string' || raw.length === 0) return [];
       const decoded = JSON.parse(raw) as ReminderBinding[];
-      return Array.isArray(decoded) ? decoded : [];
+      if (!Array.isArray(decoded)) throw new Error('invalid bindings');
+      return decoded;
     } catch (error) {
-      return [];
+      // Never interpret an unreadable registry as permission to publish again.
+      throw new Error('reminder bindings unavailable');
     }
   }
 
@@ -559,13 +591,17 @@ export class NativeSurfacesHandler {
 
   private async syncReminders(
     planJson: string,
-    requestPermission: boolean
+    requestPermission: boolean,
+    stateJson: string
   ): Promise<string> {
     let plans: ReminderPlan[] = [];
+    let states: ReminderTaskState[] = [];
     try {
       const parsed = JSON.parse(planJson) as ReminderPlan[];
       if (!Array.isArray(parsed)) throw new Error('invalid plan');
       plans = parsed;
+      states = JSON.parse(stateJson) as ReminderTaskState[];
+      if (!Array.isArray(states)) throw new Error('invalid task states');
     } catch (error) {
       return JSON.stringify({ scheduled: 0, error: 'invalid_plan' });
     }
@@ -584,53 +620,136 @@ export class NativeSurfacesHandler {
       }
     }
     const previous = await this.loadBindings();
-    const retained: ReminderBinding[] = [];
-    for (let index = 0; index < previous.length; index += 1) {
-      if (!await this.cancelBinding(previous[index])) {
-        retained.push(previous[index]);
+    // A reservation is durable before calling publishReminder. A crash between
+    // publication and acknowledgement must not cause a duplicate notification.
+    let valid: reminderAgentManager.ReminderInfo[] = [];
+    if (previous.some((b: ReminderBinding) => b.reminderId < 0)) {
+      try {
+        valid = await reminderAgentManager.getAllValidReminders();
+      } catch (error) {
+        return JSON.stringify({ scheduled: 0, unknown: 1, error: 'reconcile_pending' });
       }
     }
-    if (!allowed) {
-      await this.saveBindings(retained);
-      return JSON.stringify({ scheduled: 0, notificationsAllowed: false });
-    }
-
     const now = Date.now();
-    const upcoming = plans
-      .filter((item: ReminderPlan) => item.triggerAtUtcMs > now)
-      .sort((left: ReminderPlan, right: ReminderPlan) =>
-        left.triggerAtUtcMs - right.triggerAtUtcMs)
-      .slice(0, MAX_REMINDERS);
-    const bindings: ReminderBinding[] = [...retained];
+    const pending = plans.filter((p: ReminderPlan) => p.triggerAtUtcMs > now)
+      .sort((a: ReminderPlan, b: ReminderPlan) => {
+        const rank = (a.habitId === undefined ? 0 : 1) - (b.habitId === undefined ? 0 : 1);
+        if (rank !== 0) return rank;
+        if (a.triggerAtUtcMs !== b.triggerAtUtcMs) return a.triggerAtUtcMs - b.triggerAtUtcMs;
+        return a.id.localeCompare(b.id);
+      });
+    const receipts: ReminderReceipt[] = [];
+    const bindings: ReminderBinding[] = [];
+    const blocked = new Set<string>();
+    const kept = new Set<string>();
+    let cancelFailed = 0;
     let failed = 0;
-    for (let index = 0; index < upcoming.length; index += 1) {
-      const plan = upcoming[index];
+    let deferred = 0;
+    let firstDeferredAt = 0;
+    // Do not clear the old binding before cancellation is confirmed.
+    // Uncertain bindings reserve both their ID and a system slot.
+    for (const item of previous) {
+      const key = item.logicalId ?? item.reminderId.toString();
+      if (item.reminderId < 0) {
+        const matches = valid.filter((info: reminderAgentManager.ReminderInfo) =>
+          info.reminderReq.notificationId === item.notificationId &&
+          info.reminderReq.groupId === 'qinghui_task_reminders');
+        if (matches.length === 0) continue;
+        if (matches.length > 1) return JSON.stringify({ scheduled: 0, unknown: 1, error: 'ambiguous_binding' });
+        item.reminderId = matches[0].reminderId;
+      }
+      const stillOpen = states.some((st: ReminderTaskState) =>
+        st.taskId === item.taskId && (st.occurrenceDate ?? '') === (item.occurrenceDate ?? '') &&
+        st.definitionKey === item.definitionKey && st.dataSpaceId === item.dataSpaceId &&
+        st.writerGeneration === item.writerGeneration);
+      if (item.snoozed === true && stillOpen && allowed && item.triggerAtMs > now) {
+        bindings.push(item);
+        receipts.push({logicalId: key, bindingId: item.reminderId, result: 'retained'});
+        continue;
+      }
+      const match = pending.findIndex((p: ReminderPlan) => p.id === key &&
+        p.dataSpaceId === item.dataSpaceId && p.writerGeneration === item.writerGeneration &&
+        p.triggerAtUtcMs === item.triggerAtMs && (p.definitionKey ?? '') === item.definitionKey);
+      if (item.snoozed !== true && allowed && match >= 0 && match < MAX_REMINDERS && !kept.has(key)) {
+        bindings.push(item);
+        kept.add(key);
+        continue;
+      }
+      if (!await this.cancelBinding(item)) {
+        bindings.push(item);
+        blocked.add(key);
+        cancelFailed++;
+        receipts.push({logicalId: key, bindingId: item.reminderId, result: 'cancelFailed'});
+      } else {
+        receipts.push({logicalId: key, bindingId: item.reminderId, result: 'cancelled'});
+      }
+    }
+    // A newly retained failed cancellation can displace the last ranked item.
+    let capacity = allowed ? Math.max(0, MAX_REMINDERS - (bindings.length - kept.size)) : 0;
+    for (let i = 0; i < pending.length; i++) {
+      const plan = pending[i];
+      if (blocked.has(plan.id)) continue;
+      if (i >= capacity && kept.has(plan.id)) {
+        const index = bindings.findIndex((b: ReminderBinding) => b.logicalId === plan.id);
+        if (index >= 0) {
+          const item = bindings[index];
+          if (await this.cancelBinding(item)) {
+            bindings.splice(index, 1);
+            receipts.push({logicalId: plan.id, bindingId: item.reminderId, result: 'cancelled'});
+          } else {
+            cancelFailed++;
+            blocked.add(plan.id);
+            receipts.push({logicalId: plan.id, bindingId: item.reminderId, result: 'cancelFailed'});
+          }
+          kept.delete(plan.id);
+        }
+      }
+    }
+    await this.saveBindings(bindings);
+    for (const plan of pending) {
+      if (kept.has(plan.id)) {
+        const prior = bindings.find((b: ReminderBinding) => b.logicalId === plan.id);
+        if (prior !== undefined) receipts.push({logicalId: plan.id, bindingId: prior.reminderId, result: 'retained'});
+        continue;
+      }
+      if (!allowed || bindings.length >= MAX_REMINDERS || blocked.has(plan.id)) {
+        if (allowed) {
+          deferred++;
+          if (firstDeferredAt === 0 || firstDeferredAt > plan.triggerAtUtcMs) firstDeferredAt = plan.triggerAtUtcMs;
+        }
+        receipts.push({logicalId: plan.id, bindingId: -1, result: allowed ? 'deferred' : 'denied'});
+        continue;
+      }
       try {
         const request = this.reminderRequest(plan);
-        const reminderId = await reminderAgentManager.publishReminder(request);
-        bindings.push({
-          reminderId: reminderId,
-          notificationId: request.notificationId ?? stableNotificationId(plan.id),
-          taskId: plan.taskId,
-          taskVersion: plan.taskVersion,
-          title: plan.title,
-          body: plan.body,
-          dataSpaceId: plan.dataSpaceId,
-          writerGeneration: plan.writerGeneration,
-          triggerAtMs: plan.triggerAtUtcMs,
-          occurrenceDate: plan.occurrenceDate,
-          definitionKey: plan.definitionKey ?? ''
-        });
+        let nid = stableNotificationId(plan.id);
+        while (bindings.some((b: ReminderBinding) => b.notificationId === nid)) {
+          nid = (nid + 1) % 2147483647;
+        }
+        request.notificationId = nid;
+        const reserved: ReminderBinding = {
+          logicalId: plan.id, habitId: plan.habitId, reminderId: -1, notificationId: nid,
+          taskId: plan.taskId ?? '', taskVersion: plan.taskVersion ?? 0, title: plan.title,
+          body: plan.body, dataSpaceId: plan.dataSpaceId, writerGeneration: plan.writerGeneration,
+          occurrenceDate: plan.occurrenceDate, definitionKey: plan.definitionKey ?? '',
+          triggerAtMs: plan.triggerAtUtcMs
+        };
+        bindings.push(reserved);
         await this.saveBindings(bindings);
+        reserved.reminderId = await reminderAgentManager.publishReminder(request);
+        await this.saveBindings(bindings);
+        receipts.push({logicalId: plan.id, bindingId: reserved.reminderId, result: 'scheduled'});
       } catch (error) {
-        failed += 1;
+        failed++;
+        blocked.add(plan.id);
+        receipts.push({logicalId: plan.id, bindingId: -1, result: 'unknown'});
       }
     }
     await this.saveBindings(bindings);
     return JSON.stringify({
-      scheduled: bindings.length,
-      failed: failed,
-      notificationsAllowed: true
+      scheduled: Math.max(0, bindings.length - cancelFailed - failed),
+      unknown: failed, failed: failed, cancelFailed: cancelFailed,
+      notificationsAllowed: allowed, deferred: deferred, firstDeferredAt: firstDeferredAt, receipts: receipts
     });
   }
 
@@ -639,7 +758,13 @@ export class NativeSurfacesHandler {
   ): reminderAgentManager.ReminderRequestCalendar {
     const trigger = new Date(plan.triggerAtUtcMs);
     const parameters: Record<string, Object> = {};
-    parameters['qh_task_id'] = plan.taskId;
+    if (plan.habitId !== undefined) {
+      parameters['qh_form_action'] = 'habit';
+      parameters['qh_habit_id'] = plan.habitId;
+      parameters['qh_definition_key'] = plan.definitionKey ?? '';
+    } else {
+      parameters['qh_task_id'] = plan.taskId;
+    }
     if (plan.occurrenceDate !== undefined && plan.occurrenceDate.length > 0) {
       parameters['qh_occurrence_date'] = plan.occurrenceDate;
     }
@@ -713,7 +838,7 @@ export class NativeSurfacesHandler {
           break;
         }
       }
-      if (matched === undefined) continue;
+      if (matched === undefined || matched.habitId !== undefined) continue;
       if (state.buttonType ===
         reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_CLOSE) {
         if (this.appendCommand('complete', matched)) {
@@ -726,7 +851,11 @@ export class NativeSurfacesHandler {
         }
       } else if (state.buttonType ===
         reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_SNOOZE) {
-        this.appendCommand('snooze', matched);
+        if (this.appendCommand('snooze', matched)) {
+          matched.snoozed = true;
+          matched.triggerAtMs = Date.now() + 600000;
+          changed = true;
+        }
       }
     }
     if (changed) {

@@ -25,6 +25,7 @@ data class StoredReminder(
     val writerGeneration: Int,
     val occurrenceDate: String?,
     val definitionKey: String,
+    val habitId: String? = null,
 )
 
 object ReminderNative {
@@ -34,6 +35,7 @@ object ReminderNative {
     private const val IDS_KEY = "scheduled_ids"
     private const val SNOOZE_KEY = "snoozes"
     const val EXTRA_ID = "reminder_id"
+    const val EXTRA_HABIT_ID = "habit_id"
     const val EXTRA_TASK_ID = "task_id"
     const val EXTRA_TASK_VERSION = "task_version"
     const val EXTRA_TITLE = "title"
@@ -63,52 +65,73 @@ object ReminderNative {
                 .toString()
         }
         val now = System.currentTimeMillis()
-        val scheduled = parsed
-            .filter { it.triggerAtMs > now }
-            .sortedBy { it.triggerAtMs }
-            .take(MAX_REMINDERS)
-        val scheduledIds = scheduled.map { it.id }.toSet()
-        val taskStates = parseTaskStates(taskStatesJson)
-        val persisted = preferences.edit()
-            .putString(PLAN_KEY, JSONArray().apply {
-                scheduled.forEach { put(it.toJson()) }
-            }.toString())
-            .putStringSet(IDS_KEY, scheduledIds)
-            .putString(TASK_STATES_KEY, taskStatesJson)
-            .commit()
-        if (!persisted) {
-            return JSONObject()
-                .put("scheduled", 0)
-                .put("error", "persist_failed")
-                .toString()
-        }
-        previousIds.filter { it !in scheduledIds }.forEach { id ->
-            cancelAlarm(context, id)
-        }
-        var exact = true
-        scheduled.forEach { reminder ->
-            exact = schedule(context, reminder) && exact
-        }
+        val states = parseTaskStates(taskStatesJson)
         val snoozes = readSnoozes(context)
-        val retainedSnoozes = mutableListOf<StoredReminder>()
-        snoozes.forEach { snooze ->
-            val key = "${snooze.taskId}|${snooze.occurrenceDate.orEmpty()}"
-            val state = taskStates[key]
-            val stillValid = state != null &&
-                state.optString("definitionKey") == snooze.definitionKey &&
-                state.optString("dataSpaceId") == snooze.dataSpaceId &&
-                state.optInt("writerGeneration", 0) == snooze.writerGeneration
-            if (stillValid && snooze.triggerAtMs > now) {
-                retainedSnoozes += snooze
-                exact = schedule(context, snooze) && exact
-            } else {
-                cancel(context, snooze.id)
+        val valid = snoozes.filter { item ->
+            val state = states["${item.taskId}|${item.occurrenceDate.orEmpty()}"]
+            state != null && item.triggerAtMs > now &&
+                state.optString("definitionKey") == item.definitionKey &&
+                state.optString("dataSpaceId") == item.dataSpaceId &&
+                state.optInt("writerGeneration", 0) == item.writerGeneration
+        }
+        val sorted = (valid + parsed.filter { it.triggerAtMs > now })
+            .distinctBy { it.id }
+            .sortedWith(compareBy<StoredReminder>(
+                { if (it.id.startsWith("snooze:")) 0 else if (it.habitId == null) 1 else 2 },
+                { it.triggerAtMs }, { it.id }
+            ))
+        val receipts = JSONArray()
+        fun receipt(id: String, status: String) {
+            receipts.put(JSONObject().put("logicalId", id).put("bindingId", id).put("result", status))
+        }
+        // An uncancelled alarm continues to occupy capacity across restarts.
+        val stillLive = (previousIds + snoozes.map { it.id }).toMutableSet()
+        val uncertain = mutableSetOf<String>()
+        var chosen: List<StoredReminder>
+        while (true) {
+            chosen = sorted.filterNot { it.id in uncertain }.take(max(0, MAX_REMINDERS - uncertain.size))
+            val keep = chosen.map { it.id }.toSet()
+            val obsolete = stillLive - keep - uncertain
+            if (obsolete.isEmpty()) break
+            for (id in obsolete) {
+                runCatching { cancelAlarm(context, id) }.onSuccess {
+                    stillLive.remove(id)
+                    receipt(id, "cancelled")
+                }.onFailure {
+                    uncertain.add(id)
+                    receipt(id, "cancelFailed")
+                }
             }
         }
-        writeSnoozes(context, retainedSnoozes)
+        val selectedIds = chosen.map { it.id }.toSet()
+        val deferred = sorted.filterNot { it.id in selectedIds }
+        val persisted = preferences.edit()
+            .putString(PLAN_KEY, JSONArray().apply { parsed.forEach { put(it.toJson()) } }.toString())
+            .putStringSet(IDS_KEY, selectedIds + uncertain)
+            .putString(TASK_STATES_KEY, taskStatesJson)
+            .putString(SNOOZE_KEY, JSONArray().apply { valid.forEach { put(it.toJson()) } }.toString())
+            .commit()
+        if (!persisted) return JSONObject().put("scheduled", 0).put("error", "persist_failed").toString()
+        var exact = true
+        var failed = 0
+        for (item in chosen) {
+            runCatching { schedule(context, item) }.onSuccess {
+                exact = it && exact
+                receipt(item.id, "scheduled")
+            }.onFailure {
+                failed++
+                receipt(item.id, "scheduleFailed")
+            }
+        }
+        deferred.forEach { receipt(it.id, "deferred") }
         return JSONObject()
-            .put("scheduled", scheduled.size)
-            .put("skipped", max(0, parsed.size - scheduled.size))
+            .put("scheduled", chosen.size - failed)
+            .put("failed", failed)
+            .put("deferred", deferred.size)
+            .put("firstDeferredAt", deferred.minOfOrNull { it.triggerAtMs })
+            .put("cancelFailed", uncertain.size)
+            .put("receipts", receipts)
+            .put("skipped", deferred.size)
             .put("exact", exact)
             .toString()
     }
@@ -138,7 +161,7 @@ object ReminderNative {
         val existing = readSnoozes(context)
             .filter { it.id != snooze.id && it.triggerAtMs > System.currentTimeMillis() }
         writeSnoozes(context, existing + snooze)
-        schedule(context, snooze)
+        rescheduleStored(context)
     }
 
     @Synchronized
@@ -196,6 +219,15 @@ object ReminderNative {
         }
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (reminder.habitId != null) {
+                data = Uri.parse("qinghui://reminder/${Uri.encode(reminder.id)}/open")
+                putExtra(EXTRA_LAUNCH_ACTION, "habit")
+                putExtra(EXTRA_HABIT_ID, reminder.habitId)
+                putExtra("open_occurrence_date", reminder.occurrenceDate)
+                putExtra(EXTRA_DATA_SPACE, reminder.dataSpaceId)
+                putExtra(EXTRA_GENERATION, reminder.writerGeneration)
+                putExtra(EXTRA_DEFINITION_KEY, reminder.definitionKey)
+            }
         }
         val open = PendingIntent.getActivity(
             context,
@@ -203,8 +235,7 @@ object ReminderNative {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val complete = actionPendingIntent(context, reminder, ACTION_COMPLETE, 1)
-        val snooze = actionPendingIntent(context, reminder, ACTION_SNOOZE, 2)
+        // Habit notifications only navigate; task commands require a task ID.
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(reminder.title)
@@ -213,10 +244,17 @@ object ReminderNative {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "完成", complete).build())
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_lock_idle_alarm, "稍后 10 分钟", snooze).build())
+            .apply {
+                if (reminder.habitId == null) {
+                    val complete = actionPendingIntent(context, reminder, ACTION_COMPLETE, 1)
+                    val snooze = actionPendingIntent(context, reminder, ACTION_SNOOZE, 2)
+                    addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "完成", complete).build())
+                    addAction(Notification.Action.Builder(android.R.drawable.ic_lock_idle_alarm, "稍后 10 分钟", snooze).build())
+                }
+            }
             .build()
-        manager.notify(reminder.id.hashCode(), notification)
+        if (reminder.habitId != null) manager.notify(reminder.id, 0, notification)
+        else manager.notify(reminder.id.hashCode(), notification)
     }
 
     private fun actionPendingIntent(
@@ -268,6 +306,7 @@ object ReminderNative {
             data = Uri.parse("qinghui://reminder/${Uri.encode(id)}/fire")
             if (reminder != null) {
                 putExtra(EXTRA_ID, reminder.id)
+                putExtra(EXTRA_HABIT_ID, reminder.habitId)
                 putExtra(EXTRA_TASK_ID, reminder.taskId)
                 putExtra(EXTRA_TASK_VERSION, reminder.taskVersion)
                 putExtra(EXTRA_TITLE, reminder.title)
@@ -292,8 +331,9 @@ object ReminderNative {
             val value = array.getJSONObject(index)
             StoredReminder(
                 id = value.getString("id"),
-                taskId = value.getString("taskId"),
-                taskVersion = value.getInt("taskVersion"),
+                taskId = value.optString("taskId"),
+                habitId = value.optString("habitId").takeIf { it.isNotEmpty() && it != "null" },
+                taskVersion = value.optInt("taskVersion", 0),
                 triggerAtMs = value.getLong("triggerAtUtcMs"),
                 title = value.getString("title"),
                 body = value.optString("body"),
@@ -323,6 +363,7 @@ object ReminderNative {
     private fun StoredReminder.toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("taskId", taskId)
+        .put("habitId", habitId)
         .put("taskVersion", taskVersion)
         .put("triggerAtUtcMs", triggerAtMs)
         .put("title", title)
@@ -340,6 +381,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val reminder = StoredReminder(
             id = intent.getStringExtra(ReminderNative.EXTRA_ID) ?: return,
             taskId = intent.getStringExtra(ReminderNative.EXTRA_TASK_ID) ?: return,
+            habitId = intent.getStringExtra(ReminderNative.EXTRA_HABIT_ID),
             taskVersion = intent.getIntExtra(ReminderNative.EXTRA_TASK_VERSION, 0),
             triggerAtMs = System.currentTimeMillis(),
             title = intent.getStringExtra(ReminderNative.EXTRA_TITLE) ?: "清辉清单",
@@ -349,6 +391,7 @@ class ReminderReceiver : BroadcastReceiver() {
             occurrenceDate = intent.getStringExtra(ReminderNative.EXTRA_OCCURRENCE_DATE),
             definitionKey = intent.getStringExtra(ReminderNative.EXTRA_DEFINITION_KEY).orEmpty(),
         )
+        if (reminder.habitId != null && intent.action != ReminderNative.ACTION_FIRE) return
         when (intent.action) {
             ReminderNative.ACTION_FIRE -> {
                 ReminderNative.showNotification(context, reminder)

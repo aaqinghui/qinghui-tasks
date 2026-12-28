@@ -62,7 +62,14 @@ class NativeCommandResult {
 }
 
 class BackupImportResult {
-  const BackupImportResult({required this.imported, required this.skipped});
+  const BackupImportResult({
+    required this.imported,
+    required this.skipped,
+    this.importedHabits = 0,
+    this.skippedHabits = 0,
+    this.habitSettings = 0,
+  });
+  final int importedHabits, skippedHabits, habitSettings;
 
   final int imported;
   final int skipped;

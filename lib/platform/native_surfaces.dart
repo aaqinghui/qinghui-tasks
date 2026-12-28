@@ -78,8 +78,21 @@ class ReminderEntry {
     required this.writerGeneration,
     this.occurrenceDate,
     this.definitionKey = '',
-  });
+  }) : habitId = null;
 
+  const ReminderEntry.habit({
+    required this.id,
+    required this.habitId,
+    required this.triggerAtUtcMs,
+    required this.dataSpaceId,
+    required this.writerGeneration,
+    required this.occurrenceDate,
+    required this.definitionKey,
+  }) : taskId = '',
+       taskVersion = 0,
+       title = '清辉清单',
+       body = '你有习惯待打卡';
+  final String? habitId;
   final String id;
   final String taskId;
   final int taskVersion;
@@ -93,8 +106,13 @@ class ReminderEntry {
 
   Map<String, Object?> toJson() => {
     'id': id,
-    'taskId': taskId,
-    'taskVersion': taskVersion,
+    if (habitId != null) ...{
+      'kind': 'habit',
+      'habitId': habitId,
+    } else ...{
+      'taskId': taskId,
+      'taskVersion': taskVersion,
+    },
     'triggerAtUtcMs': triggerAtUtcMs,
     'title': title,
     'body': body,
@@ -202,25 +220,86 @@ class NativeSurfaces {
     _onSystemDynamicSchemeChanged = listener;
   }
 
+  int _planRevision = 0;
   Future<Map<String, dynamic>> syncReminders(
     List<ReminderEntry> plan, {
     bool requestPermission = false,
     List<ReminderTaskState> taskStates = const [],
   }) async {
+    final revision = ++_planRevision;
     try {
+      var legacy = false;
+      if (plan.any((item) => item.habitId != null)) {
+        try {
+          legacy =
+              await _channel.invokeMethod<bool>('supportsHabitReminders') !=
+              true;
+        } on MissingPluginException {
+          legacy = true;
+        } on PlatformException {
+          legacy = true;
+        }
+      }
+      final sent = legacy ? plan.where((e) => e.habitId == null) : plan;
+      if (revision != _planRevision) return const {'superseded': true};
       final result = await _channel.invokeMethod<String>('syncReminders', {
-        'plan': jsonEncode(plan.map((entry) => entry.toJson()).toList()),
+        'planRevision': revision,
+        'plan': jsonEncode(sent.map((entry) => entry.toJson()).toList()),
         'taskStates': jsonEncode(
           taskStates.map((state) => state.toJson()).toList(),
         ),
         'requestPermission': requestPermission,
       });
-      if (result == null) return const {'scheduled': 0};
-      return Map<String, dynamic>.from(jsonDecode(result) as Map);
+      if (revision != _planRevision) return const {'superseded': true};
+      final report = result == null
+          ? <String, dynamic>{'unknown': 1}
+          : Map<String, dynamic>.from(jsonDecode(result) as Map);
+      if (report['planRevision'] != null &&
+          report['planRevision'] != revision) {
+        return const {'unknown': 1, 'error': 'stale_receipt'};
+      }
+      final receipts = report['receipts'];
+      if (receipts is List) {
+        final unresolved = <String>{};
+        for (final row in receipts) {
+          if (row is! Map || row['logicalId'] is! String) {
+            report['unknown'] = 1;
+            continue;
+          }
+          final status = row['result'];
+          if (status == 'unknown' ||
+              status == 'cancelFailed' ||
+              status == 'scheduleFailed' ||
+              status == 'failed') {
+            unresolved.add(row['logicalId'] as String);
+            report[status == 'scheduleFailed' || status == 'failed'
+                    ? 'failed'
+                    : status as String] =
+                1;
+          } else if (!const {
+            'scheduled',
+            'retained',
+            'cancelled',
+            'deferred',
+            'denied',
+          }.contains(status)) {
+            report['unknown'] = 1;
+          }
+        }
+        report['pendingIds'] = unresolved.toList();
+      }
+      if (legacy) report['habitUnsupported'] = true;
+      return report;
     } on MissingPluginException {
       return const {'scheduled': 0, 'unsupported': true};
     } on PlatformException {
-      return const {'scheduled': 0, 'failed': true};
+      return revision == _planRevision
+          ? const {'scheduled': 0, 'failed': true}
+          : const {'superseded': true};
+    } on FormatException {
+      return const {'unknown': 1};
+    } on TypeError {
+      return const {'unknown': 1};
     }
   }
 

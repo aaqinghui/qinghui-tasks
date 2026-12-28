@@ -8,6 +8,7 @@ import '../repositories/task_repository.dart';
 import 'qinghui_sync_client.dart';
 import 's3_codec.dart';
 import 's3_wire.dart';
+import 'habit_exchange.dart';
 
 typedef ChooseHttpTarget = Future<bool> Function(HttpSwitchPlan plan);
 
@@ -49,6 +50,7 @@ class HttpSwitchPlan {
     this.replay,
   );
   final bool replay;
+  String habitSummary = '';
   final Payloads local, remote;
   final Map<KeyId, int> versions;
   final String summary, source;
@@ -136,10 +138,32 @@ class HttpSwitchPlan {
       }
       final remote = snapshotRows(shadow);
       final versions = shadow.entityVersions();
+      final habits = await HabitComparison.read(
+        repo.habits,
+        'http',
+        source,
+        previous,
+        (stream, comparison) => comparison.readHttp(
+          stream,
+          meta.capabilities,
+          (action, body) => client.habitRequest(
+            serverUrl: url,
+            token: token,
+            deviceId: device,
+            scope: stream.scope,
+            action: action,
+            body: body,
+          ),
+        ),
+      );
+      if (ledger.revision != revision || ledger.lease != previous) {
+        throw const SyncScopeException('习惯已变化，请重新比较');
+      }
       final signature = s3Hash(
         canonical([
           source,
           identity.revision,
+          habits.digest,
           revision,
           for (final entry in remote.entries)
             [
@@ -160,6 +184,7 @@ class HttpSwitchPlan {
         ledger.pending,
         ledger.hasUnverified,
       );
+      plan.habitSummary = habits.message;
       final Json base = jsonDecode(ledger.get(source, 'httpBase') ?? '{}');
       for (final key in {...local.keys, ...remote.keys}) {
         final l = local[key], r = remote[key];

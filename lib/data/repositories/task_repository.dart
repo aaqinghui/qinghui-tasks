@@ -23,6 +23,7 @@ import '../../domain/services/task_definition.dart';
 import '../../domain/services/tag_references.dart';
 import '../../domain/services/task_editor_merge.dart';
 import '../database/qh_database.dart';
+import 'habit_repository.dart';
 import '../database/sync_ledger.dart';
 import '../sync/sync_protocol.dart';
 import '../sync/task_sync_payload.dart';
@@ -84,6 +85,7 @@ class TaskRepository {
   Database get _db => _database.raw;
 
   SyncLedger get ledger => SyncLedger(_db);
+  HabitRepository get habits => HabitRepository(_database, clock: _clock);
 
   T runInTransaction<T>(T Function() action) => _database.transaction(action);
 

@@ -18,6 +18,7 @@ import '../../domain/services/local_date.dart';
 import '../../domain/services/system_timezone.dart';
 import '../../domain/services/task_statistics.dart';
 import '../tasks/task_editor_sheet.dart';
+import '../habits/habit_page.dart';
 
 part 'statistics_overview.dart';
 part 'statistics_rows.dart';
@@ -413,6 +414,8 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage>
             style: _type.titleMedium,
           ),
         ),
+      if (detail == null)
+        HabitReview(first: period.start, end: period.last, month: period.month),
       if (invalid)
         _empty('筛选条件已失效', clear: true)
       else if (snapshot.isLoading)

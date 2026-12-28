@@ -11,7 +11,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../app/app_preferences.dart';
+import '../habits/habit_page.dart';
 import '../../application/navigation_controller.dart';
+import '../../application/habit_controller.dart';
 import '../../application/organizer_controller.dart';
 import '../../application/task_controller.dart';
 import '../../data/repositories/task_repository.dart' show TaskHistory;

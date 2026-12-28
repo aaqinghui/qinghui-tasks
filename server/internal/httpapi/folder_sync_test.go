@@ -16,7 +16,7 @@ func TestProjectFolderSync(t *testing.T) {
 	defer stop()
 	legacy := planningCaller{t, s.Client(), s.URL, nil}
 	a := planningCaller{t, s.Client(), s.URL, map[string]string{"X-Qinghui-Capabilities": "other, project-folder-sync"}}
-	if !reflect.DeepEqual(a.call("GET", "/v1/metadata", nil, 200)["capabilities"], []any{"project-folder-sync"}) {
+	if !reflect.DeepEqual(a.call("GET", "/v1/metadata", nil, 200)["capabilities"], []any{"project-folder-sync", "habits-v1", "habit-journal-v1", "habit-preferences-v1"}) {
 		t.Fatal("missing folder capability")
 	}
 	const kind = "projectFolder"

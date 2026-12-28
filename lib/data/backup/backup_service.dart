@@ -3,6 +3,9 @@
 // backups out of SQLite. Imports are additive and run in one repository transaction.
 // Never writes credentials, API keys or synchronization session state.
 import 'dart:convert';
+import 'package:uuid/uuid.dart';
+import '../../domain/models/habit.dart';
+import '../repositories/habit_repository.dart';
 
 import '../../domain/models/organizer.dart';
 import '../../domain/models/task.dart';
@@ -13,6 +16,7 @@ import '../repositories/task_repository.dart';
 import '../sync/history_bundle.dart';
 
 part 'backup_models.dart';
+part 'habit_backup.dart';
 
 /// Encodes and decodes the versioned personal backup format.
 class BackupService {
@@ -22,14 +26,30 @@ class BackupService {
   static const version = 1;
   static const maxBytes = 25 * 1024 * 1024;
   static const maxTasks = 100000;
-  static const _reservedBackupKeys = {'projectFolders', 'taskFilters'};
+  static const _reservedBackupKeys = {
+    'projectFolders',
+    'taskFilters',
+    'history',
+    'habitData',
+    'habitNotes',
+    'habitPreferences',
+    'format',
+    'version',
+  };
 
   final TaskRepository _repository;
 
   String exportJson({
     bool includeHistory = false,
     bool includeHistoryText = false,
+    bool includeHabitNotes = false,
+    bool includeHabitPreferences = false,
   }) {
+    final habits = HabitBackup.encode(
+      _repository.habits,
+      notes: includeHabitNotes,
+      preferences: includeHabitPreferences,
+    );
     final tasks = _repository.listAllForBackup();
     if (tasks.any((t) => t.hasUnsupportedRule)) {
       throw const BackupException('有无法识别的重复规则，请先修复或升级后再导出');
@@ -44,7 +64,12 @@ class BackupService {
     final legacyFilters = extras['taskFilters'];
     final root = <String, Object?>{
       'format': format,
-      'version': includeHistory ? 2 : version,
+      'version': includeHistory && habits.isNotEmpty
+          ? 3
+          : includeHistory || habits.isNotEmpty
+          ? 2
+          : version,
+      ...habits,
       if (includeHistory)
         'history': _repository
             .historyBundle(includeText: includeHistoryText)
@@ -203,11 +228,20 @@ class BackupService {
     return (ids: mapping, resolve: resolve);
   }
 
-  BackupImportResult importJson(String raw, {bool save = true}) {
+  BackupImportResult importJson(
+    String raw, {
+    bool save = true,
+    bool restoreHabitPreferences = false,
+  }) {
     final decoded = decode(raw, preserveTagIds: true);
     if (!save) {
       _tagTargets(decoded.metadata.tags);
-      return BackupImportResult(imported: decoded.tasks.length, skipped: 0);
+      return BackupImportResult(
+        imported: decoded.tasks.length,
+        skipped: 0,
+        importedHabits: decoded.habits.count - decoded.habits.duplicates,
+        skippedHabits: decoded.habits.duplicates,
+      );
     }
     return _repository.runInTransaction(() {
       final plan = _tagTargets(decoded.metadata.tags);
@@ -274,7 +308,17 @@ class BackupService {
           importedProjects: freshProjects,
         );
       }
-      return imported;
+      final (added, skipped, prefs) = decoded.habits.restore(
+        _repository.habits,
+        preferences: restoreHabitPreferences,
+      );
+      return BackupImportResult(
+        imported: imported.imported,
+        skipped: imported.skipped,
+        importedHabits: added,
+        skippedHabits: skipped,
+        habitSettings: prefs,
+      );
     });
   }
 
@@ -294,11 +338,24 @@ class BackupService {
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != format ||
-        !const {version, 2}.contains(decoded['version'])) {
+        !const {version, 2, 3}.contains(decoded['version'])) {
       throw const BackupException('这不是受支持的清辉清单备份');
     }
+    // Two independently shipped v2 layouts use different required sections.
+    // Combined exports use v3, so neither older reader silently drops a section.
+    final hasHistory = decoded.containsKey('history');
+    final hasHabits = decoded.containsKey('habitData');
+    final layout = decoded['version'];
+    if ((layout == 1 && (hasHistory || hasHabits)) ||
+        (layout == 2 && !hasHistory && !hasHabits) ||
+        (layout == 3 && !(hasHistory && hasHabits)) ||
+        (!hasHabits &&
+            (decoded.containsKey('habitNotes') ||
+                decoded.containsKey('habitPreferences')))) {
+      throw const BackupException('备份版本与数据分卷不一致，未导入');
+    }
     HistoryBundle? history;
-    if (decoded['version'] == 2) {
+    if (hasHistory) {
       try {
         history = HistoryBundle.unpack(decoded['history']);
       } on Object {
@@ -329,6 +386,9 @@ class BackupService {
     }
     return BackupDecodeResult(
       history: history,
+      habits: hasHabits
+          ? HabitBackup.decode(decoded, _repository.habits)
+          : const HabitBackup([], 0),
       tasks: tasks,
       metadata: BackupMetadata(
         categories: _categoriesFromBackup(decoded['categories']),

@@ -33,7 +33,14 @@ extension _TaskPageSections on _TaskPageState {
   }) {
     final palette = QhPalette.of(context);
     final completedVisible = showCompleted && completed.isNotEmpty;
-    if (open.isEmpty &&
+    final showHabits =
+        !_searchOpen &&
+        !selecting &&
+        location.view == TaskView.today &&
+        !filterActive;
+    final habits = showHabits ? habitSectionRows(ref, today) : null;
+    if ((habits == null || habits.isEmpty) &&
+        open.isEmpty &&
         !completedVisible &&
         projectResults.isEmpty &&
         tagResults.isEmpty) {
@@ -377,6 +384,12 @@ extension _TaskPageSections on _TaskPageState {
     if (query.isEmpty) emitSlot('overdue');
     for (final slot in sceneOrder) {
       emitSlot(slot);
+      if (slot == 'group1' && habits != null && habits.isNotEmpty) {
+        children.add(HabitSection(rows: habits, date: today));
+      }
+    }
+    if (!sceneOrder.contains('group1') && habits != null && habits.isNotEmpty) {
+      children.add(HabitSection(rows: habits, date: today));
     }
     if (query.isEmpty && location.view == TaskView.upcoming) {
       emitSlot('other');

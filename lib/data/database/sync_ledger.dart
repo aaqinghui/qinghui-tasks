@@ -196,6 +196,16 @@ class SyncLedger {
       throw const SyncScopeException('服务器实例、账号或工作区已变化，旧数据已隔离');
     }
     if (lease.channel == channel && lease.source == source) return;
+    final previous = lease.source;
+    if (db.select("SELECT 1 FROM habit_conflicts WHERE target=? LIMIT 1", [
+          previous,
+        ]).isNotEmpty ||
+        db.select(
+          "SELECT 1 FROM habit_sync_state WHERE target=? AND name IN ('flight','httpFlight') LIMIT 1",
+          [previous],
+        ).isNotEmpty) {
+      throw const SyncScopeException('请先核对原位置的习惯冲突或未确认上传');
+    }
     if (hasUnverified &&
         !(channel == 'http' && (httpSource.isEmpty || httpSource == source))) {
       throw const SyncScopeException('请先核对原服务器的待确认请求');
@@ -215,6 +225,13 @@ class SyncLedger {
       throw const SyncScopeException('同步内容已变化，请重新确认');
     }
     checkSwitch(channel, source);
+    if (previous.source != source) {
+      final grant = get(source, 'habitGrant:journal');
+      if (grant != null) {
+        db.execute('DELETE FROM habit_note_grants WHERE target=?', [grant]);
+        put(source, 'habitGrant:journal', null);
+      }
+    }
     db.execute(
       """UPDATE sync_authority SET channel=?,source=?,phase='installing',epoch=epoch+1,
      http_source=CASE WHEN ?='http' THEN ? ELSE http_source END WHERE id=1 AND epoch=? AND revision=?""",

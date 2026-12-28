@@ -178,7 +178,7 @@ class _SwipeMonthPagerState extends State<_SwipeMonthPager>
   }
 }
 
-class _MonthGridPage extends StatelessWidget {
+class _MonthGridPage extends ConsumerWidget {
   const _MonthGridPage({
     required this.month,
     required this.selectedDate,
@@ -212,9 +212,10 @@ class _MonthGridPage extends StatelessWidget {
   final Widget? expandedPanel;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = QhPalette.of(context);
     final days = monthGridDates(month);
+    final marked = markedHabitDays(ref, days);
     final annotated = showLunar || showHolidays;
     final annotations = LunarCalendar.annotations(
       days,
@@ -236,6 +237,7 @@ class _MonthGridPage extends StatelessWidget {
           for (final date in week)
             Expanded(
               child: _MonthDayCell(
+                hasHabit: marked.contains(isoDate(date)),
                 progress: progress,
                 date: date,
                 month: month,
@@ -313,7 +315,9 @@ class _MonthGridPage extends StatelessWidget {
 class _MonthDayCell extends StatelessWidget {
   final Animation<double> progress;
 
+  final bool hasHabit;
   const _MonthDayCell({
+    required this.hasHabit,
     required this.progress,
     required this.date,
     required this.month,
@@ -368,7 +372,7 @@ class _MonthDayCell extends StatelessWidget {
           '${today ? '，今天' : ''}'
           '${secondary.isEmpty ? '' : '，$secondary'}'
           '${badgeLabel.isEmpty ? '' : '，$badgeLabel'}'
-          '，${tasks.length + events.length} 项日程',
+          '，${tasks.length + events.length} 项日程${hasHabit ? '，有习惯' : ''}',
       child: ExcludeSemantics(
         child: InkWell(
           key: ValueKey('month-day-${isoDate(date)}'),
@@ -382,6 +386,16 @@ class _MonthDayCell extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
+                      if (hasHabit)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: Icon(
+                            Icons.track_changes_rounded,
+                            size: QhSpacing.sm,
+                            color: palette.green,
+                          ),
+                        ),
                       Container(
                         width: circleSize,
                         height: circleSize,

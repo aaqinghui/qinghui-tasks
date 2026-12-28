@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../application/organizer_controller.dart';
+import '../../application/habit_controller.dart';
 import '../../application/task_controller.dart';
 import '../../data/backup/backup_service.dart';
 import '../../design/generated/qh_tokens.dart';
@@ -21,6 +22,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   bool _working = false;
   bool _history = true;
   bool _text = false;
+  bool _notes = false, _prefs = false;
   String _message = '';
   bool _error = false;
 
@@ -36,6 +38,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final json = service.exportJson(
         includeHistory: _history,
         includeHistoryText: _history && _text,
+        includeHabitNotes: _notes,
+        includeHabitPreferences: _prefs,
       );
       final now = DateTime.now();
       final name =
@@ -82,14 +86,31 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final service = BackupService(ref.read(taskRepositoryProvider));
       final preview = service.decode(raw);
       if (!mounted) return;
+      bool restorePreferences = false;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('导入个人备份？'),
-          content: Text(
-            '文件包含 ${preview.tasks.length} 个任务。'
-            '${preview.history == null ? '' : '含 ${preview.history!.events.length} 条动态和 ${preview.history!.texts.length} 份历史文字。'}'
-            '已有相同 ID 的任务会跳过，新任务会在本机排队等待同步。',
+          scrollable: true,
+          content: StatefulBuilder(
+            builder: (ctx, change) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '文件包含 ${preview.tasks.length} 个任务。'
+                  '${preview.history == null ? '' : '含 ${preview.history!.events.length} 条动态和 ${preview.history!.texts.length} 份历史文字。'}'
+                  '${preview.habits.count == 0 ? '' : '另有 ${preview.habits.count} 个习惯、${preview.habits.records} 条打卡、${preview.habits.notes} 篇日志，其中 ${preview.habits.duplicates} 个习惯已存在。日志另行授权后才会同步。'}'
+                  '相同 ID 会跳过，新数据将在本机排队等待同步。',
+                ),
+                if (preview.habits.rows.any((f) => f.type == 'setting'))
+                  CheckboxListTile(
+                    title: const Text('恢复习惯显示偏好'),
+                    value: restorePreferences,
+                    onChanged: (v) =>
+                        change(() => restorePreferences = v == true),
+                  ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -112,16 +133,26 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         }
         return;
       }
-      final result = service.importJson(raw);
-      if (result.imported > 0) {
+      final result = service.importJson(
+        raw,
+        restoreHabitPreferences: restorePreferences,
+      );
+      if (result.imported > 0 ||
+          result.importedHabits > 0 ||
+          result.habitSettings > 0) {
         ref.read(nativeIdentityProvider.notifier).rotateForNewDataSpace();
       }
+      ref.read(habitRevisionProvider.notifier).refresh();
       ref.read(taskControllerProvider.notifier).refresh();
       ref.read(organizerControllerProvider.notifier).refresh();
       if (!mounted) return;
       setState(() {
         _working = false;
         _message = '已导入 ${result.imported} 个任务，跳过 ${result.skipped} 个已存在任务';
+        if (preview.habits.count > 0) {
+          _message +=
+              '。导入 ${result.importedHabits} 个习惯，跳过 ${result.skippedHabits} 个';
+        }
       });
     } on Exception catch (error) {
       if (!mounted) return;
@@ -177,7 +208,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                   const SizedBox(height: QhSpacing.md),
                   SwitchListTile(
                     title: const Text('包含操作记录'),
-                    subtitle: Text(_history ? '需使用支持动态的版本导入' : '兼容旧版本'),
+                    subtitle: Text(_history ? '需使用支持动态的版本导入' : '不包含任务动态'),
                     value: _history,
                     onChanged: _working
                         ? null
@@ -195,6 +226,28 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                           ? null
                           : (v) => setState(() => _text = v),
                     ),
+                  if (ref
+                      .watch(habitRepositoryProvider)
+                      .rows('habit')
+                      .isNotEmpty) ...[
+                    const Text('含习惯及打卡记录的备份需要支持习惯的版本才能恢复。'),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _notes,
+                      title: const Text('包含习惯日志（明文）'),
+                      onChanged: _working
+                          ? null
+                          : (v) => setState(() => _notes = v == true),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _prefs,
+                      title: const Text('包含习惯显示偏好'),
+                      onChanged: _working
+                          ? null
+                          : (v) => setState(() => _prefs = v == true),
+                    ),
+                  ],
                   FilledButton.icon(
                     onPressed: _working ? null : _export,
                     icon: const Icon(Symbols.file_upload_rounded, size: 19),

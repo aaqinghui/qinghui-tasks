@@ -506,14 +506,15 @@ QhPaletteName _paletteFromAppearance(AppearanceBrand value) {
 }
 
 List<MainTab> _mainTabs(List<String>? values) {
-  if (values == null || values.isEmpty) return MainTab.values;
+  const defaults = AppPreferences();
+  if (values == null || values.isEmpty) return defaults.mainTabs;
   final decoded = <MainTab>[];
   for (final value in values) {
     for (final tab in MainTab.values) {
       if (tab.name == value && !decoded.contains(tab)) decoded.add(tab);
     }
   }
-  return decoded.isEmpty ? MainTab.values : decoded;
+  return decoded.isEmpty ? defaults.mainTabs : decoded;
 }
 
 CompletedDisplayMode _completedMode(String? value) {

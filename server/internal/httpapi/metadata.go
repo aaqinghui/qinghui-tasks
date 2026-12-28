@@ -28,7 +28,7 @@ func (s *Server) metadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if supportsCapability(r, taskTimeCapability) || historyCapable(r, historyCapability) {
-		capabilities := []string{folderCapability}
+		capabilities := payload["capabilities"].([]string)
 		if supportsCapability(r, taskTimeCapability) {
 			capabilities = append(capabilities, taskTimeCapability)
 		}
@@ -125,7 +125,7 @@ func (s *Server) metadataPayload(tx *gorm.DB, workspace store.Workspace) (map[st
 	}
 	return map[string]any{
 		"revision": workspace.Revision, "projects": projectItems, "categories": categoryItems, "categoryTombstones": removedCategories, "categoryWrites": true,
-		"capabilities": []string{folderCapability}, "folders": folderItems, "kanbanStatuses": columnItems, "filters": filterItems,
+		"capabilities": []string{folderCapability, "habits-v1", "habit-journal-v1", "habit-preferences-v1"}, "folders": folderItems, "kanbanStatuses": columnItems, "filters": filterItems,
 	}, nil
 }
 

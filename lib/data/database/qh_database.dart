@@ -4,6 +4,7 @@
 import 'package:sqlite3/sqlite3.dart';
 import 'sync_ledger.dart';
 import 'task_history_schema.dart';
+import 'habit_schema.dart';
 
 class NewerTaskDatabase extends StateError {
   NewerTaskDatabase(this.version)
@@ -33,6 +34,21 @@ class QhDatabase {
     }
   }
 
+  /// Read-only report connection. It never migrates or seeds a database.
+  factory QhDatabase.snapshot(String path) {
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA busy_timeout = 5000');
+      db.execute('BEGIN');
+      final snapshot = QhDatabase._(db, path);
+      if (snapshot.userVersion != schemaVersion) throw StateError('数据库版本已变化');
+      return snapshot;
+    } catch (_) {
+      db.dispose();
+      rethrow;
+    }
+  }
+
   factory QhDatabase.inMemory() {
     final database = sqlite3.openInMemory();
     database.execute('PRAGMA foreign_keys = ON');
@@ -41,7 +57,7 @@ class QhDatabase {
     return result;
   }
 
-  static const schemaVersion = 20;
+  static const schemaVersion = 21;
 
   /// Opaque identity shared by nested commands until commit or rollback.
   Object? get transactionScope => _transactionScope;
@@ -137,6 +153,9 @@ class QhDatabase {
         migrateSyncLedger(raw, upgrade: current > 0);
         createTaskHistorySchema(raw);
       }
+      // Habit v17 and history v17 were separate app lineages.
+      // Both installers are idempotent and preserve an existing v17 store.
+      if (current < 21) migrateHabits(raw);
       raw.execute('PRAGMA user_version = $schemaVersion');
     });
     _seedDefaults();

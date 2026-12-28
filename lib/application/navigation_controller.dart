@@ -15,7 +15,8 @@ enum MainTab {
   matrix('矩阵'),
   calendar('日历'),
   mine('我的'),
-  assistant('助手');
+  assistant('助手'),
+  habits('习惯');
 
   const MainTab(this.title);
 

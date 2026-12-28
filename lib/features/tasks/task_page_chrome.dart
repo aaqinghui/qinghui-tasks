@@ -3,7 +3,7 @@
 // Existing layout, action order and navigation semantics are preserved.
 part of 'task_page.dart';
 
-class _TaskOverflowMenu extends StatelessWidget {
+class _TaskOverflowMenu extends ConsumerWidget {
   const _TaskOverflowMenu({
     required this.location,
     required this.activeFilter,
@@ -33,8 +33,10 @@ class _TaskOverflowMenu extends StatelessWidget {
   final VoidCallback onSort;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final showReview = location.view == TaskView.today && !searchOpen;
+    final habitsVisible =
+        showReview && ref.watch(habitSettingProvider('todayVisible'));
     final showFilter = onFilter != null && !searchOpen;
     PopupMenuItem<VoidCallback> action({
       required VoidCallback? onPressed,
@@ -66,6 +68,21 @@ class _TaskOverflowMenu extends StatelessWidget {
           onPressed: onWeeklyReview,
           leadingIcon: const Icon(Symbols.calendar_month_rounded, size: 20),
           child: const Text('每周回顾'),
+        ),
+      if (showReview)
+        CheckedPopupMenuItem<VoidCallback>(
+          checked: habitsVisible,
+          value: () {
+            if (!context.mounted) return;
+            try {
+              ref
+                  .read(habitRevisionProvider.notifier)
+                  .run((r) => r.setPreference('todayVisible', !habitsVisible));
+            } on Exception {
+              showQhMessage(ScaffoldMessenger.of(context), '显示设置未保存，请重试');
+            }
+          },
+          child: const Text('在今天显示习惯'),
         ),
       if (showFilter) ...[
         if (showReview) const PopupMenuDivider(),

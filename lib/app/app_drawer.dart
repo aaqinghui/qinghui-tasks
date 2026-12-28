@@ -170,8 +170,7 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
                         ],
                       ),
                     ),
-                    if (showAllShortcut || showToday || showUpcoming)
-                      const _DrawerSectionLabel('快捷视图'),
+                    const _DrawerSectionLabel('快捷视图'),
                     if (showAllShortcut)
                       _DrawerEntry(
                         icon: Symbols.list_rounded,
@@ -195,6 +194,21 @@ class _QinghuiDrawerState extends ConsumerState<_QinghuiDrawer> {
                         selected: location.view == TaskView.upcoming,
                         onTap: () => select(const TaskLocation.upcoming()),
                       ),
+                    _DrawerEntry(
+                      icon: Icons.track_changes_rounded,
+                      label: '习惯',
+                      selected: false,
+                      onTap: () {
+                        if (preferences.mainTabs.contains(MainTab.habits)) {
+                          ref
+                              .read(mainTabProvider.notifier)
+                              .select(MainTab.habits);
+                          Navigator.of(context).pop();
+                        } else {
+                          push('/habits');
+                        }
+                      },
+                    ),
                     if (showInbox || visibleProjects.isNotEmpty)
                       const _DrawerSectionLabel('我的清单'),
                     if (showInbox)

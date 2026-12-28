@@ -61,6 +61,7 @@ class MainActivity : FlutterActivity() {
         surfaceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         surfaceChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
+                "supportsHabitReminders" -> result.success(true)
                 "syncReminders" -> {
                     val plan = call.argument<String>("plan") ?: "[]"
                     val taskStates = call.argument<String>("taskStates") ?: "[]"
@@ -274,6 +275,11 @@ class MainActivity : FlutterActivity() {
                 else -> intent.getStringExtra(EXTRA_LAUNCH_ACTION)
             } ?: return false
             value.put("action", action)
+            if (action == "habit") {
+                val id = intent.getStringExtra(ReminderNative.EXTRA_HABIT_ID)?.takeIf(::isValidTaskId) ?: return false
+                value.put("habitId", id)
+                value.put("definitionKey", intent.getStringExtra(ReminderNative.EXTRA_DEFINITION_KEY))
+            }
             intent.getStringExtra(EXTRA_TASK_ID)?.takeIf(::isValidTaskId)?.let {
                 value.put("taskId", it)
             }

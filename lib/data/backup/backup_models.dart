@@ -10,8 +10,10 @@ class BackupDecodeResult {
     required this.metadata,
     required this.organizer,
     required this.extras,
+    this.habits = const HabitBackup([], 0),
   });
 
+  final HabitBackup habits;
   final List<Task> tasks;
   final HistoryBundle? history;
   final BackupMetadata metadata;

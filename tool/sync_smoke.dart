@@ -3,6 +3,7 @@
 // Never point the registration and mutation flow at a production account.
 import 'dart:convert';
 import 'dart:io';
+import 'habit_smoke.dart';
 import 'statistics_roundtrip.dart';
 
 import 'package:qinghui_tasks/data/database/qh_database.dart';
@@ -412,6 +413,7 @@ Future<void> main(List<String> args) async {
     await _checkLegacyTagReplay(deviceA, deviceB, syncA, syncB);
     stdout.writeln('Legacy tag rename, deletion and later completion passed');
     stdout.writeln('Inbox board, tag and saved filter round-trip passed');
+    await habitSmoke(client, serverUrl, session.token, sessionB.token);
     stdout.writeln('Two-device project folder sync passed');
     if (Uri.parse(serverUrl).host == '127.0.0.1') {
       final email =
